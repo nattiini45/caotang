@@ -1050,6 +1050,11 @@ msgstr ""
 msgid "{count, plural, one {{value} shortcode kept its words but not its formatting} other {{value} shortcodes kept their words but not their formatting}}"
 msgstr ""
 
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "{count, plural, one {# Bear tag kept as a keyword.} other {# Bear tags kept as keywords.}}"
+msgstr ""
+
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "{count, plural, one {# cell holds} other {# cells hold}} a workbook error, kept as its text."
@@ -1251,6 +1256,11 @@ msgstr ""
 msgid "{count, plural, one {# turn} other {# turns}}"
 msgstr ""
 
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "{count, plural, one {# Ulysses comment kept as a note.} other {# Ulysses comments kept as notes.}}"
+msgstr ""
+
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "{count, plural, one {# value} other {# values}}"
@@ -1299,6 +1309,7 @@ msgstr ""
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -1309,6 +1320,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
+#: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "{count, plural, one {Import # picture} other {Import # pictures}}"
 msgstr ""
 
@@ -4695,6 +4707,7 @@ msgstr ""
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -4705,6 +4718,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
+#: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "About {size} MB."
 msgstr ""
 
@@ -12438,6 +12452,16 @@ msgstr ""
 msgid "Import spreadsheet…"
 msgstr ""
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import TextBundle…"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import TextPack…"
+msgstr ""
+
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "Import the episode"
@@ -12947,6 +12971,11 @@ msgstr ""
 msgid "It has more lines than a Markdown import reads."
 msgstr ""
 
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "It has more lines than a TextBundle import reads."
+msgstr ""
+
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "It has more lines than an HTML import reads."
@@ -12962,9 +12991,19 @@ msgstr ""
 msgid "It holds no Markdown files."
 msgstr ""
 
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "It holds no Markdown text file."
+msgstr ""
+
 #. The export dialog's Proof. Interpolated values: fileName and files are file names; formatLabel is the format's name in the format list; message and reason are why it failed; shown and total are counts grouped for the formatter locale.
 #: apps/desktop/src/components/ExportProofView.tsx
 msgid "It is a binary file that Caotang cannot draw here, and a look-alike drawn in its place could differ from the real file. The Draft shows what goes in; compile and open the file to see its pages. Markdown, plain text and the other text formats (Fountain, Final Draft, the Ink story, the CSV tables, the prompt pack and the coherence report) have a Proof."
+msgstr ""
+
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "It is a Fountain script. Use Import script to import it."
 msgstr ""
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
@@ -12975,6 +13014,11 @@ msgstr ""
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/markdown-source.ts
 msgid "It is larger than a Markdown import reads."
+msgstr ""
+
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "It is larger than a TextBundle import reads."
 msgstr ""
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
@@ -13020,6 +13064,11 @@ msgstr ""
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "It is not a Scapple import."
+msgstr ""
+
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "It is not a TextBundle import."
 msgstr ""
 
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -13192,9 +13241,11 @@ msgstr ""
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/epub-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "Its text encoding could not be recognised. Save it as UTF-8 and import it again."
 msgstr ""
 
@@ -16406,7 +16457,9 @@ msgstr ""
 msgid "Nothing was scanned: no document was open to this scan.{why}"
 msgstr ""
 
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/components/FdxImportDialog.tsx
+#: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "Notices"
 msgstr ""
 
@@ -18664,6 +18717,7 @@ msgstr ""
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
@@ -18686,6 +18740,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
+#: apps/desktop/src/import-preview/textbundle-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Reading {file}…"
 msgstr ""
@@ -23265,6 +23320,21 @@ msgstr ""
 msgid "text writes"
 msgstr ""
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "TextBundle"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "TextBundle folder"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "TextPack zip"
+msgstr ""
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "That card is no longer waiting for a decision, so nothing was sent."
@@ -24671,6 +24741,11 @@ msgstr ""
 #. Private Background model hook settings.
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "The hook can only propose a change to the note or synopsis text. You review the original and the replacement on a new approval card, even in Auto mode."
+msgstr ""
+
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "The iA Writer Authorship block was kept out of the body."
 msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
@@ -26259,6 +26334,18 @@ msgstr ""
 msgid "The text of {title} is too long; text after {value} characters is left out."
 msgstr ""
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The TextBundle could not be read: {problem}"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The TextBundle is too large to import."
+msgstr ""
+
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -27560,6 +27647,11 @@ msgstr ""
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "This tests the form above, including unsaved changes. It reads only local project state and the text below. No action runs, no file is written and no provider is called."
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "This TextPack is too large to import."
 msgstr ""
 
 #. Read-only MCP hooks in project Settings.
@@ -29060,6 +29152,11 @@ msgstr ""
 #: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "What the import does"
+msgstr ""
+
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "What the import mapped"
 msgstr ""
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
