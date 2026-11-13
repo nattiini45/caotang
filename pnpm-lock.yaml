@@ -366,6 +366,9 @@ importers:
       '@caotang/import-table':
         specifier: workspace:*
         version: link:../../packages/import-table
+      '@caotang/import-textbundle':
+        specifier: workspace:*
+        version: link:../../packages/import-textbundle
       '@caotang/import-xlsx':
         specifier: workspace:*
         version: link:../../packages/import-xlsx

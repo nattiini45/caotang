@@ -28,6 +28,7 @@ import type { Yw7Result } from '@caotang/import-yw7';
 import type { NovelWriterResult } from '@caotang/import-novelwriter';
 import type { ScappleResult } from '@caotang/import-scapple';
 import type { MarkdownResult } from '@caotang/import-markdown';
+import type { TextBundleResult } from '@caotang/import-textbundle';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
@@ -55,7 +56,9 @@ export type ReaderOpen =
   | { readonly kind: 'open'; readonly reader: 'markdown-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
   | { readonly kind: 'open'; readonly reader: 'markdown-zip'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'novelwriter'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'novelwriter-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] };
+  | { readonly kind: 'open'; readonly reader: 'novelwriter-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
+  | { readonly kind: 'open'; readonly reader: 'textbundle-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
+  | { readonly kind: 'open'; readonly reader: 'textbundle-zip'; readonly bytes: Uint8Array };
 
 /** Reads the cached input again with these options. A text read decodes and builds blocks; an RTF read parses. */
 export type ReaderRead =
@@ -76,7 +79,8 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'yw7' }
   | { readonly kind: 'read'; readonly reader: 'scapple' }
   | { readonly kind: 'read'; readonly reader: 'markdown' }
-  | { readonly kind: 'read'; readonly reader: 'novelwriter' };
+  | { readonly kind: 'read'; readonly reader: 'novelwriter' }
+  | { readonly kind: 'read'; readonly reader: 'textbundle' };
 
 /** An RTF or `.rtfd` read's result, with its error flattened to a code and a message so it survives the clone. */
 export type SerializableRtfResult =
@@ -102,7 +106,8 @@ export type ReaderResult =
   | { readonly kind: 'yw7'; readonly result: Yw7Result }
   | { readonly kind: 'scapple'; readonly result: ScappleResult }
   | { readonly kind: 'markdown'; readonly result: MarkdownResult }
-  | { readonly kind: 'novelwriter'; readonly result: NovelWriterResult };
+  | { readonly kind: 'novelwriter'; readonly result: NovelWriterResult }
+  | { readonly kind: 'textbundle'; readonly result: TextBundleResult };
 
 /**
  * A captions read: the decode's own answer and the parse of its text, or the decode's refusal unchanged (the encoding ask, the size
@@ -147,6 +152,7 @@ export function resultTransferList(result: ReaderResult): Transferable[] {
   else if (result.kind === 'docx' && result.result.ok) pictures = result.result.value.assetData.values();
   else if (result.kind === 'kanka' && result.result.ok) pictures = result.result.value.assetData.values();
   else if (result.kind === 'markdown' && result.result.ok) pictures = result.result.value.assetData.values();
+  else if (result.kind === 'textbundle' && result.result.ok) pictures = result.result.value.assetData.values();
   else return [];
   const seen = new Set<ArrayBuffer>();
   const buffers: Transferable[] = [];
