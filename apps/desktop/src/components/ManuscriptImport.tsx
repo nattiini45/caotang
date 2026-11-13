@@ -43,6 +43,8 @@ export function ManuscriptImportActions(): ReactNode {
   const markdownFolder = useRef<HTMLInputElement>(null);
   const textbundleFile = useRef<HTMLInputElement>(null);
   const textbundleFolder = useRef<HTMLInputElement>(null);
+  const obsidianFolder = useRef<HTMLInputElement>(null);
+  const obsidianZip = useRef<HTMLInputElement>(null);
 
   const failed = (file: File, failure: unknown): void => {
     const problem = failure instanceof Error ? failure.message : String(failure);
@@ -399,6 +401,62 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
+  const openObsidianZip = async (file: File): Promise<void> => {
+    try {
+      const { obsidianZipPreviewSource } = await import('../import-preview/obsidian-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: obsidianZipPreviewSource(file.name, bytes) });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  // An Obsidian vault is a folder of notes (plus .obsidian/ config); it is picked whole, the bytes read here (I/O) and the vault
+  // parsed in the preview's Worker (import-obsidian.md).
+  const openObsidianFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+    if (list.length === 0) return;
+    try {
+      const { obsidianPreviewSource } = await import('../import-preview/obsidian-source.js');
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const total = list.reduce((sum, file) => sum + file.size, 0);
+      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+        report({ text: t`The Obsidian vault is too large to import.`, tone: 'error' });
+        return;
+      }
+      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
+      if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
+        report({ text: t`The Obsidian vault is too large to import.`, tone: 'error' });
+        return;
+      }
+      openImportPreview({ source: obsidianPreviewSource(top, read) });
+    } catch (failure) {
+      report({ text: t`The Obsidian vault could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
+  const openObsidianFolder = async (files: readonly File[]): Promise<void> => {
+    const list = [...files];
+    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`Obsidian vault`;
+    await openObsidianFiles(top, list.map((file) => ({
+      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
+      size: file.size,
+      read: async () => new Uint8Array(await file.arrayBuffer()),
+    })));
+  };
+
+  const pickObsidianFolder = async (): Promise<void> => {
+    if (!folderAccessSupported()) {
+      obsidianFolder.current?.click();
+      return;
+    }
+    try {
+      const picked = await pickedFolderFiles();
+      if (picked !== null) await openObsidianFiles(picked.name, picked.files);
+    } catch (failure) {
+      report({ text: t`The Obsidian vault could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
   const openTextPack = async (file: File): Promise<void> => {
     try {
       const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
@@ -548,6 +606,12 @@ export function ManuscriptImportActions(): ReactNode {
       <button type="button" className="button is-quiet" onClick={() => void pickTextBundleFolder()}>
         <Trans>Import TextBundle…</Trans>
       </button>
+      <button type="button" className="button is-quiet" onClick={() => obsidianZip.current?.click()}>
+        <Trans>Import Obsidian zip…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => void pickObsidianFolder()}>
+        <Trans>Import Obsidian vault…</Trans>
+      </button>
 
       <input
         ref={textFile}
@@ -675,6 +739,32 @@ export function ManuscriptImportActions(): ReactNode {
           const list = files === null ? [] : [...files];
           event.currentTarget.value = '';
           if (list.length > 0) void openMarkdownFolder(list);
+        }}
+      />
+      <input
+        ref={obsidianZip}
+        type="file"
+        hidden
+        accept=".zip,application/zip"
+        aria-label={t`Obsidian vault zip`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openObsidianZip(file);
+        }}
+      />
+      <input
+        ref={obsidianFolder}
+        type="file"
+        multiple
+        hidden
+        aria-label={t`Obsidian vault folder`}
+        {...{ webkitdirectory: '' }}
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          const list = files === null ? [] : [...files];
+          event.currentTarget.value = '';
+          if (list.length > 0) void openObsidianFolder(list);
         }}
       />
       <input
