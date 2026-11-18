@@ -86,7 +86,7 @@ The preview's in-memory `import.preview` phase is `loading`, `failed` (reading f
 imports stage theirs. Its params: `parentId` (the manuscript, or a folder of the manuscript: folders are appended, never merged),
 `nodes` (the tree in reading order, each naming its parent folder by index; a top-level node goes under `parentId`, or under
 research with `place: 'research'`; a document may carry the import scene metadata of import-table.md §4), `vocabulary` (the terms to add), `codex` (`codex.importBatch` entries, which may name an
-imported document by index as `node`, other imported documents to attach as `alsoAttach`, and pending `import:` picture refs as `visualRefs`; a row may also carry outgoing relations to other rows or existing entries), and `pictures`.
+imported document by index as `node`, other imported documents to attach as `alsoAttach`, and pending `import:` picture refs as `visualRefs`; a row may also carry outgoing relations to other rows or existing entries), and `pictures`. A source may set `PreviewNode.place` to `research` on its **top-level** nodes to send its whole import to Research (a Bear `.bear2bk` backup); front and back matter also offer `manuscript` and `skip`.
 
 - **A document's kind.** A document node may carry `kind` — `screenplay`, `av-script` or `comic-script`, the kinds `binder.create`
   takes for a document — and the apply makes that kind of document; absent, the document is prose. A folder takes no kind. The

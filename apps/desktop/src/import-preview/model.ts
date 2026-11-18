@@ -55,7 +55,7 @@ export interface PreviewNode {
   readonly kind?: 'screenplay' | 'av-script' | 'comic-script' | 'show' | 'storyboard';
   /** Timeline declarations a scene starts with (CSV/TSV timeline import). */
   readonly sceneMeta?: ImportTreeNode['sceneMeta'];
-  /** Front and back matter only: where it goes. `skip` keeps it out (and the report says so). */
+  /** Where a top-level node goes. Front and back matter offer `skip` (kept out, and the report says so); a source whose import belongs in Research (a Bear backup) sets `research` on its top-level nodes. */
   readonly place?: 'manuscript' | 'research' | 'skip';
   /** The source's own fields (front-matter keys, CSV columns), mapped by the writer in the Fields section. */
   readonly fields?: Readonly<Record<string, string | readonly string[]>>;
