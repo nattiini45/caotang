@@ -24,7 +24,8 @@ type State =
   | { readonly reader: 'ao3'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly reader: 'kanka'; readonly archive: ImportArchive }
   | { readonly reader: 'docx'; readonly bytes: Uint8Array; readonly archive: ImportArchive }
-  | { readonly reader: 'odt'; readonly bytes: Uint8Array };
+  | { readonly reader: 'odt'; readonly bytes: Uint8Array }
+  | { readonly reader: 'yw7'; readonly bytes: Uint8Array };
 
 /** Flattens an RTF or archive refusal to a code and a message, so it survives the structured clone (an Error's own `code` does not). */
 function serialiseRtf(result: RtfReadResult | RtfdReadResult): SerializableRtfResult {
@@ -36,7 +37,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
   let state: State | null = null;
 
   const open = async (req: ReaderOpen): Promise<void> => {
-    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland') {
+    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland') {
       state = { reader: req.reader, bytes: req.bytes };
       return;
     }
@@ -109,6 +110,11 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       if (state.reader !== 'xlsx') throw new Error('The import reader is not an Excel workbook reader.');
       const { readXlsx } = await import('@caotang/import-xlsx');
       return { kind: 'xlsx', result: await readXlsx(state.bytes, req.sheet === undefined ? {} : { sheet: req.sheet }) };
+    }
+    if (req.reader === 'yw7') {
+      if (state.reader !== 'yw7') throw new Error('The import reader is not a yWriter reader.');
+      const { readYw7 } = await import('@caotang/import-yw7');
+      return { kind: 'yw7', result: readYw7(state.bytes) };
     }
     if (req.reader === 'inklewriter') {
       if (state.reader !== 'inklewriter') throw new Error('The import reader is not an Inklewriter reader.');
