@@ -121,6 +121,15 @@ describe('readNovelWriter', () => {
   });
 
 
+  it('keeps chapter heading comments in the approximation scene', async () => {
+    const chapter = CHAPTER.replace('%Synopsis: The opening chapter.', '%Synopsis: The opening chapter.\n% A chapter-only comment.');
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const scenes = result.value.parts[0]?.chapters[0]?.scenes ?? [];
+    expect(scenes.find((scene) => scene.title === 'Chapter One text')?.notes.join('\n')).toContain('A chapter-only comment');
+  });
+
   it('reports footnote expansion that truncates a scene and warns for inactive notes', async () => {
     const longBody = `${'x'.repeat(999_990)}[footnote:fn]\n\n%Footnote.fn: ${'y'.repeat(200)}`;
     const chapter = CHAPTER.replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', longBody);

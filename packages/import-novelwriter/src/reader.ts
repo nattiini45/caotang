@@ -519,7 +519,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
         part = { title: segment.title || item.name, ...(segment.synopsis ? { synopsis: cut(segment.synopsis, SYNOPSIS_CHARS) } : {}), chapters: [] };
         parts.push(part);
         chapter = undefined;
-        if (segment.bodyLines.some((line) => line.trim() !== '')) {
+        if (segment.bodyLines.some((line) => line.trim() !== '') || segment.notes.length > 0 || segment.ignored > 0) {
           losses.push({ code: 'field', subject: 'chapter-text', title: segment.title, message: `Text under the part heading "${segment.title}" is imported as a scene because Caotang folders hold no text.` });
           addScene(segment, item, segment.title || item.name, '');
         }
@@ -528,7 +528,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
         chapterCount += 1;
         chapter = { id: `chapter-${chapterCount}`, title: segment.title || item.name, synopsis: cut(segment.synopsis, SYNOPSIS_CHARS), scenes: [] };
         ensurePart().chapters.push(chapter);
-        if (segment.bodyLines.some((line) => line.trim() !== '')) {
+        if (segment.bodyLines.some((line) => line.trim() !== '') || segment.notes.length > 0 || segment.ignored > 0) {
           losses.push({ code: 'field', subject: 'chapter-text', title: segment.title, message: `Text under the chapter heading "${segment.title}" is imported as a scene because Caotang folders hold no text.` });
           addScene(segment, item, `${segment.title} text`, '');
         }
