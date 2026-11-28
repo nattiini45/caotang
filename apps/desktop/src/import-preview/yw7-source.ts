@@ -235,6 +235,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       }
       lists.push({ heading: t`yWriter`, label: t`What the project carried`, lines: carried });
       const approximated: string[] = [];
+      if (read.project.title !== undefined || read.project.author !== undefined || read.project.wordTarget !== undefined) approximated.push(t`The project title, author and word target stay on a Research document; the open project's details and goals are unchanged.`);
       const clocks = read.losses.filter((loss) => loss.code === 'clock-time' || loss.code === 'calendar-date' || loss.code === 'sub-day-duration').length;
       if (clocks > 0) approximated.push(plural(clocks, { one: 'One clock time, date or sub-day length sits in the scene’s notes: the timeline counts whole days only', other: '# clock times, dates or sub-day lengths sit in the scenes’ notes: the timeline counts whole days only' }));
       if (approximated.length > 0) lists.push({ heading: t`yWriter`, label: t`What was approximated`, lines: approximated });

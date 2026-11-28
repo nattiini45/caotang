@@ -24746,6 +24746,11 @@ msgstr "Das Projekt hat diesen Begriff nicht mehr, daher liefert dieser Filter k
 msgid "the project panel"
 msgstr "das Projekt-Panel"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The project title, author and word target stay on a Research document; the open project's details and goals are unchanged."
+msgstr "Projekttitel, Autor und Wortziel bleiben auf einem Recherche-Dokument; die Angaben und Ziele des offenen Projekts bleiben unverändert."
+
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "The project was not changed. Nothing is applied from a replay."
