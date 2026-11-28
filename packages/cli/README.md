@@ -1,6 +1,6 @@
 # `@caotang/cli` — the `caotang` command
 
-`caotang agent` runs one turn of Caotang's agent on a project folder and exits: from a terminal, a Makefile, a cron job or CI. It is [`@caotang/sdk`](../sdk/README.md) with flags. `caotang scan` runs the deterministic continuity checks on a folder with no model and no key ([`@caotang/scan`](../scan/src/index.ts); the flags and exit codes are in the [README](../../README.md#continuity-checks-in-ci)). The design is [agent-harness.md](../../docs/architecture/agent-harness.md) §4 and §11, and the flags and exit codes are in the [README](../../README.md#caotang-from-the-command-line).
+`caotang agent` runs one turn of Caotang's agent on a project folder and exits: from a terminal, a Makefile, a cron job or CI. It is [`@caotang/sdk`](../sdk/README.md) with flags. `caotang scan` runs the deterministic continuity checks on a folder with no model and no key ([`@caotang/scan`](../scan/src/index.ts); the flags and exit codes are in the [README](../../docs/REFERENCE.md#continuity-checks-in-ci)). The design is [agent-harness.md](../../docs/architecture/agent-harness.md) §4 and §11, and the flags and exit codes are in the [README](../../docs/REFERENCE.md#caotang-from-the-command-line).
 
 ```sh
 pnpm --filter @caotang/cli build          # writes dist/caotang.mjs, dist/fonts/ and dist/webp_dec.wasm

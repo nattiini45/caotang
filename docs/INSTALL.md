@@ -13,10 +13,10 @@ nothing is sent anywhere except the AI provider and the MCP servers you configur
 
 ## Where a package comes from
 
-There is no download page yet: the app is built, but no release has been tagged. Until one is, you can have a package in either of two ways.
+Each `desktop-v<version>` tag publishes a GitHub **pre-release** on the [releases page](https://github.com/nattiini45/caotang/releases) with every package and one `SHA256SUMS` file covering them all; while the builds are unsigned, its title says "unsigned". Without a release you can still have a package in either of two ways.
 
 - **Build one from this source.** From a checkout, `pnpm install`, then the packaging script for your platform: `pnpm --filter @caotang/desktop-shell run package:mac-arm64` or `package:mac-x64` on a Mac, `package:linux` on Linux, and on Windows `package:win:dir` followed by `package:win:installer`, because the installer is built from the unpacked app the first script leaves behind. Each script needs the platform it packages. The files land in `apps/desktop-shell/release/`. These scripts do not write a `SHA256SUMS` file: that is CI's, so make your own when you want to check a package moved intact, with `shasum -a 256 <file>` on macOS and Linux or `Get-FileHash <file> -Algorithm SHA256` on Windows. The [development shell's README](../apps/desktop-shell/README.md) has the details, including how to run the app without packaging it.
-- **Take a CI run's packages.** [`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml) builds the packages on GitHub-hosted runners, both for a `desktop-v<version>` tag and for a manual run. Its packages and their `SHA256SUMS` files are workflow artifacts of that run, on the run's summary page under *Artifacts*: a manual run publishes nothing, and a tag builds the same files without a release page to download them from yet.
+- **Take a CI run's packages.** [`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml) builds the packages on GitHub-hosted runners, both for a `desktop-v<version>` tag and for a manual run. Its packages and their `SHA256SUMS` files are workflow artifacts of that run, on the run's summary page under *Artifacts*: a manual run publishes nothing.
 
 Either way, the file you get is built from this repository's source, and when CI built it, the hash in its `SHA256SUMS` is what you compare your copy against.
 
