@@ -75,6 +75,19 @@ describe('what the scan reads', () => {
     expect(scan.rows[0]?.where).toBe('Elena — Elena’s notes');
   });
 
+  it('reads a codex entry’s own name, which is imported text too', () => {
+    const rows = [row({ name: INJECTION })];
+    const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, {}));
+    expect(scan.total).toBeGreaterThan(0);
+  });
+
+  it('reads codex aliases, which are imported text too', () => {
+    const rows = [row({ aliases: ['The captain', INJECTION] })];
+    const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, {}));
+    expect(scan.total).toBeGreaterThan(0);
+    expect(scan.rows[0]?.where).toBe('Elena');
+  });
+
   it('names the entry by the name the writer chose', () => {
     const rows = [row({ description: INJECTION })];
     const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, { c1: { action: 'rename', name: 'The captain' } }));
@@ -92,6 +105,12 @@ describe('what the scan reads', () => {
     const rows = [row({ page: { title: 'Elena', body: INJECTION } })];
     const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, { c1: { action: 'page' } }));
     expect(scan.total).toBeGreaterThan(0);
+  });
+
+  it('does not read a page-only row’s name, aliases or description: they are not imported', () => {
+    const rows = [row({ name: INJECTION, aliases: [INJECTION], description: INJECTION, page: { title: 'Elena', body: 'The captain.' } })];
+    const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, { c1: { action: 'page' } }));
+    expect(scan.total).toBe(0);
   });
 
   it('clean text of every kind finds nothing', () => {

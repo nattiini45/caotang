@@ -29,6 +29,9 @@ export function ManuscriptImportActions(): ReactNode {
   const kankaFile = useRef<HTMLInputElement>(null);
   const docxFile = useRef<HTMLInputElement>(null);
   const odtFile = useRef<HTMLInputElement>(null);
+  const tableFile = useRef<HTMLInputElement>(null);
+  const yw7File = useRef<HTMLInputElement>(null);
+  const plottrFile = useRef<HTMLInputElement>(null);
 
   const failed = (file: File, failure: unknown): void => {
     const problem = failure instanceof Error ? failure.message : String(failure);
@@ -186,7 +189,7 @@ export function ManuscriptImportActions(): ReactNode {
       const { odtPreviewSource, odtSizeRefusal } = await import('../import-preview/odt-source.js');
       const { XML_LIMITS } = await import('@caotang/import-read/xml');
       if (file.size > XML_LIMITS.maxInput) {
-        const [first, second] = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+        const [first, second] = new Uint8Array(await file.slice(0, 4).arrayBuffer());
         const maxBytes = first === 0x50 && second === 0x4b
           ? (await import('@caotang/import-read/zip')).ARCHIVE_LIMITS.maxArchiveBytes
           : XML_LIMITS.maxInput;
@@ -198,6 +201,54 @@ export function ManuscriptImportActions(): ReactNode {
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
       openImportPreview({ source: odtPreviewSource(file.name, bytes) });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  const openTable = async (file: File): Promise<void> => {
+    try {
+      const { tablePreviewSource, tableSizeRefusal } = await import('../import-preview/table-source.js');
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      const refusal = tableSizeRefusal(file.name, file.size, head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04);
+      if (refusal !== undefined) {
+        report({ text: refusal, tone: 'error' });
+        return;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const opened = tablePreviewSource(file.name, bytes);
+      if (!opened.ok) {
+        report({ text: opened.message, tone: 'error' });
+        return;
+      }
+      openImportPreview({ source: opened.source });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  const openYw7 = async (file: File): Promise<void> => {
+    try {
+      const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
+      if (file.size > MAX_TEXT_BYTES) {
+        report({ text: t`This yWriter file is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { yw7PreviewSource } = await import('../import-preview/yw7-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: yw7PreviewSource(file.name, bytes) });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  const openPlottr = async (file: File): Promise<void> => {
+    try {
+      if (file.size > 25_000_000) throw new Error(t`The Plottr file is larger than one import reads: at most 25 MB.`);
+      const { plottrPreviewSource } = await import('../import-preview/plottr-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const opened = plottrPreviewSource(file.name, bytes);
+      openImportPreview({ source: opened.source });
     } catch (failure) {
       failed(file, failure);
     }
@@ -250,8 +301,17 @@ export function ManuscriptImportActions(): ReactNode {
       <button type="button" className="button is-quiet" onClick={() => odtFile.current?.click()}>
         <Trans>Import OpenDocument…</Trans>
       </button>
+      <button type="button" className="button is-quiet" onClick={() => tableFile.current?.click()}>
+        <Trans>Import spreadsheet…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => plottrFile.current?.click()}>
+        <Trans>Import Plottr…</Trans>
+      </button>
       <button type="button" className="button is-quiet" onClick={() => kankaFile.current?.click()}>
         <Trans>Import Kanka…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => yw7File.current?.click()}>
+        <Trans>Import yWriter…</Trans>
       </button>
       <input
         ref={textFile}
@@ -287,6 +347,30 @@ export function ManuscriptImportActions(): ReactNode {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file !== undefined) void openCaptions(file);
+        }}
+      />
+      <input
+        ref={yw7File}
+        type="file"
+        hidden
+        accept=".yw7,text/xml"
+        aria-label={t`yWriter file`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openYw7(file);
+        }}
+      />
+      <input
+        ref={tableFile}
+        type="file"
+        hidden
+        accept=".csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        aria-label={t`Spreadsheet file`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openTable(file);
         }}
       />
       <input
@@ -339,6 +423,18 @@ export function ManuscriptImportActions(): ReactNode {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file !== undefined) void openAo3(file);
+        }}
+      />
+      <input
+        ref={plottrFile}
+        type="file"
+        hidden
+        accept=".pltr,application/json"
+        aria-label={t`Plottr file`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openPlottr(file);
         }}
       />
       <input

@@ -16,7 +16,7 @@ import type { RtfReadResult, RtfdReadResult } from '@caotang/import-rtf';
 import type { ReaderOpen, ReaderRead, ReaderResult, SerializableRtfResult } from './reader-protocol.js';
 
 type State =
-  | { readonly reader: 'text' | 'captions' | 'rtf' | 'inklewriter' | 'highland'; readonly bytes: Uint8Array }
+  | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland'; readonly bytes: Uint8Array }
   | { readonly reader: 'rtfd'; readonly archive: ImportArchive }
   | { readonly reader: 'html'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly reader: 'html-archive'; readonly archive: ImportArchive }
@@ -24,7 +24,8 @@ type State =
   | { readonly reader: 'ao3'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly reader: 'kanka'; readonly archive: ImportArchive }
   | { readonly reader: 'docx'; readonly bytes: Uint8Array; readonly archive: ImportArchive }
-  | { readonly reader: 'odt'; readonly bytes: Uint8Array };
+  | { readonly reader: 'odt'; readonly bytes: Uint8Array }
+  | { readonly reader: 'yw7'; readonly bytes: Uint8Array };
 
 /** Flattens an RTF or archive refusal to a code and a message, so it survives the structured clone (an Error's own `code` does not). */
 function serialiseRtf(result: RtfReadResult | RtfdReadResult): SerializableRtfResult {
@@ -36,7 +37,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
   let state: State | null = null;
 
   const open = async (req: ReaderOpen): Promise<void> => {
-    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland') {
+    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'plottr' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland') {
       state = { reader: req.reader, bytes: req.bytes };
       return;
     }
@@ -91,6 +92,34 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
         kind: 'captions',
         result: { status: 'read', encoding: decoded.encoding, guessed: decoded.guessed, candidates: decoded.candidates, parse: parseCaptions(decoded.text) },
       };
+    }
+    if (req.reader === 'table') {
+      if (state.reader !== 'table') throw new Error('The import reader is not a table reader.');
+      const { decodePlainText, normalisePlainText } = await import('@caotang/import-read/text');
+      const { parseTableText } = await import('@caotang/import-table');
+      const decoded = decodePlainText(state.bytes, req.encoding === undefined ? {} : { encoding: req.encoding });
+      if (decoded.status !== 'decoded') return { kind: 'table', result: { status: 'undecoded', decode: decoded } };
+      const text = normalisePlainText(decoded.text).text;
+      const parse = parseTableText(text, req.delimiter === undefined ? {} : { delimiter: req.delimiter });
+      return {
+        kind: 'table',
+        result: { status: 'read', encoding: decoded.encoding, guessed: decoded.guessed, candidates: decoded.candidates, parse },
+      };
+    }
+    if (req.reader === 'xlsx') {
+      if (state.reader !== 'xlsx') throw new Error('The import reader is not an Excel workbook reader.');
+      const { readXlsx } = await import('@caotang/import-xlsx');
+      return { kind: 'xlsx', result: await readXlsx(state.bytes, req.sheet === undefined ? {} : { sheet: req.sheet }) };
+    }
+    if (req.reader === 'yw7') {
+      if (state.reader !== 'yw7') throw new Error('The import reader is not a yWriter reader.');
+      const { readYw7 } = await import('@caotang/import-yw7');
+      return { kind: 'yw7', result: readYw7(state.bytes) };
+    }
+    if (req.reader === 'plottr') {
+      if (state.reader !== 'plottr') throw new Error('The import reader is not a Plottr reader.');
+      const { readPlottr } = await import('@caotang/import-plottr');
+      return { kind: 'plottr', result: readPlottr(state.bytes) };
     }
     if (req.reader === 'inklewriter') {
       if (state.reader !== 'inklewriter') throw new Error('The import reader is not an Inklewriter reader.');
