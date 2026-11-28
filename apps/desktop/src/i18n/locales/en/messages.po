@@ -506,8 +506,13 @@ msgstr "“{title}” is {words} words long. Check that no chapter heading was m
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
-msgid "“{title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it."
-msgstr "“{title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it."
+msgid "“{title}” is a yWriter {kind} scene. It stays in the manuscript with the {kind} keyword; Caotang has no compile exclusion for it."
+msgstr "“{title}” is a yWriter {kind} scene. It stays in the manuscript with the {kind} keyword; Caotang has no compile exclusion for it."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+#~ msgid "“{title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it."
+#~ msgstr "“{title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it."
 
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
@@ -10373,8 +10378,8 @@ msgstr "Entries of this type share the field. Enter a new type name to use it fo
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
-msgid "Entry"
-msgstr "Entry"
+#~ msgid "Entry"
+#~ msgstr "Entry"
 
 #: apps/desktop/src/components/CodexDetails.tsx
 msgid "Entry type"
@@ -15874,7 +15879,6 @@ msgstr "Note: <0/>"
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/app/coherence-report-words.ts
 #: apps/desktop/src/app/findings-model.ts
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -15883,7 +15887,6 @@ msgstr "Note: <0/>"
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/highland-source.ts
 #: apps/desktop/src/import-preview/inklewriter-source.ts
-#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Notes"
 msgstr "Notes"
 

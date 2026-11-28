@@ -16,7 +16,7 @@ is its body: `[i]`/`[b]` and `[h1]`–`[h3]` become Markdown emphasis and headin
 paired markup is dropped while its words are kept; both are counted in the losses. Semicolon-separated `Tags` become
 keywords, `Goal`, `Conflict`, `Outcome` and `Notes` the scene's notes, and a `Status` of 1-5 a status through the
 preview's field mapping (the file's own names, or Outline, Draft, First edit, Second edit, Done). An `Unused` scene
-stays in the manuscript with the `unused` keyword; Caotang has no compile exclusion, so this approximation is named in
+stays in the manuscript with an `unused`, `notes` or `to-do` keyword matching its yWriter scene type; Caotang has no compile exclusion, so this approximation is named in
 the losses and the writer may leave the scene out of the import or compile.
 
 A chapter is notes when `ChapterType` is 1 or, without it, legacy `Type` is 1; to-do when `ChapterType` is 2; unused
@@ -42,6 +42,6 @@ project's own metadata, and the word target does not become a writing goal.
 
 §6 Losses and refusals. The preview's loss list names the dropped underline and unknown markup, the calendar dates,
 clock times and sub-day lengths that the timeline cannot represent, the pictures that are named but absent, every
-chapter the import moved to Research, and every unused scene whose compile behaviour is approximated by a keyword. A
+chapter the import moved to Research, and every notes, to-do or unused scene whose compile behaviour is approximated by a keyword. A
 file that is not a `YWRITER7`/`YW7` document, an XML file that does not parse, and one over the text cap are refused
 before the preview opens; a file with no chapters, scenes or entries reads as empty.

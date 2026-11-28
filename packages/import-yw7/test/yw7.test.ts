@@ -94,6 +94,18 @@ describe('readYw7', () => {
     expect(scene?.body).toContain('**Later**');
     expect(scene?.body).toContain('# Part one');
   });
+  it('keeps notes and to-do scenes distinct from unused scenes', () => {
+    const xml = `<?xml version="1.0"?><YWRITER7><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Note</Title><Unused>-1</Unused><Fields><Field_SceneType>1</Field_SceneType></Fields><SceneContent>Note.</SceneContent></SCENE><SCENE><ID>2</ID><Title>Todo</Title><Unused>-1</Unused><Fields><Field_SceneType>2</Field_SceneType></Fields><SceneContent>Todo.</SceneContent></SCENE></SCENES></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const scenes = result.value.parts.flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes));
+      expect(scenes[0]?.keywords).toContain('notes');
+      expect(scenes[1]?.keywords).toContain('to-do');
+      expect(result.value.losses.filter((loss) => loss.subject === 'unused-scene').map((loss) => loss.detail)).toEqual(['notes', 'to-do']);
+    }
+  });
+
   it('reads UTF-16', () => {
     const utf16Read = readYw7(utf16(FIXTURE));
     expect(utf16Read.ok).toBe(true);

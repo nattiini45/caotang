@@ -39,7 +39,10 @@ function yw7LossText(loss: Yw7Loss): string {
   if (loss.code === 'markup-underline') return plural(loss.count ?? 0, { one: 'One underlined passage kept its words but not its underline.', other: '# underlined passages kept their words but not their underline.' });
   if (loss.code === 'markup-tag') return plural(loss.count ?? 0, { one: 'One unknown yWriter markup tag kept its words but not its formatting.', other: '# unknown yWriter markup tags kept their words but not their formatting.' });
   if (loss.subject === 'image') return t`The picture “${value}” of “${title}” is named but is not in the file.`;
-  if (loss.subject === 'unused-scene') return t`“${title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it.`;
+  if (loss.subject === 'unused-scene') {
+    const kind = loss.detail ?? 'unused';
+    return t`“${title}” is a yWriter ${kind} scene. It stays in the manuscript with the ${kind} keyword; Caotang has no compile exclusion for it.`;
+  }
   if (loss.subject === 'invalid-date') return t`The date “${value}” of “${title}” could not be read as a calendar date.`;
   if (loss.subject === 'research-chapter') return t`“${title}” is not a manuscript chapter; its scenes went to Research with it.`;
   if (loss.code === 'clock-time') return t`The clock time of “${title}” sits in its notes: the timeline counts days.`;

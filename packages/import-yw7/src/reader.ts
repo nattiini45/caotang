@@ -256,9 +256,12 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       if (tags !== undefined) {
         for (const name of tags.split(';').map((item) => item.trim()).filter((item) => item !== '').slice(0, 32)) keywords.push(name.slice(0, 64));
       }
-      if (flag(field(scene, 'Unused'))) {
-        keywords.push('unused');
-        losses.push({ code: 'field', subject: 'unused-scene', title, message: `"${title}" is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it.`, count: 1 });
+      const sceneFields = firstChild(scene, 'Fields');
+      const sceneType = sceneFields === undefined ? undefined : field(sceneFields, 'Field_SceneType');
+      const sceneKind = sceneType === '1' ? 'notes' : sceneType === '2' ? 'to-do' : firstChild(scene, 'Unused') === undefined ? undefined : 'unused';
+      if (sceneKind !== undefined) {
+        keywords.push(sceneKind);
+        losses.push({ code: 'field', subject: 'unused-scene', title, detail: sceneKind, message: `"${title}" is a yWriter ${sceneKind} scene. It stays in the manuscript with the ${sceneKind} keyword; Caotang has no compile exclusion for it.`, count: 1 });
       }
       for (const key of ['Goal', 'Conflict', 'Outcome', 'Notes'] as const) {
         const value = field(scene, key);
