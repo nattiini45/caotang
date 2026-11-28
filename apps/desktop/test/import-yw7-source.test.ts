@@ -89,6 +89,6 @@ describe('the yWriter preview', () => {
     expect(scene(source, settings, 'First')?.notes).not.toContain('POV:');
     expect(scene(source, settings, 'First')?.notes).not.toContain('Present:');
     expect(source.metadata?.()).toEqual({ title: 'Dated book', author: 'A. Writer' });
-    expect(source.scanExtra?.().map((item) => item.text).join('\n')).toContain('Title: Dated book');
+    expect(source.scanExtra?.().map((item) => item.text).join('\n')).toContain('First');
   });
 });

@@ -207,16 +207,12 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
         preferPage: true,
       }));
     },
-    // The codex pages and research bodies are not all tree text, so the scan reads them here too.
+    // Titles are imported text too, and the tree scan reads bodies, notes and synopses rather than titles.
     scanExtra: (): ScanExtra[] => {
       const read = current;
       if (read === null) return [];
       const titles = read.parts.flatMap((part) => [part.title, ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]);
-      return [
-        ...(titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }]),
-        ...read.codex.map((row) => ({ label: t`Entry`, text: `${row.name}\n${row.page.body}` })),
-        ...read.research.map((doc) => ({ label: t`Notes`, text: `${doc.title}\n${doc.body}` })),
-      ];
+      return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
     },
     report: () => {
       const read = current;

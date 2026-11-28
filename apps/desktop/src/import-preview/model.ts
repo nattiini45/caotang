@@ -541,6 +541,7 @@ export function codexScanExtra(rows: readonly PreviewCodexRow[], answers: Readon
     const answer = answers[row.id];
     const name = answer !== undefined && answer.action === 'rename' && answer.name.trim() !== '' ? answer.name.trim() : row.name;
     if (row.description !== undefined && row.description !== '') parts.push({ label: name, text: row.description });
+    if (row.aliases !== undefined && row.aliases.length > 0) parts.push({ label: name, text: row.aliases.join('\n') });
     if (row.page !== undefined && row.page.body !== '') parts.push({ label: row.page.title === name ? name : `${name} — ${row.page.title}`, text: row.page.body });
   }
   return parts;

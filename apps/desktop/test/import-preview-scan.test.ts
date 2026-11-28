@@ -75,6 +75,13 @@ describe('what the scan reads', () => {
     expect(scan.rows[0]?.where).toBe('Elena — Elena’s notes');
   });
 
+  it('reads codex aliases, which are imported text too', () => {
+    const rows = [row({ aliases: ['The captain', INJECTION] })];
+    const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, {}));
+    expect(scan.total).toBeGreaterThan(0);
+    expect(scan.rows[0]?.where).toBe('Elena');
+  });
+
   it('names the entry by the name the writer chose', () => {
     const rows = [row({ description: INJECTION })];
     const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, { c1: { action: 'rename', name: 'The captain' } }));
