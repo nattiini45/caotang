@@ -126,6 +126,7 @@ These are the project's own rules (see `CONTRIBUTING.md` and `docs/decisions.md`
 - **Project files stay plain text.** A project is a folder: `caotang.json` (manifest), `coherence.json`, `docs/` (one file per scene, `.md` / `.fountain` / `.ink`), `codex/`, `assets/`, `exports/`, `sessions.jsonl`.
 - **Commits:** the subject is a plain sentence saying what is now true (`The export dialog shows a refused compile beside Compile.`), not "Fix bug". One logical change per commit.
 - **Pull requests:** one change, describable in a sentence or two; say what changed, why, and how you checked it; include tests (a unit test for module behaviour, an e2e test for anything a writer sees); update the writer-facing docs (`README.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`) when behaviour changes.
+- **README.md is the project overview, not a changelog.** Per-change notes go to `CHANGELOG.md` and `docs/USER-GUIDE.md`, never to the top of `README.md`. The README changes only when a feature section, the privacy section, the licence or the developer quick start changes; detailed reference material lives in `docs/REFERENCE.md`.
 - **User-facing text** is plain words, whole sentences, and names what the writer can do next.
 - **Tests never need a real provider key.** They run against the built-in mock and demo providers.
 
