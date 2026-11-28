@@ -501,18 +501,8 @@ msgstr "“{title}” is {words} words long. Check that no chapter heading was m
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
-#~ msgid "“{title}” is a {kind} chapter; its scenes went to Research with it."
-#~ msgstr "“{title}” is a {kind} chapter; its scenes went to Research with it."
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "“{title}” is a yWriter {kind} scene. It stays in the manuscript with the {kind} keyword; Caotang has no compile exclusion for it."
 msgstr "“{title}” is a yWriter {kind} scene. It stays in the manuscript with the {kind} keyword; Caotang has no compile exclusion for it."
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
-#~ msgid "“{title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it."
-#~ msgstr "“{title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it."
 
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
@@ -663,18 +653,6 @@ msgstr "(replaces the current one, {words} words): <0/>"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "(unchanged)"
 msgstr "(unchanged)"
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#. placeholder {0}: loss.count ?? 0
-#: apps/desktop/src/import-preview/yw7-source.ts
-msgid "{0, plural, one {One underlined passage kept its words but not its underline.} other {# underlined passages kept their words but not their underline.}}"
-msgstr "{0, plural, one {One underlined passage kept its words but not its underline.} other {# underlined passages kept their words but not their underline.}}"
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#. placeholder {0}: loss.count ?? 0
-#: apps/desktop/src/import-preview/yw7-source.ts
-msgid "{0, plural, one {One unknown yWriter markup tag kept its words but not its formatting.} other {# unknown yWriter markup tags kept their words but not their formatting.}}"
-msgstr "{0, plural, one {One unknown yWriter markup tag kept its words but not its formatting.} other {# unknown yWriter markup tags kept their words but not their formatting.}}"
 
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/ProviderSetup.tsx
@@ -1251,6 +1229,16 @@ msgstr "{count, plural, one {it} other {them}}"
 #: apps/desktop/src/components/EncodingDialog.tsx
 msgid "{count, plural, one {One file is not UTF-8 text} other {# files are not UTF-8 text}}"
 msgstr "{count, plural, one {One file is not UTF-8 text} other {# files are not UTF-8 text}}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{count, plural, one {One underlined passage kept its words but not its underline.} other {# underlined passages kept their words but not their underline.}}"
+msgstr "{count, plural, one {One underlined passage kept its words but not its underline.} other {# underlined passages kept their words but not their underline.}}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{count, plural, one {One unknown yWriter markup tag kept its words but not its formatting.} other {# unknown yWriter markup tags kept their words but not their formatting.}}"
+msgstr "{count, plural, one {One unknown yWriter markup tag kept its words but not its formatting.} other {# unknown yWriter markup tags kept their words but not their formatting.}}"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -10375,11 +10363,6 @@ msgstr "Entries and their links"
 #: apps/desktop/src/components/CodexDetails.tsx
 msgid "Entries of this type share the field. Enter a new type name to use it for this entry."
 msgstr "Entries of this type share the field. Enter a new type name to use it for this entry."
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
-#~ msgid "Entry"
-#~ msgstr "Entry"
 
 #: apps/desktop/src/components/CodexDetails.tsx
 msgid "Entry type"
