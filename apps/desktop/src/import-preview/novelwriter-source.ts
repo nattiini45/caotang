@@ -73,7 +73,7 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
       role: 'scene',
       title: scene.title,
       startBlock: start,
-      endBlock: Math.max(start, blocks.length - 1),
+      endBlock: blocks.length - 1,
       words: wordsIn(`${scene.synopsis} ${scene.body}`),
       ...(scene.synopsis === '' ? {} : { synopsis: scene.synopsis }),
       ...(scene.body === '' ? {} : { body: scene.body }),

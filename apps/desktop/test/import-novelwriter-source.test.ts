@@ -49,7 +49,8 @@ const files: Record<string, string> = {
   'content/000000000000a.nwd': '# Old\n\n@tag: Old\n\nOld text.',
 };
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const folderReq: ReaderOpen = { kind: 'open', reader: 'novelwriter-folder', files: Object.entries(files).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })) };
+const reqOf = (input: Record<string, string>): ReaderOpen => ({ kind: 'open', reader: 'novelwriter-folder', files: Object.entries(input).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })) });
+const folderReq = reqOf(files);
 
 const open = async (req: ReaderOpen = folderReq) => {
   const source = novelWriterPreviewSource('sample', req);
@@ -96,6 +97,15 @@ describe('the novelWriter preview', () => {
     const doc = flatten(chosenPlan.tree).find((node) => node.title === 'Old note');
     expect(doc?.place).toBe('research');
     expect(source.report?.(chosenPlan).flatMap((list) => list.lines).some((line) => line.includes('stays out'))).toBe(false);
+  });
+
+  it('keeps an empty scene out of the following scene\'s block range', async () => {
+    const source = await open(reqOf({ ...files, 'content/0000000000002.nwd': '## Chapter One\n\n### Empty\n\n### Full\n\nText.' }));
+    const nodes = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
+    const empty = nodes.find((node) => node.title === 'Empty');
+    const full = nodes.find((node) => node.title === 'Full');
+    expect(empty?.endBlock).toBeLessThan(empty?.startBlock ?? 0);
+    expect(full?.startBlock).toBeGreaterThan(empty?.endBlock ?? 0);
   });
 
   it('reads the same project from a zip', async () => {

@@ -133,28 +133,35 @@ const decodeUtf8 = (bytes: Uint8Array): string | undefined => {
 };
 
 function convertShortcodes(text: string, losses: Map<string, number>): string {
-  let out = '';
-  let pos = 0;
-  const pair = /\[([a-z]+)]([\s\S]*?)\[\/\1]/i;
-  while (pos < text.length) {
-    const rest = text.slice(pos);
-    const match = pair.exec(rest);
-    if (match === null) {
-      out += rest;
-      break;
+  const parse = (pos: number, closing: string | undefined, depth: number, active: readonly string[]): { out: string; end: number; closed: boolean } => {
+    if (depth > 32) return { out: text.slice(pos), end: text.length, closed: false };
+    let out = '';
+    let index = pos;
+    while (index < text.length) {
+      const close = closing === undefined ? '' : `[/${closing}]`;
+      if (close !== '' && text.slice(index, index + close.length).toLowerCase() === close) return { out, end: index + close.length, closed: true };
+      const open = /^\[([a-z]+)]/i.exec(text.slice(index));
+      if (open === null) {
+        out += text[index];
+        index += 1;
+        continue;
+      }
+      const tag = (open[1] ?? '').toLowerCase();
+      const inner = parse(index + open[0].length, tag, depth + 1, [...active, tag]);
+      if (inner.closed) {
+        if (tag === 'b' && !active.includes('b')) out += `**${inner.out}**`;
+        else if (tag === 'i' && !active.includes('i')) out += `_${inner.out}_`;
+        else if (tag === 'b' || tag === 'i') out += inner.out;
+        else {
+          losses.set(tag, (losses.get(tag) ?? 0) + 1);
+          out += inner.out;
+        }
+      } else out += open[0] + inner.out;
+      index = inner.end;
     }
-    out += rest.slice(0, match.index);
-    const tag = (match[1] ?? '').toLowerCase();
-    const inner = convertShortcodes(match[2] ?? '', losses);
-    if (tag === 'b') out += `**${inner}**`;
-    else if (tag === 'i') out += `_${inner}_`;
-    else {
-      losses.set(tag, (losses.get(tag) ?? 0) + 1);
-      out += inner;
-    }
-    pos += match.index + match[0].length;
-  }
-  return out;
+    return { out, end: index, closed: false };
+  };
+  return parse(0, undefined, 0, []).out;
 }
 
 function parseDocument(text: string): Segment[] {

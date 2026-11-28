@@ -121,6 +121,15 @@ describe('readNovelWriter', () => {
   });
 
 
+  it('pairs nested same-tag shortcodes with their matching closing tags', async () => {
+    const chapter = CHAPTER.replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', '[b]outer [b]inner[/b] end[/b] and [i]outer [i]inner[/i] end[/i]');
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.body).toContain('**outer inner end**');
+    expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.body).toContain('_outer inner end_');
+  });
+
   it('reads alternative headings, footnotes and formatting aids without silent drops', async () => {
     const project = PROJECT.replace('## Chapter One', '##! Chapter One');
     const chapter = CHAPTER.replace('### Arrival', '###! Arrival').replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', '>> Centred <<\nA note[br] with a break[footnote:fn1].\n\n%Footnote.fn1: The footnote text.\n\n%~ Ignored completely.\n\n@plot: Main\n\n[vspace:2]');
