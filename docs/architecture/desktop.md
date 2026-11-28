@@ -459,3 +459,8 @@ opens or updates one tracker issue named for the state, because nobody is watchi
 
 The job that builds packages also runs on `workflow_dispatch`, so the packaging can be proved without releasing anything: a
 dispatch publishes nothing and only leaves the packages and their checksums as workflow artifacts.
+
+On a tag push, the `publish` job, the only one with `contents: write`, waits for every build and packaging job (and each signing
+job, or its skip while signing is off), checks each package against its own `SHA256SUMS`, merges them into one, and creates a
+GitHub pre-release for the tag with the gh CLI. The notes are that version's `CHANGELOG.md` section when there is one; while
+`SIGNPATH_ENABLED` is not `true` the title says "unsigned" and the notes point to [`docs/INSTALL.md`](../INSTALL.md).
