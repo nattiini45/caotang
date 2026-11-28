@@ -50,6 +50,12 @@ describe('sceneMarkup', () => {
     expect(out.body).toBe('*it* **bd** ## Head u');
     expect(out.dropped).toBe(1);
   });
+
+  it('keeps literal prose from becoming Markdown, while yWriter markup still does', () => {
+    const out = sceneMarkup('*not emphasis* [i]yes[/i]\n# not a heading\n1. not a list [broken');
+    expect(out.body).toBe('\\*not emphasis\\* *yes*\n\\# not a heading\n1\\. not a list \\[broken');
+    expect(out.dropped).toBe(0);
+  });
 });
 
 describe('readYw7', () => {
@@ -94,6 +100,13 @@ describe('readYw7', () => {
     expect(scene?.body).toContain('**Later**');
     expect(scene?.body).toContain('# Part one');
   });
+  it('keeps a synopsis as plain text while dropping yWriter formatting marks', () => {
+    const xml = `<?xml version="1.0"?><YWRITER7><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Scene</Title><Desc>[i]summary[/i] *literal*\n# not a heading</Desc><SceneContent>Body.</SceneContent></SCENE></SCENES></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.synopsis).toBe('summary *literal*\n# not a heading');
+  });
+
   it('keeps notes and to-do scenes distinct from unused scenes', () => {
     const xml = `<?xml version="1.0"?><YWRITER7><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Note</Title><Unused>-1</Unused><Fields><Field_SceneType>1</Field_SceneType></Fields><SceneContent>Note.</SceneContent></SCENE><SCENE><ID>2</ID><Title>Todo</Title><Unused>-1</Unused><Fields><Field_SceneType>2</Field_SceneType></Fields><SceneContent>Todo.</SceneContent></SCENE></SCENES></YWRITER7>`;
     const result = readYw7(new TextEncoder().encode(xml));

@@ -12,7 +12,7 @@ chapter never lists lands in an "Unsorted" chapter at the end. A `CHAPTER` with 
 title is the part's title, and the scenes it lists stay under a chapter of that title.
 
 §2 Chapters and scenes. A chapter or scene's `Title` is its name and its `Desc` its synopsis. A scene's `SceneContent`
-is its body: `[i]`/`[b]` and `[h1]`–`[h3]` become Markdown emphasis and headings. Underlining is dropped and unknown
+is its body: `[i]`/`[b]` and `[h1]`–`[h3]` become Markdown emphasis and headings, while literal prose is escaped so it cannot become Markdown by accident. A synopsis is plain text, so formatting marks there keep only their words. Underlining is dropped and unknown
 paired markup is dropped while its words are kept; both are counted in the losses. Semicolon-separated `Tags` become
 keywords, `Goal`, `Conflict`, `Outcome` and `Notes` the scene's notes, and a `Status` of 1-5 a status through the
 preview's field mapping (Outline, Draft, 1st Edit, 2nd Edit, Done). An `Unused` scene

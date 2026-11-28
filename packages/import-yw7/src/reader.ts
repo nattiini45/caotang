@@ -12,7 +12,7 @@
  * `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows with a details page.
  */
 
-import { childElements, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read';
+import { childElements, escapePlainMarkdown, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read';
 
 const BODY_CHARS = 1_000_000;
 const NOTE_CHARS = 50_000;
@@ -113,24 +113,84 @@ const stripControls = (text: string): string => [...text].map((char) => { const 
 
 const cut = (text: string, chars: number): string => (text.length <= chars ? text : `${text.slice(0, chars - 1).trimEnd()}…`);
 
-/** A yWriter markup field as Markdown text, with the formatting the import could not keep counted. */
-export function readMarkup(text: string): { text: string; underlined: number; unknown: number } {
+const escapePlain = (text: string): string => text.split('\n').map(escapePlainMarkdown).join('\n');
+
+/** Whitespace stays outside an emphasis delimiter, where CommonMark can read the delimiter. */
+const wrapEmphasis = (content: string, delimiter: string): string => {
+  const lead = /^\s*/.exec(content)?.[0] ?? '';
+  const trail = /\s*$/.exec(content)?.[0] ?? '';
+  const body = content.slice(lead.length, content.length - trail.length);
+  return body === '' ? content : `${lead}${delimiter}${body}${delimiter}${trail}`;
+};
+
+/** A yWriter markup field as Markdown text, with literal prose escaped and the formatting the import could not keep counted. */
+function readMarkupMode(text: string, markdown: boolean): { text: string; underlined: number; unknown: number } {
+  const source = stripControls(text).replace(/\r\n?/g, '\n');
+  const escapeText = markdown ? escapePlain : (value: string): string => value;
   let underlined = 0;
   let unknown = 0;
-  const converted = stripControls(text).replace(/\r\n?/g, '\n')
-    .replace(/\[i\]([\s\S]*?)\[\/i\]/gi, '*$1*')
-    .replace(/\[b\]([\s\S]*?)\[\/b\]/gi, '**$1**')
-    .replace(/\[h([1-3])\]([\s\S]*?)\[\/h\1\]/gi, (_match, level: string, inner: string) => `${'#'.repeat(Number(level))} ${inner.trim()}`)
-    .replace(/\[u\]([\s\S]*?)\[\/u\]/gi, (_match, inner: string) => {
-      underlined += 1;
-      return inner;
-    })
-    .replace(/\[([a-zA-Z][a-zA-Z0-9]*)\]([\s\S]*?)\[\/\1\]/g, (match, tag: string, inner: string) => {
-      if (['i', 'b', 'u', 'h1', 'h2', 'h3'].includes(tag.toLowerCase())) return match;
-      unknown += 1;
-      return inner;
-    });
-  return { text: converted, underlined, unknown };
+
+  const parse = (start: number, endTag: string | undefined, depth: number): { out: string; pos: number; closed: boolean } => {
+    let out = '';
+    let pos = start;
+    while (pos < source.length) {
+      const open = source.indexOf('[', pos);
+      if (open === -1) {
+        out += escapeText(source.slice(pos));
+        pos = source.length;
+        break;
+      }
+      out += escapeText(source.slice(pos, open));
+      const match = /^\[(\/?)([a-zA-Z][a-zA-Z0-9]*)\]/.exec(source.slice(open));
+      if (match === null) {
+        out += escapeText('[');
+        pos = open + 1;
+        continue;
+      }
+      const token = match[0];
+      const tag = (match[2] ?? '').toLowerCase();
+      const after = open + token.length;
+      if (match[1] === '/') {
+        if (endTag !== undefined && tag === endTag) return { out, pos: after, closed: true };
+        out += escapeText(token);
+        pos = after;
+        continue;
+      }
+      if (depth >= 32) {
+        out += escapeText(token);
+        pos = after;
+        continue;
+      }
+      const inner = parse(after, tag, depth + 1);
+      if (!inner.closed) {
+        out += escapeText(token) + inner.out;
+        pos = inner.pos;
+        continue;
+      }
+      if (markdown && tag === 'i') out += wrapEmphasis(inner.out, '*');
+      else if (markdown && tag === 'b') out += wrapEmphasis(inner.out, '**');
+      else if (markdown && /^h[1-3]$/.test(tag)) out += `${'#'.repeat(Number(tag.slice(1)))} ${inner.out.trim()}`;
+      else {
+        if (tag === 'u') underlined += 1;
+        else if (!['i', 'b', 'h1', 'h2', 'h3'].includes(tag)) unknown += 1;
+        out += inner.out;
+      }
+      pos = inner.pos;
+    }
+    return { out, pos, closed: false };
+  };
+
+  return { text: parse(0, undefined, 0).out, underlined, unknown };
+}
+
+/** A yWriter markup field as Markdown text, with literal prose escaped and the formatting the import could not keep counted. */
+export function readMarkup(text: string): { text: string; underlined: number; unknown: number } {
+  return readMarkupMode(text, true);
+}
+
+/** A yWriter markup field as the plain text of a synopsis: formatting marks go, their words stay. */
+export function readPlainMarkup(text: string): { text: string; underlined: number; unknown: number } {
+  return readMarkupMode(text, false);
 }
 
 /** The scene text's `[i]`/`[b]`/`[hN]` marks become Markdown; underline and unknown formatting are counted. */
@@ -209,6 +269,12 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
   let unknownMarkup = 0;
   const markup = (text: string): string => {
     const read = readMarkup(text);
+    underlinedMarkup += read.underlined;
+    unknownMarkup += read.unknown;
+    return read.text;
+  };
+  const markupPlain = (text: string): string => {
+    const read = readPlainMarkup(text);
     underlinedMarkup += read.underlined;
     unknownMarkup += read.unknown;
     return read.text;
@@ -327,7 +393,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       scenesById.set(id, {
         id,
         title,
-        synopsis: desc === undefined ? '' : cut(markup(desc), SYNOPSIS_CHARS),
+        synopsis: desc === undefined ? '' : cut(markupPlain(desc), SYNOPSIS_CHARS),
         body: content.body.slice(0, BODY_CHARS),
         keywords,
         notes,
@@ -377,7 +443,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const type = chapterType === 2 ? 2 : chapterType === 1 ? 1 : chapterType === 0 ? (unused ? 3 : 0) : legacyType === 1 ? 1 : unused ? 3 : 0;
       if (type !== 0) {
         const kind = type === 1 ? 'notes' : type === 2 ? 'to-do' : 'unused';
-        const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [scene.synopsis]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
+        const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [escapePlain(scene.synopsis)]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
         research.push({ title, body });
         if (scenes.length > 0) losses.push({ code: 'field', subject: 'research-chapter', title, detail: kind, message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.`, count: 1 });
         continue;
@@ -385,7 +451,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const chapterRow: Yw7Chapter = {
         id: field(chapter, 'ID') ?? `chapter-${parts.reduce((sum, part) => sum + part.chapters.length, 0) + 1}`,
         title,
-        synopsis: desc === undefined ? '' : cut(markup(desc), SYNOPSIS_CHARS),
+        synopsis: desc === undefined ? '' : cut(markupPlain(desc), SYNOPSIS_CHARS),
         scenes,
       };
       const sectionStart = flag(field(chapter, 'SectionStart'));
