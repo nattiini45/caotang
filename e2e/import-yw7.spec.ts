@@ -17,10 +17,13 @@ const PROJECT = `<?xml version="1.0" encoding="UTF-8"?>
   </PROJECT>
   <CHAPTERS>
     <CHAPTER>
+      <ID>10</ID>
+      <Title>Part One</Title>
+      <SectionStart>-1</SectionStart>
+    </CHAPTER>
+    <CHAPTER>
       <ID>1</ID>
       <Title>Chapter One</Title>
-      <SectionStart>1</SectionStart>
-      <PartTitle>Part One</PartTitle>
       <Scenes>
         <ScID>1</ScID>
         <ScID>2</ScID>
