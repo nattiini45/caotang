@@ -499,15 +499,30 @@ msgstr "„{title}“ ({words} Wörter) ist Anhang und wird weggelassen."
 msgid "“{title}” is {words} words long. Check that no chapter heading was missed."
 msgstr "„{title}“ ist {words} Wörter lang. Prüfen Sie, ob keine Kapitelüberschrift übersehen wurde."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "“{title}” is a yWriter {kind} scene. It stays in the manuscript with the {kind} keyword; Caotang has no compile exclusion for it."
+msgstr "„{title}“ ist eine yWriter-Szene vom Typ „{kind}“. Sie bleibt mit dem Schlüsselwort „{kind}“ im Manuskript; Caotang hat dafür keinen Compile-Ausschluss."
+
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
 msgid "“{title}” is hidden from the agent{tools}"
 msgstr "„{title}“ ist vor dem Agenten verborgen{tools}"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "“{title}” is longer than one scene can hold; the text after one million characters is left out."
+msgstr "„{title}“ ist länger als eine Szene fassen kann; der Text nach einer Million Zeichen wird weggelassen."
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "\"{title}\" is no longer in the binder."
 msgstr "„{title}“ ist nicht mehr im Binder."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "“{title}” is not a manuscript chapter; its scenes went to Research with it."
+msgstr "„{title}“ ist kein Manuskriptkapitel; seine Szenen wurden mit ihm in die Recherche übernommen."
 
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
@@ -794,6 +809,11 @@ msgstr "{changed, plural, one {# Bild mit Tag versehen.} other {# Bilder mit Tag
 msgid "{chapter} · {number}"
 msgstr "{chapter} · {number}"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{chapterCount, plural, one {# chapter} other {# chapters}}"
+msgstr "{chapterCount, plural, one {# Kapitel} other {# Kapitel}}"
+
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "{chapters, plural, one {# chapter} other {# chapters}}"
@@ -849,6 +869,16 @@ msgstr "{citations, plural, one {# Zitat} other {# Zitate}}"
 msgid "{clock} left"
 msgstr "{clock} übrig"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{clocks, plural, one {One clock time, date or sub-day length sits in the scene’s notes: the timeline counts whole days only} other {# clock times, dates or sub-day lengths sit in the scenes’ notes: the timeline counts whole days only}}"
+msgstr "{clocks, plural, one {Eine Uhrzeit, ein Datum oder eine Länge unter einem Tag steht in den Notizen der Szene: die Zeitachse zählt nur ganze Tage} other {# Uhrzeiten, Daten oder Längen unter einem Tag stehen in den Notizen der Szenen: die Zeitachse zählt nur ganze Tage}}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{codexCount, plural, one {# character, place or item is offered as a codex entry with its own page} other {# characters, places and items are offered as codex entries with their own pages}}"
+msgstr "{codexCount, plural, one {# Figur, Ort oder Gegenstand wird als Kodex-Eintrag mit eigener Seite angeboten} other {# Figuren, Orte und Gegenstände werden als Kodex-Einträge mit eigenen Seiten angeboten}}"
+
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "{codexRows, plural, one {# codex row} other {# codex rows}}"
@@ -863,6 +893,11 @@ msgstr "{colours, plural, one {# Schrift- oder Hervorhebungsfarbe wurde nicht ü
 #: apps/desktop/src/import-preview/odt-source.ts
 msgid "{coloursIndents, plural, one {# colour, highlight or indent was not kept} other {# colours, highlights or indents were not kept}}"
 msgstr "{coloursIndents, plural, one {# Farbe, Hervorhebung oder Einzug wurde nicht übernommen} other {# Farben, Hervorhebungen oder Einzüge wurden nicht übernommen}}"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{column} in row {line} is kept in the entry's research page; this import does not map it further."
+msgstr "{column} in Zeile {line} wird auf der Recherche-Seite des Eintrags aufbewahrt; dieser Import ordnet es nicht weiter zu."
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #: apps/desktop/src/components/CommandComposer.tsx
@@ -949,6 +984,16 @@ msgstr "{count, plural, one {{name}: in {where} erwähnt, sendet # Referenz} oth
 msgid "{count, plural, one {{name}: named by this shot, sends # reference} other {{name}: named by this shot, sends # references}}"
 msgstr "{count, plural, one {{name}: von dieser Einstellung genannt, sendet # Referenz} other {{name}: von dieser Einstellung genannt, sendet # Referenzen}}"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{count, plural, one {# cell holds} other {# cells hold}} a workbook error, kept as its text."
+msgstr "{count, plural, one {# Zelle enthält} other {# Zellen enthalten}} einen Arbeitsmappenfehler, der als Text übernommen wird."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{count, plural, one {# cell is} other {# cells are}} cut at Excel's own character limit."
+msgstr "{count, plural, one {# Zelle wird} other {# Zellen werden}} an Excels eigenem Zeichenlimit gekürzt."
+
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{count, plural, one {# change applied. Undo restores it.} other {# changes applied. Undo restores them.}}"
@@ -958,6 +1003,11 @@ msgstr "{count, plural, one {# Änderung angewendet. Rückgängig stellt sie wie
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "{count, plural, one {# check or document was skipped. It is not evidence of a pass.} other {# checks or documents were skipped. They are not evidence of a pass.}}"
 msgstr "{count, plural, one {# Prüfung oder Dokument wurde übersprungen. Das belegt kein Bestehen.} other {# Prüfungen oder Dokumente wurden übersprungen. Sie belegen kein Bestehen.}}"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{count, plural, one {# date cell carries} other {# date cells carry}} a time of day, which this import does not keep."
+msgstr "{count, plural, one {# Datumszelle enthält} other {# Datumszellen enthalten}} eine Uhrzeit, die dieser Import nicht übernimmt."
 
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
@@ -977,6 +1027,11 @@ msgstr "{count, plural, one {# Feststellung} other {# Feststellungen}}"
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{count, plural, one {# footnote, comment or deletion has no place in the text and cannot be kept.} other {# footnotes, comments and deletions have no place in the text and cannot be kept.}}"
 msgstr "{count, plural, one {# Fußnote, Kommentar oder Löschung hat keinen Platz im Text und kann nicht übernommen werden.} other {# Fußnoten, Kommentare und Löschungen haben keinen Platz im Text und können nicht übernommen werden.}}"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{count, plural, one {# formula is} other {# formulas are}} read as a cached value; formulas are never calculated."
+msgstr "{count, plural, one {# Formel wird} other {# Formeln werden}} als gespeicherter Wert gelesen; Formeln werden nie berechnet."
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #: apps/desktop/src/components/Binder.tsx
@@ -1084,6 +1139,11 @@ msgstr "{count, plural, one {# Bild} other {# Bilder}}, {total} insgesamt."
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{count, plural, one {# point of view} other {# points of view}}"
 msgstr "{count, plural, one {# Blickwinkel} other {# Blickwinkel}}"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{count, plural, one {# row has} other {# rows have}} a different number of cells from the first row."
+msgstr "{count, plural, one {# Zeile hat} other {# Zeilen haben}} eine andere Zellenzahl als die erste Zeile."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
@@ -1225,6 +1285,16 @@ msgstr "{count, plural, one {# Arbeitskopie gespeichert. Rückgängig stellt das
 msgid "{count, plural, one {The second read differs on # word: } other {The second read differs on # words: }}"
 msgstr "{count, plural, one {Die zweite Lesung weicht bei # Wort ab: } other {Die zweite Lesung weicht bei # Wörtern ab: }}"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{count, plural, one {underlined passage that kept its words but not its underline} other {underlined passages that kept their words but not their underline}}"
+msgstr "{count, plural, one {unterstrichene Stelle, die ihre Wörter, aber nicht ihre Unterstreichung behielt} other {unterstrichene Stellen, die ihre Wörter, aber nicht ihre Unterstreichung behielten}}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{count, plural, one {unknown yWriter markup tag that kept its words but not its formatting} other {unknown yWriter markup tags that kept their words but not their formatting}}"
+msgstr "{count, plural, one {unbekannte yWriter-Auszeichnung, die ihre Wörter, aber nicht ihre Formatierung behielt} other {unbekannte yWriter-Auszeichnungen, die ihre Wörter, aber nicht ihre Formatierung behielten}}"
+
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #: apps/desktop/src/import-preview/highland-source.ts
 msgid "{count} {leftOut, plural, one {picture is} other {pictures are}} left out, as you chose; the words beside each one are kept."
@@ -1349,6 +1419,11 @@ msgstr "{count} Modelle: {models}"
 #: apps/desktop/src/app/folder-diff.ts
 msgid "{count} more {kind} lines omitted; {backupNote}"
 msgstr "{count} weitere {kind}-Zeilen ausgelassen; {backupNote}"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "{count} scene cards become scenes with synopses and empty prose."
+msgstr "{count} Szenenkarten werden zu Szenen mit Inhaltsangaben und leerem Prosatext."
 
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
@@ -1671,10 +1746,20 @@ msgstr "{field}: {to}"
 msgid "{file} becomes one AV script episode. Read what the import changes first; rename the show and the episode here if you like."
 msgstr "{file} wird eine Episode als AV-Skript. Lesen Sie zuerst, was der Import ändert; Sendung und Episode können Sie hier umbenennen."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} codex index"
+msgstr "{file} Kodex-Index"
+
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "{file} could not be read as a Highland script."
 msgstr "{file} konnte nicht als Highland-Skript gelesen werden."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} could not be read as an Excel workbook."
+msgstr "{file} konnte nicht als Excel-Arbeitsmappe gelesen werden."
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
@@ -1693,6 +1778,16 @@ msgstr "{file} konnte nicht gelesen werden: {problem}."
 msgid "{file} has {tokens} tokens; the first {sent} were sent."
 msgstr "{file} enthält {tokens} Tokens; die ersten {sent} wurden gesendet."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} has more cells than one workbook import reads: at most {limit}."
+msgstr "{file} enthält mehr Zellen, als ein Arbeitsmappenimport liest: höchstens {limit}."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} has more columns than one table import reads: at most {limit}."
+msgstr "{file} hat mehr Spalten, als ein Tabellenimport liest: höchstens {limit}."
+
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "{file} has more cues than one import reads. Split the recording and import it in parts."
@@ -1708,6 +1803,16 @@ msgstr "{file} hat mehr Zeilen, als ein Untertitel-Import liest: höchstens {lim
 msgid "{file} has more lines than a plain-text import splits: at most {limit}."
 msgstr "{file} hat mehr Zeilen, als ein Klartext-Import aufteilt: höchstens {limit}."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} has more lines than a table import reads: at most {limit}."
+msgstr "{file} hat mehr Zeilen, als ein Tabellenimport liest: höchstens {limit}."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} has more rows than one table import reads: at most {limit}."
+msgstr "{file} hat mehr Datenzeilen, als ein Tabellenimport liest: höchstens {limit}."
+
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "{file} has no knot to import. An Ink story makes one container for each knot."
@@ -1718,10 +1823,47 @@ msgstr "{file} hat keinen Knoten zu importieren. Eine Ink-Geschichte legt für j
 msgid "{file} has no passage to import. A Twee story makes one knot for each passage."
 msgstr "{file} hat keine Passage zu importieren. Eine Twee-Geschichte legt für jede Passage einen Knoten an."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} has no worksheet named {value}."
+msgstr "{file} enthält kein Arbeitsblatt namens {value}."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} holds no readable table rows."
+msgstr "{file} enthält keine lesbaren Tabellenzeilen."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} holds no readable worksheets."
+msgstr "{file} enthält keine lesbaren Arbeitsblätter."
+
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "{file} holds no timed cue, so there is nothing to import. A captions file needs lines like \"00:00:01,000 --> 00:00:04,000\"."
 msgstr "{file} enthält keinen Cue mit einer Zeit, also gibt es nichts zu importieren. Eine Untertiteldatei braucht Zeilen wie „00:00:01,000 --> 00:00:04,000“."
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "{file} is larger than one Plottr import reads: at most 25 MB."
+msgstr "{file} ist größer, als ein Plottr-Import liest: höchstens 25 MB."
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "{file} is not a Plottr file Caotang can read."
+msgstr "{file} ist keine Plottr-Datei, die Caotang lesen kann."
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "{file} is not readable JSON."
+msgstr "{file} ist kein lesbares JSON."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "{file} is too large to import as a table: the import reads files up to {limit} MB."
+msgstr "{file} ist zu groß, um als Tabelle importiert zu werden: Der Import liest Dateien bis zu {limit} MB."
 
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -2234,6 +2376,11 @@ msgstr "{notes, plural, one {# Note wurde zu einer Fußnote ihrer Szene} other {
 msgid "{notes, plural, one {# note from the work is kept} other {# notes from the work are kept}}"
 msgstr "{notes, plural, one {# Notiz des Werks bleibt erhalten} other {# Notizen des Werks bleiben erhalten}}"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{notes, plural, one {# note or non-manuscript chapter became a Research document} other {# notes and non-manuscript chapters became Research documents}}"
+msgstr "{notes, plural, one {# Notiz oder Nicht-Manuskript-Kapitel wurde zu einem Recherche-Dokument} other {# Notizen und Nicht-Manuskript-Kapitel wurden zu Recherche-Dokumenten}}"
+
 #. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
 #: apps/desktop/src/app/review-text.ts
 msgid "{noun} from the last agent turn was kept as written on reload — ‘Restore to before this turn’ is on that turn’s card in the agent panel."
@@ -2671,10 +2818,25 @@ msgstr "{runs, plural, one {# Lauf aufgezeichnet; der neueste ist {at} ({status}
 msgid "{scanReads} like instructions to an AI. The text is imported as it is; read it before you ask the agent to work from it."
 msgstr "{scanReads} sich wie Anweisungen an eine KI. Der Text wird importiert, wie er ist; lesen Sie ihn, bevor Sie den Agenten damit arbeiten lassen."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{scene} — {chapter}"
+msgstr "{scene} — {chapter}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{sceneCount, plural, one {# scene} other {# scenes}}"
+msgstr "{sceneCount, plural, one {# Szene} other {# Szenen}}"
+
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "{scenes, plural, one {# scene} other {# scenes}}"
 msgstr "{scenes, plural, one {# Szene} other {# Szenen}}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{scenes, plural, one {Import # document} other {Import # documents}}"
+msgstr "{scenes, plural, one {# Dokument importieren} other {# Dokumente importieren}}"
 
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #: apps/desktop/src/import-preview/highland-source.ts
@@ -3602,6 +3764,11 @@ msgstr "Eine Kohärenzprüfung braucht ihre freigegebene Schätzung, bevor sie e
 msgid "A coherence review needs its own approved estimate each time, so this task stays offered when it is due."
 msgstr "Eine Kohärenzprüfung braucht jedes Mal eine eigene genehmigte Schätzung. Diese Aufgabe wird deshalb weiterhin angeboten, wenn sie fällig ist."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A column"
+msgstr "Eine Spalte"
+
 #: apps/desktop/src/app/new-menu.ts
 msgid "A comic book with its first page"
 msgstr "Ein Comic mit seiner ersten Seite"
@@ -3645,6 +3812,11 @@ msgstr "Ein Coverbild ist gesetzt. Es wird im Projektordner aufbewahrt und flie�
 #: apps/desktop/src/components/ProjectPanel.tsx
 msgid "A cover is set, but its image is not in this browser any more, so EPUB files have no cover. Choose it again."
 msgstr "Ein Cover ist gesetzt, aber sein Bild ist nicht mehr in diesem Browser, daher haben EPUB-Dateien kein Cover. Wählen Sie es erneut."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A date could not be read in row {line}: {value}. Choose the date format it uses."
+msgstr "Ein Datum in Zeile {line} konnte nicht gelesen werden: {value}. Wählen Sie das Datumsformat, das es verwendet."
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
@@ -3733,6 +3905,11 @@ msgstr "Ein Feld in dieser Referenz konnte nicht gelesen werden. Entfernen Sie e
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "A field in this relation could not be read. Remove it and add it again."
 msgstr "Ein Feld in dieser Verknüpfung konnte nicht gelesen werden. Entfernen Sie es und fügen Sie es erneut hinzu."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "A field of “{title}” is too long; text after {value} characters is left out."
+msgstr "Ein Feld von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
@@ -3848,6 +4025,11 @@ msgstr "In diesem Ordner ist während des Speicherns durch Caotang eine Sperrdat
 msgid "A lock file in this folder says that another program, such as the Caotang MCP server, may be using it, or that server could not be paused for this save. Saving now can overwrite what that program has written. If no such program is running, the lock was left behind when one closed. Save anyway?"
 msgstr "Eine Sperrdatei in diesem Ordner sagt, dass ein anderes Programm – etwa der Caotang-MCP-Server – ihn womöglich nutzt, oder dieser Server ließ sich für dieses Speichern nicht anhalten. Wenn du jetzt speicherst, kannst du überschreiben, was dieses Programm geschrieben hat. Läuft kein solches Programm, blieb die Sperre von einem beendeten zurück. Trotzdem speichern?"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A long description in row {line} is shown as an excerpt; its full text is kept in the research page."
+msgstr "Eine lange Beschreibung in Zeile {line} wird als Auszug gezeigt; ihr vollständiger Text bleibt auf der Recherche-Seite erhalten."
+
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "A long jump into the epilogue or out of the prologue is never reported as a gap."
@@ -3926,6 +4108,11 @@ msgstr "Ein neuerer gespeicherter Projektstand hat die Wiederherstellung abgeleh
 msgid "A note while a card waits"
 msgstr "Eine Notiz, während eine Karte wartet"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A number could not be read in row {line}: {value}."
+msgstr "Eine Zahl in Zeile {line} konnte nicht gelesen werden: {value}."
+
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "a number line"
@@ -3975,6 +4162,11 @@ msgstr "Ein Bild, das das Projekt enthält"
 msgid "A plain PDF"
 msgstr "Ein einfaches PDF"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A plotline needs a different scene as its payoff, so a one-scene import cannot keep it: {value}"
+msgstr "Ein Handlungsstrang braucht eine andere Szene als seine Auflösung, daher kann ein Import mit nur einer Szene ihn nicht behalten: {value}"
+
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
 msgid "A price estimate is unavailable. These model calls may still incur charges."
@@ -4019,6 +4211,11 @@ msgstr "Ein Anbieter kann höchstens {max} Modelle halten."
 msgid "A queued review needs a provider for the Background role. Choose one in Settings before queueing a review."
 msgstr "Eine eingereihte Prüfung braucht einen Anbieter für die Hintergrundrolle. Wählen Sie einen unter Einstellungen, bevor Sie eine Prüfung einreihen."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A quoted cell that starts on line {line} never closes; the text read so far is kept."
+msgstr "Eine in Zeile {line} beginnende Zelle in Anführungszeichen wird nie geschlossen; der bis dahin gelesene Text bleibt erhalten."
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "A read rule now keeps a document this review approved. Approve the queue preview again."
@@ -4047,6 +4244,11 @@ msgstr "Eine Wiederholung beantwortet die Frage „Hätte ein anderes Modell das
 #: apps/desktop/src/components/RequestParamsFields.tsx
 msgid "A request’s temperature goes out, even on a model that takes none."
 msgstr "Die Temperatur einer Anfrage wird gesendet, auch bei einem Modell, das keine annimmt."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A required value is missing in row {line}."
+msgstr "Ein erforderlicher Wert fehlt in Zeile {line}."
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
@@ -4217,6 +4419,16 @@ msgstr "Ein Textfeld wurde als Text behalten."
 #: apps/desktop/src/app/findings-model.ts
 msgid "A thread’s declared payoff is not in the manuscript"
 msgstr "Die deklarierte Auflösung eines Handlungsstrangs ist nicht im Manuskript"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A timeline row names this character."
+msgstr "Eine Zeile der Zeitachse nennt diese Figur."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "A timeline row names this location."
+msgstr "Eine Zeile der Zeitachse nennt diesen Ort."
 
 #. Slash command replies. Interpolated values: id and name are a context layer's key and name, tokens and budget are token counts, budgetNote is the budget phrase, topic is a command name, drop is a dropped layer, number and arg are turn numbers.
 #: apps/desktop/src/app/slash-model.ts
@@ -5033,8 +5245,10 @@ msgstr "AGENTS.md (gelesen, weil es keine CAOTANG.md gibt)"
 msgid "Aim the tail"
 msgstr "Schwanz ausrichten"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Aliases"
 msgstr "Aliase"
 
@@ -5550,6 +5764,11 @@ msgstr "Genehmigt. Die Werkzeuge sind jetzt durchsuchbar, und die angehefteten E
 msgid "AR"
 msgstr "AR"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Arc/plotline"
+msgstr "Handlungsbogen/Handlungsstrang"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Argument"
@@ -5864,11 +6083,13 @@ msgstr "Automatisch genehmigt"
 
 #. Interpolated values: tokens, coveredTurns
 #. Interpolated values: turns
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/components/AgentMemory.tsx
 #: apps/desktop/src/components/CompactionActivity.tsx
 #: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Automatic"
 msgstr "Automatisch"
 
@@ -6203,10 +6424,20 @@ msgstr "Blockiert"
 msgid "Board"
 msgstr "Pinnwand"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Body"
+msgstr "Textkörper"
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Bold"
 msgstr "Fett"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Book"
+msgstr "Buch"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
@@ -6603,9 +6834,11 @@ msgstr "Caotang kann den Text von „{title}“ nicht lesen, daher öffnet er ih
 msgid "Caotang cannot tell what encoding it is."
 msgstr "Caotang kann nicht erkennen, welche Kodierung das ist."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
 #: apps/desktop/src/import-preview/captions-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
 msgid "Caotang cannot tell which encoding {file} is in, so it cannot import it."
 msgstr "Caotang kann nicht erkennen, in welcher Kodierung {file} vorliegt, und kann die Datei daher nicht importieren."
@@ -7039,13 +7272,17 @@ msgstr "Figur"
 
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/element-menu.ts
 msgid "Character"
 msgstr "Figur"
@@ -7106,6 +7343,11 @@ msgstr "Figuren-Cues in dieser Szene"
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Characters, places and lore that recur in the prose are kept here. Their mentions are found as you write."
 msgstr "Figuren, Orte und Überlieferungen, die im Prosatext wiederkehren, werden hier aufbewahrt. Ihre Erwähnungen werden beim Schreiben gefunden."
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Characters: {characters}; places: {places}."
+msgstr "Figuren: {characters}; Orte: {places}."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
@@ -7501,6 +7743,11 @@ msgstr "Gesendete Werte selbst festlegen"
 msgid "Choose what must pass. Each turn keeps your permission mode and approval cards."
 msgstr "Wählen Sie, was bestehen muss. Ihr Berechtigungsmodus und die Freigabekarten gelten in jeder Runde weiter."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Choose what the rows become and what each column means. Nothing is written before Import."
+msgstr "Wählen Sie, was aus den Zeilen wird und was jede Spalte bedeutet. Vor dem Import wird nichts geschrieben."
+
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
@@ -7661,7 +7908,6 @@ msgid "Closing the window quits Caotang unless you turn this on. If the system t
 msgstr "Beim Schließen des Fensters wird Caotang beendet, außer Sie aktivieren diese Einstellung. Wenn der Infobereich verfügbar ist, können geplante Aufgaben dort weiterlaufen."
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
-#. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 msgid "Closing this tab loses these changes."
 msgstr "Wenn Sie diesen Tab schließen, gehen diese Änderungen verloren."
@@ -7688,10 +7934,12 @@ msgid "Codex attachment changed"
 msgstr "Kodex-Anhang geändert"
 
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/context-labels.ts
+#: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/ShotPromptEditor.tsx
 msgid "Codex entries"
 msgstr "Kodexeinträge"
@@ -7806,6 +8054,16 @@ msgstr "Farbe"
 msgid "Colour of {name}"
 msgstr "Farbe von {name}"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "Column {column} becomes"
+msgstr "Spalte {column} wird zu"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Column names"
+msgstr "Spaltennamen"
+
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
 #: apps/desktop/src/components/timeline/TimelineMedia.tsx
 msgid "comic"
@@ -7904,6 +8162,11 @@ msgstr "Comic-Skript aus den Seiten geschrieben"
 #: apps/desktop/src/app/activity-model.ts
 msgid "Comic settings changed"
 msgstr "Comic-Einstellungen geändert"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Comma"
+msgstr "Komma"
 
 #: apps/desktop/src/components/SaveCommand.tsx
 msgid "Command name"
@@ -8595,15 +8858,22 @@ msgstr "Dunkles Design"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Data"
 msgstr "Daten"
 
 #: apps/desktop/src/components/CodexDetails.tsx
 msgid "Date"
 msgstr "Datum"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Date format"
+msgstr "Datumsformat"
 
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
@@ -8671,6 +8941,18 @@ msgstr "Tagnummern"
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Day offset"
 msgstr "Tagversatz"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "Day zero"
+msgstr "Tag null"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Day/month/year"
+msgstr "Tag/Monat/Jahr"
 
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
@@ -8915,6 +9197,11 @@ msgstr "Der Skill „{name}“ wurde gelöscht. „Rückgängig“ stellt ihn wi
 msgid "Deletes this private model hook"
 msgstr "Löscht diesen privaten Modell-Hook"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Delimiter"
+msgstr "Trennzeichen"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/FirstRun.tsx
@@ -8967,12 +9254,14 @@ msgstr "Beschreibe, welche Anforderungen die geänderten Passagen erfüllen soll
 #. Interpolated values: parent, title, amount
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/MacrosPanel.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Description"
 msgstr "Beschreibung"
 
@@ -9012,6 +9301,11 @@ msgstr "Von {title} lösen"
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Detach from a removed item"
 msgstr "Von einem entfernten Element lösen"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Detail field"
+msgstr "Detailfeld"
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
@@ -9588,7 +9882,9 @@ msgid "Drop to add these pictures to the project."
 msgstr "Legen Sie hier ab, um diese Bilder zum Projekt hinzuzufügen."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Duration"
 msgstr "Dauer"
 
@@ -9979,11 +10275,13 @@ msgstr "Aktiviert einen Hook, der Prüfanweisungen und den Laufstatus an den Anb
 msgid "Enables a hook that sends limited task text to the Background provider"
 msgstr "Aktiviert einen Hook, der einen begrenzten Teil des Aufgabentexts an den Hintergrundanbieter sendet"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
 #: apps/desktop/src/import-preview/captions-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
 msgid "Encoding"
 msgstr "Kodierung"
@@ -9992,6 +10290,11 @@ msgstr "Kodierung"
 #: apps/desktop/src/components/Settings.tsx
 msgid "Encoding work"
 msgstr "Kodierungsarbeit"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "End"
+msgstr "Ende"
 
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
@@ -10867,6 +11170,11 @@ msgstr "Erster Prompt für diese Hintergrundprüfung"
 msgid "First read:"
 msgstr "Erste Lesung:"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "First row"
+msgstr "Erste Zeile"
+
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Fit all"
@@ -11609,6 +11917,11 @@ msgstr "Wenn Sie alles anwenden"
 msgid "If you apply only the checked changes"
 msgstr "Wenn Sie nur die markierten Änderungen anwenden"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Ignore"
+msgstr "Ignorieren"
+
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Ignore it"
@@ -11635,6 +11948,11 @@ msgstr "Bild"
 #: apps/desktop/src/app/activity-model.ts
 msgid "Image added to shot"
 msgstr "Bild zur Einstellung hinzugefügt"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Image file"
+msgstr "Bilddatei"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -11688,11 +12006,13 @@ msgstr "Bilder, nach Adresse aufgelistet; der Import lädt sie nicht herunter"
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Twine/Twee import. Interpolated values: knot is a passage name.
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/components/McpSection.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
+#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import"
 msgstr "Import"
 
@@ -11700,12 +12020,19 @@ msgstr "Import"
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/highland-source.ts
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import “{file}”"
 msgstr "„{file}“ importieren"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Import “{fileName}”"
+msgstr "„{fileName}“ importieren"
 
 #. Interpolated values: title
 #. js-lingui-explicit-id
@@ -11723,6 +12050,21 @@ msgstr "{chapters, plural, one {# Kapitel} other {# Kapitel}} importieren"
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.codexImport.content"
 msgstr "{count, plural, one {# Kodex-Eintrag} other {# Kodex-Einträge}} importieren"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Import {count, plural, one {# row} other {# rows}}"
+msgstr "{count, plural, one {# Zeile} other {# Zeilen}} importieren"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Import {count} scenes"
+msgstr "{count} Szenen importieren"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Import {file}"
+msgstr "{file} importieren"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
@@ -11793,6 +12135,11 @@ msgstr "Untertitel importieren…"
 msgid "harness.progress.codexImport.none.content"
 msgstr "Kodex-Einträge importieren"
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Import embedded images"
+msgstr "Eingebettete Bilder importieren"
+
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import EPUB…"
@@ -11840,6 +12187,11 @@ msgstr "Klartext importieren …"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import Plottr…"
+msgstr "Plottr importieren…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import RTF…"
 msgstr "RTF importieren …"
 
@@ -11852,6 +12204,16 @@ msgstr "RTFD importieren…"
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "Import script"
 msgstr "Drehbuch importieren"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Import shape"
+msgstr "Importform"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import spreadsheet…"
+msgstr "Tabelle importieren…"
 
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
@@ -11881,6 +12243,11 @@ msgstr "Twee importieren"
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import Word…"
 msgstr "Word importieren…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import yWriter…"
+msgstr "yWriter importieren…"
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
@@ -11947,6 +12314,16 @@ msgstr "ein {format}-Drehbuch importiert: {scenes, plural, one {# Szene} other {
 msgid "Imported into the binder"
 msgstr "In den Binder importiert"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Imported plotline"
+msgstr "Importierter Handlungsstrang"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Imported Plottr plotline"
+msgstr "Importierter Plottr-Handlungsstrang"
+
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #: apps/desktop/src/import-preview/highland-source.ts
 msgid "Imported scenes"
@@ -11956,6 +12333,12 @@ msgstr "Importierte Szenen"
 #: apps/desktop/src/app/skills-model.ts
 msgid "Imported the skill “{name}”. Read it and approve it before the agent can use it."
 msgstr "Der Skill „{name}“ wurde importiert. Lesen Sie ihn und genehmigen Sie ihn, bevor der Agent ihn verwenden kann."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Imported timeline"
+msgstr "Importierte Zeitachse"
 
 #. Interpolated values: title
 #. js-lingui-explicit-id
@@ -12065,6 +12448,11 @@ msgstr "Einbeziehen"
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "Include change {n}: {plain}"
 msgstr "Änderung {n} einbeziehen: {plain}"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Include policy"
+msgstr "Einbeziehungsregel"
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -12301,6 +12689,11 @@ msgstr "ist fällig."
 msgid "ISBN"
 msgstr "ISBN"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "ISO year-month-day"
+msgstr "ISO Jahr-Monat-Tag"
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -12375,6 +12768,11 @@ msgstr "es ist kein Bild im Format PNG, JPEG oder WebP"
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "It is not a Word import."
 msgstr "Es ist kein Word-Import."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "It is not a yWriter import."
+msgstr "Es ist kein yWriter-Import."
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -13345,10 +13743,20 @@ msgstr "Locale"
 
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Location"
 msgstr "Ort"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Long text"
+msgstr "Langtext"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
@@ -13400,7 +13808,11 @@ msgid "Loose scenes, in reading order"
 msgstr "Lose Szenen, in Lesereihenfolge"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Lore"
 msgstr "Weltwissen"
 
@@ -14030,6 +14442,11 @@ msgstr "Monat {n}"
 msgid "Month starts on"
 msgstr "Monat beginnt am"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Month/day/year"
+msgstr "Monat/Tag/Jahr"
+
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Monthly"
@@ -14196,6 +14613,7 @@ msgstr "Mythisch"
 #. Read-only MCP hooks in project Settings.
 #. Save-as-macro dialog. Interpolated values: name is the macro's name, steps is the step count, step and path name a value to mark, label is a leaf's label.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
@@ -14208,6 +14626,7 @@ msgstr "Mythisch"
 #: apps/desktop/src/components/ProfileEditor.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Name"
 msgstr "Name"
 
@@ -15694,7 +16113,11 @@ msgid "Numbered"
 msgstr "Nummeriert"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Object"
 msgstr "Gegenstand"
 
@@ -16227,6 +16650,11 @@ msgstr "Oder ein bereits im Projekt vorhandenes Bild verwenden"
 msgid "Or use an image already in the project for shot {number}"
 msgstr "Oder ein bereits im Projekt vorhandenes Bild für Einstellung {number} verwenden"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Order"
+msgstr "Reihenfolge"
+
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Order links"
@@ -16242,7 +16670,11 @@ msgid "Original text"
 msgstr "Ursprünglicher Text"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Other"
 msgstr "Sonstiges"
 
@@ -16476,9 +16908,11 @@ msgstr "Teil"
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/Agenda.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Part"
 msgstr "Teil"
 
@@ -16497,6 +16931,11 @@ msgstr "Teil des Manuskripts exportiert"
 msgid "Part of the step was taken back too."
 msgstr "Ein Teil des Schritts wurde ebenfalls zurückgenommen."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Part/Chapter/Scene marker"
+msgstr "Teil-/Kapitel-/Szenenmarkierung"
+
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "partial"
@@ -16506,6 +16945,11 @@ msgstr "teilweise"
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Partial review: {findingCount, plural, one {# finding recorded.} other {# findings recorded.}}"
 msgstr "Teilweise Prüfung: {findingCount, plural, one {# Feststellung erfasst.} other {# Feststellungen erfasst.}}"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Participants"
+msgstr "Teilnehmende"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
@@ -16783,6 +17227,11 @@ msgstr "Anheften und Weglassen betreffen nur optionalen Kontext. Erforderliche E
 msgid "Pins and leave-outs stay with this request when it runs in the background."
 msgstr "Angeheftete und ausgelassene Inhalte bleiben mit dieser Anfrage verknüpft, auch wenn sie im Hintergrund ausgeführt wird."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Pipe"
+msgstr "Senkrechter Strich"
+
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Pixels"
 msgstr "Pixel"
@@ -16952,6 +17401,21 @@ msgstr "Wird geplant"
 msgid "Planning"
 msgstr "Planung"
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Plottr file"
+msgstr "Plottr-Datei"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Plottr notes: {count}."
+msgstr "Plottr-Notizen: {count}."
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Plottr outlines contain scene cards, not prose. Scenes import empty except for overflow text and pictures; card descriptions become synopses."
+msgstr "Plottr-Gliederungen enthalten Szenenkarten, keine Prosa. Szenen werden leer importiert, abgesehen von Überlauftext und Bildern; Kartenbeschreibungen werden zu Inhaltsangaben."
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Podcast feed (.rss.xml)"
@@ -16998,6 +17462,11 @@ msgstr "Beitrag"
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "Posts"
 msgstr "Beiträge"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "POV"
+msgstr "Perspektive"
 
 #. Interpolated values: entry, sceneTitle
 #. js-lingui-explicit-id
@@ -17818,7 +18287,9 @@ msgid "harness.progress.docRead.active"
 msgstr "“{doc}” wird gelesen"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
@@ -17829,6 +18300,7 @@ msgstr "“{doc}” wird gelesen"
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/captions-source.ts
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -17839,8 +18311,11 @@ msgstr "“{doc}” wird gelesen"
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
+#: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
+#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Reading {file}…"
 msgstr "{file} wird gelesen …"
 
@@ -18223,6 +18698,11 @@ msgstr "Ablehnen"
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "Relation"
 msgstr "Verknüpfung"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Relation to…"
+msgstr "Beziehung zu…"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
@@ -19251,6 +19731,32 @@ msgstr "Risiko"
 msgid "Role"
 msgstr "Rolle"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Row {line} — {row}"
+msgstr "Zeile {line} — {row}"
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "Rows"
+msgstr "Zeilen"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Rows are read as {count} data rows. The column mapping is reapplied when this same column layout is imported again."
+msgstr "Zeilen werden als {count} Datenzeilen gelesen. Die Spaltenzuordnung wird erneut angewendet, wenn dasselbe Spaltenlayout wieder importiert wird."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Rows become"
+msgstr "Zeilen werden zu"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Rows come from the worksheet {value}."
+msgstr "Die Zeilen stammen aus dem Arbeitsblatt {value}."
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "RSS feed (.rss.xml)"
@@ -20194,8 +20700,10 @@ msgstr "Szenen ohne Handlungstag"
 
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Scope"
 msgstr "Umfang"
 
@@ -20448,6 +20956,11 @@ msgstr "Ausgewählte Bilder"
 msgid "Selection changed"
 msgstr "Auswahl geändert"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Semicolon"
+msgstr "Semikolon"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Send"
@@ -20549,6 +21062,11 @@ msgstr "Durch Leerzeilen getrennt"
 #: apps/desktop/src/import-preview/ao3-source.ts
 msgid "Series and stats"
 msgstr "Serie und Statistik"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Series-level plotlines outside the chosen book were not imported."
+msgstr "Handlungsstränge auf Serienebene außerhalb des gewählten Buchs wurden nicht importiert."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
@@ -21216,6 +21734,11 @@ msgstr "Einige Änderungen wurden in diesem Tab zurückgenommen, konnten aber ni
 msgid "Some documents in this folder changed since Caotang last saved them"
 msgstr "Einige Dokumente in diesem Ordner haben sich geändert, seit Caotang sie zuletzt gespeichert hat"
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Some embedded Plottr images were left out because they exceed the image limits."
+msgstr "Einige eingebettete Plottr-Bilder wurden weggelassen, weil sie die Bildgrenzen überschreiten."
+
 #. Interpolated values: error
 #: apps/desktop/src/app/services.ts
 msgid "Some keys could not be moved into this computer's keychain. Settings names each profile without one, and entering the key again keeps it there."
@@ -21332,6 +21855,11 @@ msgstr "Splash"
 msgid "Split: {kind}, because {reason}"
 msgstr "Teilung: {kind}, weil {reason}"
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Spreadsheet file"
+msgstr "Tabellendatei"
+
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "Sprint"
@@ -21352,7 +21880,9 @@ msgstr "Sprint-Timer"
 msgid "SRT cue coordinates left out: a script has no screen position. First: {sample}"
 msgstr "SRT-Cue-Koordinaten außen vor: ein Skript hat keine Bildschirmposition. Zuerst: {sample}"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/ProjectServer.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Start"
 msgstr "Starten"
 
@@ -21861,7 +22391,11 @@ msgid "Styled headings, and a contents field Word can update."
 msgstr "Formatierte Überschriften und ein Inhaltsfeld, das Word aktualisieren kann."
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Subplot"
 msgstr "Nebenhandlung"
 
@@ -21883,8 +22417,10 @@ msgstr "Das frühere Gespräch wird vom Hintergrundanbieter zusammengefasst…"
 
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/app/coherence-report-words.ts
 #: apps/desktop/src/import-preview/ao3-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Summary"
 msgstr "Zusammenfassung"
 
@@ -21953,6 +22489,17 @@ msgstr "Synopsis geändert"
 msgid "System"
 msgstr "System"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Tab"
+msgstr "Tabulator"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Table"
+msgstr "Tabelle"
+
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "Table of contents"
@@ -21970,8 +22517,10 @@ msgstr "Tag ausgewählt"
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Tags"
 msgstr "Tags"
@@ -22759,6 +23308,11 @@ msgstr "Die KI schlägt {encoding} vor."
 msgid "The AI’s answer did not name one of the encodings."
 msgstr "Die Antwort der KI nannte keine der Kodierungen."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The aliases {value} in row {line} are left out; an entry keeps at most ten."
+msgstr "Die Aliasse {value} in Zeile {line} werden ausgelassen; ein Eintrag behält höchstens zehn."
+
 #: apps/desktop/src/app/task-consents.ts
 msgid "The allowance could not be saved on this machine, so the task stays offered when it is due. Try again."
 msgstr "Die Erlaubnis konnte auf diesem Gerät nicht gespeichert werden. Die Aufgabe wird weiterhin angeboten, wenn sie fällig ist. Versuchen Sie es erneut."
@@ -22887,6 +23441,11 @@ msgstr "Der Binder lässt die Szene dort nicht zu."
 #: apps/desktop/src/components/Workspace.tsx
 msgid "The binder filter hides \"{title}\". Clear the filter to see it."
 msgstr "Der Binder-Filter blendet „{title}“ aus. Löschen Sie den Filter, um es zu sehen."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The biography of “{title}” is too long; text after {value} characters is left out."
+msgstr "Die Biografie von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. Picture drops on a storyboard. Interpolated values: name and title are a file name and a shot title; number is a shot number; reason is a sentence ending or a failure message; where is a shot position; shotId is an id; counts are numbers.
 #: apps/desktop/src/media/shot-image-model.ts
@@ -23039,6 +23598,11 @@ msgstr "Die Auswahl wird in diesem Browser gespeichert. Bis Sie sich entscheiden
 msgid "The chosen folder is no longer empty. Choose another folder."
 msgstr "Der gewählte Ordner ist nicht mehr leer. Wähle einen anderen Ordner."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The clock time of “{title}” sits in its notes: the timeline counts days."
+msgstr "Die Uhrzeit von „{title}“ steht in seinen Notizen: die Zeitachse zählt Tage."
+
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -23076,6 +23640,11 @@ msgstr "Das Kompilieren schreibt {fileName}."
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "The complete script written from “<0/>”, shown before approval"
 msgstr "Das vollständige Skript, das aus „<0/>“ geschrieben wurde, vor der Genehmigung angezeigt"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The conflict of “{title}” is too long; text after {value} characters is left out."
+msgstr "Der Konflikt von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
@@ -23182,6 +23751,16 @@ msgstr "Der Cue „{cue}“ in „{sceneTitle}“ passt zu keinem Kodex-Eintrag"
 msgid "The daily target is a whole number of words from 0 to {max}; 0 means no target."
 msgstr "Das Tagesziel ist eine ganze Zahl von Wörtern von 0 bis {max}; 0 bedeutet kein Ziel."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The date “{value}” of “{title}” could not be read as a calendar date."
+msgstr "Das Datum „{value}“ von „{title}“ konnte nicht als Kalenderdatum gelesen werden."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The date “{value}” of “{title}” is re-anchored to a story day; its exact date sits in its notes."
+msgstr "Das Datum „{value}“ von „{title}“ wird auf einen Erzähltag neu verankert; sein genaues Datum steht in seinen Notizen."
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "The default"
@@ -23201,6 +23780,11 @@ msgstr "Das Demo-Profil heißt „{DEMO_PROFILE_NAME}“. Ein Bundle-Export ist 
 #: apps/desktop/src/components/context-labels.ts
 msgid "The description is empty."
 msgstr "Die Beschreibung ist leer."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The description of “{title}” is too long; text after {value} characters is left out."
+msgstr "Die Beschreibung von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. Interpolated values: title
 #. js-lingui-explicit-id
@@ -23260,6 +23844,16 @@ msgstr "Die Dauer ist eine Zahl von Sekunden, mindestens null"
 #: apps/desktop/src/app/agent.ts
 msgid "The earlier summary was restored with the conversation markers."
 msgstr "Die frühere Zusammenfassung wurde mit den Gesprächsmarkierungen wiederhergestellt."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The earliest dated row"
+msgstr "Die früheste datierte Zeile"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The earliest dated scene"
+msgstr "Die früheste datierte Szene"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
@@ -23340,6 +23934,17 @@ msgstr "Die Datei enthält die Prompts und den Manuskripttext, die an das Modell
 msgid "The file could not be read as a Highland script."
 msgstr "Die Datei konnte nicht als Highland-Skript gelesen werden."
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The file could not be read as a table."
+msgstr "Die Datei konnte nicht als Tabelle gelesen werden."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The file could not be read as an Excel workbook."
+msgstr "Die Datei konnte nicht als Excel-Arbeitsmappe gelesen werden."
+
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 msgid "The file could not be read as an Inklewriter story."
@@ -23393,6 +23998,11 @@ msgstr "Die Datei ist leer."
 #: apps/desktop/src/import-preview/text-source.ts
 msgid "The file is read as {encoding}, a guess. If letters look wrong in the text, choose another encoding."
 msgstr "Die Datei wird als {encoding} gelesen, geschätzt. Wenn Buchstaben im Text falsch aussehen, wählen Sie eine andere Kodierung."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The file is read as {encoding}, a guess. If letters look wrong, choose another encoding."
+msgstr "Die Datei wird als {encoding} gelesen, eine Vermutung. Wenn Buchstaben falsch aussehen, wählen Sie eine andere Kodierung."
 
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
@@ -23567,6 +24177,11 @@ msgstr "Das Ziel konnte nicht gespeichert werden und wurde deshalb nicht gestart
 msgid "The goal iteration already completed an MCP action. Discard the goal record rather than repeating it."
 msgstr "In diesem Zieldurchlauf wurde bereits eine MCP-Aktion abgeschlossen. Verwerfen Sie den Zieldatensatz, statt die Aktion zu wiederholen."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The goal of “{title}” is too long; text after {value} characters is left out."
+msgstr "Das Ziel von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
+
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "The goal starts only when you choose Start the goal."
 msgstr "Das Ziel beginnt erst, wenn Sie „Das Ziel starten“ wählen."
@@ -23592,6 +24207,11 @@ msgstr "Die Unterhaltung dieses Ziels konnte nicht geprüft werden. Öffnen Sie 
 msgid "The goal’s interruption could not be saved. Reopen the project to try again, or discard the goal record."
 msgstr "Die Unterbrechung dieses Ziels konnte nicht gespeichert werden. Öffnen Sie das Projekt erneut, um es noch einmal zu versuchen, oder verwerfen Sie den Zieldatensatz."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The goals of “{title}” are too long; text after {value} characters is left out."
+msgstr "Die Ziele von „{title}“ sind zu lang; Text nach {value} Zeichen wird ausgelassen."
+
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "the graph"
@@ -23610,6 +24230,11 @@ msgstr "Das HEIC-Foto ist größer, als ein Bild sein darf."
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "The hook can only propose a change to the note or synopsis text. You review the original and the replacement on a new approval card, even in Auto mode."
 msgstr "Der Hook kann nur Änderungen am Notiz- oder Zusammenfassungstext vorschlagen. Prüfen Sie den ursprünglichen und den vorgeschlagenen Text auf einer neuen Freigabekarte, auch im Auto-Modus."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The image file {value} in row {line} is named in the entry's research page; a standalone table import cannot read its image bytes."
+msgstr "Die Bilddatei {value} in Zeile {line} wird auf der Recherche-Seite des Eintrags genannt; ein eigenständiger Tabellenimport kann ihre Bildbytes nicht lesen."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
@@ -23945,6 +24570,11 @@ msgstr "Die Anmerkung wurde behalten: Ein Fußnotenzeichen verweist wieder auf s
 msgid "The note was kept: it was changed or is no longer there."
 msgstr "Die Anmerkung wurde behalten: Sie wurde geändert oder ist nicht mehr vorhanden."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The notes of “{title}” are too long; text after {value} characters is left out."
+msgstr "Die Notizen von „{title}“ sind zu lang; Text nach {value} Zeichen wird ausgelassen."
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "The notes of “<0/>”, word by word from the old to the new ({wordsBefore} words to {wordsAfter}), shown before approval"
@@ -23987,6 +24617,11 @@ msgstr "Die übrigen Schritte wurden nicht angewendet."
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "The other steps still wait for your approval."
 msgstr "Die übrigen Schritte warten weiterhin auf Ihre Freigabe."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The outcome of “{title}” is too long; text after {value} characters is left out."
+msgstr "Der Ausgang von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. js-lingui-explicit-id
 #: packages/gateway/src/profiles.ts
@@ -24056,6 +24691,11 @@ msgstr "Das Foto der Seite {number} mit den vorgeschlagenen Panel-Ausschnitten"
 msgid "The photograph's file could not be read"
 msgstr "Die Datei des Fotos konnte nicht gelesen werden"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The picture “{value}” of “{title}” is named but is not in the file."
+msgstr "Das Bild „{value}“ von „{title}“ ist benannt, aber nicht in der Datei enthalten."
+
 #. The Inspector's picture strip. Interpolated values: title is a picture's caption or file name, a writer's own text.
 #: apps/desktop/src/components/InspectorPictures.tsx
 msgid "The picture attaches to the paragraph the selected text starts in."
@@ -24101,6 +24741,16 @@ msgstr "Die Bilder konnten nicht importiert werden."
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "The pictures were left out, as chosen."
 msgstr "Die Bilder wurden wie gewählt weggelassen."
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "The plotline {value} had no other scene to use as its payoff."
+msgstr "Für den Handlungsstrang {value} gab es keine andere Szene als Auszahlung."
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Plottr file is larger than one import reads: at most 25 MB."
+msgstr "Die Plottr-Datei ist größer als ein Import liest: höchstens 25 MB."
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -24235,6 +24885,11 @@ msgstr "Das Projekt hat diesen Begriff nicht mehr, daher liefert dieser Filter k
 #: apps/desktop/src/components/Workspace.tsx
 msgid "the project panel"
 msgstr "das Projekt-Panel"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The project title, author and word target stay on a Research document; the open project's details and goals are unchanged."
+msgstr "Projekttitel, Autor und Wortziel bleiben auf einem Recherche-Dokument; die Angaben und Ziele des offenen Projekts bleiben unverändert."
 
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
@@ -24995,6 +25650,11 @@ msgstr "das Storyboard"
 msgid "The stream stopped before it finished ({reason}). The text above is partial; Retry or Discard."
 msgstr "Der Stream wurde vor dem Ende abgebrochen ({reason}). Der Text oben ist unvollständig; „Erneut versuchen“ oder „Verwerfen“."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The sub-day duration of “{title}” sits in its notes: durations are whole days."
+msgstr "Die Dauer unter einem Tag von „{title}“ steht in seinen Notizen: Dauern sind ganze Tage."
+
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "The summary a feed item shows"
@@ -25020,10 +25680,25 @@ msgstr "Die Zusammenfassung konnte nicht geändert werden: {reason}"
 msgid "The sweep stopped early ({detail}). {removed, plural, one {# file was removed} other {# files were removed}}, and {remaining, plural, one {# file is still there} other {# files are still there}}."
 msgstr "Die Bereinigung wurde vorzeitig beendet ({detail}). {removed, plural, one {# Datei wurde entfernt} other {# Dateien wurden entfernt}}, und {remaining, plural, one {# Datei ist noch vorhanden} other {# Dateien sind noch vorhanden}}."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The synopsis of “{title}” is too long; text after {value} characters is left out."
+msgstr "Die Zusammenfassung von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
+
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #: apps/desktop/src/app/folder-diff.ts
 msgid "The tab content is too large for a safe line comparison in the question; this file has no folder version to back up."
 msgstr "Der Tab-Inhalt ist zu groß für einen sicheren Zeilenvergleich in der Frage; diese Datei hat keine Ordnerversion als Sicherung."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The table could not be read completely."
+msgstr "Die Tabelle konnte nicht vollständig gelesen werden."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The table text could not be decoded."
+msgstr "Der Tabellentext konnte nicht decodiert werden."
 
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
 #: apps/desktop/src/media/prompt-edit-model.ts
@@ -25174,6 +25849,11 @@ msgstr "Der Zug lief nicht."
 #: apps/desktop/src/app/agent.ts
 msgid "The turn stopped unexpectedly: {error}"
 msgstr "Der Zug wurde unerwartet beendet: {error}"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The type {value} in row {line} is kept as a keyword. Choose what type the entry becomes above."
+msgstr "Der Typ {value} in Zeile {line} bleibt als Stichwort erhalten. Wählen Sie oben aus, als welcher Typ der Eintrag importiert wird."
 
 #. Interpolated values: confirm, file, files, generation, name, path
 #: apps/desktop/src/components/RecoveryDialog.tsx
@@ -25763,6 +26443,11 @@ msgstr "Dieses Highland-Skript wird zu Drehbuch-Dokumenten unter seinen Abschnit
 msgid "This history stays in this browser. The CSV contains daily accounting, not prompts, replies or keys."
 msgstr "Dieser Verlauf bleibt in diesem Browser. Die CSV enthält tägliche Nutzungsdaten, keine Prompts, Antworten oder Schlüssel."
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "This import carries timeline declarations, but no findings file is open for this project. Reopen the project and import again; nothing was written."
+msgstr "Dieser Import enthält Zeitachsen-Angaben, aber für dieses Projekt ist keine Feststellungsdatei geöffnet. Öffnen Sie das Projekt erneut und importieren Sie danach erneut; es wurde nichts geschrieben."
+
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 msgid "This Inklewriter story becomes one dialogue container for each knot-cluster. Read what the import does not keep first."
@@ -25786,6 +26471,11 @@ msgstr "Dies ist kein Kanka-Export. Öffnen Sie in Kanka die Einstellungen, wäh
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
 msgstr "Dies ist keine Word-.docx-Datei. Wählen Sie in Word Speichern unter und das .docx-Format; eine .doc-Datei kann nicht gelesen werden."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "This is not a yWriter project. In yWriter, keep the project as a .yw7 file."
+msgstr "Dies ist kein yWriter-Projekt. Speichern Sie das Projekt in yWriter als .yw7-Datei."
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -26357,6 +27047,23 @@ msgstr "Dieses Fenster ist schmaler als {width} px. Öffnen Sie Caotang auf eine
 msgid "This Word file has no text."
 msgstr "Diese Word-Datei hat keinen Text."
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "This yWriter file carries no chapters, scenes or entries."
+msgstr "Diese yWriter-Datei enthält keine Kapitel, Szenen oder Einträge."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "This yWriter file could not be read: {message}"
+msgstr "Diese yWriter-Datei konnte nicht gelesen werden: {message}"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "This yWriter file is too large to import."
+msgstr "Diese yWriter-Datei ist zu groß für den Import."
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Thought"
@@ -26511,6 +27218,11 @@ msgstr "Zeitachse oder Agenda"
 msgid "Timeline PDF (.pdf)"
 msgstr "Zeitachsen-PDF (.pdf)"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Timeline scenes"
+msgstr "Szenen der Zeitachse"
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Timeline table (.csv)"
@@ -26533,8 +27245,10 @@ msgstr "Zeitstempel innerhalb der Wörter (Karaoke-Timing) außen vor; Anfang un
 
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/ProjectPanel.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Title"
 msgstr "Titel"
 
@@ -26549,6 +27263,11 @@ msgstr "Titel des neuen Dokuments (optional)"
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
 msgid "Title page"
 msgstr "Titelseite"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "Titles"
+msgstr "Titel"
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "To attach a picture to one paragraph, select the paragraph’s text in its document, then use Attach to this paragraph in the Pictures section of the Inspector."
@@ -26901,11 +27620,18 @@ msgid "two-way"
 msgstr "zweiseitig"
 
 #. Interpolated values: parent, title, amount
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
 #: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "Type"
 msgstr "Typ"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Type “{value}” becomes"
+msgstr "Typ „{value}“ wird zu"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #: apps/desktop/src/components/CommandComposer.tsx
@@ -27042,6 +27768,11 @@ msgstr "Unbekannte Kodierung. Speichern Sie es als UTF-8 und importieren Sie es 
 msgid "Unknown label"
 msgstr "Unbekanntes Label"
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Unknown Plottr fields were left out: {value}"
+msgstr "Unbekannte Plottr-Felder wurden weggelassen: {value}"
+
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "Unknown point of view"
@@ -27114,6 +27845,16 @@ msgstr "Nicht verknüpfte Anmerkungen"
 #: apps/desktop/src/app/findings-model.ts
 msgid "Unreliable narrator"
 msgstr "Unzuverlässiger Erzähler"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Unsorted cards"
+msgstr "Unsortierte Karten"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP."
+msgstr "Nicht unterstützte eingebettete Bilder wurden ausgelassen, weil Caotang-Bildimporte PNG, JPEG und WebP behalten."
 
 #. Interpolated values: completion, count, levels, prompt, window
 #: apps/desktop/src/app/provider-details.ts
@@ -27730,10 +28471,12 @@ msgstr "Was die Datei mitbrachte"
 msgid "What the import cannot keep"
 msgstr "Was der Import nicht behalten kann"
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
 #. The Twine/Twee import. Interpolated values: knot is a passage name.
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/import-preview/captions-source.ts
+#: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "What the import does"
 msgstr "Was der Import tut"
@@ -27763,6 +28506,11 @@ msgstr "Was das Makro abfragt"
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "What the payoff is for"
 msgstr "Wofür die Pointe ist"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "What the project carried"
+msgstr "Was das Projekt mitbringt"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -27844,7 +28592,9 @@ msgid "What to scan"
 msgstr "Was scannen"
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "What was approximated"
 msgstr "Was angenähert wurde"
 
@@ -28123,8 +28873,15 @@ msgstr "Arbeitskopie"
 msgid "Working…"
 msgstr "Wird gearbeitet…"
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "Worksheet"
+msgstr "Arbeitsblatt"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
 msgid "World history"
 msgstr "Weltgeschichte"
 
@@ -28503,6 +29260,17 @@ msgstr "Ihre Texte werden in diesem Browser gespeichert, und der Browser hat nic
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
 msgid "Your words are kept in this browser, and the browser has not promised to keep them. Export a backup to keep a copy you can open anywhere."
 msgstr "Ihre Wörter werden in diesem Browser aufbewahrt, und der Browser hat nicht zugesagt, sie zu behalten. Exportieren Sie ein Backup, um eine Kopie zu erhalten, die Sie überall öffnen können."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "yWriter"
+msgstr "yWriter"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "yWriter file"
+msgstr "yWriter-Datei"
 
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx

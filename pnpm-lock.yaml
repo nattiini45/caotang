@@ -345,12 +345,24 @@ importers:
       '@caotang/import-odt':
         specifier: workspace:*
         version: link:../../packages/import-odt
+      '@caotang/import-plottr':
+        specifier: workspace:*
+        version: link:../../packages/import-plottr
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../../packages/import-read
       '@caotang/import-rtf':
         specifier: workspace:*
         version: link:../../packages/import-rtf
+      '@caotang/import-table':
+        specifier: workspace:*
+        version: link:../../packages/import-table
+      '@caotang/import-xlsx':
+        specifier: workspace:*
+        version: link:../../packages/import-xlsx
+      '@caotang/import-yw7':
+        specifier: workspace:*
+        version: link:../../packages/import-yw7
       '@caotang/machine':
         specifier: workspace:*
         version: link:../../packages/machine
@@ -1094,6 +1106,8 @@ importers:
         specifier: workspace:*
         version: link:../import-read
 
+  packages/import-plottr: {}
+
   packages/import-read:
     dependencies:
       '@caotang/import-core':
@@ -1111,6 +1125,23 @@ importers:
       '@caotang/import-core':
         specifier: workspace:*
         version: link:../import-core
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+
+  packages/import-table: {}
+
+  packages/import-xlsx:
+    dependencies:
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+      '@caotang/import-table':
+        specifier: workspace:*
+        version: link:../import-table
+
+  packages/import-yw7:
+    dependencies:
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../import-read

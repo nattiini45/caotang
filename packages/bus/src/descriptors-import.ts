@@ -22,8 +22,9 @@
  */
 
 import type { CodexImportBatchEntry, CodexImportPage, CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
+import { THREAD_NOTE_LIMIT, type SceneMetaRecord } from './coherence.js';
 import { codexImportBatch } from './descriptors-codex-import.js';
-import { CHAPTERLESS_DOCUMENT_REFUSAL, KEYWORD_CHARS_MAX, KEYWORDS_MAX, NOTES_MAX, SYNOPSIS_MAX } from './descriptors.js';
+import { CHAPTERLESS_DOCUMENT_REFUSAL, CODEX_VISUAL_REFS_MAX, KEYWORD_CHARS_MAX, KEYWORDS_MAX, NOTES_MAX, SYNOPSIS_MAX } from './descriptors.js';
 import { ok, type CommandError, type PerOpFailure, type Result } from './result.js';
 import { batchRefusal, invalid, isContainer, isRecord, limitExceeded, notFound, requireDeclaredParams, showValue } from './params.js';
 
@@ -41,6 +42,12 @@ export const IMPORT_TREE_TERMS_MAX = 50;
 export const IMPORT_TREE_TERM_CHARS_MAX = 64;
 /** A picture's `ref`: a reader's token, never a path, so the rewrite of `](ref` cannot touch anything else. */
 export const IMPORT_TREE_REF_PATTERN = /^import:[A-Za-z0-9._/-]{1,120}$/;
+
+/** Scene declarations an import carries. `locations` are codex entries the scene is attached to; they are not coherence declarations. */
+export type ImportTreeSceneMeta = Pick<SceneMetaRecord, 'pov' | 'dayOffset' | 'durationDays' | 'expectedPresent' | 'threads' | 'storyPart' | 'mainStory'> & {
+  /** Codex entry ids or pending imported-entry refs for the scene's locations, after validation. */
+  locations?: string[];
+};
 
 /** One node of the tree, as the preview hands it over. */
 export type ImportTreeNode = {
@@ -61,6 +68,8 @@ export type ImportTreeNode = {
    * show or a storyboard. Absent: a prose document, or a plain folder.
    */
   kind?: 'screenplay' | 'av-script' | 'comic-script' | 'show' | 'storyboard';
+  /** Timeline declarations a document starts with (CSV/TSV scene imports). POV and participants may name a codex entry; validate rewrites them to entry ids or pending imported-entry refs. A thread payoff may name a pending imported document. */
+  sceneMeta?: ImportTreeSceneMeta;
 };
 
 /** The kinds a tree document may carry, paired with `binder.create`'s document kinds (descriptors.ts `pairCreateKind`). */
@@ -70,7 +79,7 @@ const IMPORT_TREE_DOCUMENT_KINDS = ['screenplay', 'av-script', 'comic-script'] a
 const IMPORT_TREE_FOLDER_KINDS = ['show', 'storyboard'] as const;
 
 /** A codex row: a `codex.importBatch` entry that may name an imported document by its index (`node`). */
-export type ImportTreeCodexEntry = Omit<CodexImportBatchEntry, 'attachTo' | 'page'> & { node?: number; attachTo?: string; page?: number };
+export type ImportTreeCodexEntry = Omit<CodexImportBatchEntry, 'attachTo' | 'page'> & { node?: number; attachTo?: string; page?: number; visualRefs?: string[]; alsoAttach?: number[] };
 
 export type ImportTreePicture = { ref: string; stagingId: string; alt?: string; caption?: string };
 
@@ -82,7 +91,8 @@ export type ImportTreeParams = {
   pictures?: ImportTreePicture[];
 };
 
-const NODE_KEYS = ['type', 'title', 'parent', 'place', 'body', 'synopsis', 'keywords', 'status', 'label', 'notes', 'kind'] as const;
+const NODE_KEYS = ['type', 'title', 'parent', 'place', 'body', 'synopsis', 'keywords', 'status', 'label', 'notes', 'kind', 'sceneMeta'] as const;
+const SCENE_META_KEYS = ['pov', 'dayOffset', 'durationDays', 'expectedPresent', 'threads', 'storyPart', 'mainStory', 'locations'] as const;
 const PICTURE_KEYS = ['ref', 'stagingId', 'alt', 'caption'] as const;
 const CODEX_KEYS = ['entries', 'pages'] as const;
 const VOCABULARY_KEYS = ['statuses', 'labels'] as const;
@@ -241,6 +251,32 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
         }
       }
 
+      const sceneMeta = raw['sceneMeta'];
+      if (sceneMeta !== undefined) {
+        if (type !== 'document') fail('a folder holds no scene declarations', 'sceneMeta');
+        else if (!isRecord(sceneMeta)) fail('sceneMeta must be an object of scene declarations', 'sceneMeta');
+        else {
+          const extra = Object.keys(sceneMeta).find((key) => !(SCENE_META_KEYS as readonly string[]).includes(key));
+          if (extra !== undefined) fail(`sceneMeta.${extra} is not a declaration an import carries`, `sceneMeta.${extra}`, `valid fields are ${SCENE_META_KEYS.join(', ')}`);
+          const day = sceneMeta['dayOffset'];
+          if (day !== undefined && (!(typeof day === 'number') || !Number.isInteger(day) || day < -10_000_000 || day > 10_000_000)) fail('dayOffset must be a whole number of days between -10,000,000 and 10,000,000', 'sceneMeta.dayOffset');
+          const duration = sceneMeta['durationDays'];
+          if (duration !== undefined && (!(typeof duration === 'number') || !Number.isInteger(duration) || duration < 0)) fail('durationDays must be a whole number of days of zero or more', 'sceneMeta.durationDays');
+          if (sceneMeta['pov'] !== undefined && (typeof sceneMeta['pov'] !== 'string' || sceneMeta['pov'].trim() === '')) fail('pov must name a codex entry', 'sceneMeta.pov');
+          const expected = sceneMeta['expectedPresent'];
+          if (expected !== undefined && (!Array.isArray(expected) || expected.some((item) => typeof item !== 'string' || item.trim() === ''))) fail('expectedPresent must be a list of codex entry names or ids', 'sceneMeta.expectedPresent');
+          const storyPart = sceneMeta['storyPart'];
+          if (storyPart !== undefined && storyPart !== 'prologue' && storyPart !== 'epilogue') fail('storyPart must be "prologue" or "epilogue"', 'sceneMeta.storyPart');
+          if (sceneMeta['mainStory'] !== undefined && sceneMeta['mainStory'] !== true) fail('mainStory can only be true', 'sceneMeta.mainStory');
+          if (storyPart !== undefined && sceneMeta['mainStory'] === true) fail('storyPart and mainStory cannot both be declared', 'sceneMeta');
+          const locations = sceneMeta['locations'];
+          if (locations !== undefined && (!Array.isArray(locations) || locations.some((item) => typeof item !== 'string' || item.trim() === ''))) fail('locations must be a list of codex entry names or ids', 'sceneMeta.locations');
+          const threads = sceneMeta['threads'];
+          if (threads !== undefined && (!Array.isArray(threads) || threads.some((thread) => !isRecord(thread) || typeof thread['id'] !== 'string' || thread['id'].trim() === '' || typeof thread['payoff'] !== 'string' || thread['payoff'].trim() === '' || (thread['note'] !== undefined && (typeof thread['note'] !== 'string' || codePoints(thread['note'].trim()) > THREAD_NOTE_LIMIT))))) fail(`threads must be {id, payoff, note?} records, with a note of at most ${THREAD_NOTE_LIMIT} characters`, 'sceneMeta.threads');
+        }
+      }
+
+
       nodes.push({
         type: type === 'document' ? 'document' : 'folder',
         title: typeof title === 'string' ? title : '',
@@ -253,6 +289,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
         ...(typeof label === 'string' ? { label } : {}),
         ...(typeof notes === 'string' ? { notes } : {}),
         ...(kind === 'screenplay' || kind === 'av-script' || kind === 'comic-script' || kind === 'show' || kind === 'storyboard' ? { kind } : {}),
+        ...(isRecord(sceneMeta) ? { sceneMeta: sceneMeta as ImportTreeNode['sceneMeta'] } : {}),
       });
     }
     if (text > IMPORT_TREE_TEXT_MAX) {
@@ -262,6 +299,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
     // The pictures: staged bytes, each with a ref the bodies use. A ref no body uses is still stored (the reader listed it).
     const rawPictures = p.value['pictures'];
     const pictures: ImportTreePicture[] = [];
+    const pictureRefs = new Set<string>();
     if (rawPictures !== undefined) {
       if (!Array.isArray(rawPictures)) return invalid(`params.pictures must be an array, got ${showValue(rawPictures)}`, undefined, 'pictures');
       if (rawPictures.length > IMPORT_TREE_PICTURES_MAX) {
@@ -289,6 +327,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
           continue;
         }
         refs.add(ref);
+        pictureRefs.add(ref);
         staged.add(stagingId);
         pictures.push({ ref, stagingId, ...(alt === undefined ? {} : { alt }), ...(caption === undefined ? {} : { caption }) });
       }
@@ -303,9 +342,28 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       }
       const entries = rawCodex['entries'] as unknown[];
       const mapped: unknown[] = [];
+      const visualRefs = new Map<number, string[]>();
+      const alsoAttach = new Map<number, number[]>();
       for (const [index, entry] of entries.entries()) {
+        if (isRecord(entry) && entry['visualRefs'] !== undefined) {
+          const refs = entry['visualRefs'];
+          if (!Array.isArray(refs) || refs.length > CODEX_VISUAL_REFS_MAX || refs.some((ref) => typeof ref !== 'string' || !pictureRefs.has(ref)) || new Set(refs).size !== refs.length) {
+            failures.push({ target: `codex.entries[${index}].visualRefs`, code: 'invalid-params', message: `codex.entries[${index}]: visualRefs must be at most 10 distinct picture refs of this import` });
+          } else visualRefs.set(index, refs as string[]);
+        }
+        if (isRecord(entry) && entry['alsoAttach'] !== undefined) {
+          const extra = entry['alsoAttach'];
+          if (!Array.isArray(extra) || extra.length > 20 || new Set(extra).size !== extra.length || extra.some((at) => typeof at !== 'number' || !Number.isInteger(at) || nodes[at]?.type !== 'document')) {
+            failures.push({ target: `codex.entries[${index}].alsoAttach`, code: 'invalid-params', message: `codex.entries[${index}]: alsoAttach must name imported documents, once each` });
+          } else alsoAttach.set(index, extra as number[]);
+        }
         if (!isRecord(entry) || entry['node'] === undefined) {
-          mapped.push(entry);
+          if (isRecord(entry)) {
+            const copy = { ...entry };
+            delete copy['visualRefs'];
+            delete copy['alsoAttach'];
+            mapped.push(copy);
+          } else mapped.push(entry);
           continue;
         }
         const at = entry['node'];
@@ -314,7 +372,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
           mapped.push(entry);
           continue;
         }
-        const { node: _node, ...rest } = entry;
+        const { node: _node, visualRefs: _refs, alsoAttach: _extra, ...rest } = entry;
         mapped.push({ ...rest, attachTo: `${PENDING_IMPORT_PREFIX}${at}` });
       }
       if (failures.length === 0) {
@@ -324,13 +382,91 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
           return { ok: false, error: { ...checked.error, message: `codex: ${checked.error.message}`, target: checked.error.target === undefined ? 'codex' : `codex.${checked.error.target}` } };
         }
         codex = {
-          entries: checked.value.entries.map((entry) => {
+          entries: checked.value.entries.map((entry, index) => {
             const { attachTo, ...rest } = entry;
-            if (attachTo?.startsWith(PENDING_IMPORT_PREFIX) === true) return { ...rest, node: Number(attachTo.slice(PENDING_IMPORT_PREFIX.length)) };
-            return attachTo === undefined ? rest : { ...rest, attachTo };
+            const refs = visualRefs.get(index);
+            const extra = alsoAttach.get(index);
+            const withRefs = { ...rest, ...(refs === undefined ? {} : { visualRefs: refs }), ...(extra === undefined ? {} : { alsoAttach: extra }) };
+            if (attachTo?.startsWith(PENDING_IMPORT_PREFIX) === true) return { ...withRefs, node: Number(attachTo.slice(PENDING_IMPORT_PREFIX.length)) };
+            return attachTo === undefined ? withRefs : { ...withRefs, attachTo };
           }),
           ...(checked.value.pages === undefined ? {} : { pages: checked.value.pages }),
         };
+      }
+    }
+
+    // Scene declarations name people and payoff scenes as the writer knows them. Rewrite every one to an existing id or a
+    // pending ref of this import, after the codex rows have passed their own batch validation, so apply never guesses.
+    if (failures.length === 0 && nodes.some((node) => node.sceneMeta !== undefined)) {
+      if (snapshot.coherence === undefined) {
+        failures.push({ target: 'nodes', code: 'invalid-params', message: 'scene declarations need the project coherence file, which is not open' });
+      } else {
+        const entries = snapshot.manifest.codex ?? [];
+        const imported = codex?.entries ?? [];
+        const entryRef = (value: string): string | undefined => {
+          const exact = entries.find((entry) => entry.id === value);
+          if (exact !== undefined) return exact.id;
+          const key = value.trim().toLowerCase();
+          const held = entries.find((entry) => entry.name.trim().toLowerCase() === key || (entry.aliases ?? []).some((alias) => alias.trim().toLowerCase() === key));
+          if (held !== undefined) return held.id;
+          const index = imported.findIndex((entry) => entry.name.trim().toLowerCase() === key || (entry.aliases ?? []).some((alias) => alias.trim().toLowerCase() === key));
+          return index < 0 ? undefined : `${PENDING_IMPORT_PREFIX}codex:${index}`;
+        };
+        const documentRef = (value: string): string | undefined => {
+          if (snapshot.documents.has(value) || snapshot.manifest.tree.some((node) => node.id === value && node.type === 'document')) return value;
+          if (!value.startsWith(PENDING_IMPORT_PREFIX)) return undefined;
+          const index = Number(value.slice(PENDING_IMPORT_PREFIX.length));
+          return Number.isInteger(index) && nodes[index]?.type === 'document' ? value : undefined;
+        };
+        for (const [index, node] of nodes.entries()) {
+          const meta = node.sceneMeta;
+          if (meta === undefined) continue;
+          const target = `nodes[${index}].sceneMeta`;
+          const next: NonNullable<ImportTreeNode['sceneMeta']> = {};
+          if (meta.dayOffset !== undefined) next.dayOffset = meta.dayOffset;
+          if (meta.durationDays !== undefined) next.durationDays = meta.durationDays;
+          if (meta.storyPart !== undefined) next.storyPart = meta.storyPart;
+          if (meta.mainStory === true) next.mainStory = true;
+          if (meta.pov !== undefined) {
+            const resolved = entryRef(meta.pov);
+            if (resolved !== undefined) next.pov = resolved;
+          }
+          if (meta.expectedPresent !== undefined) {
+            const resolved: string[] = [];
+            for (const value of meta.expectedPresent) {
+              const ref = entryRef(value);
+              if (ref !== undefined && !resolved.includes(ref)) resolved.push(ref);
+            }
+            if (resolved.length > 0) next.expectedPresent = resolved;
+          }
+          if (meta.locations !== undefined) {
+            const resolved: string[] = [];
+            for (const value of meta.locations) {
+              const ref = entryRef(value);
+              if (ref !== undefined && !resolved.includes(ref)) resolved.push(ref);
+            }
+            if (resolved.length > 0) next.locations = resolved;
+          }
+          if (meta.threads !== undefined) {
+            const threads: NonNullable<NonNullable<ImportTreeNode['sceneMeta']>['threads']> = [];
+            for (const thread of meta.threads) {
+              const payoff = documentRef(thread.payoff);
+              if (payoff === undefined) {
+                failures.push({ target: `${target}.threads`, code: 'invalid-params', message: `${target}.threads payoff for "${thread.id}" names no document` });
+                continue;
+              }
+              if (payoff === `${PENDING_IMPORT_PREFIX}${index}`) {
+                failures.push({ target: `${target}.threads`, code: 'invalid-params', message: `${target}.threads "${thread.id}" cannot be paid off by the scene that sets it up` });
+                continue;
+              }
+              threads.push({ id: thread.id, payoff, ...(thread.note === undefined ? {} : { note: thread.note }) });
+            }
+            if (threads.length > 0) next.threads = threads;
+          }
+          const revised: ImportTreeNode = { ...node, sceneMeta: next };
+          if (Object.keys(next).length === 0) delete revised.sceneMeta;
+          nodes[index] = revised;
+        }
       }
     }
 
