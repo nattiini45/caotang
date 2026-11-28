@@ -88,10 +88,14 @@ describe('the novelWriter preview', () => {
   it('keeps Archive and Trash out by default and imports them only after the explicit choice', async () => {
     const source = await open();
     const initial = initialSettings(source.chips(), source.options());
-    expect(flatten(source.plan(initial, NO_OVERRIDES).tree).some((node) => node.title === 'Old note')).toBe(false);
+    const initialPlan = source.plan(initial, NO_OVERRIDES);
+    expect(flatten(initialPlan.tree).some((node) => node.title === 'Old note')).toBe(false);
+    expect(source.report?.(initialPlan).flatMap((list) => list.lines).some((line) => line.includes('stays out'))).toBe(true);
     const settings = { ...initial, options: { ...initial.options, 'include-archive-trash': true } };
-    const doc = flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Old note');
+    const chosenPlan = source.plan(settings, NO_OVERRIDES);
+    const doc = flatten(chosenPlan.tree).find((node) => node.title === 'Old note');
     expect(doc?.place).toBe('research');
+    expect(source.report?.(chosenPlan).flatMap((list) => list.lines).some((line) => line.includes('stays out'))).toBe(false);
   });
 
   it('reads the same project from a zip', async () => {

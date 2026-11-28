@@ -195,7 +195,7 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
       const titles = [...read.parts.flatMap((part) => [part.title ?? '', ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]), ...read.research.map((doc) => doc.title), ...read.skipped.map((doc) => doc.title)].filter((title) => title !== '');
       return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
     },
-    report: () => {
+    report: (preview) => {
       const read = current;
       if (read === null) return [];
       const carried: string[] = [];
@@ -206,7 +206,9 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
       const researchCount = read.research.length;
       if (researchCount > 0) carried.push(plural(researchCount, { one: '# plot, timeline or other note became a Research document', other: '# plot, timeline and other notes became Research documents' }));
       const skippedCount = read.skipped.length;
-      if (skippedCount > 0) carried.push(plural(skippedCount, { one: '# Archive or Trash document stays out unless the option is chosen', other: '# Archive and Trash documents stay out unless the option is chosen' }));
+      const researchNodes = preview.tree.filter((node) => node.place === 'research').length;
+      const archiveChosen = researchNodes > researchCount;
+      if (skippedCount > 0 && !archiveChosen) carried.push(plural(skippedCount, { one: '# Archive or Trash document stays out unless the option is chosen', other: '# Archive and Trash documents stay out unless the option is chosen' }));
       return [{ heading: t`novelWriter`, label: t`What the project carried`, lines: carried }];
     },
     importLabel: (preview) => {
