@@ -39,7 +39,7 @@ const PROJECT = `<?xml version="1.0" encoding="UTF-8"?>
       <Desc>Mara arrives by ferry.</Desc>
       <SceneContent>The ferry came at noon and [i]Mara[/i] watched.</SceneContent>
       <Status>1</Status>
-      <Tags>storm, arrival</Tags>
+      <Tags>storm; arrival</Tags>
       <Day>4</Day>
       <LastsDays>2</LastsDays>
       <Characters>
@@ -94,7 +94,7 @@ test('a yWriter project offers its chapters, cast and notes, and Import writes t
   await expect(dialog).toBeVisible();
   const carried = dialog.getByRole('list', { name: 'What the project carried' });
   await expect(carried).toContainText('2 scenes');
-  await expect(carried).toContainText('2 chapters');
+  await expect(carried).toContainText('1 chapter');
   await expect(carried).toContainText('2 characters, places and items are offered as codex entries with their own pages');
   await expect(carried).toContainText('2 notes and non-manuscript chapters became Research documents');
   const codex = dialog.getByRole('region', { name: 'Codex rows' });

@@ -52,7 +52,7 @@ export interface Yw7CodexRow {
 }
 
 export interface Yw7Loss {
-  readonly code: 'clock-time' | 'calendar-date' | 'sub-day-duration' | 'markup-tag' | 'field';
+  readonly code: 'clock-time' | 'calendar-date' | 'sub-day-duration' | 'markup-tag' | 'markup-underline' | 'field';
   readonly message?: string;
   readonly count?: number;
 }
@@ -96,20 +96,32 @@ const stripControls = (text: string): string => [...text].map((char) => { const 
 
 const cut = (text: string, chars: number): string => (text.length <= chars ? text : `${text.slice(0, chars - 1).trimEnd()}…`);
 
-/** The scene text's `[i]`/`[b]`/`[hN]` marks become Markdown; any other `[tag]` pair is dropped and counted. */
-export function sceneMarkup(text: string): { body: string; dropped: number } {
-  const raw = stripControls(text).replace(/\r\n?/g, '\n');
-  let dropped = 0;
-  const converted = raw
+/** A yWriter markup field as Markdown text, with the formatting the import could not keep counted. */
+export function readMarkup(text: string): { text: string; underlined: number; unknown: number } {
+  let underlined = 0;
+  let unknown = 0;
+  const converted = stripControls(text).replace(/\r\n?/g, '\n')
     .replace(/\[i\]([\s\S]*?)\[\/i\]/gi, '*$1*')
     .replace(/\[b\]([\s\S]*?)\[\/b\]/gi, '**$1**')
     .replace(/\[h([1-3])\]([\s\S]*?)\[\/h\1\]/gi, (_match, level: string, inner: string) => `${'#'.repeat(Number(level))} ${inner.trim()}`)
-    .replace(/\[\/?[a-zA-Z][a-zA-Z0-9]*\]/g, (tag) => {
-      dropped += 1;
-      return tag;
+    .replace(/\[u\]([\s\S]*?)\[\/u\]/gi, (_match, inner: string) => {
+      underlined += 1;
+      return inner;
+    })
+    .replace(/\[([a-zA-Z][a-zA-Z0-9]*)\]([\s\S]*?)\[\/\1\]/g, (match, tag: string, inner: string) => {
+      if (['i', 'b', 'u', 'h1', 'h2', 'h3'].includes(tag.toLowerCase())) return match;
+      unknown += 1;
+      return inner;
     });
-  return { body: converted, dropped };
+  return { text: converted, underlined, unknown };
 }
+
+/** The scene text's `[i]`/`[b]`/`[hN]` marks become Markdown; underline and unknown formatting are counted. */
+export function sceneMarkup(text: string): { body: string; dropped: number; underlined: number; unknown: number } {
+  const read = readMarkup(text);
+  return { body: read.text, dropped: read.underlined + read.unknown, underlined: read.underlined, unknown: read.unknown };
+}
+
 
 const int = (text: string | undefined): number | undefined => {
   if (text === undefined || !/^-?\d+$/.test(text.trim())) return undefined;
@@ -159,6 +171,14 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
   if (root.local !== 'YWRITER7' && root.local !== 'YW7') return { ok: false, error: { kind: 'not-yw7' } };
 
   const losses: Yw7Loss[] = [];
+  let underlinedMarkup = 0;
+  let unknownMarkup = 0;
+  const markup = (text: string): string => {
+    const read = readMarkup(text);
+    underlinedMarkup += read.underlined;
+    unknownMarkup += read.unknown;
+    return read.text;
+  };
 
   // Codex first: a scene's declared cast resolves to entry names.
   const codex: Yw7CodexRow[] = [];
@@ -194,20 +214,18 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const title = field(scene, 'Title') || `Scene ${id}`;
       const desc = field(scene, 'Desc');
       const content = sceneMarkup(field(scene, 'SceneContent') ?? '');
-      if (content.dropped > 0) losses.push({ code: 'markup-tag', message: `Some [tag] marks in "${title}" were kept as text.`, count: content.dropped });
+      underlinedMarkup += content.underlined;
+      unknownMarkup += content.unknown;
       const keywords: string[] = [];
       const notes: string[] = [];
-      const tags = firstChild(scene, 'Tags');
+      const tags = field(scene, 'Tags');
       if (tags !== undefined) {
-        for (const tag of childElements(tags, 'Tag').slice(0, 32)) {
-          const name = textOf(tag).trim();
-          if (name !== '') keywords.push(name.slice(0, 64));
-        }
+        for (const name of tags.split(';').map((item) => item.trim()).filter((item) => item !== '').slice(0, 32)) keywords.push(name.slice(0, 64));
       }
       if (flag(field(scene, 'Unused'))) keywords.push('unused');
       for (const key of ['Goal', 'Conflict', 'Outcome', 'Notes'] as const) {
         const value = field(scene, key);
-        if (value !== undefined && value !== '') notes.push(`${key === 'Notes' ? '' : `${key}: `}${cut(stripControls(value), NOTE_CHARS)}`);
+        if (value !== undefined && value !== '') notes.push(`${key === 'Notes' ? '' : `${key}: `}${cut(markup(value), NOTE_CHARS)}`);
       }
       const cast = new Set<string>();
       let pov: string | undefined;
@@ -254,7 +272,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       scenesById.set(id, {
         id,
         title,
-        synopsis: desc === undefined ? '' : cut(stripControls(desc), SYNOPSIS_CHARS),
+        synopsis: desc === undefined ? '' : cut(markup(desc), SYNOPSIS_CHARS),
         body: content.body.slice(0, BODY_CHARS),
         keywords,
         notes,
@@ -290,7 +308,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const unused = flag(field(chapter, 'Unused'));
       if (type !== 0 || unused) {
         const kind = type === 1 ? 'notes' : type === 2 ? 'to-do' : type === 3 ? 'unused' : 'non-manuscript';
-        const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [stripControls(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [scene.synopsis]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
+        const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [scene.synopsis]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
         research.push({ title, body });
         if (scenes.length > 0) losses.push({ code: 'field', message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.`, count: 1 });
         continue;
@@ -298,7 +316,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const chapterRow: Yw7Chapter = {
         id: field(chapter, 'ID') ?? `chapter-${parts.reduce((sum, part) => sum + part.chapters.length, 0) + 1}`,
         title,
-        synopsis: desc === undefined ? '' : cut(stripControls(desc), SYNOPSIS_CHARS),
+        synopsis: desc === undefined ? '' : cut(markup(desc), SYNOPSIS_CHARS),
         scenes,
       };
       const sectionStart = flag(field(chapter, 'SectionStart'));
@@ -318,10 +336,12 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
     for (const note of childElements(projectNotes, 'PROJECTNOTE')) {
       const title = field(note, 'Title') || 'Project note';
       const desc = field(note, 'Desc') ?? '';
-      research.push({ title, body: `# ${title}\n\n${stripControls(desc)}` });
+      research.push({ title, body: `# ${title}\n\n${markup(desc)}` });
     }
   }
 
+  if (underlinedMarkup > 0) losses.push({ code: 'markup-underline', message: 'Underlined yWriter text kept its words but not its underline.', count: underlinedMarkup });
+  if (unknownMarkup > 0) losses.push({ code: 'markup-tag', message: 'Unknown yWriter markup kept its words but not its formatting.', count: unknownMarkup });
   if (parts.length === 0 && codex.length === 0 && research.length === 0) return { ok: false, error: { kind: 'empty' } };
   return { ok: true, value: { parts, codex, research, losses } };
 }

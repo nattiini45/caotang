@@ -47,8 +47,8 @@ const utf16 = (text: string): Uint8Array => {
 describe('sceneMarkup', () => {
   it('converts [i], [b] and [hN], and counts other tags', () => {
     const out = sceneMarkup('[i]it[/i] [b]bd[/b] [h2]Head[/h2] [u]u[/u]');
-    expect(out.body).toBe('*it* **bd** ## Head [u]u[/u]');
-    expect(out.dropped).toBe(2);
+    expect(out.body).toBe('*it* **bd** ## Head u');
+    expect(out.dropped).toBe(1);
   });
 });
 
