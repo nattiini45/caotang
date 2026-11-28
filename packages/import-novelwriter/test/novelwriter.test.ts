@@ -150,6 +150,14 @@ describe('readNovelWriter', () => {
     expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.body).toContain('_outer inner end_');
   });
 
+  it('keeps a line-break shortcode inside enclosing formatting', async () => {
+    const chapter = CHAPTER.replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', '[b]A[br]B[/b]');
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.body).toContain('**A  \nB**');
+  });
+
   it('reads alternative headings, footnotes and formatting aids without silent drops', async () => {
     const project = PROJECT.replace('## Chapter One', '##! Chapter One');
     const chapter = CHAPTER.replace('### Arrival', '###! Arrival').replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', '>> Centred <<\nA note[br] with a break[footnote:fn1].\n\n%Footnote.fn1: The footnote text.\n\n%~ Ignored completely.\n\n@plot: Main\n\n[vspace:2]');

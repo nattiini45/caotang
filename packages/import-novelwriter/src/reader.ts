@@ -140,6 +140,12 @@ function convertShortcodes(text: string, losses: Map<string, number>): string {
     while (index < text.length) {
       const close = closing === undefined ? '' : `[/${closing}]`;
       if (close !== '' && text.slice(index, index + close.length).toLowerCase() === close) return { out, end: index + close.length, closed: true };
+      const selfClosing = /^\[(br|vspace(?::\d+)?|new page|field:[^\]]+|footnote:[^\]]+)]/i.exec(text.slice(index));
+      if (selfClosing !== null) {
+        out += selfClosing[0];
+        index += selfClosing[0].length;
+        continue;
+      }
       const open = /^\[([a-z]+)]/i.exec(text.slice(index));
       if (open === null) {
         out += text[index];
