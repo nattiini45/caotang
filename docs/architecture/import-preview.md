@@ -73,10 +73,10 @@ the old rule. Import waits while it asks.
   quote (its own node first); a row named nowhere in the text but with a page of its own cites that page; any other row is reported
   and not made.
 - **Report.** The source's losses; the sanity flags, a fix as a button; the injection scan (`scanImport`, issue #54) over **every text the
-  import writes**: each node's body, its notes and its synopsis, each codex row's description and page body, and the text the reader kept
+  import writes**: each node's body, its notes and its synopsis, each codex row's name, description, aliases and page body, and the text the reader kept
   outside the tree (`scanExtra()`). A passage in the tree is named by the node it is in, with a link that selects that node; a codex
   passage is named by the entry it would land in (the name the writer chose, and the page's title when it differs), with no node. A row
-  the writer skips is not scanned, since it is not imported. Any lists the source adds come after. The text is imported as it is either way.
+  the writer skips is not scanned, since it is not imported; a row imported as a page only scans that page, not the entry name, description or aliases that stay out. Any lists the source adds come after. The text is imported as it is either way.
 
 ## 5. The commit: `binder.importTree`
 
@@ -95,6 +95,9 @@ imported document by index as `node`), and `pictures`.
   used (the status line says so). A scene or front matter at the top of an import into the manuscript gets a folder of its own name,
   because a document goes inside a chapter. Keywords, synopsis and notes are fitted to the binder's limits. Every body is checked
   through the store's own save and parse (`keepsImportedBody`); one that would not come back unchanged blocks Import and is named.
+  When the batch still carries scene metadata and no coherence file is open, the preview refuses before dispatch and says to reopen
+  the project and import again; it does not drop the declarations silently or sacrifice the manuscript and codex content to the bus's
+  batch refusal.
 - **What the command checks** (whole batch, before anything is written; every failing node listed): the node shapes and limits, a
   parent that is an earlier folder, the chapter rule, the terms, the picture refs (`import:` tokens, each once) and staging ids, and
   the codex rows through `codex.importBatch`'s own validator against a projection in which a placeholder stands for each new

@@ -78,6 +78,18 @@ const FIELD_WORDS: Readonly<Record<FieldTarget, string>> = {
 
 const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other'] as const;
 
+/** A codex type in the writer's interface language; the value stays the type's id. */
+function codexTypeName(type: (typeof CODEX_TYPES)[number]): string {
+  switch (type) {
+    case 'character': return t`Character`;
+    case 'location': return t`Location`;
+    case 'object': return t`Object`;
+    case 'lore': return t`Lore`;
+    case 'subplot': return t`Subplot`;
+    case 'other': return t`Other`;
+  }
+}
+
 export default function ImportPreviewDialog({ session, request, helpers }: { session: ProjectSession; request: OpenImportPreview; helpers: PreviewHelpers }): ReactNode {
   useLingui();
   useSession(session);
@@ -284,6 +296,10 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
         send({ type: 'commit-failed', message: t`${titles} would not come back unchanged from a save, so nothing was imported. Leave ${leaveOut} out and import again.` });
         return;
       }
+      if (built.params.nodes.some((node) => node.sceneMeta !== undefined) && session.coherenceFile() === undefined) {
+        send({ type: 'commit-failed', message: t`This import carries timeline declarations, but no findings file is open for this project. Reopen the project and import again; nothing was written.` });
+        return;
+      }
       const result = await session.importTree(built.params, built.pictures);
       if (!result.ok) {
         failCommit(explain(result.error));
@@ -484,7 +500,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
                             }}>
                               {CODEX_TYPES.map((type) => (
                                 <option key={type} value={type}>
-                                  {type}
+                                  {codexTypeName(type)}
                                 </option>
                               ))}
                             </select>
