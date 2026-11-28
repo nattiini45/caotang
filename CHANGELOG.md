@@ -4,6 +4,10 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Changed
+
+- **A project folder gets no `.gitignore` unless it is already a git repository.** Saving or creating a project writes one only when the folder holds `.git`, and a `.gitignore` you already have is never changed or removed.
+
 ### Fixed
 
 - **The agent replies in the language you use.** The interface language is the fallback if there is no message from you. Manuscript text still follows the project language.

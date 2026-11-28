@@ -285,7 +285,7 @@ describe('§6 writer version boundaries', () => {
     // **The measurement, and the reason the test above is narrower than it looks.**
     // `serializeManifest` is step 4 of a write that has already created three
     // directories, written every document body whose text changed, rewritten
-    // codex files and **pruned** codex files, and created `.gitignore`. Deleted
+    // codex files and **pruned** codex files, and created any `.gitignore`. Deleted
     // documents' files are not among those: they are pruned after the manifest
     // (step 5), so a refusal never reaches them.
     // The refusal is not the first thing that can fail, and it does not cost
