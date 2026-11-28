@@ -211,7 +211,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     scanExtra: (): ScanExtra[] => {
       const read = current;
       if (read === null) return [];
-      const titles = read.parts.flatMap((part) => [part.title, ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]);
+      const titles = [...read.parts.flatMap((part) => [part.title, ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]), ...read.research.map((doc) => doc.title)];
       return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
     },
     report: () => {
