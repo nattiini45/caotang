@@ -767,13 +767,14 @@ describe('the import preview (#267)', () => {
     expect(manuscript).toContain('rtfdPreviewSource');
     expect(manuscript).toContain("await import('../import-preview/html-source.js')");
     expect(manuscript).toContain("await import('../import-preview/table-source.js')");
+    expect(manuscript).toContain("await import('../import-preview/yw7-source.js')");
     expect(guide).toContain('- **Import spreadsheet…** reads a spreadsheet-style `.csv`, `.tsv` or delimited `.txt` file, or one worksheet of an Excel `.xlsx` workbook,');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **Tabelle importieren…** liest eine tabellarische `.csv`-, `.tsv`- oder begrenzte `.txt`-Datei oder ein Arbeitsblatt einer Excel-`.xlsx`-Arbeitsmappe');
     expect(read('docs/architecture/import-table.md')).toContain('the writer chooses what the rows become and what each column means');
     expect(manuscript).toContain('htmlZipPreviewSource');
     expect(read('apps/desktop/src/components/Binder.tsx')).toContain('<ManuscriptImportActions />');
     const notYet = guide.slice(guide.indexOf('## What is not in this build yet'));
-    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, captions, spreadsheet, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview');
+    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, captions, spreadsheet, yWriter, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview');
     expect(notYet).not.toContain('There is no **Import RTF** command yet');
     expect(changelog).toContain('**One import preview for every structured import.**');
     expect(read('docs/architecture/import-preview.md')).toContain('## 5. The commit: `binder.importTree`');

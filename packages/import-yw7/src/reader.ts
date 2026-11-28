@@ -6,9 +6,10 @@
  * The tree: `YWRITER7 > CHAPTERS > CHAPTER` holds `Scenes > ScID` references into `SCENES > SCENE`; a `SectionStart`
  * chapter opens a part. `Type` non-zero (notes, to-do, unused) chapters and `PROJECTNOTES` become Research. A scene's
  * `Desc` is its synopsis, `SceneContent` its text with `[i]`/`[b]`/`[h1]`-`[h3]` markup, `Status` 1-5 a status word,
- * `Characters`/`Locations`/`Items` its declared cast (the first character is the point of view), `Goal`/`Conflict`/
- * `Outcome` and `Notes` its notes, `Tags` keywords, `Unused` an "unused" keyword, `Day` the day offset and
- * `LastsDays` the duration. `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows with a details page.
+ * `Characters`/`Items` its expected cast and `Locations` its scene attachments (the first character is the point of
+ * view), `Goal`/`Conflict`/`Outcome` and `Notes` its notes, `Tags` keywords, `Unused` an "unused" keyword with the
+ * compile-exclusion approximation named in the losses, `Day` the day offset and `LastsDays` the duration.
+ * `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows with a details page.
  */
 
 import { childElements, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read';

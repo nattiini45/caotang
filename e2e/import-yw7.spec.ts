@@ -85,6 +85,15 @@ const PROJECT = `<?xml version="1.0" encoding="UTF-8"?>
 </YWRITER7>
 `;
 
+
+async function codexOf(page: Page): Promise<{ id: string; name: string; type: string; attachments: string[] }[]> {
+  return page.evaluate(() => (globalThis as unknown as { __caotang?: { codex(): { id: string; name: string; type: string; attachments: string[] }[] } }).__caotang?.codex() ?? []);
+}
+
+async function sceneMetaOf(page: Page): Promise<Record<string, { dayOffset?: number; durationDays?: number; pov?: string; expectedPresent?: string[] }>> {
+  return page.evaluate(() => (globalThis as unknown as { __caotang?: { sceneMeta(): Record<string, never> } }).__caotang?.sceneMeta() ?? {});
+}
+
 const choose = async (page: Page): Promise<void> => {
   await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'demo.yw7', mimeType: 'text/xml', buffer: Buffer.from(PROJECT) });
 };
@@ -131,11 +140,22 @@ test('a yWriter project offers its chapters, cast and notes, and Import writes t
   await expect(entries).toContainText('Mara');
   await expect(entries).toContainText('The Harbour');
 
+  const landing = tree.find((node) => node.title === 'The Landing');
+  const rows = await codexOf(page);
+  const mara = rows.find((entry) => entry.name === 'Mara');
+  const harbour = rows.find((entry) => entry.name === 'The Harbour');
+  expect(mara?.type).toBe('character');
+  expect(harbour?.type).toBe('location');
+  expect(harbour?.attachments).toContain(landing?.id);
+  const meta = await sceneMetaOf(page);
+  expect(meta[landing?.id ?? '']).toMatchObject({ dayOffset: 4, durationDays: 2, pov: mara?.id, expectedPresent: [mara?.id] });
+
   // One Undo takes the whole import back.
   await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
   await waitForSaved(page);
   const after = await treeOf(page);
   expect(after.some((node) => node.title === 'The Landing')).toBe(false);
+  expect(await sceneMetaOf(page)).toEqual({});
 });
 
 test('a file that is not a yWriter project is refused with a plain message', async ({ page }) => {
