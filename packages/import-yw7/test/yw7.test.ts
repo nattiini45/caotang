@@ -19,7 +19,7 @@ const FIXTURE = `<?xml version="1.0" encoding="utf-8"?>
 <SceneContent>She stepped [i]ashore[/i].\n\n[b]Later[/b] the bell rang. [h1]Part one[/h1]</SceneContent>
 <Status>2</Status><Day>4</Day><Hour>9</Hour><Minute>30</Minute><LastsDays>2</LastsDays><LastsHours>3</LastsHours>
 <Characters><CharID>1</CharID><CharID>2</CharID></Characters>
-<Locations><LocID>1</LocID></Locations><Items><ItemID>1</ItemID></Items>
+<Locations><LocID>1</LocID></Locations><Items><ItmID>1</ItmID></Items>
 <Tags>arrival; storm</Tags><Goal>Reach the inn</Goal><Conflict>The gate is shut</Conflict><Outcome>She climbs the wall</Outcome>
 </SCENE>
 <SCENE><ID>11</ID><Title>The Inn</Title><Desc>Rest.</Desc><SceneContent>Quiet.</SceneContent><Unused>1</Unused><SpecificDateTime>2020-03-01 20:00</SpecificDateTime></SCENE>

@@ -285,7 +285,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       }
       const itemRefs = firstChild(scene, 'Items');
       if (itemRefs !== undefined) {
-        for (const ref of childElements(itemRefs, 'ItemID')) {
+        for (const ref of [...childElements(itemRefs, 'ItmID'), ...childElements(itemRefs, 'ItemID')]) {
           const name = namesBySection.ITEMS.get(textOf(ref).trim());
           if (name !== undefined) cast.add(name);
         }
