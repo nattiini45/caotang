@@ -164,6 +164,8 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
 
   return {
     fileName,
+    // The file already names its parts, chapters and scenes, so the manual split/merge controls would not mean anything here.
+    readOnly: true,
     title: t`Import “${{ file: fileName }}”`,
     load: async (progress, signal) => {
       progress(t`Reading ${{ file: fileName }}…`);
