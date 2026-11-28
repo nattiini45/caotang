@@ -94,6 +94,13 @@ describe('readYw7', () => {
     expect(scene?.body).toContain('**Later**');
     expect(scene?.body).toContain('# Part one');
   });
+  it('treats a chapter’s legacy -1 Unused marker as used, as the file format writes it', () => {
+    const xml = `<?xml version="1.0"?><YWRITER7><CHAPTERS><CHAPTER><ID>1</ID><Title>Ordinary</Title><Unused>-1</Unused><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Used</Title><SceneContent>Text.</SceneContent></SCENE></SCENES></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.parts.flatMap((part) => part.chapters).map((chapter) => chapter.title)).toEqual(['Ordinary']);
+  });
+
   it('reads UTF-16', () => {
     const utf16Read = readYw7(utf16(FIXTURE));
     expect(utf16Read.ok).toBe(true);

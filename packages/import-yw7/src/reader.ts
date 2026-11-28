@@ -368,7 +368,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
           ordered.add(scene.id);
         }
       }
-      const unused = firstChild(chapter, 'Unused') !== undefined;
+      const unused = flag(field(chapter, 'Unused'));
       const chapterType = int(field(chapter, 'ChapterType'));
       const legacyType = int(field(chapter, 'Type'));
       const type = chapterType === 2 ? 2 : chapterType === 1 ? 1 : chapterType === 0 ? (unused ? 3 : 0) : legacyType === 1 ? 1 : unused ? 3 : 0;
