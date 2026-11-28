@@ -239,7 +239,7 @@ export interface ImportPreviewSource {
   codexRows?(): readonly PreviewCodexRow[];
   pictures?(): readonly PreviewPicture[];
   /** Text outside the tree that the injection scan reads too (issue #54); its hits are listed by `label`. */
-  scanExtra?(): readonly ScanExtra[];
+  scanExtra?(settings: PreviewSettings): readonly ScanExtra[];
   /** Title, author and language from the file's metadata. */
   metadata?(): { readonly title?: string; readonly author?: string; readonly language?: string };
   report?(plan: PreviewPlan): readonly PreviewReportList[];

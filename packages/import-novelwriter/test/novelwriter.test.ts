@@ -121,6 +121,17 @@ describe('readNovelWriter', () => {
   });
 
 
+  it('reports footnote expansion that truncates a scene and warns for inactive notes', async () => {
+    const longBody = `${'x'.repeat(999_990)}[footnote:fn]\n\n%Footnote.fn: ${'y'.repeat(200)}`;
+    const chapter = CHAPTER.replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', longBody);
+    const inactive = PROJECT.replace('<name>Mara note</name>', '<name active="false">Mara note</name>');
+    const result = await read({ ...fixture(), 'nwProject.nwx': inactive, 'content/0000000000002.nwd': chapter });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.losses.some((loss) => loss.subject === 'truncated' && loss.detail === 'body')).toBe(true);
+    expect(result.value.losses.some((loss) => loss.subject === 'inactive' && loss.title === 'Mara note')).toBe(true);
+  });
+
   it('pairs nested same-tag shortcodes with their matching closing tags', async () => {
     const chapter = CHAPTER.replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', '[b]outer [b]inner[/b] end[/b] and [i]outer [i]inner[/i] end[/i]');
     const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });

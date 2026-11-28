@@ -92,11 +92,13 @@ describe('the novelWriter preview', () => {
     const initialPlan = source.plan(initial, NO_OVERRIDES);
     expect(flatten(initialPlan.tree).some((node) => node.title === 'Old note')).toBe(false);
     expect(source.report?.(initialPlan).flatMap((list) => list.lines).some((line) => line.includes('stays out'))).toBe(true);
+    expect(source.scanExtra?.(initial)[0]?.text).not.toContain('Old note');
     const settings = { ...initial, options: { ...initial.options, 'include-archive-trash': true } };
     const chosenPlan = source.plan(settings, NO_OVERRIDES);
     const doc = flatten(chosenPlan.tree).find((node) => node.title === 'Old note');
     expect(doc?.place).toBe('research');
     expect(source.report?.(chosenPlan).flatMap((list) => list.lines).some((line) => line.includes('stays out'))).toBe(false);
+    expect(source.scanExtra?.(settings)[0]?.text).toContain('Old note');
   });
 
   it('keeps an empty scene out of the following scene\'s block range', async () => {

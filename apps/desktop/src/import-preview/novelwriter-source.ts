@@ -189,10 +189,10 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
       preferPage: true,
     })),
     metadata: () => ({ ...(current?.project.name === undefined || current.project.name === '' ? {} : { title: current.project.name }), ...(current?.project.author === undefined ? {} : { author: current.project.author }) }),
-    scanExtra: (): ScanExtra[] => {
+    scanExtra: (settings: PreviewSettings): ScanExtra[] => {
       const read = current;
       if (read === null) return [];
-      const titles = [...read.parts.flatMap((part) => [part.title ?? '', ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]), ...read.research.map((doc) => doc.title), ...read.skipped.map((doc) => doc.title)].filter((title) => title !== '');
+      const titles = [...read.parts.flatMap((part) => [part.title ?? '', ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]), ...read.research.map((doc) => doc.title), ...(settings.options[ARCHIVE_OPTION] === true ? read.skipped.map((doc) => doc.title) : [])].filter((title) => title !== '');
       return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
     },
     report: (preview) => {

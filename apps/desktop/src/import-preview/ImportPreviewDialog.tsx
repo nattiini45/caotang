@@ -200,7 +200,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
   }, [ready, reading, source, settings, edits.overrides, readVersion, failedRead, preparedSettings]);
   const shown = useMemo(() => (plan === null ? [] : applyEdits(plan.tree, edits)), [plan, edits]);
   const rows = useMemo(() => visibleRows(shown, collapsed), [shown, collapsed]);
-  const extraScan = useMemo(() => (ready ? (source.scanExtra?.() ?? []) : []), [ready, source]);
+  const extraScan = useMemo(() => (ready ? (source.scanExtra?.(settings) ?? []) : []), [ready, source, settings]);
   // A source's rows can depend on the settings (the CSV/TSV import's mode and column roles), and readVersion lands the
   // Worker read they are mapped from, so both are inputs even though the source method hides that dependency.
   const codexRows: readonly PreviewCodexRow[] = useMemo(() => {

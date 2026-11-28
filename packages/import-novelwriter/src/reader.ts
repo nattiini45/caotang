@@ -218,7 +218,7 @@ function parseDocument(text: string): Segment[] {
   return segments;
 }
 
-const cleanBody = (lines: readonly string[], losses: Map<string, number>, footnotes: ReadonlyMap<string, string>): string => {
+const cleanBodyMeta = (lines: readonly string[], losses: Map<string, number>, footnotes: ReadonlyMap<string, string>): { text: string; truncated: boolean } => {
   const aligned = lines.map((line) => {
     let out = line;
     let lost = false;
@@ -254,8 +254,9 @@ const cleanBody = (lines: readonly string[], losses: Map<string, number>, footno
     const definitions = [...used].map((key) => `[^${key}]: ${convertShortcodes(footnotes.get(key) ?? '', losses)}`);
     text = `${text}\n\n${definitions.join('\n')}`;
   }
-  return cut(text, BODY_CHARS);
+  return { text: cut(text, BODY_CHARS), truncated: text.length > BODY_CHARS };
 };
+const cleanBody = (lines: readonly string[], losses: Map<string, number>, footnotes: ReadonlyMap<string, string>): string => cleanBodyMeta(lines, losses, footnotes).text;
 
 function itemOf(element: XmlElement): Item | undefined {
   const handle = attr(element, 'handle') ?? '';
@@ -406,6 +407,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
       if (body.length > NOTE_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'note', value: String(NOTE_CHARS), message: `The note "${title}" is too long; text after ${NOTE_CHARS} characters is left out.` });
       return cut(body, NOTE_CHARS);
     };
+    if (!item.active && className !== 'ARCHIVE' && className !== 'TRASH') losses.push({ code: 'field', subject: 'inactive', title: item.name, message: `"${item.name}" is inactive in novelWriter; it imports with its text because Caotang has no inactive document flag.` });
     if (className === 'ARCHIVE' || className === 'TRASH') {
       const body = segments.map((segment) => piece(segment)).filter((partText) => partText !== '').join('\n\n');
       skipped.push({ id: item.handle, title: item.name, body: noteCut(body, item.name), reason: className.toLowerCase() as 'archive' | 'trash' });
@@ -473,7 +475,8 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
   const addScene = (segment: Segment, item: Item, title: string, synopsisOverride?: string): void => {
     sceneCount += 1;
     const owningChapter = ensureChapter(chapter?.title ?? item.name);
-    const body = cleanBody(segment.bodyLines, shortcodes, segment.footnotes);
+    const cleaned = cleanBodyMeta(segment.bodyLines, shortcodes, segment.footnotes);
+    const body = cleaned.text;
     const notes = [...segment.notes];
     const extraPov = (segment.refs.get('pov') ?? []).slice(1);
     if (extraPov.length > 0) {
@@ -493,7 +496,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
     }
     if (segment.ignored > 0) losses.push({ code: 'field', subject: 'ignored-text', title, count: segment.ignored, message: `${segment.ignored} ignored line${segment.ignored === 1 ? '' : 's'} of "${title}" stayed out.` });
     if (synopsisOverride === undefined && segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${title}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
-    if (segment.bodyLines.join('\n').length > BODY_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'body', value: String(BODY_CHARS), message: `The body of "${title}" is too long; text after ${BODY_CHARS} characters is left out.` });
+    if (cleaned.truncated) losses.push({ code: 'field', subject: 'truncated', title, detail: 'body', value: String(BODY_CHARS), message: `The body of "${title}" is too long; text after ${BODY_CHARS} characters is left out.` });
     const scene: NovelWriterScene = {
       id: `scene-${sceneCount}`,
       title,
