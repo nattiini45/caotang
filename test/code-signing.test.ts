@@ -122,6 +122,34 @@ describe('the desktop release workflow', () => {
   });
 });
 
+const SIGNING = ['sign-windows-exe', 'sign-windows-installer'];
+
+describe('the desktop pre-release', () => {
+  const workflow = read('.github/workflows/desktop-release.yml');
+  const publish = jobBlock(workflow, 'publish');
+
+  it('runs only for a tag push, after every build, packaging and signing job, accepting a skipped signing job only while signing is off', () => {
+    expect(publish).toContain('needs: [build-windows, sign-windows-exe, package-windows-installer, sign-windows-installer, build-mac-linux]');
+    expect(publish).toContain("github.event_name == 'push'");
+    for (const id of SIGNING) expect(publish).toContain(`(needs.${id}.result == 'success' || (needs.${id}.result == 'skipped' && vars.SIGNPATH_ENABLED != 'true'))`);
+  });
+
+  it('is the one job with contents: write and runs no third-party action', () => {
+    expect(workflow.match(/^ +contents: write$/gm)).toHaveLength(1);
+    expect(publish).toContain('contents: write');
+    for (const line of publish.split('\n').filter((l) => l.includes('uses:'))) expect(line.trimStart()).toMatch(/^(- )?uses: actions\//);
+  });
+
+  it('merges checked SHA256SUMS and creates an unsigned-titled pre-release with changelog notes', () => {
+    expect(publish).toContain('sha256sum --check --strict');
+    expect(publish).toContain('tools/release.mjs notes');
+    expect(publish).toContain('(unsigned)');
+    expect(publish).toContain('docs/INSTALL.md');
+    expect(publish).toContain('gh release create "$TAG"');
+    expect(publish).toContain('--prerelease');
+  });
+});
+
 describe('the SignPath artifact configuration', () => {
   const config = read('.signpath/artifact-configuration.xml');
 
