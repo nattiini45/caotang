@@ -12,7 +12,8 @@
  * `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows with a details page.
  */
 
-import { childElements, escapePlainMarkdown, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read';
+import { childElements, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read/xml';
+import { escapePlainMarkdown } from '@caotang/import-read/text';
 
 const BODY_CHARS = 1_000_000;
 const NOTE_CHARS = 50_000;
