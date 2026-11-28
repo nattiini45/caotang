@@ -9,7 +9,7 @@
 /* lingui-set comment="The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)" */
 
 import { plural, t } from '@lingui/core/macro';
-import type { Yw7Error, Yw7Import, Yw7Scene } from '@caotang/import-yw7';
+import type { Yw7Error, Yw7Import, Yw7Loss, Yw7Scene } from '@caotang/import-yw7';
 
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
@@ -29,6 +29,23 @@ export function yw7ErrorText(error: Yw7Error): string {
     case 'empty':
       return t`This yWriter file carries no chapters, scenes or entries.`;
   }
+}
+
+
+/** One reader loss in the writer's interface language. */
+function yw7LossText(loss: Yw7Loss): string {
+  const title = loss.title ?? '';
+  const value = loss.value ?? '';
+  if (loss.code === 'markup-underline') return plural(loss.count ?? 0, { one: 'One underlined passage kept its words but not its underline.', other: '# underlined passages kept their words but not their underline.' });
+  if (loss.code === 'markup-tag') return plural(loss.count ?? 0, { one: 'One unknown yWriter markup tag kept its words but not its formatting.', other: '# unknown yWriter markup tags kept their words but not their formatting.' });
+  if (loss.subject === 'image') return t`The picture “${value}” of “${title}” is named but is not in the file.`;
+  if (loss.subject === 'unused-scene') return t`“${title}” is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it.`;
+  if (loss.subject === 'invalid-date') return t`The date “${value}” of “${title}” could not be read as a calendar date.`;
+  if (loss.subject === 'research-chapter') return t`“${title}” is not a manuscript chapter; its scenes went to Research with it.`;
+  if (loss.code === 'clock-time') return t`The clock time of “${title}” sits in its notes: the timeline counts days.`;
+  if (loss.code === 'calendar-date') return t`The date “${value}” of “${title}” is re-anchored to a story day; its exact date sits in its notes.`;
+  if (loss.code === 'sub-day-duration') return t`The sub-day duration of “${title}” sits in its notes: durations are whole days.`;
+  return loss.message ?? loss.code;
 }
 
 const DAY_ZERO = 'yw7-day-zero';
@@ -87,7 +104,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     let scenes = 0;
     let chapters = 0;
     if (read !== null) {
-      for (const part of read.parts) {
+      for (const [partIndex, part] of read.parts.entries()) {
         const children = part.chapters.map((chapter) => {
           chapters += 1;
           const chapterChildren = chapter.scenes.map((scene, index) => {
@@ -95,7 +112,6 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
             return sceneNode(scene, index, blocks, scene.absoluteDay === undefined ? scene.dayOffset : scene.absoluteDay - anchor);
           });
           const start = blocks.length;
-          if (chapter.synopsis !== '') blocks.push({ kind: 'para', text: chapter.synopsis });
           const node: PreviewNode = {
             id: `yw7-chapter-${chapter.id}`,
             role: 'chapter',
@@ -108,7 +124,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
           };
           return node;
         });
-        tree.push({ id: `yw7-part-${part.title}`, role: 'part', title: part.title, startBlock: 0, endBlock: 0, words: 0, children });
+        tree.push({ id: `yw7-part-${partIndex}`, role: 'part', title: part.title, startBlock: 0, endBlock: 0, words: 0, children });
       }
       for (const [index, doc] of read.research.entries()) {
         const start = blocks.length;
@@ -141,7 +157,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
         comments: 0,
         footnotes: 0,
       },
-      losses: (read?.losses ?? []).map((loss) => ({ message: loss.message ?? loss.code, ...(loss.count === undefined ? {} : { count: loss.count }) })),
+      losses: (read?.losses ?? []).map((loss) => ({ message: yw7LossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) })),
       flags: [],
     };
   };
@@ -149,7 +165,6 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
   return {
     fileName,
     title: t`Import “${{ file: fileName }}”`,
-    readOnly: true,
     load: async (progress, signal) => {
       progress(t`Reading ${{ file: fileName }}…`);
       await host.open(openReq, signal);
@@ -196,7 +211,9 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     scanExtra: (): ScanExtra[] => {
       const read = current;
       if (read === null) return [];
+      const titles = read.parts.flatMap((part) => [part.title, ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]);
       return [
+        ...(titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }]),
         ...read.codex.map((row) => ({ label: t`Entry`, text: `${row.name}\n${row.page.body}` })),
         ...read.research.map((doc) => ({ label: t`Notes`, text: `${doc.title}\n${doc.body}` })),
       ];

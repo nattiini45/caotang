@@ -3,7 +3,7 @@ import { readYw7, sceneMarkup } from '../src/index.js';
 
 const FIXTURE = `<?xml version="1.0" encoding="utf-8"?>
 <YWRITER7>
-<PROJECT><Title>Demo</Title></PROJECT>
+<PROJECT><Title>Demo</Title><AuthorName>A. Writer</AuthorName><WordTarget>50000</WordTarget><WordTargetEndDate>2020-04-30</WordTargetEndDate></PROJECT>
 <CHARACTERS>
 <CHARACTER><ID>1</ID><Title>Mara</Title><AKA>The Rider</AKA><Desc>A courier.</Desc><Bio>Born at sea.</Bio></CHARACTER>
 <CHARACTER><ID>2</ID><Title>Jonas</Title></CHARACTER>
@@ -104,7 +104,10 @@ describe('readYw7', () => {
     const mara = value?.codex[0];
     expect(mara?.aliases).toEqual(['The Rider']);
     expect(mara?.page.body).toContain('# Mara');
-    expect(value?.research.map((doc) => doc.title)).toEqual(['Scratch notes', 'Ideas']);
+    expect(value?.research.map((doc) => doc.title)).toEqual(['Scratch notes', 'Ideas', 'yWriter project']);
+    expect(value?.research[2]?.body).toContain('Title: Demo');
+    expect(value?.research[2]?.body).toContain('Word target deadline: 2020-04-30');
+    expect(value?.project).toEqual({ title: 'Demo', author: 'A. Writer', wordTarget: 50000, wordTargetDeadline: '2020-04-30' });
   });
   it('counts dropped markup in every marked-up field', () => {
     const marked = `<?xml version="1.0"?><YWRITER7>

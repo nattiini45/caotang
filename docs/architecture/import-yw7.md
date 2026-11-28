@@ -3,34 +3,45 @@
 The writer opens a `.yw7` file — a yWriter 7 project kept as a single XML file (UTF-8 or UTF-16; the mobile app writes
 UTF-16) — from **Import yWriter…** in the manuscript menu. The whole import is the shared preview of
 [import-preview.md](import-preview.md): nothing is written until Import, which commits one `binder.importTree` with one
-undo. The reader runs in the preview's Worker.
+undo. The reader runs in the preview's Worker and was written from the file format alone — the upstream application is
+GPL — with the shared XML and text readers doing the decode and the tag walking (`@caotang/import-read`).
 
-§1 What it reads. The `YWRITER7` element's `CHAPTERS`, `SCENES`, `CHARACTERS`, `LOCATIONS`, `ITEMS` and `PROJECTNOTES`
-sections, in document order. A chapter lists its scenes by `Scenes/ScID` into `SCENES`; a scene a chapter never lists
-lands in an "Unsorted" chapter at the end. A `CHAPTER` with `SectionStart` opens a part and keeps the scenes it lists
-under its own title as the part's first chapter. The reader was written from the file format alone — the upstream
-application is GPL — and the shared XML and text readers do the decode and the tag walking (`@caotang/import-read`).
+§1 What it reads. The `YWRITER7` element's `CHAPTERS`, `SCENES`, `CHARACTERS`, `LOCATIONS`, `ITEMS`, `PROJECT` and
+`PROJECTNOTES` sections, in document order. A chapter lists its scenes by `Scenes/ScID` into `SCENES`; a scene a
+chapter never lists lands in an "Unsorted" chapter at the end. A `CHAPTER` with `SectionStart` opens a part; its own
+title is the part's title, and the scenes it lists stay under a chapter of that title.
 
 §2 Chapters and scenes. A chapter or scene's `Title` is its name and its `Desc` its synopsis. A scene's `SceneContent`
-is its body: `[i]`/`[b]` and `[h1]`–`[h3]` become Markdown emphasis and headings, other `[tag]` pairs are kept as text
-and counted in the losses. `Tags` become keywords, `Goal`, `Conflict`, `Outcome` and `Notes` the scene's notes, and a
-`Status` of 1-5 a status through the preview's field mapping (the file's own names, or Outline, Draft, First edit,
-Second edit, Done). An `Unused` scene gets the `unused` keyword. A `CHAPTER` whose `Type` is not 0 — a notes, to-do or
-unused chapter — becomes a Research document with its scenes' text inside it, and `PROJECTNOTES` notes become Research
-documents.
+is its body: `[i]`/`[b]` and `[h1]`–`[h3]` become Markdown emphasis and headings. Underlining is dropped and unknown
+paired markup is dropped while its words are kept; both are counted in the losses. Semicolon-separated `Tags` become
+keywords, `Goal`, `Conflict`, `Outcome` and `Notes` the scene's notes, and a `Status` of 1-5 a status through the
+preview's field mapping (the file's own names, or Outline, Draft, First edit, Second edit, Done). An `Unused` scene
+stays in the manuscript with the `unused` keyword; Caotang has no compile exclusion, so this approximation is named in
+the losses and the writer may leave the scene out of the import or compile.
 
-§3 Declarations. A scene's `Characters`, `Locations` and `Items` resolve to codex entry names (per section: the ids
-restart per list) and are declared `expectedPresent`, the first character is the scene's `pov`, `Day` is its
-`dayOffset` and `LastsDays` its `durationDays` — written into the coherence file by `binder.importTree` when the
-project holds one (import-preview.md §5), and kept in the notes either way. A `Hour`/`Minute` or `SpecificDateTime`,
-and `LastsHours`/`LastsMinutes`, sit in the notes and are named in the losses: the timeline counts whole days, not
-dates or clock times.
+A chapter is notes when `ChapterType` is 1 or, without it, legacy `Type` is 1; to-do when `ChapterType` is 2; unused
+when its `Unused` element is present. Notes, to-do and unused chapters become Research documents with their scenes'
+text inside them, and `PROJECTNOTES` notes become Research documents.
+
+§3 Declarations and dates. A scene's `Characters` and `Items` resolve to codex entry names and are declared
+`expectedPresent`; its `Locations` resolve separately as scene-location attachments (the ids restart per list). The
+first character is the scene's `pov`. Without `SpecificDateTime`, `Day` is the scene's `dayOffset`; `Hour` and `Minute`
+are kept in the notes and named in the losses. With `SpecificDateTime`, or with legacy `Date`/`Time` fields when no
+`SpecificDateTime` element exists, the calendar date becomes an epoch day and the preview offers a **Day zero** chip:
+the earliest dated scene by default, or any dated scene the writer chooses. `dayOffset` is the difference from that
+day zero and may be negative. A time of day is kept in the notes and named in the losses. `LastsDays` is
+`durationDays`; `LastsHours` and `LastsMinutes` are kept in the notes and named in the losses.
 
 §4 Codex. `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows — character, location, item — `AKA` their aliases
 (a comma list), and `Desc`, `Bio`, `Goals`, `Notes` and `FullName` sections on each entry's own page, which is always
 created (`preferPage`). A named `ImageFile` is reported; the picture is not in the file.
 
-§5 Losses and refusals. The preview's loss list names the kept-as-text markup tags, the dates, clock times and sub-day
-lengths, the pictures that are named but absent, and every chapter the import moved to Research. A file that is not a
-`YWRITER7`/`YW7` document, an XML file that does not parse, and one over the text cap are refused before the preview
-opens; a file with no chapters, scenes or entries reads as empty.
+§5 Project fields. `PROJECT`'s title and author are exposed through the preview source's metadata hook and kept with
+the word target and its deadline on a Research document named "yWriter project". They do not overwrite the open
+project's own metadata, and the word target does not become a writing goal.
+
+§6 Losses and refusals. The preview's loss list names the dropped underline and unknown markup, the calendar dates,
+clock times and sub-day lengths that the timeline cannot represent, the pictures that are named but absent, every
+chapter the import moved to Research, and every unused scene whose compile behaviour is approximated by a keyword. A
+file that is not a `YWRITER7`/`YW7` document, an XML file that does not parse, and one over the text cap are refused
+before the preview opens; a file with no chapters, scenes or entries reads as empty.

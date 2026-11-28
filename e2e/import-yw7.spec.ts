@@ -7,7 +7,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { chooseInterfaceLanguage, createProject, traceNames, treeOf, waitForSaved } from './support.js';
 
 // yWriter 7's own file shape, with invented text.
 const PROJECT = `<?xml version="1.0" encoding="UTF-8"?>
@@ -86,7 +86,7 @@ const PROJECT = `<?xml version="1.0" encoding="UTF-8"?>
 `;
 
 const choose = async (page: Page): Promise<void> => {
-  await page.locator('input[type="file"][aria-label="yWriter file"]').setInputFiles({ name: 'demo.yw7', mimeType: 'text/xml', buffer: Buffer.from(PROJECT) });
+  await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'demo.yw7', mimeType: 'text/xml', buffer: Buffer.from(PROJECT) });
 };
 
 test('a yWriter project offers its chapters, cast and notes, and Import writes them as one step', async ({ page }) => {
@@ -99,7 +99,7 @@ test('a yWriter project offers its chapters, cast and notes, and Import writes t
   await expect(carried).toContainText('2 scenes');
   await expect(carried).toContainText('1 chapter');
   await expect(carried).toContainText('2 characters, places and items are offered as codex entries with their own pages');
-  await expect(carried).toContainText('2 notes and non-manuscript chapters became Research documents');
+  await expect(carried).toContainText('3 notes and non-manuscript chapters became Research documents');
   const codex = dialog.getByRole('region', { name: 'Codex rows' });
   await expect(codex).toContainText('Mara');
   await expect(codex).toContainText('The Harbour');
@@ -130,11 +130,36 @@ test('a yWriter project offers its chapters, cast and notes, and Import writes t
   const entries = page.getByRole('region', { name: 'Codex entries' });
   await expect(entries).toContainText('Mara');
   await expect(entries).toContainText('The Harbour');
+
+  // One Undo takes the whole import back.
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await waitForSaved(page);
+  const after = await treeOf(page);
+  expect(after.some((node) => node.title === 'The Landing')).toBe(false);
 });
 
 test('a file that is not a yWriter project is refused with a plain message', async ({ page }) => {
   await createProject(page, 'yWriter Refusal');
-  await page.locator('input[type="file"][aria-label="yWriter file"]').setInputFiles({ name: 'notes.yw7', mimeType: 'text/xml', buffer: Buffer.from('<root/>') });
+  await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'notes.yw7', mimeType: 'text/xml', buffer: Buffer.from('<root/>') });
   await expect(page.getByText('This is not a yWriter project.')).toBeVisible();
   expect(await traceNames(page)).not.toContain('binder.importTree');
+});
+
+test('the yWriter preview speaks German', async ({ page }) => {
+  await createProject(page, 'yWriter Deutsch');
+  await page.getByTestId('open-settings').click();
+  const settings = page.getByTestId('settings');
+  await settings.locator('[data-section="appearance"]').click();
+  await chooseInterfaceLanguage(page, settings, 'de');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await page.keyboard.press('Escape');
+
+  await choose(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const carried = dialog.getByRole('list', { name: 'Was das Projekt mitbringt' });
+  await expect(carried).toContainText('2 Szenen');
+  await expect(carried).toContainText('1 Kapitel');
+  await expect(carried).toContainText('2 Figuren, Orte und Gegenstände werden als Kodex-Einträge mit eigenen Seiten angeboten');
+  await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeVisible();
 });

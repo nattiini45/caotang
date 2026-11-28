@@ -58,6 +58,11 @@ export interface Yw7Loss {
   readonly code: 'clock-time' | 'calendar-date' | 'sub-day-duration' | 'markup-tag' | 'markup-underline' | 'field';
   readonly message?: string;
   readonly count?: number;
+  /** Machine-readable context for the preview's localised sentence. */
+  readonly subject?: 'image' | 'unused-scene' | 'invalid-date' | 'research-chapter';
+  readonly title?: string;
+  readonly value?: string;
+  readonly detail?: string;
 }
 
 export interface Yw7Research {
@@ -103,7 +108,7 @@ export interface Yw7ReadOptions {
 
 export const DEFAULT_YW7_STATUS = ['Outline', 'Draft', 'First edit', 'Second edit', 'Done'] as const;
 
-const stripControls = (text: string): string => [...text].map((char) => { const code = char.charCodeAt(0); return code < 32 && char !== '\n' && char !== '\t' ? ' ' : char === '\u007F' ? ' ' : char; }).join('');
+const stripControls = (text: string): string => [...text].map((char) => { const code = char.charCodeAt(0); return code < 32 && char !== '\n' && char !== '\t' ? '' : char === '\u007F' ? '' : char; }).join('');
 
 const cut = (text: string, chars: number): string => (text.length <= chars ? text : `${text.slice(0, chars - 1).trimEnd()}…`);
 
@@ -152,6 +157,7 @@ const specificDate = (text: string): { day: number; time?: string } | undefined 
   if (match === null) return undefined;
   const day = epochDay(Number(match[1]), Number(match[2]), Number(match[3]));
   if (day === undefined) return undefined;
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return undefined;
   const time = match[4] === undefined ? undefined : `${match[4]}:${match[5]}${match[6] === undefined ? '' : `:${match[6]}`}`;
   return { day, ...(time === undefined ? {} : { time }) };
 };
@@ -182,7 +188,7 @@ function codexRow(element: XmlElement, kind: Yw7CodexRow['kind'], losses: Yw7Los
     if (value !== undefined && value !== '') sections.push(`## ${heading}\n\n${cut(markup(value), NOTE_CHARS)}`);
   }
   const image = field(element, 'ImageFile');
-  if (image !== undefined && image !== '') losses.push({ code: 'field', message: `The picture "${image}" of "${name}" is named but is not in the file.`, count: 1 });
+  if (image !== undefined && image !== '') losses.push({ code: 'field', subject: 'image', title: name, value: image, message: `The picture "${image}" of "${name}" is named but is not in the file.`, count: 1 });
   const body = sections.length === 0 ? `# ${name}` : `# ${name}\n\n${sections.join('\n\n')}`;
   return { id, name, kind, aliases, page: { title: name, body } };
 }
@@ -251,7 +257,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       }
       if (flag(field(scene, 'Unused'))) {
         keywords.push('unused');
-        losses.push({ code: 'field', message: `"${title}" is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it.`, count: 1 });
+        losses.push({ code: 'field', subject: 'unused-scene', title, message: `"${title}" is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it.`, count: 1 });
       }
       for (const key of ['Goal', 'Conflict', 'Outcome', 'Notes'] as const) {
         const value = field(scene, key);
@@ -294,23 +300,23 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const hour = specificEl === undefined ? int(field(scene, 'Hour')) : undefined;
       const minute = specificEl === undefined ? int(field(scene, 'Minute')) : undefined;
       if (hour !== undefined || minute !== undefined) {
-        losses.push({ code: 'clock-time', message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
+        losses.push({ code: 'clock-time', title, message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
         notes.push(`Time of day: ${hour ?? 0} h ${minute ?? 0} min`);
       }
       if (when !== undefined && when !== '') {
-        losses.push({ code: 'calendar-date', message: `The date "${when}" of "${title}" is re-anchored to a story day; its exact date sits in its notes.`, count: 1 });
+        losses.push({ code: 'calendar-date', title, value: when, message: `The date "${when}" of "${title}" is re-anchored to a story day; its exact date sits in its notes.`, count: 1 });
         notes.push(`When: ${when}`);
         const clock = absolute?.time;
         if (clock !== undefined && clock !== '00:00' && clock !== '00:00:00') {
-          losses.push({ code: 'clock-time', message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
+          losses.push({ code: 'clock-time', title, message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
         }
-        if (absolute === undefined) losses.push({ code: 'field', message: `The date "${when}" of "${title}" could not be read as a calendar date.`, count: 1 });
+        if (absolute === undefined) losses.push({ code: 'field', subject: 'invalid-date', title, value: when, message: `The date "${when}" of "${title}" could not be read as a calendar date.`, count: 1 });
       }
       const lastsDays = int(field(scene, 'LastsDays'));
       const lastsHours = int(field(scene, 'LastsHours'));
       const lastsMinutes = int(field(scene, 'LastsMinutes'));
       if ((lastsHours !== undefined && lastsHours > 0) || (lastsMinutes !== undefined && lastsMinutes > 0)) {
-        losses.push({ code: 'sub-day-duration', message: `The sub-day duration of "${title}" sits in its notes: durations are whole days.`, count: 1 });
+        losses.push({ code: 'sub-day-duration', title, message: `The sub-day duration of "${title}" sits in its notes: durations are whole days.`, count: 1 });
         notes.push(`Lasts: ${[lastsHours !== undefined && lastsHours > 0 ? `${lastsHours} h` : '', lastsMinutes !== undefined && lastsMinutes > 0 ? `${lastsMinutes} min` : ''].filter((part) => part !== '').join(', ')}`);
       }
       const status = statusName(field(scene, 'Status'));
@@ -364,12 +370,12 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const unused = firstChild(chapter, 'Unused') !== undefined;
       const chapterType = int(field(chapter, 'ChapterType'));
       const legacyType = int(field(chapter, 'Type'));
-      const type = chapterType === 2 ? 2 : chapterType === 1 ? 1 : chapterType === 0 ? (unused ? 3 : 0) : legacyType === 1 ? (unused ? 3 : 1) : unused ? 3 : 0;
+      const type = chapterType === 2 ? 2 : chapterType === 1 ? 1 : chapterType === 0 ? (unused ? 3 : 0) : legacyType === 1 ? 1 : unused ? 3 : 0;
       if (type !== 0) {
         const kind = type === 1 ? 'notes' : type === 2 ? 'to-do' : 'unused';
         const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [scene.synopsis]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
         research.push({ title, body });
-        if (scenes.length > 0) losses.push({ code: 'field', message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.`, count: 1 });
+        if (scenes.length > 0) losses.push({ code: 'field', subject: 'research-chapter', title, detail: kind, message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.`, count: 1 });
         continue;
       }
       const chapterRow: Yw7Chapter = {
@@ -398,6 +404,14 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       research.push({ title, body: `# ${title}\n\n${markup(desc)}` });
     }
   }
+
+  const projectLines = [
+    ...(project.title === undefined ? [] : [`Title: ${project.title}`]),
+    ...(project.author === undefined ? [] : [`Author: ${project.author}`]),
+    ...(project.wordTarget === undefined ? [] : [`Word target: ${project.wordTarget}`]),
+    ...(project.wordTargetDeadline === undefined ? [] : [`Word target deadline: ${project.wordTargetDeadline}`]),
+  ];
+  if (projectLines.length > 0) research.push({ title: 'yWriter project', body: ['# yWriter project', ...projectLines].join('\n') });
 
   if (underlinedMarkup > 0) losses.push({ code: 'markup-underline', message: 'Underlined yWriter text kept its words but not its underline.', count: underlinedMarkup });
   if (unknownMarkup > 0) losses.push({ code: 'markup-tag', message: 'Unknown yWriter markup kept its words but not its formatting.', count: unknownMarkup });
