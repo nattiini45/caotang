@@ -119,6 +119,17 @@ describe('readYw7', () => {
     }
   });
 
+  it('reports a long note or codex field it cannot keep whole', () => {
+    const long = 'x'.repeat(50_001);
+    const xml = `<?xml version="1.0"?><YWRITER7><CHARACTERS><CHARACTER><ID>1</ID><Title>Mara</Title><Bio>${long}</Bio></CHARACTER></CHARACTERS><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Scene</Title><SceneContent>Body.</SceneContent><Notes>${long}</Notes></SCENE></SCENES></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const truncated = result.value.losses.filter((loss) => loss.subject === 'truncated-notes');
+    expect(truncated.map((loss) => loss.detail)).toEqual(expect.arrayContaining(['biography', 'notes']));
+    expect(truncated).toHaveLength(2);
+  });
+
   it('reads UTF-16', () => {
     const utf16Read = readYw7(utf16(FIXTURE));
     expect(utf16Read.ok).toBe(true);

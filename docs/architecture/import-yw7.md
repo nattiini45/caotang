@@ -42,6 +42,6 @@ project's own metadata, and the word target does not become a writing goal.
 
 §6 Losses and refusals. The preview's loss list names the dropped underline and unknown markup, the calendar dates,
 clock times and sub-day lengths that the timeline cannot represent, the pictures that are named but absent, every
-chapter the import moved to Research, every notes, to-do or unused scene whose compile behaviour is approximated by a keyword, and a scene too long for one scene's limit. A
+chapter the import moved to Research, every notes, to-do or unused scene whose compile behaviour is approximated by a keyword, a scene too long for one scene's limit, and every synopsis, scene note or codex field too long to keep whole. A
 file that is not a `YWRITER7`/`YW7` document, an XML file that does not parse, and one over the text cap are refused
 before the preview opens; a file with no chapters, scenes or entries reads as empty.

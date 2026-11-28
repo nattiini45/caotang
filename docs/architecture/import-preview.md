@@ -95,6 +95,9 @@ imported document by index as `node`), and `pictures`.
   used (the status line says so). A scene or front matter at the top of an import into the manuscript gets a folder of its own name,
   because a document goes inside a chapter. Keywords, synopsis and notes are fitted to the binder's limits. Every body is checked
   through the store's own save and parse (`keepsImportedBody`); one that would not come back unchanged blocks Import and is named.
+  When the batch still carries scene metadata and no coherence file is open, the preview refuses before dispatch and says to reopen
+  the project and import again; it does not drop the declarations silently or sacrifice the manuscript and codex content to the bus's
+  batch refusal.
 - **What the command checks** (whole batch, before anything is written; every failing node listed): the node shapes and limits, a
   parent that is an earlier folder, the chapter rule, the terms, the picture refs (`import:` tokens, each once) and staging ids, and
   the codex rows through `codex.importBatch`'s own validator against a projection in which a placeholder stands for each new

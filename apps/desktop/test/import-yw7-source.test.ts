@@ -65,6 +65,7 @@ describe('yWriter loss wording', () => {
   it('leaves the count to the dialog instead of repeating it', () => {
     expect(yw7LossText({ code: 'markup-underline', count: 1 })).toBe('underlined passage that kept its words but not its underline');
     expect(yw7LossText({ code: 'markup-tag', count: 4 })).toBe('unknown yWriter markup tags that kept their words but not their formatting');
+    expect(yw7LossText({ code: 'field', subject: 'truncated-notes', title: 'Mara', detail: 'notes', value: '50000' })).toBe('The notes of “Mara” are too long; text after 50000 characters is left out.');
   });
 });
 

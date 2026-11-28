@@ -61,7 +61,7 @@ export interface Yw7Loss {
   readonly message?: string;
   readonly count?: number;
   /** Machine-readable context for the preview's localised sentence. */
-  readonly subject?: 'image' | 'unused-scene' | 'invalid-date' | 'research-chapter' | 'truncated-body';
+  readonly subject?: 'image' | 'unused-scene' | 'invalid-date' | 'research-chapter' | 'truncated-body' | 'truncated-notes';
   readonly title?: string;
   readonly value?: string;
   readonly detail?: string;
@@ -113,6 +113,11 @@ export const DEFAULT_YW7_STATUS = ['Outline', 'Draft', '1st Edit', '2nd Edit', '
 const stripControls = (text: string): string => [...text].map((char) => { const code = char.charCodeAt(0); return code < 32 && char !== '\n' && char !== '\t' ? '' : char === '\u007F' ? '' : char; }).join('');
 
 const cut = (text: string, chars: number): string => (text.length <= chars ? text : `${text.slice(0, chars - 1).trimEnd()}…`);
+
+const cutReported = (text: string, chars: number, losses: Yw7Loss[], title: string, detail: string): string => {
+  if (text.length > chars) losses.push({ code: 'field', subject: 'truncated-notes', title, detail, value: String(chars), message: `The ${detail} of "${title}" is too long; text after ${chars} characters is left out.` });
+  return cut(text, chars);
+};
 
 const escapePlain = (text: string): string => text.split('\n').map(escapePlainMarkdown).join('\n');
 
@@ -249,7 +254,7 @@ function codexRow(element: XmlElement, kind: Yw7CodexRow['kind'], losses: Yw7Los
     ['Notes', 'Notes'],
   ] as const) {
     const value = field(element, key);
-    if (value !== undefined && value !== '') sections.push(`## ${heading}\n\n${cut(markup(value), NOTE_CHARS)}`);
+    if (value !== undefined && value !== '') sections.push(`## ${heading}\n\n${cutReported(markup(value), NOTE_CHARS, losses, name, heading.toLowerCase())}`);
   }
   const image = field(element, 'ImageFile');
   if (image !== undefined && image !== '') losses.push({ code: 'field', subject: 'image', title: name, value: image, message: `The picture "${image}" of "${name}" is named but is not in the file.` });
@@ -334,7 +339,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       }
       for (const key of ['Goal', 'Conflict', 'Outcome', 'Notes'] as const) {
         const value = field(scene, key);
-        if (value !== undefined && value !== '') notes.push(`${key === 'Notes' ? '' : `${key}: `}${cut(markup(value), NOTE_CHARS)}`);
+        if (value !== undefined && value !== '') notes.push(`${key === 'Notes' ? '' : `${key}: `}${cutReported(markup(value), NOTE_CHARS, losses, title, key.toLowerCase())}`);
       }
       const cast = new Set<string>();
       const locations = new Set<string>();
@@ -397,7 +402,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       scenesById.set(id, {
         id,
         title,
-        synopsis: desc === undefined ? '' : cut(markupPlain(desc), SYNOPSIS_CHARS),
+        synopsis: desc === undefined ? '' : cutReported(markupPlain(desc), SYNOPSIS_CHARS, losses, title, 'synopsis'),
         body: content.body.slice(0, BODY_CHARS),
         keywords,
         notes,
@@ -455,7 +460,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const chapterRow: Yw7Chapter = {
         id: field(chapter, 'ID') ?? `chapter-${parts.reduce((sum, part) => sum + part.chapters.length, 0) + 1}`,
         title,
-        synopsis: desc === undefined ? '' : cut(markupPlain(desc), SYNOPSIS_CHARS),
+        synopsis: desc === undefined ? '' : cutReported(markupPlain(desc), SYNOPSIS_CHARS, losses, title, 'synopsis'),
         scenes,
       };
       const sectionStart = flag(field(chapter, 'SectionStart'));

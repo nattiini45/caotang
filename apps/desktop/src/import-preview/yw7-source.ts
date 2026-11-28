@@ -47,6 +47,18 @@ export function yw7LossText(loss: Yw7Loss): string {
   if (loss.subject === 'invalid-date') return t`The date “${value}” of “${title}” could not be read as a calendar date.`;
   if (loss.subject === 'research-chapter') return t`“${title}” is not a manuscript chapter; its scenes went to Research with it.`;
   if (loss.subject === 'truncated-body') return t`“${title}” is longer than one scene can hold; the text after one million characters is left out.`;
+  if (loss.subject === 'truncated-notes') {
+    const detail = loss.detail ?? 'notes';
+    if (detail === 'synopsis') return t`The synopsis of “${title}” is too long; text after ${value} characters is left out.`;
+    if (detail === 'goal') return t`The goal of “${title}” is too long; text after ${value} characters is left out.`;
+    if (detail === 'conflict') return t`The conflict of “${title}” is too long; text after ${value} characters is left out.`;
+    if (detail === 'outcome') return t`The outcome of “${title}” is too long; text after ${value} characters is left out.`;
+    if (detail === 'description') return t`The description of “${title}” is too long; text after ${value} characters is left out.`;
+    if (detail === 'biography') return t`The biography of “${title}” is too long; text after ${value} characters is left out.`;
+    if (detail === 'goals') return t`The goals of “${title}” are too long; text after ${value} characters is left out.`;
+    if (detail === 'notes') return t`The notes of “${title}” are too long; text after ${value} characters is left out.`;
+    return t`A field of “${title}” is too long; text after ${value} characters is left out.`;
+  }
   if (loss.code === 'clock-time') return t`The clock time of “${title}” sits in its notes: the timeline counts days.`;
   if (loss.code === 'calendar-date') return t`The date “${value}” of “${title}” is re-anchored to a story day; its exact date sits in its notes.`;
   if (loss.code === 'sub-day-duration') return t`The sub-day duration of “${title}” sits in its notes: durations are whole days.`;

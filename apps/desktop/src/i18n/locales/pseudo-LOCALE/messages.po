@@ -3886,6 +3886,11 @@ msgstr ""
 msgid "A field in this relation could not be read. Remove it and add it again."
 msgstr ""
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "A field of “{title}” is too long; text after {value} characters is left out."
+msgstr ""
+
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "A field was kept as its text."
@@ -23350,6 +23355,11 @@ msgstr ""
 msgid "The binder filter hides \"{title}\". Clear the filter to see it."
 msgstr ""
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The biography of “{title}” is too long; text after {value} characters is left out."
+msgstr ""
+
 #. Picture drops on a storyboard. Interpolated values: name and title are a file name and a shot title; number is a shot number; reason is a sentence ending or a failure message; where is a shot position; shotId is an id; counts are numbers.
 #: apps/desktop/src/media/shot-image-model.ts
 msgid "the board has {boardShots, plural, one {# shot} other {# shots}} and none is numbered {number}"
@@ -23544,6 +23554,11 @@ msgstr ""
 msgid "The complete script written from “<0/>”, shown before approval"
 msgstr ""
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The conflict of “{title}” is too long; text after {value} characters is left out."
+msgstr ""
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "The connection was cancelled. Choose Connect to try again."
@@ -23677,6 +23692,11 @@ msgstr ""
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
 #: apps/desktop/src/components/context-labels.ts
 msgid "The description is empty."
+msgstr ""
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The description of “{title}” is too long; text after {value} characters is left out."
 msgstr ""
 
 #. Interpolated values: title
@@ -24070,6 +24090,11 @@ msgstr ""
 msgid "The goal iteration already completed an MCP action. Discard the goal record rather than repeating it."
 msgstr ""
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The goal of “{title}” is too long; text after {value} characters is left out."
+msgstr ""
+
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "The goal starts only when you choose Start the goal."
 msgstr ""
@@ -24093,6 +24118,11 @@ msgstr ""
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "The goal’s interruption could not be saved. Reopen the project to try again, or discard the goal record."
+msgstr ""
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The goals of “{title}” are too long; text after {value} characters is left out."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
@@ -24453,6 +24483,11 @@ msgstr ""
 msgid "The note was kept: it was changed or is no longer there."
 msgstr ""
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The notes of “{title}” are too long; text after {value} characters is left out."
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "The notes of “<0/>”, word by word from the old to the new ({wordsBefore} words to {wordsAfter}), shown before approval"
@@ -24494,6 +24529,11 @@ msgstr ""
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "The other steps still wait for your approval."
+msgstr ""
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The outcome of “{title}” is too long; text after {value} characters is left out."
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -25543,6 +25583,11 @@ msgstr ""
 msgid "The sweep stopped early ({detail}). {removed, plural, one {# file was removed} other {# files were removed}}, and {remaining, plural, one {# file is still there} other {# files are still there}}."
 msgstr ""
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The synopsis of “{title}” is too long; text after {value} characters is left out."
+msgstr ""
+
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #: apps/desktop/src/app/folder-diff.ts
 msgid "The tab content is too large for a safe line comparison in the question; this file has no folder version to back up."
@@ -26299,6 +26344,11 @@ msgstr ""
 #. Interpolated values: cost, prompt, completion, requestsTotal
 #: apps/desktop/src/components/UsagePanel.tsx
 msgid "This history stays in this browser. The CSV contains daily accounting, not prompts, replies or keys."
+msgstr ""
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "This import carries timeline declarations, but no findings file is open for this project. Reopen the project and import again; nothing was written."
 msgstr ""
 
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)

@@ -296,6 +296,10 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
         send({ type: 'commit-failed', message: t`${titles} would not come back unchanged from a save, so nothing was imported. Leave ${leaveOut} out and import again.` });
         return;
       }
+      if (built.params.nodes.some((node) => node.sceneMeta !== undefined) && session.coherenceFile() === undefined) {
+        send({ type: 'commit-failed', message: t`This import carries timeline declarations, but no findings file is open for this project. Reopen the project and import again; nothing was written.` });
+        return;
+      }
       const result = await session.importTree(built.params, built.pictures);
       if (!result.ok) {
         failCommit(explain(result.error));
