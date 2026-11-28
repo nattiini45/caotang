@@ -34,19 +34,19 @@ afterEach(() => {
 const files: Record<string, string> = {
   'nwProject.nwx': `<?xml version="1.0" encoding="utf-8"?>
 <novelWriterXML fileVersion="1.5"><project id="p"><name>Sample</name><author>A Writer</author></project><settings><status><entry key="s000001">Draft</entry></status><importance><entry key="i000001">Major</entry></importance></settings><content>
-<item handle="rNovel" parent="None" root="rNovel" order="0" type="ROOT" class="NOVEL"><name>Novel</name></item>
-<item handle="dChapter" parent="rNovel" root="rNovel" order="1" type="FILE" class="NOVEL" layout="DOCUMENT"><name status="s000001" import="i000001">Chapter file</name></item>
-<item handle="rChars" parent="None" root="rChars" order="2" type="ROOT" class="CHARACTER"><name>Characters</name></item>
-<item handle="dMara" parent="rChars" root="rChars" order="3" type="FILE" class="CHARACTER" layout="NOTE"><name>Mara note</name></item>
-<item handle="rWorld" parent="None" root="rWorld" order="4" type="ROOT" class="WORLD"><name>World</name></item>
-<item handle="dHarbour" parent="rWorld" root="rWorld" order="5" type="FILE" class="WORLD" layout="NOTE"><name>Harbour note</name></item>
-<item handle="rTrash" parent="None" root="rTrash" order="6" type="ROOT" class="TRASH"><name>Trash</name></item>
-<item handle="dTrash" parent="rTrash" root="rTrash" order="7" type="FILE" class="TRASH" layout="NOTE"><name>Old note</name></item>
+<item handle="0000000000001" parent="None" root="0000000000001" order="0" type="ROOT" class="NOVEL"><name>Novel</name></item>
+<item handle="0000000000002" parent="0000000000001" root="0000000000001" order="1" type="FILE" class="NOVEL" layout="DOCUMENT"><name status="s000001" import="i000001">Chapter file</name></item>
+<item handle="0000000000003" parent="None" root="0000000000003" order="2" type="ROOT" class="CHARACTER"><name>Characters</name></item>
+<item handle="0000000000004" parent="0000000000003" root="0000000000003" order="3" type="FILE" class="CHARACTER" layout="NOTE"><name>Mara note</name></item>
+<item handle="0000000000005" parent="None" root="0000000000005" order="4" type="ROOT" class="WORLD"><name>World</name></item>
+<item handle="0000000000006" parent="0000000000005" root="0000000000005" order="5" type="FILE" class="WORLD" layout="NOTE"><name>Harbour note</name></item>
+<item handle="0000000000009" parent="None" root="0000000000009" order="6" type="ROOT" class="TRASH"><name>Trash</name></item>
+<item handle="000000000000a" parent="0000000000009" root="0000000000009" order="7" type="FILE" class="TRASH" layout="NOTE"><name>Old note</name></item>
 </content></novelWriterXML>`,
-  'content/dChapter.nwd': '## Chapter One\n\n### Arrival\n\n@pov: Mara\n@location: Harbour\n\n%Synopsis: Mara comes home.\n\n% Remember the tide.\n\nMara arrives. [b]Bold[/b].',
-  'content/dMara.nwd': '# Character: Mara Vale\n\n@tag: Mara | Mara Vale\n\n%Short: A smuggler.\n\nMara notes.',
-  'content/dHarbour.nwd': '# Location: Harbour\n\n@tag: Harbour\n\nFog.',
-  'content/dTrash.nwd': '# Old\n\n@tag: Old\n\nOld text.',
+  'content/0000000000002.nwd': '## Chapter One\n\n### Arrival\n\n@pov: Mara\n@location: Harbour\n\n%Synopsis: Mara comes home.\n\n% Remember the tide.\n\nMara arrives. [b]Bold[/b].',
+  'content/0000000000004.nwd': '# Character: Mara Vale\n\n@tag: Mara | Mara Vale\n\n%Short: A smuggler.\n\nMara notes.',
+  'content/0000000000006.nwd': '# Location: Harbour\n\n@tag: Harbour\n\nFog.',
+  'content/000000000000a.nwd': '# Old\n\n@tag: Old\n\nOld text.',
 };
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 const folderReq: ReaderOpen = { kind: 'open', reader: 'novelwriter-folder', files: Object.entries(files).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })) };

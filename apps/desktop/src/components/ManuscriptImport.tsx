@@ -310,17 +310,23 @@ export function ManuscriptImportActions(): ReactNode {
       return;
     }
     try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
       const root = await pickDirectory('read');
       if (root === null) return;
       const found: { path: string; size: number; read(): Promise<Uint8Array> }[] = [];
+      let total = 0;
+      let over = false;
       const walk = async (directory: DirectoryHandleLike, prefix: string): Promise<void> => {
         for await (const [name, handle] of directory.entries()) {
+          if (over) return;
           const path = prefix === '' ? name : `${prefix}/${name}`;
           if (handle.kind === 'directory') await walk(handle as DirectoryHandleLike, path);
           else {
             const fileHandle = handle as unknown as { getFile(): Promise<FileLike & { readonly size?: number }> };
             const file = await fileHandle.getFile();
+            total += file.size ?? 0;
             found.push({ path, size: file.size ?? 0, read: async () => new Uint8Array(await file.arrayBuffer()) });
+            if (found.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) over = true;
           }
         }
       };

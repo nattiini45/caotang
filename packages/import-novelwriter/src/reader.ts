@@ -114,7 +114,6 @@ interface Segment {
   level: 0 | 1 | 2 | 3;
   title: string;
   synopsis: string;
-  description: string;
   notes: string[];
   refs: Map<string, string[]>;
   footnotes: Map<string, string>;
@@ -165,9 +164,9 @@ function parseDocument(text: string): Segment[] {
     const footnote = /^%\s*Footnote\.([^:\s]+)\s*:\s*(.*)$/i.exec(line);
     if (footnote !== null) documentFootnotes.set(footnote[1] ?? '', footnote[2] ?? '');
   }
-  let current: Segment = { level: 0, title: '', synopsis: '', description: '', notes: [], refs: new Map(), footnotes: new Map(), ignored: 0, bodyLines: [] };
+  let current: Segment = { level: 0, title: '', synopsis: '', notes: [], refs: new Map(), footnotes: new Map(), ignored: 0, bodyLines: [] };
   const push = (): void => {
-    if (current.level !== 0 || current.title !== '' || current.bodyLines.some((line) => line.trim() !== '') || current.synopsis !== '' || current.notes.length > 0) segments.push(current);
+    if (current.level !== 0 || current.title !== '' || current.bodyLines.some((line) => line.trim() !== '') || current.synopsis !== '' || current.notes.length > 0 || current.refs.size > 0 || current.tag !== undefined || current.ignored > 0) segments.push(current);
   };
   for (const raw of normLines(text)) {
     if (raw.startsWith('%%~')) continue;
@@ -178,7 +177,7 @@ function parseDocument(text: string): Segment[] {
     const heading = /^(#{1,3})!?\s+(.+?)\s*$/.exec(raw);
     if (heading !== null) {
       push();
-      current = { level: heading[1]!.length as 1 | 2 | 3, title: heading[2]!, synopsis: '', description: '', notes: [], refs: new Map(), footnotes: new Map(), ignored: 0, bodyLines: [] };
+      current = { level: heading[1]!.length as 1 | 2 | 3, title: heading[2]!, synopsis: '', notes: [], refs: new Map(), footnotes: new Map(), ignored: 0, bodyLines: [] };
       continue;
     }
     const reference = /^@([A-Za-z]+)\s*:\s*(.+?)\s*$/.exec(raw);
@@ -198,10 +197,8 @@ function parseDocument(text: string): Segment[] {
       if (footnote !== null) current.footnotes.set(footnote[1] ?? '', footnote[2] ?? '');
       else {
         const special = /^(Synopsis|Short)\s*:\s*(.*)$/i.exec(textComment);
-        if (special !== null) {
-          if ((special[1] ?? '').toLowerCase() === 'synopsis') current.synopsis = special[2] ?? '';
-          else current.description = special[2] ?? '';
-        } else if (textComment.trim() !== '') current.notes.push(textComment.trim());
+        if (special !== null) current.synopsis = special[2] ?? '';
+        else if (textComment.trim() !== '') current.notes.push(textComment.trim());
       }
       continue;
     }
@@ -256,7 +253,7 @@ const cleanBody = (lines: readonly string[], losses: Map<string, number>, footno
 function itemOf(element: XmlElement): Item | undefined {
   const handle = attr(element, 'handle') ?? '';
   const nameEl = firstChild(element, 'name');
-  if (handle === '' || nameEl === undefined) return undefined;
+  if (!/^[0-9a-fA-F]{13}$/.test(handle) || nameEl === undefined) return undefined;
   return {
     handle,
     parent: attr(element, 'parent') ?? '',
@@ -270,27 +267,27 @@ function itemOf(element: XmlElement): Item | undefined {
   };
 }
 
-function refsOf(segment: Segment, resolve: (value: string) => string | undefined, losses: NovelWriterLoss[], title: string): Pick<NovelWriterScene, 'pov' | 'expectedPresent' | 'locations'> {
-  const resolved = (key: string): string[] => (segment.refs.get(key) ?? []).flatMap((value) => {
-    const name = resolve(value);
+function refsOf(segment: Segment, resolve: (value: string, className?: string) => string | undefined, losses: NovelWriterLoss[], title: string): Pick<NovelWriterScene, 'pov' | 'expectedPresent' | 'locations'> {
+  const resolved = (key: string, className?: string): string[] => (segment.refs.get(key) ?? []).flatMap((value) => {
+    const name = resolve(value, className);
     if (name === undefined) {
       losses.push({ code: 'field', subject: 'unresolved-reference', title, value, message: `The ${key} reference "${value}" of "${title}" names no note tag.` });
       return [];
     }
     return [name];
   });
-  const pov = resolved('pov')[0];
-  const people = [...pov === undefined ? [] : [pov], ...resolved('focus'), ...resolved('char'), ...resolved('object'), ...resolved('entity'), ...resolved('custom')];
+  const pov = resolved('pov', 'CHARACTER')[0];
+  const people = [...pov === undefined ? [] : [pov], ...resolved('focus', 'CHARACTER'), ...resolved('char', 'CHARACTER'), ...resolved('object', 'OBJECT'), ...resolved('entity', 'ENTITY'), ...resolved('custom', 'CUSTOM')];
   return {
     ...(pov === undefined ? {} : { pov }),
     expectedPresent: [...new Set(people)],
-    locations: [...new Set(resolved('location'))],
+    locations: [...new Set(resolved('location', 'WORLD'))],
   };
 }
 
 /** Read one opened zip or folder as a novelWriter project. */
 export async function readNovelWriter(archive: ImportArchive): Promise<NovelWriterResult> {
-  const projectEntries = archive.entries.filter((entry) => entry.path === 'nwProject.nwx' || entry.path.endsWith('/nwProject.nwx'));
+  const projectEntries = archive.entries.filter((entry) => entry.path === 'nwProject.nwx' || (entry.path.endsWith('/nwProject.nwx') && entry.path.split('/').length === 2));
   if (projectEntries.length === 0) return { ok: false, error: { kind: 'not-novelwriter' } };
   if (projectEntries.length > 1) return { ok: false, error: { kind: 'ambiguous-project' } };
   const projectEntry = projectEntries[0]!;
@@ -326,10 +323,13 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
 
   const content = firstChild(root, 'content');
   if (content === undefined) return { ok: false, error: { kind: 'empty' } };
-  const items = childElements(content, 'item').flatMap((element) => {
+  const itemElements = childElements(content, 'item');
+  const items = itemElements.flatMap((element) => {
     const item = itemOf(element);
     return item === undefined ? [] : [item];
   });
+  if (items.length !== itemElements.length) return { ok: false, error: { kind: 'bad-xml', message: 'A project item is missing its required 13-character hexadecimal handle or name.' } };
+  if (new Set(items.map((item) => item.handle)).size !== items.length) return { ok: false, error: { kind: 'bad-xml', message: 'A project item handle is used more than once.' } };
   if (items.length === 0) return { ok: false, error: { kind: 'empty' } };
   const byHandle = new Map(items.map((item) => [item.handle, item]));
   const classOf = new Map<string, string>();
@@ -373,11 +373,11 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
 
   const shortcodes = new Map<string, number>();
 
-  interface TagRow { key: string; display: string; type: NovelWriterCodexRow['type']; item: Item; page: { title: string; body: string }; description?: string; aliases: string[] }
+  interface TagRow { key: string; display: string; type: NovelWriterCodexRow['type']; className: string; item: Item; page: { title: string; body: string }; description?: string; aliases: string[] }
   const tagRows: TagRow[] = [];
   const research: NovelWriterResearch[] = [];
   const skipped: NovelWriterSkipped[] = [];
-  const typeOf = (className: string): NovelWriterCodexRow['type'] | undefined => className === 'CHARACTER' ? 'character' : className === 'WORLD' ? 'location' : className === 'OBJECT' ? 'object' : className === 'ENTITY' ? 'lore' : undefined;
+  const typeOf = (className: string): NovelWriterCodexRow['type'] | undefined => className === 'CHARACTER' ? 'character' : className === 'WORLD' ? 'location' : className === 'OBJECT' ? 'object' : className === 'ENTITY' || className === 'CUSTOM' ? 'lore' : undefined;
 
   for (const item of documents) {
     const className = effectiveClass(item) as NovelWriterClass;
@@ -387,7 +387,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
     const type = typeOf(className);
     const piece = (segment: Segment, withHeading = true, withSummary = true): string => {
       const heading = withHeading && segment.level > 0 ? `${'#'.repeat(segment.level)} ${segment.title}` : '';
-      const summaryText = segment.description || segment.synopsis;
+      const summaryText = segment.synopsis;
       const summary = withSummary && summaryText !== '' ? `## Synopsis\n\n${summaryText}` : '';
       const prose = cleanBody(segment.bodyLines, shortcodes, segment.footnotes);
       const comments = segment.notes.length === 0 ? '' : `## Comments\n\n${segment.notes.join('\n\n')}`;
@@ -406,19 +406,20 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
     }
     const tagged = segments.filter((segment) => segment.tag !== undefined);
     if (type !== undefined && tagged.length > 0) {
-      tagged.forEach((segment, index) => {
+      tagged.forEach((segment) => {
         const tag = segment.tag;
         if (tag === undefined) return;
         const display = tag.display ?? tag.key;
-        if ((segment.description || segment.synopsis).length > DESCRIPTION_CHARS) losses.push({ code: 'field', subject: 'truncated', title: display, detail: 'description', value: String(DESCRIPTION_CHARS), message: `The short description of "${display}" is too long; text after ${DESCRIPTION_CHARS} characters is left out.` });
+        if (segment.synopsis.length > DESCRIPTION_CHARS) losses.push({ code: 'field', subject: 'truncated', title: display, detail: 'description', value: String(DESCRIPTION_CHARS), message: `The short description of "${display}" is too long; text after ${DESCRIPTION_CHARS} characters is left out.` });
         tagRows.push({
           key: tag.key,
           display,
           type,
+          className,
           item,
           aliases: tag.key.toLowerCase() === display.toLowerCase() ? [] : [tag.key],
-          page: { title: tagged.length === 1 ? item.name : `${item.name} — ${display}`, body: noteCut(`# ${display}\n\n${piece(segment, index > 0, false)}`, tagged.length === 1 ? item.name : display) },
-          ...((segment.description || segment.synopsis) === '' ? {} : { description: cut(segment.description || segment.synopsis, DESCRIPTION_CHARS) }),
+          page: { title: tagged.length === 1 ? item.name : `${item.name} — ${display}`, body: noteCut(`# ${display}\n\n${piece(segment, false, false)}`, tagged.length === 1 ? item.name : display) },
+          ...(segment.synopsis === '' ? {} : { description: cut(segment.synopsis, DESCRIPTION_CHARS) }),
         });
       });
       const untagged = segments.filter((segment) => segment.tag === undefined).map((segment) => piece(segment)).filter((partText) => partText !== '').join('\n\n');
@@ -435,7 +436,10 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
     if (byTag.has(key)) losses.push({ code: 'field', subject: 'duplicate-tag', title: row.item.name, value: row.key, message: `The tag "${row.key}" is defined more than once; references use the first note.` });
     else byTag.set(key, row);
   }
-  const resolve = (value: string): string | undefined => byTag.get(value.trim().toLowerCase())?.display;
+  const resolve = (value: string, className?: string): string | undefined => {
+    const row = byTag.get(value.trim().toLowerCase());
+    return row !== undefined && (className === undefined || row.className === className) ? row.display : undefined;
+  };
 
   type MutablePart = { title?: string; synopsis?: string; chapters: NovelWriterChapter[] };
   type MutableChapter = { id: string; title: string; synopsis: string; scenes: NovelWriterScene[] };
@@ -481,12 +485,12 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
       losses.push({ code: 'field', subject: 'reference-notes', title, value: key, count: values.length, message: `The ${key} references of "${title}" stay in its notes; Caotang has no matching declaration.` });
     }
     if (segment.ignored > 0) losses.push({ code: 'field', subject: 'ignored-text', title, count: segment.ignored, message: `${segment.ignored} ignored line${segment.ignored === 1 ? '' : 's'} of "${title}" stayed out.` });
-    if (synopsisOverride === undefined && (segment.synopsis || segment.description).length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${title}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
+    if (synopsisOverride === undefined && segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${title}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
     if (segment.bodyLines.join('\n').length > BODY_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'body', value: String(BODY_CHARS), message: `The body of "${title}" is too long; text after ${BODY_CHARS} characters is left out.` });
     const scene: NovelWriterScene = {
       id: `scene-${sceneCount}`,
       title,
-      synopsis: cut(synopsisOverride ?? (segment.synopsis || segment.description), SYNOPSIS_CHARS),
+      synopsis: cut(synopsisOverride ?? (segment.synopsis), SYNOPSIS_CHARS),
       body,
       notes,
       ...((item.status ?? defaultStatus) === undefined ? {} : { status: statuses.get(item.status ?? defaultStatus ?? '') }),
@@ -501,8 +505,8 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
     const segments = parseDocument(documentText(item));
     for (const segment of segments) {
       if (segment.level === 1) {
-        if ((segment.synopsis || segment.description).length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
-        part = { title: segment.title || item.name, ...(segment.synopsis || segment.description ? { synopsis: cut(segment.synopsis || segment.description, SYNOPSIS_CHARS) } : {}), chapters: [] };
+        if (segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
+        part = { title: segment.title || item.name, ...(segment.synopsis ? { synopsis: cut(segment.synopsis, SYNOPSIS_CHARS) } : {}), chapters: [] };
         parts.push(part);
         chapter = undefined;
         if (segment.bodyLines.some((line) => line.trim() !== '')) {
@@ -510,9 +514,9 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
           addScene(segment, item, segment.title || item.name, '');
         }
       } else if (segment.level === 2) {
-        if ((segment.synopsis || segment.description).length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
+        if (segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
         chapterCount += 1;
-        chapter = { id: `chapter-${chapterCount}`, title: segment.title || item.name, synopsis: cut(segment.synopsis || segment.description, SYNOPSIS_CHARS), scenes: [] };
+        chapter = { id: `chapter-${chapterCount}`, title: segment.title || item.name, synopsis: cut(segment.synopsis, SYNOPSIS_CHARS), scenes: [] };
         ensurePart().chapters.push(chapter);
         if (segment.bodyLines.some((line) => line.trim() !== '')) {
           losses.push({ code: 'field', subject: 'chapter-text', title: segment.title, message: `Text under the chapter heading "${segment.title}" is imported as a scene because Caotang folders hold no text.` });

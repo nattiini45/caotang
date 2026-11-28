@@ -17,16 +17,16 @@ const PROJECT = `<?xml version="1.0" encoding="utf-8"?>
 <project id="p"><name>Sample Project</name><author>Jane Smith</author></project>
 <settings><status><entry key="s000001">Draft</entry></status><importance><entry key="i000001">Major</entry></importance></settings>
 <content>
-<item handle="rNovel" parent="None" root="rNovel" order="0" type="ROOT" class="NOVEL"><meta/><name>Novel</name></item>
-<item handle="dChapter" parent="rNovel" root="rNovel" order="1" type="FILE" class="NOVEL" layout="DOCUMENT"><meta heading="H2"/><name status="s000001" import="i000001">Chapter One File</name></item>
-<item handle="rChars" parent="None" root="rChars" order="2" type="ROOT" class="CHARACTER"><meta/><name>Characters</name></item>
-<item handle="dMara" parent="rChars" root="rChars" order="3" type="FILE" class="CHARACTER" layout="NOTE"><meta heading="H1"/><name>Mara note</name></item>
-<item handle="rWorld" parent="None" root="rWorld" order="4" type="ROOT" class="WORLD"><meta/><name>Locations</name></item>
-<item handle="dHarbour" parent="rWorld" root="rWorld" order="5" type="FILE" class="WORLD" layout="NOTE"><meta heading="H1"/><name>Harbour note</name></item>
-<item handle="rPlot" parent="None" root="rPlot" order="6" type="ROOT" class="PLOT"><meta/><name>Plots</name></item>
-<item handle="dPlot" parent="rPlot" root="rPlot" order="7" type="FILE" class="PLOT" layout="NOTE"><meta heading="H1"/><name>Main plot</name></item>
-<item handle="rTrash" parent="None" root="rTrash" order="8" type="ROOT" class="TRASH"><meta/><name>Trash</name></item>
-<item handle="dTrash" parent="rTrash" root="rTrash" order="9" type="FILE" class="TRASH" layout="NOTE"><meta heading="H1"/><name>Old note</name></item>
+<item handle="0000000000001" parent="None" root="0000000000001" order="0" type="ROOT" class="NOVEL"><meta/><name>Novel</name></item>
+<item handle="0000000000002" parent="0000000000001" root="0000000000001" order="1" type="FILE" class="NOVEL" layout="DOCUMENT"><meta heading="H2"/><name status="s000001" import="i000001">Chapter One File</name></item>
+<item handle="0000000000003" parent="None" root="0000000000003" order="2" type="ROOT" class="CHARACTER"><meta/><name>Characters</name></item>
+<item handle="0000000000004" parent="0000000000003" root="0000000000003" order="3" type="FILE" class="CHARACTER" layout="NOTE"><meta heading="H1"/><name>Mara note</name></item>
+<item handle="0000000000005" parent="None" root="0000000000005" order="4" type="ROOT" class="WORLD"><meta/><name>Locations</name></item>
+<item handle="0000000000006" parent="0000000000005" root="0000000000005" order="5" type="FILE" class="WORLD" layout="NOTE"><meta heading="H1"/><name>Harbour note</name></item>
+<item handle="0000000000007" parent="None" root="0000000000007" order="6" type="ROOT" class="PLOT"><meta/><name>Plots</name></item>
+<item handle="0000000000008" parent="0000000000007" root="0000000000007" order="7" type="FILE" class="PLOT" layout="NOTE"><meta heading="H1"/><name>Main plot</name></item>
+<item handle="0000000000009" parent="None" root="0000000000009" order="8" type="ROOT" class="TRASH"><meta/><name>Trash</name></item>
+<item handle="000000000000a" parent="0000000000009" root="0000000000009" order="9" type="FILE" class="TRASH" layout="NOTE"><meta heading="H1"/><name>Old note</name></item>
 </content>
 </novelWriterXML>`;
 
@@ -80,11 +80,11 @@ async function read(files: Record<string, string>): Promise<NovelWriterResult> {
 
 const fixture = (): Record<string, string> => ({
   'nwProject.nwx': PROJECT,
-  'content/dChapter.nwd': CHAPTER,
-  'content/dMara.nwd': MARA,
-  'content/dHarbour.nwd': HARBOUR,
-  'content/dPlot.nwd': PLOT,
-  'content/dTrash.nwd': '# Old\n\n@tag: Old\n\nOld text.',
+  'content/0000000000002.nwd': CHAPTER,
+  'content/0000000000004.nwd': MARA,
+  'content/0000000000006.nwd': HARBOUR,
+  'content/0000000000008.nwd': PLOT,
+  'content/000000000000a.nwd': '# Old\n\n@tag: Old\n\nOld text.',
 });
 
 describe('readNovelWriter', () => {
@@ -124,7 +124,7 @@ describe('readNovelWriter', () => {
   it('reads alternative headings, footnotes and formatting aids without silent drops', async () => {
     const project = PROJECT.replace('## Chapter One', '##! Chapter One');
     const chapter = CHAPTER.replace('### Arrival', '###! Arrival').replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', '>> Centred <<\nA note[br] with a break[footnote:fn1].\n\n%Footnote.fn1: The footnote text.\n\n%~ Ignored completely.\n\n@plot: Main\n\n[vspace:2]');
-    const result = await read({ ...fixture(), 'nwProject.nwx': project, 'content/dChapter.nwd': chapter });
+    const result = await read({ ...fixture(), 'nwProject.nwx': project, 'content/0000000000002.nwd': chapter });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const scene = result.value.parts[0]?.chapters[0]?.scenes[0];
@@ -155,7 +155,7 @@ describe('readNovelWriter', () => {
 
   it('keeps extra point-of-view references and story tags in notes with losses', async () => {
     const chapter = CHAPTER.replace('@pov: Mara', '@pov: Mara, Mara\n@tag: Arrival');
-    const result = await read({ ...fixture(), 'content/dChapter.nwd': chapter });
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const scene = result.value.parts[0]?.chapters[0]?.scenes[0];
@@ -168,7 +168,7 @@ describe('readNovelWriter', () => {
 
   it('reads more than one tagged note in one document', async () => {
     const both = '# Character: Mara Vale\n\n@tag: Mara | Mara Vale\n\nMara.\n\n# Character: Io\n\n@tag: Io\n\n%Short: A pilot.\n\nIo.';
-    const result = await read({ ...fixture(), 'content/dMara.nwd': both });
+    const result = await read({ ...fixture(), 'content/0000000000004.nwd': both });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.codex.map((row) => row.name)).toEqual(expect.arrayContaining(['Mara Vale', 'Io']));
@@ -176,10 +176,37 @@ describe('readNovelWriter', () => {
   });
 
   it('reads a project inside one top-level zip folder and an md-era document', async () => {
-    const files = Object.fromEntries(Object.entries(fixture()).map(([path, text]) => [`wrapped/${path.replace('content/dChapter.nwd', 'content/dChapter.md')}`, text]));
+    const files = Object.fromEntries(Object.entries(fixture()).map(([path, text]) => [`wrapped/${path.replace('content/0000000000002.nwd', 'content/0000000000002.md')}`, text]));
     const result = await read(files);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.title).toBe('Arrival');
+  });
+
+  it('lets the later synopsis or short-description comment win', async () => {
+    const chapter = CHAPTER.replace('%Synopsis: The opening chapter.', '%Synopsis: First summary.\n%Short: Later summary.');
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.parts[0]?.chapters[0]?.synopsis).toBe('Later summary.');
+  });
+
+  it('resolves each reference keyword only in its required root class', async () => {
+    const chapter = CHAPTER.replace('@pov: Mara', '@pov: Harbour');
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.pov).toBeUndefined();
+    expect(result.value.losses.some((loss) => loss.subject === 'unresolved-reference' && loss.value === 'Harbour')).toBe(true);
+  });
+
+  it('reads a tagged custom note as lore and resolves custom references', async () => {
+    const customRoot = '<item handle="000000000000b" parent="None" root="000000000000b" order="10" type="ROOT" class="CUSTOM"><name>Custom</name></item><item handle="000000000000c" parent="000000000000b" root="000000000000b" order="11" type="FILE" class="CUSTOM" layout="NOTE"><name>Clue note</name></item>';
+    const project = PROJECT.replace('</content>', `${customRoot}</content>`);
+    const chapter = CHAPTER.replace('@char: Mara, Missing', '@char: Mara, Missing\n@custom: Clue');
+    const result = await read({ ...fixture(), 'nwProject.nwx': project, 'content/0000000000002.nwd': chapter, 'content/000000000000c.nwd': '# Clue\n\n@tag: Clue\n\nA hidden clue.' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.codex.find((row) => row.name === 'Clue')?.type).toBe('lore');
+    expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.expectedPresent).toContain('Clue');
   });
 
   it('uses the first status and importance labels when a document omits both keys', async () => {

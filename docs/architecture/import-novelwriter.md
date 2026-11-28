@@ -23,12 +23,12 @@ or a Comments section on a note's Research or codex page, rather than story text
 
 §3 Tags, references and declarations. Every heading section's `@tag: Tag | Display` names a codex row by its display name
 when one is present, with the bare tag as an alias, so one note document can define more than one entry. CHARACTER notes become characters, WORLD locations, OBJECT objects
-and ENTITY lore. A tagged reference resolves case-insensitively. In a scene, `@pov` declares its point of view; the
+and ENTITY or CUSTOM lore. A tagged reference resolves case-insensitively and only in the root class its keyword requires. In a scene, `@pov` declares its point of view; the
 point-of-view, `@focus`, `@char`, `@object`, `@entity` and `@custom` values declare expected presence; `@location`
 values become scene-location attachments. A reference no note tag defines is left out and named in the losses. Caotang keeps
 one point-of-view declaration; further `@pov` values and a story tag in a novel document stay in the scene notes and are
 reported. Plot,
-timeline, custom, novel-layout note and untagged note documents become Research documents.
+timeline, template, novel-layout note and untagged note documents become Research documents.
 
 §4 Formatting and vocabulary. `[b]` and `[i]` shortcodes become Caotang's canonical Markdown strong and emphasis.
 Other paired shortcodes keep their text but not their formatting, counted in the
@@ -42,6 +42,6 @@ list says so.
 §5 Archive, Trash, losses and refusals. ARCHIVE and TRASH documents stay out by default and are counted in the
 report. The explicit **Import Archive and Trash** choice brings them in as Research documents, with the same shortcode, comment and reference cleanup as other notes. A folder or zip with
 no `nwProject.nwx`, more than one project file, unreadable XML, an oversized project or no importable scenes, notes
-or entries is refused before the preview opens. The preview's loss list names unreadable documents, unresolved
+or entries is refused before the preview opens; an item without its required unique 13-character hexadecimal handle or name is invalid XML. The preview's loss list names unreadable documents, unresolved
 references, duplicate tags, unsupported shortcodes and formatting aids, ignored text, inactive documents, untagged note rows
 demoted to Research, over-long text that is cut, and folder text moved into scenes.
