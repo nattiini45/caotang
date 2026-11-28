@@ -20,7 +20,7 @@ const FIXTURE = `<?xml version="1.0" encoding="utf-8"?>
 <Status>2</Status><Day>4</Day><Hour>9</Hour><Minute>30</Minute><LastsDays>2</LastsDays><LastsHours>3</LastsHours>
 <Characters><CharID>1</CharID><CharID>2</CharID></Characters>
 <Locations><LocID>1</LocID></Locations><Items><ItemID>1</ItemID></Items>
-<Tags><Tag>arrival</Tag></Tags><Goal>Reach the inn</Goal><Conflict>The gate is shut</Conflict><Outcome>She climbs the wall</Outcome>
+<Tags>arrival; storm</Tags><Goal>Reach the inn</Goal><Conflict>The gate is shut</Conflict><Outcome>She climbs the wall</Outcome>
 </SCENE>
 <SCENE><ID>11</ID><Title>The Inn</Title><Desc>Rest.</Desc><SceneContent>Quiet.</SceneContent><Unused>1</Unused><SpecificDateTime>2020-03-01 20:00</SpecificDateTime></SCENE>
 <SCENE><ID>12</ID><Title>Unlisted</Title><Desc>Not in a chapter.</Desc><SceneContent>Orphan.</SceneContent></SCENE>
@@ -68,11 +68,13 @@ describe('readYw7', () => {
   it('carries the declarations: pov, cast, day, duration', () => {
     const scene = value?.parts[0]?.chapters[0]?.scenes[0];
     expect(scene?.pov).toBe('Mara');
-    expect(scene?.expectedPresent).toEqual(['Mara', 'Jonas', 'The Harbour', 'Compass']);
+    expect(scene?.expectedPresent).toEqual(['Mara', 'Jonas', 'Compass']);
+    expect(scene?.locations).toEqual(['The Harbour']);
     expect(scene?.dayOffset).toBe(4);
     expect(scene?.durationDays).toBe(2);
+    expect(scene?.absoluteDay).toBeUndefined();
     expect(scene?.status).toBe('Draft');
-    expect(scene?.keywords).toEqual(['arrival']);
+    expect(scene?.keywords).toEqual(['arrival', 'storm']);
   });
   it('keeps clocks, dates and sub-day lengths as notes and losses', () => {
     const scene = value?.parts[0]?.chapters[0]?.scenes[0];
@@ -82,6 +84,8 @@ describe('readYw7', () => {
     const inn = value?.parts[0]?.chapters[0]?.scenes[1];
     expect(inn?.keywords).toContain('unused');
     expect(inn?.notes.some((line) => line.startsWith('When:'))).toBe(true);
+    expect(inn?.absoluteDay).toBeTypeOf('number');
+    expect(inn?.dayOffset).toBeUndefined();
     expect(value?.losses.map((loss) => loss.code)).toEqual(expect.arrayContaining(['clock-time', 'calendar-date', 'sub-day-duration']));
   });
   it('converts the markup', () => {
@@ -102,6 +106,30 @@ describe('readYw7', () => {
     expect(mara?.page.body).toContain('# Mara');
     expect(value?.research.map((doc) => doc.title)).toEqual(['Scratch notes', 'Ideas']);
   });
+  it('counts dropped markup in every marked-up field', () => {
+    const marked = `<?xml version="1.0"?><YWRITER7>
+<CHARACTERS><CHARACTER><ID>1</ID><Title>Mara</Title><Bio>[u]bio[/u]</Bio><Goals>[x]goal[/x]</Goals><Notes>[u]notes[/u]</Notes></CHARACTER></CHARACTERS>
+<LOCATIONS><LOCATION><ID>1</ID><Title>Harbour</Title><Notes>[u]place[/u]</Notes></LOCATION></LOCATIONS>
+<ITEMS><ITEM><ID>1</ID><Title>Compass</Title><Bio>[x]item[/x]</Bio></ITEM></ITEMS>
+<SCENES><SCENE><ID>1</ID><Title>Scene</Title><Desc>[u]summary[/u]</Desc><SceneContent>[u]body[/u]</SceneContent><Goal>[x]goal[/x]</Goal><Conflict>[u]conflict[/u]</Conflict><Outcome>[x]outcome[/x]</Outcome></SCENE></SCENES>
+<CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS>
+<PROJECTNOTES><PROJECTNOTE><ID>1</ID><Title>Note</Title><Desc>[u]project[/u]</Desc></PROJECTNOTE></PROJECTNOTES>
+</YWRITER7>`;
+    const out = readYw7(new TextEncoder().encode(marked));
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    const underline = out.value.losses.find((loss) => loss.code === 'markup-underline');
+    const unknown = out.value.losses.find((loss) => loss.code === 'markup-tag');
+    expect(underline?.count).toBe(7);
+    expect(unknown?.count).toBe(4);
+    const scene = out.value.parts[0]?.chapters[0]?.scenes[0];
+    expect(scene?.synopsis).toBe('summary');
+    expect(scene?.body).toBe('body');
+    expect(scene?.notes.join('\n')).toContain('goal');
+    expect(out.value.codex[0]?.page.body).toContain('bio');
+    expect(out.value.research[0]?.body).toContain('project');
+  });
+
   it('refuses a non-yw7 file and an empty one', () => {
     expect(readYw7(new TextEncoder().encode('<root/>'))).toEqual({ ok: false, error: { kind: 'not-yw7' } });
     const empty = readYw7(new TextEncoder().encode('<YWRITER7/>'));

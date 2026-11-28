@@ -1,0 +1,93 @@
+/** The yWriter import on the shared preview (#291): calendar-date anchoring and scene declarations. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { pinFormatLocale } from '../src/i18n/locale.js';
+import { activateEnglish } from '../src/i18n/runtime.js';
+import { NO_OVERRIDES, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
+import { createReaderSession } from '../src/import-preview/reader-session.js';
+import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { yw7PreviewSource } from '../src/import-preview/yw7-source.js';
+
+class InProcessWorker {
+  private readonly handle = createReaderSession();
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { message: string }) => void) | null = null;
+  constructor(_url: unknown, _options?: unknown) {}
+  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
+    void this.handle(message).then(
+      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
+      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
+    );
+  }
+  terminate(): void {}
+}
+
+beforeEach(() => {
+  activateEnglish();
+  pinFormatLocale('en-US');
+  vi.stubGlobal('Worker', InProcessWorker);
+});
+afterEach(() => {
+  activateEnglish();
+  pinFormatLocale(undefined);
+  vi.unstubAllGlobals();
+});
+
+const PROJECT = `<?xml version="1.0" encoding="utf-8"?>
+<YWRITER7>
+<PROJECT><Title>Dated book</Title><AuthorName>A. Writer</AuthorName></PROJECT>
+<CHARACTERS><CHARACTER><ID>1</ID><Title>Mara</Title></CHARACTER></CHARACTERS>
+<LOCATIONS><LOCATION><ID>1</ID><Title>Harbour</Title></LOCATION></LOCATIONS>
+<ITEMS><ITEM><ID>1</ID><Title>Compass</Title></ITEM></ITEMS>
+<SCENES>
+<SCENE><ID>1</ID><Title>First</Title><SceneContent>One.</SceneContent><SpecificDateTime>2020-03-01 20:00</SpecificDateTime><Characters><CharID>1</CharID></Characters><Locations><LocID>1</LocID></Locations><Items><ItemID>1</ItemID></Items></SCENE>
+<SCENE><ID>2</ID><Title>Second</Title><SceneContent>Two.</SceneContent><SpecificDateTime>2020-03-03 08:00</SpecificDateTime></SCENE>
+</SCENES>
+<CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS>
+</YWRITER7>`;
+
+const open = async () => {
+  const source = yw7PreviewSource('dated.yw7', new TextEncoder().encode(PROJECT));
+  await source.load?.(() => {}, new AbortController().signal);
+  return source;
+};
+const prepare = async (source: Awaited<ReturnType<typeof open>>, chips: Record<string, string> = {}): Promise<PreviewSettings> => {
+  const initial = initialSettings(source.chips(), source.options());
+  const settings = { chips: { ...initial.chips, ...chips }, options: { ...initial.options } };
+  await source.prepare?.(settings, new AbortController().signal);
+  return settings;
+};
+const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
+const scene = (source: Awaited<ReturnType<typeof open>>, settings: PreviewSettings, title: string): PreviewNode | undefined =>
+  flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === title);
+
+describe('the yWriter preview', () => {
+  it('re-anchors specific dates against the earliest dated scene by default', async () => {
+    const source = await open();
+    const settings = await prepare(source);
+    const chip = source.chips().find((item) => item.id === 'yw7-day-zero');
+    expect(chip?.value).toBe('earliest');
+    expect(chip?.options).toHaveLength(3);
+    expect(scene(source, settings, 'First')?.sceneMeta?.dayOffset).toBe(0);
+    expect(scene(source, settings, 'Second')?.sceneMeta?.dayOffset).toBe(2);
+  });
+
+  it('uses the dated scene the writer chooses as day zero', async () => {
+    const source = await open();
+    const settings = await prepare(source, { 'yw7-day-zero': 'scene:2' });
+    expect(scene(source, settings, 'First')?.sceneMeta?.dayOffset).toBe(-2);
+    expect(scene(source, settings, 'Second')?.sceneMeta?.dayOffset).toBe(0);
+  });
+
+  it('maps characters and items to expected presence, locations to attachments, and project metadata', async () => {
+    const source = await open();
+    const settings = await prepare(source);
+    const meta = scene(source, settings, 'First')?.sceneMeta;
+    expect(meta?.pov).toBe('Mara');
+    expect(meta?.expectedPresent).toEqual(['Mara', 'Compass']);
+    expect(meta?.locations).toEqual(['Harbour']);
+    expect(scene(source, settings, 'First')?.notes).not.toContain('POV:');
+    expect(scene(source, settings, 'First')?.notes).not.toContain('Present:');
+    expect(source.metadata?.()).toEqual({ title: 'Dated book', author: 'A. Writer' });
+  });
+});

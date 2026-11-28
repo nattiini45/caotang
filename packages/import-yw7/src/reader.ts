@@ -27,8 +27,11 @@ export interface Yw7Scene {
   readonly status?: string;
   readonly pov?: string;
   readonly dayOffset?: number;
+  /** Epoch day of a `SpecificDateTime` date, before the preview chooses its day zero. */
+  readonly absoluteDay?: number;
   readonly durationDays?: number;
   readonly expectedPresent: readonly string[];
+  readonly locations: readonly string[];
 }
 
 export interface Yw7Chapter {
@@ -62,7 +65,15 @@ export interface Yw7Research {
   readonly body: string;
 }
 
+export interface Yw7Project {
+  readonly title?: string;
+  readonly author?: string;
+  readonly wordTarget?: number;
+  readonly wordTargetDeadline?: string;
+}
+
 export interface Yw7Import {
+  readonly project: Yw7Project;
   readonly parts: readonly Yw7Part[];
   readonly codex: readonly Yw7CodexRow[];
   readonly research: readonly Yw7Research[];
@@ -129,6 +140,22 @@ const int = (text: string | undefined): number | undefined => {
   return Number.isSafeInteger(value) ? value : undefined;
 };
 
+const epochDay = (year: number, month: number, day: number): number | undefined => {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
+  const value = Math.floor(date.getTime() / 86_400_000);
+  return Math.abs(value) <= 10_000_000 ? value : undefined;
+};
+
+const specificDate = (text: string): { day: number; time?: string } | undefined => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text.trim());
+  if (match === null) return undefined;
+  const day = epochDay(Number(match[1]), Number(match[2]), Number(match[3]));
+  if (day === undefined) return undefined;
+  const time = match[4] === undefined ? undefined : `${match[4]}:${match[5]}${match[6] === undefined ? '' : `:${match[6]}`}`;
+  return { day, ...(time === undefined ? {} : { time }) };
+};
+
 const field = (element: XmlElement, name: string): string | undefined => {
   const child = firstChild(element, name);
   return child === undefined ? undefined : textOf(child).trim();
@@ -136,7 +163,7 @@ const field = (element: XmlElement, name: string): string | undefined => {
 
 const flag = (text: string | undefined): boolean => text === '1' || text === '-1';
 
-function codexRow(element: XmlElement, kind: Yw7CodexRow['kind'], losses: Yw7Loss[]): Yw7CodexRow | undefined {
+function codexRow(element: XmlElement, kind: Yw7CodexRow['kind'], losses: Yw7Loss[], markup: (text: string) => string): Yw7CodexRow | undefined {
   const id = field(element, 'ID') ?? '';
   const name = field(element, 'Title') ?? '';
   if (name === '') return undefined;
@@ -152,7 +179,7 @@ function codexRow(element: XmlElement, kind: Yw7CodexRow['kind'], losses: Yw7Los
     ['Notes', 'Notes'],
   ] as const) {
     const value = field(element, key);
-    if (value !== undefined && value !== '') sections.push(`## ${heading}\n\n${cut(stripControls(value), NOTE_CHARS)}`);
+    if (value !== undefined && value !== '') sections.push(`## ${heading}\n\n${cut(markup(value), NOTE_CHARS)}`);
   }
   const image = field(element, 'ImageFile');
   if (image !== undefined && image !== '') losses.push({ code: 'field', message: `The picture "${image}" of "${name}" is named but is not in the file.`, count: 1 });
@@ -192,7 +219,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
     const section = firstChild(root, block);
     if (section === undefined) continue;
     for (const element of childElements(section, tag)) {
-      const row = codexRow(element, kind, losses);
+      const row = codexRow(element, kind, losses, markup);
       if (row === undefined) continue;
       codex.push(row);
       if (row.id !== '') namesBySection[block].set(row.id, row.name);
@@ -222,12 +249,16 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       if (tags !== undefined) {
         for (const name of tags.split(';').map((item) => item.trim()).filter((item) => item !== '').slice(0, 32)) keywords.push(name.slice(0, 64));
       }
-      if (flag(field(scene, 'Unused'))) keywords.push('unused');
+      if (flag(field(scene, 'Unused'))) {
+        keywords.push('unused');
+        losses.push({ code: 'field', message: `"${title}" is an unused scene. It stays in the manuscript with the unused keyword; Caotang has no compile exclusion for it.`, count: 1 });
+      }
       for (const key of ['Goal', 'Conflict', 'Outcome', 'Notes'] as const) {
         const value = field(scene, key);
         if (value !== undefined && value !== '') notes.push(`${key === 'Notes' ? '' : `${key}: `}${cut(markup(value), NOTE_CHARS)}`);
       }
       const cast = new Set<string>();
+      const locations = new Set<string>();
       let pov: string | undefined;
       const characters = firstChild(scene, 'Characters');
       if (characters !== undefined) {
@@ -238,28 +269,42 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
           cast.add(name);
         }
       }
-      for (const [wrap, tag, block] of [
-        ['Locations', 'LocID', 'LOCATIONS'],
-        ['Items', 'ItemID', 'ITEMS'],
-      ] as const) {
-        const section = firstChild(scene, wrap);
-        if (section === undefined) continue;
-        for (const ref of childElements(section, tag)) {
-          const name = namesBySection[block].get(textOf(ref).trim());
+      const locationRefs = firstChild(scene, 'Locations');
+      if (locationRefs !== undefined) {
+        for (const ref of childElements(locationRefs, 'LocID')) {
+          const name = namesBySection.LOCATIONS.get(textOf(ref).trim());
+          if (name !== undefined) locations.add(name);
+        }
+      }
+      const itemRefs = firstChild(scene, 'Items');
+      if (itemRefs !== undefined) {
+        for (const ref of childElements(itemRefs, 'ItemID')) {
+          const name = namesBySection.ITEMS.get(textOf(ref).trim());
           if (name !== undefined) cast.add(name);
         }
       }
-      const day = int(field(scene, 'Day'));
-      const hour = int(field(scene, 'Hour'));
-      const minute = int(field(scene, 'Minute'));
+      const specificEl = firstChild(scene, 'SpecificDateTime');
+      const specificText = specificEl === undefined ? undefined : textOf(specificEl).trim();
+      const specific = specificText === undefined || specificText === '' ? undefined : specificDate(specificText);
+      const legacyWhen = specificEl === undefined && field(scene, 'Date') !== undefined ? `${field(scene, 'Date')} ${field(scene, 'Time') ?? ''}`.trim() : undefined;
+      const legacy = legacyWhen === undefined || legacyWhen === '' ? undefined : specificDate(legacyWhen);
+      const absolute = specific ?? legacy;
+      const when = specificText ?? legacyWhen;
+      const day = specificEl === undefined && specificText === undefined ? int(field(scene, 'Day')) : undefined;
+      const hour = specificEl === undefined ? int(field(scene, 'Hour')) : undefined;
+      const minute = specificEl === undefined ? int(field(scene, 'Minute')) : undefined;
       if (hour !== undefined || minute !== undefined) {
         losses.push({ code: 'clock-time', message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
         notes.push(`Time of day: ${hour ?? 0} h ${minute ?? 0} min`);
       }
-      const when = field(scene, 'SpecificDateTime') ?? (field(scene, 'Date') !== undefined ? `${field(scene, 'Date')} ${field(scene, 'Time') ?? ''}`.trim() : undefined);
       if (when !== undefined && when !== '') {
-        losses.push({ code: 'calendar-date', message: `The date "${when}" of "${title}" sits in its notes: the timeline counts days, not dates.`, count: 1 });
+        losses.push({ code: 'calendar-date', message: `The date "${when}" of "${title}" is re-anchored to a story day; its exact date sits in its notes.`, count: 1 });
         notes.push(`When: ${when}`);
+        const clock = absolute?.time;
+        if (clock !== undefined && clock !== '00:00' && clock !== '00:00:00') {
+          losses.push({ code: 'clock-time', message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
+        }
+        if (absolute === undefined) losses.push({ code: 'field', message: `The date "${when}" of "${title}" could not be read as a calendar date.`, count: 1 });
       }
       const lastsDays = int(field(scene, 'LastsDays'));
       const lastsHours = int(field(scene, 'LastsHours'));
@@ -279,11 +324,23 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
         ...(status === undefined ? {} : { status }),
         ...(pov === undefined ? {} : { pov }),
         expectedPresent: [...cast],
+        locations: [...locations],
         ...(day === undefined ? {} : { dayOffset: day }),
+        ...(absolute === undefined ? {} : { absoluteDay: absolute.day }),
         ...(lastsDays === undefined || lastsDays < 0 ? {} : { durationDays: lastsDays }),
       });
     }
   }
+
+  const projectEl = firstChild(root, 'PROJECT');
+  const wordTarget = projectEl === undefined ? undefined : int(field(projectEl, 'WordTarget'));
+  const wordTargetDeadline = projectEl === undefined ? undefined : field(projectEl, 'WordTargetEndDate');
+  const project: Yw7Project = {
+    ...(projectEl === undefined || field(projectEl, 'Title') === undefined || field(projectEl, 'Title') === '' ? {} : { title: field(projectEl, 'Title') }),
+    ...(projectEl === undefined || field(projectEl, 'AuthorName') === undefined || field(projectEl, 'AuthorName') === '' ? {} : { author: field(projectEl, 'AuthorName') }),
+    ...(wordTarget === undefined || wordTarget <= 0 ? {} : { wordTarget }),
+    ...(wordTargetDeadline === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(wordTargetDeadline) ? {} : { wordTargetDeadline }),
+  };
 
   // Chapters and parts in document order; a Type != 0 chapter (notes, to-do, unused) goes to Research.
   const parts: { title: string; chapters: Yw7Chapter[] }[] = [];
@@ -304,10 +361,12 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
           ordered.add(scene.id);
         }
       }
-      const type = int(field(chapter, 'Type')) ?? 0;
-      const unused = flag(field(chapter, 'Unused'));
-      if (type !== 0 || unused) {
-        const kind = type === 1 ? 'notes' : type === 2 ? 'to-do' : type === 3 ? 'unused' : 'non-manuscript';
+      const unused = firstChild(chapter, 'Unused') !== undefined;
+      const chapterType = int(field(chapter, 'ChapterType'));
+      const legacyType = int(field(chapter, 'Type'));
+      const type = chapterType === 2 ? 2 : chapterType === 1 ? 1 : chapterType === 0 ? (unused ? 3 : 0) : legacyType === 1 ? (unused ? 3 : 1) : unused ? 3 : 0;
+      if (type !== 0) {
+        const kind = type === 1 ? 'notes' : type === 2 ? 'to-do' : 'unused';
         const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [scene.synopsis]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
         research.push({ title, body });
         if (scenes.length > 0) losses.push({ code: 'field', message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.`, count: 1 });
@@ -343,5 +402,5 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
   if (underlinedMarkup > 0) losses.push({ code: 'markup-underline', message: 'Underlined yWriter text kept its words but not its underline.', count: underlinedMarkup });
   if (unknownMarkup > 0) losses.push({ code: 'markup-tag', message: 'Unknown yWriter markup kept its words but not its formatting.', count: unknownMarkup });
   if (parts.length === 0 && codex.length === 0 && research.length === 0) return { ok: false, error: { kind: 'empty' } };
-  return { ok: true, value: { parts, codex, research, losses } };
+  return { ok: true, value: { project, parts, codex, research, losses } };
 }

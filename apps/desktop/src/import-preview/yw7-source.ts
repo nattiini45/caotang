@@ -11,7 +11,7 @@
 import { plural, t } from '@lingui/core/macro';
 import type { Yw7Error, Yw7Import, Yw7Scene } from '@caotang/import-yw7';
 
-import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPlan, ScanExtra } from './model.js';
+import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
 
@@ -31,6 +31,8 @@ export function yw7ErrorText(error: Yw7Error): string {
   }
 }
 
+const DAY_ZERO = 'yw7-day-zero';
+
 const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
 
 /** A `.yw7` project in the preview, read in the Worker. */
@@ -39,8 +41,9 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
   const openReq: ReaderOpen = { kind: 'open', reader: 'yw7', bytes };
   let current: Yw7Import | null = null;
   let loaded = false;
+  let currentSettings: PreviewSettings = { chips: {}, options: {} };
 
-  const sceneNode = (scene: Yw7Scene, index: number, blocks: PreviewBlock[]): PreviewNode => {
+  const sceneNode = (scene: Yw7Scene, index: number, blocks: PreviewBlock[], dayOffset: number | undefined): PreviewNode => {
     const start = blocks.length;
     for (const line of scene.body.split('\n')) {
       if (line.trim() === '') continue;
@@ -48,10 +51,6 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       else blocks.push({ kind: 'para', text: line });
     }
     const notes = [...scene.notes];
-    if (scene.pov !== undefined) notes.unshift(`POV: ${scene.pov}`);
-    if (scene.dayOffset !== undefined) notes.push(`Day: ${scene.dayOffset}`);
-    if (scene.durationDays !== undefined) notes.push(`Duration: ${scene.durationDays} day${scene.durationDays === 1 ? '' : 's'}`);
-    if (scene.expectedPresent.length > 0) notes.push(`Present: ${scene.expectedPresent.join(', ')}`);
     return {
       id: `yw7-scene-${scene.id}-${index}`,
       role: 'scene',
@@ -64,19 +63,27 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       ...(scene.keywords.length === 0 ? {} : { keywords: scene.keywords }),
       ...(notes.length === 0 ? {} : { notes: notes.join('\n') }),
       ...(scene.status === undefined ? {} : { fields: { Status: scene.status } }),
-      ...(scene.pov === undefined && scene.dayOffset === undefined && scene.durationDays === undefined && scene.expectedPresent.length === 0 ? {} : { sceneMeta: {
+      ...(scene.pov === undefined && dayOffset === undefined && scene.durationDays === undefined && scene.expectedPresent.length === 0 && scene.locations.length === 0 ? {} : { sceneMeta: {
         ...(scene.pov === undefined ? {} : { pov: scene.pov }),
-        ...(scene.dayOffset === undefined ? {} : { dayOffset: scene.dayOffset }),
+        ...(dayOffset === undefined ? {} : { dayOffset: dayOffset }),
         ...(scene.durationDays === undefined ? {} : { durationDays: scene.durationDays }),
         ...(scene.expectedPresent.length === 0 ? {} : { expectedPresent: [...scene.expectedPresent] }),
+        ...(scene.locations.length === 0 ? {} : { locations: [...scene.locations] }),
       } }),
     };
   };
 
-  const plan = (): PreviewPlan => {
+  const allScenes = (): { scene: Yw7Scene; chapter: string }[] => (current?.parts ?? []).flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes.map((scene) => ({ scene, chapter: chapter.title }))));
+  const datedScenes = (): { scene: Yw7Scene; chapter: string }[] => allScenes().filter(({ scene }) => scene.absoluteDay !== undefined);
+
+  const plan = (settings: PreviewSettings): PreviewPlan => {
     const blocks: PreviewBlock[] = [];
     const tree: PreviewNode[] = [];
     const read = current;
+    const dated = datedScenes();
+    const chosen = settings.chips[DAY_ZERO];
+    const chosenScene = chosen?.startsWith('scene:') === true ? dated.find(({ scene }) => `scene:${scene.id}` === chosen)?.scene : undefined;
+    const anchor = chosenScene?.absoluteDay ?? (dated.length === 0 ? 0 : Math.min(...dated.map(({ scene }) => scene.absoluteDay ?? 0)));
     let scenes = 0;
     let chapters = 0;
     if (read !== null) {
@@ -85,7 +92,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
           chapters += 1;
           const chapterChildren = chapter.scenes.map((scene, index) => {
             scenes += 1;
-            return sceneNode(scene, index, blocks);
+            return sceneNode(scene, index, blocks, scene.absoluteDay === undefined ? scene.dayOffset : scene.absoluteDay - anchor);
           });
           const start = blocks.length;
           if (chapter.synopsis !== '') blocks.push({ kind: 'para', text: chapter.synopsis });
@@ -152,9 +159,19 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       current = reply.result.value;
       loaded = true;
     },
+    prepare: async (settings) => { currentSettings = settings; },
     prepared: () => loaded,
     dispose: () => host.dispose(),
-    chips: () => [],
+    chips: () => {
+      const dated = datedScenes();
+      if (dated.length === 0) return [];
+      return [{
+        id: DAY_ZERO,
+        label: t`Day zero`,
+        value: currentSettings.chips[DAY_ZERO] ?? 'earliest',
+        options: [{ value: 'earliest', label: t`The earliest dated scene` }, ...dated.slice(0, 30).map(({ scene, chapter }) => ({ value: `scene:${scene.id}`, label: t`${{ scene: scene.title }} — ${{ chapter }}` }))],
+      }];
+    },
     options: () => [],
     plan,
     fields: () => {
@@ -162,6 +179,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       if (statuses.length === 0) return [];
       return [{ key: 'Status', count: statuses.length, samples: [...new Set(statuses)], suggested: 'status' as const }];
     },
+    metadata: () => ({ ...(current?.project.title === undefined ? {} : { title: current.project.title }), ...(current?.project.author === undefined ? {} : { author: current.project.author }) }),
     codexRows: (): PreviewCodexRow[] => {
       const read = current;
       if (read === null) return [];
