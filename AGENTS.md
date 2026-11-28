@@ -88,6 +88,7 @@ packages/import-captions/ the SRT and WebVTT reader: timed text → cues → one
 packages/import-table/    the RFC 4180 CSV/TSV reader and its codex/timeline column mapping (no DOM, no third-party dependencies)
 packages/import-xlsx/     the SpreadsheetML worksheet reader for table imports: shared strings, cached formula values, number-format dates and sheet choice on the shared zip/XML readers (no DOM, no third-party dependencies)
 packages/import-yw7/      the yWriter 7 XML project reader: parts, chapters, scenes, codex rows, dates and losses on the shared XML/text readers (no DOM, no third-party dependencies)
+packages/import-novelwriter/ the novelWriter project reader: item tree, heading structure, tags/references, notes and losses on the shared zip/XML readers, written from the published format only (no DOM, no third-party dependencies)
 packages/mcp-client/     MCP client (Streamable HTTP)
 packages/mcp-server/     Caotang as an MCP server (@caotang/mcp-server)
 packages/pdf-fonts/      what both PDFs share for their fallback fonts (byte checks, fontkit, CID writer, emoji)

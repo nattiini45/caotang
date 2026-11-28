@@ -342,6 +342,9 @@ importers:
       '@caotang/import-kanka':
         specifier: workspace:*
         version: link:../../packages/import-kanka
+      '@caotang/import-novelwriter':
+        specifier: workspace:*
+        version: link:../../packages/import-novelwriter
       '@caotang/import-odt':
         specifier: workspace:*
         version: link:../../packages/import-odt
@@ -1093,6 +1096,12 @@ importers:
       '@caotang/import-html':
         specifier: workspace:*
         version: link:../import-html
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+
+  packages/import-novelwriter:
+    dependencies:
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../import-read

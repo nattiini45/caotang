@@ -25,6 +25,7 @@ import type { DocxOptions, DocxResult } from '@caotang/import-docx';
 import type { OdtOptions, OdtResult } from '@caotang/import-odt';
 import type { KankaLabels, KankaResult } from '@caotang/import-kanka';
 import type { Yw7Result } from '@caotang/import-yw7';
+import type { NovelWriterResult } from '@caotang/import-novelwriter';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
@@ -46,7 +47,9 @@ export type ReaderOpen =
   | { readonly kind: 'open'; readonly reader: 'kanka'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'docx'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'odt'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'yw7'; readonly bytes: Uint8Array };
+  | { readonly kind: 'open'; readonly reader: 'yw7'; readonly bytes: Uint8Array }
+  | { readonly kind: 'open'; readonly reader: 'novelwriter'; readonly bytes: Uint8Array }
+  | { readonly kind: 'open'; readonly reader: 'novelwriter-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] };
 
 /** Reads the cached input again with these options. A text read decodes and builds blocks; an RTF read parses. */
 export type ReaderRead =
@@ -64,7 +67,8 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'kanka'; readonly labels?: KankaLabels }
   | { readonly kind: 'read'; readonly reader: 'docx'; readonly options?: DocxOptions }
   | { readonly kind: 'read'; readonly reader: 'odt'; readonly options?: OdtOptions }
-  | { readonly kind: 'read'; readonly reader: 'yw7' };
+  | { readonly kind: 'read'; readonly reader: 'yw7' }
+  | { readonly kind: 'read'; readonly reader: 'novelwriter' };
 
 /** An RTF or `.rtfd` read's result, with its error flattened to a code and a message so it survives the clone. */
 export type SerializableRtfResult =
@@ -87,7 +91,8 @@ export type ReaderResult =
   | { readonly kind: 'kanka'; readonly result: KankaResult }
   | { readonly kind: 'docx'; readonly result: DocxResult }
   | { readonly kind: 'odt'; readonly result: OdtResult }
-  | { readonly kind: 'yw7'; readonly result: Yw7Result };
+  | { readonly kind: 'yw7'; readonly result: Yw7Result }
+  | { readonly kind: 'novelwriter'; readonly result: NovelWriterResult };
 
 /**
  * A captions read: the decode's own answer and the parse of its text, or the decode's refusal unchanged (the encoding ask, the size
