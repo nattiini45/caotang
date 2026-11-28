@@ -537,12 +537,14 @@ export function scanTree(tree: readonly PreviewNode[], helpers: PreviewHelpers, 
 export function codexScanExtra(rows: readonly PreviewCodexRow[], answers: Readonly<Record<string, CodexAnswer>>): readonly ScanExtra[] {
   const parts: ScanExtra[] = [];
   for (const row of rows) {
-    if ((answers[row.id] ?? { action: 'import' }).action === 'skip') continue;
-    const answer = answers[row.id];
-    const name = answer !== undefined && answer.action === 'rename' && answer.name.trim() !== '' ? answer.name.trim() : row.name;
-    parts.push({ label: name, text: name });
-    if (row.description !== undefined && row.description !== '') parts.push({ label: name, text: row.description });
-    if (row.aliases !== undefined && row.aliases.length > 0) parts.push({ label: name, text: row.aliases.join('\n') });
+    const answer = answers[row.id] ?? { action: 'import' as const };
+    if (answer.action === 'skip') continue;
+    const name = answer.action === 'rename' && answer.name.trim() !== '' ? answer.name.trim() : row.name;
+    if (answer.action !== 'page') {
+      parts.push({ label: name, text: name });
+      if (row.description !== undefined && row.description !== '') parts.push({ label: name, text: row.description });
+      if (row.aliases !== undefined && row.aliases.length > 0) parts.push({ label: name, text: row.aliases.join('\n') });
+    }
     if (row.page !== undefined && row.page.body !== '') parts.push({ label: row.page.title === name ? name : `${name} — ${row.page.title}`, text: row.page.body });
   }
   return parts;

@@ -60,7 +60,7 @@ export interface Yw7Loss {
   readonly message?: string;
   readonly count?: number;
   /** Machine-readable context for the preview's localised sentence. */
-  readonly subject?: 'image' | 'unused-scene' | 'invalid-date' | 'research-chapter';
+  readonly subject?: 'image' | 'unused-scene' | 'invalid-date' | 'research-chapter' | 'truncated-body';
   readonly title?: string;
   readonly value?: string;
   readonly detail?: string;
@@ -207,7 +207,9 @@ const int = (text: string | undefined): number | undefined => {
 };
 
 const epochDay = (year: number, month: number, day: number): number | undefined => {
-  const date = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC maps years 0-99 to 1900-1999; setUTCFullYear keeps the year the file wrote.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
   const value = Math.floor(date.getTime() / 86_400_000);
   return Math.abs(value) <= 10_000_000 ? value : undefined;
@@ -390,6 +392,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
         notes.push(`Lasts: ${[lastsHours !== undefined && lastsHours > 0 ? `${lastsHours} h` : '', lastsMinutes !== undefined && lastsMinutes > 0 ? `${lastsMinutes} min` : ''].filter((part) => part !== '').join(', ')}`);
       }
       const status = statusName(field(scene, 'Status'));
+      if (content.body.length > BODY_CHARS) losses.push({ code: 'field', subject: 'truncated-body', title, message: `"${title}" is longer than one scene can hold; text after ${BODY_CHARS} characters is left out.`, count: 1 });
       scenesById.set(id, {
         id,
         title,
@@ -443,7 +446,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const type = chapterType === 2 ? 2 : chapterType === 1 ? 1 : chapterType === 0 ? (unused ? 3 : 0) : legacyType === 1 ? 1 : unused ? 3 : 0;
       if (type !== 0) {
         const kind = type === 1 ? 'notes' : type === 2 ? 'to-do' : 'unused';
-        const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [escapePlain(scene.synopsis)]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
+        const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [escapePlain(scene.synopsis)]), ...(scene.notes.length === 0 ? [] : [scene.notes.join('\n\n')]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
         research.push({ title, body });
         if (scenes.length > 0) losses.push({ code: 'field', subject: 'research-chapter', title, detail: kind, message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.`, count: 1 });
         continue;

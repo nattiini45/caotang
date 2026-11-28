@@ -76,7 +76,7 @@ the old rule. Import waits while it asks.
   import writes**: each node's body, its notes and its synopsis, each codex row's name, description, aliases and page body, and the text the reader kept
   outside the tree (`scanExtra()`). A passage in the tree is named by the node it is in, with a link that selects that node; a codex
   passage is named by the entry it would land in (the name the writer chose, and the page's title when it differs), with no node. A row
-  the writer skips is not scanned, since it is not imported. Any lists the source adds come after. The text is imported as it is either way.
+  the writer skips is not scanned, since it is not imported; a row imported as a page only scans that page, not the entry name, description or aliases that stay out. Any lists the source adds come after. The text is imported as it is either way.
 
 ## 5. The commit: `binder.importTree`
 

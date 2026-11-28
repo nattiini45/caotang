@@ -46,6 +46,7 @@ function yw7LossText(loss: Yw7Loss): string {
   }
   if (loss.subject === 'invalid-date') return t`The date “${value}” of “${title}” could not be read as a calendar date.`;
   if (loss.subject === 'research-chapter') return t`“${title}” is not a manuscript chapter; its scenes went to Research with it.`;
+  if (loss.subject === 'truncated-body') return t`“${title}” is longer than one scene can hold; the text after one million characters is left out.`;
   if (loss.code === 'clock-time') return t`The clock time of “${title}” sits in its notes: the timeline counts days.`;
   if (loss.code === 'calendar-date') return t`The date “${value}” of “${title}” is re-anchored to a story day; its exact date sits in its notes.`;
   if (loss.code === 'sub-day-duration') return t`The sub-day duration of “${title}” sits in its notes: durations are whole days.`;
@@ -77,7 +78,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       role: 'scene',
       title: scene.title,
       startBlock: start,
-      endBlock: Math.max(start, blocks.length - 1),
+      endBlock: blocks.length - 1,
       words: wordsIn(`${scene.synopsis} ${scene.body}`),
       ...(scene.synopsis === '' ? {} : { synopsis: scene.synopsis }),
       ...(scene.body === '' ? {} : { body: scene.body }),
@@ -207,7 +208,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       return read.codex.map((row) => ({
         id: `yw7-${row.kind}-${row.id}`,
         name: row.name,
-        type: row.kind,
+        type: row.kind === 'item' ? 'object' : row.kind,
         ...(row.aliases.length === 0 ? {} : { aliases: row.aliases }),
         page: row.page,
         preferPage: true,

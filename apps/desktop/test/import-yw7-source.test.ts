@@ -90,5 +90,17 @@ describe('the yWriter preview', () => {
     expect(scene(source, settings, 'First')?.notes).not.toContain('Present:');
     expect(source.metadata?.()).toEqual({ title: 'Dated book', author: 'A. Writer' });
     expect(source.scanExtra?.().map((item) => item.text).join('\n')).toContain('First');
+    expect(source.codexRows?.().find((row) => row.name === 'Compass')?.type).toBe('object');
+  });
+
+  it('does not let an empty scene claim the next scene’s first block', async () => {
+    const xml = `<?xml version="1.0"?><YWRITER7><SCENES><SCENE><ID>1</ID><Title>Empty</Title><SceneContent></SceneContent></SCENE><SCENE><ID>2</ID><Title>Next</Title><SceneContent>Text.</SceneContent></SCENE></SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
+    const source = yw7PreviewSource('empty.yw7', new TextEncoder().encode(xml));
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = await prepare(source);
+    const empty = scene(source, settings, 'Empty');
+    const next = scene(source, settings, 'Next');
+    expect(empty?.endBlock).toBeLessThan(empty?.startBlock ?? 0);
+    expect(next?.startBlock).toBe(0);
   });
 });

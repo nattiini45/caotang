@@ -509,6 +509,11 @@ msgstr "„{title}“ ist eine yWriter-Szene vom Typ „{kind}“. Sie bleibt mi
 msgid "“{title}” is hidden from the agent{tools}"
 msgstr "„{title}“ ist vor dem Agenten verborgen{tools}"
 
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "“{title}” is longer than one scene can hold; the text after one million characters is left out."
+msgstr "„{title}“ ist länger als eine Szene fassen kann; der Text nach einer Million Zeichen wird weggelassen."
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "\"{title}\" is no longer in the binder."

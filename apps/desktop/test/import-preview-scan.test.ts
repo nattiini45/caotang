@@ -107,6 +107,12 @@ describe('what the scan reads', () => {
     expect(scan.total).toBeGreaterThan(0);
   });
 
+  it('does not read a page-only row’s name, aliases or description: they are not imported', () => {
+    const rows = [row({ name: INJECTION, aliases: [INJECTION], description: INJECTION, page: { title: 'Elena', body: 'The captain.' } })];
+    const scan = scanTree([], PREVIEW_HELPERS, codexScanExtra(rows, { c1: { action: 'page' } }));
+    expect(scan.total).toBe(0);
+  });
+
   it('clean text of every kind finds nothing', () => {
     const tree = [node({ body: 'The ferry came at noon.', notes: 'Remember the tide.', synopsis: 'She waits on the pier.' })];
     const rows = [row({ description: 'The captain of the ferry.', page: { title: 'Elena', body: 'She keeps the light.' } })];

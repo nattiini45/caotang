@@ -158,6 +158,34 @@ describe('readYw7', () => {
     expect(out.value.research[0]?.body).toContain('project');
   });
 
+  it('reads a calendar date in year 0049 as year 49', () => {
+    const xml = `<?xml version="1.0"?><YWRITER7><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Scene</Title><SpecificDateTime>0049-03-02 10:00</SpecificDateTime><SceneContent>Body.</SceneContent></SCENE></SCENES></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const year49 = new Date(0);
+      year49.setUTCFullYear(49, 2, 2);
+      expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.absoluteDay).toBe(Math.floor(year49.getTime() / 86_400_000));
+    }
+  });
+
+  it('reports a scene body too long for one scene instead of dropping it silently', () => {
+    const longBody = `${'a'.repeat(1_000_000)} gone`;
+    const xml = `<?xml version="1.0"?><YWRITER7><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Scene</Title><SceneContent>${longBody}</SceneContent></SCENE></SCENES></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.parts[0]?.chapters[0]?.scenes[0]?.body).toHaveLength(1_000_000);
+    expect(result.value.losses.some((loss) => loss.subject === 'truncated-body' && loss.title === 'Scene')).toBe(true);
+  });
+
+  it('keeps scene notes when a notes chapter becomes Research', () => {
+    const xml = `<?xml version="1.0"?><YWRITER7><CHAPTERS><CHAPTER><ID>1</ID><Title>Notes</Title><ChapterType>1</ChapterType><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS><SCENES><SCENE><ID>1</ID><Title>Scene</Title><SceneContent>Body.</SceneContent><Notes>Keep this note.</Notes></SCENE></SCENES></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.research[0]?.body).toContain('Keep this note.');
+  });
+
   it('refuses a non-yw7 file and an empty one', () => {
     expect(readYw7(new TextEncoder().encode('<root/>'))).toEqual({ ok: false, error: { kind: 'not-yw7' } });
     const empty = readYw7(new TextEncoder().encode('<YWRITER7/>'));

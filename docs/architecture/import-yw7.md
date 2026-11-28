@@ -21,7 +21,7 @@ the losses and the writer may delete the scene after the import.
 
 A chapter is notes when `ChapterType` is 1 or, without it, legacy `Type` is 1; to-do when `ChapterType` is 2; unused
 when its `Unused` element is present. Notes, to-do and unused chapters become Research documents with their scenes'
-text inside them, and `PROJECTNOTES` notes become Research documents.
+text and notes inside them, and `PROJECTNOTES` notes become Research documents.
 
 §3 Declarations and dates. A scene's `Characters` and `Items` resolve to codex entry names and are declared
 `expectedPresent`; its `Locations` resolve separately as scene-location attachments (the ids restart per list). The
@@ -32,7 +32,7 @@ the earliest dated scene by default, or any dated scene the writer chooses. `day
 day zero and may be negative. A time of day is kept in the notes and named in the losses. `LastsDays` is
 `durationDays`; `LastsHours` and `LastsMinutes` are kept in the notes and named in the losses.
 
-§4 Codex. `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows — character, location, item — `AKA` their aliases
+§4 Codex. `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows — character, location, object — `AKA` their aliases
 (one yWriter alternate name each), and `Desc`, `Bio`, `Goals`, `Notes` and `FullName` sections on each entry's own page, which is always
 created (`preferPage`). A named `ImageFile` is reported; the picture is not in the file.
 
@@ -42,6 +42,6 @@ project's own metadata, and the word target does not become a writing goal.
 
 §6 Losses and refusals. The preview's loss list names the dropped underline and unknown markup, the calendar dates,
 clock times and sub-day lengths that the timeline cannot represent, the pictures that are named but absent, every
-chapter the import moved to Research, and every notes, to-do or unused scene whose compile behaviour is approximated by a keyword. A
+chapter the import moved to Research, every notes, to-do or unused scene whose compile behaviour is approximated by a keyword, and a scene too long for one scene's limit. A
 file that is not a `YWRITER7`/`YW7` document, an XML file that does not parse, and one over the text cap are refused
 before the preview opens; a file with no chapters, scenes or entries reads as empty.
