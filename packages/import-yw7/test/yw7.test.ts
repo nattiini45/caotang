@@ -47,13 +47,13 @@ const utf16 = (text: string): Uint8Array => {
 describe('sceneMarkup', () => {
   it('converts [i], [b] and [hN], and counts other tags', () => {
     const out = sceneMarkup('[i]it[/i] [b]bd[/b] [h2]Head[/h2] [u]u[/u]');
-    expect(out.body).toBe('*it* **bd** ## Head u');
+    expect(out.body).toBe('_it_ **bd** ## Head u');
     expect(out.dropped).toBe(1);
   });
 
   it('keeps literal prose from becoming Markdown, while yWriter markup still does', () => {
     const out = sceneMarkup('*not emphasis* [i]yes[/i]\n# not a heading\n1. not a list [broken');
-    expect(out.body).toBe('\\*not emphasis\\* *yes*\n\\# not a heading\n1\\. not a list \\[broken');
+    expect(out.body).toBe('\\*not emphasis\\* _yes_\n\\# not a heading\n1\\. not a list \\[broken');
     expect(out.dropped).toBe(0);
   });
 });
@@ -96,7 +96,7 @@ describe('readYw7', () => {
   });
   it('converts the markup', () => {
     const scene = value?.parts[0]?.chapters[0]?.scenes[0];
-    expect(scene?.body).toContain('*ashore*');
+    expect(scene?.body).toContain('_ashore_');
     expect(scene?.body).toContain('**Later**');
     expect(scene?.body).toContain('# Part one');
   });

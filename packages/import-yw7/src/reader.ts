@@ -167,7 +167,7 @@ function readMarkupMode(text: string, markdown: boolean): { text: string; underl
         pos = inner.pos;
         continue;
       }
-      if (markdown && tag === 'i') out += wrapEmphasis(inner.out, '*');
+      if (markdown && tag === 'i') out += wrapEmphasis(inner.out, '_');
       else if (markdown && tag === 'b') out += wrapEmphasis(inner.out, '**');
       else if (markdown && /^h[1-3]$/.test(tag)) out += `${'#'.repeat(Number(tag.slice(1)))} ${inner.out.trim()}`;
       else {
@@ -251,7 +251,7 @@ function codexRow(element: XmlElement, kind: Yw7CodexRow['kind'], losses: Yw7Los
     if (value !== undefined && value !== '') sections.push(`## ${heading}\n\n${cut(markup(value), NOTE_CHARS)}`);
   }
   const image = field(element, 'ImageFile');
-  if (image !== undefined && image !== '') losses.push({ code: 'field', subject: 'image', title: name, value: image, message: `The picture "${image}" of "${name}" is named but is not in the file.`, count: 1 });
+  if (image !== undefined && image !== '') losses.push({ code: 'field', subject: 'image', title: name, value: image, message: `The picture "${image}" of "${name}" is named but is not in the file.` });
   const body = sections.length === 0 ? `# ${name}` : `# ${name}\n\n${sections.join('\n\n')}`;
   return { id, name, kind, aliases, page: { title: name, body } };
 }
@@ -329,7 +329,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const sceneKind = sceneType === '1' ? 'notes' : sceneType === '2' ? 'to-do' : firstChild(scene, 'Unused') === undefined ? undefined : 'unused';
       if (sceneKind !== undefined) {
         keywords.push(sceneKind);
-        losses.push({ code: 'field', subject: 'unused-scene', title, detail: sceneKind, message: `"${title}" is a yWriter ${sceneKind} scene. It stays in the manuscript with the ${sceneKind} keyword; Caotang has no compile exclusion for it.`, count: 1 });
+        losses.push({ code: 'field', subject: 'unused-scene', title, detail: sceneKind, message: `"${title}" is a yWriter ${sceneKind} scene. It stays in the manuscript with the ${sceneKind} keyword; Caotang has no compile exclusion for it.` });
       }
       for (const key of ['Goal', 'Conflict', 'Outcome', 'Notes'] as const) {
         const value = field(scene, key);
@@ -372,27 +372,27 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
       const hour = specificEl === undefined ? int(field(scene, 'Hour')) : undefined;
       const minute = specificEl === undefined ? int(field(scene, 'Minute')) : undefined;
       if (hour !== undefined || minute !== undefined) {
-        losses.push({ code: 'clock-time', title, message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
+        losses.push({ code: 'clock-time', title, message: `The clock time of "${title}" sits in its notes: the timeline counts days.` });
         notes.push(`Time of day: ${hour ?? 0} h ${minute ?? 0} min`);
       }
       if (when !== undefined && when !== '') {
-        losses.push({ code: 'calendar-date', title, value: when, message: `The date "${when}" of "${title}" is re-anchored to a story day; its exact date sits in its notes.`, count: 1 });
+        losses.push({ code: 'calendar-date', title, value: when, message: `The date "${when}" of "${title}" is re-anchored to a story day; its exact date sits in its notes.` });
         notes.push(`When: ${when}`);
         const clock = absolute?.time;
         if (clock !== undefined && clock !== '00:00' && clock !== '00:00:00') {
-          losses.push({ code: 'clock-time', title, message: `The clock time of "${title}" sits in its notes: the timeline counts days.`, count: 1 });
+          losses.push({ code: 'clock-time', title, message: `The clock time of "${title}" sits in its notes: the timeline counts days.` });
         }
-        if (absolute === undefined) losses.push({ code: 'field', subject: 'invalid-date', title, value: when, message: `The date "${when}" of "${title}" could not be read as a calendar date.`, count: 1 });
+        if (absolute === undefined) losses.push({ code: 'field', subject: 'invalid-date', title, value: when, message: `The date "${when}" of "${title}" could not be read as a calendar date.` });
       }
       const lastsDays = int(field(scene, 'LastsDays'));
       const lastsHours = int(field(scene, 'LastsHours'));
       const lastsMinutes = int(field(scene, 'LastsMinutes'));
       if ((lastsHours !== undefined && lastsHours > 0) || (lastsMinutes !== undefined && lastsMinutes > 0)) {
-        losses.push({ code: 'sub-day-duration', title, message: `The sub-day duration of "${title}" sits in its notes: durations are whole days.`, count: 1 });
+        losses.push({ code: 'sub-day-duration', title, message: `The sub-day duration of "${title}" sits in its notes: durations are whole days.` });
         notes.push(`Lasts: ${[lastsHours !== undefined && lastsHours > 0 ? `${lastsHours} h` : '', lastsMinutes !== undefined && lastsMinutes > 0 ? `${lastsMinutes} min` : ''].filter((part) => part !== '').join(', ')}`);
       }
       const status = statusName(field(scene, 'Status'));
-      if (content.body.length > BODY_CHARS) losses.push({ code: 'field', subject: 'truncated-body', title, message: `"${title}" is longer than one scene can hold; text after ${BODY_CHARS} characters is left out.`, count: 1 });
+      if (content.body.length > BODY_CHARS) losses.push({ code: 'field', subject: 'truncated-body', title, message: `"${title}" is longer than one scene can hold; text after ${BODY_CHARS} characters is left out.` });
       scenesById.set(id, {
         id,
         title,
@@ -448,7 +448,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
         const kind = type === 1 ? 'notes' : type === 2 ? 'to-do' : 'unused';
         const body = [`# ${title}`, ...(desc === undefined || desc === '' ? [] : [markup(desc)]), ...scenes.flatMap((scene) => [`## ${scene.title}`, ...(scene.synopsis === '' ? [] : [escapePlain(scene.synopsis)]), ...(scene.notes.length === 0 ? [] : [scene.notes.join('\n\n')]), ...(scene.body === '' ? [] : [scene.body])])].join('\n\n');
         research.push({ title, body });
-        if (scenes.length > 0) losses.push({ code: 'field', subject: 'research-chapter', title, detail: kind, message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.`, count: 1 });
+        if (scenes.length > 0) losses.push({ code: 'field', subject: 'research-chapter', title, detail: kind, message: `"${title}" is a ${kind} chapter; its scenes went to Research with it.` });
         continue;
       }
       const chapterRow: Yw7Chapter = {
