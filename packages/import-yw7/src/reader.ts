@@ -175,7 +175,7 @@ function codexRow(element: XmlElement, kind: Yw7CodexRow['kind'], losses: Yw7Los
   const name = field(element, 'Title') ?? '';
   if (name === '') return undefined;
   const alias = field(element, 'AKA');
-  const aliases = alias === undefined ? [] : alias.split(',').map((item) => item.trim()).filter((item) => item !== '');
+  const aliases = alias === undefined || alias.trim() === '' ? [] : [alias.trim()];
   const sections: string[] = [];
   const fullName = field(element, 'FullName');
   if (fullName !== undefined && fullName !== name) sections.push(`Name: ${fullName}`);
