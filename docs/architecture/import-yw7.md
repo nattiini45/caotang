@@ -15,7 +15,7 @@ title is the part's title, and the scenes it lists stay under a chapter of that 
 is its body: `[i]`/`[b]` and `[h1]`–`[h3]` become Markdown emphasis and headings. Underlining is dropped and unknown
 paired markup is dropped while its words are kept; both are counted in the losses. Semicolon-separated `Tags` become
 keywords, `Goal`, `Conflict`, `Outcome` and `Notes` the scene's notes, and a `Status` of 1-5 a status through the
-preview's field mapping (the file's own names, or Outline, Draft, First edit, Second edit, Done). An `Unused` scene
+preview's field mapping (the file's own names, or Outline, Draft, 1st Edit, 2nd Edit, Done). An `Unused` scene
 stays in the manuscript with an `unused`, `notes` or `to-do` keyword matching its yWriter scene type; Caotang has no compile exclusion, so this approximation is named in
 the losses and the writer may leave the scene out of the import or compile.
 

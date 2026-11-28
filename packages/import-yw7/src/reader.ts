@@ -107,7 +107,7 @@ export interface Yw7ReadOptions {
   readonly labels?: Yw7Labels;
 }
 
-export const DEFAULT_YW7_STATUS = ['Outline', 'Draft', 'First edit', 'Second edit', 'Done'] as const;
+export const DEFAULT_YW7_STATUS = ['Outline', 'Draft', '1st Edit', '2nd Edit', 'Done'] as const;
 
 const stripControls = (text: string): string => [...text].map((char) => { const code = char.charCodeAt(0); return code < 32 && char !== '\n' && char !== '\t' ? '' : char === '\u007F' ? '' : char; }).join('');
 
