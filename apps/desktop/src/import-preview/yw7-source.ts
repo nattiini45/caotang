@@ -33,12 +33,12 @@ export function yw7ErrorText(error: Yw7Error): string {
 
 
 /** One reader loss in the writer's interface language. */
-function yw7LossText(loss: Yw7Loss): string {
+export function yw7LossText(loss: Yw7Loss): string {
   const title = loss.title ?? '';
   const value = loss.value ?? '';
   const count = loss.count ?? 0;
-  if (loss.code === 'markup-underline') return plural(count, { one: 'One underlined passage kept its words but not its underline.', other: '# underlined passages kept their words but not their underline.' });
-  if (loss.code === 'markup-tag') return plural(count, { one: 'One unknown yWriter markup tag kept its words but not its formatting.', other: '# unknown yWriter markup tags kept their words but not their formatting.' });
+  if (loss.code === 'markup-underline') return plural(count, { one: 'underlined passage that kept its words but not its underline', other: 'underlined passages that kept their words but not their underline' });
+  if (loss.code === 'markup-tag') return plural(count, { one: 'unknown yWriter markup tag that kept its words but not its formatting', other: 'unknown yWriter markup tags that kept their words but not their formatting' });
   if (loss.subject === 'image') return t`The picture “${value}” of “${title}” is named but is not in the file.`;
   if (loss.subject === 'unused-scene') {
     const kind = loss.detail ?? 'unused';

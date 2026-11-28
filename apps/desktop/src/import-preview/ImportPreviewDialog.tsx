@@ -78,6 +78,18 @@ const FIELD_WORDS: Readonly<Record<FieldTarget, string>> = {
 
 const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other'] as const;
 
+/** A codex type in the writer's interface language; the value stays the type's id. */
+function codexTypeName(type: (typeof CODEX_TYPES)[number]): string {
+  switch (type) {
+    case 'character': return t`Character`;
+    case 'location': return t`Location`;
+    case 'object': return t`Object`;
+    case 'lore': return t`Lore`;
+    case 'subplot': return t`Subplot`;
+    case 'other': return t`Other`;
+  }
+}
+
 export default function ImportPreviewDialog({ session, request, helpers }: { session: ProjectSession; request: OpenImportPreview; helpers: PreviewHelpers }): ReactNode {
   useLingui();
   useSession(session);
@@ -484,7 +496,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
                             }}>
                               {CODEX_TYPES.map((type) => (
                                 <option key={type} value={type}>
-                                  {type}
+                                  {codexTypeName(type)}
                                 </option>
                               ))}
                             </select>

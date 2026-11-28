@@ -181,5 +181,6 @@ test('the yWriter preview speaks German', async ({ page }) => {
   await expect(carried).toContainText('2 Szenen');
   await expect(carried).toContainText('1 Kapitel');
   await expect(carried).toContainText('2 Figuren, Orte und Gegenstände werden als Kodex-Einträge mit eigenen Seiten angeboten');
+  await expect(dialog.getByRole('combobox', { name: 'Art von Mara' })).toContainText('Figur');
   await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeVisible();
 });

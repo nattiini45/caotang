@@ -6,7 +6,7 @@ import { activateEnglish } from '../src/i18n/runtime.js';
 import { NO_OVERRIDES, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
 import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
-import { yw7PreviewSource } from '../src/import-preview/yw7-source.js';
+import { yw7LossText, yw7PreviewSource } from '../src/import-preview/yw7-source.js';
 
 class InProcessWorker {
   private readonly handle = createReaderSession();
@@ -60,6 +60,13 @@ const prepare = async (source: Awaited<ReturnType<typeof open>>, chips: Record<s
 const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
 const scene = (source: Awaited<ReturnType<typeof open>>, settings: PreviewSettings, title: string): PreviewNode | undefined =>
   flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === title);
+
+describe('yWriter loss wording', () => {
+  it('leaves the count to the dialog instead of repeating it', () => {
+    expect(yw7LossText({ code: 'markup-underline', count: 1 })).toBe('underlined passage that kept its words but not its underline');
+    expect(yw7LossText({ code: 'markup-tag', count: 4 })).toBe('unknown yWriter markup tags that kept their words but not their formatting');
+  });
+});
 
 describe('the yWriter preview', () => {
   it('re-anchors specific dates against the earliest dated scene by default', async () => {

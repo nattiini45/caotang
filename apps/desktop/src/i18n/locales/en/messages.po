@@ -1235,16 +1235,6 @@ msgstr "{count, plural, one {it} other {them}}"
 msgid "{count, plural, one {One file is not UTF-8 text} other {# files are not UTF-8 text}}"
 msgstr "{count, plural, one {One file is not UTF-8 text} other {# files are not UTF-8 text}}"
 
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
-msgid "{count, plural, one {One underlined passage kept its words but not its underline.} other {# underlined passages kept their words but not their underline.}}"
-msgstr "{count, plural, one {One underlined passage kept its words but not its underline.} other {# underlined passages kept their words but not their underline.}}"
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
-msgid "{count, plural, one {One unknown yWriter markup tag kept its words but not its formatting.} other {# unknown yWriter markup tags kept their words but not their formatting.}}"
-msgstr "{count, plural, one {One unknown yWriter markup tag kept its words but not its formatting.} other {# unknown yWriter markup tags kept their words but not their formatting.}}"
-
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "{count, plural, one {Plan only: # step not run} other {Plan only: # steps not run}}"
@@ -1294,6 +1284,16 @@ msgstr "{count, plural, one {Stored # working copy. Undo puts the original back.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "{count, plural, one {The second read differs on # word: } other {The second read differs on # words: }}"
 msgstr "{count, plural, one {The second read differs on # word: } other {The second read differs on # words: }}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{count, plural, one {underlined passage that kept its words but not its underline} other {underlined passages that kept their words but not their underline}}"
+msgstr "{count, plural, one {underlined passage that kept its words but not its underline} other {underlined passages that kept their words but not their underline}}"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "{count, plural, one {unknown yWriter markup tag that kept its words but not its formatting} other {unknown yWriter markup tags that kept their words but not their formatting}}"
+msgstr "{count, plural, one {unknown yWriter markup tag that kept its words but not its formatting} other {unknown yWriter markup tags that kept their words but not their formatting}}"
 
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #: apps/desktop/src/import-preview/highland-source.ts
@@ -7242,6 +7242,7 @@ msgstr "character"
 
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -7249,6 +7250,7 @@ msgstr "character"
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/element-menu.ts
@@ -13676,10 +13678,12 @@ msgstr "Locale"
 
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Location"
 msgstr "Location"
@@ -13739,8 +13743,10 @@ msgid "Loose scenes, in reading order"
 msgstr "Loose scenes, in reading order"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Lore"
 msgstr "Lore"
@@ -16042,8 +16048,10 @@ msgid "Numbered"
 msgstr "Numbered"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Object"
 msgstr "Object"
@@ -16597,8 +16605,10 @@ msgid "Original text"
 msgstr "Original text"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Other"
 msgstr "Other"
@@ -22289,8 +22299,10 @@ msgid "Styled headings, and a contents field Word can update."
 msgstr "Styled headings, and a contents field Word can update."
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Subplot"
 msgstr "Subplot"
