@@ -14,7 +14,8 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
 
-import { folderAccessSupported, pickDirectory, type DirectoryHandleLike, type FileLike } from '../app/fs-access.js';
+import { folderAccessSupported } from '../app/fs-access.js';
+import { pickedFolderFiles } from './import-folder-files.js';
 import { openImportPreview } from '../import-preview/requests.js';
 import { useReport } from './shared.js';
 
@@ -326,30 +327,10 @@ export function ManuscriptImportActions(): ReactNode {
       return;
     }
     try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
-      const root = await pickDirectory('read');
-      if (root === null) return;
-      const found: { path: string; size: number; read(): Promise<Uint8Array> }[] = [];
-      let total = 0;
-      let over = false;
-      const walk = async (directory: DirectoryHandleLike, prefix: string): Promise<void> => {
-        for await (const [name, handle] of directory.entries()) {
-          if (over) return;
-          const path = prefix === '' ? name : `${prefix}/${name}`;
-          if (handle.kind === 'directory') await walk(handle as DirectoryHandleLike, path);
-          else {
-            const fileHandle = handle as unknown as { getFile(): Promise<FileLike & { readonly size?: number }> };
-            const file = await fileHandle.getFile();
-            total += file.size ?? 0;
-            found.push({ path, size: file.size ?? 0, read: async () => new Uint8Array(await file.arrayBuffer()) });
-            if (found.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) over = true;
-          }
-        }
-      };
-      await walk(root, '');
-      await openNovelWriterFiles(root.name, found);
+      const picked = await pickedFolderFiles();
+      if (picked !== null) await openNovelWriterFiles(picked.name, picked.files);
     } catch (failure) {
-      report({ text: t`The novelWriter project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The novelWriter folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
     }
   };
 
@@ -407,28 +388,8 @@ export function ManuscriptImportActions(): ReactNode {
       return;
     }
     try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
-      const root = await pickDirectory('read');
-      if (root === null) return;
-      const found: { path: string; size: number; read(): Promise<Uint8Array> }[] = [];
-      let total = 0;
-      let over = false;
-      const walk = async (directory: DirectoryHandleLike, prefix: string): Promise<void> => {
-        for await (const [name, handle] of directory.entries()) {
-          if (over) return;
-          const path = prefix === '' ? name : `${prefix}/${name}`;
-          if (handle.kind === 'directory') await walk(handle as DirectoryHandleLike, path);
-          else {
-            const fileHandle = handle as unknown as { getFile(): Promise<FileLike & { readonly size?: number }> };
-            const file = await fileHandle.getFile();
-            total += file.size ?? 0;
-            found.push({ path, size: file.size ?? 0, read: async () => new Uint8Array(await file.arrayBuffer()) });
-            if (found.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) over = true;
-          }
-        }
-      };
-      await walk(root, '');
-      await openMarkdownFiles(root.name, found);
+      const picked = await pickedFolderFiles();
+      if (picked !== null) await openMarkdownFiles(picked.name, picked.files);
     } catch (failure) {
       report({ text: t`The Markdown folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
     }

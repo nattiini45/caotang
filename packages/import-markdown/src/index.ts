@@ -174,7 +174,7 @@ function leftOutPaths(archive: ImportArchive): readonly string[] {
 
 /**
  * Read a folder or zip of Markdown files. Each file is a scene (`sourceUnit`);
- * the shared splitter turns a change of directory into a chapter boundary.
+ * the preview groups the files back under the directory chapters the archive declares.
  * Relative images are resolved against the archive, nearest the referencing
  * file's folder first. A picture with no usable bytes never reaches the commit
  * as an internal `import:` ref: its alt text stays and the target is a loss.
