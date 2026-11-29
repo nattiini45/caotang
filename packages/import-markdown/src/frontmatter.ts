@@ -85,6 +85,7 @@ const fieldOf = (fields: ReadonlyMap<string, FrontMatterField>, name: string): F
 
 const listOf = (field: FrontMatterField | undefined): string[] | undefined => {
   if (!field) return undefined;
+  if (field.block === 'literal') return undefined;
   if (field.inline) return [...field.inline];
   if (field.scalar !== undefined && field.scalar !== null && field.scalar !== '') return [field.scalar];
   return undefined;
@@ -93,9 +94,9 @@ const listOf = (field: FrontMatterField | undefined): string[] | undefined => {
 /** Read TOML's common subset: `key = value` with strings, numbers, bools and arrays of scalars. */
 function parseTomlFields(front: string): Map<string, FrontMatterField> {
   const fields = new Map<string, FrontMatterField>();
-  for (const raw of front.split('\n')) {
+  for (const raw of tomlLogicalLines(front)) {
     const line = raw.replace(/\r$/, '').trim();
-    if (line === '' || line.startsWith('#') || line.startsWith('[')) continue;
+    if (line === '' || line.startsWith('#') || (line.startsWith('[') && !line.includes('='))) continue;
     const eq = line.indexOf('=');
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
@@ -114,6 +115,38 @@ function parseTomlFields(front: string): Map<string, FrontMatterField> {
   return fields;
 }
 
+
+/** Join TOML array items split over several lines, with comments stripped per line. */
+function tomlLogicalLines(front: string): string[] {
+  const out: string[] = [];
+  let pending: string | null = null;
+  let depth = 0;
+  for (const rawLine of front.split('\n')) {
+    const line = stripTomlComment(rawLine.replace(/\r$/, '').trim());
+    if (pending === null && (line === '' || line.startsWith('#'))) continue;
+    const text: string = pending === null ? line : `${pending} ${line}`;
+    let quote: string | null = null;
+    let escaped = false;
+    for (const ch of line) {
+      if (escaped) { escaped = false; continue; }
+      if (ch === '\\' && quote === '"') { escaped = true; continue; }
+      if (quote !== null) {
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '[') depth += 1;
+      else if (ch === ']') depth -= 1;
+    }
+    if (depth <= 0) {
+      out.push(text);
+      pending = null;
+      depth = 0;
+    } else {
+      pending = text;
+    }
+  }
+  if (pending !== null) out.push(pending);
+  return out;
+}
 
 /** Strip a TOML comment outside either quote style. */
 function stripTomlComment(value: string): string {
@@ -198,10 +231,13 @@ export function mapFrontMatter(front: string, format: FrontMatterFormat): Mapped
   // Every other key is kept verbatim as a YAML block in notes.
   for (const [key, field] of fields) {
     const lower = key.toLowerCase();
-    if (KNOWN_META.has(lower) || KNOWN_SCENE.has(lower)) continue;
+    if (KNOWN_META.has(lower) || KNOWN_SCENE.has(lower)) {
+      const unmappedKeywords = (lower === 'tags' || lower === 'keywords') && scene.keywords === undefined;
+      if (!unmappedKeywords) continue;
+    }
     if ((lower === 'day' || lower === 'storyday') && scene.dayOffset !== undefined) continue;
     if (field.inline) {
-      notesLines.push(`${key}: [${field.inline.join(', ')}]`);
+      notesLines.push(`${key}: [${field.inline.map((value) => JSON.stringify(value)).join(', ')}]`);
     } else if (field.block === 'literal' && field.scalar) {
       notesLines.push(`${key}: |`);
       for (const ln of field.scalar.split('\n')) notesLines.push(`  ${ln}`);

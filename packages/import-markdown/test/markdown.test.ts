@@ -390,4 +390,49 @@ describe('archive read', () => {
     expect(result.value.document.blocks[0]).toMatchObject({ kind: 'para', text: 'far' });
     expect(result.value.document.losses?.some((loss) => loss.message?.includes('not downloaded'))).toBe(true);
   });
+
+  it('keeps author and language from archive front matter in document metadata', async () => {
+    const zip = textZip({
+      'one.md': '---\ntitle: Archive Title\nauthor: A Writer\nlanguage: en\n---\n\nWords.',
+      'two.md': 'More words.',
+    });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.metadata).toEqual({ title: 'Archive Title', author: 'A Writer', language: 'en' });
+  });
+
+  it('resolves percent-encoded relative picture names', async () => {
+    const zip = rawZip([
+      { name: 'scene.md', data: bytes('![map](assets/my%20map.png)') },
+      { name: 'assets/my map.png', data: PNG },
+    ]);
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.assetData.get('import:markdown-image-0-1')).toEqual(PNG);
+  });
+
+  it('reads multiline TOML arrays as keywords', () => {
+    const result = mapFrontMatter('tags = [\n  "sea",\n  "grief",\n]', 'toml');
+    expect(result.scene.keywords).toEqual(['sea', 'grief']);
+  });
+
+  it('keeps nested YAML tags in notes instead of truncating them as one keyword', () => {
+    const result = mapFrontMatter('tags:\n  - name: genre\n    value: fantasy', 'yaml');
+    expect(result.scene.keywords).toBeUndefined();
+    expect(result.notes).toContain('tags: |');
+    expect(result.notes).toContain('  - name: genre');
+  });
+
+  it('quotes unknown flow-sequence items in notes so commas keep their meaning', () => {
+    const result = mapFrontMatter('custom: ["salt, pepper"]', 'yaml');
+    expect(result.notes).toBe('custom: ["salt, pepper"]');
+  });
 });

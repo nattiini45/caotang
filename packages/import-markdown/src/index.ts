@@ -190,6 +190,7 @@ export async function readMarkdownArchive(archive: ImportArchive, options: Markd
   const assets = new Map<string, ImportAsset>();
   const imageTargets = new Map<string, string>();
   const imageUnits = new Map<string, string>();
+  const metadata: Record<string, string> = {};
   let title: string | undefined;
 
   for (const [index, path] of paths.entries()) {
@@ -204,6 +205,9 @@ export async function readMarkdownArchive(archive: ImportArchive, options: Markd
     const parsed = parseMarkdownBody(body, path, String(index));
     const mapped = front !== null && format !== null ? mapFrontMatter(front, format) : { metadata: {}, scene: {}, notes: '' };
     if (title === undefined && mapped.metadata.title) title = mapped.metadata.title;
+    for (const [key, value] of Object.entries(mapped.metadata)) {
+      if (value !== undefined && metadata[key] === undefined) metadata[key] = value;
+    }
 
     const labelOf = new Map<string, string>();
     for (const fn of parsed.footnotes) labelOf.set(fn.label, `${index + 1}-${fn.label}`);
@@ -245,7 +249,7 @@ export async function readMarkdownArchive(archive: ImportArchive, options: Markd
     blocks,
     footnotes,
     losses,
-    ...(title !== undefined ? { metadata: { title } } : {}),
+    ...(Object.keys(metadata).length > 0 ? { metadata: { ...metadata } } : {}),
     assets: resolvedAssets,
   };
   return {
@@ -280,7 +284,13 @@ async function resolveImages(
     const target = imageTargets.get(ref) ?? ref;
     if (isInternetImage(target) || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
     const unit = imageUnits.get(ref) ?? '';
-    for (const candidate of relativeCandidates(unit, target)) {
+    let decodedTarget = target;
+    try {
+      decodedTarget = decodeURIComponent(target);
+    } catch {
+      decodedTarget = target;
+    }
+    for (const candidate of relativeCandidates(unit, decodedTarget)) {
       const entry = archive.entry(candidate);
       if (!entry) continue;
       const read = await archive.read(candidate);

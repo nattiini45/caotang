@@ -36,6 +36,25 @@ export function markdownErrorText(error: MarkdownError): string {
   }
 }
 
+function withFacts(node: PreviewNode, facts: MarkdownImport['frontMatter'][string]): PreviewNode {
+  const { scene, notes } = facts;
+  const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
+  if (scene.status !== undefined) fields['status'] = scene.status;
+  if (scene.label !== undefined) fields['label'] = scene.label;
+  const sceneMeta = { ...(node.sceneMeta ?? {}) };
+  if (scene.pov !== undefined) sceneMeta.pov = scene.pov;
+  if (scene.dayOffset !== undefined) sceneMeta.dayOffset = scene.dayOffset;
+  if (scene.storyPart !== undefined) sceneMeta.storyPart = scene.storyPart;
+  return {
+    ...node,
+    ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
+    ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
+    ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}\n\n${notes}` }),
+    ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
+    ...(Object.keys(fields).length === 0 ? {} : { fields }),
+  };
+}
+
 /** Attach each scene's front-matter facts, keyed by the file its first block came from. */
 function attachFacts(tree: readonly PreviewNode[], read: MarkdownImport): readonly PreviewNode[] {
   const attached = new Set<string>();
@@ -47,23 +66,8 @@ function attachFacts(tree: readonly PreviewNode[], read: MarkdownImport): readon
     const children = node.children === undefined ? undefined : node.children.map(factsFor);
     if (facts === undefined) return children === undefined ? node : { ...node, children };
     if (unit !== undefined) attached.add(unit);
-    const { scene, notes } = facts;
-    const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
-    if (scene.status !== undefined) fields['status'] = scene.status;
-    if (scene.label !== undefined) fields['label'] = scene.label;
-    const sceneMeta = { ...(node.sceneMeta ?? {}) };
-    if (scene.pov !== undefined) sceneMeta.pov = scene.pov;
-    if (scene.dayOffset !== undefined) sceneMeta.dayOffset = scene.dayOffset;
-    if (scene.storyPart !== undefined) sceneMeta.storyPart = scene.storyPart;
-    return {
-      ...node,
-      ...(children === undefined ? {} : { children }),
-      ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
-      ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
-      ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}\n\n${notes}` }),
-      ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
-      ...(Object.keys(fields).length === 0 ? {} : { fields }),
-    };
+    const withSceneFacts = withFacts(node, facts);
+    return children === undefined ? withSceneFacts : { ...withSceneFacts, children };
   };
   return tree.map(factsFor);
 }
@@ -141,7 +145,9 @@ function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImport): r
     });
     if (scenes.length === 1) return [{ ...scenes[0] as PreviewNode, title: fileTitle(unit) }];
     if (scenes.length > 1) return scenes;
-    return [{ ...node, id: `${node.id}-scene`, role: 'scene' as const, title: fileTitle(unit) }];
+    const synthetic = { ...node, id: `${node.id}-scene`, role: 'scene' as const, title: fileTitle(unit), children: undefined };
+    const facts = read.frontMatter[unit];
+    return [facts === undefined ? synthetic : withFacts(synthetic, facts)];
   };
 
   const wrappers: PreviewNode[] = [];

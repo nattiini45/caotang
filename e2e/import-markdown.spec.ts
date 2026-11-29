@@ -158,6 +158,7 @@ test('a Markdown zip reports internet pictures and other files without downloadi
   const zip = zipSync({
     'Book/chapter/One.md': encode.encode('# One\n\n![Far](https://example.com/far.png)\n\nWords.'),
     'Book/chapter/Two.md': encode.encode('# Two\n\nMore words.'),
+    'Book/chapter/Only.md': encode.encode('---\nsynopsis: Only a heading.\n---\n\n# Only'),
     'Book/readme.txt': encode.encode('not imported'),
   });
   const requested: string[] = [];
@@ -177,6 +178,7 @@ test('a Markdown zip reports internet pictures and other files without downloadi
   await expect(dialog).toBeHidden();
   await waitForSaved(page);
   const tree = await treeOf(page);
-  expect(tree.map((node) => node.title)).toEqual(expect.arrayContaining(['One', 'Two']));
+  expect(tree.map((node) => node.title)).toEqual(expect.arrayContaining(['One', 'Two', 'Only']));
+  expect(tree.find((node) => node.title === 'Only')?.synopsis).toBe('Only a heading.');
   expect(requested).toEqual([]);
 });
