@@ -15,7 +15,6 @@ export async function captureRunBaseline(state: ProjectState): Promise<RunBaseli
   const copy = structuredClone(state);
   const fs = new MemoryArtifactFs();
   await writeProject(fs, copy, { now: new Date(capturedAt) });
-  await fs.remove('.gitignore');
   return {
     version: 1,
     capturedAt,

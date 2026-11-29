@@ -41,6 +41,7 @@ import {
   DOCS_DIR,
   EXPORTS_DIR,
   GITIGNORE_FILE,
+  GIT_DIR,
   MANIFEST_FILE,
   SNAPSHOT_COUNT,
   bodyFile,
@@ -462,10 +463,11 @@ export async function writeProject(
   // 2e. The agent's files (agent-files-fs.ts): CAOTANG.md and memory/. Changed-only, and nothing is created for a project that has none.
   await writeAgentFiles(fs, state.agentFiles, { guard, written: report.written, pruned: report.pruned, newline });
 
-  // 3. `.gitignore` — created only when absent. An artifact that a writer has
-  //    customized is the author's file, and silently replacing it is the one
+  // 3. `.gitignore` — only in a folder that is already a git working tree (a `.git`
+  //    directory or file at the root), and only when absent. A plain folder gets none.
+  //    An existing one is the author's file, and silently replacing it is the one
   //    thing this whole module must never do.
-  if (!(await fs.exists(GITIGNORE_FILE))) {
+  if ((await fs.exists(GIT_DIR)) && !(await fs.exists(GITIGNORE_FILE))) {
     await fs.writeAtomic(GITIGNORE_FILE, 'exports/\nruns/\n');
     report.written.push(GITIGNORE_FILE);
   }
@@ -482,7 +484,7 @@ export async function writeProject(
   // **It is not the first thing that can fail, and a refusal is not free.**
   // Steps 1–3 have already run by the time the
   // serializer is called — three directories created, every changed document
-  // body written, codex files rewritten and **pruned**, `.gitignore` created. So a
+  // body written, codex files rewritten and **pruned**, any `.gitignore` created. So a
   // refused write still reaches disk: a body lands and an un-owned codex file is
   // deleted, with the manifest and the ladder untouched. Deleted documents'
   // files are not among them: they are removed after the manifest (step 5). Measured in `test/migration-path.test.ts`

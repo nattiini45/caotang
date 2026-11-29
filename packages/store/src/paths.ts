@@ -17,6 +17,8 @@ export const DOCS_DIR = 'docs';
 export const CODEX_DIR = 'codex';
 export const EXPORTS_DIR = 'exports';
 export const GITIGNORE_FILE = '.gitignore';
+/** A git working tree's marker at the project root: a directory, or a file in a worktree or submodule. */
+export const GIT_DIR = '.git';
 export const SESSIONS_FILE = 'sessions.jsonl';
 
 /**

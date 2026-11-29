@@ -138,9 +138,9 @@ describe('§7 zip bundle', () => {
     expect(result.entries.filter((e) => e.endsWith('/caotang.json'))).toEqual([]);
   });
 
-  it('carries docs, codex and the gitignore the write path produced', async () => {
+  it('carries docs and codex the write path produced, and no .gitignore', async () => {
     const result = await exportProjectZip(sample(), { now: NOW });
-    expect(result.entries).toContain('.gitignore');
+    expect(result.entries).not.toContain('.gitignore');
     expect(result.entries.filter((e) => e.startsWith('docs/') && e.endsWith('.md')).length).toBe(2);
   });
 

@@ -64,16 +64,31 @@ function elena(): CodexEntry {
 }
 
 describe('artifact write path', () => {
-  it('writes the §1 shape: manifest, docs/, .gitignore, and the disposable dirs', async () => {
+  it('writes the §1 shape: manifest, docs/ and the disposable dirs, and no .gitignore in a plain folder', async () => {
     const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: T0 });
+    const report = await writeProject(fs, project(), { now: T0 });
 
     const files = Object.keys(fs.snapshot());
     expect(files).toContain(MANIFEST_FILE);
     expect(files).toContain('docs/n_3W8RN2TQ6C.md');
-    expect(files).toContain('.gitignore');
-    expect(fs.snapshot()['.gitignore']).toBe('exports/\nruns/\n');
+    expect(files).not.toContain('.gitignore');
+    expect(report.written).not.toContain('.gitignore');
     expect(await fs.listDirs('')).toEqual(['codex', 'docs', 'exports']);
+  });
+
+  it('writes a .gitignore into a folder that is already a git working tree (.git directory)', async () => {
+    const fs = new MemoryArtifactFs();
+    await fs.ensureDir('.git');
+    const report = await writeProject(fs, project(), { now: T0 });
+    expect(fs.snapshot()['.gitignore']).toBe('exports/\nruns/\n');
+    expect(report.written).toContain('.gitignore');
+  });
+
+  it('treats a .git file (a worktree or submodule) as a git working tree too', async () => {
+    const fs = new MemoryArtifactFs();
+    fs.putFile('.git', 'gitdir: ../main/.git/worktrees/book\n');
+    await writeProject(fs, project(), { now: T0 });
+    expect(fs.snapshot()['.gitignore']).toBe('exports/\nruns/\n');
   });
 
   it('leaves no temp files behind — the atomic write is temp-then-rename', async () => {
@@ -137,6 +152,16 @@ describe('artifact write path', () => {
     fs.putFile('.gitignore', 'exports/\n*.bak\n');
     await writeProject(fs, project(), { now: T0 });
     expect(await fs.read('.gitignore')).toBe('exports/\n*.bak\n');
+  });
+
+  it("leaves an author's .gitignore alone in a git working tree too, on every save", async () => {
+    const fs = new MemoryArtifactFs();
+    await fs.ensureDir('.git');
+    fs.putFile('.gitignore', '*.bak\n');
+    const first = await writeProject(fs, project(), { now: T0 });
+    await writeProject(fs, project(), { now: T1 });
+    expect(await fs.read('.gitignore')).toBe('*.bak\n');
+    expect(first.written).not.toContain('.gitignore');
   });
 
   it('stamps project.modifiedAt on the state it writes', async () => {
