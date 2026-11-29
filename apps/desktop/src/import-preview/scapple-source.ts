@@ -24,6 +24,8 @@ const noteTitle = (note: ScappleNote): string => {
 };
 const noteCiteQuote = (note: ScappleNote): string => escapePlainMarkdown(note.text.trim().split('\n')[0]?.trim().slice(0, 80) || note.image?.name || t`(empty note)`);
 const sorted = (notes: readonly ScappleNote[]): ScappleNote[] => [...notes].sort((left, right) => left.y - right.y || left.x - right.x || left.id - right.id);
+const escapePlainMarkdownLines = (text: string): string => text.split('\n').map((line) => escapePlainMarkdown(line)).join('\n');
+const noteImageRef = (board: ScappleBoard, note: ScappleNote): string => `import:scapple-${board.notes.indexOf(note)}`;
 
 export function scappleErrorText(error: ScappleError): string {
   if (error.kind === 'bad-xml') {
@@ -61,10 +63,10 @@ export function scappleLossText(loss: ScappleLoss): string {
   return t`XML warnings stayed literal, beginning with ${value}.`;
 }
 
-function noteMarkdown(note: ScappleNote): string {
+function noteMarkdown(board: ScappleBoard, note: ScappleNote): string {
   const text = note.text.trim() === '' && note.image !== undefined ? note.image.name : note.text.trim();
-  const escaped = escapePlainMarkdown(text === '' ? t`(empty note)` : text);
-  return note.image?.supported === true ? `${escaped}\n\n![${escapePlainMarkdown(note.image.name)}](import:scapple-${note.id})` : escaped;
+  const escaped = escapePlainMarkdownLines(text === '' ? t`(empty note)` : text);
+  return note.image?.supported === true ? `${escaped}\n\n![${escapePlainMarkdown(note.image.name)}](${noteImageRef(board, note)})` : escaped;
 }
 
 function connectionLines(board: ScappleBoard, note: ScappleNote, forBoard = false): readonly string[] {
@@ -93,7 +95,7 @@ function connectionLines(board: ScappleBoard, note: ScappleNote, forBoard = fals
 function notePage(board: ScappleBoard, note: ScappleNote): string {
   const connections = connectionLines(board, note);
   const heading = t`Connections`;
-  return `${noteMarkdown(note)}${connections.length === 0 ? '' : `\n\n## ${heading}\n\n${connections.join('\n')}`}`;
+  return `${noteMarkdown(board, note)}${connections.length === 0 ? '' : `\n\n## ${heading}\n\n${connections.join('\n')}`}`;
 }
 
 function pushBlocks(body: string, blocks: PreviewBlock[]): void {
@@ -165,10 +167,14 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
   let board: ScappleBoard | null = null;
   let loaded = false;
 
-  const images = () => board?.notes.flatMap((note) => {
-    const image = note.image;
-    return image?.supported === true ? [{ ref: `import:scapple-${note.id}`, name: image.name, bytes: image.bytes.length, alt: image.name, data: () => image.bytes }] : [];
-  }) ?? [];
+  const images = () => {
+    const current = board;
+    if (current === null) return [];
+    return current.notes.flatMap((note) => {
+      const image = note.image;
+      return image?.supported === true ? [{ ref: noteImageRef(current, note), name: image.name, bytes: image.bytes.length, alt: image.name, data: () => image.bytes }] : [];
+    });
+  };
 
   const build = (settings: PreviewSettings): { readonly tree: readonly PreviewNode[]; readonly blocks: readonly PreviewBlock[] } => {
     if (board === null) return { tree: [], blocks: [] };
@@ -177,7 +183,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
     const mode = settings.chips[MODE] ?? 'board';
     if (mode === 'board') {
       const notes = sorted(current.notes);
-      const bodies = notes.map((note) => noteMarkdown(note));
+      const bodies = notes.map((note) => noteMarkdown(current, note));
       const connections = notes.flatMap((note) => {
         const lines = connectionLines(current, note, true);
         return lines.length === 0 ? [] : [`- ${escapePlainMarkdown(noteTitle(note))}`, ...lines.map((line) => `  ${line}`)];

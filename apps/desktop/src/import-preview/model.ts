@@ -868,7 +868,7 @@ function citeOf(row: PreviewCodexRow, nodes: readonly ImportTreeNode[], indexOf:
 
 /** The status line after an import: what was made, and what was left out. */
 export function importedSentence(fileName: string, commit: CommitPlan): string {
-  const documents = commit.documents;
+  const documents = commit.documents + (commit.params.codex?.pages?.length ?? 0);
   const folders = commit.folders;
   const made = t`Imported ${plural(documents, { one: '# document', other: '# documents' })} in ${plural(folders, { one: '# folder', other: '# folders' })} from ${fileName}.`;
   return [made, ...commit.notices].join(' ');

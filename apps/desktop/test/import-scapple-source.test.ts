@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { activateEnglish } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_EDITS, NO_OVERRIDES, buildCommit, importedSentence, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
 import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
 import { scapplePreviewSource } from '../src/import-preview/scapple-source.js';
@@ -49,8 +49,8 @@ A smuggler.</String><ConnectedNoteIDs>2,99</ConnectedNoteIDs><PointsToNoteIDs>2,
 const bytes = new TextEncoder().encode(xml);
 const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
 
-async function open() {
-  const source = scapplePreviewSource('board.scap', bytes);
+async function open(input = bytes) {
+  const source = scapplePreviewSource('board.scap', input);
   await source.load?.(() => {}, new AbortController().signal);
   return source;
 }
@@ -97,6 +97,19 @@ describe('the Scapple preview', () => {
     expect(commit.params.codex?.entries[0]).toMatchObject({ name: 'Mara Vale', relations: [{ target: 'Harbour' }] });
     expect(commit.params.codex?.pages?.map((page) => page.title)).toEqual(['Mara Vale', 'Harbour']);
     expect(commit.pictures).toHaveLength(1);
+    expect(importedSentence('board.scap', commit)).toBe('Imported 3 documents in 0 folders from board.scap.');
     expect(source.scanExtra?.(settings)[0]?.text).toContain('Mara Vale');
+  });
+
+  it('escapes Markdown block syntax at the start of every note line', async () => {
+    const source = await open(new TextEncoder().encode(xml.replace('A smuggler.', 'A smuggler.\n# Literal')));
+    const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
+    expect(plan.tree[0]?.body).toContain('\\# Literal');
+  });
+
+  it('gives images on duplicate-id notes distinct refs', async () => {
+    const duplicates = `<?xml version="1.0" encoding="UTF-8"?><ScappleDocument Version="1.2"><Notes><Note ID="1" Position="0,0" Width="100"><ImageData Type="PNG" Name="one.png">${PNG}</ImageData></Note><Note ID="1" Position="0,100" Width="100"><ImageData Type="PNG" Name="two.png">${PNG}</ImageData></Note></Notes></ScappleDocument>`;
+    const source = await open(new TextEncoder().encode(duplicates));
+    expect(source.pictures?.().map((picture) => picture.ref)).toEqual(['import:scapple-0', 'import:scapple-1']);
   });
 });

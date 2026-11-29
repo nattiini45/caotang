@@ -60,6 +60,15 @@ describe('readScapple', () => {
     expect(readScapple(bytes(fixture('9.9')))).toMatchObject({ ok: false, error: { kind: 'unsupported-version', version: '9.9' } });
   });
 
+  it('does not import an incomplete PNG signature because the picture pipeline would refuse it', () => {
+    const incomplete = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64');
+    const result = readScapple(bytes(fixture().replace(PNG, incomplete)));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.notes[2]?.image?.supported).toBe(false);
+    expect(result.value.losses.some((loss) => loss.subject === 'unsupported-image')).toBe(true);
+  });
+
   it('does not import an embedded TIFF because the picture registry takes PNG, JPEG or WebP', () => {
     const tiff = Buffer.from('TU0AKgAAAAA=', 'base64').toString('base64');
     const input = fixture().replace(PNG, tiff).replace('Type="PNG"', 'Type="TIF"');

@@ -96,7 +96,7 @@ imported document by index as `node`, other imported documents to attach as `als
   because a document goes inside a chapter. Keywords, synopsis and notes are fitted to the binder's limits. Every body is checked
   through the store's own save and parse (`keepsImportedBody`); one that would not come back unchanged blocks Import and is named.
   A Research folder keeps its children under itself rather than flattening them to the Research root.
-  A batch may be codex pages and entries alone; `nodes` may then be empty, and empty only means no documents, pages or entries at all.
+  A batch may be codex pages and entries alone; `nodes` may then be empty, and empty only means no documents, pages or entries at all. The completion count counts each codex page as the Research document it becomes.
   When the batch still carries scene metadata and no coherence file is open, the preview refuses before dispatch and says to reopen
   the project and import again; it does not drop the declarations silently or sacrifice the manuscript and codex content to the bus's
   batch refusal.
