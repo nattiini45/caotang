@@ -1175,6 +1175,9 @@ importers:
       '@caotang/import-core':
         specifier: workspace:*
         version: link:../import-core
+      '@caotang/import-html':
+        specifier: workspace:*
+        version: link:../import-html
       '@caotang/import-markdown':
         specifier: workspace:*
         version: link:../import-markdown

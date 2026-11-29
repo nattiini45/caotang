@@ -4,8 +4,17 @@
  */
 import { describe, expect, it } from 'vitest';
 import { openZip } from '@caotang/import-read/zip';
-import { textZip } from '../../import-read/test/zip-fixtures.js';
+import { rawZip } from '../../import-read/test/zip-fixtures.js';
 import { bundleDates, readTextBundle } from '../src/index.js';
+
+const enc = new TextEncoder();
+/** Bytes the picture pipeline accepts (a 1×1 PNG header), with the label after byte 29 so a test can tell sheets apart. */
+const png = (label: string): Uint8Array =>
+  new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
+    ...enc.encode(label),
+  ]);
+const payload = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes?.subarray(29) ?? new Uint8Array());
 
 const bearInfo = (title: string, created: string, modified: string): string =>
   JSON.stringify({ version: 2, creatorIdentifier: 'net.shinyfrog.bear', title, 'net.shinyfrog.bear': { creationDate: created, modificationDate: modified } });
@@ -15,14 +24,14 @@ const BACKUP = {
   'Bear Notes/BBB.textbundle/text.md': '# The Lamp\n\nShe lit the lamp. #sea #harbour/night\n',
   'Bear Notes/AAA.textbundle/info.json': bearInfo('The Landing', '2024-05-01T10:00:00Z', '2024-05-03T10:00:00Z'),
   'Bear Notes/AAA.textbundle/text.md': '# The Landing\n\nThe ferry came. #sea and #a closed tag#\n',
-  'Bear Notes/AAA.textbundle/assets/pier.png': 'the-pier-picture',
+  'Bear Notes/AAA.textbundle/assets/pier.png': png('the-pier-picture'),
 };
 
 const headings = (blocks: readonly { kind: string; text?: string }[]): string[] =>
   blocks.filter((block) => block.kind === 'heading').map((block) => block.text ?? '');
 
-async function read(files: Record<string, string>) {
-  const opened = await openZip(textZip(files));
+async function read(files: Record<string, string | Uint8Array>) {
+  const opened = await openZip(rawZip(Object.entries(files).map(([name, value]) => ({ name, data: typeof value === 'string' ? enc.encode(value) : value }))));
   if (!opened.ok) throw new Error(opened.error.message);
   return readTextBundle(opened.value);
 }
@@ -115,36 +124,65 @@ describe('a Ulysses group export', () => {
     const result = await read({
       'G/01.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'com.ulyssesapp.mac', title: 'One' }),
       'G/01.textbundle/text.md': '![pier](assets/pier.png)',
-      'G/01.textbundle/assets/pier.png': 'the-first-picture',
+      'G/01.textbundle/assets/pier.png': png('the-first-picture'),
       'G/02.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'com.ulyssesapp.mac', title: 'Two' }),
       'G/02.textbundle/text.md': '![lamp](assets/lamp.png)',
-      'G/02.textbundle/assets/lamp.png': 'the-second-picture-longer',
+      'G/02.textbundle/assets/lamp.png': png('the-second-picture-longer'),
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const assets = result.value.document.assets ?? [];
     expect(assets).toHaveLength(2);
-    expect(assets.map((asset) => new TextDecoder().decode(result.value.assetData.get(asset.ref)))).toEqual([
+    expect(assets.map((asset) => payload(result.value.assetData.get(asset.ref)))).toEqual([
       'the-first-picture',
       'the-second-picture-longer',
     ]);
     expect(assets.map((asset) => asset.name)).toEqual(['pier.png', 'lamp.png']);
   });
 
+  it('keeps a missing or unsupported picture as alt text and names the loss instead of leaving an import token', async () => {
+    const result = await read({
+      'G/01.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'com.ulyssesapp.mac', title: 'One' }),
+      'G/01.textbundle/text.md': '![missing](assets/missing.png)\n\n![vector](assets/vector.svg)\n\nAfter.',
+      'G/01.textbundle/assets/vector.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.assets ?? []).toEqual([]);
+    expect(result.value.assetData.size).toBe(0);
+    const text = JSON.stringify(result.value.document.blocks);
+    expect(text).toContain('missing');
+    expect(text).toContain('vector');
+    expect(text).not.toContain('import:markdown-image');
+    expect(result.value.document.losses?.filter((loss) => loss.code === 'image-unreadable')).toHaveLength(2);
+  });
+
+  it('resolves a percent-encoded picture name', async () => {
+    const result = await read({
+      'G/01.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'com.ulyssesapp.mac', title: 'One' }),
+      'G/01.textbundle/text.md': '![map](assets/my%20map.png)',
+      'G/01.textbundle/assets/my map.png': png('the-map-picture'),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.assets).toHaveLength(1);
+    expect(payload(result.value.assetData.get(result.value.document.assets?.[0]?.ref ?? ''))).toBe('the-map-picture');
+  });
+
   it('reaches a picture the sheet names with ../ or ./, and refuses one that climbs out of the container', async () => {
     const result = await read({
       'G/01.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'com.ulyssesapp.mac', title: 'One' }),
       'G/01.textbundle/text.md': '![chart](../assets/chart.png)\n\n![own](./assets/own.png)\n\n![outside](../../../../outside.png)',
-      'G/assets/chart.png': 'the-group-picture',
-      'G/01.textbundle/assets/own.png': 'the-sheet-picture',
-      'outside.png': 'not-reachable-by-climbing-out',
+      'G/assets/chart.png': png('the-group-picture'),
+      'G/01.textbundle/assets/own.png': png('the-sheet-picture'),
+      'outside.png': png('not-reachable-by-climbing-out'),
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const assets = result.value.document.assets ?? [];
     const brought = assets.filter((asset) => result.value.assetData.has(asset.ref));
     expect(brought.map((asset) => asset.name)).toEqual(['chart.png', 'own.png']);
-    expect(brought.map((asset) => new TextDecoder().decode(result.value.assetData.get(asset.ref)))).toEqual([
+    expect(brought.map((asset) => payload(result.value.assetData.get(asset.ref)))).toEqual([
       'the-group-picture',
       'the-sheet-picture',
     ]);
@@ -158,7 +196,7 @@ describe('an iA Writer project archive', () => {
     'Book.textbundle/Chapter 1.md': '# Chapter One\n\nThe ferry came.',
     'Book.textbundle/Chapter 2.md': '# Chapter Two\n\nThe letter arrived.',
     'Book.textbundle/data.csv': 'Name,Place\nAda,The Rock',
-    'Book.textbundle/images/lamp.png': 'the-lamp-picture',
+    'Book.textbundle/images/lamp.png': png('the-lamp-picture'),
   };
 
   it('takes the blocks in index order, strips the Authorship block and imports the picture', async () => {
@@ -174,7 +212,7 @@ describe('an iA Writer project archive', () => {
     expect(result.value.notices).toContainEqual({ kind: 'ia-content-blocks', count: 3 });
     const assets = result.value.document.assets ?? [];
     expect(assets).toHaveLength(1);
-    expect(new TextDecoder().decode(result.value.assetData.get(assets[0]!.ref))).toBe('the-lamp-picture');
+    expect(payload(result.value.assetData.get(assets[0]!.ref))).toBe('the-lamp-picture');
   });
 
   it('turns the CSV into paragraphs and names it as an approximation', async () => {

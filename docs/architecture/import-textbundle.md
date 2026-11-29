@@ -18,7 +18,7 @@ Like the other readers it has **no DOM and no third-party dependencies**, so it 
   with a chapter per note**: each note gets an `# <title>` heading, its unit is its own `text.md` path, and its picture tokens are
   namespaced so two notes' pictures keep their own bytes. A Bear backup reads oldest first by `creationDate`; every other container keeps
   its folder order, numbers natural (`2` before `10`).
-- Errors: `no-text` (no `text.md`/`.markdown`/`.mdown`/`.mkd`), `fountain` (a `text.fountain` bundle routes to the screenplay importer),
+- Errors: `no-text` (no `text.md`/`.markdown`/`.mdown`/`.mkd`), `fountain` (a `text.fountain` bundle, or a bundle whose `info.json` type names Fountain, routes to the screenplay importer),
   `ask-encoding`, `too-large`, `too-many-lines`, `archive`.
 
 ## 2. App detection and mappings
@@ -44,13 +44,16 @@ Like the other readers it has **no DOM and no third-party dependencies**, so it 
 Each picture resolves against its own bundle's folder and `assets/` first, then anywhere in the container. The target is joined to the
 bundle's folder with `.` and `..` walked, so a Ulysses sheet reaches its group's pictures with `../assets/x.png`; a path that climbs out
 of the container answers to no entry and is not read. A remote target is never fetched: this source has no network option, and the
-preview offers none. Footnotes stay as `[^n]` (decision 3). Comments go to notes, never dropped. The commit is the
+preview offers none. A target the container does not carry, and bytes the picture pipeline would refuse (not PNG, JPEG or WebP, or
+over its size budget), keep their alt text in the block and are named as losses: an unresolved `import:` token is never written, so one
+unsupported picture cannot refuse the rest of the import. Footnotes stay as `[^n]` (decision 3). Comments go to notes, never dropped. The commit is the
 shared preview's one `binder.importTree`, so one Undo takes all of it back, pictures included.
 
 ## 4. The preview
 
-`apps/desktop/src/import-preview/textbundle-source.ts` shows the container through the shared splitter source. Two choices belong to the
-writer, not the reader:
+`apps/desktop/src/import-preview/textbundle-source.ts` shows the container through the shared splitter source. The file choice first asks
+the opened Worker only whether the bundle is a Fountain screenplay; a Markdown bundle is not parsed before its dialog, so its full read
+keeps the preview's progress, cancel and timeout. Two choices belong to the writer, not the reader:
 
 - **Bear tags** — a chip offered when a Bear container has tags: `Keywords on each note` (the default) or `A folder per tag`. With folders,
   the notes are grouped under a folder per tag segment (`#harbour/night` nests), the first tag placing the note and every tag staying on it

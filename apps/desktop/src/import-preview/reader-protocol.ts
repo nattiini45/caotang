@@ -28,7 +28,7 @@ import type { Yw7Result } from '@caotang/import-yw7';
 import type { NovelWriterResult } from '@caotang/import-novelwriter';
 import type { ScappleResult } from '@caotang/import-scapple';
 import type { MarkdownResult } from '@caotang/import-markdown';
-import type { TextBundleResult } from '@caotang/import-textbundle';
+import type { TextBundleInspection, TextBundleResult } from '@caotang/import-textbundle';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
@@ -80,7 +80,8 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'scapple' }
   | { readonly kind: 'read'; readonly reader: 'markdown' }
   | { readonly kind: 'read'; readonly reader: 'novelwriter' }
-  | { readonly kind: 'read'; readonly reader: 'textbundle' };
+  | { readonly kind: 'read'; readonly reader: 'textbundle' }
+  | { readonly kind: 'read'; readonly reader: 'textbundle-inspect' };
 
 /** An RTF or `.rtfd` read's result, with its error flattened to a code and a message so it survives the clone. */
 export type SerializableRtfResult =
@@ -107,7 +108,8 @@ export type ReaderResult =
   | { readonly kind: 'scapple'; readonly result: ScappleResult }
   | { readonly kind: 'markdown'; readonly result: MarkdownResult }
   | { readonly kind: 'novelwriter'; readonly result: NovelWriterResult }
-  | { readonly kind: 'textbundle'; readonly result: TextBundleResult };
+  | { readonly kind: 'textbundle'; readonly result: TextBundleResult }
+  | { readonly kind: 'textbundle-inspect'; readonly result: TextBundleInspection };
 
 /**
  * A captions read: the decode's own answer and the parse of its text, or the decode's refusal unchanged (the encoding ask, the size

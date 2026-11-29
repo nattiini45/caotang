@@ -195,6 +195,11 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       const { readTextBundle } = await import('@caotang/import-textbundle');
       return { kind: 'textbundle', result: await readTextBundle(state.archive) };
     }
+    if (req.reader === 'textbundle-inspect') {
+      if (state.reader !== 'textbundle') throw new Error('The import reader is not a TextBundle reader.');
+      const { inspectTextBundle } = await import('@caotang/import-textbundle');
+      return { kind: 'textbundle-inspect', result: await inspectTextBundle(state.archive) };
+    }
     const { readRtf, readRtfd } = await import('@caotang/import-rtf');
     const options = {
       ...(req.underlineAs === undefined ? {} : { underlineAs: req.underlineAs }),

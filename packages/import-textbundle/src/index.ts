@@ -8,6 +8,7 @@
  */
 
 import type { ImportBlock, ImportDocument } from '@caotang/import-core';
+import { dropUnresolvedPictures, pictureRefusal, type PictureRefusal } from '@caotang/import-html';
 import { naturalCompare, readMarkdownFile, type MarkdownFileFacts } from '@caotang/import-markdown';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { decodePlainText } from '@caotang/import-read/text';
@@ -250,23 +251,73 @@ async function textFilesOf(archive: ImportArchive, paths: readonly string[]): Pr
   return files;
 }
 
+export type TextBundleInspection = { readonly kind: 'markdown' } | { readonly kind: 'fountain'; readonly text: string };
+
+/**
+ * Classify a bundle without parsing its Markdown: only a Fountain-only bundle leaves this import. An undecodable or oversized
+ * Fountain body stays `markdown` here so the ordinary read names the same cap or encoding refusal in the preview.
+ */
+export async function inspectTextBundle(archive: ImportArchive): Promise<TextBundleInspection> {
+  const paths = archive.entries.map((entry) => entry.path);
+  let fountainPath = paths.find((path) => baseOf(path) === 'text.fountain');
+  for (const infoPath of paths.filter((path) => baseOf(path) === 'info.json')) {
+    const read = await archive.read(infoPath);
+    if (!read.ok) continue;
+    try {
+      const info = JSON.parse(new TextDecoder().decode(read.value)) as Record<string, unknown>;
+      const type = typeof info['type'] === 'string' ? info['type'].toLowerCase() : '';
+      if (!type.includes('fountain')) continue;
+      const dir = dirOf(infoPath);
+      fountainPath = paths.find((path) => dirOf(path) === dir && baseOf(path) === 'text.fountain') ?? paths.find((path) => dirOf(path) === dir && TEXT_NAMES.includes(baseOf(path))) ?? fountainPath;
+      break;
+    } catch {
+      // A malformed info.json is not Fountain evidence.
+    }
+  }
+  if (fountainPath === undefined) return { kind: 'markdown' };
+  const read = await archive.read(fountainPath);
+  if (!read.ok) return { kind: 'markdown' };
+  const decoded = decodePlainText(read.value);
+  return decoded.status === 'decoded' ? { kind: 'fountain', text: decoded.text } : { kind: 'markdown' };
+}
+
+async function fountainError(archive: ImportArchive, path: string): Promise<TextBundleResult> {
+  const read = await archive.read(path);
+  if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
+  const decoded = decodePlainText(read.value);
+  if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding' } };
+  if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large', bytes: decoded.bytes, limit: decoded.limit } };
+  if (decoded.status === 'too-many-lines') return { ok: false, error: { kind: 'too-many-lines', lines: decoded.lines, limit: decoded.limit } };
+  return { ok: false, error: { kind: 'fountain', text: decoded.text } };
+}
+
 /**
  * Read a TextBundle, a TextPack, a Ulysses group export or a Bear `.bear2bk` opened as an archive. One bundle is one document; many
  * bundles become one document with a chapter per note, in the container's order.
  */
 export async function readTextBundle(archive: ImportArchive): Promise<TextBundleResult> {
   const paths = archive.entries.map((e) => e.path);
+  // `info.json`'s type is authoritative too: a Fountain TextBundle goes to the screenplay importer even before its text file is named.
+  for (const infoPath of paths.filter((path) => baseOf(path) === 'info.json')) {
+    const read = await archive.read(infoPath);
+    if (!read.ok) continue;
+    let info: Record<string, unknown> = {};
+    try {
+      info = JSON.parse(new TextDecoder().decode(read.value)) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const type = typeof info['type'] === 'string' ? info['type'].toLowerCase() : '';
+    if (!type.includes('fountain')) continue;
+    const dir = dirOf(infoPath);
+    const bodyPath = paths.find((path) => dirOf(path) === dir && baseOf(path) === 'text.fountain') ?? paths.find((path) => dirOf(path) === dir && TEXT_NAMES.includes(baseOf(path)));
+    if (bodyPath !== undefined) return fountainError(archive, bodyPath);
+  }
   const bundles = bundlesOf(paths);
   if (bundles.length === 0) {
     const fountainPath = paths.find((p) => baseOf(p) === 'text.fountain');
     if (fountainPath !== undefined) {
-      const read = await archive.read(fountainPath);
-      if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
-      const decoded = decodePlainText(read.value);
-      if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding' } };
-      if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large', bytes: decoded.bytes, limit: decoded.limit } };
-      if (decoded.status === 'too-many-lines') return { ok: false, error: { kind: 'too-many-lines', lines: decoded.lines, limit: decoded.limit } };
-      return { ok: false, error: { kind: 'fountain', text: decoded.text } };
+      return fountainError(archive, fountainPath);
     }
     return { ok: false, error: { kind: 'no-text' } };
   }
@@ -298,6 +349,9 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
   const assetData = new Map<string, Uint8Array>();
   const notes: TextBundleNote[] = [];
   const imageTargets = new Map<string, { target: string; dir: string }>();
+  const plainTargets = new Map<string, string>();
+  const remoteRefs = new Set<string>();
+  const refused = new Map<string, PictureRefusal>();
   let ulyssesCount = 0;
   let tagCount = 0;
   let dateCount = 0;
@@ -358,7 +412,11 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
     for (const fn of value.document.footnotes ?? []) footnotes.push({ ...fn, label: labelOf.get(fn.label) ?? fn.label, blockIndex: fn.blockIndex + offset });
     losses.push(...(value.document.losses ?? []));
     for (const asset of value.document.assets ?? []) assets.push(asset);
-    for (const [token, target] of value.imageTargets) imageTargets.set(token, { target, dir: bundle.files.dir });
+    for (const [token, target] of value.imageTargets) {
+      imageTargets.set(token, { target, dir: bundle.files.dir });
+      plainTargets.set(token, target);
+      if (/^https?:\/\//i.test(target) || target.startsWith('//')) remoteRefs.add(token);
+    }
 
     ulyssesCount += bundle.notes.length;
     tagCount += bundle.keywords.length;
@@ -378,7 +436,13 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
   for (const asset of assets) {
     const held = imageTargets.get(asset.ref);
     if (held === undefined) continue;
-    const clean = held.target.replace(/[?#].*$/, '');
+    let decoded = held.target;
+    try {
+      decoded = decodeURIComponent(held.target);
+    } catch {
+      decoded = held.target;
+    }
+    const clean = decoded.replace(/[?#].*$/, '');
     if (/^[a-z][a-z0-9+.-]*:/i.test(clean) || clean.startsWith('//')) continue; // remote: never fetched here
     const own = withinContainer(held.dir, clean);
     const ownAssets = withinContainer(held.dir === '' ? 'assets' : `${held.dir}/assets`, clean);
@@ -394,6 +458,11 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
       if (archive.entry(candidate) === undefined) continue;
       const bytes = await archive.read(candidate);
       if (!bytes.ok) continue;
+      const why = pictureRefusal(bytes.value);
+      if (why !== undefined) {
+        refused.set(asset.ref, why);
+        break;
+      }
       assetData.set(asset.ref, bytes.value);
       asset.bytes = bytes.value.length;
       asset.name = baseOf(candidate);
@@ -410,7 +479,10 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
   if (unsupported.length > 0) notices.push({ kind: 'ia-block-unsupported', paths: [...new Set(unsupported)] });
   if (dateCount > 0) notices.push({ kind: 'bear-dates', count: dateCount });
 
-  const document: ImportDocument = { blocks, footnotes, losses, assets, ...(title === '' ? {} : { metadata: { title } }) };
+  const dropped = dropUnresolvedPictures(blocks, new Set(assetData.keys()), plainTargets, refused, remoteRefs);
+  losses.push(...dropped.losses);
+  const keptAssets = assets.filter((asset) => assetData.has(asset.ref));
+  const document: ImportDocument = { blocks: dropped.blocks, footnotes, losses, assets: keptAssets, ...(title === '' ? {} : { metadata: { title } }) };
   return { ok: true, value: { document, frontMatter, title, assetData, app, notices, bundles: notes, container } };
 }
 

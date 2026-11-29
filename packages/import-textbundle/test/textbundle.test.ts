@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { appOf, ulyssesComments, bearTags, iaAuthorship, readTextBundle } from '../src/index.js';
 import { openZip } from '@caotang/import-read/zip';
-import { textZip } from '../../import-read/test/zip-fixtures.js';
+import { rawZip, textZip } from '../../import-read/test/zip-fixtures.js';
 
 describe('app detection', () => {
   it('names Ulysses, Bear and iA Writer from creatorIdentifier', () => {
@@ -58,11 +58,13 @@ describe('iA Writer Authorship', () => {
 
 describe('readTextBundle', () => {
   it('reads a TextPack with info.json, text and an asset', async () => {
-    const zip = textZip({
-      'info.json': JSON.stringify({ version: 2, type: 'net.daringfireball.markdown', creatorIdentifier: 'com.ulyssesapp.mac', title: 'The Landing' }),
-      'text.md': '# Chapter\n\nThe ferry came. %%a note\n\n![pier](assets/pier.png)',
-      'assets/pier.png': 'fake-png',
-    });
+    const enc = new TextEncoder();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+    const zip = rawZip([
+      { name: 'info.json', data: enc.encode(JSON.stringify({ version: 2, type: 'net.daringfireball.markdown', creatorIdentifier: 'com.ulyssesapp.mac', title: 'The Landing' })) },
+      { name: 'text.md', data: enc.encode('# Chapter\n\nThe ferry came. %%a note\n\n![pier](assets/pier.png)') },
+      { name: 'assets/pier.png', data: png },
+    ]);
     const opened = await openZip(zip);
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
@@ -82,6 +84,16 @@ describe('readTextBundle', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.kind).toBe('no-text');
+  });
+
+  it('routes a bundle whose info.json type is Fountain, even when its body is named text.md', async () => {
+    const opened = await openZip(textZip({ 'info.json': JSON.stringify({ type: 'net.pointlesslyinsane.fountain' }), 'text.md': 'INT. HOUSE - DAY' }));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readTextBundle(opened.value);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toEqual({ kind: 'fountain', text: 'INT. HOUSE - DAY' });
   });
 
   it('routes a Fountain bundle to the Fountain importer', async () => {

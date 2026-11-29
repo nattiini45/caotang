@@ -68,10 +68,10 @@ function attachFacts(tree: readonly PreviewNode[], read: TextBundleImport): read
 }
 
 /** A TextBundle folder or TextPack zip in the preview, read in the Worker. */
-function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?: { readonly host: ReaderHost; readonly read: TextBundleImport }): ImportPreviewSource {
+function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?: { readonly host: ReaderHost; readonly opened?: boolean; readonly read?: TextBundleImport }): ImportPreviewSource {
   const host = preloaded?.host ?? new ReaderHost();
   let current: TextBundleImport | null = preloaded?.read ?? null;
-  let loaded = preloaded !== undefined;
+  let loaded = preloaded?.read !== undefined;
 
   const readAs = async (signal: AbortSignal): Promise<TextBundleImport> => {
     if (current !== null) return current;
@@ -157,7 +157,7 @@ function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?:
     fileName,
     load: async (progress, signal) => {
       progress(t`Reading ${{ file: fileName }}…`);
-      if (current === null) await host.open(openReq, signal);
+      if (current === null && preloaded?.opened !== true) await host.open(openReq, signal);
       await readAs(signal);
       loaded = true;
     },
@@ -288,14 +288,13 @@ export async function openTextBundleImport(fileName: string, openReq: ReaderOpen
   const host = new ReaderHost();
   try {
     await host.open(openReq, new AbortController().signal);
-    const reply = await host.read({ kind: 'read', reader: 'textbundle' }, new AbortController().signal);
-    if (reply.kind !== 'textbundle') throw new Error(t`It is not a TextBundle import.`);
-    if (!reply.result.ok) {
+    const reply = await host.read({ kind: 'read', reader: 'textbundle-inspect' }, new AbortController().signal);
+    if (reply.kind !== 'textbundle-inspect') throw new Error(t`It is not a TextBundle import.`);
+    if (reply.result.kind === 'fountain') {
       host.dispose();
-      if (reply.result.error.kind === 'fountain') return { kind: 'fountain', text: reply.result.error.text };
-      throw new Error(textbundleErrorText(reply.result.error));
+      return { kind: 'fountain', text: reply.result.text };
     }
-    return { kind: 'preview', source: makeTextBundleSource(fileName, openReq, { host, read: reply.result.value }) };
+    return { kind: 'preview', source: makeTextBundleSource(fileName, openReq, { host, opened: true }) };
   } catch (failure) {
     host.dispose();
     throw failure;
