@@ -9,7 +9,7 @@
  */
 /* lingui-set comment="The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)" */
 
-import { useRef, type ReactNode } from 'react';
+import { useContext, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
@@ -18,9 +18,11 @@ import { folderAccessSupported } from '../app/fs-access.js';
 import { pickedFolderFiles } from './import-folder-files.js';
 import { openImportPreview } from '../import-preview/requests.js';
 import { useReport } from './shared.js';
+import { ScriptImportBridgeContext } from './ScriptImport.js';
 
 export function ManuscriptImportActions(): ReactNode {
   const report = useReport();
+  const scriptBridge = useContext(ScriptImportBridgeContext);
   const textFile = useRef<HTMLInputElement>(null);
   const rtfFile = useRef<HTMLInputElement>(null);
   const rtfdFolder = useRef<HTMLInputElement>(null);
@@ -404,9 +406,14 @@ export function ManuscriptImportActions(): ReactNode {
         report({ text: t`This TextPack is too large to import.`, tone: 'error' });
         return;
       }
-      const { textbundleZipPreviewSource } = await import('../import-preview/textbundle-source.js');
+      const { openTextBundleImport } = await import('../import-preview/textbundle-source.js');
       const bytes = new Uint8Array(await file.arrayBuffer());
-      openImportPreview({ source: textbundleZipPreviewSource(file.name, bytes) });
+      const opened = await openTextBundleImport(file.name, { kind: 'open', reader: 'textbundle-zip', bytes });
+      if (opened.kind === 'fountain') {
+        scriptBridge?.importFountain(file.name, opened.text);
+        return;
+      }
+      openImportPreview({ source: opened.source });
     } catch (failure) {
       failed(file, failure);
     }
@@ -421,13 +428,18 @@ export function ManuscriptImportActions(): ReactNode {
         report({ text: t`The TextBundle is too large to import.`, tone: 'error' });
         return;
       }
-      const { textbundlePreviewSource } = await import('../import-preview/textbundle-source.js');
+      const { openTextBundleImport } = await import('../import-preview/textbundle-source.js');
       const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
       if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The TextBundle is too large to import.`, tone: 'error' });
         return;
       }
-      openImportPreview({ source: textbundlePreviewSource(top, read) });
+      const opened = await openTextBundleImport(top, { kind: 'open', reader: 'textbundle-folder', files: read });
+      if (opened.kind === 'fountain') {
+        scriptBridge?.importFountain(top, opened.text);
+        return;
+      }
+      openImportPreview({ source: opened.source });
     } catch (failure) {
       report({ text: t`The TextBundle could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
     }
@@ -670,7 +682,7 @@ export function ManuscriptImportActions(): ReactNode {
         type="file"
         hidden
         accept=".textpack,.zip,application/zip"
-        aria-label={t`TextPack zip`}
+        aria-label={t`TextPack file`}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';

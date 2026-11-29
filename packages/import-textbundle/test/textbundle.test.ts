@@ -91,6 +91,6 @@ describe('readTextBundle', () => {
     const result = await readTextBundle(opened.value);
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error.kind).toBe('fountain');
+    expect(result.error).toEqual({ kind: 'fountain', text: 'INT. HOUSE - DAY' });
   });
 });

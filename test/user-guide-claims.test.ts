@@ -934,8 +934,9 @@ describe('the captions import (#287)', () => {
     expect(manuscript).toContain('markdownZipPreviewSource(file.name, bytes)');
     expect(manuscript).toContain('markdownFolderPreviewSource(top, read)');
     expect(manuscript).toContain("await import('../import-preview/textbundle-source.js')");
-    expect(manuscript).toContain('textbundlePreviewSource(top, read)');
-    expect(manuscript).toContain('textbundleZipPreviewSource(file.name, bytes)');
+    expect(manuscript).toContain('openTextBundleImport(top, { kind: \'open\', reader: \'textbundle-folder\', files: read })');
+    expect(manuscript).toContain('openTextBundleImport(file.name, { kind: \'open\', reader: \'textbundle-zip\', bytes })');
+    expect(manuscript).toContain('scriptBridge?.importFountain(file.name, opened.text)');
     const source = read('apps/desktop/src/import-preview/markdown-source.ts');
     expect(source).toContain('scanExtra');
     expect(source).toContain("suggested: 'status'");

@@ -43,6 +43,24 @@ describe('a Bear .bear2bk backup', () => {
     expect(text).not.toContain('# The Landing\\n');
   });
 
+  it('keeps a container footnote on the scene block it belongs to', async () => {
+    const result = await read({
+      'Notes/A.textbundle/info.json': bearInfo('One', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'),
+      'Notes/A.textbundle/text.md': 'A claim[^1].\n\n[^1]: First note.',
+      'Notes/B.textbundle/info.json': bearInfo('Two', '2024-01-02T00:00:00Z', '2024-01-02T00:00:00Z'),
+      'Notes/B.textbundle/text.md': 'Another claim[^1].\n\n[^1]: Second note.',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.footnotes?.map((fn) => [fn.label, fn.md])).toEqual([
+      ['1-1', 'First note.'],
+      ['2-1', 'Second note.'],
+    ]);
+    const text = result.value.document.blocks.flatMap((block) => 'text' in block && typeof block.text === 'string' ? [block.text] : []).join('\n');
+    expect(text).toContain('[^1-1]');
+    expect(text).toContain('[^2-1]');
+  });
+
   it('keeps each note’s tags on its own scene, not on the whole import', async () => {
     const result = await read(BACKUP);
     expect(result.ok).toBe(true);

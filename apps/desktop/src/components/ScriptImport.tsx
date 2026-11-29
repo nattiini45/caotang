@@ -10,7 +10,7 @@
  * says so; the file is imported as it is either way (issue #54).
  */
 
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useRef, useState, type ReactNode } from 'react';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
@@ -34,6 +34,14 @@ import { TweeImportDialog } from './TweeImportDialog.js';
 const loadReaders = () => import('../app/script-import-readers.js');
 
 /* lingui-set comment="Interpolated values: choices, count, entries, file, name, scenes, sections, stripped" */
+
+export interface ScriptImportBridge {
+  /** Hand a decoded Fountain body to the existing screenplay importer, as one writer-confirmed file choice. */
+  readonly importFountain: (fileName: string, text: string) => void;
+}
+
+/** The script importer a manuscript-format import may route to (a Fountain-only TextBundle, #282). */
+export const ScriptImportBridgeContext = createContext<ScriptImportBridge | null>(null);
 
 /** What `screenplay.import` hands back (screenplay.md §2.2): the counts it made, and the notices it raised. */
 interface ScriptImportResult {
@@ -263,8 +271,12 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     }
   };
 
+  const bridge: ScriptImportBridge = {
+    importFountain: (fileName, text) => writeScript(fileName, 'fountain', text, scanSentenceOf(fileName, text)),
+  };
+
   return (
-    <>
+    <ScriptImportBridgeContext.Provider value={bridge}>
       <More summary={t`Import…`} className="binder-import">
         <div className="k-more-body">
           {children}
@@ -365,6 +377,6 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
         onImport={() => void importTwee()}
         onCancel={() => setPendingTwee(null)}
       />
-    </>
+    </ScriptImportBridgeContext.Provider>
   );
 }

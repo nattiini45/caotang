@@ -68,10 +68,10 @@ function attachFacts(tree: readonly PreviewNode[], read: TextBundleImport): read
 }
 
 /** A TextBundle folder or TextPack zip in the preview, read in the Worker. */
-function makeTextBundleSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
-  const host = new ReaderHost();
-  let current: TextBundleImport | null = null;
-  let loaded = false;
+function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?: { readonly host: ReaderHost; readonly read: TextBundleImport }): ImportPreviewSource {
+  const host = preloaded?.host ?? new ReaderHost();
+  let current: TextBundleImport | null = preloaded?.read ?? null;
+  let loaded = preloaded !== undefined;
 
   const readAs = async (signal: AbortSignal): Promise<TextBundleImport> => {
     if (current !== null) return current;
@@ -157,7 +157,7 @@ function makeTextBundleSource(fileName: string, openReq: ReaderOpen): ImportPrev
     fileName,
     load: async (progress, signal) => {
       progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
+      if (current === null) await host.open(openReq, signal);
       await readAs(signal);
       loaded = true;
     },
@@ -274,6 +274,32 @@ function byTagFolder(tree: readonly PreviewNode[], read: TextBundleImport): read
     return node.children === undefined ? node : { ...node, children: node.children.map(fill) };
   };
   return roots.map(fill);
+}
+
+export type OpenedTextBundle =
+  | { readonly kind: 'preview'; readonly source: ImportPreviewSource }
+  | { readonly kind: 'fountain'; readonly text: string };
+
+/**
+ * Open a bundle once in the preview Worker and classify it before a dialog is shown. A Fountain-only bundle carries its decoded
+ * text back so the caller can hand it to the existing Fountain importer; a Markdown bundle reuses the same Worker read in the preview.
+ */
+export async function openTextBundleImport(fileName: string, openReq: ReaderOpen): Promise<OpenedTextBundle> {
+  const host = new ReaderHost();
+  try {
+    await host.open(openReq, new AbortController().signal);
+    const reply = await host.read({ kind: 'read', reader: 'textbundle' }, new AbortController().signal);
+    if (reply.kind !== 'textbundle') throw new Error(t`It is not a TextBundle import.`);
+    if (!reply.result.ok) {
+      host.dispose();
+      if (reply.result.error.kind === 'fountain') return { kind: 'fountain', text: reply.result.error.text };
+      throw new Error(textbundleErrorText(reply.result.error));
+    }
+    return { kind: 'preview', source: makeTextBundleSource(fileName, openReq, { host, read: reply.result.value }) };
+  } catch (failure) {
+    host.dispose();
+    throw failure;
+  }
 }
 
 /** A `.textbundle` folder the writer picked: its files' paths, sizes and bytes. */

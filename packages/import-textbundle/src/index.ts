@@ -58,7 +58,7 @@ export interface TextBundleImport {
 
 export type TextBundleError =
   | { kind: 'no-text' }
-  | { kind: 'fountain' }
+  | { kind: 'fountain'; text: string }
   | { kind: 'ask-encoding' }
   | { kind: 'too-large'; bytes: number; limit: number }
   | { kind: 'too-many-lines'; lines: number; limit: number }
@@ -259,7 +259,15 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
   const bundles = bundlesOf(paths);
   if (bundles.length === 0) {
     const fountainPath = paths.find((p) => baseOf(p) === 'text.fountain');
-    if (fountainPath !== undefined) return { ok: false, error: { kind: 'fountain' } };
+    if (fountainPath !== undefined) {
+      const read = await archive.read(fountainPath);
+      if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
+      const decoded = decodePlainText(read.value);
+      if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding' } };
+      if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large', bytes: decoded.bytes, limit: decoded.limit } };
+      if (decoded.status === 'too-many-lines') return { ok: false, error: { kind: 'too-many-lines', lines: decoded.lines, limit: decoded.limit } };
+      return { ok: false, error: { kind: 'fountain', text: decoded.text } };
+    }
     return { ok: false, error: { kind: 'no-text' } };
   }
 
@@ -332,11 +340,22 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
       frontMatter[unit] = facts;
     }
 
+    const labelOf = new Map<string, string>();
+    for (const fn of value.document.footnotes ?? []) labelOf.set(fn.label, container === 'single' ? fn.label : `${index + 1}-${fn.label}`);
+    const unitBlocks = value.document.blocks.map((block) => {
+      if (container === 'single' || (block.kind !== 'heading' && block.kind !== 'para' && block.kind !== 'other')) return block;
+      let md = block.md;
+      for (const [label, namespaced] of labelOf) md = md.split(`[^${label}]`).join(`[^${namespaced}]`);
+      if (block.kind === 'other') return { ...block, md };
+      let blockText = block.text;
+      for (const [label, namespaced] of labelOf) blockText = blockText.split(`[^${label}]`).join(`[^${namespaced}]`);
+      return { ...block, md, text: blockText };
+    });
     const offset = blocks.length;
     // Each note of a container is a chapter of its own, named as the app named it.
     if (container !== 'single') blocks.push({ kind: 'heading', level: 1, text: noteTitle, md: `# ${noteTitle}`, src: { sourceUnit: unit } });
-    blocks.push(...value.document.blocks);
-    for (const fn of value.document.footnotes ?? []) footnotes.push({ ...fn, blockIndex: fn.blockIndex + offset });
+    blocks.push(...unitBlocks);
+    for (const fn of value.document.footnotes ?? []) footnotes.push({ ...fn, label: labelOf.get(fn.label) ?? fn.label, blockIndex: fn.blockIndex + offset });
     losses.push(...(value.document.losses ?? []));
     for (const asset of value.document.assets ?? []) assets.push(asset);
     for (const [token, target] of value.imageTargets) imageTargets.set(token, { target, dir: bundle.files.dir });

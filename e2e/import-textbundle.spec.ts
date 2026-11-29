@@ -123,6 +123,19 @@ const chooseBackup = async (page: Page): Promise<void> => {
   await page.locator('input[type="file"][aria-label="TextPack file"]').setInputFiles({ name: 'notes.bear2bk', mimeType: 'application/zip', buffer: storedZip(BACKUP) });
 };
 
+
+test('a Fountain-only TextBundle routes to the screenplay importer without touching the prose preview', async ({ page }) => {
+  await createProject(page, 'Fountain TextBundle');
+  const buffer = storedZip({
+    'Script.textbundle/info.json': JSON.stringify({ type: 'net.pointlesslyinsane.fountain' }),
+    'Script.textbundle/text.fountain': 'INT. HOUSE - DAY\n\nAlice waves.',
+  });
+  await page.locator('input[type="file"][aria-label="TextPack file"]').setInputFiles({ name: 'script.textpack', mimeType: 'application/zip', buffer });
+
+  await expect.poll(() => traceNames(page)).toContain('screenplay.import');
+  expect(await traceNames(page)).not.toContain('binder.importTree');
+});
+
 test('a Bear backup imports its notes oldest first into Research, with its dates kept and its tags as keywords', async ({ page }) => {
   await createProject(page, 'Bear Backup');
   await chooseBackup(page);
