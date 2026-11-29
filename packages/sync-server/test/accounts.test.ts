@@ -10,7 +10,7 @@ let runtime: Miniflare;
 beforeAll(async () => {
   runtime = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("A local database fixture."); } };', d1Databases: { DB: 'accounts-tests' } });
   const db = await runtime.getD1Database('DB');
-  await applyMigrations(db, ['0001_accounts.sql']);
+  await applyMigrations(db, ['0001_accounts.sql', '0011_desktop_sessions.sql']);
 });
 
 afterAll(async () => { await runtime?.dispose(); });

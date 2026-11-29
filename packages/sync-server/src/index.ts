@@ -26,8 +26,14 @@ export interface SyncServerBindings {
 
 type Identity = { id: string; login: string };
 type DesktopRequest = { id: string; challenge: string; codeTag: string };
-type Ticket = { purpose: 'oauth' | 'session' | 'desktop'; origin: string; expires: number; state?: string; verifier?: string; identity?: Identity; mode?: 'accounts'; account?: { id: string; revision: number }; desktop?: DesktopRequest; client?: 'desktop' };
-type HubAccount = { id: string; githubId: string; revision: number };
+type Ticket = { purpose: 'oauth' | 'session' | 'desktop'; origin: string; expires: number; state?: string; verifier?: string; identity?: Identity; mode?: 'accounts'; account?: { id: string; revision: number }; desktop?: DesktopRequest; client?: 'desktop'; sid?: string };
+/**
+ * A desktop ticket names a session id with a row in `desktop_sessions` (`0011_desktop_sessions.sql`), every protected call
+ * checks that row as well as the account's session revision, and the desktop's own logout deletes the row, so signing out on
+ * that device ends exactly the ticket it presented. "Sign out everywhere" advances the revision and clears every row. A desktop
+ * ticket issued before session ids existed carries none and keeps working until it expires.
+ */
+type HubAccount = { id: string; githubId: string; revision: number; sid?: string };
 type Admission = 'ok' | 'revoked' | 'unavailable';
 const SESSION_COOKIE = '__Host-caotang-session';
 const OAUTH_COOKIE = '__Host-caotang-oauth';
@@ -146,7 +152,12 @@ function unavailable(): Response {
 
 async function admit(env: SyncServerBindings, account: HubAccount): Promise<Admission> {
   try {
-    return await registry(env).session(account.id, account.githubId, account.revision) === null ? 'revoked' : 'ok';
+    if (await registry(env).session(account.id, account.githubId, account.revision) === null) return 'revoked';
+    if (account.sid === undefined) return 'ok';
+    // A desktop socket outlives no logout: its session row is checked on every admission, as an HTTP call checks it.
+    const live = await env.ACCOUNT_DB!.withSession('first-primary').prepare('SELECT 1 AS live FROM desktop_sessions WHERE session_id = ? AND account_id = ?')
+      .bind(account.sid, account.id).first();
+    return live === null ? 'revoked' : 'ok';
   } catch {
     return 'unavailable';
   }
@@ -218,8 +229,11 @@ async function desktopConnection(request: Request, action: string, env: SyncServ
     const { id, githubId, revision } = outcome.account;
     const account = await registry(env).session(id, githubId, revision);
     if (account === null) return reply(401, 'Sign in to continue.');
+    const sid = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    await env.ACCOUNT_DB!.withSession('first-primary').prepare('INSERT INTO desktop_sessions (session_id, account_id, created_at) VALUES (?, ?, ?)')
+      .bind(sid, account.id, Date.now()).run();
     const session = await sign({
-      purpose: 'session', origin: env.PUBLIC_ORIGIN, expires: Date.now() + 28_800_000, mode: 'accounts', client: 'desktop',
+      purpose: 'session', origin: env.PUBLIC_ORIGIN, expires: Date.now() + 28_800_000, mode: 'accounts', client: 'desktop', sid,
       identity: { id: account.githubId, login: account.login }, account: { id: account.id, revision: account.revision },
     }, env);
     return new Response(null, { status: 204, headers: { 'Set-Cookie': cookie(SESSION_COOKIE, session, 28_800), 'Cache-Control': 'no-store' } });
@@ -310,13 +324,27 @@ export default {
     const ticket = await verify(readCookie(request, SESSION_COOKIE), 'session', env);
     if (!ticket) return reply(401, 'Sign in to continue.');
     if (url.pathname === '/v1/auth/logout' && (accountMode(env) || ticket.mode === 'accounts')) {
-      return request.method === 'POST' ? new Response(null, { status: 204, headers: { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0), 'Cache-Control': 'no-store' } }) : reply(405, 'Use POST to sign out.');
+      if (request.method !== 'POST') return reply(405, 'Use POST to sign out.');
+      // A desktop ticket's logout ends it on the server; a browser ticket is only cleared, as before.
+      if (ticket.client === 'desktop' && typeof ticket.sid === 'string' && accountMode(env)) {
+        try {
+          await env.ACCOUNT_DB!.withSession('first-primary').prepare('DELETE FROM desktop_sessions WHERE session_id = ?').bind(ticket.sid).run();
+        } catch {
+          return unavailable();
+        }
+      }
+      return new Response(null, { status: 204, headers: { 'Set-Cookie': cookie(SESSION_COOKIE, '', 0), 'Cache-Control': 'no-store' } });
     }
     let account: DurableAccount | null = null;
     if (accountMode(env)) {
       if (ticket.mode !== 'accounts' || typeof ticket.identity?.id !== 'string' || typeof ticket.account?.id !== 'string' || !Number.isSafeInteger(ticket.account.revision)) return reply(401, 'Sign in to continue.');
       try {
         account = await registry(env).session(ticket.account.id, ticket.identity.id, ticket.account.revision);
+        if (account !== null && ticket.client === 'desktop' && ticket.sid !== undefined) {
+          const live = typeof ticket.sid === 'string' && await env.ACCOUNT_DB!.withSession('first-primary')
+            .prepare('SELECT 1 AS live FROM desktop_sessions WHERE session_id = ? AND account_id = ?').bind(ticket.sid, account.id).first() !== null;
+          if (!live) account = null;
+        }
       } catch {
         return unavailable();
       }
@@ -343,7 +371,10 @@ export default {
       return account ? accountVaultRoute(request, account, env.ACCOUNT_DB!.withSession('first-primary')) : reply(404, 'This API route does not exist.');
     }
     const hub = account ? env.ACCOUNT_HUBS.getByName(account.id) : env.ACCOUNT_HUBS.getByName(ticket.identity!.id);
-    const hubAccount: HubAccount | undefined = account ? { id: account.id, githubId: account.githubId, revision: account.revision } : undefined;
+    const hubAccount: HubAccount | undefined = account ? {
+      id: account.id, githubId: account.githubId, revision: account.revision,
+      ...(ticket.client === 'desktop' && typeof ticket.sid === 'string' ? { sid: ticket.sid } : {}),
+    } : undefined;
     if (url.pathname === '/v1/session') return request.method === 'GET' ? Response.json(account ? { id: account.githubId, login: account.login } : ticket.identity, { headers: { 'Cache-Control': 'no-store' } }) : reply(405, 'Use GET to read the session.');
     if (account && url.pathname === '/v1/account') return request.method === 'GET' ? Response.json({ id: account.id, usage: account.usage }, { headers: { 'Cache-Control': 'no-store' } }) : reply(405, 'Use GET to read the account.');
     if (account && url.pathname === '/v1/auth/logout-all') {
@@ -425,7 +456,7 @@ export class AccountHub extends DurableObject<SyncServerBindings> {
   private account(value: string | null): HubAccount | undefined {
     try {
       const parsed = JSON.parse(value ?? 'null') as Partial<HubAccount> | null;
-      return parsed && typeof parsed.id === 'string' && typeof parsed.githubId === 'string' && Number.isSafeInteger(parsed.revision) ? { id: parsed.id, githubId: parsed.githubId, revision: parsed.revision! } : undefined;
+      return parsed && typeof parsed.id === 'string' && typeof parsed.githubId === 'string' && Number.isSafeInteger(parsed.revision) ? { id: parsed.id, githubId: parsed.githubId, revision: parsed.revision!, ...(typeof parsed.sid === 'string' ? { sid: parsed.sid } : {}) } : undefined;
     } catch {
       return undefined;
     }
@@ -440,7 +471,7 @@ export class AccountHub extends DurableObject<SyncServerBindings> {
   private async live(removed: Set<string>, exclude?: WebSocket): Promise<WebSocket[] | null> {
     const sockets = this.active(removed, exclude);
     const verdicts = new Map<string, Admission>();
-    const keyOf = (account: HubAccount): string => JSON.stringify([account.id, account.githubId, account.revision]);
+    const keyOf = (account: HubAccount): string => JSON.stringify([account.id, account.githubId, account.revision, account.sid ?? null]);
     for (const socket of sockets) {
       const account = this.attachment(socket)?.account;
       if (account && !verdicts.has(keyOf(account))) verdicts.set(keyOf(account), await admit(this.env, account));
