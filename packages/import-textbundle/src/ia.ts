@@ -11,6 +11,14 @@ export interface ContentBlockRef {
   readonly kind: 'markdown' | 'image' | 'csv' | 'other';
 }
 
+
+/** The trailing Authorship block iA Writer writes (`---` … `...`) stays out of the body. */
+export function iaAuthorship(text: string): { body: string; stripped: boolean } {
+  const match = /\n---\s*\n[\s\S]*?\n\.\.\.\s*$/.exec(text);
+  if (match === null) return { body: text, stripped: false };
+  return { body: text.slice(0, match.index), stripped: true };
+}
+
 const MD = /\.(md|markdown|mdown|mkd|txt)$/i;
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|heic|tiff?)$/i;
 const CSV = /\.(csv|tsv)$/i;
@@ -81,6 +89,8 @@ export function csvParagraphs(text: string): string[] {
 export interface ContentBlockExpansion {
   /** The body with every block replaced by what it names. */
   body: string;
+  /** How many included Markdown files carried an Authorship block. */
+  authorship: number;
   /** The Markdown files taken in, in index order (a file listed twice is taken in twice). */
   included: string[];
   /** The pictures the blocks named. */
@@ -100,7 +110,7 @@ const MAX_DEPTH = 8;
  * lists itself, directly or through a cycle, is kept out and reported as missing rather than looping.
  */
 export function expandContentBlocks(text: string, files: ReadonlyMap<string, string>): ContentBlockExpansion {
-  const out: ContentBlockExpansion = { body: '', included: [], images: [], csv: [], missing: [], unsupported: [] };
+  const out: ContentBlockExpansion = { body: '', authorship: 0, included: [], images: [], csv: [], missing: [], unsupported: [] };
 
   const walk = (body: string, stack: readonly string[], depth: number): string => {
     const lines: string[] = [];
@@ -140,8 +150,10 @@ export function expandContentBlocks(text: string, files: ReadonlyMap<string, str
         lines.push(...csvParagraphs(held));
         continue;
       }
+      const stripped = iaAuthorship(held);
+      if (stripped.stripped) out.authorship += 1;
       out.included.push(path);
-      lines.push(walk(held, [...stack, path], depth + 1));
+      lines.push(walk(stripped.body, [...stack, path], depth + 1));
     }
     return lines.join('\n');
   };

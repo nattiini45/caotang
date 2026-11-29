@@ -12,9 +12,9 @@ import { dropUnresolvedPictures, pictureRefusal, type PictureRefusal } from '@ca
 import { naturalCompare, readMarkdownFile, type MarkdownFileFacts } from '@caotang/import-markdown';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { decodePlainText } from '@caotang/import-read/text';
-import { contentBlockRefs, expandContentBlocks } from './ia.js';
+import { contentBlockRefs, expandContentBlocks, iaAuthorship } from './ia.js';
 
-export { contentBlockRefs, csvCells, csvParagraphs, expandContentBlocks, kindOfBlock } from './ia.js';
+export { contentBlockRefs, csvCells, csvParagraphs, expandContentBlocks, iaAuthorship, kindOfBlock } from './ia.js';
 export type { ContentBlockRef, ContentBlockExpansion } from './ia.js';
 
 export type TextBundleApp = 'ulysses' | 'bear' | 'ia-writer' | 'generic';
@@ -119,13 +119,6 @@ export function bearTags(text: string, title: string): { body: string; keywords:
     body = body.replace(new RegExp(`^\\s*#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n`), '');
   }
   return { body, keywords };
-}
-
-/** iA Writer: strip the trailing Authorship block (`---` … `...`), keep `[%key]` variables as text. */
-export function iaAuthorship(text: string): { body: string; stripped: boolean } {
-  const match = /\n---\s*\n[\s\S]*?\n\.\.\.\s*$/.exec(text);
-  if (match === null) return { body: text, stripped: false };
-  return { body: text.slice(0, match.index), stripped: true };
 }
 
 /** One bundle's files in the archive: its text, and the `info.json` beside it. */
@@ -369,6 +362,7 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
       text = expanded.body;
       blockCount += expanded.included.length + expanded.images.length;
       csvCount += expanded.csv.length;
+      authorship = authorship || expanded.authorship > 0;
       missing.push(...expanded.missing);
       unsupported.push(...expanded.unsupported);
     }
@@ -479,10 +473,17 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
   if (unsupported.length > 0) notices.push({ kind: 'ia-block-unsupported', paths: [...new Set(unsupported)] });
   if (dateCount > 0) notices.push({ kind: 'bear-dates', count: dateCount });
 
-  const dropped = dropUnresolvedPictures(blocks, new Set(assetData.keys()), plainTargets, refused, remoteRefs);
+  // Footnote bodies are Markdown too, so an image named only there is rewritten as faithfully as one in a paragraph.
+  const footnoteBlocks = footnotes.map((fn) => ({ kind: 'para' as const, md: fn.md, text: fn.md }));
+  const dropped = dropUnresolvedPictures([...blocks, ...footnoteBlocks], new Set(assetData.keys()), plainTargets, refused, remoteRefs);
   losses.push(...dropped.losses);
+  const keptBlocks = dropped.blocks.slice(0, blocks.length);
+  const keptFootnotes = footnotes.map((fn, index) => {
+    const rewritten = dropped.blocks[blocks.length + index];
+    return rewritten !== undefined && rewritten.kind === 'para' ? { ...fn, md: rewritten.md } : fn;
+  });
   const keptAssets = assets.filter((asset) => assetData.has(asset.ref));
-  const document: ImportDocument = { blocks: dropped.blocks, footnotes, losses, assets: keptAssets, ...(title === '' ? {} : { metadata: { title } }) };
+  const document: ImportDocument = { blocks: keptBlocks, footnotes: keptFootnotes, losses, assets: keptAssets, ...(title === '' ? {} : { metadata: { title } }) };
   return { ok: true, value: { document, frontMatter, title, assetData, app, notices, bundles: notes, container } };
 }
 

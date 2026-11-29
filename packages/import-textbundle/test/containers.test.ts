@@ -157,6 +157,18 @@ describe('a Ulysses group export', () => {
     expect(result.value.document.losses?.filter((loss) => loss.code === 'image-unreadable')).toHaveLength(2);
   });
 
+  it('rewrites an unresolved picture inside a footnote body too', async () => {
+    const result = await read({
+      'G/01.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'com.ulyssesapp.mac', title: 'One' }),
+      'G/01.textbundle/text.md': 'Text.[^a]\n\n[^a]: note ![missing](assets/missing.png)',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.footnotes?.[0]?.md).toBe('note missing');
+    expect(JSON.stringify(result.value.document.footnotes)).not.toContain('import:markdown-image');
+    expect(result.value.document.losses?.some((loss) => loss.code === 'image-unreadable')).toBe(true);
+  });
+
   it('resolves a percent-encoded picture name', async () => {
     const result = await read({
       'G/01.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'com.ulyssesapp.mac', title: 'One' }),
@@ -213,6 +225,17 @@ describe('an iA Writer project archive', () => {
     const assets = result.value.document.assets ?? [];
     expect(assets).toHaveLength(1);
     expect(payload(result.value.assetData.get(assets[0]!.ref))).toBe('the-lamp-picture');
+  });
+
+  it('keeps an included chapter’s Authorship block out of the body too', async () => {
+    const result = await read({
+      ...PROJECT,
+      'Book.textbundle/Chapter 2.md': '# Chapter Two\n\nThe letter arrived.\n---\nauthor: Jane\n...',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(JSON.stringify(result.value.document.blocks)).not.toContain('author: Jane');
+    expect(result.value.notices).toContainEqual({ kind: 'ia-authorship' });
   });
 
   it('turns the CSV into paragraphs and names it as an approximation', async () => {
