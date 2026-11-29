@@ -8,6 +8,10 @@ const account: AccountBridge = {
   check: () => ipcRenderer.invoke('account:check'),
   cancel: () => ipcRenderer.invoke('account:cancel'),
   signOut: () => ipcRenderer.invoke('account:sign-out'),
+  rememberKey: (account, key) => ipcRenderer.invoke('account:remember-key', account, key),
+  rememberedKey: (account) => ipcRenderer.invoke('account:remembered-key', account),
+  forgetKey: (account) => ipcRenderer.invoke('account:forget-key', account),
+  keychain: () => ipcRenderer.invoke('account:keychain'),
   request: (request) => ipcRenderer.invoke('account:request', request),
   abort: (id) => { void ipcRenderer.invoke('account:abort', id); },
 };

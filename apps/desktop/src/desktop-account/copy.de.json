@@ -9,7 +9,7 @@
   "cancel": "Abbrechen",
   "unlock": "Projekte entsperren",
   "passphrase": "Verschlüsselungspassphrase",
-  "unlockHelp": "Verwenden Sie die Passphrase für Ihre Kontoprojekte. Sie wird nicht an den Server gesendet.",
+  "unlockHelp": "Verwenden Sie die Passphrase, mit der Sie Ihre Kontoprojekte entsperren. Sie wird nicht an den Server gesendet. Dieser Computer merkt sich den entsperrten Schlüssel im Schlüsselbund des Systems, bis Sie sich abmelden.",
   "invalid": "Geben Sie die HTTPS-Adresse des Kontoservers ohne Pfad ein.",
   "unavailable": "Der Kontoserver hat nicht wie erwartet geantwortet. Prüfen Sie die Adresse und versuchen Sie es erneut.",
   "expired": "Diese Verbindung ist nicht mehr verfügbar. Starten Sie eine neue Verbindung.",
@@ -37,5 +37,8 @@
   "exportBundle": "Bundle exportieren",
   "exportFailed": "Das Bundle konnte nicht exportiert werden. Lassen Sie dieses Fenster offen und versuchen Sie es erneut.",
   "signIn": "Im Browser anmelden",
-  "otherServer": "Anderen Kontoserver verwenden"
+  "otherServer": "Anderen Kontoserver verwenden",
+  "rememberedStale": "Ihr Kontoschlüssel hat sich geändert, seit dieser Computer ihn zuletzt entsperrt hat. Geben Sie Ihre Passphrase erneut ein.",
+  "noKeychain": "Dieser Computer hat keinen Schlüsselbund des Systems. Caotang fragt deshalb bei jedem Öffnen Ihrer Kontoprojekte nach Ihrer Passphrase.",
+  "unsentSignOut": "Einige Änderungen von diesem Computer sind noch nicht in Ihrem Konto angekommen. Öffnen Sie das Projekt und senden Sie sie oder exportieren Sie ein Bündel, bevor Sie sich abmelden."
 }

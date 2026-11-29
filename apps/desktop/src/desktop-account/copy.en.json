@@ -9,7 +9,7 @@
   "cancel": "Cancel",
   "unlock": "Unlock your projects",
   "passphrase": "Encryption passphrase",
-  "unlockHelp": "Use the passphrase that unlocks your account projects. It is not sent to the server.",
+  "unlockHelp": "Use the passphrase that unlocks your account projects. It is not sent to the server. This computer remembers the unlocked key in its system keychain until you sign out.",
   "invalid": "Enter the account server’s HTTPS address without a path.",
   "unavailable": "The account server did not answer as expected. Check the address and try again.",
   "expired": "This connection is no longer available. Start a new one.",
@@ -37,5 +37,8 @@
   "exportBundle": "Export bundle",
   "exportFailed": "The bundle could not be exported. Keep this window open and try again.",
   "signIn": "Sign in in your browser",
-  "otherServer": "Use another account server"
+  "otherServer": "Use another account server",
+  "rememberedStale": "Your account key changed since this computer last unlocked it. Enter your passphrase again.",
+  "noKeychain": "This computer has no system keychain, so Caotang asks for your passphrase each time you open your account projects.",
+  "unsentSignOut": "Some changes from this computer have not reached your account yet. Open the project and send them, or export a bundle, before signing out."
 }

@@ -55,12 +55,13 @@ test('account projects opens a packaged window without the local studio bridge',
       const event = await delivered;
       const actual = await target.crypto.subtle.deriveBits(algorithm, event.data, 256);
       return {
+        frameBridge: 'caotangAccount' in target,
         origin: event.origin,
         fromAccountWindow: event.source === window,
         extractable: event.data.extractable,
         derivesSameBits: new Uint8Array(actual).every((byte, index) => byte === expected[index]),
       };
-    })).toEqual({ origin: 'app://account', fromAccountWindow: true, extractable: false, derivesSameBits: true });
+    })).toEqual({ frameBridge: false, origin: 'app://account', fromAccountWindow: true, extractable: false, derivesSameBits: true });
   } finally {
     await closeShell(electron);
   }

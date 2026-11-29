@@ -25,6 +25,10 @@ export interface AccountBridge {
   check(): Promise<AccountState>;
   cancel(): Promise<AccountState>;
   signOut(): Promise<AccountState>;
+  rememberKey(account: string, key: string): Promise<boolean>;
+  rememberedKey(account: string): Promise<string | null>;
+  forgetKey(account: string): Promise<void>;
+  keychain(): Promise<boolean>;
   request(request: AccountRequest): Promise<AccountResponse>;
   abort(id: string): void;
 }
