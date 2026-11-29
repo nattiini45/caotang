@@ -342,6 +342,9 @@ importers:
       '@caotang/import-kanka':
         specifier: workspace:*
         version: link:../../packages/import-kanka
+      '@caotang/import-markdown':
+        specifier: workspace:*
+        version: link:../../packages/import-markdown
       '@caotang/import-novelwriter':
         specifier: workspace:*
         version: link:../../packages/import-novelwriter
@@ -1102,6 +1105,18 @@ importers:
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../import-read
+
+  packages/import-markdown:
+    dependencies:
+      '@caotang/import-core':
+        specifier: workspace:*
+        version: link:../import-core
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+      '@caotang/store':
+        specifier: workspace:*
+        version: link:../store
 
   packages/import-novelwriter:
     dependencies:

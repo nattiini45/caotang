@@ -17,6 +17,8 @@ import type { ReaderOpen, ReaderRead, ReaderResult, SerializableRtfResult } from
 
 type State =
   | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland' | 'scapple'; readonly bytes: Uint8Array }
+  | { readonly reader: 'markdown'; readonly bytes: Uint8Array; readonly fileName: string }
+  | { readonly reader: 'markdown-archive'; readonly archive: ImportArchive }
   | { readonly reader: 'rtfd'; readonly archive: ImportArchive }
   | { readonly reader: 'html'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly reader: 'html-archive'; readonly archive: ImportArchive }
@@ -38,8 +40,8 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
   let state: State | null = null;
 
   const open = async (req: ReaderOpen): Promise<void> => {
-    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'plottr' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland' || req.reader === 'scapple') {
-      state = { reader: req.reader, bytes: req.bytes };
+    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'plottr' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland' || req.reader === 'scapple' || req.reader === 'markdown') {
+      state = req.reader === 'markdown' ? { reader: req.reader, bytes: req.bytes, fileName: req.fileName } : { reader: req.reader, bytes: req.bytes };
       return;
     }
     if (req.reader === 'html') {
@@ -56,7 +58,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     }
     const { openFolder, openZip } = await import('@caotang/import-read/zip');
     const archive =
-      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter'
+      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'markdown-zip'
         ? await openZip(req.bytes)
         : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
     if (!archive.ok) throw new Error(archive.error.message);
@@ -65,6 +67,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     else if (req.reader === 'kanka') state = { reader: 'kanka', archive: archive.value };
     else if (req.reader === 'docx') state = { reader: 'docx', bytes: req.bytes, archive: archive.value };
     else if (req.reader === 'novelwriter' || req.reader === 'novelwriter-folder') state = { reader: 'novelwriter', archive: archive.value };
+    else if (req.reader === 'markdown-zip' || req.reader === 'markdown-folder') state = { reader: 'markdown-archive', archive: archive.value };
     else state = { reader: 'rtfd', archive: archive.value };
   };
 
@@ -122,6 +125,12 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       if (state.reader !== 'scapple') throw new Error('The import reader is not a Scapple reader.');
       const { readScapple } = await import('@caotang/import-scapple');
       return { kind: 'scapple', result: readScapple(state.bytes) };
+    }
+    if (req.reader === 'markdown') {
+      const { readMarkdownFile, readMarkdownArchive } = await import('@caotang/import-markdown');
+      if (state.reader === 'markdown') return { kind: 'markdown', result: readMarkdownFile(state.bytes, state.fileName ?? 'Markdown.md') };
+      if (state.reader === 'markdown-archive') return { kind: 'markdown', result: await readMarkdownArchive(state.archive) };
+      throw new Error('The import reader is not a Markdown reader.');
     }
     if (req.reader === 'novelwriter') {
       if (state.reader !== 'novelwriter') throw new Error('The import reader is not a novelWriter reader.');
