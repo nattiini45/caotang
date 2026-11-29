@@ -121,6 +121,16 @@ describe('readNovelWriter', () => {
   });
 
 
+  it('starts a headingless manuscript file in its own chapter', async () => {
+    const project = PROJECT.replace('<item handle="0000000000003"', '<item handle="000000000000b" parent="0000000000001" root="0000000000001" order="9" type="FILE" class="NOVEL" layout="DOCUMENT"><name>Second file</name></item>\n<item handle="0000000000003"');
+    const result = await read({ ...fixture(), 'nwProject.nwx': project, 'content/000000000000b.nwd': 'Unheaded prose.' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const chapters = result.value.parts[0]?.chapters ?? [];
+    expect(chapters.find((chapter) => chapter.title === 'Second file')?.scenes[0]?.body).toContain('Unheaded prose.');
+    expect(chapters.find((chapter) => chapter.title === 'Chapter One')?.scenes.some((scene) => scene.body.includes('Unheaded prose.'))).toBe(false);
+  });
+
   it('keeps chapter heading comments in the approximation scene', async () => {
     const chapter = CHAPTER.replace('%Synopsis: The opening chapter.', '%Synopsis: The opening chapter.\n% A chapter-only comment.');
     const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });

@@ -518,6 +518,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
   };
 
   for (const item of documents.filter((entry) => effectiveClass(entry) === 'NOVEL' && entry.layout !== 'NOTE')) {
+    chapter = undefined;
     const segments = parseDocument(documentText(item));
     for (const segment of segments) {
       if (segment.level === 1) {
