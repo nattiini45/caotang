@@ -123,6 +123,7 @@ jobs:
           name: caotang-windows-exe-unsigned
           path: apps/desktop-shell/release/win-unpacked/Caotang.exe
           if-no-files-found: error
+          retention-days: 7
 
       - name: Upload the unpacked app (the installer is built from it)
         uses: actions/upload-artifact@v7
@@ -130,6 +131,7 @@ jobs:
           name: caotang-windows-unpacked
           path: apps/desktop-shell/release/win-unpacked/
           if-no-files-found: error
+          retention-days: 7
 
   sign-windows-exe:
     needs: build-windows
@@ -163,6 +165,7 @@ jobs:
           name: caotang-windows-exe-signed
           path: signed/Caotang.exe
           if-no-files-found: error
+          retention-days: 7
 
   # Builds the installer from the unpacked app: with the signed Caotang.exe when signing is on, the unsigned one when it is off.
   # It must not run when signing is on but the first pass failed, so an installer never embeds an unsigned Caotang.exe by accident.
@@ -226,6 +229,7 @@ jobs:
           name: caotang-windows-installer-unsigned
           path: apps/desktop-shell/release/Caotang-Setup-${{ needs.build-windows.outputs.version }}.exe
           if-no-files-found: error
+          retention-days: 7
 
       - name: Upload the installer's SHA-256
         uses: actions/upload-artifact@v7
@@ -233,6 +237,7 @@ jobs:
           name: caotang-windows-installer-unsigned-sha256
           path: apps/desktop-shell/release/SHA256SUMS
           if-no-files-found: error
+          retention-days: 7
 
   sign-windows-installer:
     needs: [build-windows, package-windows-installer]
@@ -277,6 +282,7 @@ jobs:
             signed/Caotang-Setup-${{ needs.build-windows.outputs.version }}.exe
             signed/SHA256SUMS
           if-no-files-found: error
+          retention-days: 7
 
   build-mac-linux:
     name: build (${{ matrix.target }})
@@ -369,6 +375,7 @@ jobs:
             apps/desktop-shell/release/*.AppImage
             apps/desktop-shell/release/SHA256SUMS
           if-no-files-found: error
+          retention-days: 7
 
   # Publishes the tag as a GitHub pre-release once every package exists. Only a tag push reaches it; on workflow_dispatch it is
   # skipped, so a manual run still publishes nothing. It accepts a skipped signing job only while signing is off, exactly as

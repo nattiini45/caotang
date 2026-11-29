@@ -309,7 +309,7 @@ jobs:
           name: chromium-blob-report-${{ matrix.shard }}
           path: blob-report/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   e2e_reports:
     name: merge Chromium reports
@@ -339,14 +339,14 @@ jobs:
       - name: Merge Chromium shards into one HTML report
         run: pnpm exec playwright merge-reports --reporter=html ./all-chromium-blob-reports
 
-      - name: Upload the Chromium HTML report
-        if: ${{ !cancelled() }}
+      - name: Upload the Chromium HTML report when a shard failed
+        if: ${{ !cancelled() && needs.e2e_shards.result != 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: chromium-playwright-report
           path: playwright-report/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
 
   e2e_modern:
     name: e2e (chromium, Modern gate)
@@ -381,7 +381,7 @@ jobs:
         with:
           name: playwright-report-modern-gate
           path: playwright-report/
-          retention-days: 7
+          retention-days: 3
 
   # Classic lock-in (modern-interface.md §15.4): screenshots of Classic's surfaces, light and dark, at a zero-pixel threshold
   # (e2e/visual/classic.spec.ts), and Modern's from M4 (e2e/visual/modern.spec.ts), in the pinned Playwright image so fonts and
@@ -428,7 +428,7 @@ jobs:
             e2e/visual/__snapshots__/
             test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7
 
   e2e_browsers:
     name: Firefox and WebKit E2E
@@ -497,7 +497,7 @@ jobs:
         with:
           name: xlsx-corpus
           path: ${{ env.CAOTANG_XLSX_OUT }}/
-          retention-days: 7
+          retention-days: 3
 
       - name: Upload the DOCX corpus and the LibreOffice logs on failure
         if: failure()
@@ -505,7 +505,7 @@ jobs:
         with:
           name: docx-corpus
           path: ${{ env.CAOTANG_DOCX_OUT }}/
-          retention-days: 7
+          retention-days: 3
 
   pdf-validate:
     runs-on: ubuntu-latest
@@ -573,4 +573,4 @@ jobs:
         with:
           name: pdf-corpus
           path: ${{ env.CAOTANG_PDF_OUT }}/
-          retention-days: 7
+          retention-days: 3
