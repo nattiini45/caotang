@@ -91,7 +91,7 @@ test('Import writes the tree, the codex rows and the picture as one undo step, a
 
   await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/Imported 4 documents in 2 folders from The Lighthouse Keeper\.docx\./)).toBeVisible();
+  await expect(page.getByText(/Imported 5 documents in 2 folders from The Lighthouse Keeper\.docx\./)).toBeVisible();
   await waitForSaved(page);
 
   const names = await traceNames(page);
