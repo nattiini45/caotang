@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { openOsVault } from '@caotang/gateway/keys/os-vault';
-import { accountOrigin, createAccountPort } from '../src/account-port.mjs';
+import { accountOrigin, accountProjects, createAccountPort } from '../src/account-port.mjs';
 
 const ORIGIN = 'https://account.example';
 const OTHER = 'https://other.example';
@@ -65,6 +65,16 @@ describe('the native account port', () => {
     expect(h.call).toHaveBeenCalledTimes(before);
     expect(await h.port.signOut()).toEqual({ kind: 'signed-out' });
     expect(h.vault.keysFor(ORIGIN)).toHaveLength(0);
+  });
+
+  it('passes the local window only project names and ids in a known state', () => {
+    expect(accountProjects({ state: 'ready', projects: [{ id: 'p-1', name: 'Harbour', wrappedKey: 'secret' }] }))
+      .toEqual({ state: 'ready', projects: [{ id: 'p-1', name: 'Harbour' }] });
+    expect(accountProjects({ state: 'locked', projects: [{ id: 'p-1', name: 'Harbour' }] })).toEqual({ state: 'locked', projects: [] });
+    expect(accountProjects({ state: 'none', projects: [] })).toBeNull();
+    expect(accountProjects({ state: 'ready', projects: [{ id: '../p', name: 'x' }] })).toBeNull();
+    expect(accountProjects({ state: 'ready', projects: [{ id: 'p', name: 'x'.repeat(201) }] })).toBeNull();
+    expect(accountProjects({ state: 'ready', projects: Array.from({ length: 1001 }, (_, i) => ({ id: `p${i}`, name: 'x' })) })).toBeNull();
   });
 
   it('remembers an unlocked key per origin and account, and sign-out removes it with the session', async () => {

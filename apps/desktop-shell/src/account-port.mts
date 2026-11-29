@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { OsKeyVault } from '@caotang/gateway/keys/os-vault';
-import type { AccountRequest, AccountResponse, AccountState } from './account-contract.cjs';
+import type { AccountProjects, AccountRequest, AccountResponse, AccountState } from './account-contract.cjs';
 
 const COOKIE_NAME = '__Host-caotang-session';
 const LIMIT = 64 * 1024 * 1024;
@@ -25,6 +25,23 @@ function vaultId(origin: string): string {
 }
 
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const STATES = new Set(['signed-out', 'locked', 'ready']);
+
+export function accountProjects(input: unknown): AccountProjects | null {
+  if (input === null || typeof input !== 'object') return null;
+  const { state, projects } = input as Record<string, unknown>;
+  if (typeof state !== 'string' || !STATES.has(state) || !Array.isArray(projects) || projects.length > 1000) return null;
+  const rows: { id: string; name: string }[] = [];
+  for (const project of projects) {
+    if (project === null || typeof project !== 'object') return null;
+    const { id, name } = project as Record<string, unknown>;
+    if (typeof id !== 'string' || !ACCOUNT_ID.test(id) || typeof name !== 'string' || name.length > 200) return null;
+    rows.push({ id, name });
+  }
+  return { state: state as AccountProjects['state'], projects: state === 'ready' ? rows : [] };
+}
+
+
 const REMEMBERED = /^[0-9A-Z-]{16,256}$/;
 
 function keyId(origin: string, account: string): string {

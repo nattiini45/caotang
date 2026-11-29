@@ -4763,6 +4763,10 @@ msgstr "Accept them"
 msgid "Accept, and list what was deleted"
 msgstr "Accept, and list what was deleted"
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Account projects"
+msgstr "Account projects"
+
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Act"
@@ -10550,6 +10554,10 @@ msgstr "Enter the extra headers again for the new endpoint."
 #: packages/gateway/src/profiles.ts
 msgid "gateway.invalid.modelName"
 msgstr "Enter the model name, for example openai/gpt-4.1-mini."
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Enter your encryption passphrase once to see your account projects on this computer."
+msgstr "Enter your encryption passphrase once to see your account projects on this computer."
 
 #: apps/desktop/src/components/CodexGraph.tsx
 msgid "Entries and their links"
@@ -16595,6 +16603,7 @@ msgid "Open"
 msgstr "Open"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#: apps/desktop/src/components/AccountProjects.tsx
 #: apps/desktop/src/components/Home.tsx
 msgctxt "project action"
 msgid "Open"
@@ -16604,6 +16613,11 @@ msgstr "Open"
 #: apps/desktop/src/app/agent-model.ts
 msgid "Open “{title}” to read the draft for step {number} before you approve it."
 msgstr "Open “{title}” to read the draft for step {number} before you approve it."
+
+#. Accessible name of the Open button on an account project. {name} is the project name.
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Open {name} from your account"
+msgstr "Open {name} from your account"
 
 #. The Inspector's picture strip. Interpolated values: title is a picture's caption or file name, a writer's own text.
 #: apps/desktop/src/components/InspectorPictures.tsx
@@ -21852,6 +21866,14 @@ msgstr "Sibling scenes overlap in time"
 msgid "Sidebar"
 msgstr "Sidebar"
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Sign in once on this computer and your account projects stay in sync here."
+msgstr "Sign in once on this computer and your account projects stay in sync here."
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Sign in to sync your projects"
+msgstr "Sign in to sync your projects"
+
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Sign-in"
@@ -22774,6 +22796,10 @@ msgstr "Switch to Ask and run this plan"
 #: apps/desktop/src/app/palette-model.ts
 msgid "Switch to the Classic interface"
 msgstr "Switch to the Classic interface"
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Synced with your account"
+msgstr "Synced with your account"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
@@ -26354,6 +26380,10 @@ msgstr "Their first words"
 msgid "Theme"
 msgstr "Theme"
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "There are no projects on your account yet. Create one in the browser."
+msgstr "There are no projects on your account yet. Create one in the browser."
+
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #: apps/desktop/src/components/timeline/Agenda.tsx
 msgid "There are no scenes in the manuscript yet. Write a scene, and it appears here."
@@ -28231,6 +28261,10 @@ msgstr "Unknown status"
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Unknown value"
 msgstr "Unknown value"
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Unlock your account projects"
+msgstr "Unlock your account projects"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts

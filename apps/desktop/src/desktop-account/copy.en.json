@@ -23,7 +23,7 @@
   "unreadable": "Some projects could not be opened with this account key.",
   "noProjects": "There are no projects yet. Create one on your account in the browser.",
   "openFailed": "Could not open this project. Try again.",
-  "edit": "Open for editing",
+  "edit": "Open",
   "read": "View read-only",
   "elsewhere": "This project is open for editing on another device.",
   "takeover": "Edit here instead",

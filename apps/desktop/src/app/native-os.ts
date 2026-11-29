@@ -18,6 +18,13 @@ export function osBridge(): NativeOsBridge | undefined {
   return bridge !== undefined && bridge.version >= 3 ? bridge.os : undefined;
 }
 
+/** The account calls, only in a shell of version 8 or later (desktop.md §Account connector). */
+export function accountBridge(): Pick<NativeOsBridge, 'accountProjects' | 'onAccountProjects' | 'openAccount'> | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const bridge = window.caotangDesktop;
+  return bridge !== undefined && bridge.version >= 8 ? bridge.os : undefined;
+}
+
 export function canSetCloseToTray(): boolean {
   return typeof window !== 'undefined' && (window.caotangDesktop?.version ?? 0) >= 7;
 }

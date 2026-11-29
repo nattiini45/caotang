@@ -4,6 +4,11 @@ export type AccountState =
   | { readonly kind: 'signed-in' }
   | { readonly kind: 'refused'; readonly reason: 'invalid-address' | 'unavailable' | 'expired' | 'unsupported' };
 
+export interface AccountProjects {
+  readonly state: 'none' | 'signed-out' | 'locked' | 'ready';
+  readonly projects: readonly { readonly id: string; readonly name: string }[];
+}
+
 export interface AccountRequest {
   readonly id: string;
   readonly url: string;
@@ -31,4 +36,9 @@ export interface AccountBridge {
   keychain(): Promise<boolean>;
   request(request: AccountRequest): Promise<AccountResponse>;
   abort(id: string): void;
+  publish(projects: AccountProjects): Promise<void>;
+  takeOpen(): Promise<string | null>;
+  onOpenProject(listener: (projectId: string) => void): () => void;
+  onCloseRequest(listener: () => void): () => void;
+  hide(): Promise<void>;
 }
