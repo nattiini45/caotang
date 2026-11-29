@@ -113,6 +113,22 @@ describe('codex.importBatch — the apply', () => {
     expect(result.value.undoGroupId).toBeDefined();
   });
 
+  it('creates typed relations between entries of the same import', () => {
+    const h = harness();
+    const pages = [{ title: 'Mara', body: 'Mara keeps the light.' }, { title: 'Tomas', body: 'Tomas rows the ferry.' }];
+    const result = h.exec(h.command({
+      entries: [
+        { name: 'Mara', page: 0, cite: quoteAt(pages[0]!.body, 'Mara'), relations: [{ target: 'Tomas', label: 'knows' }] },
+        { name: 'Tomas', page: 1, cite: quoteAt(pages[1]!.body, 'Tomas') },
+      ],
+      pages,
+    }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const [mara, tomas] = h.state.manifest.codex ?? [];
+    expect(mara?.relations).toEqual([{ id: expect.stringMatching(/^rel_[0-9A-HJKMNP-TV-Z]{10}$/), targetId: tomas?.id, label: 'knows' }]);
+  });
+
   it('is one undo group: one Undo returns the project to the bytes it had', () => {
     const h = harness();
     const before = bytesOf(h.state);

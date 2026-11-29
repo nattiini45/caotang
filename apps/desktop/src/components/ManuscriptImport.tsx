@@ -33,6 +33,7 @@ export function ManuscriptImportActions(): ReactNode {
   const tableFile = useRef<HTMLInputElement>(null);
   const yw7File = useRef<HTMLInputElement>(null);
   const plottrFile = useRef<HTMLInputElement>(null);
+  const scappleFile = useRef<HTMLInputElement>(null);
   const novelWriterZip = useRef<HTMLInputElement>(null);
   const novelWriterFolder = useRef<HTMLInputElement>(null);
 
@@ -257,6 +258,19 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
+  const openScapple = async (file: File): Promise<void> => {
+    try {
+      if (file.size > 64 * 1024 * 1024) {
+        report({ text: t`This Scapple board is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { scapplePreviewSource } = await import('../import-preview/scapple-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: scapplePreviewSource(file.name, bytes) });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
 
   const openNovelWriterZip = async (file: File): Promise<void> => {
     try {
@@ -389,6 +403,9 @@ export function ManuscriptImportActions(): ReactNode {
       </button>
       <button type="button" className="button is-quiet" onClick={() => plottrFile.current?.click()}>
         <Trans>Import Plottr…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => scappleFile.current?.click()}>
+        <Trans>Import Scapple…</Trans>
       </button>
       <button type="button" className="button is-quiet" onClick={() => kankaFile.current?.click()}>
         <Trans>Import Kanka…</Trans>
@@ -551,6 +568,18 @@ export function ManuscriptImportActions(): ReactNode {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file !== undefined) void openPlottr(file);
+        }}
+      />
+      <input
+        ref={scappleFile}
+        type="file"
+        hidden
+        accept=".scap,text/xml"
+        aria-label={t`Scapple board`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openScapple(file);
         }}
       />
       <input

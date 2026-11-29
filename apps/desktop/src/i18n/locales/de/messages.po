@@ -642,6 +642,12 @@ msgstr "(etwa {tokens} Token)"
 msgid "(changed)"
 msgstr "(geändert)"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "(empty note)"
+msgstr "(leere Notiz)"
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "(MORE) and (CONT’D) where a speech crosses a page"
@@ -768,6 +774,11 @@ msgstr "{applied, plural, one {# Tag wurde zum Schlagwort} other {# Tags wurden 
 #: apps/desktop/src/components/InterruptedRuns.tsx
 msgid "{applied} of {total} {total, plural, one {step} other {steps}} applied"
 msgstr "{applied} von {total} {total, plural, one {Schritt angewendet} other {Schritten angewendet}}"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "{arrowCount, plural, one {# arrow} other {# arrows}}"
+msgstr "{arrowCount, plural, one {# Pfeil} other {# Pfeile}}"
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
@@ -1117,6 +1128,11 @@ msgstr "{count, plural, one {# Modus} other {# Modi}}"
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{count, plural, one {# move} other {# moves}}"
 msgstr "{count, plural, one {# Verschiebung} other {# Verschiebungen}}"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "{count, plural, one {# note} other {# notes}}"
+msgstr "{count, plural, one {# Notiz} other {# Notizen}}"
 
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
@@ -1671,6 +1687,11 @@ msgstr "{documents, plural, one {# Dokument} other {# Dokumente}}"
 msgid "{documents, plural, one {# document} other {# documents}}: {extractCalls, plural, one {# extraction call} other {# extraction calls}}, and at most {verifyCalls, plural, one {# verification call} other {# verification calls}}, about {tokens} tokens at most. Up to {findings} findings are recorded in the inbox."
 msgstr "{documents, plural, one {# Dokument} other {# Dokumente}}: {extractCalls, plural, one {# Extraktionsaufruf} other {# Extraktionsaufrufe}} und höchstens {verifyCalls, plural, one {# Prüfaufruf} other {# Prüfaufrufe}}, etwa {tokens} Token maximal. Bis zu {findings} Feststellungen landen im Posteingang."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "{documents, plural, one {Import # document} other {Import # documents}}"
+msgstr "{documents, plural, one {# Dokument importieren} other {# Dokumente importieren}}"
+
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/Home.tsx
 msgid "{documents} · {words}"
@@ -2070,6 +2091,11 @@ msgstr "{iframes, plural, one {# Iframe wurde entfernt} other {# Iframes wurden 
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "{iframes, plural, one {# iframe} other {# iframes}} removed."
 msgstr "{iframes, plural, one {# Iframe} other {# Iframes}} entfernt."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "{imageCount, plural, one {# embedded image} other {# embedded images}}"
+msgstr "{imageCount, plural, one {# eingebettetes Bild} other {# eingebettete Bilder}}"
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
@@ -3259,6 +3285,11 @@ msgstr "{title} (beibehalten von vor einem Neuladen)"
 msgid "{title} could not be drawn"
 msgstr "{title} konnte nicht gezeichnet werden"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "{title} has more than {value} connections in one list; the rest are left out."
+msgstr "{title} hat mehr als {value} Verbindungen in einer Liste; der Rest bleibt ausgeschlossen."
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "{title} is not in a comic book"
@@ -4194,6 +4225,11 @@ msgstr "Ein neuerer gespeicherter Projektstand hat die Wiederherstellung abgeleh
 #: apps/desktop/src/components/AgentQueue.tsx
 msgid "A note while a card waits"
 msgstr "Eine Notiz, während eine Karte wartet"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "A note without a valid numeric id was left out."
+msgstr "Eine Notiz ohne gültige numerische ID wurde ausgelassen."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
@@ -5888,6 +5924,11 @@ msgstr "Die Pfeiltasten wechseln zwischen Szenen. Eingabe öffnet eine Szene, di
 msgid "Arrows move, F2 renames, Space leaves out, Alt+arrows reorder, Ctrl+M merges with the next."
 msgstr "Pfeile verschieben, F2 benennt um, Leertaste lässt weg, Alt+Pfeile ordnen um, Strg+M verschmilzt mit dem nächsten."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "As codex type"
+msgstr "Als Kodex-Typ"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #. Modern interface, the bottom ornament: the Write, Board, Timeline, Codex and Pictures views, Ask (the agent) and Search.
@@ -7353,7 +7394,9 @@ msgstr "Kapitel bei"
 msgid "Chapters hold scenes. Start with one, then add scenes to it from the corkboard or here."
 msgstr "Kapitel enthalten Szenen. Beginnen Sie mit einem und fügen Sie ihm von der Pinnwand oder hier aus Szenen hinzu."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/components/FdxImportDialog.tsx
+#: apps/desktop/src/import-preview/scapple-source.ts
 msgid "character"
 msgstr "Figur"
 
@@ -7835,6 +7878,11 @@ msgstr "Wählen Sie, was bestehen muss. Ihr Berechtigungsmodus und die Freigabek
 msgid "Choose what the rows become and what each column means. Nothing is written before Import."
 msgstr "Wählen Sie, was aus den Zeilen wird und was jede Spalte bedeutet. Vor dem Import wird nichts geschrieben."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Choose whether the board stays one Research document, becomes grouped cards, or classifies a Scapple style into codex entries."
+msgstr "Wählen Sie, ob die Tafel ein Recherche-Dokument bleibt, gruppierte Karten wird oder einen Scapple-Stil in Kodex-Einträge einordnet."
+
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
@@ -7870,6 +7918,11 @@ msgstr "Classic konnte nicht vollständig geladen werden. Versuche es erneut."
 #: apps/desktop/src/components/Settings.tsx
 msgid "Classic is the interface Caotang has had so far. Modern shows the page and a few controls, and brings the rest in when you ask for it. New writers start in Modern; if you used Caotang before, it stays Classic until you choose. The choice is kept in this browser and applies at once."
 msgstr "Klassisch ist die Oberfläche, die Caotang bisher hatte. Modern zeigt die Seite und wenige Bedienelemente und holt den Rest dazu, wenn Sie ihn brauchen. Wer neu beginnt, startet in Modern; haben Sie Caotang schon genutzt, bleibt es bei Klassisch, bis Sie wechseln. Die Wahl wird in diesem Browser gespeichert und gilt sofort."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Classify style"
+msgstr "Stil einordnen"
 
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #: apps/desktop/src/components/BinderFilters.tsx
@@ -8467,6 +8520,11 @@ msgstr "Das Verbinden von Servern und Tools wird auf einem Desktop eingerichtet.
 msgid "Connecting to the server and checking its tool list…"
 msgstr "Die Verbindung zum Server wird hergestellt und seine Werkzeugliste geprüft…"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Connection entries of “{title}” are not numeric ids or ranges and were left out."
+msgstr "Verbindungseinträge von „{title}“ sind keine numerischen IDs oder Bereiche und wurden ausgelassen."
+
 #. Interpolated value: profile (the writer's provider profile name)
 #. Interpolated value: provider (a provider's name)
 #: apps/desktop/src/app/provider-setup-model.ts
@@ -8475,9 +8533,17 @@ msgid "Connection guidance:"
 msgstr "Verbindungshinweise:"
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
+#. The Scapple import. Interpolated values: file, title, value and count.
+#. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/scapple-source.ts
 msgid "Connections"
 msgstr "Verbindungen"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Connections from “{title}” name missing notes {value}."
+msgstr "Verbindungen von „{title}“ nennen fehlende Notizen {value}."
 
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #: apps/desktop/src/media/PromptPackPanel.tsx
@@ -10669,8 +10735,8 @@ msgstr "Jede Woche"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "Everything is left out, so there is nothing to import. Tick at least one chapter or scene."
-msgstr "Alles ist weggelassen, daher gibt es nichts zu importieren. Haken Sie mindestens ein Kapitel oder eine Szene an."
+msgid "Everything is left out, so there is nothing to import. Tick at least one document or codex row."
+msgstr "Alles ist ausgelassen, sodass es nichts zu importieren gibt. Markieren Sie mindestens ein Dokument oder eine Kodex-Zeile."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
@@ -12108,6 +12174,7 @@ msgstr "Import"
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
+#. The Scapple import. Interpolated values: file, title, value and count.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -12115,6 +12182,7 @@ msgstr "Import"
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/splitter-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import “{file}”"
@@ -12300,6 +12368,11 @@ msgstr "RTF importieren …"
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import RTFD…"
 msgstr "RTFD importieren…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import Scapple…"
+msgstr "Scapple importieren…"
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
@@ -12666,6 +12739,11 @@ msgstr "Ink, nach JSON kompiliert"
 msgid "Inklewriter story file"
 msgstr "Inklewriter-Geschichtsdatei"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Inline bold, italic and font ranges in Scapple notes are flattened to plain text."
+msgstr "Inline-Fettdruck, Kursivdruck und Schriftbereiche in Scapple-Notizen werden zu einfachem Text reduziert."
+
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
 msgid "Insert"
@@ -12869,6 +12947,11 @@ msgstr "Es ist kein novelWriter-Import."
 #: apps/desktop/src/media/shot-image-model.ts
 msgid "it is not a PNG, JPEG or WebP picture"
 msgstr "es ist kein Bild im Format PNG, JPEG oder WebP"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "It is not a Scapple import."
+msgstr "Es ist kein Scapple-Import."
 
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -13847,6 +13930,11 @@ msgstr "Die lokale Suche nach Textstellen ist nicht verfügbar. Es wurde nichts 
 msgid "Locale"
 msgstr "Locale"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "location"
+msgstr "Ort"
+
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -13912,6 +14000,11 @@ msgstr "Offener Faden"
 #: apps/desktop/src/components/timeline/TimelineShelf.tsx
 msgid "Loose scenes, in reading order"
 msgstr "Lose Szenen, in Lesereihenfolge"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "lore"
+msgstr "Wissen"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -15993,6 +16086,11 @@ msgstr "Notiz"
 msgid "Note (optional)"
 msgstr "Notiz (optional)"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Note {id}"
+msgstr "Notiz {id}"
+
 #. The Inspector's picture strip. Interpolated values: title is a picture's caption or file name, a writer's own text.
 #: apps/desktop/src/components/InspectorPictures.tsx
 msgid "Note for {title} on this item"
@@ -16001,6 +16099,11 @@ msgstr "Notiz für {title} zu diesem Eintrag"
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Note for this placement"
 msgstr "Notiz für diese Platzierung"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Note id {value} is used more than once; both notes import, but connections to it may be ambiguous."
+msgstr "Die Notiz-ID {value} wird mehrfach verwendet; beide Notizen werden importiert, aber Verbindungen zu ihr können mehrdeutig sein."
 
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #: apps/desktop/src/components/AgentQueue.tsx
@@ -16243,6 +16346,11 @@ msgstr "Zahl"
 msgid "Numbered"
 msgstr "Nummeriert"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "object"
+msgstr "Gegenstand"
+
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -16370,6 +16478,11 @@ msgstr "Eine Seite pro Comicseite, im Beschnitt plus Anschnitt, mit den Bildern 
 msgid "One picture per comic page, 1988 px tall with the lettering drawn in, for a comic reader. Made in the app."
 msgstr "Ein Bild pro Comicseite, 1988 px hoch mit eingezeichnetem Lettering, für einen Comic-Reader. In der App erstellt."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "one Research document"
+msgstr "ein Recherche-Dokument"
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "One row per scene — part, day, duration, mode, point of view, presence, dependencies, threads, open findings, picture ids and alt text — in canonical scene order."
@@ -16428,6 +16541,11 @@ msgstr "Nur das aktuelle Dokument"
 #: apps/desktop/src/app/findings-model.ts
 msgid "Only the dialogue has this speaker"
 msgstr "Nur der Dialog hat diesen Sprecher"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Only the first {relationCap} arrows from one note become typed codex relations; the rest stay as text."
+msgstr "Nur die ersten {relationCap} Pfeile einer Notiz werden typisierte Kodex-Beziehungen; die übrigen bleiben Text."
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Only the named binder items"
@@ -16799,6 +16917,11 @@ msgstr "Ursprüngliches Ergebnis: <0/>"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Original text"
 msgstr "Ursprünglicher Text"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "other"
+msgstr "Sonstiges"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -17583,6 +17706,11 @@ msgstr "Erzählperspektive für {title}"
 #: apps/desktop/src/app/findings-model.ts
 msgid "Point of view not named"
 msgstr "Erzählperspektive nicht benannt"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Positions, colours, borders, fonts and alignment of the notes are not kept; reading order, background-shape grouping and the chosen style classification carry the board's structure."
+msgstr "Positionen, Farben, Rahmen, Schriften und Ausrichtung der Notizen bleiben nicht erhalten; Lesereihenfolge, Gruppierung nach Hintergrundformen und die gewählte Stileinordnung tragen die Struktur der Tafel."
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
@@ -18428,6 +18556,7 @@ msgstr "“{doc}” wird gelesen"
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The Scapple import. Interpolated values: file, title, value and count.
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
@@ -18446,6 +18575,7 @@ msgstr "“{doc}” wird gelesen"
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
+#: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
@@ -19355,6 +19485,11 @@ msgstr "Für den Abschluss erforderlich. Ein negatives Prüfurteil kann zu einem
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "Research"
 msgstr "Recherche"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Research cards grouped by background shapes"
+msgstr "Recherche-Karten, nach Hintergrundformen gruppiert"
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #: apps/desktop/src/components/Binder.tsx
@@ -20723,6 +20858,46 @@ msgstr "Scan auf Kontinuitätsprobleme läuft"
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Scanning the manuscript in the background. You can keep writing; the findings appear here when it is done."
 msgstr "Das Manuskript wird im Hintergrund gescannt. Du kannst weiterschreiben; die Befunde erscheinen hier, sobald der Scan fertig ist."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Scapple"
+msgstr "Scapple"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Scapple board"
+msgstr "Scapple-Tafel"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Scapple board display and print settings are not imported."
+msgstr "Scapple-Tafelanzeige- und Druckeinstellungen werden nicht importiert."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Scapple connections and arrows are written as text in this mode; typed codex relations need the style-classified mode."
+msgstr "Scapple-Verbindungen und -Pfeile werden in diesem Modus als Text geschrieben; typisierte Kodex-Beziehungen erfordern den Modus nach Stil eingeordneter Kodex-Einträge."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Scapple does not store a style reference on its notes, so style membership is inferred by matching the file's style properties against each note's appearance."
+msgstr "Scapple speichert keinen Stilverweis an seinen Notizen, daher wird die Stilzugehörigkeit abgeleitet, indem die Stileigenschaften der Datei mit dem Aussehen jeder Notiz abgeglichen werden."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Scapple group {shape}"
+msgstr "Scapple-Gruppe {shape}"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Scapple notes become"
+msgstr "Scapple-Notizen werden"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Scapple: {file}"
+msgstr "Scapple: {file}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -22518,10 +22693,20 @@ msgstr "Formatvorlage „{name}“ ({count})"
 msgid "STYLE blocks left out; they style captions on a screen."
 msgstr "STYLE-Blöcke außen vor; sie formatieren Untertitel auf einem Bildschirm."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "style-classified codex entries"
+msgstr "nach Stil eingeordnete Kodex-Einträge"
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Styled headings, and a contents field Word can update."
 msgstr "Formatierte Überschriften und ein Inhaltsfeld, das Word aktualisieren kann."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "subplot"
+msgstr "Nebenhandlung"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -24369,6 +24554,21 @@ msgstr "Das HEIC-Foto ist größer, als ein Bild sein darf."
 msgid "The hook can only propose a change to the note or synopsis text. You review the original and the replacement on a new approval card, even in Auto mode."
 msgstr "Der Hook kann nur Änderungen am Notiz- oder Zusammenfassungstext vorschlagen. Prüfen Sie den ursprünglichen und den vorgeschlagenen Text auf einer neuen Freigabekarte, auch im Auto-Modus."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "The image “{title}” is not a PNG, JPEG or WebP picture, so it is named but not imported."
+msgstr "Das Bild „{title}“ ist kein PNG-, JPEG- oder WebP-Bild, daher wird es benannt, aber nicht importiert."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "The image “{title}” is not valid base64, so it was left out."
+msgstr "Das Bild „{title}“ ist kein gültiges Base64, daher wurde es ausgelassen."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "The image “{title}” is too large, so it was left out."
+msgstr "Das Bild „{title}“ ist zu groß, daher wurde es ausgelassen."
+
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "The image file {value} in row {line} is named in the entry's research page; a standalone table import cannot read its image bytes."
@@ -25924,6 +26124,11 @@ msgstr "Der Text von {file} ist leer, daher kann er nicht genehmigt werden. Füg
 msgid "The text of {kind, select, document {the document “{name}”} codex {the codex entry “{name}”} other {the file “{name}”}} was converted from {from} and opens with the project. Its original bytes are kept at “{backup}”."
 msgstr "Der Text von {kind, select, document {dem Dokument „{name}“} codex {dem Kodexeintrag „{name}“} other {der Datei „{name}“}} wurde aus {from} konvertiert und öffnet sich mit dem Projekt. Seine ursprünglichen Bytes bleiben unter „{backup}“ erhalten."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "The text of {title} is too long; text after {value} characters is left out."
+msgstr "Der Text von {title} ist zu lang; Text nach {value} Zeichen bleibt ausgeschlossen."
+
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -26550,6 +26755,11 @@ msgstr "diese Datei hat keine Ordnerversion als Sicherung."
 msgid "This file has no front matter the app can read, so it is kept as it is and the agent does not see it. Fix it in a text editor, or forget it here. Opening the project never deletes it."
 msgstr "Diese Datei hat keinen Vorspann, den die App lesen kann, daher bleibt sie, wie sie ist, und der Agent sieht sie nicht. Korrigieren Sie sie in einem Texteditor oder vergessen Sie sie hier. Das Öffnen des Projekts löscht sie nie."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "This file is not a Scapple board."
+msgstr "Diese Datei ist keine Scapple-Tafel."
+
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "This file is not text. It is kept with the skill and is part of what you approve."
@@ -27018,6 +27228,28 @@ msgstr "Das Protokoll dieses Laufs ist beschädigt oder wurde von einer anderen 
 msgid "This run’s log is damaged or was written by another version of Caotang, so the run was not resumed. You can discard the log."
 msgstr "Das Protokoll dieses Laufs ist beschädigt oder wurde von einer anderen Caotang-Version geschrieben, daher wurde der Lauf nicht fortgesetzt. Sie können das Protokoll verwerfen."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "This Scapple board carries no notes."
+msgstr "Diese Scapple-Tafel enthält keine Notizen."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "This Scapple board could not be read: {message}"
+msgstr "Diese Scapple-Tafel konnte nicht gelesen werden: {message}"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "This Scapple board is too large to import."
+msgstr "Diese Scapple-Tafel ist zu groß zum Importieren."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "This Scapple board uses version {version}, which this import does not know."
+msgstr "Diese Scapple-Tafel verwendet Version {version}, die dieser Import nicht kennt."
+
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
 #: apps/desktop/src/components/timeline/TimelineView.tsx
 msgid "This scene has no day yet. Use Set day to give it one."
@@ -27449,9 +27681,11 @@ msgstr "Titel des neuen Dokuments (optional)"
 msgid "Title page"
 msgstr "Titelseite"
 
+#. The Scapple import. Interpolated values: file, title, value and count.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Titles"
 msgstr "Titel"
@@ -27873,6 +28107,11 @@ msgstr "Unter jeder Seite oder jedem Kapitel"
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "Underline becomes italics"
 msgstr "Unterstreichung wird kursiv"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Undirected Scapple lines are written as text; only arrows become typed codex relations."
+msgstr "Ungerichtete Scapple-Linien werden als Text geschrieben; nur Pfeile werden typisierte Kodex-Beziehungen."
 
 #. Interpolated values: source, summary
 #. The desktop app's native menu and tray. {project} is the open project's own name.
@@ -28636,6 +28875,11 @@ msgstr "Was der Agent dem Modell in einer Anfrage senden darf, in Tokens. Ein le
 msgid "What the agent reads with every request: your instructions, and a short index of the notes it has kept. Both are plain files in your project, <0>CAOTANG.md</0> and a <1>memory</1> folder, so you can edit them anywhere."
 msgstr "Was der Agent bei jeder Anfrage liest: Ihre Anweisungen und ein kurzer Index der Notizen, die er behalten hat. Beides sind einfache Dateien in Ihrem Projekt, <0>CAOTANG.md</0> und ein Ordner <1>memory</1>, sodass Sie sie überall bearbeiten können."
 
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "What the board carried"
+msgstr "Was die Tafel mitbringt"
+
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
 #: apps/desktop/src/import-preview/epub-source.ts
 msgid "What the book named"
@@ -29255,6 +29499,11 @@ msgstr "Von Ihnen geschrieben"
 #: apps/desktop/src/components/ProviderFormParts.tsx
 msgid "x-my-header"
 msgstr "x-my-header"
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "XML warnings stayed literal, beginning with {value}."
+msgstr "XML-Warnungen blieben wörtlich, beginnend mit {value}."
 
 #: apps/desktop/src/components/InspectorDialogue.tsx
 msgid "Yarn string table (CSV)"

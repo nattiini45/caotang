@@ -16,7 +16,7 @@ import type { RtfReadResult, RtfdReadResult } from '@caotang/import-rtf';
 import type { ReaderOpen, ReaderRead, ReaderResult, SerializableRtfResult } from './reader-protocol.js';
 
 type State =
-  | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland'; readonly bytes: Uint8Array }
+  | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland' | 'scapple'; readonly bytes: Uint8Array }
   | { readonly reader: 'rtfd'; readonly archive: ImportArchive }
   | { readonly reader: 'html'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly reader: 'html-archive'; readonly archive: ImportArchive }
@@ -38,7 +38,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
   let state: State | null = null;
 
   const open = async (req: ReaderOpen): Promise<void> => {
-    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'plottr' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland') {
+    if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'plottr' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland' || req.reader === 'scapple') {
       state = { reader: req.reader, bytes: req.bytes };
       return;
     }
@@ -117,6 +117,11 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       if (state.reader !== 'yw7') throw new Error('The import reader is not a yWriter reader.');
       const { readYw7 } = await import('@caotang/import-yw7');
       return { kind: 'yw7', result: readYw7(state.bytes) };
+    }
+    if (req.reader === 'scapple') {
+      if (state.reader !== 'scapple') throw new Error('The import reader is not a Scapple reader.');
+      const { readScapple } = await import('@caotang/import-scapple');
+      return { kind: 'scapple', result: readScapple(state.bytes) };
     }
     if (req.reader === 'novelwriter') {
       if (state.reader !== 'novelwriter') throw new Error('The import reader is not a novelWriter reader.');

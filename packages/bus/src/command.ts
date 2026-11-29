@@ -817,6 +817,8 @@ export type CodexImportBatchEntry = {
   caseSensitive?: boolean;
   exclude?: string[];
   keywords?: string[];
+  /** Outgoing relations this import creates, to entries of this batch or the existing codex, named by their name or alias. */
+  relations?: { target: string; label?: string }[];
   attachTo?: string;
   page?: number;
   cite: { from: number; to: number; quote: string };

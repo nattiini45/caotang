@@ -206,7 +206,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
   const codexRows: readonly PreviewCodexRow[] = useMemo(() => {
     void settings;
     void readVersion;
-    return ready ? (source.codexRows?.() ?? []) : [];
+    return ready ? (source.codexRows?.(settings) ?? []) : [];
   }, [ready, source, settings, readVersion]);
   const held = useMemo(() => (session.state.manifest.codex ?? []).flatMap((entry) => [entry.name, ...entry.aliases]), [session.state.manifest.codex]);
   const colliding = useMemo(() => collisions(codexRows, held), [codexRows, held]);
@@ -286,8 +286,8 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
         codexHeld: held,
         pictures,
       }, helpers);
-      if (built.params.nodes.length === 0) {
-        send({ type: 'commit-failed', message: t`Everything is left out, so there is nothing to import. Tick at least one chapter or scene.` });
+      if (built.params.nodes.length === 0 && (built.params.codex?.entries.length ?? 0) + (built.params.codex?.pages?.length ?? 0) === 0) {
+        send({ type: 'commit-failed', message: t`Everything is left out, so there is nothing to import. Tick at least one document or codex row.` });
         return;
       }
       if (built.unkept.length > 0) {
@@ -313,7 +313,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
     }
   };
 
-  const importLabel = plan === null ? t`Import` : (source.importLabel?.(plan) ?? t`Import ${plural({ chapters: plan.counts.chapters }, { one: '# chapter', other: '# chapters' })}`);
+  const importLabel = plan === null ? t`Import` : (source.importLabel?.(plan, settings) ?? t`Import ${plural({ chapters: plan.counts.chapters }, { one: '# chapter', other: '# chapters' })}`);
   const manualEdits = plural({ count: editCount(edits) }, { one: '# manual edit', other: '# manual edits' });
   const keepThem = plural({ count: editCount(edits) }, { one: 'it', other: 'them' });
   const scanReads = plan === null ? '' : plural({ count: scan.total }, { one: '# passage reads', other: '# passages read' });

@@ -234,6 +234,44 @@ describe('binder.importTree — the apply', () => {
     expect(h.state.manifest.codex ?? []).toEqual([]);
   });
 
+  it('creates typed relations between codex entries of the same tree import', async () => {
+    const h = harness();
+    const body = 'Mara meets Tomas.';
+    const result = await executeAsync(command({
+      nodes: [{ type: 'folder', title: 'C' }, { type: 'document', title: 'S', parent: 0, body }],
+      codex: { entries: [
+        { name: 'Mara', node: 1, cite: { from: 0, to: 4, quote: 'Mara' }, relations: [{ target: 'Tomas' }] },
+        { name: 'Tomas', node: 1, cite: { from: body.indexOf('Tomas'), to: body.indexOf('Tomas') + 5, quote: 'Tomas' } },
+      ] },
+    }), h.bus, h.registry);
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    if (!result.ok) return;
+    const mara = h.state.manifest.codex?.find((entry) => entry.name === 'Mara');
+    const tomas = h.state.manifest.codex?.find((entry) => entry.name === 'Tomas');
+    expect(mara?.relations).toEqual([{ id: expect.stringMatching(/^rel_[0-9A-HJKMNP-TV-Z]{10}$/), targetId: tomas?.id }]);
+  });
+
+  it('imports codex pages and entries without any binder nodes, as one undo group', async () => {
+    const h = harness();
+    const before = snapshotOf(h.state);
+    const body = 'Mara Vale is a smuggler.';
+    const result = await executeAsync(command({
+      nodes: [],
+      codex: { entries: [{ name: 'Mara Vale', type: 'character', page: 0, cite: { from: 0, to: 9, quote: 'Mara Vale' } }], pages: [{ title: 'Mara Vale', body }] },
+    }), h.bus, h.registry);
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    if (!result.ok) return;
+    const entry = h.state.manifest.codex?.find((candidate) => candidate.name === 'Mara Vale');
+    expect(entry?.attachments).toHaveLength(1);
+    const pageId = entry?.attachments[0] ?? '';
+    expect(h.state.manifest.tree.find((node) => node.id === pageId)?.parentId).toBe('research');
+    expect(h.state.documents.get(pageId)?.body).toBe(body);
+    expect(h.undo.groups()).toHaveLength(1);
+
+    undoLast(h);
+    expect(snapshotOf(h.state)).toEqual(before);
+  });
+
   it('writes imported scene declarations with codex names and pending payoff scenes resolved, as one undo group', async () => {
     const h = harness();
     h.state.coherence = emptyCoherenceState();

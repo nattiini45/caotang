@@ -204,6 +204,12 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
       }
       const codex = state.manifest.codex ?? (state.manifest.codex = []);
       const taken = new Set(codex.map((entry) => entry.id));
+      const takenRelations = new Set(codex.flatMap((entry) => (entry.relations ?? []).flatMap((relation) => typeof relation === 'object' && relation !== null && typeof (relation as {id?:unknown}).id === 'string' ? [(relation as {id:string}).id] : [])));
+      const termIndex = new Map<string, string>();
+      for (const entry of codex) {
+        termIndex.set(entry.name.toLowerCase(), entry.id);
+        for (const alias of entry.aliases) if (!termIndex.has(alias.toLowerCase())) termIndex.set(alias.toLowerCase(), entry.id);
+      }
       for (const op of params.codex.entries) {
         const docId = op.node !== undefined ? ids[op.node] : (op.attachTo ?? pageIds[op.page ?? -1]);
         if (docId === undefined) throw new Error(`binder.importTree reached its apply with a codex row ("${op.name}") that names no document`);
@@ -231,6 +237,20 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
         };
         codex.push(entry);
         madeEntries.push(entry);
+        termIndex.set(entry.name.toLowerCase(), entry.id);
+        for (const alias of entry.aliases) if (!termIndex.has(alias.toLowerCase())) termIndex.set(alias.toLowerCase(), entry.id);
+      }
+      for (const [index, op] of params.codex.entries.entries()) {
+        const entry = madeEntries[index];
+        if (entry === undefined || op.relations === undefined) continue;
+        const relations = op.relations.flatMap((relation) => {
+          const targetId = termIndex.get(relation.target.trim().toLowerCase());
+          if (targetId === undefined || targetId === entry.id) return [];
+          const id = newId('rel', { taken: takenRelations });
+          takenRelations.add(id);
+          return [{ id, targetId, ...(relation.label === undefined ? {} : { label: relation.label }) }];
+        });
+        if (relations.length > 0) entry.relations = relations;
       }
       if (madeEntries.length === 0 && !hadCodex && codex.length === 0) delete state.manifest.codex;
     }

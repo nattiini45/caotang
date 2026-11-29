@@ -161,6 +161,8 @@ export interface PreviewCodexRow {
   readonly includePolicy?: string;
   /** Picture refs (`import:…`) the entry uses as visual references after the import stores them. */
   readonly visualRefs?: readonly string[];
+  /** Outgoing typed relations to other rows, by their source names (Scapple arrows). */
+  readonly relations?: readonly { readonly target: string }[];
   /** Preview node ids of imported research documents this entry also attaches to. */
   readonly attachmentNodes?: readonly string[];
   /**
@@ -236,14 +238,14 @@ export interface ImportPreviewSource {
     }[];
     readonly rows: readonly (readonly string[])[];
   };
-  codexRows?(): readonly PreviewCodexRow[];
+  codexRows?(settings?: PreviewSettings): readonly PreviewCodexRow[];
   pictures?(): readonly PreviewPicture[];
   /** Text outside the tree that the injection scan reads too (issue #54); its hits are listed by `label`. */
   scanExtra?(settings: PreviewSettings): readonly ScanExtra[];
   /** Title, author and language from the file's metadata. */
   metadata?(): { readonly title?: string; readonly author?: string; readonly language?: string };
   report?(plan: PreviewPlan): readonly PreviewReportList[];
-  importLabel?(plan: PreviewPlan): string;
+  importLabel?(plan: PreviewPlan, settings?: PreviewSettings): string;
   /** Writes the import itself, as one undo step. Absent: the dialog commits through `binder.importTree`. */
   readonly commit?: CustomCommit;
   /** The id of the option that brings the pictures in; the pictures are left out when it is off. */
@@ -695,7 +697,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
         return;
       }
       if (where === 'research') {
-        addDocument(node, undefined, 'research');
+        addDocument(node, parent, parent === undefined ? 'research' : undefined);
         return;
       }
       // Into the manuscript: a document needs a chapter there, so it gets a folder of its own name.
@@ -709,7 +711,8 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       return;
     }
     if (isFolder) {
-      nodes.push({ type: 'folder', title: node.title, ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...metaOf(node) });
+      const folderPlace = parent === undefined && node.place === 'research' ? 'research' : place;
+      nodes.push({ type: 'folder', title: node.title, ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(folderPlace === undefined ? {} : { place: folderPlace }), ...metaOf(node) });
       folders += 1;
       const at = nodes.length - 1;
       indexOf.set(node.id, at);
@@ -786,6 +789,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       ...(row.aliases === undefined || row.aliases.length === 0 ? {} : { aliases: [...row.aliases] }),
       ...(row.includePolicy === undefined ? {} : { includePolicy: row.includePolicy }),
       ...(row.visualRefs === undefined || row.visualRefs.length === 0 ? {} : { visualRefs: [...row.visualRefs] }),
+      ...(row.relations === undefined || row.relations.length === 0 ? {} : { relations: row.relations.map((relation) => ({ target: codexRef(relation.target) })) }),
     };
     const extra = (row.attachmentNodes ?? []).flatMap((id) => {
       const at = indexOf.get(id);
@@ -796,14 +800,24 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), node: cite.node, cite: { from: cite.from, to: cite.to, quote: cite.quote } });
       continue;
     }
-    if (row.page !== undefined && row.page.body.includes(row.name)) {
+    const citeQuote = row.cite?.quote ?? row.name;
+    if (row.page !== undefined && row.page.body.includes(citeQuote)) {
       pages.push({ title: row.page.title, body: row.page.body });
-      const from = row.page.body.indexOf(row.name);
-      entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + row.name.length, quote: row.name } });
+      const from = row.page.body.indexOf(citeQuote);
+      entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + citeQuote.length, quote: citeQuote } });
       continue;
     }
     const rowName = row.name;
     notices.push(t`“${rowName}” is not named in the imported text, so its codex entry was not made.`);
+  }
+
+  // Relations whose target row was skipped, imported as a page only, or dropped for a blank rename go too; a relation never points at nothing.
+  const entryTerms = new Set([...entries.map((entry) => entry.name.toLowerCase()), ...input.codexHeld.map((term) => term.toLowerCase())]);
+  for (const [index, entry] of entries.entries()) {
+    if (entry.relations === undefined) continue;
+    const kept = entry.relations.filter((relation) => entryTerms.has(relation.target.trim().toLowerCase()));
+    entries[index] = { ...entry, ...(kept.length === 0 ? {} : { relations: kept }) };
+    if (kept.length === 0) delete entries[index]!.relations;
   }
 
   // The pictures the kept bodies use, and only those — codex pages' bodies count too, since an entity page carries
@@ -854,7 +868,7 @@ function citeOf(row: PreviewCodexRow, nodes: readonly ImportTreeNode[], indexOf:
 
 /** The status line after an import: what was made, and what was left out. */
 export function importedSentence(fileName: string, commit: CommitPlan): string {
-  const documents = commit.documents;
+  const documents = commit.documents + (commit.params.codex?.pages?.length ?? 0);
   const folders = commit.folders;
   const made = t`Imported ${plural(documents, { one: '# document', other: '# documents' })} in ${plural(folders, { one: '# folder', other: '# folders' })} from ${fileName}.`;
   return [made, ...commit.notices].join(' ');

@@ -86,7 +86,7 @@ The preview's in-memory `import.preview` phase is `loading`, `failed` (reading f
 imports stage theirs. Its params: `parentId` (the manuscript, or a folder of the manuscript: folders are appended, never merged),
 `nodes` (the tree in reading order, each naming its parent folder by index; a top-level node goes under `parentId`, or under
 research with `place: 'research'`; a document may carry the import scene metadata of import-table.md §4), `vocabulary` (the terms to add), `codex` (`codex.importBatch` entries, which may name an
-imported document by index as `node`, other imported documents to attach as `alsoAttach`, and pending `import:` picture refs as `visualRefs`), and `pictures`.
+imported document by index as `node`, other imported documents to attach as `alsoAttach`, and pending `import:` picture refs as `visualRefs`; a row may also carry outgoing relations to other rows or existing entries), and `pictures`.
 
 - **A document's kind.** A document node may carry `kind` — `screenplay`, `av-script` or `comic-script`, the kinds `binder.create`
   takes for a document — and the apply makes that kind of document; absent, the document is prose. A folder takes no kind. The
@@ -95,6 +95,8 @@ imported document by index as `node`, other imported documents to attach as `als
   used (the status line says so). A scene or front matter at the top of an import into the manuscript gets a folder of its own name,
   because a document goes inside a chapter. Keywords, synopsis and notes are fitted to the binder's limits. Every body is checked
   through the store's own save and parse (`keepsImportedBody`); one that would not come back unchanged blocks Import and is named.
+  A Research folder keeps its children under itself rather than flattening them to the Research root.
+  A batch may be codex pages and entries alone; `nodes` may then be empty, and empty only means no documents, pages or entries at all. The completion count counts each codex page as the Research document it becomes.
   When the batch still carries scene metadata and no coherence file is open, the preview refuses before dispatch and says to reopen
   the project and import again; it does not drop the declarations silently or sacrifice the manuscript and codex content to the bus's
   batch refusal.
@@ -106,7 +108,7 @@ payoff scenes become pending document ids, a thread may not be paid off by the s
 required whenever any node carries metadata. Before validation, a source's stable `pending-node:<preview id>` payoff ref is rewritten to the flattened node index after exclusions and reordering; an excluded payoff scene drops that thread. A scene reference that names a codex row the writer renamed uses the new name before validation. The store's apply checks every body's round trip again before its first write.
 - **What the apply does.** The pictures first (the only await): through the picture pipeline (dedup by hash, the GPS strip), each
   `](import:…` target becoming the picture's `../assets/` path (pictures.md D5), a codex citation in that body moved with it. Then,
-  synchronously: the terms, the folders and documents, the codex pages and entries (`origin: 'import'`, their pending picture refs resolved to the stored asset ids and their `alsoAttach` documents added to the citation attachment), scene metadata in the
+  synchronously: the terms, the folders and documents, the codex pages and entries (`origin: 'import'`, their pending picture refs resolved to the stored asset ids, their `alsoAttach` documents added to the citation attachment, and their relations resolved after the new entries exist), scene metadata in the
 coherence file, and location-entry attachments the metadata names.
 - **One undo.** One compensation takes back the scene metadata and entry attachments it added, the codex entries, the pages, the nodes (last first), the terms and the picture records
   (the files stay, as every picture undo leaves them). Undo returns the manifest to its bytes and every body to what it was.
