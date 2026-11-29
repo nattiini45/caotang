@@ -928,6 +928,19 @@ function BinderPane({
   );
 }
 
+function splitKindWord(kind: PreviewMarker['kind']): string {
+  switch (kind) {
+    case 'part':
+      return t`part`;
+    case 'chapter':
+      return t`chapter`;
+    case 'scene':
+      return t`scene`;
+    case 'back-matter':
+      return t`back matter`;
+  }
+}
+
 /** The text pane: only the blocks in view are rendered; the spacers above and below keep the scroll height of the whole. */
 function TextPane({
   readOnly,
@@ -1017,8 +1030,8 @@ function TextPane({
             </div>
           )
         ) : (
-          <div className={`import-preview-marker is-${marker.kind}`} role="note" aria-label={t`Split: ${{ kind: marker.kind }}, because ${{ reason: marker.reason }}`}>
-            <span aria-hidden="true">✂</span> {marker.kind === 'scene' ? t`scene` : marker.kind} · {marker.reason}
+          <div className={`import-preview-marker is-${marker.kind}`} role="note" aria-label={t`Split: ${{ kind: splitKindWord(marker.kind) }}, because ${{ reason: marker.reason }}`}>
+            <span aria-hidden="true">✂</span> {splitKindWord(marker.kind)} · {marker.reason}
             {readOnly ? null : <button type="button" className="button is-quiet" aria-label={t`Remove this split (${{ reason: marker.reason }})`} onClick={() => onRemoveSplit(index)}>
               ×
             </button>}

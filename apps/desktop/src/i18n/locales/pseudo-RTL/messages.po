@@ -6318,6 +6318,7 @@ msgid "Back"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/splitter-source.ts
@@ -7405,6 +7406,7 @@ msgstr ""
 msgid "harness.progress.picturesAttach.active"
 msgstr ""
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "chapter"
@@ -17353,6 +17355,7 @@ msgstr ""
 msgid "Parenthetical"
 msgstr ""
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "part"
