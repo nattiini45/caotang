@@ -282,7 +282,7 @@ export type OpenedTextBundle =
 
 /**
  * Open a bundle once in the preview Worker and classify it before a dialog is shown. A Fountain-only bundle carries its decoded
- * text back so the caller can hand it to the existing Fountain importer; a Markdown bundle reuses the same Worker read in the preview.
+ * text back so the caller can hand it to the existing Fountain importer; a Markdown bundle keeps its input open in the Worker for the preview's cancellable read.
  */
 export async function openTextBundleImport(fileName: string, openReq: ReaderOpen): Promise<OpenedTextBundle> {
   const host = new ReaderHost();
