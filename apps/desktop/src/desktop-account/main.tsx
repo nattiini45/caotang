@@ -11,6 +11,7 @@ import { importProjectKey, openProjectRecord, rotationPending, unlockAccountKeys
 import { RemoteSessionError, createHttpLease, createHttpProjectRegistry, type RemoteProjectRecord } from '@caotang/remote-store';
 import en from './copy.en.json';
 import de from './copy.de.json';
+import { installDevice } from './device.js';
 import { createShellLease, LEASE_HEARTBEAT_MS, type ShellLease } from './lease.js';
 import type { AccountHostWindow, AccountStudioHandoff, AccountStudioWindow } from './studio.js';
 import { ACCOUNT_ORIGIN, bridge, createAccountFetch, type AccountBridge, type AccountState } from './transport.js';
@@ -20,6 +21,7 @@ const language = navigator.language.startsWith('de') ? 'de' : 'en';
 const words: typeof en = language === 'de' ? de : en;
 const ADDRESS = 'caotang-desktop-account.address';
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const POLL_MS = 2000;
 type Problem = keyof typeof words;
 type Session = { readonly origin: string; readonly account: string; readonly login: string; readonly scope: string; readonly record: AccountKeyRecord };
 type Project = { readonly row: RemoteProjectRecord; readonly name: string };
@@ -34,24 +36,21 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
   const [fetchAccount] = useState(() => createAccountFetch(native));
   const [kdf] = useState(workerKdf);
   const [connection, setConnection] = useState<AccountState>({ kind: 'signed-out' });
-  const [savedAddress, setSavedAddress] = useState(() => localStorage.getItem(ADDRESS) ?? '');
-  const [address, setAddress] = useState(savedAddress);
+  const [address, setAddress] = useState(() => localStorage.getItem(ADDRESS) ?? '');
+  const [configured, setConfigured] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [unlocked, setUnlocked] = useState<Unlocked | null>(null);
   const [active, setActive] = useState<AccountStudioHandoff | null>(null);
   const [blocked, setBlocked] = useState<Project | null>(null);
   const [notice, setNotice] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [device] = useState(() => crypto.randomUUID());
+  const [device] = useState(() => installDevice(localStorage));
   const frame = useRef<HTMLIFrameElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const lease = useRef<ShellLease | null>(null);
   const leaving = useRef<Promise<boolean> | null>(null);
   const renewing = useRef<Promise<boolean> | null>(null);
-
-  useEffect(() => {
-    if (localStorage.getItem(ADDRESS) === null) void native.configuredOrigin().then((configured) => { if (configured) setAddress(configured); });
-  }, [native]);
+  const pending = useRef('');
 
   useEffect(() => {
     heading.current?.focus();
@@ -91,14 +90,13 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     finally { setBusy(false); }
   };
 
-  const accept = async (result: AccountState) => {
+  const accept = async (result: AccountState, origin: string) => {
     setConnection(result);
     if (result.kind === 'refused') {
       setNotice(result.reason === 'invalid-address' ? 'invalid' : result.reason);
       return;
     }
     if (result.kind !== 'signed-in') return;
-    const origin = new URL(address).origin;
     const [identity, registry] = await Promise.all([fetchAccount(`${origin}/v1/session`), fetchAccount(`${origin}/v1/account`)]);
     if (!identity.ok || !registry.ok) throw new RemoteSessionError(401);
     const display = await identity.json() as { login?: unknown };
@@ -117,9 +115,58 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
       return;
     }
     localStorage.setItem(ADDRESS, origin);
-    setSavedAddress(origin);
     setSession({ origin, account, login: display.login, scope: await accountScope(origin, account), record });
   };
+
+  const settle = async (result: AccountState, origin: string) => {
+    try { await accept(result, origin); }
+    catch (error) { setNotice(error instanceof RemoteSessionError ? 'signedOut' : 'unavailable'); }
+  };
+
+  const begin = (origin: string) => run(async () => {
+    const result = await native.begin(origin);
+    if (result.kind === 'waiting') pending.current = new URL(origin).origin;
+    await accept(result, pending.current);
+  });
+
+  useEffect(() => {
+    let stopped = false;
+    void (async () => {
+      const built = await native.configuredOrigin();
+      if (stopped) return;
+      setConfigured(built);
+      const origin = localStorage.getItem(ADDRESS) ?? built;
+      if (!origin) return;
+      if (localStorage.getItem(ADDRESS) === null) setAddress(origin);
+      setBusy(true);
+      try {
+        const restored = await native.restore(origin);
+        if (!stopped && restored.kind === 'signed-in') await settle(restored, origin);
+      } finally {
+        if (!stopped) setBusy(false);
+      }
+    })();
+    return () => { stopped = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [native]);
+
+  useEffect(() => {
+    if (connection.kind !== 'waiting') return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = () => {
+      timer = setTimeout(() => {
+        void native.check().then((result) => {
+          if (stopped) return;
+          if (result.kind === 'waiting') poll();
+          else void settle(result, pending.current);
+        }, () => { if (!stopped) poll(); });
+      }, POLL_MS);
+    };
+    poll();
+    return () => { stopped = true; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection, native]);
 
   const unlock = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -225,6 +272,18 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     setUnlocked(null);
   });
 
+  const addressForm = <form onSubmit={(event) => { event.preventDefault(); void begin(address); }}>
+    <Field name="account-address">
+      <FieldLabel>{words.address}</FieldLabel>
+      <Input type="url" value={address} onChange={(event) => setAddress(event.currentTarget.value)} required disabled={busy} />
+      <FieldDescription>{words.addressHelp}</FieldDescription>
+    </Field>
+    <div className="account-actions">
+      <Button className={configured ? 'button' : 'button is-primary'} type="submit" disabled={busy}>{words.connect}</Button>
+      {connection.kind === 'signed-in' && <Button className="button is-quiet" disabled={busy} onClick={signOut}>{words.signOut}</Button>}
+    </div>
+  </form>;
+
   if (active) return <div className="account-studio">
     <header>
       <Button className="button" disabled={busy} onClick={() => run(async () => { await leave(); })}>{words.projects}</Button>
@@ -244,27 +303,17 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
       {connection.kind === 'waiting' ? <>
         <p>{words.match}</p><p className="account-code"><code>{connection.code}</code></p>
         <div className="account-actions">
-          <Button className="button is-primary" disabled={busy} onClick={() => run(async () => accept(await native.check()))}>{words.check}</Button>
-          <Button className="button is-quiet" disabled={busy} onClick={() => run(async () => accept(await native.cancel()))}>{words.cancel}</Button>
+          <Button className="button is-quiet" disabled={busy} onClick={() => run(async () => accept(await native.cancel(), pending.current))}>{words.cancel}</Button>
         </div>
       </> : !session ? <>
         <p>{words.intro}</p>
-        <form onSubmit={(event) => { event.preventDefault(); void run(async () => accept(await native.begin(address))); }}>
-          <Field name="account-address">
-            <FieldLabel>{words.address}</FieldLabel>
-            <Input type="url" value={address} onChange={(event) => setAddress(event.currentTarget.value)} required disabled={busy} />
-            <FieldDescription>{words.addressHelp}</FieldDescription>
-          </Field>
-          <div className="account-actions">
-            <Button className="button is-primary" type="submit" disabled={busy}>{words.connect}</Button>
-            {savedAddress !== '' && address === savedAddress && <Button className="button is-quiet" disabled={busy} onClick={() => run(async () => {
-              const restored = await native.restore(address);
-              if (restored.kind === 'signed-out') setNotice('noSavedConnection');
-              else await accept(restored);
-            })}>{words.restore}</Button>}
-            {connection.kind === 'signed-in' && <Button className="button is-quiet" disabled={busy} onClick={signOut}>{words.signOut}</Button>}
-          </div>
-        </form>
+        {configured && <div className="account-actions">
+          <Button className="button is-primary" disabled={busy} onClick={() => begin(configured)}>{words.signIn}</Button>
+        </div>}
+        {configured ? <details className="account-other">
+          <summary>{words.otherServer}</summary>
+          {addressForm}
+        </details> : addressForm}
       </> : !unlocked ? <form onSubmit={unlock}>
         <Field name="passphrase">
           <FieldLabel>{words.passphrase}</FieldLabel>

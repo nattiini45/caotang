@@ -111,6 +111,8 @@ jobs:
       # which is why this pass comes before signing. It leaves apps/desktop-shell/release/win-unpacked/ with Caotang.exe in it.
       - name: Package the unpacked app
         shell: bash
+        env:
+          CAOTANG_ACCOUNT_ORIGIN: ${{ vars.CAOTANG_ACCOUNT_ORIGIN }}
         run: pnpm --filter @caotang/desktop-shell run "package:win:dir"
 
       # Only Caotang.exe goes to SignPath, at the root of its artifact, where .signpath/artifact-configuration.xml expects it.
@@ -346,6 +348,8 @@ jobs:
       # electron-builder for this leg's own architecture (package:mac-arm64, package:mac-x64 or package:linux).
       - name: Package
         shell: bash
+        env:
+          CAOTANG_ACCOUNT_ORIGIN: ${{ vars.CAOTANG_ACCOUNT_ORIGIN }}
         run: pnpm --filter @caotang/desktop-shell run "package:${{ matrix.target }}"
 
       # A Bash glob rather than find, so the same step runs on macOS's BSD tools and on Linux; the glob expands in sorted order.

@@ -4,10 +4,8 @@
   "address": "Adresse des Kontoservers",
   "addressHelp": "Geben Sie die HTTPS-Adresse ohne Pfad ein.",
   "connect": "Im Browser verbinden",
-  "restore": "Gespeicherte Verbindung verwenden",
   "waiting": "Verbindung im Browser bestätigen",
-  "match": "Geben Sie diesen Code im Browser ein und kehren Sie dann hierher zurück.",
-  "check": "Verbindung prüfen",
+  "match": "Geben Sie diesen Code im Browser ein. Dieses Fenster fährt nach der Bestätigung von selbst fort.",
   "cancel": "Abbrechen",
   "unlock": "Projekte entsperren",
   "passphrase": "Verschlüsselungspassphrase",
@@ -15,7 +13,6 @@
   "invalid": "Geben Sie die HTTPS-Adresse des Kontoservers ohne Pfad ein.",
   "unavailable": "Der Kontoserver hat nicht wie erwartet geantwortet. Prüfen Sie die Adresse und versuchen Sie es erneut.",
   "expired": "Diese Verbindung ist nicht mehr verfügbar. Starten Sie eine neue Verbindung.",
-  "noSavedConnection": "Keine gespeicherte Anmeldung verfügbar. Verbinden Sie sich erneut im Browser.",
   "unsupported": "Dieser Server unterstützt keine Desktop-Verbindungen.",
   "missing": "Richten Sie zuerst im Browser Ihre Verschlüsselungspassphrase ein.",
   "rotating": "Ersetzen Sie den Wiederherstellungsschlüssel zuerst im Browser und entsperren Sie dann hier.",
@@ -38,5 +35,7 @@
   "closeRefused": "Einige Änderungen sind nicht sicher gespeichert. Lassen Sie dieses Fenster offen, bis Sie die Änderungen gesendet oder eine Kopie exportiert haben.",
   "send": "An Ihr Konto senden",
   "exportBundle": "Bundle exportieren",
-  "exportFailed": "Das Bundle konnte nicht exportiert werden. Lassen Sie dieses Fenster offen und versuchen Sie es erneut."
+  "exportFailed": "Das Bundle konnte nicht exportiert werden. Lassen Sie dieses Fenster offen und versuchen Sie es erneut.",
+  "signIn": "Im Browser anmelden",
+  "otherServer": "Anderen Kontoserver verwenden"
 }
