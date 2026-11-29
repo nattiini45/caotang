@@ -165,7 +165,7 @@ export function expandContentBlocks(text: string, files: ReadonlyMap<string, str
       }
       if (kind === 'csv') {
         out.csv.push(path);
-        lines.push(...csvParagraphs(held));
+        lines.push(csvParagraphs(held).join('\n\n'));
         continue;
       }
       const stripped = iaAuthorship(held);

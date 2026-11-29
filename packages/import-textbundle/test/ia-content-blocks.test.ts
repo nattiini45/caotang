@@ -75,7 +75,7 @@ describe('expanding the blocks', () => {
   it('turns a CSV into paragraphs and names it', () => {
     const out = expandContentBlocks('/data.csv', FILES);
     expect(out.csv).toEqual(['data.csv']);
-    expect(out.body).toBe('Name, Place\nAda, The Rock');
+    expect(out.body).toBe('Name, Place\n\nAda, The Rock');
   });
 
   it('keeps a line it cannot resolve as text and names it', () => {
