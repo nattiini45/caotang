@@ -13097,6 +13097,7 @@ msgid "It is not a Scapple import."
 msgstr "It is not a Scapple import."
 
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "It is not a TextBundle import."
 msgstr "It is not a TextBundle import."
@@ -23372,8 +23373,8 @@ msgstr "TextBundle folder"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
-msgid "TextPack zip"
-msgstr "TextPack zip"
+msgid "TextPack file"
+msgstr "TextPack file"
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
