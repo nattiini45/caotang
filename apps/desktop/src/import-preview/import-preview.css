@@ -202,6 +202,10 @@ dialog.confirm.import-preview {
   margin: 2px 0;
 }
 
+.import-preview-options label > .import-preview-muted {
+  margin-inline-start: 0.35em;
+}
+
 .import-preview-report ul {
   margin: 4px 0 8px;
   padding-inline-start: 20px;
