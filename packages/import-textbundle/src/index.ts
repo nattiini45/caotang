@@ -263,7 +263,14 @@ async function textFilesOf(archive: ImportArchive, paths: readonly string[]): Pr
     const decoded = decodePlainText(read.value);
     if (decoded.status !== 'decoded') continue;
     files.set(path, decoded.text);
-    // A block is rooted at the container, so a bundle's own file answers to its name without the bundle folder too.
+    // A block is rooted at its bundle, so `Book.textbundle/chapters/one.md` answers to `/chapters/one.md`; the basename still
+    // answers for the common flat export, without hiding the deeper exact path.
+    const marker = '.textbundle/';
+    const bundleAt = path.toLowerCase().lastIndexOf(marker);
+    if (bundleAt >= 0) {
+      const inside = path.slice(bundleAt + marker.length);
+      if (!files.has(inside)) files.set(inside, decoded.text);
+    }
     const base = baseOf(path);
     if (!files.has(base)) files.set(base, decoded.text);
   }

@@ -211,6 +211,19 @@ describe('an iA Writer project archive', () => {
     'Book.textbundle/images/lamp.png': png('the-lamp-picture'),
   };
 
+  it('resolves a Content Block in a nested folder by its bundle-relative path', async () => {
+    const result = await read({
+      'Book.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'pro.writer.mac', title: 'The Book' }),
+      'Book.textbundle/text.md': '/chapters/one.md',
+      'Book.textbundle/chapters/one.md': 'The nested chapter.',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.notices).toContainEqual({ kind: 'ia-content-blocks', count: 1 });
+    expect(result.value.notices.some((notice) => notice.kind === 'ia-block-missing')).toBe(false);
+    expect(JSON.stringify(result.value.document.blocks)).toContain('The nested chapter.');
+  });
+
   it('takes the blocks in index order, strips the Authorship block and imports the picture', async () => {
     const result = await read(PROJECT);
     expect(result.ok).toBe(true);
