@@ -330,7 +330,7 @@ export function ManuscriptImportActions(): ReactNode {
       const picked = await pickedFolderFiles();
       if (picked !== null) await openNovelWriterFiles(picked.name, picked.files);
     } catch (failure) {
-      report({ text: t`The novelWriter folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The novelWriter project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
     }
   };
 
