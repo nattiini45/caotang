@@ -223,6 +223,8 @@ export interface ImportPreviewSource {
   prepared?(settings: PreviewSettings): boolean;
   /** Releases the source's reader (its Worker) when the preview closes. */
   dispose?(): void;
+  /** Where this source itself puts the import for these settings; the dialog names it instead of offering a misleading manuscript target. */
+  fixedDestination?(settings: PreviewSettings): 'research' | undefined;
   chips(): readonly PreviewChip[];
   options(): readonly PreviewOption[];
   plan(settings: PreviewSettings, overrides: PreviewOverrides): PreviewPlan;

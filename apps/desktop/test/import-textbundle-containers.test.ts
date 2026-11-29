@@ -102,6 +102,7 @@ describe('a Bear backup in the preview', () => {
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(plan.tree.map((node) => node.title)).toEqual(['The Landing', 'The Lamp', 'A loose thought']);
     expect(plan.tree.every((node) => node.place === 'research')).toBe(true);
+    expect(source.fixedDestination?.(settings)).toBe('research');
 
     const commit = commitOf(plan);
     // Only top-level nodes carry `place`; a node inside a folder is already under it (the bus refuses place beside a parent).
@@ -139,6 +140,7 @@ describe('a Bear backup in the preview', () => {
     expect(plan.tree[1]?.children?.[0]?.children?.map((node) => node.title)).toEqual(['The Lamp']);
     // Sorted by tag, the notes go into the manuscript rather than Research.
     expect(plan.tree.every((node) => node.place === undefined)).toBe(true);
+    expect(source.fixedDestination?.(folders)).toBeUndefined();
     const commit = commitOf(plan);
     expect(commit.params.nodes.some((node) => node.place === 'research')).toBe(false);
     expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);

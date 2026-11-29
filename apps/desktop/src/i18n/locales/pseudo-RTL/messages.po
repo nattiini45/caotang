@@ -12953,6 +12953,7 @@ msgid "Interrupted agent runs could not be checked: {reason}"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Into"
 msgstr ""
@@ -27361,6 +27362,11 @@ msgstr ""
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "This project, Manuscript (new folders at the end)"
+msgstr ""
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "This project, Research"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message

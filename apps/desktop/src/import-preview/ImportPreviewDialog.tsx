@@ -366,7 +366,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
               <Trans>Detected: {{ detected: headerLine(plan.counts, codexRows.length) }}</Trans>
             </p>
 
-            <RuleChips source={source} settings={settings} onChange={askRule} destination={destination} folders={folders} onDestination={setDestination} customCommit={source.commit !== undefined} />
+            <RuleChips source={source} settings={settings} onChange={askRule} destination={destination} folders={folders} onDestination={setDestination} customCommit={source.commit !== undefined} fixed={source.fixedDestination?.(settings)} />
             {pendingRule === null ? null : (
               <div className="import-preview-ask" role="group" aria-label={t`Keep your manual edits?`}>
                 <p>
@@ -692,6 +692,7 @@ function RuleChips({
   folders,
   onDestination,
   customCommit,
+  fixed,
 }: {
   source: ImportPreviewRequest['source'];
   settings: PreviewSettings;
@@ -700,6 +701,7 @@ function RuleChips({
   folders: readonly { readonly id: string; readonly title: string }[];
   onDestination: (id: string) => void;
   customCommit: boolean;
+  fixed?: 'research';
 }): ReactNode {
   useLingui();
   const chips = source.chips();
@@ -717,7 +719,14 @@ function RuleChips({
           </select>
         </label>
       ))}
-      {customCommit ? null : (
+      {customCommit ? null : fixed === 'research' ? (
+        <label>
+          <span><Trans>Into</Trans></span>
+          <select value="research" disabled onChange={() => undefined}>
+            <option value="research"><Trans>This project, Research</Trans></option>
+          </select>
+        </label>
+      ) : (
         <label>
           <span><Trans>Into</Trans></span>
           <select value={destination} onChange={(event) => onDestination(event.currentTarget.value)}>

@@ -178,6 +178,7 @@ function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?:
 
   return {
     ...base,
+    fixedDestination: (settings) => (current?.container === 'bear-backup' && settings.chips[TEXTBUNDLE_CHIPS.tags] !== 'folders' ? 'research' : undefined),
     plan: (settings, overrides) => {
       const plan = base.plan(settings, overrides);
       const read = current;

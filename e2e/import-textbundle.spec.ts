@@ -215,7 +215,7 @@ test('an iA Writer project takes its Content Blocks in index order and names the
   const scene = nodes.find((node) => node.parentId === two?.id && node.type === 'document');
   const body = await bodyOf(page, scene?.id ?? '');
   expect(body).toContain('The letter arrived.');
-  expect(body).toContain('Ada, The Rock');
+  expect(body).toContain('Name, Place\n\nAda, The Rock');
   expect(body).not.toContain('author: Jane');
   // The Content Block's picture came in with its caption, its ref rewritten to the project's assets path.
   expect(body).toContain('![The lamp](../assets/');

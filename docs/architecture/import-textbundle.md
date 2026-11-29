@@ -60,8 +60,9 @@ keeps the preview's progress, cancel and timeout. Two choices belong to the writ
   as a keyword; an untagged note stays at the top. A tag folder spans the blocks of the notes it holds. This is a plan choice, so it does
   not re-read.
 - **Where it goes** — a Bear backup is a note app's archive, so its top-level nodes carry `place: 'research'` and the import lands in
-  Research; sorting it by tag into folders sends it to the manuscript instead. Every other container goes where the writer's **Into**
-  choice says.
+  Research. The preview's **Into** control is fixed to “This project, Research” there, rather than offering a manuscript target the
+  plan would not use; sorting it by tag into folders sends it to the manuscript instead and the ordinary **Into** choice returns.
+  Every other container goes where the writer's **Into** choice says.
 
 The report names each mapping and each approximation: Ulysses comments, Bear tags, Bear dates, Content Blocks taken in, CSV as paragraphs,
 and every block line that stayed as text.
