@@ -14,6 +14,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
 
+import { folderAccessSupported, pickDirectory, type DirectoryHandleLike, type FileLike } from '../app/fs-access.js';
 import { openImportPreview } from '../import-preview/requests.js';
 import { useReport } from './shared.js';
 
@@ -32,6 +33,8 @@ export function ManuscriptImportActions(): ReactNode {
   const tableFile = useRef<HTMLInputElement>(null);
   const yw7File = useRef<HTMLInputElement>(null);
   const plottrFile = useRef<HTMLInputElement>(null);
+  const novelWriterZip = useRef<HTMLInputElement>(null);
+  const novelWriterFolder = useRef<HTMLInputElement>(null);
 
   const failed = (file: File, failure: unknown): void => {
     const problem = failure instanceof Error ? failure.message : String(failure);
@@ -254,6 +257,86 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
+
+  const openNovelWriterZip = async (file: File): Promise<void> => {
+    try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      if (file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
+        report({ text: t`This novelWriter zip is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { novelWriterPreviewSource } = await import('../import-preview/novelwriter-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: novelWriterPreviewSource(file.name, { kind: 'open', reader: 'novelwriter', bytes }) });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  const openNovelWriterFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+    if (list.length === 0) return;
+    try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const total = list.reduce((sum, file) => sum + file.size, 0);
+      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+        report({ text: t`The novelWriter project folder is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { novelWriterPreviewSource } = await import('../import-preview/novelwriter-source.js');
+      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
+      if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
+        report({ text: t`The novelWriter project folder is too large to import.`, tone: 'error' });
+        return;
+      }
+      openImportPreview({ source: novelWriterPreviewSource(top, { kind: 'open', reader: 'novelwriter-folder', files: read }) });
+    } catch (failure) {
+      report({ text: t`The novelWriter project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
+  const openNovelWriterFolder = async (files: readonly File[]): Promise<void> => {
+    const list = [...files];
+    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`novelWriter project`;
+    await openNovelWriterFiles(top, list.map((file) => ({
+      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
+      size: file.size,
+      read: async () => new Uint8Array(await file.arrayBuffer()),
+    })));
+  };
+
+  const pickNovelWriterFolder = async (): Promise<void> => {
+    if (!folderAccessSupported()) {
+      novelWriterFolder.current?.click();
+      return;
+    }
+    try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const root = await pickDirectory('read');
+      if (root === null) return;
+      const found: { path: string; size: number; read(): Promise<Uint8Array> }[] = [];
+      let total = 0;
+      let over = false;
+      const walk = async (directory: DirectoryHandleLike, prefix: string): Promise<void> => {
+        for await (const [name, handle] of directory.entries()) {
+          if (over) return;
+          const path = prefix === '' ? name : `${prefix}/${name}`;
+          if (handle.kind === 'directory') await walk(handle as DirectoryHandleLike, path);
+          else {
+            const fileHandle = handle as unknown as { getFile(): Promise<FileLike & { readonly size?: number }> };
+            const file = await fileHandle.getFile();
+            total += file.size ?? 0;
+            found.push({ path, size: file.size ?? 0, read: async () => new Uint8Array(await file.arrayBuffer()) });
+            if (found.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) over = true;
+          }
+        }
+      };
+      await walk(root, '');
+      await openNovelWriterFiles(root.name, found);
+    } catch (failure) {
+      report({ text: t`The novelWriter project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
   const openAo3 = async (file: File): Promise<void> => {
     try {
       const { ao3PreviewSource, ao3SizeRefusal } = await import('../import-preview/ao3-source.js');
@@ -313,6 +396,13 @@ export function ManuscriptImportActions(): ReactNode {
       <button type="button" className="button is-quiet" onClick={() => yw7File.current?.click()}>
         <Trans>Import yWriter…</Trans>
       </button>
+      <button type="button" className="button is-quiet" onClick={() => novelWriterZip.current?.click()}>
+        <Trans>Import novelWriter zip…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => void pickNovelWriterFolder()}>
+        <Trans>Import novelWriter folder…</Trans>
+      </button>
+
       <input
         ref={textFile}
         type="file"
@@ -387,6 +477,32 @@ export function ManuscriptImportActions(): ReactNode {
           const list = files === null ? [] : [...files];
           event.currentTarget.value = '';
           if (list.length > 0) void openRtfd(list);
+        }}
+      />
+      <input
+        ref={novelWriterZip}
+        type="file"
+        hidden
+        accept=".zip,application/zip"
+        aria-label={t`novelWriter zip`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openNovelWriterZip(file);
+        }}
+      />
+      <input
+        ref={novelWriterFolder}
+        type="file"
+        multiple
+        hidden
+        aria-label={t`novelWriter project folder`}
+        {...{ webkitdirectory: '' }}
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          const list = files === null ? [] : [...files];
+          event.currentTarget.value = '';
+          if (list.length > 0) void openNovelWriterFolder(list);
         }}
       />
       <input

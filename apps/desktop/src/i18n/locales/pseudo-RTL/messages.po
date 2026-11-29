@@ -494,6 +494,21 @@ msgstr ""
 msgid "“{title}” ({words} words) is back matter and is left out."
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "“{title}” has {count} {value} references. They stay in its notes; Caotang has no matching declaration."
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "“{title}” has {count} ignored novelWriter lines; they stayed out."
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "“{title}” has no usable @tag, so it is a Research document instead of a codex entry."
+msgstr ""
+
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "“{title}” is {words} words long. Check that no chapter heading was missed."
@@ -507,6 +522,11 @@ msgstr ""
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
 msgid "“{title}” is hidden from the agent{tools}"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "“{title}” is inactive in novelWriter; it imports with its text because Caotang has no inactive scene flag."
 msgstr ""
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -534,9 +554,24 @@ msgstr ""
 msgid "“{title}” is short: {words} words."
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "“{title}” is too long; text after {value} characters is left out."
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "“{title}” names no readable UTF-8 document file, so it is empty."
+msgstr ""
+
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "“{title}” reads as the book’s title, so it starts no chapter."
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "“{title}” references “{value}”, which no note tag defines."
 msgstr ""
 
 #. Interpolated values: title, folder
@@ -879,6 +914,11 @@ msgstr ""
 msgid "{codexCount, plural, one {# character, place or item is offered as a codex entry with its own page} other {# characters, places and items are offered as codex entries with their own pages}}"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{codexCount, plural, one {# tagged note is offered as a codex entry with its own page} other {# tagged notes are offered as codex entries with their own pages}}"
+msgstr ""
+
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "{codexRows, plural, one {# codex row} other {# codex rows}}"
@@ -982,6 +1022,11 @@ msgstr ""
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #: apps/desktop/src/media/prompt-pack-model.ts
 msgid "{count, plural, one {{name}: named by this shot, sends # reference} other {{name}: named by this shot, sends # references}}"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{count, plural, one {{value} shortcode kept its words but not its formatting} other {{value} shortcodes kept their words but not their formatting}}"
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -1200,9 +1245,24 @@ msgstr ""
 msgid "{count, plural, one {Add # line id} other {Add # line ids}}"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{count, plural, one {alignment or indentation marker that kept its text but not its placement} other {alignment and indentation markers that kept their text but not their placement}}"
+msgstr ""
+
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "{count, plural, one {An image was dropped when the project opened, because its file is not in the project.} other {# images were dropped when the project opened, because their files are not in the project.}}"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{count, plural, one {footnote reference with no matching footnote comment was left out} other {footnote references with no matching footnote comment were left out}}"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{count, plural, one {Import # document} other {Import # documents}}"
 msgstr ""
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
@@ -1293,6 +1353,16 @@ msgstr ""
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "{count, plural, one {unknown yWriter markup tag that kept its words but not its formatting} other {unknown yWriter markup tags that kept their words but not their formatting}}"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{count, plural, one {vertical-space or page-break shortcode that was left out} other {vertical-space or page-break shortcodes that were left out}}"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{count, plural, one {word-count field shortcode that was left out} other {word-count field shortcodes that were left out}}"
 msgstr ""
 
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
@@ -2758,6 +2828,11 @@ msgstr ""
 msgid "{requestsTotal, plural, one {# request} other {# requests}}, about {prompt} tokens in and {completion} out."
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{researchCount, plural, one {# plot, timeline or other note became a Research document} other {# plot, timeline and other notes became Research documents}}"
+msgstr ""
+
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{resolved, plural, one {Resolves # finding} other {Resolves # findings}}"
@@ -2823,7 +2898,9 @@ msgstr ""
 msgid "{scene} — {chapter}"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "{sceneCount, plural, one {# scene} other {# scenes}}"
 msgstr ""
@@ -3016,9 +3093,19 @@ msgstr ""
 msgid "{skipped, plural, one {The compile will hold {holds}, and leave out # empty document.} other {The compile will hold {holds}, and leave out # empty documents.}}"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{skippedCount, plural, one {# Archive or Trash document stays out unless the option is chosen} other {# Archive and Trash documents stay out unless the option is chosen}}"
+msgstr ""
+
 #. The review of returned photographs. Interpolated values: number and count are page and panel numbers; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPhotoReturn.tsx
 msgid "{skippedCount, plural, one {# page skipped} other {# pages skipped}}."
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "{skippedCount, plural, one {Import Archive and Trash (# document)} other {Import Archive and Trash (# documents)}}"
 msgstr ""
 
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -12006,11 +12093,13 @@ msgstr ""
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Twine/Twee import. Interpolated values: knot is a passage name.
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/components/McpSection.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import"
@@ -12020,10 +12109,12 @@ msgstr ""
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/highland-source.ts
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/splitter-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import “{file}”"
@@ -12168,6 +12259,16 @@ msgstr ""
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import Kanka…"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import novelWriter folder…"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import novelWriter zip…"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
@@ -12757,6 +12858,11 @@ msgstr ""
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "It is not a Kanka import."
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "It is not a novelWriter import."
 msgstr ""
 
 #. Picture drops on a storyboard. Interpolated values: name and title are a file name and a shot title; number is a shot number; reason is a sentence ending or a failure message; where is a shot position; shotId is an id; counts are numbers.
@@ -16103,6 +16209,31 @@ msgstr ""
 msgid "Notices"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "novelWriter"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "novelWriter project"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "novelWriter project folder"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "novelWriter structure comes from its headings; Archive and Trash stay out unless you choose them below."
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "novelWriter zip"
+msgstr ""
+
 #: apps/desktop/src/components/CodexDetails.tsx
 msgid "Number"
 msgstr ""
@@ -18299,6 +18430,7 @@ msgstr ""
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -18310,6 +18442,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
@@ -22819,6 +22952,11 @@ msgstr ""
 msgid "Text to video"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "Text under “{title}” is imported as a scene because Caotang folders hold no text."
+msgstr ""
+
 #: apps/desktop/src/app/project-assets.ts
 msgid "text writes"
 msgstr ""
@@ -24580,6 +24718,18 @@ msgstr ""
 msgid "The notes of “<0/>”, word by word from the old to the new ({wordsBefore} words to {wordsAfter}), shown before approval"
 msgstr ""
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The novelWriter project folder could not be read: {problem}"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The novelWriter project folder is too large to import."
+msgstr ""
+
 #: apps/desktop/src/app/context-preview.ts
 msgid "The open document is not a scene the agent drafts. Open a scene to see the prompt it would send."
 msgstr ""
@@ -25700,6 +25850,11 @@ msgstr ""
 msgid "The table text could not be decoded."
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "The tag “{value}” is defined more than once; references use the first note."
+msgstr ""
+
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
 #: apps/desktop/src/media/prompt-edit-model.ts
 msgid "the take's seed is a whole number from {first} to {last}"
@@ -26174,6 +26329,11 @@ msgstr ""
 msgid "This approval is already saving your typing. Wait for it to finish."
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "This archive holds more than one nwProject.nwx file, so no project was chosen."
+msgstr ""
+
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #: apps/desktop/src/import-preview/ao3-source.ts
 msgid "This book is protected by DRM ({file}), so Caotang cannot read it."
@@ -26415,6 +26575,11 @@ msgstr ""
 msgid "This folder holds an earlier save of this project"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "This folder or zip does not hold a novelWriter project. Choose the project folder, or a zip of it."
+msgstr ""
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "This folder’s caotang.json was removed"
@@ -26536,6 +26701,26 @@ msgstr ""
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #: apps/desktop/src/media/ShotPromptEditor.tsx
 msgid "This model takes none"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "This novelWriter project carries no scenes, notes or entries."
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "This novelWriter project file could not be read: {message}"
+msgstr ""
+
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#: apps/desktop/src/import-preview/novelwriter-source.ts
+msgid "This novelWriter project is too large to import."
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "This novelWriter zip is too large to import."
 msgstr ""
 
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -27264,7 +27449,9 @@ msgstr ""
 msgid "Title page"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Titles"
 msgstr ""
@@ -28507,7 +28694,9 @@ msgstr ""
 msgid "What the payoff is for"
 msgstr ""
 
+#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "What the project carried"
 msgstr ""
