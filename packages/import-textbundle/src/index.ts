@@ -252,7 +252,7 @@ export type TextBundleInspection = { readonly kind: 'markdown' } | { readonly ki
  */
 export async function inspectTextBundle(archive: ImportArchive): Promise<TextBundleInspection> {
   const paths = archive.entries.map((entry) => entry.path);
-  let fountainPath = paths.find((path) => baseOf(path) === 'text.fountain');
+  let fountainPath: string | undefined;
   for (const infoPath of paths.filter((path) => baseOf(path) === 'info.json')) {
     const read = await archive.read(infoPath);
     if (!read.ok) continue;
@@ -261,12 +261,13 @@ export async function inspectTextBundle(archive: ImportArchive): Promise<TextBun
       const type = typeof info['type'] === 'string' ? info['type'].toLowerCase() : '';
       if (!type.includes('fountain')) continue;
       const dir = dirOf(infoPath);
-      fountainPath = paths.find((path) => dirOf(path) === dir && baseOf(path) === 'text.fountain') ?? paths.find((path) => dirOf(path) === dir && TEXT_NAMES.includes(baseOf(path))) ?? fountainPath;
+      fountainPath = paths.find((path) => dirOf(path) === dir && baseOf(path) === 'text.fountain') ?? paths.find((path) => dirOf(path) === dir && TEXT_NAMES.includes(baseOf(path)));
       break;
     } catch {
       // A malformed info.json is not Fountain evidence.
     }
   }
+  if (fountainPath === undefined && bundlesOf(paths).length === 0) fountainPath = paths.find((path) => baseOf(path) === 'text.fountain');
   if (fountainPath === undefined) return { kind: 'markdown' };
   const read = await archive.read(fountainPath);
   if (!read.ok) return { kind: 'markdown' };

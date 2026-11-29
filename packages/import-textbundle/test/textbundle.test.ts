@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { appOf, ulyssesComments, bearTags, iaAuthorship, readTextBundle } from '../src/index.js';
+import { appOf, ulyssesComments, bearTags, iaAuthorship, inspectTextBundle, readTextBundle } from '../src/index.js';
 import { openZip } from '@caotang/import-read/zip';
 import { rawZip, textZip } from '../../import-read/test/zip-fixtures.js';
 
@@ -84,6 +84,15 @@ describe('readTextBundle', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.kind).toBe('no-text');
+  });
+
+  it('does not route a Markdown bundle away only because it also carries a text.fountain member', async () => {
+    const opened = await openZip(textZip({ 'info.json': '{}', 'text.md': '# Chapter', 'text.fountain': 'INT. HOUSE - DAY' }));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    await expect(inspectTextBundle(opened.value)).resolves.toEqual({ kind: 'markdown' });
+    const result = await readTextBundle(opened.value);
+    expect(result.ok).toBe(true);
   });
 
   it('routes a bundle whose info.json type is Fountain, even when its body is named text.md', async () => {
