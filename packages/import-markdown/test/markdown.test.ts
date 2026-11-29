@@ -435,4 +435,18 @@ describe('archive read', () => {
     const result = mapFrontMatter('custom: ["salt, pepper"]', 'yaml');
     expect(result.notes).toBe('custom: ["salt, pepper"]');
   });
+
+  it('keeps nested tags in notes when the keywords alias is the mapped list', () => {
+    const result = mapFrontMatter('tags:\n  - name: genre\n    value: fantasy\nkeywords: [sea]', 'yaml');
+    expect(result.scene.keywords).toEqual(['sea']);
+    expect(result.notes).toContain('tags: |');
+  });
+
+  it('rewrites unresolved footnote pictures in a single-file cleanup read', async () => {
+    const result = readMarkdownFile(bytes('A claim[^1].\n\n[^1]: See ![pier](assets/missing.png).'), 'scene.md', { dropUnresolved: true });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.footnotes?.[0]?.md).toBe('See pier.');
+    expect(result.value.document.losses?.some((loss) => loss.code === 'image-unreadable')).toBe(true);
+  });
 });

@@ -232,7 +232,7 @@ export function mapFrontMatter(front: string, format: FrontMatterFormat): Mapped
   for (const [key, field] of fields) {
     const lower = key.toLowerCase();
     if (KNOWN_META.has(lower) || KNOWN_SCENE.has(lower)) {
-      const unmappedKeywords = (lower === 'tags' || lower === 'keywords') && scene.keywords === undefined;
+      const unmappedKeywords = (lower === 'tags' || lower === 'keywords') && listOf(field) === undefined;
       if (!unmappedKeywords) continue;
     }
     if ((lower === 'day' || lower === 'storyday') && scene.dayOffset !== undefined) continue;

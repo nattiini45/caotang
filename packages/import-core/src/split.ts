@@ -238,7 +238,7 @@ function factsOf(blocks: ImportBlock[]): Fact[] {
   let pendingBreak = false;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i] as ImportBlock;
-    const src = b.kind === 'heading' || b.kind === 'para' || b.kind === 'break' ? b.src : undefined;
+    const src = b.kind === 'heading' || b.kind === 'para' || b.kind === 'break' || b.kind === 'image' || b.kind === 'other' ? b.src : undefined;
     const text = blockText(b).trim();
     const empty = (b.kind === 'para' || b.kind === 'heading') && !text;
     let level = 0;

@@ -127,16 +127,23 @@ export function readMarkdownFile(bytes: Uint8Array, fileName: string, options: M
   let blocks = parsed.blocks;
   const losses = [...parsed.losses];
   let assets = parsed.imageRefs.map((ref) => ({ ref }));
+  const footnotes = parsed.footnotes.map((fn) => ({ ...fn }));
   if (options.dropUnresolved === true) {
-    const dropped = dropUnresolved(blocks, parsed.imageTargets, new Set(), new Map());
-    blocks = dropped.blocks;
+    const blockCount = blocks.length;
+    const footnoteBlocks = footnotes.map((fn) => ({ kind: 'para' as const, md: fn.md, text: fn.md }));
+    const dropped = dropUnresolved([...blocks, ...footnoteBlocks], parsed.imageTargets, new Set(), new Map());
+    blocks = dropped.blocks.slice(0, blockCount);
+    for (const [index, fn] of footnotes.entries()) {
+      const rewritten = dropped.blocks[blockCount + index];
+      if (rewritten !== undefined && rewritten.kind === 'para') footnotes[index] = { ...fn, md: rewritten.md };
+    }
     losses.push(...dropped.losses);
     assets = [];
   }
 
   const document: ImportDocument = {
     blocks,
-    footnotes: parsed.footnotes,
+    footnotes,
     losses,
     metadata: mapped.metadata,
     assets,
