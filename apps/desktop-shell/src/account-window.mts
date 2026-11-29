@@ -25,6 +25,11 @@ export async function registerAccountWindow() {
   handler('check', port.check);
   handler('cancel', port.cancel);
   handler('sign-out', port.signOut);
+  ipcMain.handle('account:remember-key', (event, account: unknown, key: unknown) =>
+    window?.webContents === event.sender && fromStudioFrame(event, ACCOUNT_ENTRY) ? port.rememberKey(account, key) : false);
+  handler('remembered-key', port.rememberedKey);
+  handler('forget-key', port.forgetKey);
+  handler('keychain', port.keychain);
   handler('request', port.request);
   handler('abort', port.abort);
 

@@ -75,7 +75,7 @@ async function runtime(bindings: Record<string, string> = {}, options: { migrate
   open.push(instance);
   const address = String(await instance.ready);
   const db = options.database === false ? undefined : await instance.getD1Database('ACCOUNT_DB');
-  if (db && options.migrate !== false) await applyMigrations(db, ['0001_accounts.sql']);
+  if (db && options.migrate !== false) await applyMigrations(db, ['0001_accounts.sql', '0011_desktop_sessions.sql']);
   const invite = (login: string, limitBytes = 1_000) => db!.prepare(accountOperatorSql({ type: 'invite', identity: { id: `github:${IDS[login]}`, login }, limitBytes })).run();
   const revoke = (login: string) => db!.prepare(accountOperatorSql({ type: 'revoke', githubId: `github:${IDS[login]}` })).run();
   const dispatch = (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => instance.dispatchFetch(`${ORIGIN}${path}`, { redirect: 'manual', ...init });
@@ -145,6 +145,9 @@ describe('desktop connection grants', () => {
     expect(desktop).not.toBe(browser);
     const session = await h.dispatch('/v1/session', { headers: { Cookie: desktop } });
     expect(await session.json()).toEqual({ id: 'github:101', login: 'reader-one' });
+    // The desktop ticket names its own server-side session, which its logout ends.
+    const desktopTicket = JSON.parse(Buffer.from(desktop.split('=')[1]!.split('.')[0]!, 'base64url').toString()) as { client: string; sid: string };
+    expect(desktopTicket).toMatchObject({ client: 'desktop', sid: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
     expect((await post('approve', approve, desktop)).status).toBe(401);
     expect((await post('approve', approve, browser)).status).toBe(410);
 
@@ -157,6 +160,34 @@ describe('desktop connection grants', () => {
     })).toString('base64url');
     const expired = `${payload}.${createHmac('sha256', SECRET).update(payload).digest('base64url')}`;
     expect((await post('redeem', { connection: expired, verifier })).status).toBe(410);
+
+    // A second desktop connects; the first one signing out ends exactly its own ticket, on the server, at the next call.
+    const second = await (await post('start', { challenge })).json() as { code: string; connection: string };
+    expect((await post('approve', { connection: second.connection, code: second.code, account: 'github:101' }, browser)).status).toBe(204);
+    const otherDesktop = (await post('redeem', { connection: second.connection, verifier })).headers.getSetCookie()[0]!.split(';')[0]!;
+    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(200);
+    const desktopSocket = await h.connect(desktop);
+    const otherSocket = await h.connect(otherDesktop);
+    expect((await h.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: desktop, Origin: ORIGIN } })).status).toBe(204);
+    // Its open live socket is refused at the next admission; the other desktop's socket is not.
+    desktopSocket.socket.send('ping');
+    await expect.poll(() => desktopSocket.closeCode).toBe(1008);
+    otherSocket.socket.send('ping');
+    await expect.poll(() => otherSocket.messages).toEqual(['pong']);
+    otherSocket.socket.terminate();
+    expect((await h.dispatch('/v1/session', { headers: { Cookie: desktop } })).status).toBe(401);
+    expect((await h.dispatch('/v1/account', { headers: { Cookie: desktop } })).status).toBe(401);
+    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(200);
+    expect((await h.dispatch('/v1/session', { headers: { Cookie: browser } })).status).toBe(200);
+    // A browser's own logout still only clears its cookie, as before: the ticket it held is not tracked on the server.
+    const spare = (await h.signIn('reader-one')).session!;
+    expect((await h.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: spare, Origin: ORIGIN } })).status).toBe(204);
+    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(200);
+
+    // Signing out everywhere in the browser ends every desktop session at once.
+    expect((await h.dispatch('/v1/auth/logout-all', { method: 'POST', headers: { Cookie: browser, Origin: ORIGIN } })).status).toBe(204);
+    expect((await h.dispatch('/v1/session', { headers: { Cookie: desktop } })).status).toBe(401);
+    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(401);
   });
 
   it('does not accept desktop requests unless an account deployment opts in', async () => {

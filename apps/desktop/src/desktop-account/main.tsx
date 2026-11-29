@@ -7,7 +7,8 @@ import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { importProjectKey, openProjectRecord, rotationPending, unlockAccountKeys, unwrapProjectKey, type AccountKeyRecord, type SecretKey } from '@caotang/crypto';
+import { encodeRecoveryKey, importProjectKey, openProjectRecord, rotationPending, unlockAccountKeys, unlockWithRecoveryKey, unwrapProjectKey, type AccountKeyRecord, type SecretKey } from '@caotang/crypto';
+import { QUEUE_KEY_PREFIX } from '../app/hosted-queue.js';
 import { RemoteSessionError, createHttpLease, createHttpProjectRegistry, type RemoteProjectRecord } from '@caotang/remote-store';
 import en from './copy.en.json';
 import de from './copy.de.json';
@@ -22,10 +23,22 @@ const words: typeof en = language === 'de' ? de : en;
 const ADDRESS = 'caotang-desktop-account.address';
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const POLL_MS = 2000;
+const KEYCHAIN_NOTICE = 'caotang-desktop-account.no-keychain-said';
 type Problem = keyof typeof words;
 type Session = { readonly origin: string; readonly account: string; readonly login: string; readonly scope: string; readonly record: AccountKeyRecord };
 type Project = { readonly row: RemoteProjectRecord; readonly name: string };
 type Unlocked = { readonly master: SecretKey; readonly projects: readonly Project[]; readonly unreadable: boolean };
+
+function unsentProjects(scope: string): string[] {
+  const projects: string[] = [];
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(QUEUE_KEY_PREFIX) && key.endsWith(`--${scope}`) && localStorage.getItem(key)) {
+      projects.push(key.slice(QUEUE_KEY_PREFIX.length, -scope.length - 2));
+    }
+  }
+  return projects;
+}
 
 async function accountScope(origin: string, account: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([origin, account]))));
@@ -115,7 +128,38 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
       return;
     }
     localStorage.setItem(ADDRESS, origin);
-    setSession({ origin, account, login: display.login, scope: await accountScope(origin, account), record });
+    const next = { origin, account, login: display.login, scope: await accountScope(origin, account), record };
+    setSession(next);
+    const remembered = record.verifier === undefined ? null : await native.rememberedKey(account);
+    if (remembered === null) return;
+    let master: SecretKey;
+    try {
+      master = await unlockWithRecoveryKey(remembered, { accountId: account, verifier: record.verifier });
+    } catch {
+      await native.forgetKey(account);
+      setNotice('rememberedStale');
+      return;
+    }
+    await openAccount(next, master);
+  };
+
+  const openAccount = async (current: Session, master: SecretKey) => {
+    const registry = createHttpProjectRegistry({ origin: current.origin, accountId: current.account, fetch: fetchAccount });
+    try {
+      const rows = await registry.list();
+      const projects: Project[] = [];
+      let unreadable = false;
+      for (const row of rows) {
+        try {
+          const key = await unwrapProjectKey(master, row.wrappedKey, row.id);
+          const { name } = await openProjectRecord(key, { accountId: current.account, projectId: row.id }, row.record);
+          projects.push({ row, name });
+        } catch { unreadable = true; }
+      }
+      setUnlocked({ master, projects, unreadable });
+    } catch (error) {
+      setNotice(error instanceof RemoteSessionError ? 'signedOut' : 'listFailed');
+    }
   };
 
   const settle = async (result: AccountState, origin: string) => {
@@ -177,22 +221,15 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     void run(async () => {
       const master = await unlockAccountKeys({ accountId: session.account, record: session.record, passphrase, resolveKdf: kdf.resolve });
       form.reset();
-      const registry = createHttpProjectRegistry({ origin: session.origin, accountId: session.account, fetch: fetchAccount });
-      try {
-        const rows = await registry.list();
-        const projects: Project[] = [];
-        let unreadable = false;
-        for (const row of rows) {
-          try {
-            const key = await unwrapProjectKey(master, row.wrappedKey, row.id);
-            const { name } = await openProjectRecord(key, { accountId: session.account, projectId: row.id }, row.record);
-            projects.push({ row, name });
-          } catch { unreadable = true; }
+      if (session.record.verifier !== undefined) {
+        if (await native.keychain()) {
+          await native.rememberKey(session.account, await encodeRecoveryKey(master));
+        } else if (localStorage.getItem(KEYCHAIN_NOTICE) === null) {
+          localStorage.setItem(KEYCHAIN_NOTICE, '1');
+          setNotice('noKeychain');
         }
-        setUnlocked({ master, projects, unreadable });
-      } catch (error) {
-        setNotice(error instanceof RemoteSessionError ? 'signedOut' : 'listFailed');
       }
+      await openAccount(session, master);
     }, 'wrongPassphrase');
   };
 
@@ -261,12 +298,18 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
   }, 'openFailed');
 
   const signOut = () => run(async () => {
+    if (session && unsentProjects(session.scope).length > 0) {
+      setNotice('unsentSignOut');
+      return;
+    }
     if (!await leave()) return;
     kdf.close();
-    if ((await native.signOut()).kind !== 'signed-out') {
+    const ended = await native.signOut();
+    if (ended.kind !== 'signed-out') {
       setNotice('signOutFailed');
       return;
     }
+    if (ended.serverSignOut === 'failed') setNotice('serverSignOutFailed');
     setConnection({ kind: 'signed-out' });
     setSession(null);
     setUnlocked(null);

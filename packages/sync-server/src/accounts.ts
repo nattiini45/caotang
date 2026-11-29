@@ -62,8 +62,11 @@ export class AccountRegistry {
   }
 
   async revokeSessions(id: string, revision: number): Promise<boolean> {
-    const result = await this.db.prepare(`UPDATE accounts SET session_revision = session_revision + 1
-      WHERE account_id = ? AND session_revision = ? AND status = 'active'`).bind(id, revision).run();
-    return result.meta.changes === 1;
+    const [result] = await this.db.batch([
+      this.db.prepare(`UPDATE accounts SET session_revision = session_revision + 1
+        WHERE account_id = ? AND session_revision = ? AND status = 'active'`).bind(id, revision),
+      this.db.prepare('DELETE FROM desktop_sessions WHERE account_id = ?').bind(id),
+    ]);
+    return result!.meta.changes === 1;
   }
 }

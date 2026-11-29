@@ -24,6 +24,13 @@ function vaultId(origin: string): string {
   return createHash('sha256').update(origin).digest('hex');
 }
 
+const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const REMEMBERED = /^[0-9A-Z-]{16,256}$/;
+
+function keyId(origin: string, account: string): string {
+  return `mk:${createHash('sha256').update(JSON.stringify([origin, account])).digest('hex')}`;
+}
+
 function allowedPath(path: string, method: string): boolean {
   if (['/v1/account', '/v1/session', '/v1/account/key-record', '/v1/projects'].includes(path)) return method === 'GET';
   const endpoint = PROJECT_API.exec(path)?.[1];
@@ -220,10 +227,43 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
     signOut(): Promise<AccountState> {
       return serial(async () => {
         const address = origin;
-        if (address) await forget(address);
+        const secret = token;
+        let revoked = true;
+        if (address) {
+          for (const id of vault.keysFor(address)) await vault.remove(id);
+          if (secret !== null) {
+            const ended = await send(address, '/v1/auth/logout', 'POST', new Headers({ Cookie: `${COOKIE_NAME}=${secret}` })).catch(() => undefined);
+            await ended?.body?.cancel();
+            revoked = ended !== undefined && (ended.ok || ended.status === 401);
+          }
+        }
         reset();
-        return signedOut;
+        return revoked ? signedOut : { kind: 'signed-out', serverSignOut: 'failed' };
       });
+    },
+    async rememberKey(account: unknown, key: unknown): Promise<boolean> {
+      const address = origin;
+      if (address === null || token === null || typeof account !== 'string' || !ACCOUNT_ID.test(account) ||
+        typeof key !== 'string' || !REMEMBERED.test(key)) return false;
+      if (!await vault.available().catch(() => false)) return false;
+      return vault.put(keyId(address, account), { apiKey: key }, address).then(() => true, () => false);
+    },
+    async rememberedKey(account: unknown): Promise<string | null> {
+      const address = origin;
+      if (address === null || token === null || typeof account !== 'string' || !ACCOUNT_ID.test(account)) return null;
+      const id = keyId(address, account);
+      if (vault.originOf(id) !== address || !await vault.available().catch(() => false)) return null;
+      const saved = (await vault.readFor(address, [id]).catch(() => undefined))?.get(id)?.apiKey;
+      return saved !== undefined && REMEMBERED.test(saved) ? saved : null;
+    },
+    async forgetKey(account: unknown): Promise<void> {
+      const address = origin;
+      if (address === null || typeof account !== 'string' || !ACCOUNT_ID.test(account)) return;
+      const id = keyId(address, account);
+      if (vault.originOf(id) === address) await vault.remove(id);
+    },
+    keychain(): Promise<boolean> {
+      return vault.available().catch(() => false);
     },
     abort(id: unknown): void {
       if (typeof id === 'string') calls.get(id)?.abort();
