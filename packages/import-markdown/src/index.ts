@@ -146,7 +146,7 @@ export function readMarkdownFile(bytes: Uint8Array, fileName: string, options: M
     ok: true,
     value: {
       document,
-      frontMatter: { [fileName]: { scene: mapped.scene, notes: mapped.notes } },
+      frontMatter: Object.fromEntries([[fileName, { scene: mapped.scene, notes: mapped.notes }]]),
       title,
       assetData: new Map(),
       imageTargets: parsed.imageTargets,
@@ -186,7 +186,7 @@ export async function readMarkdownArchive(archive: ImportArchive, options: Markd
   let blocks: ImportDocument['blocks'] = [];
   const footnotes: NonNullable<ImportDocument['footnotes']> = [];
   const losses: NonNullable<ImportDocument['losses']> = [];
-  const frontMatter: Record<string, MarkdownFileFacts> = {};
+  const frontMatter = Object.create(null) as Record<string, MarkdownFileFacts>;
   const assets = new Map<string, ImportAsset>();
   const imageTargets = new Map<string, string>();
   const imageUnits = new Map<string, string>();
