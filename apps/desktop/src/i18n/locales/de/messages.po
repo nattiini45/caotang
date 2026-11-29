@@ -4777,6 +4777,10 @@ msgstr "Annehmen"
 msgid "Accept, and list what was deleted"
 msgstr "Annehmen und das Gelöschte auflisten"
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Account projects"
+msgstr "Kontoprojekte"
+
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Act"
@@ -10569,6 +10573,10 @@ msgstr "Geben Sie die zusätzlichen Header für den neuen Endpunkt erneut ein."
 #: packages/gateway/src/profiles.ts
 msgid "gateway.invalid.modelName"
 msgstr "Geben Sie den Modellnamen ein, zum Beispiel openai/gpt-4.1-mini."
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Enter your encryption passphrase once to see your account projects on this computer."
+msgstr "Geben Sie Ihre Verschlüsselungs-Passphrase einmal ein, um Ihre Kontoprojekte auf diesem Computer zu sehen."
 
 #: apps/desktop/src/components/CodexGraph.tsx
 msgid "Entries and their links"
@@ -16685,6 +16693,7 @@ msgid "Open"
 msgstr "Öffnen"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#: apps/desktop/src/components/AccountProjects.tsx
 #: apps/desktop/src/components/Home.tsx
 msgctxt "project action"
 msgid "Open"
@@ -16694,6 +16703,11 @@ msgstr "Öffnen"
 #: apps/desktop/src/app/agent-model.ts
 msgid "Open “{title}” to read the draft for step {number} before you approve it."
 msgstr "Öffnen Sie “{title}”, um den Entwurf für Schritt {number} zu lesen, bevor Sie ihn genehmigen."
+
+#. Accessible name of the Open button on an account project. {name} is the project name.
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Open {name} from your account"
+msgstr "{name} aus Ihrem Konto öffnen"
 
 #. The Inspector's picture strip. Interpolated values: title is a picture's caption or file name, a writer's own text.
 #: apps/desktop/src/components/InspectorPictures.tsx
@@ -21946,6 +21960,14 @@ msgstr "Geschwisterszenen überschneiden sich zeitlich"
 msgid "Sidebar"
 msgstr "Seitenleiste"
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Sign in once on this computer and your account projects stay in sync here."
+msgstr "Melden Sie sich auf diesem Computer einmal an, dann bleiben Ihre Kontoprojekte hier synchron."
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Sign in to sync your projects"
+msgstr "Anmelden, um Projekte zu synchronisieren"
+
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Sign-in"
@@ -22865,6 +22887,10 @@ msgstr "Zu Ask wechseln und diesen Plan ausführen"
 #: apps/desktop/src/app/palette-model.ts
 msgid "Switch to the Classic interface"
 msgstr "Zur klassischen Oberfläche wechseln"
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Synced with your account"
+msgstr "Mit Ihrem Konto synchronisiert"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
@@ -26458,6 +26484,10 @@ msgstr "Ihre ersten Wörter"
 msgid "Theme"
 msgstr "Design"
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "There are no projects on your account yet. Create one in the browser."
+msgstr "In Ihrem Konto gibt es noch keine Projekte. Erstellen Sie eines im Browser."
+
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #: apps/desktop/src/components/timeline/Agenda.tsx
 msgid "There are no scenes in the manuscript yet. Write a scene, and it appears here."
@@ -28347,6 +28377,10 @@ msgstr "Unbekannter Status"
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Unknown value"
 msgstr "Unbekannter Wert"
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Unlock your account projects"
+msgstr "Kontoprojekte entsperren"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts

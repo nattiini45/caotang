@@ -15,6 +15,9 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ### Changed
 
+- **Desktop account sign-in has fewer steps.** A release build carries its account server address, so the account window offers **Sign in in your browser** without typing one; another server can still be entered under **Use another account server**. After browser approval the window continues by itself instead of waiting for **Check connection**, a saved sign-in is used when the window opens instead of behind **Use saved connection**, and each install keeps one device label.
+- **The desktop app remembers your unlocked account key.** After the first unlock on a computer, the account key is kept in the system keychain beside the session and checked against your account each time, so the passphrase is not asked again until you sign out or replace the key in the browser. **Sign out** now also removes that key and ends the session on the server, and refuses while changes only this computer holds are unsent.
+- **Account projects appear on the desktop home screen.** After you sign in once, the home screen lists your account projects beside the local ones; **Open** goes straight to editing, and **View read-only** is offered only when another device is editing. Closing the account window keeps you signed in.
 - **A project folder gets no `.gitignore` unless it is already a git repository.** Saving or creating a project writes one only when the folder holds `.git`, and a `.gitignore` you already have is never changed or removed.
 
 ### Fixed

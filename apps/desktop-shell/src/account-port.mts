@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { OsKeyVault } from '@caotang/gateway/keys/os-vault';
-import type { AccountRequest, AccountResponse, AccountState } from './account-contract.cjs';
+import type { AccountProjects, AccountRequest, AccountResponse, AccountState } from './account-contract.cjs';
 
 const COOKIE_NAME = '__Host-caotang-session';
 const LIMIT = 64 * 1024 * 1024;
@@ -22,6 +22,30 @@ export function accountOrigin(input: unknown): string | null {
 
 function vaultId(origin: string): string {
   return createHash('sha256').update(origin).digest('hex');
+}
+
+const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const STATES = new Set(['signed-out', 'locked', 'ready']);
+
+export function accountProjects(input: unknown): AccountProjects | null {
+  if (input === null || typeof input !== 'object') return null;
+  const { state, projects } = input as Record<string, unknown>;
+  if (typeof state !== 'string' || !STATES.has(state) || !Array.isArray(projects) || projects.length > 1000) return null;
+  const rows: { id: string; name: string }[] = [];
+  for (const project of projects) {
+    if (project === null || typeof project !== 'object') return null;
+    const { id, name } = project as Record<string, unknown>;
+    if (typeof id !== 'string' || !ACCOUNT_ID.test(id) || typeof name !== 'string' || name.length > 200) return null;
+    rows.push({ id, name });
+  }
+  return { state: state as AccountProjects['state'], projects: state === 'ready' ? rows : [] };
+}
+
+
+const REMEMBERED = /^[0-9A-Z-]{16,256}$/;
+
+function keyId(origin: string, account: string): string {
+  return `mk:${createHash('sha256').update(JSON.stringify([origin, account])).digest('hex')}`;
 }
 
 function allowedPath(path: string, method: string): boolean {
@@ -220,10 +244,43 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
     signOut(): Promise<AccountState> {
       return serial(async () => {
         const address = origin;
-        if (address) await forget(address);
+        const secret = token;
+        let revoked = true;
+        if (address) {
+          for (const id of vault.keysFor(address)) await vault.remove(id);
+          if (secret !== null) {
+            const ended = await send(address, '/v1/auth/logout', 'POST', new Headers({ Cookie: `${COOKIE_NAME}=${secret}` })).catch(() => undefined);
+            await ended?.body?.cancel();
+            revoked = ended !== undefined && (ended.ok || ended.status === 401);
+          }
+        }
         reset();
-        return signedOut;
+        return revoked ? signedOut : { kind: 'signed-out', serverSignOut: 'failed' };
       });
+    },
+    async rememberKey(account: unknown, key: unknown): Promise<boolean> {
+      const address = origin;
+      if (address === null || token === null || typeof account !== 'string' || !ACCOUNT_ID.test(account) ||
+        typeof key !== 'string' || !REMEMBERED.test(key)) return false;
+      if (!await vault.available().catch(() => false)) return false;
+      return vault.put(keyId(address, account), { apiKey: key }, address).then(() => true, () => false);
+    },
+    async rememberedKey(account: unknown): Promise<string | null> {
+      const address = origin;
+      if (address === null || token === null || typeof account !== 'string' || !ACCOUNT_ID.test(account)) return null;
+      const id = keyId(address, account);
+      if (vault.originOf(id) !== address || !await vault.available().catch(() => false)) return null;
+      const saved = (await vault.readFor(address, [id]).catch(() => undefined))?.get(id)?.apiKey;
+      return saved !== undefined && REMEMBERED.test(saved) ? saved : null;
+    },
+    async forgetKey(account: unknown): Promise<void> {
+      const address = origin;
+      if (address === null || typeof account !== 'string' || !ACCOUNT_ID.test(account)) return;
+      const id = keyId(address, account);
+      if (vault.originOf(id) === address) await vault.remove(id);
+    },
+    keychain(): Promise<boolean> {
+      return vault.available().catch(() => false);
     },
     abort(id: unknown): void {
       if (typeof id === 'string') calls.get(id)?.abort();

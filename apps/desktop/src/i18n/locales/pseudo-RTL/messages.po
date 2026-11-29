@@ -4777,6 +4777,10 @@ msgstr ""
 msgid "Accept, and list what was deleted"
 msgstr ""
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Account projects"
+msgstr ""
+
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Act"
@@ -10568,6 +10572,10 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/gateway/src/profiles.ts
 msgid "gateway.invalid.modelName"
+msgstr ""
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Enter your encryption passphrase once to see your account projects on this computer."
 msgstr ""
 
 #: apps/desktop/src/components/CodexGraph.tsx
@@ -16685,6 +16693,7 @@ msgid "Open"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#: apps/desktop/src/components/AccountProjects.tsx
 #: apps/desktop/src/components/Home.tsx
 msgctxt "project action"
 msgid "Open"
@@ -16693,6 +16702,11 @@ msgstr ""
 #. Unread-draft barrier; title is the isolated scene title and number is the plan step.
 #: apps/desktop/src/app/agent-model.ts
 msgid "Open “{title}” to read the draft for step {number} before you approve it."
+msgstr ""
+
+#. Accessible name of the Open button on an account project. {name} is the project name.
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Open {name} from your account"
 msgstr ""
 
 #. The Inspector's picture strip. Interpolated values: title is a picture's caption or file name, a writer's own text.
@@ -21946,6 +21960,14 @@ msgstr ""
 msgid "Sidebar"
 msgstr ""
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Sign in once on this computer and your account projects stay in sync here."
+msgstr ""
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Sign in to sync your projects"
+msgstr ""
+
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Sign-in"
@@ -22864,6 +22886,10 @@ msgstr ""
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
 msgid "Switch to the Classic interface"
+msgstr ""
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Synced with your account"
 msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
@@ -26458,6 +26484,10 @@ msgstr ""
 msgid "Theme"
 msgstr ""
 
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "There are no projects on your account yet. Create one in the browser."
+msgstr ""
+
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #: apps/desktop/src/components/timeline/Agenda.tsx
 msgid "There are no scenes in the manuscript yet. Write a scene, and it appears here."
@@ -28346,6 +28376,10 @@ msgstr ""
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Unknown value"
+msgstr ""
+
+#: apps/desktop/src/components/AccountProjects.tsx
+msgid "Unlock your account projects"
 msgstr ""
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced

@@ -1,4 +1,7 @@
+import type { AccountProjects } from './account-contract.cjs';
 import type { NativeFolder } from './folder-contract.cjs';
+
+export type { AccountProjects } from './account-contract.cjs';
 
 /**
  * What the native menu, a `caotang://` link or the operating system can ask the studio to do (desktop.md §Native menus,
@@ -91,4 +94,9 @@ export interface NativeOsBridge {
   publish(state: NativeShellState): Promise<void>;
   windowState(): Promise<NativeWindowState>;
   onWindowState(listener: (state: NativeWindowState) => void): () => void;
+  /** Names and ids of the signed-in account's projects, never a key (desktop.md §Account connector). Version 8. */
+  accountProjects(): Promise<AccountProjects>;
+  onAccountProjects(listener: (projects: AccountProjects) => void): () => void;
+  /** Shows the account window, on this project when one is named. */
+  openAccount(projectId?: string): Promise<void>;
 }
