@@ -22,7 +22,7 @@ is the shared splitter's job; this reader only emits blocks and the per-file fro
 
 ## 2. Body dialect
 
-The body is normalised to the Caotang dialect (CommonMark plus GFM strike and images, footnotes as inline `[^n]`):
+The body is normalised to the Caotang dialect (CommonMark plus GFM strike and images, footnotes as inline `[^n]`; in an archive each file's footnote labels are namespaced before the files are merged, so repeated labels cannot cross scenes):
 
 - ATX headings (`#`…`######`) keep their level; an **empty heading** is left empty so the splitter reads it as a scene break.
 - A **setext underline** (`===` level 1, `---` level 2) under a paragraph line is a heading, not a thematic break.
@@ -34,12 +34,12 @@ The body is normalised to the Caotang dialect (CommonMark plus GFM strike and im
 
 ## 3. Front matter
 
-A leading `---` (YAML) or `+++` (TOML) fence is split from the body; an opener with no closer is not front matter. YAML is read by the
+A leading `---` (YAML) or `+++` (TOML) fence is split from the body; an opener with no closer is not front matter; the closing fence counts only at column zero. YAML is read by the
 store's own codec (`@caotang/store/frontmatter`, extended for imports — [project-format.md](project-format.md) §3); TOML by a small
 reader for its common subset (`key = value`, strings, numbers, bools, arrays of scalars).
 
 The mapping: `title`/`author`/`language` → metadata; `synopsis`|`summary`|`description` → synopsis; `tags`|`keywords` → keywords;
-`status`, `label`, `pov`/`POV` as written; `day`|`storyDay` → a numeric day offset; `prologue: true` / `epilogue: true` → the story part.
+`status`, `label`, `pov`/`POV` as written; `day`|`storyDay` → a numeric day offset only when it is an integer inside the command's range (an invalid value stays in notes); `prologue: true` / `epilogue: true` → the story part.
 **Every other key is kept verbatim as a YAML block in `notes`** (the keep-everything rule), including nested lists and maps the codec
 preserves as literal blocks.
 
@@ -50,6 +50,6 @@ Each Markdown file is a scene (`sourceUnit`) and each directory is a chapter. Th
 ## 5. Pictures
 
 Relative image targets are registered as assets and, in an archive, resolved against the files nearest the referencing file's folder;
-the asset keeps its byte count. Remote targets (`http:`, `https:`, protocol-relative) are **listed and never fetched**: this import offers no network switch, so it makes no request at all. A target that resolves to bytes the picture pipeline would refuse (not PNG, JPEG or WebP, or over its size caps) is not offered, and neither is a target with no bytes. In either case the reference becomes its alt text — the writer's own words — and the target is named as an `image-unreadable` loss; no internal `import:` placeholder is written. The preview rewrites kept references to `import:assets/…` and routes the bytes through the picture pipeline.
+the asset keeps its byte count. Remote targets (`http:`, `https:`, protocol-relative) are **listed and never fetched**: this import offers no network switch, so it makes no request at all. A target that resolves to bytes the picture pipeline would refuse (not PNG, JPEG or WebP, or over its size caps) is not offered, and neither is a target with no bytes. In either case the reference becomes its alt text — the writer's own words — and the target is named as an `image-unreadable` loss; no internal `import:` placeholder is written, in body text or a footnote definition. The preview rewrites kept references to `import:assets/…` and routes the bytes through the picture pipeline.
 
 Archive members that are neither Markdown nor pictures (residue apart) are returned as `leftOut` and named in the preview report; nothing is skipped silently.

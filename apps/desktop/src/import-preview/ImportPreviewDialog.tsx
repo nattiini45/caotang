@@ -67,14 +67,17 @@ import { closeImportPreview, currentImportPreview, type ImportPreviewRequest, ty
 import { stepImportPreview, type ImportPreviewEvent, type ImportPreviewPhase } from './phase.js';
 import './import-preview.css';
 
-const FIELD_WORDS: Readonly<Record<FieldTarget, string>> = {
-  synopsis: 'Synopsis',
-  keywords: 'Keywords',
-  status: 'Status',
-  label: 'Label',
-  notes: 'Notes',
-  ignore: 'Ignore',
-};
+/** A field destination in the writer's interface language; the value stays the target id. */
+function fieldWord(target: FieldTarget): string {
+  switch (target) {
+    case 'synopsis': return t`Synopsis`;
+    case 'keywords': return t`Keywords`;
+    case 'status': return t`Status`;
+    case 'label': return t`Label`;
+    case 'notes': return t`Notes`;
+    case 'ignore': return t`Ignore`;
+  }
+}
 
 const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other'] as const;
 
@@ -314,9 +317,9 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
   };
 
   const importLabel = plan === null ? t`Import` : (source.importLabel?.(plan, settings) ?? t`Import ${plural({ chapters: plan.counts.chapters }, { one: '# chapter', other: '# chapters' })}`);
+  const scanSentence = plan === null ? '' : plural({ count: scan.total }, { one: '# passage reads like instructions to an AI.', other: '# passages read like instructions to an AI.' });
   const manualEdits = plural({ count: editCount(edits) }, { one: '# manual edit', other: '# manual edits' });
   const keepThem = plural({ count: editCount(edits) }, { one: 'it', other: 'them' });
-  const scanReads = plan === null ? '' : plural({ count: scan.total }, { one: '# passage reads', other: '# passages read' });
   const sourceReport = plan === null ? [] : (source.report?.(plan) ?? []);
 
   return (
@@ -466,7 +469,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
                           >
                             {FIELD_TARGETS.map((target) => (
                               <option key={target} value={target}>
-                                {FIELD_WORDS[target]}
+                                {fieldWord(target)}
                               </option>
                             ))}
                           </select>
@@ -558,7 +561,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
                       }}
                     />
                     {networkLabel(option)}
-                    {option.detail === undefined ? null : <span className="import-preview-muted"> {option.detail}</span>}
+                    {option.detail === undefined ? null : <span className="import-preview-muted">{' '}{option.detail}</span>}
                   </label>
                 ))}
               </fieldset>
@@ -619,7 +622,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
               ) : (
                 <>
                   <p>
-                    <Trans>{scanReads} like instructions to an AI. The text is imported as it is; read it before you ask the agent to work from it.</Trans>
+                    <Trans>{scanSentence} The text is imported as it is; read it before you ask the agent to work from it.</Trans>
                   </p>
                   <ul aria-label={t`Passages that read like instructions to an AI`}>
                     {scan.rows.map((row, index) => (
@@ -746,7 +749,6 @@ function ValueAnswers({
 }): ReactNode {
   useLingui();
   if (values.length === 0) return null;
-  const kindWord = kind === 'status' ? t`status` : t`label`;
   return (
     <ul className="import-preview-values" aria-label={kind === 'status' ? t`Status values the project does not have` : t`Label values the project does not have`}>
       {values.map((value) => {
@@ -754,7 +756,7 @@ function ValueAnswers({
         const current = answer.action === 'map' ? `map:${answer.termId}` : answer.action;
         return (
           <li key={value}>
-            <Trans>“{value}” is not a {kindWord} of this project:</Trans>{' '}
+            {kind === 'status' ? <Trans>“{value}” is not a status of this project:</Trans> : <Trans>“{value}” is not a label of this project:</Trans>}{' '}
             <select
               aria-label={kind === 'status' ? t`Status “${value}”` : t`Label “${value}”`}
               value={current}

@@ -131,7 +131,7 @@ export function ManuscriptImportActions(): ReactNode {
   const openHtml = async (file: File): Promise<void> => {
     try {
       const { htmlPreviewSource, htmlZipPreviewSource, htmlSizeRefusal } = await import('../import-preview/html-source.js');
-      const zip = /\.zip$/i.test(file.name);
+      const zip = /\.zip$/i.test(file.name) || file.type === 'application/zip';
       // The size is checked before the file is loaded into memory, as the plain-text and RTF actions do: a 4 GB pick must be
       // refused with a sentence, not crash the tab on its way to the reader's own cap.
       const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
@@ -336,7 +336,7 @@ export function ManuscriptImportActions(): ReactNode {
 
   const openMarkdown = async (file: File): Promise<void> => {
     try {
-      const zip = /\.zip$/i.test(file.name);
+      const zip = /\.zip$/i.test(file.name) || file.type === 'application/zip';
       const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
       const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
       if (!zip && file.size > MAX_TEXT_BYTES) {

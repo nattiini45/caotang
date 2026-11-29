@@ -96,6 +96,12 @@ test('a Markdown file opens split at its headings, keeps front matter, and Impor
   expect(await bodyOf(page, scenes[0]?.id ?? '')).toContain('The ferry came at noon.');
   expect(await bodyOf(page, scenes[1]?.id ?? '')).toContain('By evening the wind had turned.');
   expect((await sceneMetaOf(page))[scenes[0]?.id ?? '']).toMatchObject({ pov: await codexIdOf(page, 'Elena'), dayOffset: 3 });
+  expect(one).not.toMatchObject({ synopsis: 'Elena comes back.' });
+  expect(scenes[1]?.synopsis).not.toBe('Elena comes back.');
+  expect((await sceneMetaOf(page))[scenes[1]?.id ?? '']).toBeUndefined();
+  const two = tree.find((node) => node.title === 'Chapter Two');
+  const later = tree.filter((node) => node.parentId === two?.id && node.type === 'document');
+  expect(later[0]?.synopsis).not.toBe('Elena comes back.');
 
   await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
   await waitForSaved(page);

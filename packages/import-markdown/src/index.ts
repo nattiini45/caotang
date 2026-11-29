@@ -205,9 +205,20 @@ export async function readMarkdownArchive(archive: ImportArchive, options: Markd
     const mapped = front !== null && format !== null ? mapFrontMatter(front, format) : { metadata: {}, scene: {}, notes: '' };
     if (title === undefined && mapped.metadata.title) title = mapped.metadata.title;
 
+    const labelOf = new Map<string, string>();
+    for (const fn of parsed.footnotes) labelOf.set(fn.label, `${index + 1}-${fn.label}`);
+    const unitBlocks = parsed.blocks.map((block) => {
+      if (block.kind !== 'heading' && block.kind !== 'para' && block.kind !== 'other') return block;
+      let md = block.md;
+      for (const [label, namespaced] of labelOf) md = md.split(`[^${label}]`).join(`[^${namespaced}]`);
+      if (block.kind === 'other') return { ...block, md };
+      let text = block.text;
+      for (const [label, namespaced] of labelOf) text = text.split(`[^${label}]`).join(`[^${namespaced}]`);
+      return { ...block, md, text };
+    });
     const offset = blocks.length;
-    blocks.push(...parsed.blocks);
-    for (const fn of parsed.footnotes) footnotes.push({ ...fn, blockIndex: fn.blockIndex + offset });
+    blocks.push(...unitBlocks);
+    for (const fn of parsed.footnotes) footnotes.push({ ...fn, label: labelOf.get(fn.label) ?? fn.label, blockIndex: fn.blockIndex + offset });
     losses.push(...parsed.losses);
     frontMatter[path] = { scene: mapped.scene, notes: mapped.notes };
     for (const ref of parsed.imageRefs) if (!assets.has(ref)) assets.set(ref, { ref });
@@ -219,8 +230,14 @@ export async function readMarkdownArchive(archive: ImportArchive, options: Markd
 
   const assetData = new Map<string, Uint8Array>();
   const refused = await resolveImages(archive, assets, imageTargets, imageUnits, assetData);
-  const dropped = dropUnresolved(blocks, imageTargets, new Set(assetData.keys()), refused);
-  blocks = dropped.blocks;
+  const blockCount = blocks.length;
+  const footnoteBlocks = footnotes.map((fn) => ({ kind: 'para' as const, md: fn.md, text: fn.md }));
+  const dropped = dropUnresolved([...blocks, ...footnoteBlocks], imageTargets, new Set(assetData.keys()), refused);
+  blocks = dropped.blocks.slice(0, blockCount);
+  for (const [index, fn] of footnotes.entries()) {
+    const rewritten = dropped.blocks[blockCount + index];
+    if (rewritten !== undefined && rewritten.kind === 'para') footnotes[index] = { ...fn, md: rewritten.md };
+  }
   losses.push(...dropped.losses);
   const resolvedAssets = [...assets.values()].filter((asset) => assetData.has(asset.ref));
 

@@ -53,8 +53,8 @@ export function splitFrontMatter(text: string): SplitFrontMatter {
     // Find a closing fence on its own line.
     const lines = rest.split('\n');
     for (let i = 0; i < lines.length; i += 1) {
-      const line = (lines[i] as string).replace(/\r$/, '').trim();
-      if (line === fence) {
+      const line = (lines[i] as string).replace(/\r$/, '');
+      if (/^\S/.test(line) && line.trim() === fence) {
         const front = lines.slice(0, i).join('\n');
         const body = lines.slice(i + 1).join('\n').replace(/^\r?\n/, '');
         return { front, format, body };
@@ -99,14 +99,9 @@ function parseTomlFields(front: string): Map<string, FrontMatterField> {
     const eq = line.indexOf('=');
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
-    // Strip a trailing comment outside quotes.
-    if (!/^["']/.test(value)) {
-      const hash = value.indexOf('#');
-      if (hash >= 0) value = value.slice(0, hash).trim();
-    }
+    const value = stripTomlComment(line.slice(eq + 1).trim());
     if (value.startsWith('[') && value.endsWith(']')) {
-      const items = value.slice(1, -1).split(',').map((v) => unquoteToml(v.trim())).filter((v) => v !== '');
+      const items = splitTomlArray(value.slice(1, -1)).map((v) => unquoteToml(v.trim())).filter((v) => v !== '');
       fields.set(key, { inline: items });
     } else if (/^["']/.test(value)) {
       fields.set(key, { scalar: unquoteToml(value) });
@@ -119,6 +114,45 @@ function parseTomlFields(front: string): Map<string, FrontMatterField> {
   return fields;
 }
 
+
+/** Strip a TOML comment outside either quote style. */
+function stripTomlComment(value: string): string {
+  let quote: string | null = null;
+  let escaped = false;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i] as string;
+    if (escaped) { escaped = false; continue; }
+    if (ch === '\\' && quote === '"') { escaped = true; continue; }
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '#') return value.slice(0, i).trim();
+  }
+  return value.trim();
+}
+
+/** Split a TOML array at commas outside either quote style. */
+function splitTomlArray(value: string): string[] {
+  const out: string[] = [];
+  let quote: string | null = null;
+  let escaped = false;
+  let start = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i] as string;
+    if (escaped) { escaped = false; continue; }
+    if (ch === '\\' && quote === '"') { escaped = true; continue; }
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === ',') {
+      out.push(value.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(value.slice(start));
+  return out;
+}
+
 function unquoteToml(value: string): string {
   if (value.length >= 2 && ((value[0] === '"' && value.endsWith('"')) || (value[0] === "'" && value.endsWith("'")))) {
     return value.slice(1, -1);
@@ -126,7 +160,7 @@ function unquoteToml(value: string): string {
   return value;
 }
 
-const KNOWN_SCENE = new Set(['synopsis', 'summary', 'description', 'tags', 'keywords', 'status', 'label', 'pov', 'day', 'storyday', 'prologue', 'epilogue']);
+const KNOWN_SCENE = new Set(['synopsis', 'summary', 'description', 'tags', 'keywords', 'status', 'label', 'pov', 'prologue', 'epilogue']);
 const KNOWN_META = new Set(['title', 'author', 'language']);
 
 /** Map the front-matter fields to metadata, scene facts and a notes block. */
@@ -156,7 +190,7 @@ export function mapFrontMatter(front: string, format: FrontMatterFormat): Mapped
   const day = scalarOf(fieldOf(fields, 'day')) ?? scalarOf(fieldOf(fields, 'storyDay'));
   if (day !== undefined && day !== '') {
     const n = Number(day);
-    if (Number.isFinite(n)) scene.dayOffset = n;
+    if (Number.isInteger(n) && n >= -10_000_000 && n <= 10_000_000) scene.dayOffset = n;
   }
   if (scalarOf(fieldOf(fields, 'prologue')) === 'true') scene.storyPart = 'prologue';
   else if (scalarOf(fieldOf(fields, 'epilogue')) === 'true') scene.storyPart = 'epilogue';
@@ -165,6 +199,7 @@ export function mapFrontMatter(front: string, format: FrontMatterFormat): Mapped
   for (const [key, field] of fields) {
     const lower = key.toLowerCase();
     if (KNOWN_META.has(lower) || KNOWN_SCENE.has(lower)) continue;
+    if ((lower === 'day' || lower === 'storyday') && scene.dayOffset !== undefined) continue;
     if (field.inline) {
       notesLines.push(`${key}: [${field.inline.join(', ')}]`);
     } else if (field.block === 'literal' && field.scalar) {

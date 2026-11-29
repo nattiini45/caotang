@@ -603,8 +603,13 @@ msgstr "“{value}” is already here."
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "“{value}” is not a {kindWord} of this project:"
-msgstr "“{value}” is not a {kindWord} of this project:"
+msgid "“{value}” is not a label of this project:"
+msgstr "“{value}” is not a label of this project:"
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "“{value}” is not a status of this project:"
+msgstr "“{value}” is not a status of this project:"
 
 #. Interpolated values: value
 #. js-lingui-explicit-id
@@ -1166,8 +1171,8 @@ msgstr "{count, plural, one {# part} other {# parts}}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "{count, plural, one {# passage reads} other {# passages read}}"
-msgstr "{count, plural, one {# passage reads} other {# passages read}}"
+msgid "{count, plural, one {# passage reads like instructions to an AI.} other {# passages read like instructions to an AI.}}"
+msgstr "{count, plural, one {# passage reads like instructions to an AI.} other {# passages read like instructions to an AI.}}"
 
 #. Shown when imported pictures exceed the pixel or size limit and the writer is asked which to keep; the value is the number of pictures.
 #: apps/desktop/src/media/picture-hooks.tsx
@@ -2923,8 +2928,8 @@ msgstr "{runs, plural, one {# run recorded; the latest is {at} ({status}).} othe
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "{scanReads} like instructions to an AI. The text is imported as it is; read it before you ask the agent to work from it."
-msgstr "{scanReads} like instructions to an AI. The text is imported as it is; read it before you ask the agent to work from it."
+msgid "{scanSentence} The text is imported as it is; read it before you ask the agent to work from it."
+msgstr "{scanSentence} The text is imported as it is; read it before you ask the agent to work from it."
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
@@ -12094,7 +12099,9 @@ msgstr "If you apply everything"
 msgid "If you apply only the checked changes"
 msgstr "If you apply only the checked changes"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Ignore"
 msgstr "Ignore"
@@ -13390,6 +13397,7 @@ msgstr "Key rejected by {host}. Check the profile in Settings."
 msgid "Keyword criteria"
 msgstr "Keyword criteria"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
@@ -13399,6 +13407,7 @@ msgstr "Keyword criteria"
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "Keywords"
 msgstr "Keywords"
@@ -13474,17 +13483,14 @@ msgstr "Knows"
 msgid "Knows before learning"
 msgstr "Knows before learning"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "label"
-msgstr "label"
-
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Label"
 msgstr "Label"
 
@@ -16219,6 +16225,7 @@ msgid "Note: <0/>"
 msgstr "Note: <0/>"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
@@ -16236,6 +16243,7 @@ msgstr "Note: <0/>"
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/highland-source.ts
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 msgid "Notes"
 msgstr "Notes"
@@ -22351,14 +22359,10 @@ msgstr "Starts from: <0/>"
 msgid "Starts this background plan and sends the approved text to its model."
 msgstr "Starts this background plan and sends the approved text to its model."
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "status"
-msgstr "status"
-
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: scope, title
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
@@ -22367,6 +22371,7 @@ msgstr "status"
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Status"
 msgstr "Status"
@@ -22876,10 +22881,12 @@ msgstr "Synopses this step writes"
 msgid "synopsis"
 msgstr "synopsis"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/SynopsisField.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Synopsis"
 msgstr "Synopsis"
 

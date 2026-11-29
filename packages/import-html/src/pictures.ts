@@ -161,7 +161,7 @@ export function dropUnresolvedPictures(
       if (resolved.has(block.assetRef) || !targets.has(block.assetRef)) return block;
       note(block.assetRef);
       const alt = block.alt.trim();
-      return alt === '' ? { kind: 'para', md: '', text: '' } : { kind: 'para', md: alt, text: alt };
+      return alt === '' ? { kind: 'para', md: '', text: '', ...(block.src === undefined ? {} : { src: block.src }) } : { kind: 'para', md: alt, text: alt, ...(block.src === undefined ? {} : { src: block.src }) };
     }
     if (block.kind === 'para') return { ...block, md: inline(block.md), text: inline(block.text) };
     if (block.kind === 'heading') return { ...block, md: inline(block.md), text: inline(block.text) };

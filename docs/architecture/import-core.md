@@ -20,8 +20,8 @@ Pandoc's AST (Header, HorizontalRule, Div and Span with attributes, Note) is the
 | `para` | `md`, `text`, `src?` | `md` is Caotang-dialect Markdown (CommonMark, GFM strike, images, inline `[^n]` footnote references). An empty `text` is an empty paragraph: a signal, never body text. |
 | `break` | `marker`, `src?` | `<hr>`, a Markdown thematic break, a horizontal rule. |
 | `pagebreak` | | A hard page break. Never body text. |
-| `image` | `assetRef`, `alt` | Written as `![alt](assetRef)`. |
-| `other` | `md`, `loss?` | Content the reader kept in a degraded form (a table as text). |
+| `image` | `assetRef`, `alt`, `src?` | Written as `![alt](assetRef)`. |
+| `other` | `md`, `loss?`, `src?` | Content the reader kept in a degraded form (a table as text). |
 
 `Signals` (`src`) carry what the source said about the block's structure and nothing more: `styleName`, `outlineLevel` (as a heading level, 1 = top), `align`, `allBold`, `allCaps`, `fontSizeRel` (against the body median), `pageBreakBefore`, `emptyBefore` / `emptyAfter` (for readers that drop empty paragraphs), `sourceUnit` (EPUB spine item, file, Longform scene) and `toc` (a Word TOC field or EPUB `toc` landmark).
 

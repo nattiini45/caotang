@@ -158,6 +158,30 @@ describe('front matter split and mapping', () => {
     expect(mapped.metadata.title).toBe('The Landing');
     expect(mapped.scene.keywords).toEqual(['sea', 'grief']);
   });
+
+  it('reads TOML quoted commas and strips quoted trailing comments', () => {
+    const mapped = mapFrontMatter('title = "The Landing" # working title\ntags = ["salt, pepper", "sea"]', 'toml');
+    expect(mapped.metadata.title).toBe('The Landing');
+    expect(mapped.scene.keywords).toEqual(['salt, pepper', 'sea']);
+  });
+
+  it('reads an indentless YAML sequence', () => {
+    const mapped = mapFrontMatter('tags:\n- sea\n- grief\ntitle: The Landing', 'yaml');
+    expect(mapped.scene.keywords).toEqual(['sea', 'grief']);
+    expect(mapped.metadata.title).toBe('The Landing');
+  });
+
+  it('keeps an invalid day in notes instead of passing it to commit validation', () => {
+    const mapped = mapFrontMatter('day: 1.5', 'yaml');
+    expect(mapped.scene.dayOffset).toBeUndefined();
+    expect(mapped.notes).toContain('day: 1.5');
+  });
+
+  it('does not end YAML front matter at an indented fence inside a scalar', () => {
+    const split = splitFrontMatter('---\ncustom: |\n  ---\n  keep this\n---\n\nText.');
+    expect(split.front).toBe('custom: |\n  ---\n  keep this');
+    expect(split.body).toBe('Text.');
+  });
 });
 
 describe('single-file read', () => {
@@ -304,6 +328,48 @@ describe('archive read', () => {
     expect(result.value.document.blocks.some((block) => block.kind === 'para' && block.text === 'Text.')).toBe(true);
     expect(result.value.document.assets ?? []).toEqual([]);
     expect(result.value.document.losses?.some((loss) => loss.message?.includes('not a PNG, JPEG or WebP'))).toBe(true);
+  });
+
+  it('namespaces repeated footnote labels by file so their notes stay with their own scenes', async () => {
+    const zip = textZip({
+      'one.md': 'First claim[^1].\n\n[^1]: First note.',
+      'two.md': 'Second claim[^1].\n\n[^1]: Second note.',
+    });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect((result.value.document.blocks[0] as { md: string }).md).toContain('[^1-1]');
+    expect((result.value.document.blocks[1] as { md: string }).md).toContain('[^2-1]');
+    expect(result.value.document.footnotes?.map((fn) => [fn.label, fn.blockIndex, fn.md])).toEqual([
+      ['1-1', 1, 'First note.'],
+      ['2-1', 2, 'Second note.'],
+    ]);
+  });
+
+  it('drops an unresolved footnote picture to its alt text instead of leaving an import token', async () => {
+    const zip = textZip({ 'scene.md': 'A claim[^1].\n\n[^1]: See ![pier](assets/missing.png).' });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.footnotes?.[0]?.md).toBe('See pier.');
+    expect(result.value.document.losses?.some((loss) => loss.code === 'image-unreadable')).toBe(true);
+  });
+
+  it('keeps a dropped leading picture in its source unit', async () => {
+    const zip = textZip({ 'chapter/scene.md': '![far](https://example.com/far.png)\n\nText.' });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.blocks[0]).toMatchObject({ kind: 'para', text: 'far', src: { sourceUnit: 'chapter/scene.md' } });
   });
 
   it('returns internet pictures and files left out instead of skipping them silently', async () => {

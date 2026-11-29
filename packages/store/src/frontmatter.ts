@@ -230,8 +230,10 @@ function readBlockValue(
   while (j < lines.length && (lines[j] as string).trim() === '') j += 1;
   if (j >= lines.length) return null;
   const indentOf = (s: string): number => (/^[ \t]*/.exec(s)?.[0].length ?? 0);
-  const baseIndent = indentOf(lines[j] as string);
-  if (baseIndent === 0) return null;
+  const first = lines[j] as string;
+  const baseIndent = indentOf(first);
+  const indentlessSequence = baseIndent === 0 && /^-[ \t]+/.test(first);
+  if (baseIndent === 0 && !indentlessSequence) return null;
 
   const body: string[] = [];
   let k = j;
@@ -243,7 +245,7 @@ function readBlockValue(
       continue;
     }
     const indent = indentOf(ln);
-    if (indent < baseIndent) break;
+    if (indent < baseIndent || (indentlessSequence && indent === 0 && !/^-[ \t]+/.test(ln))) break;
     if (indent > baseIndent) deeper = true;
     body.push(ln);
   }

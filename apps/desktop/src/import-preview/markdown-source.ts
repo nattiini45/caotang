@@ -38,12 +38,15 @@ export function markdownErrorText(error: MarkdownError): string {
 
 /** Attach each scene's front-matter facts, keyed by the file its first block came from. */
 function attachFacts(tree: readonly PreviewNode[], read: MarkdownImport): readonly PreviewNode[] {
+  const attached = new Set<string>();
   const factsFor = (node: PreviewNode): PreviewNode => {
     const block = read.document.blocks[node.startBlock];
     const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-    const facts = unit === undefined ? undefined : read.frontMatter[unit];
-    const children = node.children === undefined ? undefined : attachFacts(node.children, read);
+    const leafScene = node.children === undefined && (node.role === 'scene' || node.role === 'text');
+    const facts = unit === undefined || !leafScene || attached.has(unit) ? undefined : read.frontMatter[unit];
+    const children = node.children === undefined ? undefined : node.children.map(factsFor);
     if (facts === undefined) return children === undefined ? node : { ...node, children };
+    if (unit !== undefined) attached.add(unit);
     const { scene, notes } = facts;
     const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
     if (scene.status !== undefined) fields['status'] = scene.status;
