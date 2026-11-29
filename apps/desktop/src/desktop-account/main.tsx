@@ -304,10 +304,12 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     }
     if (!await leave()) return;
     kdf.close();
-    if ((await native.signOut()).kind !== 'signed-out') {
+    const ended = await native.signOut();
+    if (ended.kind !== 'signed-out') {
       setNotice('signOutFailed');
       return;
     }
+    if (ended.serverSignOut === 'failed') setNotice('serverSignOutFailed');
     setConnection({ kind: 'signed-out' });
     setSession(null);
     setUnlocked(null);

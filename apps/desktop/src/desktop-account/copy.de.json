@@ -40,5 +40,6 @@
   "otherServer": "Anderen Kontoserver verwenden",
   "rememberedStale": "Ihr Kontoschlüssel hat sich geändert, seit dieser Computer ihn zuletzt entsperrt hat. Geben Sie Ihre Passphrase erneut ein.",
   "noKeychain": "Dieser Computer hat keinen Schlüsselbund des Systems. Caotang fragt deshalb bei jedem Öffnen Ihrer Kontoprojekte nach Ihrer Passphrase.",
-  "unsentSignOut": "Einige Änderungen von diesem Computer sind noch nicht in Ihrem Konto angekommen. Öffnen Sie das Projekt und senden Sie sie oder exportieren Sie ein Bündel, bevor Sie sich abmelden."
+  "unsentSignOut": "Einige Änderungen von diesem Computer sind noch nicht in Ihrem Konto angekommen. Öffnen Sie das Projekt und senden Sie sie oder exportieren Sie ein Bündel, bevor Sie sich abmelden.",
+  "serverSignOutFailed": "Sie sind auf diesem Computer abgemeldet, aber der Kontoserver hat es nicht bestätigt. Um die Sitzung auch auf dem Server zu beenden, verwenden Sie im Browser „Überall abmelden“."
 }

@@ -1,5 +1,5 @@
 export type AccountState =
-  | { readonly kind: 'signed-out' }
+  | { readonly kind: 'signed-out'; readonly serverSignOut?: 'failed' }
   | { readonly kind: 'waiting'; readonly code: string; readonly expires: number }
   | { readonly kind: 'signed-in' }
   | { readonly kind: 'refused'; readonly reason: 'invalid-address' | 'unavailable' | 'expired' | 'unsupported' };

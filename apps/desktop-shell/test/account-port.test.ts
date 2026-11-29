@@ -94,6 +94,19 @@ describe('the native account port', () => {
     expect(new Headers(logout?.[1]?.headers).get('Cookie')).toBe(`__Host-caotang-session=${TEST_COOKIE}`);
   });
 
+  it('reports a sign-out the account server could not complete, after wiping this computer anyway', async () => {
+    const h = await fixture(true);
+    await h.port.begin(ORIGIN);
+    h.approve();
+    await h.port.check();
+    await h.port.rememberKey('account-reader', 'ABCDE-FGHJK-MNPQR-STVWX');
+    const answer = h.call.getMockImplementation()!;
+    h.call.mockImplementation(async (input, init) => new URL(String(input)).pathname === '/v1/auth/logout'
+      ? new Response(null, { status: 503 }) : answer(input, init));
+    expect(await h.port.signOut()).toEqual({ kind: 'signed-out', serverSignOut: 'failed' });
+    expect(h.vault.keysFor(ORIGIN)).toHaveLength(0);
+  });
+
   it('remembers no key without a real OS keychain', async () => {
     const h = await fixture(false);
     await h.port.begin(ORIGIN);

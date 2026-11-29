@@ -228,15 +228,17 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
       return serial(async () => {
         const address = origin;
         const secret = token;
+        let revoked = true;
         if (address) {
           for (const id of vault.keysFor(address)) await vault.remove(id);
           if (secret !== null) {
             const ended = await send(address, '/v1/auth/logout', 'POST', new Headers({ Cookie: `${COOKIE_NAME}=${secret}` })).catch(() => undefined);
             await ended?.body?.cancel();
+            revoked = ended !== undefined && (ended.ok || ended.status === 401);
           }
         }
         reset();
-        return signedOut;
+        return revoked ? signedOut : { kind: 'signed-out', serverSignOut: 'failed' };
       });
     },
     async rememberKey(account: unknown, key: unknown): Promise<boolean> {
