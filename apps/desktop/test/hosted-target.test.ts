@@ -95,6 +95,53 @@ it('checks an expired lease only on explicit send and holds the queue if another
   expect(send).toHaveBeenCalledExactlyOnceWith(true, undefined);
 });
 
+it('sends a held batch by itself when the connection comes back, through the same lease check as an explicit send', async () => {
+  const lease = vi.fn(async () => true);
+  const { saving, send } = await target([path], true, lease);
+  const events = new EventTarget();
+  vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
+  vi.stubGlobal('removeEventListener', events.removeEventListener.bind(events));
+  try {
+    const detach = saving.attach({ state, assets: async () => ({}), saved: async () => {}, persistence: { subscribe: () => () => {}, getStatus: () => 'idle' } });
+    expect(send).not.toHaveBeenCalled();
+    events.dispatchEvent(new Event('online'));
+    events.dispatchEvent(new Event('online'));
+    await saving.settled();
+    expect(lease).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledExactlyOnceWith(true, undefined);
+    expect(saving.state()).toEqual({ kind: 'stale' });
+    detach();
+    await saving.save(state);
+    send.mockClear();
+    events.dispatchEvent(new Event('online'));
+    await saving.settled();
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('sends nothing on reconnect while a conflict waits for the writer or another device holds the lease', async () => {
+  const { saving, send } = await target([path], true, async () => false);
+  expect(await saving.reconnected()).toEqual({ kind: 'unsaved', paths: [path], persisted: true });
+  expect(send).not.toHaveBeenCalled();
+  const other = await target([path]);
+  other.send.mockResolvedValueOnce(conflict);
+  await other.saving.sendQueued();
+  other.send.mockClear();
+  expect((await other.saving.reconnected()).kind).toBe('conflict');
+  expect(other.send).not.toHaveBeenCalled();
+});
+
+it('does not send a batch whose latest edits could not be staged when the connection returns', async () => {
+  const { saving, send, changes } = await target([path]);
+  changes.mockRejectedValueOnce(new Error('could not prepare'));
+  await saving.save(state);
+  expect(saving.state()).toMatchObject({ kind: 'unsaved', stageFailed: true });
+  await saving.reconnected();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('a no-op save does not write anything', async () => {
   const { saving, send, changes } = await target();
   changes.mockResolvedValueOnce([]);

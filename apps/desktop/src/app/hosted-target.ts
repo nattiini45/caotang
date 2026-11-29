@@ -128,12 +128,18 @@ export class HostedTarget {
     this.#flush = session.saved;
     this.#exportCopy = session.exportCopy;
     let writing = session.persistence.getStatus() === 'writing';
-    const stop = session.persistence.subscribe(() => {
+    const unsubscribe = session.persistence.subscribe(() => {
       const status = session.persistence.getStatus();
       const landed = writing && status === 'idle';
       writing = status === 'writing';
       if (landed) void this.save(session.state);
     });
+    const online = () => { void this.reconnected(); };
+    globalThis.addEventListener?.('online', online);
+    const stop = () => {
+      unsubscribe();
+      globalThis.removeEventListener?.('online', online);
+    };
     this.#detached = stop;
     return () => { if (this.#detached === stop) this.detach(); };
   }
@@ -183,6 +189,15 @@ export class HostedTarget {
         this.#set({ kind: 'idle' });
       }
     });
+  }
+
+  /**
+   * The connection came back: a held batch goes to the account by itself, exactly as an explicit send would (hosted.md §7.2). Only an
+   * `unsaved` target sends: a conflict, answered or put off, waits for the writer, a batch that could not be staged is not sent, and
+   * files waiting for a read stay held by the queue.
+   */
+  async reconnected(): Promise<HostedSaveState> {
+    return await this.sendQueued();
   }
 
   async sendQueued(): Promise<HostedSaveState> {
