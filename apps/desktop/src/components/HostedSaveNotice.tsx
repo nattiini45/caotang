@@ -116,9 +116,9 @@ export function HostedSaveNotice({
 
   if (state.kind === 'unsaved' || postponed) {
     if (recovery) return <>{recovery}{waiting}{readFailed}</>;
-    // Nothing here is sent on its own: the account gets these words when the writer says so. What the writer can act on is whether a copy
-    // survived a reload — a full or blocked store leaves them in this tab, and saying "on this device" would be the sentence that costs
-    // them the work.
+    // These words go to the account by themselves when the connection comes back (hosted.md §7.2); the button is the way to try now. What
+    // the writer can act on is whether a copy survived a reload — a full or blocked store leaves them in this tab, and saying "on this
+    // device" would be the sentence that costs them the work.
     return <><p className="status-line notice-row" role="status">
       {state.readFailed !== 'queue' && <span>{pending}</span>}
       {state.kind === 'unsaved' ? <button type="button" className="button" onClick={() => {
