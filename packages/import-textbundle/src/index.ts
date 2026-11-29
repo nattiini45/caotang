@@ -105,16 +105,42 @@ export function bearTags(text: string, title: string): { body: string; keywords:
       keywords.push(clean);
     }
   };
-  // One pass, so a closed multi-word tag and an open tag keep the order the note wrote them in. Both branches start at the same
-  // whitespace, so the closed tag is tried first: without that, `#a closed tag#` would match as the open tag `#a`.
-  let body = text.replace(/(^|\s)#([^#\n]*?\s[^#\n]*?[^#\s])#|(^|\s)#([A-Za-z0-9_][A-Za-z0-9_/-]*)/g, (_whole, closedLead: string, closed: string | undefined, openLead: string, open: string | undefined) => {
-    if (closed !== undefined) {
-      add(closed);
-      return closedLead;
+  // Scan once, so a closed multi-word tag and an open tag keep the order the note wrote them in, with no backtracking over untrusted text.
+  let body = '';
+  let at = 0;
+  while (at < text.length) {
+    const hash = text.indexOf('#', at);
+    if (hash < 0) {
+      body += text.slice(at);
+      break;
     }
-    add(open ?? '');
-    return openLead;
-  });
+    body += text.slice(at, hash);
+    if ((hash !== 0 && !/\s/.test(text[hash - 1] as string)) || hash + 1 >= text.length) {
+      body += '#';
+      at = hash + 1;
+      continue;
+    }
+    const close = text.slice(hash + 1).search(/[#\n]/);
+    const closedEnd = close < 0 ? -1 : hash + 1 + close;
+    if (closedEnd > hash + 1 && text[closedEnd] === '#') {
+      const closed = text.slice(hash + 1, closedEnd);
+      if (/\s/.test(closed) && closed.trim() !== '' && !/^\s|\s$/.test(closed)) {
+        add(closed);
+        at = closedEnd + 1;
+        continue;
+      }
+    }
+    const first = text[hash + 1] as string;
+    if (!/[A-Za-z0-9_]/.test(first)) {
+      body += '#';
+      at = hash + 1;
+      continue;
+    }
+    let end = hash + 1;
+    while (end < text.length && /[A-Za-z0-9_/-]/.test(text[end] as string)) end += 1;
+    add(text.slice(hash + 1, end));
+    at = end;
+  }
   if (title !== '') {
     body = body.replace(new RegExp(`^\\s*#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n`), '');
   }

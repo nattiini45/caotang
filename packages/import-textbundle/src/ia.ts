@@ -14,17 +14,38 @@ export interface ContentBlockRef {
 
 /** The trailing Authorship block iA Writer writes (`---` … `...`) stays out of the body. */
 export function iaAuthorship(text: string): { body: string; stripped: boolean } {
-  const match = /\n---\s*\n[\s\S]*?\n\.\.\.\s*$/.exec(text);
-  if (match === null) return { body: text, stripped: false };
-  return { body: text.slice(0, match.index), stripped: true };
+  const lines = text.split('\n');
+  let end = lines.length - 1;
+  while (end >= 0 && lines[end]?.trim() === '') end -= 1;
+  if (end < 2 || lines[end]?.trim() !== '...') return { body: text, stripped: false };
+  let start = end - 1;
+  while (start >= 0 && lines[start]?.trim() !== '---') start -= 1;
+  if (start < 0 || start === end - 1) return { body: text, stripped: false };
+  return { body: lines.slice(0, start).join('\n'), stripped: true };
 }
 
 const MD = /\.(md|markdown|mdown|mkd|txt)$/i;
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|heic|tiff?)$/i;
 const CSV = /\.(csv|tsv)$/i;
 
-/** A Content Block is a line holding only a path rooted at `/`, with an optional quoted caption. */
-const BLOCK = /^ {0,3}\/([^\s"][^\n]*?)(?:\s+"([^"\n]*)")?\s*$/;
+/** A Content Block line, parsed without a backtracking expression: `/path`, with an optional final `"caption"`. */
+function contentBlockLine(line: string): { path: string; caption: string } | null {
+  let at = 0;
+  while (line[at] === ' ' && at < 3) at += 1;
+  if (line[at] !== '/') return null;
+  let rest = line.slice(at + 1).trimEnd();
+  if (rest === '' || rest.startsWith(' ') || rest.startsWith('\t') || rest.startsWith('"')) return null;
+  let caption = '';
+  if (rest.endsWith('"')) {
+    const quote = rest.lastIndexOf(' "', rest.length - 2);
+    if (quote >= 0) {
+      caption = rest.slice(quote + 2, -1);
+      rest = rest.slice(0, quote);
+    }
+  }
+  const path = rest.trim();
+  return path === '' ? null : { path, caption };
+}
 
 export function kindOfBlock(path: string): ContentBlockRef['kind'] {
   if (MD.test(path)) return 'markdown';
@@ -43,11 +64,9 @@ export function contentBlockRefs(text: string): ContentBlockRef[] {
       continue;
     }
     if (fenced) continue;
-    const match = BLOCK.exec(line);
+    const match = contentBlockLine(line);
     if (match === null) continue;
-    const path = (match[1] ?? '').trim();
-    if (path === '') continue;
-    refs.push({ path, caption: (match[2] ?? '').trim(), kind: kindOfBlock(path) });
+    refs.push({ path: match.path, caption: match.caption, kind: kindOfBlock(match.path) });
   }
   return refs;
 }
@@ -121,13 +140,12 @@ export function expandContentBlocks(text: string, files: ReadonlyMap<string, str
         lines.push(line);
         continue;
       }
-      const match = fenced ? null : BLOCK.exec(line);
+      const match = fenced ? null : contentBlockLine(line);
       if (match === null) {
         lines.push(line);
         continue;
       }
-      const path = (match[1] ?? '').trim();
-      const caption = (match[2] ?? '').trim();
+      const { path, caption } = match;
       const kind = kindOfBlock(path);
       if (kind === 'image') {
         out.images.push({ path, caption });
