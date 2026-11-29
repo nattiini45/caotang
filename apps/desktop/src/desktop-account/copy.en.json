@@ -4,10 +4,8 @@
   "address": "Account server address",
   "addressHelp": "Use the HTTPS address, without a path.",
   "connect": "Connect in your browser",
-  "restore": "Use saved connection",
   "waiting": "Approve this connection in your browser",
-  "match": "Enter this code in your browser, then come back here.",
-  "check": "Check connection",
+  "match": "Enter this code in your browser. This window continues by itself once you approve.",
   "cancel": "Cancel",
   "unlock": "Unlock your projects",
   "passphrase": "Encryption passphrase",
@@ -15,7 +13,6 @@
   "invalid": "Enter the account server’s HTTPS address without a path.",
   "unavailable": "The account server did not answer as expected. Check the address and try again.",
   "expired": "This connection is no longer available. Start a new one.",
-  "noSavedConnection": "No saved sign-in is available. Connect in your browser again.",
   "unsupported": "This server does not accept desktop connections.",
   "missing": "Set up your encryption passphrase in the browser before opening projects here.",
   "rotating": "Finish replacing the recovery key in the browser, then unlock here.",
@@ -38,5 +35,7 @@
   "closeRefused": "Some changes are not safely stored. Keep this window open until you send them or export a copy.",
   "send": "Send them to your account",
   "exportBundle": "Export bundle",
-  "exportFailed": "The bundle could not be exported. Keep this window open and try again."
+  "exportFailed": "The bundle could not be exported. Keep this window open and try again.",
+  "signIn": "Sign in in your browser",
+  "otherServer": "Use another account server"
 }
