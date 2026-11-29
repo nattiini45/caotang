@@ -152,8 +152,8 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
     if (!destination.ok) return destination;
 
     const list = p.value['nodes'];
-    if (!Array.isArray(list) || list.length === 0) {
-      return invalid(`params.nodes must be a non-empty array of nodes, got ${showValue(list)}`, 'pass the proposed tree, one node per folder and document', 'nodes');
+    if (!Array.isArray(list)) {
+      return invalid(`params.nodes must be an array of nodes, got ${showValue(list)}`, 'pass the proposed tree, one node per folder and document; it may be empty only when codex entries or pages carry the import', 'nodes');
     }
     if (list.length > IMPORT_TREE_NODES_MAX) {
       return limitExceeded(`params.nodes has ${list.length} nodes, limit ${IMPORT_TREE_NODES_MAX}`, `import at most ${IMPORT_TREE_NODES_MAX} nodes at once`, 'nodes');
@@ -470,6 +470,9 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       }
     }
 
+    if (nodes.length === 0 && (codex?.entries.length ?? 0) + (codex?.pages?.length ?? 0) === 0) {
+      return invalid('params.nodes is empty and params.codex holds no entries or pages, so there is nothing to create', 'pass at least one node, codex entry or codex page', 'nodes');
+    }
     if (failures.length > 0) return batchRefusal(failures, 'fix every listed node in the preview and import again — nothing was written');
     const vocabularyOut = newStatuses.value.length + newLabels.value.length === 0
       ? undefined

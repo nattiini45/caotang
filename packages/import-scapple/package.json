@@ -1,0 +1,19 @@
+{
+  "name": "@caotang/import-scapple",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "The Scapple .scap board reader (#295): notes, arrows, background shapes, inferred note styles and embedded images on the shared XML reader; no DOM and no third-party dependency.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@caotang/import-read": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

@@ -357,6 +357,9 @@ importers:
       '@caotang/import-rtf':
         specifier: workspace:*
         version: link:../../packages/import-rtf
+      '@caotang/import-scapple':
+        specifier: workspace:*
+        version: link:../../packages/import-scapple
       '@caotang/import-table':
         specifier: workspace:*
         version: link:../../packages/import-table
@@ -1134,6 +1137,12 @@ importers:
       '@caotang/import-core':
         specifier: workspace:*
         version: link:../import-core
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+
+  packages/import-scapple:
+    dependencies:
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../import-read

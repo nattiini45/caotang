@@ -35,6 +35,7 @@ import {
   KEYWORD_CHARS_MAX,
   KEYWORDS_MAX,
 } from './descriptors.js';
+import { CODEX_RELATION_LABEL_MAX, CODEX_RELATION_MAX } from './codex-relations.js';
 import { ok, type CommandError, type PerOpFailure, type Result } from './result.js';
 import { batchRefusal, invalid, invalidError, isContainer, isRecord, limitExceeded, limitExceededError, notFound, requireDeclaredParams, showValue } from './params.js';
 
@@ -60,6 +61,7 @@ export const CODEX_IMPORT_ENTRY_KEYS = [
   'caseSensitive',
   'exclude',
   'keywords',
+  'relations',
   'attachTo',
   'page',
   'cite',
@@ -199,6 +201,12 @@ export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
 
     const held = heldTerms(snapshot);
     const claimed = new Map<string, string>();
+    const batchTerms = new Set(list.flatMap((raw) => {
+      if (!isRecord(raw)) return [];
+      const terms = typeof raw['name'] === 'string' && raw['name'].trim() !== '' ? [raw['name'].toLowerCase()] : [];
+      const aliases = Array.isArray(raw['aliases']) ? raw['aliases'].flatMap((alias) => typeof alias === 'string' && alias.trim() !== '' ? [alias.toLowerCase()] : []) : [];
+      return [...terms, ...aliases];
+    }));
     const nodes = new Map(snapshot.manifest.tree.map((node) => [node.id, node] as const));
     const entries: CodexImportBatchEntry[] = [];
 
@@ -263,6 +271,29 @@ export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
         const result = stringList(raw['exclude'], 'exclude', CODEX_EXCLUDE_MAX, CODEX_EXCLUDE_CHARS_MAX, 1);
         if (result.ok) exclude = result.value;
         else fail(result.error.message, 'exclude', result.error.correctiveHint, result.error.code);
+      }
+      let relations: { target: string; label?: string }[] | undefined;
+      if (raw['relations'] !== undefined) {
+        const value = raw['relations'];
+        if (!Array.isArray(value)) fail(`relations must be an array of {target, label?}, got ${showValue(value)}`, 'relations');
+        else if (value.length > CODEX_RELATION_MAX) fail(`relations holds ${value.length} items, limit ${CODEX_RELATION_MAX}`, 'relations', undefined, 'limit-exceeded');
+        else {
+          relations = [];
+          for (const [relationIndex, relation] of value.entries()) {
+            const at = `relations[${relationIndex}]`;
+            if (!isRecord(relation) || Object.keys(relation).some((key) => key !== 'target' && key !== 'label')) {
+              fail(`${at} must carry only target and label`, at);
+              continue;
+            }
+            const targetName = relation['target'];
+            if (typeof targetName !== 'string' || targetName.trim() === '') fail(`${at}.target must be the nonblank name of another entry`, `${at}.target`);
+            else if (typeof name === 'string' && [name, ...(Array.isArray(raw['aliases']) ? raw['aliases'] : [])].some((term) => typeof term === 'string' && term.trim().toLowerCase() === targetName.trim().toLowerCase())) fail(`${at} relates the entry to itself`, `${at}.target`);
+            else if (!batchTerms.has(targetName.trim().toLowerCase()) && !held.has(targetName.trim().toLowerCase())) fail(`${at}.target "${targetName}" is neither another imported entry nor an existing codex entry`, `${at}.target`);
+            const labelText = relation['label'];
+            if (labelText !== undefined && (typeof labelText !== 'string' || labelText.trim() === '' || codePoints(labelText) > CODEX_RELATION_LABEL_MAX)) fail(`${at}.label must be nonblank text of at most ${CODEX_RELATION_LABEL_MAX} characters`, `${at}.label`);
+            relations.push({ target: targetName as string, ...(typeof labelText === 'string' ? { label: labelText } : {}) });
+          }
+        }
       }
       const caseSensitive = raw['caseSensitive'];
       if (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') fail(`caseSensitive must be a boolean, got ${showValue(caseSensitive)}`, 'caseSensitive');
@@ -357,6 +388,7 @@ export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
         ...(caseSensitive === undefined ? {} : { caseSensitive: caseSensitive as boolean }),
         ...(exclude === undefined ? {} : { exclude }),
         ...(keywords === undefined ? {} : { keywords }),
+        ...(relations === undefined || relations.length === 0 ? {} : { relations }),
         ...(attachTo === undefined ? { page: page as number } : { attachTo: attachTo as string }),
         cite: citation!,
       });

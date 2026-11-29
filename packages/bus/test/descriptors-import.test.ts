@@ -154,7 +154,14 @@ describe('binder.importTree — the descriptor', () => {
     expect(failures.map((failure) => failure.target)).toEqual(['pictures[0].ref', 'pictures[2].ref', 'pictures[3].stagingId']);
   });
 
-  it('refuses an empty tree, a tree over the cap, and a media folder as the destination', () => {
+  it('accepts a tree of codex pages alone, while an empty tree with no codex is still refused', () => {
+    const body = 'Mara Vale is a smuggler.';
+    const result = binderImportTree.validate({ nodes: [], codex: { entries: [{ name: 'Mara Vale', type: 'character', page: 0, cite: { from: 0, to: 9, quote: 'Mara Vale' } }], pages: [{ title: 'Mara Vale', body }] } }, makeSnapshot());
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    expect(binderImportTree.validate({ nodes: [] }, makeSnapshot()).ok).toBe(false);
+  });
+
+  it('refuses an empty tree without codex, a tree over the cap, and a media folder as the destination', () => {
     expect(binderImportTree.validate({ nodes: [] }, makeSnapshot()).ok).toBe(false);
     const many = Array.from({ length: IMPORT_TREE_NODES_MAX + 1 }, (_, i) => ({ type: 'folder', title: `F${i}` }));
     const over = binderImportTree.validate({ nodes: many }, makeSnapshot());

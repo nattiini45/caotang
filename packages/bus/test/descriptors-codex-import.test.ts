@@ -125,6 +125,19 @@ describe('codex.importBatch — the descriptor', () => {
     expect(codexImportBatch.validate({ entries: [MARA], pages: [PAGE], parentId: CHAPTER_ONE }, tree).ok).toBe(true);
   });
 
+  it('accepts relations to entries of the same batch and refuses missing or self targets', () => {
+    const pages = [PAGE, { title: 'Tomas', body: 'Tomas rows the ferry.' }];
+    const mara = { ...MARA, relations: [{ target: 'Tomas', label: 'knows' }] };
+    const tomas = { name: 'Tomas', page: 1, cite: { from: 0, to: 5, quote: 'Tomas' } };
+    const result = codexImportBatch.validate({ entries: [mara, tomas], pages }, makeSnapshot());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.entries[0]?.relations).toEqual([{ target: 'Tomas', label: 'knows' }]);
+    const failures = failuresOf(codexImportBatch.validate({ entries: [{ ...MARA, relations: [{ target: 'Nobody' }, { target: 'Mara' }] }, tomas], pages }, makeSnapshot()));
+    const text = failures.map((failure) => failure.message).join('\n');
+    expect(text).toContain('is neither another imported entry nor an existing codex entry');
+    expect(text).toContain('relates the entry to itself');
+  });
+
   it('takes pages with no entries (every row imported as a page only), and refuses an import of nothing', () => {
     expect(codexImportBatch.validate({ entries: [], pages: [PAGE] }, makeSnapshot()).ok).toBe(true);
     expect(codexImportBatch.validate({ entries: [] }, makeSnapshot()).ok).toBe(false);
