@@ -64,6 +64,9 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
   const leaving = useRef<Promise<boolean> | null>(null);
   const renewing = useRef<Promise<boolean> | null>(null);
   const pending = useRef('');
+  const wanted = useRef<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const [openRequest, setOpenRequest] = useState(0);
 
   useEffect(() => {
     heading.current?.focus();
@@ -180,14 +183,20 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
       if (stopped) return;
       setConfigured(built);
       const origin = localStorage.getItem(ADDRESS) ?? built;
-      if (!origin) return;
+      if (!origin) {
+        setRestored(true);
+        return;
+      }
       if (localStorage.getItem(ADDRESS) === null) setAddress(origin);
       setBusy(true);
       try {
         const restored = await native.restore(origin);
         if (!stopped && restored.kind === 'signed-in') await settle(restored, origin);
       } finally {
-        if (!stopped) setBusy(false);
+        if (!stopped) {
+          setBusy(false);
+          setRestored(true);
+        }
       }
     })();
     return () => { stopped = true; };
@@ -211,6 +220,26 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     return () => { stopped = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection, native]);
+
+  useEffect(() => {
+    if (!restored) return;
+    void native.publish(unlocked
+      ? { state: 'ready', projects: unlocked.projects.map((project) => ({ id: project.row.id, name: project.name })) }
+      : { state: session ? 'locked' : 'signed-out', projects: [] });
+  }, [native, restored, session, unlocked]);
+
+  useEffect(() => {
+    const stop = native.onOpenProject((projectId) => {
+      wanted.current = projectId;
+      setOpenRequest((count) => count + 1);
+    });
+    void native.takeOpen().then((projectId) => {
+      if (projectId === null) return;
+      wanted.current = projectId;
+      setOpenRequest((count) => count + 1);
+    });
+    return stop;
+  }, [native]);
 
   const unlock = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -297,6 +326,27 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     });
   }, 'openFailed');
 
+  useEffect(() => {
+    const projectId = wanted.current;
+    if (projectId === null || !unlocked || busy) return;
+    wanted.current = null;
+    const project = unlocked.projects.find((candidate) => candidate.row.id === projectId);
+    if (!project) {
+      setNotice('openFailed');
+      return;
+    }
+    if (active?.project.projectId === projectId) return;
+    void (async () => {
+      if (active && !await leave()) return;
+      await open(project, 'edit');
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest, unlocked, busy]);
+
+  useEffect(() => {
+    return native.onCloseRequest(() => { void leave().then(async (closed) => { if (closed) await native.hide(); }); });
+  }, [native, leave]);
+
   const signOut = () => run(async () => {
     if (session && unsentProjects(session.scope).length > 0) {
       setNotice('unsentSignOut');
@@ -378,7 +428,6 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
             <h2><bdi>{project.name}</bdi></h2>
             <div className="account-actions">
               <Button className="button" disabled={busy} onClick={() => open(project, 'edit')}>{words.edit}</Button>
-              <Button className="button is-quiet" disabled={busy} onClick={() => open(project, 'read')}>{words.read}</Button>
             </div>
           </li>)}
         </ul>}

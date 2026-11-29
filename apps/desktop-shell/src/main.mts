@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 import { app, BrowserWindow, dialog, net, protocol, screen, session } from 'electron';
 
-import { ACCOUNT_ORIGIN, registerAccountWindow } from './account-window.mjs';
+import { ACCOUNT_ORIGIN, registerAccountWindow, type AccountHost } from './account-window.mjs';
 import { registerEgressIpc } from './egress.mjs';
 import { registerFolderIpc } from './folders.mjs';
 import { registerMcpIpc, type McpHost } from './mcp.mjs';
@@ -39,6 +39,7 @@ protocol.registerSchemesAsPrivileged([{
 let mainWindow: BrowserWindow | null = null;
 /** Set while the app is ending, so the close that ends it is not turned into a hide. */
 let quitting = false;
+let accountHost: AccountHost | null = null;
 let os: OsIntegration | null = null;
 /** What the system handed this launch before the integration existed, in order: macOS delivers a link or a folder that opened the app before it is ready. */
 const early: string[] = [];
@@ -137,6 +138,7 @@ async function openWindow(): Promise<void> {
   });
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null;
+    accountHost?.closeIfHidden();
   });
   await window.loadURL(ENTRY);
 }
@@ -178,7 +180,8 @@ async function start(): Promise<void> {
   const host: { mcp?: McpHost } = {};
   const folders = await registerFolderIpc(app.getPath('userData'), ENTRY, { ownWriter: () => host.mcp?.writerPid() });
   const keys = await openKeyVault(app.getPath('userData'));
-  const openAccount = await registerAccountWindow();
+  const account = await registerAccountWindow(() => quitting, () => mainWindow !== null);
+  accountHost = account;
   // Each stored key's address is part of the vault's own record, written with the secret in one turn, so the page may use a key
   // and can never say where one goes (#864). Both channel sets share the one vault, and a request and a save take turns through it.
   registerVaultIpc(ENTRY, keys);
@@ -191,7 +194,7 @@ async function start(): Promise<void> {
     folders,
     window: () => mainWindow,
     show: showWindow,
-    openAccount,
+    account,
     quit: () => {
       quitting = true;
       app.quit();
@@ -212,6 +215,7 @@ async function start(): Promise<void> {
     grant(contents.getURL() === ENTRY && details.requestingUrl === ENTRY && allowed(permission));
   });
   await openWindow();
+  account.start();
   app.on('activate', () => {
     showWindow();
   });

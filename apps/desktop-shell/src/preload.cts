@@ -4,11 +4,11 @@ import type { DesktopBridge } from './folder-contract.cjs';
 import type { NativeFolderChange } from './folder-contract.cjs';
 import type { EgressChunk, EgressEnd } from './egress-contract.cjs';
 import type { McpHostStatus } from './mcp-contract.cjs';
-import type { NativeCommand, NativeShellState, NativeWindowState, SaveRequest } from './os-contract.cjs';
+import type { AccountProjects, NativeCommand, NativeShellState, NativeWindowState, SaveRequest } from './os-contract.cjs';
 import type { IpcRendererEvent } from 'electron';
 
 const bridge: DesktopBridge = {
-  version: 7,
+  version: 8,
   folders: {
     pickFolder: (mode) => ipcRenderer.invoke('folders:pick', mode),
     recentFolders: () => ipcRenderer.invoke('folders:recent'),
@@ -87,6 +87,13 @@ const bridge: DesktopBridge = {
       ipcRenderer.on('os:window-state', notify);
       return () => { ipcRenderer.off('os:window-state', notify); };
     },
+    accountProjects: () => ipcRenderer.invoke('os:account-projects'),
+    onAccountProjects: (listener) => {
+      const notify = (_event: IpcRendererEvent, projects: AccountProjects): void => listener(projects);
+      ipcRenderer.on('os:account-projects', notify);
+      return () => { ipcRenderer.off('os:account-projects', notify); };
+    },
+    openAccount: (projectId?: string) => ipcRenderer.invoke('os:open-account', projectId),
   },
 };
 contextBridge.exposeInMainWorld('caotangDesktop', bridge);

@@ -12,6 +12,7 @@ import { isolate } from '@caotang/i18n';
 import type { RuntimeStore } from '@caotang/store';
 
 import { accessibleText } from '../i18n/accessible-text.js';
+import { AccountProjectsSection } from './AccountProjects.js';
 
 import { downloadBytes } from '../app/download.js';
 import { folderAccessSupported, pickDirectory, type DirectoryHandleLike } from '../app/fs-access.js';
@@ -686,6 +687,7 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
       </header>
 
       {phone && projects !== null && projects.length > 0 ? [projectSection, introduction] : [introduction, projectSection]}
+      <AccountProjectsSection />
 
       {native && nativeFolders.length > 0 ? (
         <Suspense fallback={null}>

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { AccountBridge } from './account-contract.cjs';
 
 const account: AccountBridge = {
@@ -14,6 +14,19 @@ const account: AccountBridge = {
   keychain: () => ipcRenderer.invoke('account:keychain'),
   request: (request) => ipcRenderer.invoke('account:request', request),
   abort: (id) => { void ipcRenderer.invoke('account:abort', id); },
+  publish: (projects) => ipcRenderer.invoke('account:publish', projects),
+  takeOpen: () => ipcRenderer.invoke('account:take-open'),
+  onOpenProject: (listener) => {
+    const notify = (_event: IpcRendererEvent, projectId: string): void => listener(projectId);
+    ipcRenderer.on('account:open-project', notify);
+    return () => { ipcRenderer.off('account:open-project', notify); };
+  },
+  onCloseRequest: (listener) => {
+    const notify = (): void => listener();
+    ipcRenderer.on('account:close-request', notify);
+    return () => { ipcRenderer.off('account:close-request', notify); };
+  },
+  hide: () => ipcRenderer.invoke('account:hide'),
 };
 
 contextBridge.exposeInMainWorld('caotangAccount', account);

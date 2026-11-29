@@ -5,11 +5,12 @@ import { basename, dirname, extname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 
+import type { AccountHost } from './account-window.mjs';
 import type { FolderRegistry } from './folders.mjs';
 import { fromStudioFrame } from './ipc-guard.mjs';
 import { commandOf, menuTemplate } from './menu.mjs';
 import { describeDelivery } from './links.mjs';
-import type { NativeCommand, NativeShellState, NativeWindowState, SaveReply, SaveRequest } from './os-contract.cjs';
+import type { AccountProjects, NativeCommand, NativeShellState, NativeWindowState, SaveReply, SaveRequest } from './os-contract.cjs';
 import { installTray, type TrayHandle } from './tray.mjs';
 
 /**
@@ -118,7 +119,7 @@ export interface OsOptions {
   readonly window: () => BrowserWindow | null;
   /** Shows the one window, opening it if the writer closed it to the tray. */
   readonly show: () => void;
-  readonly openAccount: () => void;
+  readonly account: AccountHost;
   readonly quit: () => void;
 }
 
@@ -183,7 +184,7 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
     published = next;
     if (redraw) {
       const template = menuTemplate({ platform: process.platform, labels: next.labels, appName: app.name, project: next.project,
-        openAccount: options.openAccount, accountLabel: app.getLocale().startsWith('de') ? 'Kontoprojekte…' : 'Account projects…',
+        openAccount: () => options.account.open(), accountLabel: app.getLocale().startsWith('de') ? 'Kontoprojekte…' : 'Account projects…',
       });
       hang(template);
       Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -211,6 +212,12 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
     publish(state as NativeShellState);
     return undefined;
   });
+  handle<AccountProjects>('account-projects', { state: 'none', projects: [] }, () => options.account.projects());
+  handle<undefined>('open-account', undefined, (_event, projectId) => {
+    options.account.open(projectId);
+    return undefined;
+  });
+  options.account.onProjects((projects) => page()?.webContents.send('os:account-projects', projects));
   handle<SaveReply>('save', { ok: false, error: 'invalid' }, (event, request) => save(event, request));
 
   return {
