@@ -119,6 +119,63 @@ function markdownReport(read: MarkdownImport | null, archive: boolean): PreviewR
   return lists;
 }
 
+
+const withoutNumber = (name: string): string => name.replace(/^\d+[ \t._-]+/, '').trim() || name;
+const fileTitle = (unit: string): string => withoutNumber((unit.split('/').pop() ?? unit).replace(/\.(md|markdown|mdown|mkd)$/i, ''));
+
+/** Group the splitter's file chapters under the folder chapters the archive itself declares. */
+function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImport): readonly PreviewNode[] {
+  const unitOf = (node: PreviewNode): string | undefined => {
+    const block = read.document.blocks[node.startBlock];
+    return block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
+  };
+  const scenesOf = (node: PreviewNode, unit: string): PreviewNode[] => {
+    const children = node.children ?? [];
+    const scenes = children.flatMap((child) => {
+      if (unitOf(child) !== unit) return [];
+      if (child.role === 'scene' || child.role === 'text') return [child];
+      return scenesOf(child, unit);
+    });
+    if (scenes.length === 1) return [{ ...scenes[0] as PreviewNode, title: fileTitle(unit) }];
+    if (scenes.length > 1) return scenes;
+    return [{ ...node, id: `${node.id}-scene`, role: 'scene' as const, title: fileTitle(unit) }];
+  };
+
+  const wrappers: PreviewNode[] = [];
+  const passthrough: PreviewNode[] = [];
+  const collect = (nodes: readonly PreviewNode[]): void => {
+    for (const node of nodes) {
+      if (node.role === 'chapter' && unitOf(node) !== undefined) wrappers.push(node);
+      else if (node.children !== undefined) collect(node.children);
+      else passthrough.push(node);
+    }
+  };
+  collect(tree);
+
+  const groups = new Map<string, { title: string; nodes: PreviewNode[]; startBlock: number; endBlock: number }>();
+  for (const node of wrappers) {
+    const unit = unitOf(node) ?? '';
+    const parts = unit.split('/');
+    const directory = parts.slice(0, -1).join('/');
+    const title = directory === '' ? read.title : withoutNumber(parts[parts.length - 2] ?? read.title);
+    const group = groups.get(directory) ?? { title, nodes: [], startBlock: node.startBlock, endBlock: node.endBlock };
+    group.nodes.push(...scenesOf(node, unit));
+    group.startBlock = Math.min(group.startBlock, node.startBlock);
+    group.endBlock = Math.max(group.endBlock, node.endBlock);
+    groups.set(directory, group);
+  }
+  const shaped = [...groups.entries()].flatMap(([directory, group]) => group.nodes.length === 0 ? [] : [{
+    id: `markdown-folder-${directory === '' ? 'root' : directory}`,
+    role: 'chapter' as const,
+    title: group.title,
+    startBlock: group.startBlock,
+    endBlock: group.endBlock,
+    words: group.nodes.reduce((sum, node) => sum + node.words, 0),
+    children: group.nodes,
+  }]);
+  return [...passthrough, ...shaped].sort((a, b) => a.startBlock - b.startBlock);
+}
+
 /** A Markdown file, folder or zip in the preview, read in the Worker. */
 function makeMarkdownSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
   const host = new ReaderHost();
@@ -179,13 +236,18 @@ function makeMarkdownSource(fileName: string, openReq: ReaderOpen): ImportPrevie
 
   return {
     ...base,
+    chips: () => openReq.reader === 'markdown' ? base.chips() : base.chips().map((chip) => (chip.id === 'chapters' ? { ...chip, value: 'unit' } : chip.id === 'scenes' ? { ...chip, value: 'none' } : chip)),
     fields: () => markdownFields(current),
     report: (preview) => [...(base.report?.(preview) ?? []), ...markdownReport(current, openReq.reader !== 'markdown')],
     plan: (settings, overrides) => {
       const plan = base.plan(settings, overrides);
       const read = current;
       if (read === null) return plan;
-      return { ...plan, tree: attachFacts(plan.tree, read) };
+      const tree = attachFacts(plan.tree, read);
+      if (openReq.reader === 'markdown') return { ...plan, tree };
+      const shaped = shapeArchiveTree(tree, read);
+      const countScenes = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.children === undefined ? (node.role === 'scene' || node.role === 'text' ? 1 : 0) : countScenes(node.children)), 0);
+      return { ...plan, tree: shaped, counts: { ...plan.counts, chapters: shaped.filter((node) => node.role === 'chapter').length, scenes: countScenes(shaped) } };
     },
   };
 }

@@ -45,10 +45,7 @@ preserves as literal blocks.
 
 ## 4. Folder and zip structure
 
-Each Markdown file is a scene (`sourceUnit`); the shared splitter turns a change of directory into a chapter boundary
-(`chapters: { kind: 'unit' }` or heading rules, chosen by the preview). Files are read in **numeric-prefix natural order** (`2.md`
-before `10.md`), residue (`__MACOSX/`, `._*`, `.DS_Store`) left out. The title is the first file's `title`, else the folder/file name
-with its extension and leading number stripped.
+Each Markdown file is a scene (`sourceUnit`) and each directory is a chapter. The splitter first keeps every file whole; the preview then flattens its per-file chapters back into the directory grouping the archive itself declares, because a unit boundary names a file rather than a folder. Files are read in **numeric-prefix natural order** (`2.md` before `10.md`), residue (`__MACOSX/`, `._*`, `.DS_Store`) left out, and the order remains editable in the preview. The title is the first file's `title`, else the folder/file name with its extension and leading number stripped.
 
 ## 5. Pictures
 
