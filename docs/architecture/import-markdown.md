@@ -9,14 +9,14 @@ is the shared splitter's job; this reader only emits blocks and the per-file fro
 
 ## 1. Inputs and outputs
 
-- `readMarkdownFile(bytes, fileName, { encoding?, tokenNamespace? })` reads one file. `readMarkdownArchive(archive, { encoding? })` reads a
+- `readMarkdownFile(bytes, fileName, { encoding?, tokenNamespace?, dropUnresolved? })` reads one file. `readMarkdownArchive(archive, { encoding? })` reads a
   folder or zip opened by `@caotang/import-read/zip`. Both return `{ ok: true, value }` or `{ ok: false, error }`; nothing throws for
   anything about the input.
 - **Picture tokens are per file.** `parseMarkdownBody(body, sourceUnit?, tokenNamespace?)` names a picture `import:markdown-image-<n>`, or
   `import:markdown-image-<namespace>-<n>` when a namespace is given. A caller merging several files into one document must give each a
   namespace (`readMarkdownArchive` uses the file's index): without it two files' first picture share one token and one file's bytes (#282).
 - The value is a `MarkdownImport`: the `ImportDocument` (blocks, footnotes, losses, metadata, assets), a `frontMatter` record keyed by
-  the blocks' `sourceUnit`, and a `title`.
+  the blocks' `sourceUnit`, a `title`, the resolved picture bytes, every original picture target, the http(s) `remoteImages`, and the archive members `leftOut`.
 - Errors: `ask-encoding` (the preview offers its encoding picker), `too-large`, `too-many-lines` (the plain-text reader's caps),
   `no-markdown` (an archive with no `.md`/`.markdown`/`.mdown`/`.mkd` file), `archive` (an entry could not be read).
 
@@ -39,7 +39,7 @@ store's own codec (`@caotang/store/frontmatter`, extended for imports — [proje
 reader for its common subset (`key = value`, strings, numbers, bools, arrays of scalars).
 
 The mapping: `title`/`author`/`language` → metadata; `synopsis`|`summary`|`description` → synopsis; `tags`|`keywords` → keywords;
-`status`, `label`, `pov` as written; `day`|`storyDay` → a numeric day offset; `prologue: true` / `epilogue: true` → the story part.
+`status`, `label`, `pov`/`POV` as written; `day`|`storyDay` → a numeric day offset; `prologue: true` / `epilogue: true` → the story part.
 **Every other key is kept verbatim as a YAML block in `notes`** (the keep-everything rule), including nested lists and maps the codec
 preserves as literal blocks.
 
@@ -53,6 +53,6 @@ with its extension and leading number stripped.
 ## 5. Pictures
 
 Relative image targets are registered as assets and, in an archive, resolved against the files nearest the referencing file's folder;
-the asset keeps its byte count. Remote targets (`http:`, `https:`, protocol-relative) are **not fetched** — they are the preview's
-opt-in (epic #263 decision 10). The preview rewrites kept references to `import:assets/…` and routes the bytes through the picture
-pipeline.
+the asset keeps its byte count. Remote targets (`http:`, `https:`, protocol-relative) are **listed and never fetched**: this import offers no network switch, so it makes no request at all. A target that resolves to bytes the picture pipeline would refuse (not PNG, JPEG or WebP, or over its size caps) is not offered, and neither is a target with no bytes. In either case the reference becomes its alt text — the writer's own words — and the target is named as an `image-unreadable` loss; no internal `import:` placeholder is written. The preview rewrites kept references to `import:assets/…` and routes the bytes through the picture pipeline.
+
+Archive members that are neither Markdown nor pictures (residue apart) are returned as `leftOut` and named in the preview report; nothing is skipped silently.

@@ -36,6 +36,8 @@ export function ManuscriptImportActions(): ReactNode {
   const scappleFile = useRef<HTMLInputElement>(null);
   const novelWriterZip = useRef<HTMLInputElement>(null);
   const novelWriterFolder = useRef<HTMLInputElement>(null);
+  const markdownFile = useRef<HTMLInputElement>(null);
+  const markdownFolder = useRef<HTMLInputElement>(null);
 
   const failed = (file: File, failure: unknown): void => {
     const problem = failure instanceof Error ? failure.message : String(failure);
@@ -351,6 +353,87 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
+  const openMarkdown = async (file: File): Promise<void> => {
+    try {
+      const zip = /\.zip$/i.test(file.name);
+      const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      if (!zip && file.size > MAX_TEXT_BYTES) {
+        report({ text: t`This Markdown file is too large to import.`, tone: 'error' });
+        return;
+      }
+      if (zip && file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
+        report({ text: t`This Markdown zip is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { markdownPreviewSource, markdownZipPreviewSource } = await import('../import-preview/markdown-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: zip ? markdownZipPreviewSource(file.name, bytes) : markdownPreviewSource(file.name, bytes) });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  const openMarkdownFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+    if (list.length === 0) return;
+    try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const total = list.reduce((sum, file) => sum + file.size, 0);
+      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+        report({ text: t`The Markdown folder is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { markdownFolderPreviewSource } = await import('../import-preview/markdown-source.js');
+      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
+      openImportPreview({ source: markdownFolderPreviewSource(top, read) });
+    } catch (failure) {
+      report({ text: t`The Markdown folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
+  const openMarkdownFolder = async (files: readonly File[]): Promise<void> => {
+    const list = [...files];
+    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`Markdown folder`;
+    await openMarkdownFiles(top, list.map((file) => ({
+      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
+      size: file.size,
+      read: async () => new Uint8Array(await file.arrayBuffer()),
+    })));
+  };
+
+  const pickMarkdownFolder = async (): Promise<void> => {
+    if (!folderAccessSupported()) {
+      markdownFolder.current?.click();
+      return;
+    }
+    try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const root = await pickDirectory('read');
+      if (root === null) return;
+      const found: { path: string; size: number; read(): Promise<Uint8Array> }[] = [];
+      let total = 0;
+      let over = false;
+      const walk = async (directory: DirectoryHandleLike, prefix: string): Promise<void> => {
+        for await (const [name, handle] of directory.entries()) {
+          if (over) return;
+          const path = prefix === '' ? name : `${prefix}/${name}`;
+          if (handle.kind === 'directory') await walk(handle as DirectoryHandleLike, path);
+          else {
+            const fileHandle = handle as unknown as { getFile(): Promise<FileLike & { readonly size?: number }> };
+            const file = await fileHandle.getFile();
+            total += file.size ?? 0;
+            found.push({ path, size: file.size ?? 0, read: async () => new Uint8Array(await file.arrayBuffer()) });
+            if (found.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) over = true;
+          }
+        }
+      };
+      await walk(root, '');
+      await openMarkdownFiles(root.name, found);
+    } catch (failure) {
+      report({ text: t`The Markdown folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
   const openAo3 = async (file: File): Promise<void> => {
     try {
       const { ao3PreviewSource, ao3SizeRefusal } = await import('../import-preview/ao3-source.js');
@@ -418,6 +501,12 @@ export function ManuscriptImportActions(): ReactNode {
       </button>
       <button type="button" className="button is-quiet" onClick={() => void pickNovelWriterFolder()}>
         <Trans>Import novelWriter folder…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => markdownFile.current?.click()}>
+        <Trans>Import Markdown…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => void pickMarkdownFolder()}>
+        <Trans>Import Markdown folder…</Trans>
       </button>
 
       <input
@@ -520,6 +609,32 @@ export function ManuscriptImportActions(): ReactNode {
           const list = files === null ? [] : [...files];
           event.currentTarget.value = '';
           if (list.length > 0) void openNovelWriterFolder(list);
+        }}
+      />
+      <input
+        ref={markdownFile}
+        type="file"
+        hidden
+        accept=".md,.markdown,.mdown,.mkd,.zip,text/markdown,application/zip"
+        aria-label={t`Markdown file or zip`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openMarkdown(file);
+        }}
+      />
+      <input
+        ref={markdownFolder}
+        type="file"
+        multiple
+        hidden
+        aria-label={t`Markdown folder`}
+        {...{ webkitdirectory: '' }}
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          const list = files === null ? [] : [...files];
+          event.currentTarget.value = '';
+          if (list.length > 0) void openMarkdownFolder(list);
         }}
       />
       <input

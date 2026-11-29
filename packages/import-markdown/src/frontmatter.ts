@@ -73,6 +73,16 @@ const scalarOf = (field: FrontMatterField | undefined): string | undefined => {
   return field.scalar ?? undefined;
 };
 
+
+/** A field by import-mapping name, case-insensitively: the issue spells `pov|POV`, and an uppercase known key must never fall through silently into or out of notes. */
+const fieldOf = (fields: ReadonlyMap<string, FrontMatterField>, name: string): FrontMatterField | undefined => {
+  const direct = fields.get(name);
+  if (direct !== undefined) return direct;
+  const lower = name.toLowerCase();
+  for (const [key, field] of fields) if (key.toLowerCase() === lower) return field;
+  return undefined;
+};
+
 const listOf = (field: FrontMatterField | undefined): string[] | undefined => {
   if (!field) return undefined;
   if (field.inline) return [...field.inline];
@@ -126,30 +136,30 @@ export function mapFrontMatter(front: string, format: FrontMatterFormat): Mapped
   const scene: MarkdownSceneFacts = {};
   const notesLines: string[] = [];
 
-  const title = scalarOf(fields.get('title'));
+  const title = scalarOf(fieldOf(fields, 'title'));
   if (title !== undefined && title !== '') metadata.title = title;
-  const author = scalarOf(fields.get('author'));
+  const author = scalarOf(fieldOf(fields, 'author'));
   if (author !== undefined && author !== '') metadata.author = author;
-  const language = scalarOf(fields.get('language'));
+  const language = scalarOf(fieldOf(fields, 'language'));
   if (language !== undefined && language !== '') metadata.language = language;
 
-  const synopsis = scalarOf(fields.get('synopsis')) ?? scalarOf(fields.get('summary')) ?? scalarOf(fields.get('description'));
+  const synopsis = scalarOf(fieldOf(fields, 'synopsis')) ?? scalarOf(fieldOf(fields, 'summary')) ?? scalarOf(fieldOf(fields, 'description'));
   if (synopsis !== undefined && synopsis !== '') scene.synopsis = synopsis;
-  const keywords = listOf(fields.get('tags')) ?? listOf(fields.get('keywords'));
+  const keywords = listOf(fieldOf(fields, 'tags')) ?? listOf(fieldOf(fields, 'keywords'));
   if (keywords && keywords.length > 0) scene.keywords = keywords;
-  const status = scalarOf(fields.get('status'));
+  const status = scalarOf(fieldOf(fields, 'status'));
   if (status !== undefined && status !== '') scene.status = status;
-  const label = scalarOf(fields.get('label'));
+  const label = scalarOf(fieldOf(fields, 'label'));
   if (label !== undefined && label !== '') scene.label = label;
-  const pov = scalarOf(fields.get('pov'));
+  const pov = scalarOf(fieldOf(fields, 'pov'));
   if (pov !== undefined && pov !== '') scene.pov = pov;
-  const day = scalarOf(fields.get('day')) ?? scalarOf(fields.get('storyDay'));
+  const day = scalarOf(fieldOf(fields, 'day')) ?? scalarOf(fieldOf(fields, 'storyDay'));
   if (day !== undefined && day !== '') {
     const n = Number(day);
     if (Number.isFinite(n)) scene.dayOffset = n;
   }
-  if (scalarOf(fields.get('prologue')) === 'true') scene.storyPart = 'prologue';
-  else if (scalarOf(fields.get('epilogue')) === 'true') scene.storyPart = 'epilogue';
+  if (scalarOf(fieldOf(fields, 'prologue')) === 'true') scene.storyPart = 'prologue';
+  else if (scalarOf(fieldOf(fields, 'epilogue')) === 'true') scene.storyPart = 'epilogue';
 
   // Every other key is kept verbatim as a YAML block in notes.
   for (const [key, field] of fields) {

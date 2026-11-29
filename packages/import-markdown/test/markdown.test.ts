@@ -13,10 +13,11 @@ import {
   naturalCompare,
 } from '../src/index.js';
 import { openZip } from '@caotang/import-read/zip';
-import { textZip } from '../../import-read/test/zip-fixtures.js';
+import { rawZip, textZip } from '../../import-read/test/zip-fixtures.js';
 
 const encoder = new TextEncoder();
 const bytes = (text: string): Uint8Array => encoder.encode(text);
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 
 describe('Markdown body parser', () => {
   it('reads ATX headings with their level and keeps an empty heading empty', () => {
@@ -143,11 +144,13 @@ describe('front matter split and mapping', () => {
     expect(mapped.notes).not.toContain('title:');
   });
 
-  it('maps summary and keywords aliases, and storyDay', () => {
-    const mapped = mapFrontMatter('summary: A short one.\nkeywords: [a, b]\nstoryDay: 7', 'yaml');
+  it('maps summary and keywords aliases, storyDay, and uppercase POV', () => {
+    const mapped = mapFrontMatter('summary: A short one.\nkeywords: [a, b]\nstoryDay: 7\nPOV: Elena', 'yaml');
     expect(mapped.scene.synopsis).toBe('A short one.');
     expect(mapped.scene.keywords).toEqual(['a', 'b']);
     expect(mapped.scene.dayOffset).toBe(7);
+    expect(mapped.scene.pov).toBe('Elena');
+    expect(mapped.notes).not.toContain('POV');
   });
 
   it('reads TOML title and tags', () => {
@@ -172,6 +175,19 @@ describe('single-file read', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.title).toBe('the-landing');
+  });
+
+  it('drops a local picture a lone file cannot carry when asked, without dropping it for a container reader', () => {
+    const input = bytes('Before ![pier](assets/pier.png) after.');
+    const kept = readMarkdownFile(input, 'scene.md');
+    expect(kept.ok).toBe(true);
+    if (kept.ok) expect((kept.value.document.blocks[0] as { md: string }).md).toContain('import:markdown-image-1');
+    const dropped = readMarkdownFile(input, 'scene.md', { dropUnresolved: true });
+    expect(dropped.ok).toBe(true);
+    if (!dropped.ok) return;
+    expect(dropped.value.document.blocks[0]).toMatchObject({ kind: 'para', md: 'Before pier after.', text: 'Before pier after.' });
+    expect(dropped.value.document.assets ?? []).toEqual([]);
+    expect(dropped.value.document.losses?.some((loss) => loss.code === 'image-unreadable')).toBe(true);
   });
 });
 
@@ -211,10 +227,10 @@ describe('archive read', () => {
   });
 
   it('resolves a relative image against the archive', async () => {
-    const zip = textZip({
-      'chapter/scene.md': '![pier](assets/pier.png)',
-      'chapter/assets/pier.png': 'fake-png-bytes',
-    });
+    const zip = rawZip([
+      { name: 'chapter/scene.md', data: bytes('![pier](assets/pier.png)') },
+      { name: 'chapter/assets/pier.png', data: PNG },
+    ]);
     const opened = await openZip(zip);
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
@@ -222,17 +238,17 @@ describe('archive read', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const asset = result.value.document.assets?.find((a) => a.ref === 'import:markdown-image-0-1');
-    expect(asset?.bytes).toBe('fake-png-bytes'.length);
-    expect(new TextDecoder().decode(result.value.assetData.get('import:markdown-image-0-1'))).toBe('fake-png-bytes');
+    expect(asset?.bytes).toBe(PNG.length);
+    expect(result.value.assetData.get('import:markdown-image-0-1')).toEqual(PNG);
   });
 
   it('keeps two files’ pictures apart: each keeps its own bytes', async () => {
-    const zip = textZip({
-      'one.md': '![first](assets/one.png)',
-      'two.md': '![second](assets/two.png)',
-      'assets/one.png': 'the-first-picture',
-      'assets/two.png': 'the-second-picture-longer',
-    });
+    const zip = rawZip([
+      { name: 'one.md', data: bytes('![first](assets/one.png)') },
+      { name: 'two.md', data: bytes('![second](assets/two.png)') },
+      { name: 'assets/one.png', data: PNG },
+      { name: 'assets/two.png', data: Uint8Array.from([...PNG, 1, 2, 3]) },
+    ]);
     const opened = await openZip(zip);
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
@@ -241,8 +257,71 @@ describe('archive read', () => {
     if (!result.ok) return;
     const assets = result.value.document.assets ?? [];
     expect(assets).toHaveLength(2);
-    const bytes = assets.map((asset) => new TextDecoder().decode(result.value.assetData.get(asset.ref)));
-    expect(bytes).toEqual(['the-first-picture', 'the-second-picture-longer']);
-    expect(assets.map((asset) => asset.bytes)).toEqual(['the-first-picture'.length, 'the-second-picture-longer'.length]);
+    expect(assets.map((asset) => asset.ref)).toEqual(['import:markdown-image-0-1', 'import:markdown-image-1-1']);
+    expect(result.value.assetData.get('import:markdown-image-0-1')).toEqual(PNG);
+    expect(result.value.assetData.get('import:markdown-image-1-1')).toEqual(Uint8Array.from([...PNG, 1, 2, 3]));
+  });
+
+  it('resolves ../ from the referencing file’s folder before the archive root', async () => {
+    const zip = rawZip([
+      { name: 'part/chapter/scene.md', data: bytes('![pier](../assets/pier.png)') },
+      { name: 'part/chapter/assets/pier.png', data: PNG },
+      { name: 'part/assets/pier.png', data: Uint8Array.from([...PNG, 9]) },
+    ]);
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.assetData.get('import:markdown-image-0-1')).toEqual(Uint8Array.from([...PNG, 9]));
+  });
+
+  it('drops an unresolved picture to its alt text and names it as a loss', async () => {
+    const zip = textZip({ 'scene.md': 'Before ![pier](assets/missing.png) after.' });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.blocks[0]).toMatchObject({ kind: 'para', md: 'Before pier after.', text: 'Before pier after.' });
+    expect(result.value.document.assets ?? []).toEqual([]);
+    expect(result.value.document.losses?.some((loss) => loss.code === 'image-unreadable' && loss.message?.includes('assets/missing.png'))).toBe(true);
+  });
+
+  it('does not offer a picture the store would refuse, and keeps the rest of the import', async () => {
+    const zip = rawZip([
+      { name: 'scene.md', data: bytes('![moving](assets/moving.gif)\n\nText.') },
+      { name: 'assets/moving.gif', data: bytes('GIF89a-not-a-png') },
+    ]);
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.blocks.some((block) => block.kind === 'para' && block.text === 'Text.')).toBe(true);
+    expect(result.value.document.assets ?? []).toEqual([]);
+    expect(result.value.document.losses?.some((loss) => loss.message?.includes('not a PNG, JPEG or WebP'))).toBe(true);
+  });
+
+  it('returns internet pictures and files left out instead of skipping them silently', async () => {
+    const zip = textZip({
+      'scene.md': '![far](https://example.com/far.png)\n\nText.',
+      'notes.txt': 'not markdown',
+      'assets/unused.png': 'picture bytes',
+    });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.remoteImages).toEqual(['https://example.com/far.png']);
+    expect(result.value.leftOut).toEqual(['notes.txt']);
+    expect(result.value.document.assets ?? []).toEqual([]);
+    expect(result.value.document.blocks[0]).toMatchObject({ kind: 'para', text: 'far' });
+    expect(result.value.document.losses?.some((loss) => loss.message?.includes('not downloaded'))).toBe(true);
   });
 });

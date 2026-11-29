@@ -9,10 +9,11 @@
  * the per-file front-matter facts.
  */
 
-import type { ImportAsset, ImportDocument } from '@caotang/import-core';
+import type { ImportAsset, ImportBlock, ImportDocument, LossWarning } from '@caotang/import-core';
 import { decodePlainText } from '@caotang/import-read/text';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 import { isArchiveResidue, type ImportArchive } from '@caotang/import-read/zip';
+import { dropUnresolvedPictures, pictureRefusal, relativeCandidates, type PictureRefusal } from '@caotang/import-html';
 import { parseMarkdownBody } from './markdown.js';
 import { splitFrontMatter, mapFrontMatter, type MarkdownSceneFacts } from './frontmatter.js';
 
@@ -36,6 +37,10 @@ export interface MarkdownImport {
   assetData: Map<string, Uint8Array>;
   /** Each picture token's original target in the source, so a container can resolve its bytes. */
   imageTargets: Map<string, string>;
+  /** Every http(s) picture address the source named. They are listed and never downloaded in this import. */
+  remoteImages: readonly string[];
+  /** Archive members that are neither Markdown nor pictures, macOS/Finder residue apart. */
+  leftOut: readonly string[];
 }
 
 export type MarkdownError =
@@ -48,6 +53,7 @@ export type MarkdownError =
 export type MarkdownResult = { ok: true; value: MarkdownImport } | { ok: false; error: MarkdownError };
 
 const MD_EXT = /\.(md|markdown|mdown|mkd)$/i;
+const PICTURE_EXT = /\.(png|jpe?g|webp|gif|bmp|tiff?|svg|avif)$/i;
 
 /** Numeric-prefix natural sort: `2.md` before `10.md`, case-insensitive. */
 export function naturalCompare(a: string, b: string): number {
@@ -77,14 +83,38 @@ const titleFromName = (name: string): string => {
   return base.replace(MD_EXT, '').replace(/^\d+[ \t._-]+/, '').trim() || base;
 };
 
-interface ReadOptions {
+export interface MarkdownReadOptions {
   encoding?: DecodableEncoding;
   /** Keeps this file's picture tokens apart from another's when a caller merges several files into one document. */
   tokenNamespace?: string;
+  /**
+   * Turn a picture whose bytes this read cannot carry into its alt text and a named loss. Archives always do this; a lone file
+   * does it only when asked, because a container reader (TextBundle) may resolve the token itself.
+   */
+  dropUnresolved?: boolean;
+}
+
+const isInternetImage = (target: string): boolean => /^https?:\/\//i.test(target) || target.startsWith('//');
+
+function internetImages(imageTargets: ReadonlyMap<string, string>): readonly string[] {
+  return [...new Set([...imageTargets.values()].filter(isInternetImage))];
+}
+
+function internetRefs(imageTargets: ReadonlyMap<string, string>): ReadonlySet<string> {
+  return new Set([...imageTargets.entries()].filter(([, target]) => isInternetImage(target)).map(([ref]) => ref));
+}
+
+function dropUnresolved(
+  blocks: readonly ImportBlock[],
+  imageTargets: ReadonlyMap<string, string>,
+  resolved: ReadonlySet<string>,
+  refused: ReadonlyMap<string, PictureRefusal>,
+): { readonly blocks: ImportBlock[]; readonly losses: readonly LossWarning[] } {
+  return dropUnresolvedPictures(blocks, resolved, imageTargets, refused, internetRefs(imageTargets));
 }
 
 /** Read one Markdown file's bytes into blocks and front-matter facts. */
-export function readMarkdownFile(bytes: Uint8Array, fileName: string, options: ReadOptions = {}): MarkdownResult {
+export function readMarkdownFile(bytes: Uint8Array, fileName: string, options: MarkdownReadOptions = {}): MarkdownResult {
   const decoded = decodePlainText(bytes, options.encoding ? { encoding: options.encoding } : {});
   if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding', suggested: decoded.suggested } };
   if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large', bytes: decoded.bytes, limit: decoded.limit } };
@@ -94,12 +124,22 @@ export function readMarkdownFile(bytes: Uint8Array, fileName: string, options: R
   const parsed = parseMarkdownBody(body, fileName, options.tokenNamespace);
   const mapped = front !== null && format !== null ? mapFrontMatter(front, format) : { metadata: {}, scene: {}, notes: '' };
 
+  let blocks = parsed.blocks;
+  const losses = [...parsed.losses];
+  let assets = parsed.imageRefs.map((ref) => ({ ref }));
+  if (options.dropUnresolved === true) {
+    const dropped = dropUnresolved(blocks, parsed.imageTargets, new Set(), new Map());
+    blocks = dropped.blocks;
+    losses.push(...dropped.losses);
+    assets = [];
+  }
+
   const document: ImportDocument = {
-    blocks: parsed.blocks,
+    blocks,
     footnotes: parsed.footnotes,
-    losses: parsed.losses,
+    losses,
     metadata: mapped.metadata,
-    assets: parsed.imageRefs.map((ref) => ({ ref })),
+    assets,
   };
   const title = mapped.metadata.title ?? titleFromName(fileName);
   return {
@@ -110,6 +150,8 @@ export function readMarkdownFile(bytes: Uint8Array, fileName: string, options: R
       title,
       assetData: new Map(),
       imageTargets: parsed.imageTargets,
+      remoteImages: internetImages(parsed.imageTargets),
+      leftOut: [],
     },
   };
 }
@@ -122,21 +164,32 @@ function markdownPaths(archive: ImportArchive): string[] {
     .sort(naturalCompare);
 }
 
+/** Archive members outside the import: neither a Markdown document nor a picture a relative reference may resolve to. */
+function leftOutPaths(archive: ImportArchive): readonly string[] {
+  return archive.entries
+    .map((entry) => entry.path)
+    .filter((path) => !isArchiveResidue(path) && !MD_EXT.test(path) && !PICTURE_EXT.test(path))
+    .sort(naturalCompare);
+}
+
 /**
  * Read a folder or zip of Markdown files. Each file is a scene (`sourceUnit`);
  * the shared splitter turns a change of directory into a chapter boundary.
- * Relative images are resolved against the archive when their bytes are there.
+ * Relative images are resolved against the archive, nearest the referencing
+ * file's folder first. A picture with no usable bytes never reaches the commit
+ * as an internal `import:` ref: its alt text stays and the target is a loss.
  */
-export async function readMarkdownArchive(archive: ImportArchive, options: ReadOptions = {}): Promise<MarkdownResult> {
+export async function readMarkdownArchive(archive: ImportArchive, options: MarkdownReadOptions = {}): Promise<MarkdownResult> {
   const paths = markdownPaths(archive);
   if (paths.length === 0) return { ok: false, error: { kind: 'no-markdown' } };
 
-  const blocks: ImportDocument['blocks'] = [];
+  let blocks: ImportDocument['blocks'] = [];
   const footnotes: NonNullable<ImportDocument['footnotes']> = [];
   const losses: NonNullable<ImportDocument['losses']> = [];
   const frontMatter: Record<string, MarkdownFileFacts> = {};
   const assets = new Map<string, ImportAsset>();
   const imageTargets = new Map<string, string>();
+  const imageUnits = new Map<string, string>();
   let title: string | undefined;
 
   for (const [index, path] of paths.entries()) {
@@ -158,48 +211,72 @@ export async function readMarkdownArchive(archive: ImportArchive, options: ReadO
     losses.push(...parsed.losses);
     frontMatter[path] = { scene: mapped.scene, notes: mapped.notes };
     for (const ref of parsed.imageRefs) if (!assets.has(ref)) assets.set(ref, { ref });
-    for (const [token, target] of parsed.imageTargets) if (!imageTargets.has(token)) imageTargets.set(token, target);
+    for (const [token, target] of parsed.imageTargets) {
+      if (!imageTargets.has(token)) imageTargets.set(token, target);
+      if (!imageUnits.has(token)) imageUnits.set(token, path);
+    }
   }
 
-  // Resolve relative image bytes against the archive, nearest the file's folder.
   const assetData = new Map<string, Uint8Array>();
-  const resolved = await resolveImages(archive, paths, assets, imageTargets, assetData);
+  const refused = await resolveImages(archive, assets, imageTargets, imageUnits, assetData);
+  const dropped = dropUnresolved(blocks, imageTargets, new Set(assetData.keys()), refused);
+  blocks = dropped.blocks;
+  losses.push(...dropped.losses);
+  const resolvedAssets = [...assets.values()].filter((asset) => assetData.has(asset.ref));
 
   const document: ImportDocument = {
     blocks,
     footnotes,
     losses,
     ...(title !== undefined ? { metadata: { title } } : {}),
-    assets: [...resolved.values()],
+    assets: resolvedAssets,
   };
-  return { ok: true, value: { document, frontMatter, title: title ?? titleFromName(paths[0] as string), assetData, imageTargets } };
+  return {
+    ok: true,
+    value: {
+      document,
+      frontMatter,
+      title: title ?? titleFromName(paths[0] as string),
+      assetData,
+      imageTargets,
+      remoteImages: internetImages(imageTargets),
+      leftOut: leftOutPaths(archive),
+    },
+  };
 }
 
-/** Fill image assets with bytes from the archive where a matching file exists. */
+/**
+ * Fill image assets with bytes from the archive where a matching file exists, and return the refs the picture pipeline would
+ * refuse. The referencing file's own folder is tried first through the shared relative-path walk; `..` climbs one folder, and a
+ * target that climbs above the archive reads nothing.
+ */
 async function resolveImages(
   archive: ImportArchive,
-  paths: readonly string[],
   assets: Map<string, ImportAsset>,
   imageTargets: Map<string, string>,
+  imageUnits: ReadonlyMap<string, string>,
   assetData: Map<string, Uint8Array>,
-): Promise<Map<string, ImportAsset>> {
-  if (assets.size === 0) return assets;
-  const dirs = [...new Set(paths.map((p) => p.split('/').slice(0, -1).join('/')))];
+): Promise<ReadonlyMap<string, PictureRefusal>> {
+  const refused = new Map<string, PictureRefusal>();
+  if (assets.size === 0) return refused;
   for (const [ref, asset] of assets) {
     const target = imageTargets.get(ref) ?? ref;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) continue; // remote: opt-in elsewhere
-    const clean = target.replace(/^\.\//, '');
-    const candidates = dirs.map((d) => (d === '' ? clean : `${d}/${clean}`));
-    for (const candidate of candidates) {
+    if (isInternetImage(target) || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+    const unit = imageUnits.get(ref) ?? '';
+    for (const candidate of relativeCandidates(unit, target)) {
       const entry = archive.entry(candidate);
       if (!entry) continue;
       const read = await archive.read(candidate);
-      if (read.ok) {
-        assets.set(ref, { ...asset, name: candidate.split('/').pop(), bytes: read.value.length });
-        assetData.set(ref, read.value);
+      if (!read.ok) break;
+      const why = pictureRefusal(read.value);
+      if (why !== undefined) {
+        refused.set(ref, why);
         break;
       }
+      assets.set(ref, { ...asset, name: candidate.split('/').pop(), bytes: read.value.length });
+      assetData.set(ref, read.value);
+      break;
     }
   }
-  return assets;
+  return refused;
 }

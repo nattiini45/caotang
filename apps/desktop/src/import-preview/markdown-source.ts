@@ -13,7 +13,7 @@ import { plural, t } from '@lingui/core/macro';
 import type { MarkdownImport, MarkdownError } from '@caotang/import-markdown';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewNode, PreviewOption, PreviewPicture } from './model.js';
+import type { ImportPreviewSource, PreviewNode, PreviewOption, PreviewPicture, PreviewReportList, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
 import { splitterPreviewSource } from './splitter-source.js';
@@ -63,6 +63,60 @@ function attachFacts(tree: readonly PreviewNode[], read: MarkdownImport): readon
     };
   };
   return tree.map(factsFor);
+}
+
+
+/** The front-matter values the writer can map to the project's status and label vocabularies. */
+function markdownFields(read: MarkdownImport | null) {
+  if (read === null) return [];
+  const values = (pick: (scene: MarkdownImport['frontMatter'][string]['scene']) => string | undefined): string[] =>
+    Object.values(read.frontMatter).flatMap((facts) => {
+      const value = pick(facts.scene);
+      return value === undefined || value === '' ? [] : [value];
+    });
+  const fields = [];
+  const statuses = values((scene) => scene.status);
+  if (statuses.length > 0) fields.push({ key: 'status', count: statuses.length, samples: [...new Set(statuses)], suggested: 'status' as const });
+  const labels = values((scene) => scene.label);
+  if (labels.length > 0) fields.push({ key: 'label', count: labels.length, samples: [...new Set(labels)], suggested: 'label' as const });
+  return fields;
+}
+
+/** Titles and file names are imported text too; the tree scan reads bodies, notes and synopses rather than titles. */
+function markdownScanExtra(read: MarkdownImport | null): ScanExtra[] {
+  if (read === null) return [];
+  const titles = [...new Set([read.title, ...Object.keys(read.frontMatter)])].filter((title) => title !== '');
+  return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
+}
+
+/** The import's own report: archive ordering, internet pictures by address, and files outside the import. */
+function markdownReport(read: MarkdownImport | null, archive: boolean): PreviewReportList[] {
+  if (read === null) return [];
+  const lists: PreviewReportList[] = [];
+  if (archive) {
+    lists.push({
+      heading: t`Markdown`,
+      label: t`How the folder was read`,
+      lines: [t`Each file is offered as a scene and each folder as a chapter, ordered by numeric prefix and then alphabetically; the order can be edited in the tree.`],
+    });
+  }
+  if (read.remoteImages.length > 0) {
+    lists.push({
+      heading: t`Pictures`,
+      label: t`Named on the internet`,
+      lines: read.remoteImages,
+    });
+  }
+  if (read.leftOut.length > 0) {
+    const shown = read.leftOut.slice(0, 20);
+    const rest = read.leftOut.length - shown.length;
+    lists.push({
+      heading: t`Not in this import`,
+      label: t`Files that are neither Markdown nor pictures`,
+      lines: rest > 0 ? [...shown, t`… and ${{ count: formatCount(rest) }} more`] : shown,
+    });
+  }
+  return lists;
 }
 
 /** A Markdown file, folder or zip in the preview, read in the Worker. */
@@ -120,10 +174,13 @@ function makeMarkdownSource(fileName: string, openReq: ReaderOpen): ImportPrevie
     readerOptions,
     picturesOption: MARKDOWN_OPTIONS.pictures,
     pictures,
+    scanExtra: () => markdownScanExtra(current),
   });
 
   return {
     ...base,
+    fields: () => markdownFields(current),
+    report: (preview) => [...(base.report?.(preview) ?? []), ...markdownReport(current, openReq.reader !== 'markdown')],
     plan: (settings, overrides) => {
       const plan = base.plan(settings, overrides);
       const read = current;

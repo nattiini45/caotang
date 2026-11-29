@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@caotang/import-core": "workspace:*",
+    "@caotang/import-html": "workspace:*",
     "@caotang/import-read": "workspace:*",
     "@caotang/store": "workspace:*"
   },

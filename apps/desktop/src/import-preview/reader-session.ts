@@ -128,7 +128,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     }
     if (req.reader === 'markdown') {
       const { readMarkdownFile, readMarkdownArchive } = await import('@caotang/import-markdown');
-      if (state.reader === 'markdown') return { kind: 'markdown', result: readMarkdownFile(state.bytes, state.fileName ?? 'Markdown.md') };
+      if (state.reader === 'markdown') return { kind: 'markdown', result: readMarkdownFile(state.bytes, state.fileName ?? 'Markdown.md', { dropUnresolved: true }) };
       if (state.reader === 'markdown-archive') return { kind: 'markdown', result: await readMarkdownArchive(state.archive) };
       throw new Error('The import reader is not a Markdown reader.');
     }
