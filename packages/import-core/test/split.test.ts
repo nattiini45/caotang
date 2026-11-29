@@ -71,6 +71,16 @@ describe('bodies', () => {
     expect(r.stats.images).toBe(1);
   });
 
+  it('image blocks keep their file boundary when a file starts with a picture', () => {
+    const img = (unit: string): ImportBlock => ({ kind: 'image', assetRef: 'import:image', alt: 'Picture', src: { sourceUnit: unit } });
+    const doc: ImportDocument = {
+      blocks: [img('one.md'), p('One words.', { sourceUnit: 'one.md' }), img('two.md'), p('Two words.', { sourceUnit: 'two.md' })],
+    };
+    const r = splitImport(doc);
+    expect(r.splits.filter((split) => split.kind === 'chapter').map((split) => split.blockIndex)).toEqual([0, 2]);
+    expect(r.tree.map((node) => node.title)).toEqual(['one', 'two']);
+  });
+
   it('footnote definitions go to the end of the scene holding the reference; comments to its notes', () => {
     const doc: ImportDocument = {
       blocks: [h(1, 'One'), p('A[^1].'), br(), p('B[^2].'), h(1, 'Two'), p('C.')],

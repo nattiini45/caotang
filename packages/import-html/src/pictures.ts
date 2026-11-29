@@ -134,14 +134,20 @@ export function dropUnresolvedPictures(
   resolved: ReadonlySet<string>,
   targets: ReadonlyMap<string, string>,
   refused: ReadonlyMap<string, PictureRefusal> = new Map(),
+  remote: ReadonlySet<string> = new Set(),
 ): { readonly blocks: ImportBlock[]; readonly losses: LossWarning[] } {
   const missing = new Map<string, string>();
   const unusable = new Map<string, PictureRefusal>();
+  const remoteTargets = new Map<string, string>();
   const note = (ref: string): void => {
     if (resolved.has(ref) || !targets.has(ref)) return;
-    const why = refused.get(ref);
-    if (why !== undefined) unusable.set(targets.get(ref) as string, why);
-    else missing.set(targets.get(ref) as string, ref);
+    const target = targets.get(ref) as string;
+    if (remote.has(ref)) remoteTargets.set(target, ref);
+    else {
+      const why = refused.get(ref);
+      if (why !== undefined) unusable.set(target, why);
+      else missing.set(target, ref);
+    }
   };
   const inline = (text: string): string =>
     text.replace(INLINE_IMAGE, (whole, alt: string, ref: string) => {
@@ -155,7 +161,7 @@ export function dropUnresolvedPictures(
       if (resolved.has(block.assetRef) || !targets.has(block.assetRef)) return block;
       note(block.assetRef);
       const alt = block.alt.trim();
-      return alt === '' ? { kind: 'para', md: '', text: '' } : { kind: 'para', md: alt, text: alt };
+      return alt === '' ? { kind: 'para', md: '', text: '', ...(block.src === undefined ? {} : { src: block.src }) } : { kind: 'para', md: alt, text: alt, ...(block.src === undefined ? {} : { src: block.src }) };
     }
     if (block.kind === 'para') return { ...block, md: inline(block.md), text: inline(block.text) };
     if (block.kind === 'heading') return { ...block, md: inline(block.md), text: inline(block.text) };
@@ -164,7 +170,7 @@ export function dropUnresolvedPictures(
     return block;
   });
 
-  if (missing.size === 0 && unusable.size === 0) return { blocks: out, losses: [] };
+  if (missing.size === 0 && unusable.size === 0 && remoteTargets.size === 0) return { blocks: out, losses: [] };
   const listOf = (names: readonly string[]): string => {
     // A `data:` URI is not a name a writer can read; every embedded picture answers to the same words.
     const shown = [...new Set(names.map((name) => (name.startsWith('data:') ? 'an embedded picture' : name)))];
@@ -178,6 +184,13 @@ export function dropUnresolvedPictures(
       code: 'image-unreadable',
       message: `${listOf([...missing.keys()])} could not be read from the file; the words beside each picture are kept.`,
       count: missing.size,
+    });
+  }
+  if (remoteTargets.size > 0) {
+    losses.push({
+      code: 'image-unreadable',
+      message: `${listOf([...remoteTargets.keys()])} is on the internet and is not downloaded; the words beside each picture are kept.`,
+      count: remoteTargets.size,
     });
   }
   if (unusable.size > 0) {

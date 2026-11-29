@@ -164,6 +164,11 @@ msgstr ", aus"
 msgid ": {answer} for the answer ({capWords}) and {thinking} for the thinking the request is sent with"
 msgstr ": {answer} für die Antwort ({capWords}) und {thinking} für das Denken, mit dem die Anfrage gesendet wird"
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "… and {count} more"
+msgstr "… und {count} weitere"
+
 #. Interpolated values: aTitle, bTitle, day
 #. js-lingui-explicit-id
 #: packages/coherence/src/checks/timeline.ts
@@ -598,8 +603,13 @@ msgstr "„{value}“ ist hier bereits vorhanden."
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "“{value}” is not a {kindWord} of this project:"
-msgstr "„{value}“ ist kein {kindWord} dieses Projekts:"
+msgid "“{value}” is not a label of this project:"
+msgstr "„{value}“ ist keine Beschriftung dieses Projekts:"
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "“{value}” is not a status of this project:"
+msgstr "„{value}“ ist kein Status dieses Projekts:"
 
 #. Interpolated values: value
 #. js-lingui-explicit-id
@@ -1161,8 +1171,8 @@ msgstr "{count, plural, one {# Teil} other {# Teile}}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "{count, plural, one {# passage reads} other {# passages read}}"
-msgstr "{count, plural, one {# Passage liest sich} other {# Passagen lesen sich}}"
+msgid "{count, plural, one {# passage reads like instructions to an AI.} other {# passages read like instructions to an AI.}}"
+msgstr "{count, plural, one {# Passage liest sich wie Anweisungen an eine KI.} other {# Passagen lesen sich wie Anweisungen an eine KI.}}"
 
 #. Shown when imported pictures exceed the pixel or size limit and the writer is asked which to keep; the value is the number of pictures.
 #: apps/desktop/src/media/picture-hooks.tsx
@@ -1286,6 +1296,7 @@ msgstr "{count, plural, one {# Dokument importieren} other {# Dokumente importie
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -1295,6 +1306,7 @@ msgstr "{count, plural, one {# Dokument importieren} other {# Dokumente importie
 #: apps/desktop/src/import-preview/highland-source.ts
 #: apps/desktop/src/import-preview/html-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "{count, plural, one {Import # picture} other {Import # pictures}}"
@@ -2916,8 +2928,8 @@ msgstr "{runs, plural, one {# Lauf aufgezeichnet; der neueste ist {at} ({status}
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "{scanReads} like instructions to an AI. The text is imported as it is; read it before you ask the agent to work from it."
-msgstr "{scanReads} sich wie Anweisungen an eine KI. Der Text wird importiert, wie er ist; lesen Sie ihn, bevor Sie den Agenten damit arbeiten lassen."
+msgid "{scanSentence} The text is imported as it is; read it before you ask the agent to work from it."
+msgstr ""
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
@@ -4680,6 +4692,7 @@ msgstr "etwa {size}"
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -4689,6 +4702,7 @@ msgstr "etwa {size}"
 #: apps/desktop/src/import-preview/highland-source.ts
 #: apps/desktop/src/import-preview/html-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "About {size} MB."
@@ -10080,6 +10094,11 @@ msgstr "Jede Wahl und jede Verzweigung erhält eine stabile ID, damit ein späte
 msgid "Each file ({count})"
 msgstr "Jede Datei ({count})"
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "Each file is offered as a scene and each folder as a chapter, ordered by numeric prefix and then alphabetically; the order can be edited in the tree."
+msgstr "Jede Datei wird als Szene und jeder Ordner als Kapitel angeboten, nach numerischem Präfix und dann alphabetisch geordnet; die Reihenfolge kann im Baum geändert werden."
+
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "Each is shown below as its code in brackets, like ⟦U+200B⟧."
@@ -11128,6 +11147,11 @@ msgstr "Datei fehlt"
 msgid "Files left out of the import"
 msgstr "Dateien, die beim Import ausgelassen wurden"
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "Files that are neither Markdown nor pictures"
+msgstr "Dateien, die weder Markdown noch Bilder sind"
+
 #. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #: apps/desktop/src/media/PictureStorage.tsx
@@ -12044,6 +12068,11 @@ msgstr "Hooks"
 msgid "Hooks check this project at selected events. They can warn or stop an action, but never approve it or change your text."
 msgstr "Hooks prüfen dieses Projekt bei ausgewählten Ereignissen. Sie können warnen oder eine Aktion stoppen, aber niemals eine Aktion genehmigen oder Ihren Text ändern."
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "How the folder was read"
+msgstr "Wie der Ordner gelesen wurde"
+
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "HTML file"
@@ -12078,7 +12107,9 @@ msgstr "Wenn Sie alles anwenden"
 msgid "If you apply only the checked changes"
 msgstr "Wenn Sie nur die markierten Änderungen anwenden"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Ignore"
 msgstr "Ignorieren"
@@ -12336,6 +12367,16 @@ msgstr "Inklewriter importieren"
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import Kanka…"
 msgstr "Kanka importieren…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import Markdown folder…"
+msgstr "Markdown-Ordner importieren…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import Markdown…"
+msgstr "Markdown importieren…"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
@@ -12901,6 +12942,11 @@ msgstr "Es ruft kein Modell auf."
 msgid "It has finished."
 msgstr "Er ist beendet."
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "It has more lines than a Markdown import reads."
+msgstr "Sie hat mehr Zeilen, als ein Markdown-Import liest."
+
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "It has more lines than an HTML import reads."
@@ -12911,6 +12957,11 @@ msgstr "Es hat mehr Zeilen, als ein HTML-Import liest."
 msgid "It holds no HTML page."
 msgstr "Es enthält keine HTML-Seite."
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "It holds no Markdown files."
+msgstr "Sie enthält keine Markdown-Dateien."
+
 #. The export dialog's Proof. Interpolated values: fileName and files are file names; formatLabel is the format's name in the format list; message and reason are why it failed; shown and total are counts grouped for the formatter locale.
 #: apps/desktop/src/components/ExportProofView.tsx
 msgid "It is a binary file that Caotang cannot draw here, and a look-alike drawn in its place could differ from the real file. The Draft shows what goes in; compile and open the file to see its pages. Markdown, plain text and the other text formats (Fountain, Final Draft, the Ink story, the CSV tables, the prompt pack and the coherence report) have a Proof."
@@ -12920,6 +12971,11 @@ msgstr "Es ist eine Binärdatei, die Caotang hier nicht darstellen kann, und ein
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "It is also in the project folder."
 msgstr "Es ist auch im Projektordner."
+
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "It is larger than a Markdown import reads."
+msgstr "Sie ist größer, als ein Markdown-Import liest."
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -12945,6 +13001,11 @@ msgstr "Sie ist größer, als ein RTF-Import liest."
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "It is not a Kanka import."
 msgstr "Es ist kein Kanka-Import."
+
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "It is not a Markdown import."
+msgstr "Sie ist kein Markdown-Import."
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
@@ -13130,8 +13191,10 @@ msgstr "Ihre Einstellungen sind in „{title}“."
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/epub-source.ts
+#: apps/desktop/src/import-preview/markdown-source.ts
 msgid "Its text encoding could not be recognised. Save it as UTF-8 and import it again."
 msgstr "Seine Textkodierung konnte nicht erkannt werden. Speichern Sie es als UTF-8 und importieren Sie es erneut."
 
@@ -13342,6 +13405,7 @@ msgstr "Der Schlüssel wurde von {host} abgelehnt. Prüfen Sie das Profil in den
 msgid "Keyword criteria"
 msgstr "Stichwort-Kriterien"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
@@ -13351,6 +13415,7 @@ msgstr "Stichwort-Kriterien"
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "Keywords"
 msgstr "Stichwörter"
@@ -13426,17 +13491,14 @@ msgstr "Kennt"
 msgid "Knows before learning"
 msgstr "Kennt vor dem Lernen"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "label"
-msgstr "Beschriftung"
-
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Label"
 msgstr "Label"
 
@@ -14193,10 +14255,26 @@ msgstr "Als behoben markieren"
 msgid "Mark the changes for review"
 msgstr "Die Änderungen zur Prüfung markieren"
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "Markdown"
+msgstr "Markdown"
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Markdown (.md)"
 msgstr "Markdown (.md)"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Markdown file or zip"
+msgstr "Markdown-Datei oder Zip"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Markdown folder"
+msgstr "Markdown-Ordner"
 
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #: apps/desktop/src/media/prompt-pack-model.ts
@@ -14866,6 +14944,11 @@ msgstr "Diesen Filter benennen"
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "Named by a video prompt"
 msgstr "Von einem Video-Prompt benannt"
+
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "Named on the internet"
+msgstr "Im Internet genannt"
 
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #: apps/desktop/src/media/ShotPromptEditor.tsx
@@ -15986,6 +16069,11 @@ msgstr "nicht gruppiert"
 msgid "Not in the project yet"
 msgstr "Noch nicht im Projekt"
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/markdown-source.ts
+msgid "Not in this import"
+msgstr "Nicht in diesem Import"
+
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Not measured"
 msgstr "Nicht gemessen"
@@ -16145,6 +16233,7 @@ msgid "Note: <0/>"
 msgstr "Notiz: <0/>"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
@@ -16162,6 +16251,7 @@ msgstr "Notiz: <0/>"
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/highland-source.ts
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 msgid "Notes"
 msgstr "Notizen"
@@ -17392,6 +17482,7 @@ msgstr "Bild: {text}"
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Inspector's picture strip. Interpolated values: title is a picture's caption or file name, a writer's own text.
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
@@ -17402,6 +17493,7 @@ msgstr "Bild: {text}"
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/import-preview/highland-source.ts
+#: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Pictures"
 msgstr "Bilder"
@@ -18568,6 +18660,7 @@ msgstr "“{doc}” wird gelesen"
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
@@ -18585,6 +18678,7 @@ msgstr "“{doc}” wird gelesen"
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/plottr-source.ts
@@ -22287,14 +22381,10 @@ msgstr "Beginnt bei: <0/>"
 msgid "Starts this background plan and sends the approved text to its model."
 msgstr "Startet diesen Hintergrundplan und sendet den freigegebenen Text an sein Modell."
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-msgid "status"
-msgstr "Status"
-
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: scope, title
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
@@ -22303,6 +22393,7 @@ msgstr "Status"
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Status"
 msgstr "Status"
@@ -22816,10 +22907,12 @@ msgstr "Synopsen, die dieser Schritt schreibt"
 msgid "synopsis"
 msgstr "Zusammenfassung"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/SynopsisField.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Synopsis"
 msgstr "Synopsis"
 
@@ -24797,6 +24890,17 @@ msgstr "Das Manuskript ist leer"
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "The manuscript paginated for print: double-spaced Courier on Letter or A4, chapter headings a third of the page down, the page number on every sheet after the first."
 msgstr "Das Manuskript für den Druck umbrochen: Courier im zweizeiligen Abstand auf Letter oder A4, Kapitelüberschriften ein Drittel der Seite von oben, die Seitenzahl auf jedem Blatt nach dem ersten."
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Markdown folder could not be read: {problem}"
+msgstr "Der Markdown-Ordner konnte nicht gelesen werden: {problem}"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Markdown folder is too large to import."
+msgstr "Der Markdown-Ordner ist zu groß für den Import."
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "The maximum must be at least the minimum."
@@ -26922,6 +27026,16 @@ msgstr "Dieses Makro fragt keine Werte ab."
 msgid "This macro cannot run now: {problem} You can still edit or delete it."
 msgstr "Dieses Makro kann jetzt nicht laufen: {problem} Sie können es weiterhin bearbeiten oder löschen."
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "This Markdown file is too large to import."
+msgstr "Diese Markdown-Datei ist zu groß für den Import."
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "This Markdown zip is too large to import."
+msgstr "Diese Markdown-Zip ist zu groß für den Import."
+
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
 msgid "this model has no price row, so the cost is not known here"
@@ -27711,9 +27825,11 @@ msgstr "Titel des neuen Dokuments (optional)"
 msgid "Title page"
 msgstr "Titelseite"
 
+#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts

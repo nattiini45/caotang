@@ -85,6 +85,7 @@ export interface ImageBlock {
   /** The reader's reference to the picture in `ImportDocument.assets`, written as the image's Markdown target. */
   assetRef: string;
   alt: string;
+  src?: Signals;
 }
 
 /** Content the reader kept in a degraded form (a table as paragraphs, an equation as text). */
@@ -92,6 +93,7 @@ export interface OtherBlock {
   kind: 'other';
   md: string;
   loss?: LossCode;
+  src?: Signals;
 }
 
 export type ImportBlock = HeadingBlock | ParaBlock | BreakBlock | PageBreakBlock | ImageBlock | OtherBlock;
