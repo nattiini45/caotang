@@ -82,11 +82,12 @@ export function replaceAvLineText(body: string, line: number, text: string, voca
   const words = readTiming(entry.rest, entry.role === 'cue' ? 'cue' : 'line').words;
   if (physical.slice(contentStart, contentStart + words.length) !== words) return null;
   const wordsEnd = contentStart + words.length;
-  let editableEnd = wordsEnd;
-  while (physical[editableEnd] === ' ' || physical[editableEnd] === '\t') editableEnd += 1;
-  const suffix = physical.slice(editableEnd);
-  const separated = editableEnd > wordsEnd && (suffix.startsWith('[') || suffix.startsWith('<!--'));
-  const replacement = separated && text !== '' && !/\s$/.test(text) ? `${text} ` : text;
+  let whitespaceEnd = wordsEnd;
+  while (physical[whitespaceEnd] === ' ' || physical[whitespaceEnd] === '\t') whitespaceEnd += 1;
+  const suffix = physical.slice(whitespaceEnd);
+  const separated = whitespaceEnd > wordsEnd && (suffix === '' || suffix.startsWith('[') || suffix.startsWith('<!--'));
+  const editableEnd = separated ? whitespaceEnd : wordsEnd;
+  const replacement = separated && suffix !== '' && text !== '' && !/\s$/.test(text) ? `${text} ` : text;
   return replaceRange(body, start + contentStart, start + editableEnd, replacement);
 }
 
@@ -153,11 +154,12 @@ function inkRowOf(line: DialogueLine): LineEditRow {
 export function replaceInkLineText(body: string, line: number, text: string, role?: string): string | null {
   const found = parseInk(body).lines.find((item) => item.line === line && (role === undefined || item.kind === role));
   if (found === undefined) return null;
-  let to = found.to;
-  while ((body[to] === ' ' || body[to] === '\t') && to < body.length) to += 1;
-  const newline = body.indexOf('\n', to);
-  const suffix = body.slice(to, newline < 0 ? body.length : newline);
-  const separated = to > found.to && (suffix === '' || suffix.startsWith('#') || suffix.startsWith('->') || suffix.startsWith(']'));
+  let whitespaceEnd = found.to;
+  while ((body[whitespaceEnd] === ' ' || body[whitespaceEnd] === '\t') && whitespaceEnd < body.length) whitespaceEnd += 1;
+  const newline = body.indexOf('\n', whitespaceEnd);
+  const suffix = body.slice(whitespaceEnd, newline < 0 ? body.length : newline);
+  const separated = whitespaceEnd > found.to && (suffix === '' || suffix.startsWith('#') || suffix.startsWith('->') || suffix.startsWith(']'));
+  const editableEnd = separated ? whitespaceEnd : found.to;
   const replacement = separated && suffix !== '' && text !== '' && !/\s$/.test(text) ? `${text} ` : text;
-  return replaceRange(body, found.from, to, replacement);
+  return replaceRange(body, found.from, editableEnd, replacement);
 }
