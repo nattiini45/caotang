@@ -53,6 +53,11 @@ describe('the Longform index reader (#281)', () => {
     expect(chooseDraft([one!, three!, two!])?.title).toBe('Third');
     expect(chooseDraft([])).toBeNull();
   });
+  it('decodes a quoted Part name before nesting its scenes', () => {
+    const index = parseLongformIndex(['longform:', '  format: scenes', '  scenes:', '    - "Part #1":', '      - Scene A']);
+    expect(index?.scenes).toEqual([{ title: 'Part #1', children: [{ title: 'Scene A' }] }]);
+  });
+
   it('decodes quoted scene names', () => {
     const index = parseLongformIndex(['longform:', '  format: scenes', '  scenes:', '    - "Scene #2"', '  draftNumber: 1']);
     expect(index?.scenes.map((scene) => scene.title)).toEqual(['Scene #2']);

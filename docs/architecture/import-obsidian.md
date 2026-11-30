@@ -29,7 +29,7 @@ third-party dependencies; it runs on the main thread, in a `'self'` Worker and i
 `.obsidian/`, `.trash/`, templates, `.canvas` and `.base` are skipped and listed. Attachments resolve by shortest unique path across
 the vault, honouring `.obsidian/app.json`'s `attachmentFolderPath` (`""` root, `"./"` the note's folder, `"./sub"` a subfolder, a named
 folder). `.obsidian/app.json`'s `newLinkFormat` is honoured beside it: under `relative` and `absolute`, the exact path from the note's folder or the vault root wins, and a path with no file falls back to the shortest-name search. Codex notes are classified by folder (`Characters/`, `Locations/`, `Items/`…), a `type:`/`category:` property, or a `#character`
-tag, into the codex types (character, location, object, lore, subplot, other); other properties stay on the research page, a property whose value is one wikilink becomes a relation to that note, and the preview lists the rows to confirm or fix.
+tag, into the codex types (character, location, object, lore, subplot, other); other properties stay on the research page, a front-matter or Dataview property whose value is one wikilink becomes a relation to that note, and the preview lists the rows to confirm or fix.
 
 ## 4. Longform
 
@@ -40,5 +40,5 @@ The index note's `longform:` block names its `format` (scenes or single), `title
 
 The reader runs in the preview's `'self'` Worker host (reader-host.ts) under the archive caps, with a timeout and Cancel. The shared
 preview shows the proposed binder, the codex rows and a losses report; with two or more drafts it offers a **Longform draft** chip whose change re-reads the vault, and unlisted scenes are a count-named option that starts off. nothing is written until **Import**, which commits one
-`binder.importTree` (pictures and codex included), and one Undo takes all of it back. Every imported text goes through the import
+`binder.importTree` (pictures and codex included), and one Undo takes all of it back. A note's mapped facts attach once, on the leaf scene that carries its text, as commit-form scene metadata rather than prose. Every imported text goes through the import
 injection scan.

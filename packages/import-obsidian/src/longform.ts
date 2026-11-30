@@ -109,9 +109,11 @@ function collectList(block: readonly Line[], from: number, parentIndent: number)
       continue;
     }
     if (!line.text.startsWith('-') || (line.text[1] !== ' ' && line.text[1] !== '\t')) break;
-    const value = yamlScalar(line.text.slice(1).trim());
-    const partTitle = value.endsWith(':') ? value.slice(0, -1).trim() : null;
-    if (partTitle !== null) {
+    const raw = line.text.slice(1).trim();
+    const partItem = raw.endsWith(':');
+    const value = yamlScalar(partItem ? raw.slice(0, -1).trim() : raw);
+    if (partItem) {
+      const partTitle = value;
       const nested = collectList(block, i + 1, itemIndent);
       items.push({ title: partTitle, children: nested.items });
       i = nested.next;
