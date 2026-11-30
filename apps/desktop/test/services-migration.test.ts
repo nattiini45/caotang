@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { McpSettings, McpServerConfig } from '@caotang/mcp-client';
 
-import { migrationOrigins } from '../src/app/services.js';
+import { migrationOrigins, sharedTokenCopies } from '../src/app/services.js';
 import type { AppDb } from '../src/app/app-db.js';
 
 const PROFILE = 'prv_ABCDEFGHJK';
@@ -80,5 +80,25 @@ describe('the addresses a stored credential belongs to', () => {
 
   it('has nothing to name without a settings database', async () => {
     await expect(migrationOrigins(null, settings())).resolves.toEqual(new Map());
+  });
+});
+
+describe('a bearer token two servers share at two addresses (#879)', () => {
+  it('names a copy for each further address, under the reference and a digest of that address', async () => {
+    const copies = await sharedTokenCopies(settings([
+      server({ key: 'srv-one', url: 'http://127.0.0.1:3845/mcp', auth: { kind: 'bearer', tokenRef: TOKEN_REF } }),
+      server({ key: 'srv-two', url: 'http://127.0.0.1:3846/mcp', auth: { kind: 'bearer', tokenRef: TOKEN_REF } }),
+      server({ key: 'srv-three', url: 'http://127.0.0.1:3846/other', auth: { kind: 'bearer', tokenRef: TOKEN_REF } }),
+    ]));
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ from: TOKEN_REF, origin: 'http://127.0.0.1:3846', servers: ['srv-two', 'srv-three'] });
+    expect(copies[0]?.id).toMatch(new RegExp(`^${TOKEN_REF}:[0-9a-f]{16}$`, 'u'));
+  });
+
+  it('names no copy when every server that shares a reference is at one address', async () => {
+    expect(await sharedTokenCopies(settings([
+      server({ key: 'srv-one', url: 'http://127.0.0.1:3845/a', auth: { kind: 'bearer', tokenRef: TOKEN_REF } }),
+      server({ key: 'srv-two', url: 'http://127.0.0.1:3845/b', auth: { kind: 'bearer', tokenRef: TOKEN_REF } }),
+    ]))).toEqual([]);
   });
 });

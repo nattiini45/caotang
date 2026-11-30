@@ -207,6 +207,35 @@ describe('the keys an earlier version sealed in this browser', () => {
     expect(await legacy.reveal(ID)).toBe(KEY);
   });
 
+  it('copies a token two servers share to its own id for the second address, so both keep working (#879)', async () => {
+    const factory = new MemoryIndexedDb();
+    const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+    await legacy.put('mcp:one', 'fixture-token');
+
+    const scripted = scriptedVault();
+    withBridge(scripted.bridge);
+    const copy = { id: 'mcp:one:00112233aabbccdd', from: 'mcp:one', origin: 'https://second.example', servers: ['srv-two'] };
+    const opened = await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey(), [copy]);
+    expect(opened).toMatchObject({ kind: 'keychain', moved: 1, failed: false, copied: [copy] });
+    expect(scripted.held.get('mcp:one')?.apiKey).toBe('fixture-token');
+    expect(scripted.bindings.get('mcp:one')).toBe('https://mcp.example.com');
+    expect(scripted.held.get(copy.id)?.apiKey).toBe('fixture-token');
+    expect(scripted.bindings.get(copy.id)).toBe('https://second.example');
+    expect(await legacy.entryIds?.()).toEqual([]);
+  });
+
+  it('keeps the shared token in the browser when its copy cannot be stored, and copies nothing', async () => {
+    const factory = new MemoryIndexedDb();
+    const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+    await legacy.put('mcp:one', 'fixture-token');
+
+    withBridge(scriptedVault({ failPut: true }).bridge);
+    const copy = { id: 'mcp:one:00112233aabbccdd', from: 'mcp:one', origin: 'https://second.example', servers: ['srv-two'] };
+    const opened = await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey(), [copy]);
+    expect(opened).toMatchObject({ kind: 'keychain', moved: 0, failed: true, copied: [] });
+    expect(await legacy.reveal('mcp:one')).toBe('fixture-token');
+  });
+
   it('moves keys and reports nothing when the browser had none', async () => {
     const factory = new MemoryIndexedDb();
     const scripted = scriptedVault();
