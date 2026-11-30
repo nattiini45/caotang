@@ -149,4 +149,37 @@ describe('the profile completion limiter', () => {
     await refused;
     expect(clock.pending).toBe(0);
   });
+
+  it('collects idle queues whose pause expired on the next limiter activity, without dropping a live pause', async () => {
+    const clock = createManualClock();
+    const limiter = new ProfileLimiter(clock, () => ({ start: 1, max: 1 }));
+    const queues = (limiter as unknown as { queues: Map<string, unknown> }).queues;
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5']) {
+      const release = await limiter.acquire(id, false);
+      limiter.pause(id, 1_000);
+      release();
+    }
+    limiter.pause('live', 5_000);
+    const abort = new AbortController();
+    limiter.pause('cancelled', 1_000);
+    const queued = limiter.acquire('cancelled', false, abort.signal);
+    const refused = expect(queued).rejects.toMatchObject({ name: 'CallerCancelled' });
+    abort.abort();
+    await refused;
+    expect(clock.pending).toBe(0);
+    clock.advance(1_000);
+    const other = await limiter.acquire('other', false);
+    other();
+    expect([...queues.keys()]).toEqual(['live']);
+    expect(clock.pending).toBe(0);
+    let admitted = false;
+    const waiting = limiter.acquire('live', false).then((release) => { admitted = true; return release; });
+    clock.advance(3_999);
+    await flush();
+    expect(admitted).toBe(false);
+    clock.advance(1);
+    (await waiting)();
+    expect(queues.size).toBe(0);
+    expect(clock.pending).toBe(0);
+  });
 });

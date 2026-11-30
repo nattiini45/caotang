@@ -325,3 +325,18 @@ test('an automatic rule approval names its Settings rule and keeps the full rule
     rule: JSON.stringify(rule, null, 2),
   }]);
 });
+
+test('a call cancelled while it waited for a slot is a metadata row that says nothing was sent, and is not counted as a call', () => {
+  const store = createTraceStore({ sessionId: 'test' });
+  store.write({ kind: 'model.queued', at: 5, callId: 9, turnId: 't.turn-1', callIndex: 2, profileId: 'prv_1', 'gen_ai.request.model': 'model-x', outcome: 'cancelled', waitedMs: 250 });
+  store.write({ kind: 'model.queued', at: 6, callId: 10, turnId: 't.turn-1', profileId: 'prv_1', 'gen_ai.request.model': 'model-x', outcome: 'abandoned', waitedMs: 0 });
+
+  const timeline = turnTimeline(store, 't.turn-1');
+  expect(timeline.calls).toBe(0);
+  expect(timeline.promptTokens).toBe(0);
+  expect(timeline.rows).toEqual([
+    { kind: 'queued', key: 'queued-9', startMs: 0, text: expect.stringMatching(/model-x was cancelled after waiting 250 ms.*Nothing was sent to the provider\./) },
+    { kind: 'queued', key: 'queued-10', startMs: 1, text: expect.stringMatching(/model-x was abandoned after waiting 0 ms/) },
+  ]);
+});
+
