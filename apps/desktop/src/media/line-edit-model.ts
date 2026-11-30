@@ -43,7 +43,14 @@ export function replaceRange(body: string, from: number, to: number, text: strin
 export function avLineEditRows(body: string, vocabulary?: readonly string[]): readonly LineEditRow[] {
   return classifyBodyLines(body, vocabulary).map((entry) => {
     const role: BodyLineRole = entry.role;
-    const words = role === 'text' ? entry.rest : readTiming(entry.rest, role === 'cue' ? 'cue' : 'line').words;
+    let words = role === 'text' ? entry.rest : readTiming(entry.rest, role === 'cue' ? 'cue' : 'line').words;
+    if (role === 'text') {
+      const start = lineStartOf(body, entry.line);
+      const newline = body.indexOf('\n', start);
+      const end = newline < 0 ? body.length : newline;
+      const raw = body.slice(start, end);
+      words = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    }
     return {
       key: `${role}:${entry.line}`,
       line: entry.line,
@@ -111,21 +118,12 @@ export function avLineEditSections(body: string, vocabulary?: readonly string[])
 
 /** Ink's speakable lines in body order. The parser's offsets are into the body itself. */
 export function inkLineEditRows(body: string): readonly LineEditRow[] {
-  return parseInk(body).lines.map((line) => ({
-    key: `${line.kind}:${line.line}`,
-    line: line.line,
-    role: line.kind,
-    ...(line.speaker === null ? {} : { label: line.speaker }),
-    text: line.text,
-    ...(line.lineId === null ? {} : { lineId: line.lineId }),
-    minted: line.lineId !== null,
-  }));
+  return parseInk(body).lines.map(inkRowOf);
 }
 
 /** Ink's speakable lines grouped by their knot or stitch, root first, for the line editor's sections. */
 export function inkLineEditSections(body: string): readonly LineEditSection[] {
   const parsed = parseInk(body);
-  const names = new Map(parsed.graph.nodes.map((node) => [node.id, node.name || node.id]));
   const sections = new Map<string, LineEditRow[]>();
   for (const line of parsed.lines) {
     const rows = sections.get(line.node) ?? [];
@@ -134,13 +132,13 @@ export function inkLineEditSections(body: string): readonly LineEditSection[] {
   }
   return parsed.graph.nodes.flatMap((node) => {
     const rows = sections.get(node.id) ?? [];
-    return rows.length === 0 ? [] : [{ id: node.id, title: names.get(node.id) ?? node.id, rows }];
+    return rows.length === 0 ? [] : [{ id: node.id, title: node.name, rows }];
   });
 }
 
 function inkRowOf(line: DialogueLine): LineEditRow {
   return {
-    key: `${line.kind}:${line.line}`,
+    key: `${line.kind}:${line.index}`,
     line: line.line,
     role: line.kind,
     ...(line.speaker === null ? {} : { label: line.speaker }),

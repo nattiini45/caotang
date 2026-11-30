@@ -55,6 +55,7 @@ test('a graph card moves the caret to the header of its knot in the Ink text', a
   await makeDialogue(page);
   await showInkSource(page);
   await inkSource(page).fill(INK);
+  await page.locator('.dlg-edit-mode').getByRole('radio').nth(0).click();
   // The graph reads the text once the writer pauses, so the card appears a moment after the fill.
   const card = page.getByRole('button', { name: /^wave:/ });
   await expect(card).toBeVisible();

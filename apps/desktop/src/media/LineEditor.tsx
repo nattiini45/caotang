@@ -10,7 +10,7 @@ import type { LineEditSection } from './line-edit-model.js';
 
 export interface LineEditorProps {
   readonly sections: readonly LineEditSection[];
-  readonly onEdit: (line: number, text: string, role: string) => void;
+  readonly onEdit: (line: number, text: string, role: string) => boolean;
 }
 
 function roleLabel(role: string): string {
@@ -37,7 +37,7 @@ function LineInput({ row, onEdit }: { readonly row: LineEditSection['rows'][numb
       value={text}
       onValueChange={(next) => {
         setText(next);
-        onEdit(row.line, next, row.role);
+        if (!onEdit(row.line, next, row.role)) setText(row.text);
       }}
     />
   );

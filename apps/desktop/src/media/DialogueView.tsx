@@ -153,9 +153,11 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
   }, [draft]);
 
   /** Each keystroke is written through the autosave; the graph and findings follow once the writer pauses. */
-  const onLineEdit = (line: number, text: string, role: string): void => {
+  const onLineEdit = (line: number, text: string, role: string): boolean => {
     const next = replaceInkLineText(draft, line, text, role);
-    if (next !== null) onSourceChange(next);
+    if (next === null) return false;
+    onSourceChange(next);
+    return true;
   };
 
   const onSourceChange = (text: string): void => {
@@ -202,13 +204,13 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
     setEditMode('ink');
     const at = caretOfNode(docId, draft, codex, id);
     if (at === null) return;
-    if (!separateModes || mode === 'ink') {
-      inkField.current?.focus();
-      inkField.current?.setSelectionRange(at, at);
+    if (inkField.current !== null && (!separateModes || mode === 'ink')) {
+      inkField.current.focus();
+      inkField.current.setSelectionRange(at, at);
       return;
     }
     jump.current = at;
-    setMode('ink');
+    if (separateModes && mode !== 'ink') setMode('ink');
   };
 
   useLayoutEffect(() => {

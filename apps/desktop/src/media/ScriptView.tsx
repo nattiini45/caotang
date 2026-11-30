@@ -135,9 +135,11 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
     field.setSelectionRange(at, at);
   }, [draft]);
 
-  const onLineEdit = (line: number, text: string): void => {
+  const onLineEdit = (line: number, text: string): boolean => {
     const next = replaceAvLineText(draft, line, text, vocabularyRef.current);
-    if (next !== null) onSourceChange(next);
+    if (next === null) return false;
+    onSourceChange(next);
+    return true;
   };
 
   const onSourceChange = (text: string): void => {
