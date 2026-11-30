@@ -142,7 +142,7 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     return ensuring;
   };
 
-  const seal = async (profileId: string, payload: KeyPayload): Promise<SealedEntry> => {
+  const encrypt = async (profileId: string, payload: KeyPayload): Promise<SealedEntry> => {
     const key = await ensureWrappingKey();
     const iv = randomBytes(IV_BYTES);
     const sealed = await subtle.encrypt(
@@ -150,9 +150,10 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
       key,
       encodePayload(payload),
     );
-    const entry = { iv, ciphertext: new Uint8Array(sealed) };
-    await port.putEntry(profileId, entry);
-    return entry;
+    return { iv, ciphertext: new Uint8Array(sealed) };
+  };
+  const seal = async (profileId: string, payload: KeyPayload): Promise<void> => {
+    await port.putEntry(profileId, await encrypt(profileId, payload));
   };
 
   // The revisions this store's own v1 → v2 rewrites produced, by profile: the revision read before the rewrite, and every
@@ -207,8 +208,14 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
       // v1 → v2 lazy migration: re-seal under a fresh IV. A failed rewrite leaves the
       // readable v1 entry where it was, which is safe to try again next time.
       try {
+        const next = await encrypt(profileId, payload);
+        if (port.replaceEntryIf === undefined) {
+          await port.putEntry(profileId, next);
+          return payload;
+        }
+        if (!await port.replaceEntryIf(profileId, entry, next)) return payload;
         const previous = await revisionOf(entry);
-        const rewritten = await revisionOf(await seal(profileId, payload));
+        const rewritten = await revisionOf(next);
         const known = resealed.get(profileId);
         if (known?.from === previous) known.to.add(rewritten);
         else resealed.set(profileId, { from: previous, to: new Set([rewritten]) });

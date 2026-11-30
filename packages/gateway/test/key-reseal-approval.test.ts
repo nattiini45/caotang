@@ -4,7 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type KeyVaultPort } from '../src/index.js';
+import { MemoryIndexedDb } from '@caotang/store';
+import { createGateway, createIndexedDbVaultPort, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type KeyVaultPort } from '../src/index.js';
 import { collect, delta, finish, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
 
 const ID = 'prv_R111111111';
@@ -107,5 +108,36 @@ describe('a stamped gateway call across a legacy credential reseal', () => {
     const refused = await collect(gateway.complete({ ...userMessage('chapter'), turnId: 'edited', profileId: profile.id, expectedRoute: approved }));
     expect(refused.error).toMatchObject({ message: expect.stringContaining('provider credentials changed') });
     expect(net.calls).toHaveLength(1);
+  });
+});
+
+describe('a legacy reseal racing an edit', () => {
+  it('leaves the edit in place and carries no approval over', async () => {
+    const port = createMemoryVaultPort();
+    await plantLegacy(port);
+    const racing: KeyVaultPort = {
+      ...port,
+      async replaceEntryIf(profileId, current, next) {
+        await createKeyStore(port).put(profileId, 'sk-edited-key-000003', 'https://api.example.com');
+        return port.replaceEntryIf!(profileId, current, next);
+      },
+    };
+    const store = createKeyStore(racing);
+    const approved = await store.credentialRevision(ID);
+    expect(await store.reveal(ID)).toBe(LEGACY);
+    expect(await store.reveal(ID)).toBe('sk-edited-key-000003');
+    expect(await store.credentialRevision(ID)).not.toBe(approved);
+    await expect(store.revealPayload(ID, approved)).rejects.toMatchObject({ name: 'EgressDeniedError' });
+  });
+
+  it('replaces an IndexedDB entry only while it is still the one that was read', async () => {
+    const port = createIndexedDbVaultPort({ factory: new MemoryIndexedDb() });
+    const first = { iv: new Uint8Array([1]), ciphertext: new Uint8Array([2]) };
+    const second = { iv: new Uint8Array([3]), ciphertext: new Uint8Array([4]) };
+    await port.putEntry(ID, first);
+    expect(await port.replaceEntryIf!(ID, second, second)).toBe(false);
+    expect(await port.replaceEntryIf!(ID, first, second)).toBe(true);
+    expect(await port.getEntry(ID)).toEqual(second);
+    expect(await port.replaceEntryIf!('prv_MISSING000', first, second)).toBe(false);
   });
 });
