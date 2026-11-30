@@ -4,6 +4,8 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.2.0
+
 ### Added
 
 - **yWriter import (#291).** **Import yWriter…** reads a yWriter 7 `.yw7` project in UTF-8 or UTF-16 through the shared preview in one undo step. Parts, chapters, scenes, notes chapters and project notes keep their structure; yWriter emphasis becomes Markdown; characters, locations and items become codex entries and scene declarations, with locations attached separately from expected participants. Calendar dates are re-anchored with a preview day-zero choice, while clock times and sub-day durations remain in notes and are reported. Characters, locations, items, aliases and research text import locally in the Worker; pictures only named by the file are reported, not imported. Project title, author and word target are preserved on a Research document rather than overwriting the open project, and a notes, to-do or unused scene is marked with the matching `notes`, `to-do` or `unused` keyword because Caotang does not have compile exclusion.
@@ -16,11 +18,29 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ### Changed
 
-- **Desktop account sign-in has fewer steps.** A release build carries its account server address, so the account window offers **Sign in in your browser** without typing one; another server can still be entered under **Use another account server**. After browser approval the window continues by itself instead of waiting for **Check connection**, a saved sign-in is used when the window opens instead of behind **Use saved connection**, and each install keeps one device label.
+- **Desktop account sign-in has fewer steps.** Release builds carry no account server address, so you can use any compatible server, your own included: the account window asks for its HTTPS address once and remembers it. After browser approval the window continues by itself instead of waiting for **Check connection**, a saved sign-in is used when the window opens instead of behind **Use saved connection**, and each install keeps one device label.
 - **The desktop app remembers your unlocked account key.** After the first unlock on a computer, the account key is kept in the system keychain beside the session and checked against your account each time, so the passphrase is not asked again until you sign out or replace the key in the browser. **Sign out** now also removes that key and ends the session on the server, and refuses while changes only this computer holds are unsent.
 - **Account projects appear on the desktop home screen.** After you sign in once, the home screen lists your account projects beside the local ones; **Open** goes straight to editing, and **View read-only** is offered only when another device is editing. Closing the account window keeps you signed in.
 - **Account edits made offline send themselves when you are back online.** A held batch for an account project goes to the account when the connection returns, with the same lease and version checks as **Send them to your account**, which stays for trying at once. A file another device changed still asks before anything is replaced, and a conflict you left for later is not sent.
 - **A project folder gets no `.gitignore` unless it is already a git repository.** Saving or creating a project writes one only when the folder holds `.git`, and a `.gitignore` you already have is never changed or removed.
+- **Each desktop tag publishes a pre-release.** The Windows installer, both macOS disk images and the Linux AppImage appear on the releases page with one `SHA256SUMS`, marked unsigned while the builds are unsigned, with a pointer to the install steps.
+- The agent names when it is loading, processing an approval or stopping. Its composer and Stop stay available while the turn starts.
+- Recurring task offers keep updating while a scan runs. If the agent is busy, a due task stays offered without a failed run; choose **Run now** after the turn ends.
+- Dialogs keep unfinished input underneath a later dialog; Escape acts on the top one. A stopped-tab notice always takes precedence. In Modern, background notice capsules wait out the dialog visually, while new notices are still announced and current ones return afterward. An error received while covered is kept over later information; a newer error replaces it.
+- Modern keeps this label short so the project title, New and More remain usable. Activate it for the full recovery guidance in Scene info › Progress; the guidance is also available on hover and to screen readers, including on narrow screens.
+- **Stopped-tab recovery.** If a tab cannot save, its backup and reload notice stays above other dialogs without losing their input.
+- **Writer-authored approvals.** Settings › Agent can allow automatic approval of eligible native tool cards in Ask. Deny and ask rules take precedence; Plan only, read-only access and safety refusals still hold. Each allowed call is recorded with its rule. Project files cannot grant approval.
+- **Navigation.** Modern puts workspace views below the page and document modes beside its title: Script/Source/Pages for a screenplay, Graph/Ink for dialogue. Search (Ctrl+K, or Cmd+K) reaches every view, Binder, Findings, the Agent logs and New without taking the browser's numbered tab shortcuts.
+- **Picture guidance.** Insert picture aligns with the manuscript text in both interfaces. Empty comic panels explain how to add art, with wrapping guidance in English and German.
+- An approved model review keeps running when you leave Findings. A workspace status line offers **Show review** and **Stop the review**; returning to Findings restores its progress. Modern hides these controls while a dialog is open and restores them when it closes, without stopping the review. Stopping keeps the findings already recorded and shows a stopped outcome, not an error.
+- Requests with pins or leave-outs retain those choices in the composer's **Queue** and in background tasks, including after reload and Resume. Staging and review still respect current Never policies and read-deny rules. Run logs retain sent messages, including sent excerpts; recovery choice metadata contains IDs only. Discarding a runtime log does not remove exported or folder copies.
+- Agent conversations stay per project in this browser. Use **Sessions** to continue an earlier conversation, start a new one, fork through a settled turn or export it as Markdown. Forking leaves the manuscript unchanged; a bundle does not include private conversation history.
+- Long conversations keep a role-local summary beside the newest two turns. **Conversation memory** lets you read or edit it locally, or choose **Compact** with an optional focus for one Background-provider request. Original turns remain available; compaction spend is included in turn/session totals and shown separately. A read-boundary change stops a running turn before its next provider request; send it again under the current rules. **New session** starts without earlier memory.
+- The empty phone editor gives binder steps instead of asking for a keyboard shortcut. Desktop keeps its shortcut hint, and the phone guidance is available in English and German.
+
+## Before 0.2.0
+
+Changes that shipped in Caotang for desktop 0.1.0 and that no command-line or MCP server release has carried yet.
 
 ### Fixed
 
@@ -43,23 +63,9 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ### Changed
 
-- **Each desktop tag publishes a pre-release.** The Windows installer, both macOS disk images and the Linux AppImage appear on the releases page with one `SHA256SUMS`, marked unsigned while the builds are unsigned, with a pointer to the install steps.
 - **One provider key serves every model you pick, and the chat window picks among them.** Adding a provider now asks for the key once and then lets you pick any number of the models that key can use; they share it, the first one you pick is the default a new conversation starts on, and each one appears in the chat window's new model picker beside the provider name, and in Settings › Providers › Task roles. Adding another model later is an **Edit** away and never asks for the key again, including when your keys are kept in a hosted account's vault; changing or removing the key changes every model under it, and a model the provider stops listing stays in the list until you remove it. Picking your active provider's own default leaves chat following whichever provider is active, unless chat has fallbacks or per-step models of its own, which every pick keeps. A profile saved with one model restores as it was, so nothing has to be set up again.
 - **Gateway recovery messages follow the interface language (#596).** The fixed text `ProviderError` and `ProfileError` carry — "Key rejected by {host}. Check the profile in Settings.", the profile-validation messages and the local-server guidance — renders in German through the catalogue. The provider's own reply and host-supplied values stay exactly as sent. Extraction only; call logic is unchanged.
 
-- The agent names when it is loading, processing an approval or stopping. Its composer and Stop stay available while the turn starts.
-- Recurring task offers keep updating while a scan runs. If the agent is busy, a due task stays offered without a failed run; choose **Run now** after the turn ends.
-- Dialogs keep unfinished input underneath a later dialog; Escape acts on the top one. A stopped-tab notice always takes precedence. In Modern, background notice capsules wait out the dialog visually, while new notices are still announced and current ones return afterward. An error received while covered is kept over later information; a newer error replaces it.
-- Modern keeps this label short so the project title, New and More remain usable. Activate it for the full recovery guidance in Scene info › Progress; the guidance is also available on hover and to screen readers, including on narrow screens.
-- **Stopped-tab recovery.** If a tab cannot save, its backup and reload notice stays above other dialogs without losing their input.
-- **Writer-authored approvals.** Settings › Agent can allow automatic approval of eligible native tool cards in Ask. Deny and ask rules take precedence; Plan only, read-only access and safety refusals still hold. Each allowed call is recorded with its rule. Project files cannot grant approval.
-- **Navigation.** Modern puts workspace views below the page and document modes beside its title: Script/Source/Pages for a screenplay, Graph/Ink for dialogue. Search (Ctrl+K, or Cmd+K) reaches every view, Binder, Findings, the Agent logs and New without taking the browser's numbered tab shortcuts.
-- **Picture guidance.** Insert picture aligns with the manuscript text in both interfaces. Empty comic panels explain how to add art, with wrapping guidance in English and German.
-- An approved model review keeps running when you leave Findings. A workspace status line offers **Show review** and **Stop the review**; returning to Findings restores its progress. Modern hides these controls while a dialog is open and restores them when it closes, without stopping the review. Stopping keeps the findings already recorded and shows a stopped outcome, not an error.
-- Requests with pins or leave-outs retain those choices in the composer's **Queue** and in background tasks, including after reload and Resume. Staging and review still respect current Never policies and read-deny rules. Run logs retain sent messages, including sent excerpts; recovery choice metadata contains IDs only. Discarding a runtime log does not remove exported or folder copies.
-- Agent conversations stay per project in this browser. Use **Sessions** to continue an earlier conversation, start a new one, fork through a settled turn or export it as Markdown. Forking leaves the manuscript unchanged; a bundle does not include private conversation history.
-- Long conversations keep a role-local summary beside the newest two turns. **Conversation memory** lets you read or edit it locally, or choose **Compact** with an optional focus for one Background-provider request. Original turns remain available; compaction spend is included in turn/session totals and shown separately. A read-boundary change stops a running turn before its next provider request; send it again under the current rules. **New session** starts without earlier memory.
-- The empty phone editor gives binder steps instead of asking for a keyboard shortcut. Desktop keeps its shortcut hint, and the phone guidance is available in English and German.
 
 ### Added
 
