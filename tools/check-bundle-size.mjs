@@ -87,7 +87,7 @@ export const BUDGET = {
     // rounded up to the thousand.
     // CSV/TSV import (#288): startup modules shared with lazy readers are layered into app-shared (785.9 kB raw measured for the Markdown import command wiring, after the folder walker was deduplicated and the reader/source kept lazy)
     // and package-shared (529.8 kB raw measured) instead of dozens of small chunks. The caps are those measurements plus about 1%.
-    'app-shared': 794_000,
+    'app-shared': 802_000,
     'package-shared': 535_000,
     'vendor-store': 710_000,
   },

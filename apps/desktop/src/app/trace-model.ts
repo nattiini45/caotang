@@ -74,7 +74,7 @@ export interface TraceToolRow {
 }
 
 export interface TraceNoteRow {
-  readonly kind: 'card' | 'context' | 'ladder' | 'progress' | 'hook';
+  readonly kind: 'card' | 'context' | 'ladder' | 'progress' | 'hook' | 'queued';
   readonly key: string;
   readonly startMs: number;
   readonly text: string;
@@ -268,6 +268,14 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
           key: `progress-${record.seq}`,
           startMs: record.at - t0,
           text: `Progress on ${record.callId}: ${record.total === undefined ? record.progress : `${record.progress} of ${record.total}`}${record.message === undefined ? '' : `, the server says: ${textOf(record.message)}`}`,
+        });
+        break;
+      case 'model.queued':
+        rows.push({
+          kind: 'queued',
+          key: `queued-${record.callId}`,
+          startMs: record.at - t0,
+          text: `A call to ${record['gen_ai.request.model']} ${record.outcome === 'abandoned' ? 'was abandoned' : 'was cancelled'} after waiting ${formatCount(record.waitedMs)} ms for a free slot. Nothing was sent to the provider.`,
         });
         break;
       case 'ladder':
