@@ -57,3 +57,33 @@ test('a writer makes a show and an episode, writes its source, and reads its seg
   await expect(view.locator('.av-total')).toContainText('≈');
   await expect(view.getByText('Total runtime', { exact: true })).toBeVisible();
 });
+
+
+test('a mint while Source is not showing leaves no stale caret behind', async ({ page }) => {
+  await createProject(page, 'Signal');
+  await makeEpisode(page);
+
+  await page.getByRole('radio', { name: 'Source' }).click();
+  const source = page.getByRole('textbox', { name: 'Episode source' });
+  await source.fill('## Main\nNarrator: Start. [0:02]\n');
+  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
+  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sl_');
+
+  await source.evaluate((field) => {
+    const area = field as HTMLTextAreaElement;
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+  });
+  await source.pressSequentially('Narrator: Again.');
+  await page.getByRole('radio', { name: 'Episode' }).click();
+  await expect.poll(async () => ((await bodyOf(page, (await episodeNode())?.id ?? '')).match(/lineId: sl_/g) ?? []).length).toBe(2);
+
+  await page.getByRole('radio', { name: 'Source' }).click();
+  await source.evaluate((field) => {
+    const area = field as HTMLTextAreaElement;
+    area.focus();
+    area.setSelectionRange(0, 0);
+  });
+  await source.pressSequentially('YZ');
+  await expect(source).toHaveValue(/^YZ/);
+});

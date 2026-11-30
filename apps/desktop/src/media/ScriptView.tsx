@@ -131,8 +131,9 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
   useLayoutEffect(() => {
     const at = caretAt.current;
     const field = sourceRef.current;
-    if (at === null || field === null) return;
+    if (at === null) return;
     caretAt.current = null;
+    if (field === null) return;
     field.setSelectionRange(at, at);
   }, [draft]);
 
