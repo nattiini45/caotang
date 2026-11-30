@@ -52,7 +52,7 @@ If your change adds or upgrades a dependency, regenerate the licence notices wit
 
 After `pnpm build`, run `node tools/check-bundle-size.mjs`. It prints every JS chunk (raw and gzip) and fails when a chunk is over 500 kB and not on its allow-list, when an allow-listed chunk is over its own cap (fontkit, one library that loads only for CJK and emoji text in a PDF, may reach 750 kB), when the first load (the entry and what `index.html` preloads with it) is over its gzip budget, or when all JS is over its ceiling. CI runs it right after the build. Vite's own 500 kB warning is turned down to the highest cap, so this script is the gate.
 
-The numbers are in one object, `BUDGET`, at the top of `tools/check-bundle-size.mjs`. A heavy library that only some writers use (the MCP SDK, the Ink compiler, docx, fontkit) is loaded where it is used, not in the first paint. Code that compiles Ink needs the compiler loaded first: a Node entry awaits `loadInkCompiler()` before it opens a project, the vitest setup file (`test/setup-ink-compiler.ts`) does it for tests, and `compileInk` throws `InkCompilerNotLoaded` until it has. If your change makes the build grow past a number, load the new code on use if you can. Check deduplication, dead code and lighter dependencies too. When the remaining growth is required, raise the number in the same change: build, run the script, put the measured size plus about 1% in `BUDGET`, pin it in the bundle tests, and record the measurement and optimisations in `docs/decisions.md`. An allow-list entry is debt, and the script fails once its chunk is back under 500 kB, so remove the entry then.
+The numbers are in one object, `BUDGET`, at the top of `tools/check-bundle-size.mjs`. A heavy library that only some writers use (the MCP SDK, the Ink compiler, docx, fontkit) is loaded where it is used, not in the first paint. Code that compiles Ink needs the compiler loaded first: a Node entry awaits `loadInkCompiler()` before it opens a project, the vitest setup file (`test/setup-ink-compiler.ts`) does it for tests, and `compileInk` throws `InkCompilerNotLoaded` until it has. If your change makes the build grow past a number, load the new code on use if you can. Check deduplication, dead code and lighter dependencies too. When the remaining growth is required, raise the number in the same change: build, run the script, put the measured size plus about 1% in `BUDGET`, pin it in the bundle tests, and record the measurement and optimisations in a `docs/decisions.d/` fragment. An allow-list entry is debt, and the script fails once its chunk is back under 500 kB, so remove the entry then.
 
 ### The landing page
 
@@ -111,7 +111,7 @@ A pull request that adds or changes a cassette checks that: the header names the
 Each module is specified in [docs/architecture/](docs/architecture/), and the code and the spec agree:
 
 - If the code does something the spec does not say, either the code is wrong or the spec is incomplete. Fix one of them in the same pull request.
-- To change behaviour that a spec describes, change the spec deliberately, in the same pull request, and add or update the line in [docs/decisions.md](docs/decisions.md) that records the rule and why.
+- To change behaviour that a spec describes, change the spec deliberately, in the same pull request, and record the rule and why in [docs/decisions.md](docs/decisions.md): a new line goes in a fragment file under `docs/decisions.d/` (see [Changelog and decision fragments](#changelog-and-decision-fragments)); changing an existing line edits the log itself.
 - A new command, tool, file in the project format, or setting starts in its spec.
 
 Some rules hold everywhere, and a change that breaks one needs a strong case:
@@ -142,7 +142,17 @@ GitHub cannot make a label required, so `.github/workflows/issue-labels.yml` doe
 - Keep a pull request to one change you can describe in a sentence or two.
 - Say what changed, why, and how you checked it. Link the issue if there is one.
 - Include tests: a unit test for module behaviour, an end-to-end test for anything a writer sees.
-- Update the docs a writer reads ([README.md](README.md), [docs/USER-GUIDE.md](docs/USER-GUIDE.md), [CHANGELOG.md](CHANGELOG.md)) when behaviour changes. Tests check that the guide lists no built feature as missing.
+- Update the docs a writer reads ([README.md](README.md), [docs/USER-GUIDE.md](docs/USER-GUIDE.md), and the changelog through a `changelog.d/` fragment) when behaviour changes. Tests check that the guide lists no built feature as missing.
+- Never append to `CHANGELOG.md` or `docs/decisions.md` directly; add a fragment (below).
+
+## Changelog and decision fragments
+
+Every pull request used to append to `CHANGELOG.md` and `docs/decisions.md`, so each merge put every other open pull request into conflict. A new entry is now a file of its own, and two pull requests never touch the same lines:
+
+- A changelog entry is `changelog.d/<issue-number>-<short-slug>.md`, with front matter `section: Added` (or Changed, Deprecated, Removed, Fixed, Security, Known limits) and then the `- ` bullets as they should read under `## Unreleased`.
+- A decision is `docs/decisions.d/<YYYY-MM-DD>-<short-slug>.md`, with an optional front-matter `section:` naming a `## ` heading of `docs/decisions.md` (the end of the file otherwise), then the `- ` bullets with their usual `[delegated <date>]` or `[owner]` tag.
+
+[changelog.d/README.md](changelog.d/README.md) and [docs/decisions.d/README.md](docs/decisions.d/README.md) show a complete fragment. `pnpm verify` checks every fragment (`test/fragments.test.ts`); `node tools/fragments.mjs check` does the same alone. Fragments only add: correcting or removing an entry already in a log still edits the log. A repository test that looks for a line in either log reads it with `readFolded` from `tools/fragments.mjs`, so it sees fragments as well.
 - Write user-facing text in plain words, in whole sentences, and name what the writer can do next.
 - Every pull request is reviewed before it is merged. Expect questions, and expect to be asked to split a large change.
 
@@ -152,7 +162,7 @@ For a large change, open an issue first so the design can be agreed before you b
 
 Only maintainers release. A release is a tag; a workflow builds everything else.
 
-1. Set the same version in `packages/mcp-server/package.json`, `packages/mcp-server/manifest.json` and `server.json` (including the version in its `identifier` URL), and give `CHANGELOG.md` a section with that version as its heading. The release notes are that section.
+1. Set the same version in `packages/mcp-server/package.json`, `packages/mcp-server/manifest.json` and `server.json` (including the version in its `identifier` URL), run `node tools/fragments.mjs fold` (it writes every fragment into `CHANGELOG.md` and `docs/decisions.md` and deletes the fragment files), then rename `## Unreleased` in `CHANGELOG.md` to that version and start a new empty `## Unreleased` above it. The release notes are that section, and the tag check refuses while `changelog.d/` still holds a fragment. A `desktop-v<version>` tag takes its notes the same way, so fold before that tag too.
 2. Tag the commit `v<version>` and push the tag. `.github/workflows/release.yml` stops unless the tag matches those three versions, then runs `pnpm verify`, packs the bundle, builds the command line and creates the release with `caotang-mcp-<version>.mcpb`, `caotang.mjs` and `SHA256SUMS`. The continuity-scan workflow template (`docs/ci/continuity-scan.yml`) pins `caotang.mjs` by the hash in `SHA256SUMS`.
 3. Nothing to do: the same workflow lists the release in the MCP Registry once the release exists, in its `registry` job, which signs in with GitHub OIDC (no password, token or secret) and runs a pinned `mcp-publisher`. The job takes the hash of the `.mcpb` from the release's `SHA256SUMS` and writes it into `fileSha256` in its own copy of `server.json`; the committed file is not changed. The committed `fileSha256` may be the zero placeholder, or it must equal the release's hash; the job stops when it holds any other hash, because then `server.json` and the release disagree. The registry does not check the hash; clients do, before they install.
 
