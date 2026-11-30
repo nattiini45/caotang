@@ -134,7 +134,11 @@ test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the 
     // not claim then reaches the menu. Playwright's keyboard is the DevTools protocol's, which never reaches a menu.
     const press = async (key: string): Promise<void> => {
       await electron.evaluate(({ BrowserWindow }, keyCode) => {
-        const contents = BrowserWindow.getAllWindows()[0]!.webContents;
+        const window = BrowserWindow.getAllWindows()[0]!;
+        // A menu accelerator answers the focused window only, as it does for a writer typing; a headless display may start unfocused.
+        window.focus();
+        const contents = window.webContents;
+        contents.focus();
         const modifiers: Array<'meta' | 'control'> = [process.platform === 'darwin' ? 'meta' : 'control'];
         contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
         contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
