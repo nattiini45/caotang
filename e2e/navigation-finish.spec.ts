@@ -174,5 +174,6 @@ test('German document modes fit the narrow ornament and translate dialogue contr
   const modes = bar.getByRole('radiogroup', { name: 'Ansicht des Dialogs' });
   await expect(modes.getByRole('radio')).toHaveText(['Graph', 'Ink']);
   await modes.getByRole('radio', { name: 'Ink', exact: true }).click();
+  await showInkSource(page);
   await expect(page.getByRole('textbox', { name: 'Ink-Quelltext' })).toBeVisible();
 });
