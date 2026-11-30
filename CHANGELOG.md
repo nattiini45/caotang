@@ -15,8 +15,6 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 ### Fixed
 
 - **Run recovery retries in the dev server.** A failed run-recovery load in the dev server is now requested again on the next try instead of failing from the browser's cache (#591).
-### Fixed
-
 - A resumed coherence review no longer reports the saved checkpoint's verified batch count while it extracts documents again; the progress step counts only batches it actually verified (#729).
 
 ## 0.2.0
