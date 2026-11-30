@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { readFolded } from '../tools/fragments.mjs';
 import { PRESETS } from '../packages/gateway/src/index.js';
 import {
   SMOKE_GATE_VAR,
@@ -360,6 +361,6 @@ describe('where the round is described', () => {
       expect(text.toLowerCase(), path).toContain('caotang.env');
       expect(text.toLowerCase(), path).toMatch(/cannot make|does not make|can never make/);
     }
-    expect(read('CHANGELOG.md')).toMatch(/CAOTANG_SMOKE=1/);
+    expect(readFolded('changelog')).toMatch(/CAOTANG_SMOKE=1/);
   });
 });
