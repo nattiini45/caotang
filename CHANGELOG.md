@@ -15,7 +15,6 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ### Fixed
 
-- In the desktop app, a View menu chord pressed right after switching views now acts on the view you see, not the one before it; going from Codex straight to Write could leave Codex open (#492).
 - **Replay keeps the writer's language line and today's privacy.** A cassette replay of an ordinary app turn no longer stops with a protocol error, because the trace now records the turn's languages and the replay uses them again (#826). A replay withholds a scene moved into a private folder after the recording, and a single-call replay refuses rather than resend it (#828).
 - **A chapter approval survives the legacy credential upgrade (#765).** Reading a provider key saved in the old format rewrites it in the current format; a chapter batch approved before that rewrite now runs instead of asking for approval again. Editing the key or its headers, or removing it, still asks again.
 - **The agent trace shows a call stopped while it waited for its turn (#662).** A call cancelled or abandoned before the provider was free appears in the Trace tab as a note that nothing was sent, and the trace export carries it as a `model.queued` record with no prompt or reply text.
