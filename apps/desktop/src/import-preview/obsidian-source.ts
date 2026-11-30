@@ -133,6 +133,8 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
       name: note.name,
       type: note.type,
       ...(note.aliases.length === 0 ? {} : { aliases: [...note.aliases] }),
+      ...(note.keywords.length === 0 ? {} : { keywords: [...note.keywords] }),
+      ...(note.relations.length === 0 ? {} : { relations: note.relations.map((relation) => ({ target: relation.target })) }),
       description: note.body.slice(0, 200),
       page: { title: note.name, body: note.body },
     }));

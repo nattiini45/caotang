@@ -49,4 +49,15 @@ describe('the Longform index', () => {
     const part = split.tree.find((node) => node.role === 'part');
     expect(part?.kind === 'folder' ? part.children.map((child) => child.title) : []).toEqual(['Scene B', 'Scene A']);
   });
+  it('lets one declared top-level scene become its chapter under the automatic rule', async () => {
+    const archive = openFolder([
+      file('Index.md', INDEX.replace('    - Part One:\n      - Scene B\n      - Scene A\n    - Scene C\n', '    - Scene Only\n')),
+      file('Scenes/Scene Only.md', 'Only text.'),
+    ]);
+    if (!archive.ok) throw new Error('open failed');
+    const result = await readObsidianVault(archive.value);
+    if (!result.ok) throw new Error('read failed');
+    const split = splitImport(result.value.document);
+    expect(split.tree.filter((node) => node.role === 'chapter').map((node) => node.title)).toEqual(['Scene Only']);
+  });
 });

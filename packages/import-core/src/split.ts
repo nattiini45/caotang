@@ -429,7 +429,10 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
   // --- Step B: resolve the chapter rule. ---
   let chapterRule: ChapterRule = rules.chapters;
   if (chapterRule.kind === 'auto') {
-    if (usedLevels.some((l) => (levelCount.get(l) ?? 0) >= 2)) {
+    const declared = usedLevels.find((level) => facts.some((fact, index) => index !== titleIndex && !tocSet.has(index) && fact.level === level && fact.topLevel));
+    if (declared !== undefined) {
+      chapterRule = { kind: 'heading', level: declared };
+    } else if (usedLevels.some((l) => (levelCount.get(l) ?? 0) >= 2)) {
       const l0 = usedLevels.find((l) => (levelCount.get(l) ?? 0) >= 2) as number;
       const l1 = usedLevels.find((l) => l > l0 && (levelCount.get(l) ?? 0) >= 2);
       chapterRule = { kind: 'heading', level: l1 !== undefined && levelLooksLikeParts(facts, l0, titleIndex) ? l1 : l0 };

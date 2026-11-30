@@ -184,6 +184,52 @@ describe('the Obsidian vault reader (#281)', () => {
     expect(JSON.stringify(read.value.document.blocks)).toContain('Old text.');
   });
 
+  it('keeps comments as scene notes even without other metadata', async () => {
+    const read = await readObsidianVault(vaultOf({
+      'Chapter One.md': '# Chapter One\n\nThe ferry came. %%check the tide%%',
+    }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.frontMatter['Chapter One.md']?.notes).toContain('check the tide');
+  });
+
+  it('keeps codex list properties, unknown fields and link relations', async () => {
+    const read = await readObsidianVault(vaultOf({
+      'Characters/Elena.md': '---\naliases:\n  - El\n  - Lena\ntags: [captain, crew]\nmentor: "[[Ada]]"\npronouns: she/her\n---\nElena is the ferry captain.',
+      'Ada.md': 'Ada is a mathematician.',
+      'Chapter One.md': '# Chapter One\n\nThe ferry came.',
+    }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const elena = read.value.codex.find((note) => note.name === 'Elena');
+    expect(elena?.aliases).toEqual(['El', 'Lena']);
+    expect(elena?.keywords).toEqual(expect.arrayContaining(['captain', 'crew']));
+    expect(elena?.relations).toEqual([{ target: 'Ada' }]);
+    expect(elena?.body).toContain('pronouns: she/her');
+  });
+
+  it('leaves files the Longform index ignores out and lists them', async () => {
+    const read = await readObsidianVault(vaultOf({
+      'Index.md': '---\nlongform:\n  format: scenes\n  title: The Landing\n  draftNumber: 1\n  scenes:\n    - Chapter One\n  ignoredFiles:\n    - Draft Notes\n---\n',
+      'Chapter One.md': 'The ferry came.',
+      'Draft Notes.md': 'Do not import this.',
+    }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(JSON.stringify(read.value.document.blocks)).not.toContain('Do not import this.');
+    expect(read.value.skipped).toContain('Draft Notes.md');
+  });
+
+  it('keeps Markdown footnotes and parser losses instead of dropping them silently', async () => {
+    const read = await readObsidianVault(vaultOf({
+      'Chapter One.md': '# Chapter One\n\nText with a note[^1].\n\n[^1]: The note.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |',
+    }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.document.footnotes).toHaveLength(1);
+    expect(read.value.document.losses?.length).toBeGreaterThan(0);
+  });
+
   it('refuses a vault with no notes', async () => {
     const read = await readObsidianVault(vaultOf({ '.obsidian/app.json': '{}' }));
     expect(read.ok).toBe(false);
