@@ -259,7 +259,7 @@ export async function waitForShell(page: Page, shell: 'classic' | 'modern'): Pro
 
 /** Show the raw Ink source in a dialogue container whose edit pane defaults to its line editor. */
 export async function showInkSource(page: Page): Promise<void> {
-  const mode = page.locator('.dlg-edit-mode').getByRole('radio', { name: 'Source', exact: true });
+  const mode = page.locator('.dlg-edit-mode').getByRole('radio').nth(1);
   await expect(mode).toBeVisible();
   await mode.click();
 }
