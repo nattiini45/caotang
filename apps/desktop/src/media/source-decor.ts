@@ -101,3 +101,34 @@ export function inkSegments(text: string): Segment[] {
   add(/^[ \t]*[A-Za-z][\w ]{0,40}(?=:)/gm, 'tok-speaker');
   return fillSegments(text.length, marks);
 }
+
+/**
+ * The AV script source's decorations (av-script.md §3): segment and episode headings, labels, timing brackets and id tags.
+ * Classification for the model stays in `parseEpisode`; these marks only draw the source the writer typed.
+ */
+export function avScriptSegments(text: string): Segment[] {
+  const marks: Mark[] = [];
+  let offset = 0;
+  for (const raw of text.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    const end = offset + line.length;
+    if (/^ {0,3}#{1,6}(?:\s|$)/.test(line)) marks.push({ from: offset, to: end, cls: 'tok-heading' });
+    const label = line.match(/^ {0,3}([\p{L}\p{N}_][\p{L}\p{N} _.'-]{0,39}):(?=[ \t]|$)/u);
+    if (label?.index !== undefined) {
+      const start = offset + label.index;
+      marks.push({ from: start, to: start + (label[1]?.length ?? 0) + 1, cls: 'tok-speaker' });
+    }
+    for (const match of line.matchAll(/\[[^\]\n]*\]|<!--\s*lineId:\s*\S+\s*-->/g)) {
+      const token = match[0];
+      if (token.startsWith('[')) {
+        const inner = token.slice(1, -1).trim();
+        const timingLike = /^at(?:\s|$)/i.test(inner) || (/\d/.test(inner) && /^[-+\d:.,\s]*s?$/i.test(inner));
+        if (!timingLike) continue;
+      }
+      const from = offset + (match.index ?? 0);
+      marks.push({ from, to: from + token.length, cls: 'tok-tag' });
+    }
+    offset = end + 1;
+  }
+  return fillSegments(text.length, marks);
+}

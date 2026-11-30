@@ -9,18 +9,22 @@ import { t } from '@lingui/core/macro';
 import type { TreeNode } from '@caotang/store';
 
 import { isStoryboardFolder } from './engines.js';
+import { defaultTitleOf } from '@caotang/i18n';
 
 /** A comic book: a folder marked `comic` (comics.md §3.1). It holds only its pages and its script. */
 function isComicBook(node: TreeNode): boolean {
   return node.type === 'folder' && node.kind === 'comic';
 }
-import { defaultTitleOf } from '@caotang/i18n';
 
+/** A show: a folder marked `show` (av-script.md §2). It holds episodes. */
+function isShowFolder(node: TreeNode): boolean {
+  return node.type === 'folder' && node.kind === 'show';
+}
 /** What the binder asks the bus to create: the params `binder.create` takes, less the parent. */
 export interface MediaCreateSpec {
   readonly type: 'folder' | 'document' | 'shot' | 'dialogue' | 'comic-page';
   /** `comic` is a comic book: the binder makes it with `comic.createBook`, which gives it its first page. */
-  readonly kind?: 'screenplay' | 'storyboard' | 'branching' | 'comic';
+  readonly kind?: 'screenplay' | 'storyboard' | 'branching' | 'comic' | 'show' | 'av-script';
   readonly title: string;
 }
 
@@ -48,6 +52,9 @@ export function mediaCreateItems(node: TreeNode, create: (parentId: string, spec
   if (isComicBook(node)) {
     return [{ key: 'new-comic-page', label: t`New page here`, separatorBefore: true, onSelect: () => create(node.id, { type: 'comic-page', title: defaultTitleOf('comicPage', language) }) }];
   }
+  if (isShowFolder(node)) {
+    return [{ key: 'new-episode', label: t`New episode here`, separatorBefore: true, onSelect: () => create(node.id, { type: 'document', kind: 'av-script', title: defaultTitleOf('episode', language) }) }];
+  }
   if (node.type !== 'folder' || node.parentId !== 'manuscript') return [];
   return [
     {
@@ -70,6 +77,11 @@ export function mediaCreateItems(node: TreeNode, create: (parentId: string, spec
       key: 'new-comic',
       label: t`New comic here`,
       onSelect: () => create(node.id, { type: 'folder', kind: 'comic', title: defaultTitleOf('comic', language) }),
+    },
+    {
+      key: 'new-show',
+      label: t`New show here`,
+      onSelect: () => create(node.id, { type: 'folder', kind: 'show', title: defaultTitleOf('show', language) }),
     },
   ];
 }

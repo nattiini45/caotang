@@ -1,0 +1,241 @@
+/* ------------------------------------------------------------------ *
+ * AV episode (av-script.md §2, §4): the timed reading, its source and its readout
+ * ------------------------------------------------------------------ */
+
+.av-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 18px;
+  align-items: start;
+  min-height: 0;
+}
+
+.av-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.av-page {
+  max-width: 72ch;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 28px 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--elev-1);
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.av-parsed-title,
+.muted {
+  color: var(--muted);
+}
+
+.av-segment + .av-segment {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+.av-segment-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.av-segment-head h3 {
+  margin: 0;
+  font-size: var(--text-xl);
+  text-wrap: balance;
+}
+
+.av-segment-time,
+.av-cue-times {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+}
+
+.av-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.av-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  padding: 9px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.av-row:last-child {
+  border-bottom: none;
+}
+
+.av-row.is-text {
+  display: block;
+  color: var(--ink-soft);
+}
+
+.av-row.is-text p,
+.av-text,
+.av-speaker,
+.av-cue-kind,
+.av-modifiers,
+.av-under {
+  margin: 0;
+}
+
+.av-speaker,
+.av-cue-kind {
+  font-weight: 650;
+}
+
+.av-modifiers,
+.av-under {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.av-row.is-cue {
+  color: var(--ink-soft);
+  font-size: var(--text-md);
+}
+
+.av-cue-kind {
+  color: var(--accent);
+  text-transform: lowercase;
+}
+
+.av-time {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.av-time[data-estimated] {
+  color: var(--muted);
+}
+
+.av-time-prefix {
+  color: var(--muted);
+}
+
+.av-untimed {
+  margin: 0;
+}
+
+.av-side {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  padding: var(--space-4);
+  box-shadow: var(--elev-1);
+}
+
+.av-total {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.av-mode {
+  position: relative;
+  display: inline-flex;
+  isolation: isolate;
+}
+
+:root[data-shell='classic'] .av-mode {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.av-mode-indicator {
+  position: absolute;
+  z-index: 0;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
+  background: var(--ink);
+  transition-property: top, left, width, height;
+  transition-duration: 200ms;
+}
+
+.av-mode .segmented-item {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-shell='classic'] .av-mode .segmented-item,
+:root[data-shell='classic'] .av-mode .segmented-item[aria-checked='true'] {
+  background: transparent;
+}
+
+:root[data-shell='classic'] .av-mode .segmented-item[aria-checked='true'] {
+  color: var(--paper);
+}
+
+:root[data-shell='modern'] .av-mode-indicator {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .av-mode-indicator {
+    transition: none;
+  }
+}
+
+.av-source {
+  min-height: 54vh;
+}
+
+@media (max-width: 900px) {
+  .av-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .av-side {
+    order: -1;
+  }
+}
+
+
+.av-time span[aria-hidden],
+.av-total span[aria-hidden] {
+  margin-inline-end: 2px;
+}
+
+.av-side .sp-readout {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.av-side .sp-readout div {
+  padding: 0 0 var(--space-3);
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+
+.av-side .sp-readout div + div {
+  padding-top: var(--space-3);
+}
+
+.av-side .sp-readout div:last-child {
+  border-bottom: none;
+}
+
+.av-side .sp-readout dd {
+  font-size: var(--text-lg);
+}
