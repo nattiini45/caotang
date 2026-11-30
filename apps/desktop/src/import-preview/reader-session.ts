@@ -139,7 +139,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     if (req.reader === 'obsidian') {
       if (state.reader !== 'obsidian') throw new Error('The import reader is not an Obsidian reader.');
       const { readObsidianVault } = await import('@caotang/import-obsidian');
-      return { kind: 'obsidian', result: await readObsidianVault(state.archive) };
+      return { kind: 'obsidian', result: await readObsidianVault(state.archive, req.options ?? {}) };
     }
     if (req.reader === 'novelwriter') {
       if (state.reader !== 'novelwriter') throw new Error('The import reader is not a novelWriter reader.');

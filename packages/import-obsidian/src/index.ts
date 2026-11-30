@@ -14,4 +14,4 @@ export type { LongformIndex, LongformScene } from './longform.js';
 export { classifyCodexNote, resolveAttachment, CODEX_TYPES } from './vault.js';
 export type { CodexType } from './vault.js';
 export { readObsidianVault } from './reader.js';
-export type { ObsidianImport, ObsidianCodexNote, ObsidianError, ObsidianResult } from './reader.js';
+export type { ObsidianImport, ObsidianOptions, ObsidianCodexNote, ObsidianError, ObsidianResult } from './reader.js';

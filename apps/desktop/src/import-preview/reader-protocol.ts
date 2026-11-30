@@ -29,7 +29,7 @@ import type { NovelWriterResult } from '@caotang/import-novelwriter';
 import type { ScappleResult } from '@caotang/import-scapple';
 import type { MarkdownResult } from '@caotang/import-markdown';
 import type { TextBundleInspection, TextBundleResult } from '@caotang/import-textbundle';
-import type { ObsidianResult } from '@caotang/import-obsidian';
+import type { ObsidianOptions, ObsidianResult } from '@caotang/import-obsidian';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
@@ -85,7 +85,7 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'novelwriter' }
   | { readonly kind: 'read'; readonly reader: 'textbundle' }
   | { readonly kind: 'read'; readonly reader: 'textbundle-inspect' }
-  | { readonly kind: 'read'; readonly reader: 'obsidian' };
+  | { readonly kind: 'read'; readonly reader: 'obsidian'; readonly options?: ObsidianOptions };
 
 /** An RTF or `.rtfd` read's result, with its error flattened to a code and a message so it survives the clone. */
 export type SerializableRtfResult =

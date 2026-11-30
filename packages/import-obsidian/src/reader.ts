@@ -75,6 +75,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
 
   // The vault's attachment folder, from .obsidian/app.json when it is there.
   let attachmentFolder = '';
+  let newLinkFormat = 'shortest';
   const appPath = paths.find((path) => path.toLowerCase().endsWith('.obsidian/app.json'));
   if (appPath !== undefined) {
     const read = await archive.read(appPath);
@@ -82,6 +83,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       try {
         const app = JSON.parse(new TextDecoder().decode(read.value)) as Record<string, unknown>;
         if (typeof app['attachmentFolderPath'] === 'string') attachmentFolder = app['attachmentFolderPath'];
+        if (typeof app['newLinkFormat'] === 'string') newLinkFormat = app['newLinkFormat'];
       } catch {
         attachmentFolder = '';
       }
@@ -264,7 +266,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
   for (const [token, { target, notePath }] of embedTargets) {
     if (!/\.(png|jpe?g|gif|svg|webp|bmp|avif|tiff?)$/i.test(target)) continue;
     targets.set(token, target);
-    const resolved = resolveAttachment(target, notePath, paths, attachmentFolder);
+    const resolved = resolveAttachment(target, notePath, paths, attachmentFolder, newLinkFormat);
     if (resolved === null) continue;
     const read = await archive.read(resolved);
     if (!read.ok || pictureRefusal(read.value) !== undefined) continue;

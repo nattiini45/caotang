@@ -66,7 +66,14 @@ export function classifyCodexNote(path: string, props: Record<string, string>, k
  * `attachmentFolderPath` wins when it holds a match. `""` is the vault root, `"./"` the note's own
  * folder, `"./sub"` a subfolder of it, and any other value a named folder.
  */
-export function resolveAttachment(target: string, notePath: string, paths: readonly string[], attachmentFolder: string): string | null {
+export function resolveAttachment(target: string, notePath: string, paths: readonly string[], attachmentFolder: string, newLinkFormat = 'shortest'): string | null {
+  const noteDirForLink = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
+  const exact = newLinkFormat === 'relative'
+    ? normalizePath(noteDirForLink === '' ? target : `${noteDirForLink}/${target}`)
+    : newLinkFormat === 'absolute'
+      ? normalizePath(target.replace(/^\//, ''))
+      : null;
+  if (exact !== null && paths.includes(exact)) return exact;
   const name = target.split('/').pop() ?? target;
   const matches = paths.filter((path) => (path.split('/').pop() ?? '') === name);
   if (matches.length === 0) return null;
@@ -91,6 +98,16 @@ function attachmentPrefix(noteDir: string, attachmentFolder: string): string | n
     return noteDir === '' ? `${sub}/` : `${noteDir}/${sub}/`;
   }
   return `${folder.replace(/\/+$/, '')}/`;
+}
+
+function normalizePath(path: string): string {
+  const out: string[] = [];
+  for (const part of path.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') out.pop();
+    else out.push(part);
+  }
+  return out.join('/');
 }
 
 function shortest(paths: readonly string[]): string {

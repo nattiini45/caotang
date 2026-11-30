@@ -35,4 +35,10 @@ describe('the Obsidian vault helpers (#281)', () => {
     const paths = ['a/b/cover.png', 'x/cover.png'];
     expect(resolveAttachment('cover.png', 'Note.md', paths, 'nowhere')).toBe('x/cover.png');
   });
+  it('honours relative and absolute link formats before the shortest-name fallback', () => {
+    const paths = ['Scenes/assets/pic.png', 'assets/pic.png', 'elsewhere/pic.png'];
+    expect(resolveAttachment('assets/pic.png', 'Scenes/One.md', paths, '', 'relative')).toBe('Scenes/assets/pic.png');
+    expect(resolveAttachment('assets/pic.png', 'Scenes/One.md', paths, '', 'absolute')).toBe('assets/pic.png');
+    expect(resolveAttachment('missing/pic.png', 'Scenes/One.md', paths, '', 'absolute')).toBe('assets/pic.png');
+  });
 });

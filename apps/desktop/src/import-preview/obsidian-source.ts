@@ -10,15 +10,26 @@
 /* lingui-set comment="The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)" */
 
 import { plural, t } from '@lingui/core/macro';
-import type { ObsidianImport, ObsidianError } from '@caotang/import-obsidian';
+import type { ObsidianImport, ObsidianError, ObsidianOptions } from '@caotang/import-obsidian';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture } from './model.js';
+import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
-export const OBSIDIAN_OPTIONS = { pictures: 'pictures' } as const;
+export const OBSIDIAN_CHIPS = { draft: 'obsidian-draft' } as const;
+export const OBSIDIAN_OPTIONS = { pictures: 'pictures', unlisted: 'unlisted-scenes' } as const;
+
+function optionsOf(settings: PreviewSettings): ObsidianOptions {
+  const draft = Number.parseInt(settings.chips[OBSIDIAN_CHIPS.draft] ?? '', 10);
+  return {
+    ...(Number.isFinite(draft) ? { draftNumber: draft } : {}),
+    ...(settings.options[OBSIDIAN_OPTIONS.unlisted] === true ? { unlisted: true } : {}),
+  };
+}
+
+const keyOf = (settings: PreviewSettings): string => `${settings.chips[OBSIDIAN_CHIPS.draft] ?? 'highest'}|${settings.options[OBSIDIAN_OPTIONS.unlisted] === true ? 'unlisted' : 'listed'}`;
 
 /** Why the reader stopped, in words. */
 export function obsidianErrorText(error: ObsidianError): string {
@@ -61,13 +72,19 @@ function attachFacts(tree: readonly PreviewNode[], read: ObsidianImport): readon
 function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
   const host = new ReaderHost();
   let current: ObsidianImport | null = null;
-  let loaded = false;
+  const reads = new Map<string, ObsidianImport>();
 
-  const readAs = async (signal: AbortSignal): Promise<ObsidianImport> => {
-    if (current !== null) return current;
-    const reply = await host.read({ kind: 'read', reader: 'obsidian' }, signal);
+  const readAs = async (settings: PreviewSettings, signal: AbortSignal): Promise<ObsidianImport> => {
+    const key = keyOf(settings);
+    const held = reads.get(key);
+    if (held !== undefined) {
+      current = held;
+      return held;
+    }
+    const reply = await host.read({ kind: 'read', reader: 'obsidian', options: optionsOf(settings) }, signal);
     if (reply.kind !== 'obsidian') throw new Error(t`It is not an Obsidian import.`);
     if (!reply.result.ok) throw new Error(obsidianErrorText(reply.result.error));
+    reads.set(key, reply.result.value);
     current = reply.result.value;
     return reply.result.value;
   };
@@ -85,12 +102,27 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
     });
   };
 
+  const readerChips = (): PreviewChip[] => {
+    const read = current;
+    if (read === null || read.drafts.length < 2 || read.longform === null) return [];
+    return [{
+      id: OBSIDIAN_CHIPS.draft,
+      label: t`Longform draft`,
+      value: String(read.longform.draftNumber),
+      options: read.drafts.map((draft) => ({ value: String(draft.draftNumber), label: t`Draft ${{ number: draft.draftNumber }}: ${{ title: draft.title === '' ? t`Untitled` : draft.title }}` })),
+    }];
+  };
+
   const readerOptions = (): PreviewOption[] => {
+    const read = current;
     const shown = pictures();
     const count = shown.length;
-    if (count === 0) return [];
     const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    return [{ id: OBSIDIAN_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }];
+    const unlisted = read?.unlisted.length ?? 0;
+    return [
+      ...(unlisted === 0 ? [] : [{ id: OBSIDIAN_OPTIONS.unlisted, label: plural(unlisted, { one: 'Import # unlisted scene', other: 'Import # unlisted scenes' }), checked: false }]),
+      ...(count === 0 ? [] : [{ id: OBSIDIAN_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }]),
+    ];
   };
 
   const codexRows = (): PreviewCodexRow[] => {
@@ -111,17 +143,16 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
     load: async (progress, signal) => {
       progress(t`Reading ${{ file: fileName }}…`);
       await host.open(openReq, signal);
-      await readAs(signal);
-      loaded = true;
+      await readAs({ chips: {}, options: {} }, signal);
     },
-    prepare: async (_settings, signal) => {
-      await readAs(signal);
-      loaded = true;
+    prepare: async (settings, signal) => {
+      await readAs(settings, signal);
     },
-    prepared: () => loaded,
+    prepared: (settings) => reads.has(keyOf(settings)),
     dispose: () => host.dispose(),
     read: () => ({ doc: current?.document ?? { blocks: [] } }),
-    readKey: () => 'obsidian',
+    readKey: (settings) => `obsidian|${keyOf(settings)}`,
+    readerChips,
     readerOptions,
     picturesOption: OBSIDIAN_OPTIONS.pictures,
     pictures,
@@ -142,6 +173,9 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
       if (dataview > 0) lines.push(plural(dataview, { one: '# Dataview field became metadata', other: '# Dataview fields became metadata' }));
       const blockIds = r.blockIds;
       if (blockIds > 0) lines.push(plural(blockIds, { one: '# block id was removed', other: '# block ids were removed' }));
+      const unlisted = read.unlisted.length;
+      if (unlisted > 0 && !read.unlistedImported) lines.push(plural(unlisted, { one: '# unlisted scene was left out', other: '# unlisted scenes were left out' }));
+      if (unlisted > 0 && read.unlistedImported) lines.push(plural(unlisted, { one: '# unlisted scene came in under Unlisted scenes', other: '# unlisted scenes came in under Unlisted scenes' }));
       if (lines.length === 0) return [];
       return [{ heading: t`Obsidian syntax`, label: t`What the import resolved`, lines }];
     },

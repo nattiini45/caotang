@@ -7,7 +7,8 @@ Status: built (#281, epic #263): reader, Worker, preview, UI, guides and e2e. Pa
 Obsidian is a local-first notebook: a vault is a folder of Markdown notes plus `.obsidian/` config. The Longform plugin writes a
 manuscript as an index note whose `longform:` front matter lists its scenes in order, optionally nested into Parts. This reader is
 an adapter over the Markdown reader ([import-markdown.md](import-markdown.md)): it resolves Obsidian's syntax, names the Longform
-index, classifies codex notes, and hands the manuscript to the Markdown reader. It reads a vault folder or a zip of one. No DOM, no
+index, classifies codex notes, and hands the manuscript to the Markdown reader. Because LegendKeeper and Milanote export plain
+Markdown folders, those exports read through this same vault path. It reads a vault folder or a zip of one. No DOM, no
 third-party dependencies; it runs on the main thread, in a `'self'` Worker and in Node.
 
 ## 2. The syntax it resolves
@@ -27,7 +28,7 @@ third-party dependencies; it runs on the main thread, in a `'self'` Worker and i
 
 `.obsidian/`, `.trash/`, templates, `.canvas` and `.base` are skipped and listed. Attachments resolve by shortest unique path across
 the vault, honouring `.obsidian/app.json`'s `attachmentFolderPath` (`""` root, `"./"` the note's folder, `"./sub"` a subfolder, a named
-folder). Codex notes are classified by folder (`Characters/`, `Locations/`, `Items/`…), a `type:`/`category:` property, or a `#character`
+folder). `.obsidian/app.json`'s `newLinkFormat` is honoured beside it: under `relative` and `absolute`, the exact path from the note's folder or the vault root wins, and a path with no file falls back to the shortest-name search. Codex notes are classified by folder (`Characters/`, `Locations/`, `Items/`…), a `type:`/`category:` property, or a `#character`
 tag, into the codex types (character, location, object, lore, subplot, other); the preview lists them as rows to confirm or fix.
 
 ## 4. Longform
@@ -38,6 +39,6 @@ The index note's `longform:` block names its `format` (scenes or single), `title
 ## 5. The preview and the commit
 
 The reader runs in the preview's `'self'` Worker host (reader-host.ts) under the archive caps, with a timeout and Cancel. The shared
-preview shows the proposed binder, the codex rows and a losses report; nothing is written until **Import**, which commits one
+preview shows the proposed binder, the codex rows and a losses report; with two or more drafts it offers a **Longform draft** chip whose change re-reads the vault, and unlisted scenes are a count-named option that starts off. nothing is written until **Import**, which commits one
 `binder.importTree` (pictures and codex included), and one Undo takes all of it back. Every imported text goes through the import
 injection scan.

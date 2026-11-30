@@ -805,6 +805,11 @@ msgstr "{badge, plural, one {# offen} other {# offen}}"
 msgid "{before} → {after} words"
 msgstr "{before} → {after} Wörter"
 
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{blockIds, plural, one {# block id was removed} other {# block ids were removed}}"
+msgstr "{blockIds, plural, one {# Block-ID wurde entfernt} other {# Block-IDs wurden entfernt}}"
+
 #. Interpolated values: size and budget are formatted sizes; count is a number.
 #: apps/desktop/src/components/PictureStorageMeter.tsx
 msgid "{budget} for this project"
@@ -814,6 +819,11 @@ msgstr "{budget} für dieses Projekt"
 #: apps/desktop/src/app/skills-model.ts
 msgid "{bytes} bytes"
 msgstr "{bytes} Bytes"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{callouts, plural, one {# callout stayed a labelled blockquote} other {# callouts stayed labelled blockquotes}}"
+msgstr "{callouts, plural, one {# Callout blieb ein beschriftetes Blockzitat} other {# Callouts blieben beschriftete Blockzitate}}"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -974,6 +984,11 @@ msgstr "{commandCount, plural, one {# Kontextelement} other {# Kontextelemente}}
 #: apps/desktop/src/import-preview/odt-source.ts
 msgid "{comments, plural, one {# annotation became a scene note} other {# annotations became scene notes}}"
 msgstr "{comments, plural, one {# Anmerkung wurde zu einer Szenennotiz} other {# Anmerkungen wurden zu Szenennotizen}}"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{comments, plural, one {# comment became a note} other {# comments became notes}}"
+msgstr "{comments, plural, one {# Kommentar wurde eine Notiz} other {# Kommentare wurden Notizen}}"
 
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -1327,6 +1342,7 @@ msgstr "{count, plural, one {# Dokument importieren} other {# Dokumente importie
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -1338,6 +1354,7 @@ msgstr "{count, plural, one {# Dokument importieren} other {# Dokumente importie
 #: apps/desktop/src/import-preview/html-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 #: apps/desktop/src/import-preview/textbundle-source.ts
@@ -1622,6 +1639,11 @@ msgstr "{current} von {target} {unit} · {state}"
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "{cutChars} characters of this message were cut to keep the record small."
 msgstr "{cutChars} Zeichen dieser Nachricht wurden gekürzt, um den Eintrag klein zu halten."
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{dataview, plural, one {# Dataview field became metadata} other {# Dataview fields became metadata}}"
+msgstr "{dataview, plural, one {# Dataview-Feld wurde Metadaten} other {# Dataview-Felder wurden Metadaten}}"
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
@@ -2096,6 +2118,11 @@ msgstr "{from} → {to}"
 #: apps/desktop/src/components/Workspace.tsx
 msgid "{hiddenLabels, plural, one {# more changed file label is not shown.} other {# more changed file labels are not shown.}}"
 msgstr "{hiddenLabels, plural, one {# weitere geänderte Datei wird nicht genannt.} other {# weitere geänderte Dateien werden nicht genannt.}}"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{highlights, plural, one {# highlight kept its text} other {# highlights kept their text}}"
+msgstr "{highlights, plural, one {# Hervorhebung behielt ihren Text} other {# Hervorhebungen behielten ihren Text}}"
 
 #. Interpolated values: host
 #. js-lingui-explicit-id
@@ -3463,6 +3490,21 @@ msgstr "{underline, plural, one {# unterstrichener Lauf wurde als Kursiv gelesen
 msgid "{unlisted, plural, one {# more finding is not listed here.} other {# more findings are not listed here.}}"
 msgstr "{unlisted, plural, one {# weitere Feststellung ist hier nicht aufgeführt.} other {# weitere Feststellungen sind hier nicht aufgeführt.}}"
 
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{unlisted, plural, one {# unlisted scene came in under Unlisted scenes} other {# unlisted scenes came in under Unlisted scenes}}"
+msgstr "{unlisted, plural, one {# nicht aufgelistete Szene kam unter Unlisted scenes herein} other {# nicht aufgelistete Szenen kamen unter Unlisted scenes herein}}"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{unlisted, plural, one {# unlisted scene was left out} other {# unlisted scenes were left out}}"
+msgstr "{unlisted, plural, one {# nicht aufgelistete Szene wurde ausgelassen} other {# nicht aufgelistete Szenen wurden ausgelassen}}"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{unlisted, plural, one {Import # unlisted scene} other {Import # unlisted scenes}}"
+msgstr "{unlisted, plural, one {# nicht aufgelistete Szene importieren} other {# nicht aufgelistete Szenen importieren}}"
+
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
 #: apps/desktop/src/media/ink-model.ts
 msgid "{unplaceable, plural, one {# line ({lines}) could not take one: {room}} other {# lines ({lines}) could not take one: {room}}}"
@@ -3584,6 +3626,11 @@ msgstr "{who}: {what}"
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "{width} × {height} px ({megapixels} MP)"
 msgstr "{width} × {height} px ({megapixels} MP)"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "{wikilinks, plural, one {# wikilink became its display text} other {# wikilinks became their display text}}"
+msgstr "{wikilinks, plural, one {# Wikilink wurde zu seinem Anzeigetext} other {# Wikilinks wurden zu ihrem Anzeigetext}}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
@@ -4735,6 +4782,7 @@ msgstr "etwa {size}"
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -4746,6 +4794,7 @@ msgstr "etwa {size}"
 #: apps/desktop/src/import-preview/html-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 #: apps/desktop/src/import-preview/textbundle-source.ts
@@ -9909,6 +9958,11 @@ msgstr "Entwurf"
 msgid "harness.progress.sceneDraft.content"
 msgstr "„{doc}“ entwerfen"
 
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "Draft {number}: {title}"
+msgstr "Entwurf {number}: {title}"
+
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.promptVariant.content"
@@ -12446,6 +12500,16 @@ msgstr "novelWriter-Zip importieren…"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import Obsidian vault…"
+msgstr "Obsidian-Vault importieren…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import Obsidian zip…"
+msgstr "Obsidian-Zip importieren…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import OpenDocument…"
 msgstr "OpenDocument importieren…"
 
@@ -13034,6 +13098,11 @@ msgstr "Sie enthält keine HTML-Seite."
 msgid "It holds no Markdown files."
 msgstr "Sie enthält keine Markdown-Dateien."
 
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "It holds no Markdown notes."
+msgstr "Es enthält keine Markdown-Notizen."
+
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "It holds no Markdown text file."
@@ -13151,6 +13220,11 @@ msgstr "Es ist kein HTML-Import."
 #: apps/desktop/src/media/prompt-pack-model.ts
 msgid "it is not an object"
 msgstr "es ist kein Objekt"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "It is not an Obsidian import."
+msgstr "Es ist kein Obsidian-Import."
 
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/odt-source.ts
@@ -14121,6 +14195,11 @@ msgstr "Ort"
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Long text"
 msgstr "Langtext"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "Longform draft"
+msgstr "Longform-Entwurf"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
@@ -16565,6 +16644,26 @@ msgstr "Gegenstand"
 msgid "Object"
 msgstr "Gegenstand"
 
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "Obsidian syntax"
+msgstr "Obsidian-Syntax"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Obsidian vault"
+msgstr "Obsidian-Vault"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Obsidian vault folder"
+msgstr "Obsidian-Vault-Ordner"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Obsidian vault zip"
+msgstr "Obsidian-Vault-Zip"
+
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "of {name}"
@@ -18769,6 +18868,7 @@ msgstr "“{doc}” wird gelesen"
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
@@ -18789,6 +18889,7 @@ msgstr "“{doc}” wird gelesen"
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
@@ -25200,6 +25301,18 @@ msgstr "Der novelWriter-Projektordner konnte nicht gelesen werden: {problem}"
 msgid "The novelWriter project folder is too large to import."
 msgstr "Der novelWriter-Projektordner ist zu groß zum Importieren."
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Obsidian vault could not be read: {problem}"
+msgstr "Der Obsidian-Vault konnte nicht gelesen werden: {problem}"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Obsidian vault is too large to import."
+msgstr "Der Obsidian-Vault ist zu groß zum Importieren."
+
 #: apps/desktop/src/app/context-preview.ts
 msgid "The open document is not a scene the agent drafts. Open a scene to see the prompt it would send."
 msgstr "Das geöffnete Dokument ist keine Szene, die der Agent entwirft. Öffnen Sie eine Szene, um den Prompt zu sehen, den er senden würde."
@@ -28605,7 +28718,9 @@ msgid "Until the server says more: a small window, no native tools, no image inp
 msgstr "Bis der Server mehr meldet: ein kleines Fenster, keine nativen Tools, keine Bildeingabe."
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/import-preview/obsidian-source.ts
 msgid "Untitled"
 msgstr "Ohne Titel"
 
@@ -29243,6 +29358,11 @@ msgstr "Was der Import zugeordnet hat"
 #: apps/desktop/src/import-preview/odt-source.ts
 msgid "What the import removed"
 msgstr "Was der Import entfernt hat"
+
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "What the import resolved"
+msgstr "Was der Import aufgelöst hat"
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
