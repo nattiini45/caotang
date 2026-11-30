@@ -44,7 +44,7 @@
       "required": ["format", "app", "project"]
     },
     "turn.start": {
-      "properties": { "kind": { "const": "turn.start" }, "turnId": { "type": "string" }, "intent": { "$ref": "#/$defs/text" } },
+      "properties": { "kind": { "const": "turn.start" }, "turnId": { "type": "string" }, "intent": { "$ref": "#/$defs/text" }, "languages": { "type": "object", "required": ["ui", "project"], "properties": { "ui": { "type": "string" }, "project": { "type": "string" } }, "description": "The languages the turn pinned at its start." } },
       "required": ["turnId", "intent"]
     },
     "machine": {
