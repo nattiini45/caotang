@@ -46,42 +46,27 @@ export interface MediaMenuItem {
  * 2026-10-14, "Chapterless documents"), and a document is not a container, so the binder's own entries cover it.
  */
 export function mediaCreateItems(node: TreeNode, create: (parentId: string, spec: MediaCreateSpec) => void, language?: string): MediaMenuItem[] {
+  const item = (key: string, label: string, spec: MediaCreateSpec, separate = false): MediaMenuItem => ({
+    key,
+    label,
+    onSelect: () => create(node.id, spec),
+    ...(separate ? { separatorBefore: true as const } : {}),
+  });
   if (isStoryboardFolder(node)) {
-    return [{ key: 'new-shot', label: t`New shot here`, separatorBefore: true, onSelect: () => create(node.id, { type: 'shot', title: defaultTitleOf('shot', language) }) }];
+    return [item('new-shot', t`New shot here`, { type: 'shot', title: defaultTitleOf('shot', language) }, true)];
   }
   if (isComicBook(node)) {
-    return [{ key: 'new-comic-page', label: t`New page here`, separatorBefore: true, onSelect: () => create(node.id, { type: 'comic-page', title: defaultTitleOf('comicPage', language) }) }];
+    return [item('new-comic-page', t`New page here`, { type: 'comic-page', title: defaultTitleOf('comicPage', language) }, true)];
   }
   if (isShowFolder(node)) {
-    return [{ key: 'new-episode', label: t`New episode here`, separatorBefore: true, onSelect: () => create(node.id, { type: 'document', kind: 'av-script', title: defaultTitleOf('episode', language) }) }];
+    return [item('new-episode', t`New episode here`, { type: 'document', kind: 'av-script', title: defaultTitleOf('episode', language) }, true)];
   }
   if (node.type !== 'folder' || node.parentId !== 'manuscript') return [];
   return [
-    {
-      key: 'new-screenplay',
-      label: t`New screenplay scene here`,
-      separatorBefore: true,
-      onSelect: () => create(node.id, { type: 'document', kind: 'screenplay', title: defaultTitleOf('scene', language) }),
-    },
-    {
-      key: 'new-storyboard',
-      label: t`New storyboard here`,
-      onSelect: () => create(node.id, { type: 'folder', kind: 'storyboard', title: defaultTitleOf('storyboard', language) }),
-    },
-    {
-      key: 'new-dialogue',
-      label: t`New dialogue here`,
-      onSelect: () => create(node.id, { type: 'dialogue', kind: 'branching', title: defaultTitleOf('dialogue', language) }),
-    },
-    {
-      key: 'new-comic',
-      label: t`New comic here`,
-      onSelect: () => create(node.id, { type: 'folder', kind: 'comic', title: defaultTitleOf('comic', language) }),
-    },
-    {
-      key: 'new-show',
-      label: t`New show here`,
-      onSelect: () => create(node.id, { type: 'folder', kind: 'show', title: defaultTitleOf('show', language) }),
-    },
+    item('new-screenplay', t`New screenplay scene here`, { type: 'document', kind: 'screenplay', title: defaultTitleOf('scene', language) }, true),
+    item('new-storyboard', t`New storyboard here`, { type: 'folder', kind: 'storyboard', title: defaultTitleOf('storyboard', language) }),
+    item('new-dialogue', t`New dialogue here`, { type: 'dialogue', kind: 'branching', title: defaultTitleOf('dialogue', language) }),
+    item('new-comic', t`New comic here`, { type: 'folder', kind: 'comic', title: defaultTitleOf('comic', language) }),
+    item('new-show', t`New show here`, { type: 'folder', kind: 'show', title: defaultTitleOf('show', language) }),
   ];
 }
