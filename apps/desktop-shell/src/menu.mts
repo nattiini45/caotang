@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 
-import type { NativeLabels } from './os-contract.cjs';
+import type { NativeLabels, NativePlace, NativePlaceCommand } from './os-contract.cjs';
 
 /**
  * The native menu, as a plain template (desktop.md §Native menus). Pure: it reads the platform, the page's labels and whether a
@@ -16,11 +16,15 @@ import type { NativeLabels } from './os-contract.cjs';
  * registered, so those items carry no chord there and the toolbar's hint stays the place the chord is named.
  *
  * A menu item is given a registered accelerator only for a chord the page does not claim at all: Ctrl+O for a folder, Ctrl+, for
- * Settings, and the window's own Ctrl+W, Ctrl+Q.
+ * Settings, the window's own Ctrl+W, Ctrl+Q, and the direct navigation on CmdOrCtrl+1–8 (#492), which a browser keeps for its tabs
+ * and the page therefore never claims.
  */
 
 /** The actions a menu item can ask for. One per `NativeCommand` the menu sends. */
-export const MENU_COMMANDS = ['new-project', 'open-folder', 'compile', 'export-bundle', 'settings', 'undo', 'focus-mode'] as const;
+/** The direct navigation's places, in menu and chord order: CmdOrCtrl+1 to 8 (os-contract.cts, #492). */
+export const NATIVE_PLACES = ['write', 'board', 'timeline', 'codex', 'pictures', 'binder', 'findings', 'activity'] as const satisfies readonly NativePlace[];
+const PLACE_COMMANDS = NATIVE_PLACES.map((place): NativePlaceCommand => `go-${place}`);
+export const MENU_COMMANDS = ['new-project', 'open-folder', 'compile', 'export-bundle', 'settings', 'undo', 'focus-mode', ...PLACE_COMMANDS] as const;
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
 
 /** The id a command item carries: `command:<id>`. The main process reads it back to hang the click on. */
@@ -60,6 +64,15 @@ function shownChord(platform: NodeJS.Platform, accelerator: string): Partial<Men
 
 export function menuTemplate({ platform, labels, appName, project, openAccount, accountLabel }: MenuFacts): MenuItemConstructorOptions[] {
   const mac = platform === 'darwin';
+  // Direct navigation, registered: the page claims no CmdOrCtrl+digit, because a browser keeps those for its tabs (#492).
+  const placeLabels = labels.places;
+  const places: MenuItemConstructorOptions[] = placeLabels === undefined ? [] : [
+    ...NATIVE_PLACES.flatMap((place, index): MenuItemConstructorOptions[] => [
+      ...(place === 'binder' ? [{ type: 'separator' as const }] : []),
+      command(`go-${place}`, placeLabels[place], { accelerator: `CmdOrCtrl+${index + 1}`, enabled: project }),
+    ]),
+    { type: 'separator' },
+  ];
   const file: MenuItemConstructorOptions = {
     label: labels.file,
     submenu: [
@@ -119,6 +132,7 @@ export function menuTemplate({ platform, labels, appName, project, openAccount, 
     {
       label: labels.view,
       submenu: [
+        ...places,
         command('focus-mode', labels.focusMode, shownChord(platform, 'CmdOrCtrl+Shift+F')),
         { type: 'separator' },
         { role: 'togglefullscreen', label: labels.fullScreen },
