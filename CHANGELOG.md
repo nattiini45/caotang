@@ -4,6 +4,10 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Changed
+
+- **Hosted crypto follow-ups (#797, #798, #799, #800, #801, #802, #803).** The sealed provider-key vault is padded to size buckets, so its size no longer reveals how many provider keys it holds. A remembered device is bound to its account, and a device remembered before this asks for the passphrase once more. A pasted recovery key with non-breaking spaces between its groups is read. A save whose first attempt landed while its answer was lost is no longer reported as a change from another device. The hosted spec now states the vault key's nonce budget, the 32-bit recovery checksum, and that a server can freeze a project at one version undetected.
+
 ### Added
 
 - **AV episode view (#210).** A chapter menu can make a show, and a show menu can make an episode. An episode opens in its own view instead of the prose editor: **Episode** reads each segment's spoken lines, text and cues in writing order with their timings, the episode runtime total, timed-segment count, speech rate and parser notices; **Source** edits the Markdown, draws its headings, labels, timings and id tags, and mints stable line and cue ids when the text is saved. Estimated timings carry **≈**, while declared bracket timings do not, and an untimed segment is marked and left out of the total. The English and German guides describe the feature.

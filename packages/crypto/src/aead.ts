@@ -12,7 +12,7 @@ async function aesKey(raw: Uint8Array, usage: 'encrypt' | 'decrypt'): Promise<Cr
   return globalThis.crypto.subtle.importKey('raw', buf(raw), 'AES-GCM', false, [usage]);
 }
 
-/** `tag || nonce || ciphertext+tag`, the nonce random and fresh for every call. */
+/** `format ‖ nonce(12) ‖ ciphertext ‖ tag(16)`, the nonce random and fresh for every call. */
 export async function aeadSeal(
   key: Uint8Array,
   associatedData: Uint8Array,

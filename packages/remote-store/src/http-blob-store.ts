@@ -2,7 +2,8 @@
  * The HTTP client for the blob service — [hosted.md §6](../../../docs/architecture/hosted.md). One project, opaque
  * names, ETag preconditions. Each logical write carries one `Idempotency-Key` across its retries, so a lost
  * response never charges the account twice; a settled upload is retried under a fresh key, still guarded by the
- * caller's precondition. Same-origin session cookies authenticate every call.
+ * caller's precondition. When that retry meets the precondition, the object is read back: holding exactly the bytes
+ * this write sent (a fresh random nonce makes every sealed value unique), it was this write that committed. Same-origin session cookies authenticate every call.
  */
 import {
   BlobPreconditionFailedError,
@@ -13,6 +14,10 @@ import {
   type RemoteBlobStore,
 } from './blob-store.js';
 import { RemoteQuotaExceededError } from './errors.js';
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, i) => byte === b[i]);
+}
 
 export interface HttpBlobStoreOptions {
   /** The server's HTTPS origin, without a path. */
@@ -50,8 +55,9 @@ export function createHttpBlobStore(options: HttpBlobStoreOptions): RemoteBlobSt
   const call = options.fetch ?? fetch;
   const base = `${options.origin}/v1/projects/${options.projectId}/blobs`;
 
-  async function request(method: string, url: string, init: RequestInit, operationId?: string): Promise<Response> {
+  async function request(method: string, url: string, init: RequestInit, operationId?: string): Promise<{ response: Response; rotated: boolean }> {
     let key = operationId;
+    let rotated = false;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
       let response: Response;
@@ -68,10 +74,13 @@ export function createHttpBlobStore(options: HttpBlobStoreOptions): RemoteBlobSt
       }
       if (response.status === 503 || (response.status === 409 && key !== undefined)) {
         await response.body?.cancel();
-        if (response.status === 409) key = crypto.randomUUID();
+        if (response.status === 409) {
+          key = crypto.randomUUID();
+          rotated = true;
+        }
         continue;
       }
-      return response;
+      return { response, rotated };
     }
     throw new RemoteUnavailableError();
   }
@@ -85,7 +94,7 @@ export function createHttpBlobStore(options: HttpBlobStoreOptions): RemoteBlobSt
   return {
     get: async (name): Promise<RemoteBlob | null> => {
       assertName(name);
-      const response = await request('GET', `${base}/${name}`, {});
+      const { response } = await request('GET', `${base}/${name}`, {});
       if (response.status === 404) return null;
       if (response.status !== 200) throw new Error(`the server refused the read of ${name} (HTTP ${response.status})`);
       return { bytes: new Uint8Array(await response.arrayBuffer()), etag: etagOf(response, name) };
@@ -97,8 +106,16 @@ export function createHttpBlobStore(options: HttpBlobStoreOptions): RemoteBlobSt
         ...('ifMatch' in precondition ? { 'If-Match': precondition.ifMatch } : { 'If-None-Match': '*' }),
         ...(device === undefined ? {} : { 'X-Caotang-Device': device }),
       };
-      const response = await request('PUT', `${base}/${name}`, { headers, body: bytes.slice() }, crypto.randomUUID());
-      if (response.status === 412) throw new BlobPreconditionFailedError(name);
+      const { response, rotated } = await request('PUT', `${base}/${name}`, { headers, body: bytes.slice() }, crypto.randomUUID());
+      if (response.status === 412) {
+        await response.body?.cancel();
+        if (rotated) {
+          const { response: current } = await request('GET', `${base}/${name}`, {});
+          if (current.status !== 200) await current.body?.cancel();
+          else if (sameBytes(new Uint8Array(await current.arrayBuffer()), bytes)) return { etag: etagOf(current, name) };
+        }
+        throw new BlobPreconditionFailedError(name);
+      }
       if (response.status === 423) throw new RemoteLeaseHeldError();
       if (response.status === 507) throw new RemoteQuotaExceededError();
       if (response.status !== 200 && response.status !== 201) throw new Error(`the server refused the upload of ${name} (HTTP ${response.status})`);
@@ -106,11 +123,11 @@ export function createHttpBlobStore(options: HttpBlobStoreOptions): RemoteBlobSt
     },
     delete: async (name): Promise<void> => {
       assertName(name);
-      const response = await request('DELETE', `${base}/${name}`, device === undefined ? {} : { headers: { 'X-Caotang-Device': device } });
+      const { response } = await request('DELETE', `${base}/${name}`, device === undefined ? {} : { headers: { 'X-Caotang-Device': device } });
       if (response.status !== 204 && response.status !== 404) throw new Error(`the server refused the delete of ${name} (HTTP ${response.status})`);
     },
     list: async (): Promise<{ name: string; etag: string }[]> => {
-      const response = await request('GET', base, {});
+      const { response } = await request('GET', base, {});
       if (response.status !== 200) throw new Error(`the server refused the object listing (HTTP ${response.status})`);
       const parsed: unknown = await response.json();
       if (!Array.isArray(parsed)) throw new Error('the server returned a malformed object listing');

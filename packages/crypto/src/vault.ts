@@ -13,9 +13,45 @@ import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, aeadOpen, aeadOpenWith, aeadSeal, ae
 import { buf, type RandomBytes } from './bytes.js';
 import { CryptoError } from './errors.js';
 import { deriveVaultKey, type SecretKey } from './keys.js';
+import { paddedLength } from './seal.js';
 
 /** The vault's own format byte, so a vault value is refused by the file and manifest readers and the reverse. */
 export const VAULT_FORMAT_TAG = 2;
+
+/**
+ * The format byte of the vault container as the server holds it: the container framed and padded to the file buckets
+ * ({@link paddedLength}), so its size moves only when it crosses a bucket. A container sealed under
+ * {@link VAULT_FORMAT_TAG} predates the padding and still opens unpadded.
+ */
+export const VAULT_CONTAINER_FORMAT_TAG = 3;
+
+/** The largest sealed vault the account server stores (sync-server.md), so the top bucket stops there. */
+export const MAX_SEALED_VAULT_BYTES = 64 * 1024;
+const MAX_FRAMED = MAX_SEALED_VAULT_BYTES - 1 - NONCE_BYTES - TAG_BYTES;
+const FRAME_BYTES = 4;
+
+/** The file bucket, except that the bucket past the server's cap is cut to exactly the cap. */
+function vaultPaddedLength(framed: number): number {
+  return Math.min(paddedLength(framed), Math.max(MAX_FRAMED, framed));
+}
+
+function padVault(entries: Uint8Array): Uint8Array {
+  const framed = FRAME_BYTES + entries.length;
+  if (framed > MAX_FRAMED) throw new CryptoError('invalid-argument', `a sealed vault is at most ${MAX_SEALED_VAULT_BYTES} bytes`);
+  const out = new Uint8Array(vaultPaddedLength(framed));
+  new DataView(out.buffer).setUint32(0, entries.length);
+  out.set(entries, FRAME_BYTES);
+  return out;
+}
+
+function unpadVault(framed: Uint8Array): Uint8Array {
+  if (framed.length < FRAME_BYTES) throw new CryptoError('bad-format', 'the sealed frame is too short');
+  const length = new DataView(framed.buffer, framed.byteOffset, framed.byteLength).getUint32(0);
+  if (FRAME_BYTES + length > framed.length || vaultPaddedLength(FRAME_BYTES + length) !== framed.length) {
+    throw new CryptoError('bad-format', 'the sealed frame is not padded to its bucket');
+  }
+  return framed.slice(FRAME_BYTES, FRAME_BYTES + length);
+}
 
 /** What the whole vault is bound to: the account, and the version the server holds it at. */
 export interface VaultContext {
@@ -56,17 +92,19 @@ export async function openVaultEntry(master: SecretKey, ctx: VaultEntryContext, 
  * vault key never sees a plaintext provider key.
  */
 export async function sealVault(master: SecretKey, ctx: VaultContext, entries: Uint8Array, random?: RandomBytes): Promise<Uint8Array> {
-  return aeadSeal(await deriveVaultKey(master), vaultAd(ctx), entries, random, VAULT_FORMAT_TAG);
+  return aeadSeal(await deriveVaultKey(master), vaultAd(ctx), padVault(entries), random, VAULT_CONTAINER_FORMAT_TAG);
 }
 
 /** Refuses a vault from another account or another version, and any altered byte. */
 export async function openVault(master: SecretKey, ctx: VaultContext, sealed: Uint8Array): Promise<Uint8Array> {
-  return aeadOpen(await deriveVaultKey(master), vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  const key = await deriveVaultKey(master);
+  if (sealed[0] === VAULT_FORMAT_TAG) return aeadOpen(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  return unpadVault(await aeadOpen(key, vaultAd(ctx), sealed, VAULT_CONTAINER_FORMAT_TAG));
 }
 
-/** What the server stores for a vault of this many plaintext bytes; an empty vault is one sealed block. */
+/** What the server stores for a vault of this many plaintext bytes: the bucket its framed length pads to, sealed. */
 export function sealedVaultLength(plaintextLength: number): number {
-  return 1 + NONCE_BYTES + plaintextLength + TAG_BYTES;
+  return 1 + NONCE_BYTES + vaultPaddedLength(FRAME_BYTES + plaintextLength) + TAG_BYTES;
 }
 
 /**
@@ -90,9 +128,10 @@ export async function openVaultEntryWith(key: CryptoKey, ctx: VaultEntryContext,
 }
 
 export async function sealVaultWith(key: CryptoKey, ctx: VaultContext, entries: Uint8Array, random?: RandomBytes): Promise<Uint8Array> {
-  return aeadSealWith(key, vaultAd(ctx), entries, random, VAULT_FORMAT_TAG);
+  return aeadSealWith(key, vaultAd(ctx), padVault(entries), random, VAULT_CONTAINER_FORMAT_TAG);
 }
 
 export async function openVaultWith(key: CryptoKey, ctx: VaultContext, sealed: Uint8Array): Promise<Uint8Array> {
-  return aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  if (sealed[0] === VAULT_FORMAT_TAG) return aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  return unpadVault(await aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_CONTAINER_FORMAT_TAG));
 }
