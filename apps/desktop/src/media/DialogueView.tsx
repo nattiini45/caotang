@@ -227,9 +227,7 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
    */
   const revealHere = reveal !== null && reveal.docId === docId;
   if (revealHere && separateModes && mode !== 'ink') setMode('ink');
-  useEffect(() => {
-    if (revealHere) setEditMode('ink');
-  }, [revealHere]);
+  if (revealHere && editMode !== 'ink') setEditMode('ink');
   useEffect(() => {
     if (reveal === null || reveal.docId !== docId) return;
     if (separateModes && mode !== 'ink') return;
