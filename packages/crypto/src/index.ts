@@ -90,6 +90,7 @@ export {
   type ManifestContext,
 } from './seal.js';
 export {
+  VAULT_CONTAINER_FORMAT_TAG,
   VAULT_FORMAT_TAG,
   importVaultKey,
   openVault,

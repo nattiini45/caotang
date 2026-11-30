@@ -19,8 +19,11 @@ import {
   sealVaultEntryWith,
   sealVaultWith,
   sealedVaultLength,
+  VAULT_CONTAINER_FORMAT_TAG,
   VAULT_FORMAT_TAG,
 } from '../src/index.js';
+import { aeadSeal, associatedData } from '../src/aead.js';
+import { deriveVaultKey } from '../src/keys.js';
 
 const master = (): SecretKey => new SecretKey('master', new Uint8Array(32).fill(5));
 const project = (): SecretKey => new SecretKey('project', new Uint8Array(32).fill(6));
@@ -81,7 +84,7 @@ describe('the vault as the server holds it', () => {
   it('round-trips at one version and refuses another version, another account or altered bytes', async () => {
     const plain = new TextEncoder().encode('{"profiles":[{"id":"profile-a"}]}');
     const sealed = await sealVault(master(), vaultContext, plain);
-    expect(sealed[0]).toBe(VAULT_FORMAT_TAG);
+    expect(sealed[0]).toBe(VAULT_CONTAINER_FORMAT_TAG);
     expect(new TextDecoder().decode(await openVault(master(), vaultContext, sealed))).toBe(new TextDecoder().decode(plain));
     expect(await rejected(openVault(master(), { ...vaultContext, version: 4 }, sealed))).toBe('unauthentic');
     expect(await rejected(openVault(master(), { ...vaultContext, accountId: '00000000-0000-4000-8000-000000000009' }, sealed))).toBe('unauthentic');
@@ -104,10 +107,38 @@ describe('the vault as the server holds it', () => {
     expect(await rejected(openVaultEntry(master(), entryContext, fileish))).toBe('bad-format');
   });
 
-  it('reports the size the server will store, which is the seal overhead plus the plaintext', async () => {
+  it('reports the size the server will store, which is the seal overhead plus the padded plaintext', async () => {
     const plain = new Uint8Array(700);
     const sealed = await sealVault(master(), vaultContext, plain);
     expect(sealed.length).toBe(sealedVaultLength(plain.length));
+    expect(sealed.length).toBe(1 + 12 + 1024 + 16);
+  });
+
+  it('pads the container to a bucket, so adding or removing an entry inside one bucket does not change its size', async () => {
+    const sizes = new Set<number>();
+    for (const count of [3, 4, 5]) {
+      const entries = Array.from({ length: count }, (_, i) => ({ profileId: `profile-${i}`, sealed: 'x'.repeat(150) }));
+      const plain = new TextEncoder().encode(JSON.stringify({ v: 1, entries }));
+      const sealed = await sealVault(master(), vaultContext, plain);
+      sizes.add(sealed.length);
+      expect(new TextDecoder().decode(await openVault(master(), vaultContext, sealed))).toBe(new TextDecoder().decode(plain));
+    }
+    expect([...sizes]).toEqual([1 + 12 + 1024 + 16]);
+  });
+
+  it('refuses a padded container whose frame does not match its bucket', async () => {
+    const framed = new Uint8Array(1024);
+    new DataView(framed.buffer).setUint32(0, 10);
+    const forged = await aeadSeal(await deriveVaultKey(master()), associatedData('caotang/v1/vault', vaultContext.accountId, vaultContext.version), framed.subarray(0, 300), undefined, VAULT_CONTAINER_FORMAT_TAG);
+    expect(await rejected(openVault(master(), vaultContext, forged))).toBe('bad-format');
+  });
+
+  it('still opens an unpadded container sealed before padding, under the entry format byte', async () => {
+    const plain = new TextEncoder().encode('{"v":1,"entries":[]}');
+    const legacy = await aeadSeal(await deriveVaultKey(master()), associatedData('caotang/v1/vault', vaultContext.accountId, vaultContext.version), plain, undefined, VAULT_FORMAT_TAG);
+    expect(new TextDecoder().decode(await openVault(master(), vaultContext, legacy))).toBe('{"v":1,"entries":[]}');
+    const key = await importVaultKey(master());
+    expect(new TextDecoder().decode(await openVaultWith(key, vaultContext, legacy))).toBe('{"v":1,"entries":[]}');
   });
 
   it('seals and opens the same vault through the imported key, which the holder cannot export', async () => {

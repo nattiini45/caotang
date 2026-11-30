@@ -13,9 +13,17 @@ import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, aeadOpen, aeadOpenWith, aeadSeal, ae
 import { buf, type RandomBytes } from './bytes.js';
 import { CryptoError } from './errors.js';
 import { deriveVaultKey, type SecretKey } from './keys.js';
+import { pad, paddedLength, unpad } from './seal.js';
 
 /** The vault's own format byte, so a vault value is refused by the file and manifest readers and the reverse. */
 export const VAULT_FORMAT_TAG = 2;
+
+/**
+ * The format byte of the vault container as the server holds it: the container framed and padded to the file buckets
+ * ({@link paddedLength}), so its size moves only when it crosses a bucket. A container sealed under
+ * {@link VAULT_FORMAT_TAG} predates the padding and still opens unpadded.
+ */
+export const VAULT_CONTAINER_FORMAT_TAG = 3;
 
 /** What the whole vault is bound to: the account, and the version the server holds it at. */
 export interface VaultContext {
@@ -56,17 +64,19 @@ export async function openVaultEntry(master: SecretKey, ctx: VaultEntryContext, 
  * vault key never sees a plaintext provider key.
  */
 export async function sealVault(master: SecretKey, ctx: VaultContext, entries: Uint8Array, random?: RandomBytes): Promise<Uint8Array> {
-  return aeadSeal(await deriveVaultKey(master), vaultAd(ctx), entries, random, VAULT_FORMAT_TAG);
+  return aeadSeal(await deriveVaultKey(master), vaultAd(ctx), pad(entries), random, VAULT_CONTAINER_FORMAT_TAG);
 }
 
 /** Refuses a vault from another account or another version, and any altered byte. */
 export async function openVault(master: SecretKey, ctx: VaultContext, sealed: Uint8Array): Promise<Uint8Array> {
-  return aeadOpen(await deriveVaultKey(master), vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  const key = await deriveVaultKey(master);
+  if (sealed[0] === VAULT_FORMAT_TAG) return aeadOpen(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  return unpad(await aeadOpen(key, vaultAd(ctx), sealed, VAULT_CONTAINER_FORMAT_TAG));
 }
 
-/** What the server stores for a vault of this many plaintext bytes; an empty vault is one sealed block. */
+/** What the server stores for a vault of this many plaintext bytes: the bucket its framed length pads to, sealed. */
 export function sealedVaultLength(plaintextLength: number): number {
-  return 1 + NONCE_BYTES + plaintextLength + TAG_BYTES;
+  return 1 + NONCE_BYTES + paddedLength(4 + plaintextLength) + TAG_BYTES;
 }
 
 /**
@@ -90,9 +100,10 @@ export async function openVaultEntryWith(key: CryptoKey, ctx: VaultEntryContext,
 }
 
 export async function sealVaultWith(key: CryptoKey, ctx: VaultContext, entries: Uint8Array, random?: RandomBytes): Promise<Uint8Array> {
-  return aeadSealWith(key, vaultAd(ctx), entries, random, VAULT_FORMAT_TAG);
+  return aeadSealWith(key, vaultAd(ctx), pad(entries), random, VAULT_CONTAINER_FORMAT_TAG);
 }
 
 export async function openVaultWith(key: CryptoKey, ctx: VaultContext, sealed: Uint8Array): Promise<Uint8Array> {
-  return aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  if (sealed[0] === VAULT_FORMAT_TAG) return aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
+  return unpad(await aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_CONTAINER_FORMAT_TAG));
 }

@@ -21,7 +21,41 @@ async function fake(): Promise<{ server: HttpFake; store: ReturnType<typeof crea
 
 afterEach(async () => { await Promise.all(opened.splice(0).map((server) => server.stop())); });
 
+async function settledThenConflict(swallowPut = 1): Promise<{ server: HttpFake; store: ReturnType<typeof createHttpBlobStore> }> {
+  const server = new HttpFake();
+  opened.push(server);
+  const address = await server.start();
+  let puts = 0;
+  const store = createHttpBlobStore({
+    origin: TEST_ORIGIN,
+    projectId: 'p_testproject',
+    attempts: 3,
+    fetch: async (url, init) => {
+      const response = await fetch(String(url).replace(TEST_ORIGIN, address), init);
+      if (init?.method !== 'PUT' || ++puts !== swallowPut) return response;
+      await response.body?.cancel();
+      return new Response(JSON.stringify({ message: 'This upload was settled. Retry with a new Idempotency-Key.' }), { status: 409 });
+    },
+  });
+  return { server, store };
+}
+
 describe('the HTTP blob client', () => {
+  it('reports a write as its own when the first attempt committed and the fresh-key retry meets the precondition', async () => {
+    const { server, store } = await settledThenConflict();
+    const bytes = new Uint8Array([7, 7, 7]);
+    const written = await store.put('blob-one', bytes, { ifNoneMatch: '*' });
+    expect(await store.get('blob-one')).toEqual({ bytes, etag: written.etag });
+    expect(server.fake.dump()[0]!.versions).toHaveLength(1);
+  });
+
+  it('still raises the precondition error after a fresh-key retry when another write holds the name', async () => {
+    const { store } = await settledThenConflict(2);
+    const other = await store.put('blob-one', new Uint8Array([1]), { ifNoneMatch: '*' });
+    await expect(store.put('blob-one', new Uint8Array([2]), { ifNoneMatch: '*' })).rejects.toBeInstanceOf(BlobPreconditionFailedError);
+    expect(await store.get('blob-one')).toEqual({ bytes: new Uint8Array([1]), etag: other.etag });
+  });
+
   it('round-trips create, read, replace, list and soft delete with the contract fake', async () => {
     const { server, store } = await fake();
     const bytes = new Uint8Array([1, 2, 3, 4]);
