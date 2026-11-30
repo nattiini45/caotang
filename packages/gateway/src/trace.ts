@@ -113,3 +113,34 @@ export function startTrace(
     end: (stats: StreamStats, signal: AbortSignal | undefined): void => respond(stats, undefined, signal),
   };
 }
+
+/** The one metadata-only event of a call that ended before admission (provider-gateway §4). A throwing observer is swallowed. */
+export function traceQueued(
+  observe: (event: GatewayTraceEvent) => void,
+  req: ChatRequest,
+  profile: ProfileView,
+  model: string,
+  id: number,
+  queuedAt: number,
+  clock: Clock,
+  abandoned: boolean,
+): void {
+  const at = clock.now();
+  try {
+    observe({
+      type: 'queued',
+      id,
+      profileId: profile.id,
+      model,
+      ...(req.role === undefined ? {} : { role: req.role }),
+      ...(req.turnId === undefined ? {} : { turnId: req.turnId }),
+      ...(req.callIndex === undefined ? {} : { callIndex: req.callIndex }),
+      ...(req.agentPath === undefined ? {} : { agentPath: req.agentPath }),
+      outcome: abandoned ? 'abandoned' : 'cancelled',
+      waitedMs: at - queuedAt,
+      at,
+    });
+  } catch {
+    // display only: the call is the writer's, the trace is not
+  }
+}

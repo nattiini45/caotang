@@ -446,40 +446,24 @@ export function createGateway(options: GatewayOptions): Gateway {
     assertRoleAllows(req.role, routed, req.step);
     const queuedProfile = targetOf(routed?.profileId ?? req.profileId);
     const queuedAt = clock.now();
-    const tellQueued = (): void => {
+    const tellQueued = async (): Promise<void> => {
       const observe = observer;
       if (observe === undefined || req.privatePayload === true) return;
-      const at = clock.now();
-      try {
-        observe({
-          type: 'queued',
-          id: ++calls,
-          profileId: queuedProfile.id,
-          model: req.model ?? routed?.model ?? queuedProfile.defaultModel,
-          ...(req.role === undefined ? {} : { role: req.role }),
-          ...(req.turnId === undefined ? {} : { turnId: req.turnId }),
-          ...(req.callIndex === undefined ? {} : { callIndex: req.callIndex }),
-          ...(req.agentPath === undefined ? {} : { agentPath: req.agentPath }),
-          outcome: signal?.reason === ITERATOR_ABANDONED ? 'abandoned' : 'cancelled',
-          waitedMs: at - queuedAt,
-          at,
-        });
-      } catch {
-        // display only: the call is the writer's, the trace is not
-      }
+      const { traceQueued } = await import('./trace.js');
+      traceQueued(observe, req, queuedProfile, req.model ?? routed?.model ?? queuedProfile.defaultModel, ++calls, queuedAt, clock, signal?.reason === ITERATOR_ABANDONED);
     };
     let release: () => void;
     try {
       release = await limiter.acquire(queuedProfile.id, req.role === 'background', signal);
     } catch (error) {
       if (!(error instanceof CallerCancelled)) throw error;
-      tellQueued();
+      await tellQueued();
       yield { finishReason: 'error', usage: ZERO };
       return;
     }
     try {
       if (signal?.aborted) {
-        tellQueued();
+        await tellQueued();
         yield { finishReason: 'error', usage: ZERO };
         return;
       }
