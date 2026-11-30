@@ -842,6 +842,8 @@ A shortcut follows the letter your keyboard layout prints, and falls back to the
 | Ctrl+Shift+N (Modern, where the browser allows it) | Open the New menu. Chrome and Edge keep this for a private window; use Search and its New entries there. |
 | Ctrl+Z | Undo your typing in the editor. Elsewhere, undo the last change Caotang made. |
 | Ctrl+Shift+F | Focus mode, which hides the binder and the inspector. |
+| Ctrl+1 to 5 (Cmd+1 to 5 on a Mac), desktop app only | Go to Write, Board, Timeline, Codex or Pictures. In a browser these keys switch tabs, so use Search there. |
+| Ctrl+6 to 8 (Cmd+6 to 8 on a Mac), desktop app only | Show the Binder, the Findings, or the agent's last log (Activity or Trace). These are also in the **View** menu. |
 | Ctrl+Alt+F | Move to the binder's filter. |
 | Ctrl+Shift+6 | In the editor, add a footnote at the caret. In a note, go back to its number; with a number selected, go to its note. |
 | Ctrl+Enter | Open the selected item in the editor. |

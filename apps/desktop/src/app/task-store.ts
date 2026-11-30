@@ -116,6 +116,11 @@ export interface TaskRecord {
   readonly recurringHash?: string;
   readonly recurringPermission?: 'read-only' | 'ask';
   readonly reservedCalls?: number;
+  /**
+   * Proof that the task does not depend on skills its turn had loaded: every task queued since this field exists carries it, because
+   * admission refuses a plan with a skill step. A record without it cannot show that, so its drafts are never staged on resume.
+   */
+  readonly skills?: 'independent';
 }
 
 /** Finished tasks kept for a project, newest first; the rest are pruned when the project opens. */
@@ -215,6 +220,7 @@ function reviewMetadataOk(value: Record<string, unknown>): boolean {
     if (value['recurringPermission'] !== 'read-only' && value['recurringPermission'] !== 'ask') return false;
     if (value['reservedCalls'] !== undefined && (!isCount(value['reservedCalls']) || (value['reservedCalls'] as number) + (value['used'] as number) > (value['cap'] as number))) return false;
   } else if (value['recurringHash'] !== undefined || value['recurringPermission'] !== undefined || value['reservedCalls'] !== undefined) return false;
+  if (value['skills'] !== undefined && value['skills'] !== 'independent') return false;
   if ((kind === 'review' || kind === 'mixed') && !reviewApprovalOk(value['review'])) return false;
   const carriesReview = value['review'] !== undefined || value['reviewCheckpoint'] !== undefined || value['report'] !== undefined || value['reviewPhase'] !== undefined || value['reviewProgress'] !== undefined || value['reviewRunId'] !== undefined;
   if (carriesReview && kind !== 'review' && kind !== 'mixed') return false;

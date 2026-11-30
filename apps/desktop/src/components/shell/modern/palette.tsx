@@ -33,8 +33,8 @@ import {
 import type { SettingsSection } from '../../Settings.js';
 import type { ShellRegions } from '../regions.js';
 import { Icon, type IconName } from './icons.js';
-import { paletteChannel, sidebarChannel } from './requests.js';
-import { chooseView } from './views.js';
+import { paletteChannel } from './requests.js';
+import { chooseView, showSidebarTab } from './views.js';
 import type { ModernSlotProps } from './slots.js';
 
 // Every Settings section is in the palette: a section added to the dialog and not to the model fails to compile here.
@@ -287,10 +287,7 @@ function runTarget(target: PaletteTarget, regions: ShellRegions): void {
       return;
     case 'tab':
     case 'agent-logs': {
-      const tab = target.kind === 'tab' ? target.tab : 'agent';
-      if (sidebarChannel.send({ tab })) return;
-      view.setRail(tab === 'agent' ? view.rail === 'trace' ? 'trace' : 'activity' : tab);
-      if (view.narrow) view.setPanel('rail');
+      showSidebarTab(view, target.kind === 'tab' ? target.tab : 'agent');
       return;
     }
     case 'scene-info':

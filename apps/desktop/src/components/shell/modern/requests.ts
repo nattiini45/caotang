@@ -8,30 +8,9 @@
  * Plain modules on purpose: no React context, so a slot needs no provider above it and a test can send a request directly.
  */
 
-import type { RailTab } from '../regions.js';
+import { createChannel, type Channel } from '../channels.js';
 
-export interface Channel<T> {
-  /** Sends the request to every listener; true when at least one took it. */
-  send(request: T): boolean;
-  /** Listens until the returned function is called. */
-  listen(listener: (request: T) => void): () => void;
-}
-
-export function createChannel<T>(): Channel<T> {
-  const listeners = new Set<(request: T) => void>();
-  return {
-    send(request) {
-      for (const listener of [...listeners]) listener(request);
-      return listeners.size > 0;
-    },
-    listen(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-}
+export { createChannel, type Channel } from '../channels.js';
 
 /** Open the palette. `opener` takes focus back when it closes; absent, the element focused at the time does. */
 export interface PaletteRequest {
@@ -48,5 +27,4 @@ export function openPalette(opener?: HTMLElement | null): boolean {
   return paletteChannel.send(opener === undefined ? {} : { opener });
 }
 
-/** Open the sidebar on a tab (#307 listens). */
-export const sidebarChannel: Channel<{ readonly tab: RailTab | 'agent' }> = createChannel<{ readonly tab: RailTab | 'agent' }>();
+export { sidebarChannel } from '../channels.js';
