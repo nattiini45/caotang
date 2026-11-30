@@ -643,7 +643,7 @@ Zahlen, Daten und Uhrzeiten folgen der Sprache der Oberfläche (siehe **Erschein
 - **Daten.** Der Speicherort — das ist dieser Browser —, was der Browser über seinen Speicher sagt, und die Sicherungspunkt-Limits: **Pro Projekt behaltene Sicherungspunkte** (standardmäßig 100) und **Tage, die ein Sicherungspunkt behalten wird** (standardmäßig 30). Wählen Sie **Limits speichern**, um Ihre Änderung zu übernehmen. Ist ein Projekt geöffnet, wendet **Jetzt auf die Limits kürzen** sie sofort an.
 
 ## Tastatur
-<!-- source: 5535c2c1 -->
+<!-- source: 3a28ac9d -->
 
 In Modern führt **Suchen** (Strg+K, auf einem Mac Cmd+K) auch zu jeder Ansicht und jedem Bereich der Seitenleiste. Tippen Sie **Schreiben**, **Pinnwand**, **Zeitachse**, **Kodex** oder **Bilder** und wählen Sie das Ergebnis mit **Ansicht**. Tippen Sie **Binder**, **Feststellungen** oder **Agent** und wählen Sie **Seitenleiste**; Agent kehrt zum zuletzt benutzten Reiter Aktivität oder Ablauf zurück. **Den Agenten fragen** öffnet stattdessen den Schreibbegleiter. Strg/Cmd+1–5 gehören den Browsertabs, Strg/Cmd+Umschalt+1–3 überschneiden sich mit Drehbuchelementen oder macOS-Bildschirmfotos; Caotang verwendet sie deshalb nicht zur Navigation.
 
@@ -661,6 +661,8 @@ Ein Tastenkürzel folgt dem Buchstaben, den Ihr Tastaturlayout ausgibt, und fäl
 | Strg+Umschalt+N (Modern, wo der Browser es zulässt) | Das Menü Neu öffnen. Chrome und Edge öffnen damit ein privates Fenster; verwenden Sie dort die Suche mit ihren Neu-Einträgen. |
 | Ctrl+Z | Macht das Tippen im Editor rückgängig. Andernorts macht es die letzte Änderung von Caotang rückgängig. |
 | Ctrl+Shift+F | Fokusmodus, der den Binder und den Inspektor ausblendet. |
+| Ctrl+1 bis 5 (Cmd+1 bis 5 auf dem Mac), nur in der Desktop-App | Zu Schreiben, Pinnwand, Zeitachse, Kodex oder Bilder wechseln. Im Browser wechseln diese Tasten die Tabs; nutzen Sie dort Suchen. |
+| Ctrl+6 bis 8 (Cmd+6 bis 8 auf dem Mac), nur in der Desktop-App | Den Binder, die Feststellungen oder das letzte Protokoll des Agenten (Aktivität oder Ablauf) zeigen. Diese stehen auch im Menü **Ansicht**. |
 | Ctrl+Alt+F | Zum Filter des Binders springen. |
 | Strg+Umschalt+6 | Im Editor eine Fußnote an der Einfügemarke hinzufügen. In einer Fußnote zu ihrer Zahl zurückkehren; bei ausgewählter Zahl zu ihrer Fußnote springen. |
 | Ctrl+Enter | Das ausgewählte Element im Editor öffnen. |
