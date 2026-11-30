@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readFolded } from '../tools/fragments.mjs';
 
 import { COMMAND_REGISTRY, HOOKS_MAX, codexImportCommands, HOOK_EVENTS_RUN, HOOK_PATTERNS_MAX, HOOK_TEXT_MAX, MACROS_MAX, MACRO_DESCRIPTION_MAX, MACRO_STEPS_MAX, readHook } from '../packages/bus/src/index.js';
 import { BUILTIN_COMMAND_NAMES } from '../packages/harness/src/commands/slash.js';
@@ -19,7 +20,7 @@ function read(path: string): string {
 }
 
 const guide = read('docs/USER-GUIDE.md');
-const changelog = read('CHANGELOG.md');
+const changelog = readFolded('changelog');
 
 describe('provider request-limit guidance', () => {
   it('says the limit is settled automatically, covers only calls that generate a response, and is not a setting', () => {
@@ -134,7 +135,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(read('packages/exporter/src/flatten.ts')).toContain('partCount += 1;');
     expect(read('packages/exporter/src/template.ts')).toContain("partLabel: '{partTitle}',");
     // The decision that superseded the three-tier line is recorded, and the line it replaced is gone from every doc.
-    const decisions = read('docs/decisions.md');
+    const decisions = readFolded('decisions');
     expect(decisions).toContain('Supersedes the earlier [delegated] three-tier line');
     for (const path of ['docs/decisions.md', 'docs/ARCHITECTURE.md', 'docs/architecture/ui-modules.md', 'docs/architecture/exporter.md', 'docs/USER-GUIDE.md']) {
       expect(read(path), path).not.toMatch(/never creates? folder-in-folder|binder is three tiers|three-tier (?:model|structure|invariant)/);
@@ -354,7 +355,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // The docs no longer say the Bold is not built.
     expect(read('docs/architecture/storyboard.md')).not.toMatch(/real Bold weight of Noto Sans Mono CJK SC is not built/);
     expect(read('packages/pdf-fonts/src/embolden.ts')).not.toMatch(/it is not built/);
-    expect(read('docs/decisions.md')).not.toContain('the 16 MB CJK font');
+    expect(readFolded('decisions')).not.toContain('the 16 MB CJK font');
   });
 
   it('states the screenplay PDF’s margins, page numbering and recipe controls as the layout and the dialog have them', () => {
@@ -605,7 +606,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('it is never saved in a project');
     expect(changelog).toContain('**Permission modes.** The agent panel has a **Mode** control');
     // The decision that superseded "no auto-approve mode" is recorded, and the sentence it replaced is gone.
-    const decisions = read('docs/decisions.md');
+    const decisions = readFolded('decisions');
     expect(decisions).toContain('The agent has four permission modes: Plan only, Ask (the default), Accept edits and Auto');
     expect(decisions).not.toContain('No classifier or auto-approve mode');
     expect(read('docs/architecture/agent-harness.md')).not.toContain('Explicitly **rejected for v0.1**: a classifier/auto-approve mode');
@@ -641,7 +642,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // The words the guide names are the words the panel shows.
     expect(read('apps/desktop/src/components/CommandComposer.tsx')).toContain('aria-label={t`Commands`}');
     expect(read('apps/desktop/src/components/AgentPanel.tsx')).toContain('Dismiss');
-    expect(read('docs/decisions.md')).toContain('Slash commands in the agent panel are a closed set of built-ins');
+    expect(readFolded('decisions')).toContain('Slash commands in the agent panel are a closed set of built-ins');
   });
 
   it('names the Macros panel and Save as macro in the words the app shows, with the limits the bus enforces', () => {
@@ -663,7 +664,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(section).toContain('a mode approves only the cards it approves for any plan');
     expect(read('apps/desktop/src/app/agent.ts')).toContain('forcePlan: checked.value.risk !== \'read\'');
     expect(changelog).toContain('**Macros.** Under a plan you approved, **Save as macro…**');
-    expect(read('docs/decisions.md')).toContain('Macros are writer-authored, parameterised plan templates');
+    expect(readFolded('decisions')).toContain('Macros are writer-authored, parameterised plan templates');
   });
 
   it('describes hooks as the app and the bus treat them: the file shape, the events, the limits and who may change one', () => {
@@ -703,7 +704,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(section).toContain('never stops a save');
     expect(section).toContain('Compile anyway');
     expect(read('README.md')).toContain('- **Hooks.** Write a check the agent is held to');
-    expect(read('docs/decisions.md')).toMatch(/hooks/i);
+    expect(readFolded('decisions')).toMatch(/hooks/i);
   });
 
   it('says the AI tool’s codex import is capped at 20 and the app’s own is one step without that cap, whose table window is built', () => {
@@ -755,7 +756,7 @@ describe('the import preview (#267)', () => {
     const bullets = (text: string, prefix: string): number => text.split('\n').filter((line) => line.startsWith(prefix)).length;
     expect(bullets(guide, '- **Import HTML')).toBe(1);
     expect(bullets(read('docs/i18n/de/USER-GUIDE.md'), '- **HTML importieren')).toBe(1);
-    expect(bullets(read('CHANGELOG.md'), '- **Import HTML.**')).toBe(1);
+    expect(bullets(readFolded('changelog'), '- **Import HTML.**')).toBe(1);
     expect(guide).toContain('No import fetches anything from the internet today.');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('Kein Import holt heute etwas aus dem Internet.');
     expect(guide).toContain('this import has no download switch and makes no request at all');
