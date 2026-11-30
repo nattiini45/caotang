@@ -55,7 +55,7 @@ describe('agent interface language', () => {
       limits: { maxTokens: 50000, maxCostUsd: 1, maxSteps: 5, maxActiveMs: 600000 },
     });
     const original = structuredClone(turn);
-    expect(spendLine(turn.run, 'en-US')).toBe('3,120 of 50,000 tokens · $0.1250 of $1.0000 · 1 of 5 steps · 1:23 of 10:00 worked');
+    expect(spendLine(turn.run, 'en-US')).toBe('3,120 of 50,000 tokens used · $0.1250 of $1.0000 · 1 of 5 steps · 1:23 worked of 10:00 allowed');
     await activateCatalogue('en-XA');
     for (const phase of ['started', 'planning', 'awaiting-approval', 'running', 'retrying', 'done', 'failed', 'cancelled', 'idle'] as const) expect(phaseLabel(phase)).toContain('⟦');
     for (const hint of Object.values(MODE_HINTS)) expect(hint).toContain('⟦');
