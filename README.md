@@ -61,7 +61,7 @@ A quick consistency scan of the manuscript against the codex and your scene decl
 - **Prose:** Markdown, plain text, Word (`.docx`), EPUB, a paginated prose PDF, and a web article, RSS and Atom feeds for publishing.
 - **Screen and media:** Fountain, Final Draft (`.fdx`), a screenplay PDF, Ink JSON, dialogue tables and shot lists as CSV or `.xlsx`, video prompt packs and a storyboard contact sheet PDF.
 - **Comics:** comic PDF, CBZ and fixed-layout EPUB.
-- **Audio and video scripts:** an episode view with segments, timings and runtime totals, plus show notes, a transcript, a teleprompter, a VO script as CSV or `.xlsx`, WebVTT captions, a chapters file and a podcast feed.
+- **Audio and video scripts:** line-level editing and an episode view with segments, timings and runtime totals, plus show notes, a transcript, a teleprompter, a VO script as CSV or `.xlsx`, WebVTT captions, a chapters file and a podcast feed.
 - **Timeline and review:** the timeline as CSV, `.xlsx`, SVG or PDF, and the coherence report as Markdown or JSON.
 
 Saved recipes keep your export settings, and a preview shows what goes in before you compile.

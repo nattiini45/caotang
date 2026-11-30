@@ -6,7 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { binderTitle, createProject, firstChapter, waitForSaved, showInkSource } from './support.js';
 
 const PROJECT = 'Harbour Talk';
 const DIALOGUE = 'Untitled dialogue';
@@ -25,6 +25,7 @@ async function dialogueWith(page: Page, ink: string): Promise<void> {
   await createProject(page, PROJECT);
   await makeUnder(page, 'Manuscript', 'New dialogue here');
   await expect(page.getByRole('region', { name: `Dialogue: ${DIALOGUE}` })).toBeVisible();
+  await showInkSource(page);
   await page.getByRole('textbox', { name: 'Ink source' }).fill(ink);
   await waitForSaved(page);
 }

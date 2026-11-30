@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, waitForSaved } from '../support.js';
+import { createProject, showInkSource, waitForSaved } from '../support.js';
 
 for (const kind of ['screenplay', 'dialogue'] as const) {
   test(`Modern document modes: ${kind}`, async ({ page }) => {
@@ -15,6 +15,7 @@ for (const kind of ['screenplay', 'dialogue'] as const) {
     const bar = page.getByTestId('modern-top-ornament');
     const sourceMode = kind === 'screenplay' ? 'Source' : 'Ink';
     await bar.getByRole('radio', { name: sourceMode, exact: true }).click();
+    if (kind === 'dialogue') await showInkSource(page);
     await page.getByRole('textbox', { name: kind === 'screenplay' ? 'Fountain source' : 'Ink source' }).fill(
       kind === 'screenplay' ? 'INT. FERRY - DAY\n\nThe last passenger waits by the rail.' : '-> start\n=== start ===\nMara: Is this the last ferry?\n* [Stay] -> END\n',
     );

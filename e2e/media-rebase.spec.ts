@@ -7,7 +7,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, firstChapter, idOf, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, createProject, firstChapter, idOf, waitForSaved, showInkSource } from './support.js';
 
 const PROJECT = 'Undo Lamp';
 const INK_FIRST = '=== start ===\nAlice: First.\n-> END\n';
@@ -33,6 +33,7 @@ async function reopen(page: Page): Promise<void> {
 test('a dialogue container keeps the text typed after an undo, across a reload', async ({ page }) => {
   await createProject(page, PROJECT);
   await makeUnderManuscript(page, 'New dialogue here');
+  await showInkSource(page);
   const ink = page.getByRole('textbox', { name: 'Ink source' });
 
   await ink.fill(INK_FIRST);
@@ -51,6 +52,7 @@ test('a dialogue container keeps the text typed after an undo, across a reload',
 
   await reopen(page);
   await binderTitle(page, 'Untitled dialogue').click();
+  await showInkSource(page);
   await expect(page.getByRole('textbox', { name: 'Ink source' })).toHaveValue(INK_SECOND);
 });
 

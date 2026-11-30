@@ -33,6 +33,8 @@ test('a writer makes a show and an episode, writes its source, and reads its seg
   const episodeMode = page.getByRole('radio', { name: 'Episode' });
   await episodeMode.focus();
   await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Lines' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Source' })).toHaveAttribute('aria-checked', 'true');
   const source = page.getByRole('textbox', { name: 'Episode source' });
   await expect(source).toBeVisible();
@@ -45,6 +47,7 @@ test('a writer makes a show and an episode, writes its source, and reads its seg
 
   await page.getByRole('radio', { name: 'Source' }).focus();
   await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
   await expect(episodeMode).toHaveAttribute('aria-checked', 'true');
   const view = page.getByRole('region', { name: /Episode: Untitled episode/ });
   await expect(view.getByRole('heading', { name: 'Cold open' })).toBeVisible();
@@ -56,6 +59,33 @@ test('a writer makes a show and an episode, writes its source, and reads its seg
   await expect(view.locator('time[data-estimated]')).not.toHaveCount(0);
   await expect(view.locator('.av-total')).toContainText('≈');
   await expect(view.getByText('Total runtime', { exact: true })).toBeVisible();
+});
+
+
+test('a writer edits one AV line without losing its timing or minted id', async ({ page }) => {
+  await createProject(page, 'Signal');
+  await makeEpisode(page);
+
+  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('textbox', { name: 'Episode source' }).fill(SCRIPT);
+  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
+  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sl_');
+  const before = (await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '';
+  const id = /Maya: Hello there\. <!-- lineId: (sl_[0-9A-Z]{10}) -->/.exec(before)?.[1];
+  expect(id).toBeTruthy();
+
+  await page.getByRole('radio', { name: 'Lines' }).click();
+  const row = page.getByRole('textbox', { name: 'Line 4' });
+  await expect(row).toHaveValue('Hello there.');
+  await row.click();
+  await row.press('ControlOrMeta+A');
+  await row.pressSequentially('Welcome back.');
+  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain(`Maya: Welcome back. <!-- lineId: ${id} -->`);
+  await waitForSaved(page);
+
+  await page.getByRole('radio', { name: 'Episode' }).click();
+  const view = page.getByRole('region', { name: /Episode: Untitled episode/ });
+  await expect(view.getByText('Welcome back.')).toBeVisible();
 });
 
 

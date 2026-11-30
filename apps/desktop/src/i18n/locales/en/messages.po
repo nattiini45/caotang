@@ -7725,6 +7725,10 @@ msgstr "checks, encoding work and plans sent to the background"
 msgid "Checks: {categories}. At most {findings} findings are kept."
 msgstr "Checks: {categories}. At most {findings} findings are kept."
 
+#: apps/desktop/src/media/LineEditor.tsx
+msgid "Choice"
+msgstr "Choice"
+
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/components/InspectorDialogue.tsx
 #: apps/desktop/src/media/DialogueView.tsx
@@ -8993,6 +8997,10 @@ msgctxt "keyboard key"
 msgid "Ctrl"
 msgstr "Ctrl"
 
+#: apps/desktop/src/media/LineEditor.tsx
+msgid "Cue"
+msgstr "Cue"
+
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "cue duration"
@@ -9636,6 +9644,11 @@ msgstr "Dialogue (Ink)"
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Dialogue container"
 msgstr "Dialogue container"
+
+#. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
+#: apps/desktop/src/media/DialogueView.tsx
+msgid "Dialogue lines"
+msgstr "Dialogue lines"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -10710,6 +10723,11 @@ msgstr "Epilogue"
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "Episode"
 msgstr "Episode"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Episode lines"
+msgstr "Episode lines"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -12231,6 +12249,11 @@ msgstr "Hooks check this project at selected events. They can warn or stop an ac
 #: apps/desktop/src/import-preview/markdown-source.ts
 msgid "How the folder was read"
 msgstr "How the folder was read"
+
+#. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
+#: apps/desktop/src/media/DialogueView.tsx
+msgid "How to edit the dialogue"
+msgstr "How to edit the dialogue"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
@@ -14009,6 +14032,10 @@ msgstr "Limits cover the number and age of sessions, not turns or bytes inside o
 msgid "Limits you set on your own key. A turn is held to them in every mode: it stops on a question before a model call that could pass one, and a turn that works for its minutes is ended mid-call. Leave a field empty for its default, or for no limit. The cost limit needs prices on the active profile (Settings › Providers). In Accept edits and Auto, a turn is also held to {defaultTokens} tokens and {defaultSteps} steps when those are empty."
 msgstr "Limits you set on your own key. A turn is held to them in every mode: it stops on a question before a model call that could pass one, and a turn that works for its minutes is ended mid-call. Leave a field empty for its default, or for no limit. The cost limit needs prices on the active profile (Settings › Providers). In Accept edits and Auto, a turn is also held to {defaultTokens} tokens and {defaultSteps} steps when those are empty."
 
+#: apps/desktop/src/media/LineEditor.tsx
+msgid "Line"
+msgstr "Line"
+
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
 #: apps/desktop/src/media/ink-model.ts
 msgid "line {line}"
@@ -14016,6 +14043,7 @@ msgstr "line {line}"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/LineEditor.tsx
 msgid "Line {line}"
 msgstr "Line {line}"
 
@@ -14059,6 +14087,13 @@ msgstr "linear"
 #: apps/desktop/src/app/findings-model.ts
 msgid "Linear (the default)"
 msgstr "Linear (the default)"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
+#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Lines"
+msgstr "Lines"
 
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
@@ -15174,6 +15209,7 @@ msgid "Names"
 msgstr "Names"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/LineEditor.tsx
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "Narration"
 msgstr "Narration"
@@ -15743,6 +15779,10 @@ msgstr "no limit"
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "No limit"
 msgstr "No limit"
+
+#: apps/desktop/src/media/LineEditor.tsx
+msgid "No line in this script yet. Add one in the source, then edit its words here."
+msgstr "No line in this script yet. Add one in the source, then edit its words here."
 
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
@@ -22485,8 +22525,10 @@ msgid "Sound effect"
 msgstr "Sound effect"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
+#: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
 #: apps/desktop/src/media/ScreenplayView.tsx
@@ -22521,6 +22563,7 @@ msgstr "Speaker spelled differently"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/LineEditor.tsx
 msgid "Speech"
 msgstr "Speech"
 
@@ -23453,6 +23496,7 @@ msgstr "text"
 #: apps/desktop/src/components/CodexDetails.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/LineEditor.tsx
 msgid "Text"
 msgstr "Text"
 
@@ -25063,6 +25107,11 @@ msgid "The Ink does not compile. Fix these errors in the Ink text below."
 msgstr "The Ink does not compile. Fix these errors in the Ink text below."
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
+#: apps/desktop/src/media/DialogueView.tsx
+msgid "The Ink source, edited as text"
+msgstr "The Ink source, edited as text"
+
+#. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "The Ink text"
@@ -26219,6 +26268,11 @@ msgstr "The script text behind a balloon on page {page} has changed or moved, so
 msgid "The script was written from the pages. Undo puts it back as it was."
 msgstr "The script was written from the pages. Undo puts it back as it was."
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "The script’s lines, one row each"
+msgstr "The script’s lines, one row each"
+
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "The second read says {second}"
@@ -26431,6 +26485,11 @@ msgstr "The spoken lines only, wrapped to a set width with no labels or cues, to
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "The spoken lines with each speaker's display name, segment by segment — no cues or timings — for reading or publishing."
 msgstr "The spoken lines with each speaker's display name, segment by segment — no cues or timings — for reading or publishing."
+
+#. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
+#: apps/desktop/src/media/DialogueView.tsx
+msgid "The spoken lines, one row each"
+msgstr "The spoken lines, one row each"
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
