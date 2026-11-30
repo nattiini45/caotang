@@ -26,7 +26,7 @@ export function sealedLength(plaintextLength: number): number {
   return 1 + NONCE_BYTES + paddedLength(FRAME_BYTES + plaintextLength) + TAG_BYTES;
 }
 
-export function pad(plaintext: Uint8Array): Uint8Array {
+function pad(plaintext: Uint8Array): Uint8Array {
   if (plaintext.length > 0x7fffffff) throw new CryptoError('invalid-argument', 'the file is too large to seal');
   const out = new Uint8Array(paddedLength(FRAME_BYTES + plaintext.length));
   new DataView(out.buffer).setUint32(0, plaintext.length);
@@ -34,7 +34,7 @@ export function pad(plaintext: Uint8Array): Uint8Array {
   return out;
 }
 
-export function unpad(framed: Uint8Array): Uint8Array {
+function unpad(framed: Uint8Array): Uint8Array {
   if (framed.length < FRAME_BYTES) throw new CryptoError('bad-format', 'the sealed frame is too short');
   const length = new DataView(framed.buffer, framed.byteOffset, framed.byteLength).getUint32(0);
   if (FRAME_BYTES + length > framed.length || paddedLength(FRAME_BYTES + length) !== framed.length) {

@@ -19,6 +19,7 @@ import {
   sealVaultEntryWith,
   sealVaultWith,
   sealedVaultLength,
+  MAX_SEALED_VAULT_BYTES,
   VAULT_CONTAINER_FORMAT_TAG,
   VAULT_FORMAT_TAG,
 } from '../src/index.js';
@@ -124,6 +125,16 @@ describe('the vault as the server holds it', () => {
       expect(new TextDecoder().decode(await openVault(master(), vaultContext, sealed))).toBe(new TextDecoder().decode(plain));
     }
     expect([...sizes]).toEqual([1 + 12 + 1024 + 16]);
+  });
+
+  it('stops the top bucket at the server\'s 64 KiB cap, and refuses a vault that cannot fit under it', async () => {
+    expect(sealedVaultLength(40 * 1024)).toBe(MAX_SEALED_VAULT_BYTES);
+    expect(sealedVaultLength(MAX_SEALED_VAULT_BYTES - 33)).toBe(MAX_SEALED_VAULT_BYTES);
+    const largest = new Uint8Array(MAX_SEALED_VAULT_BYTES - 33).fill(9);
+    const sealed = await sealVault(master(), vaultContext, largest);
+    expect(sealed.length).toBe(MAX_SEALED_VAULT_BYTES);
+    expect(await openVault(master(), vaultContext, sealed)).toEqual(largest);
+    expect(await rejected(sealVault(master(), vaultContext, new Uint8Array(MAX_SEALED_VAULT_BYTES - 32)))).toBe('invalid-argument');
   });
 
   it('refuses a padded container whose frame does not match its bucket', async () => {
