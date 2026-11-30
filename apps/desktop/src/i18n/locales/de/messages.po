@@ -25309,6 +25309,7 @@ msgstr "Der Obsidian-Vault konnte nicht gelesen werden: {problem}"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The Obsidian vault is too large to import."
 msgstr "Der Obsidian-Vault ist zu groß zum Importieren."
