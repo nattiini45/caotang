@@ -510,7 +510,15 @@ than that, so the number a writer confirms is the number the run may spend. `cao
 **A recorded prompt cannot be filtered.** A call replay sends the messages the recording holds, so a read-deny the writer added since
 would not apply to them. When the project has rules, a call replay checks them and refuses with `withheld-text` (or `no-snapshot` when
 it cannot check) rather than send text the writer currently withholds, and says to replay the whole turn — which is assembled again
-under the rules. A JSON request's schema travels in the recording (`responseFormatHint`); a recording that asks for JSON and kept no
+under the rules. Today's rules are resolved against the project as the writer has it now (`ReplayRequest.current`) as well as
+against the snapshot, because the snapshot's tree may not hold a folder made private since, or may hold the scene outside it; a call
+replay under rules that cannot see the current project refuses with `no-snapshot`. A turn or cassette replay runs on the snapshot's
+tree, so each scoped deny is also pinned, as a `subtree` rule, to every node its scope covers in the current project: the replay
+withholds what the writer withholds now, never less.
+
+**The recorded language line is replayed.** Each `turn.start` record carries the languages the turn pinned (`languages`, i18n §6.1),
+and a turn or cassette replay pins the same ones, so the system message it assembles is the recorded one and a cassette of an app
+turn matches. A JSON request's schema travels in the recording (`responseFormatHint`); a recording that asks for JSON and kept no
 schema refuses with `no-schema` instead of sending an empty one.
 
 **What is compared** is what a writer can act on: the steps, their params (`stepDiffs`), the text each side left (`draftDiffs`), the

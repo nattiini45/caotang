@@ -5063,7 +5063,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
     const slot = started.push({ turnId: turn.id, intent, ...(turnOptions.hiddenFromPlanner === true ? { hidden: true } : {}) }) - 1;
     markers.set(turn.id, { kind: 'live' });
     running.set(turn.id, turn);
-    trace({ kind: 'turn.start', at: now(), turnId: turn.id, intent });
+    trace({ kind: 'turn.start', at: now(), turnId: turn.id, intent, ...(turn.languages === undefined ? {} : { languages: turn.languages }) });
     if (policyOf(turn).decides) takeBase(turn);
     phase(turn, 'started');
     if (logPlan.mode === 'resume' && logPlan.replay.messages.some(isHookContinuation)) {
