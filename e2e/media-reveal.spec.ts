@@ -6,7 +6,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { binderTitle, createProject, firstChapter, waitForSaved, showInkSource } from './support.js';
 
 const PROJECT = 'Reveal Book';
 
@@ -36,6 +36,7 @@ test('a quote of a finding in a dialogue container selects that passage in its I
   await createProject(page, PROJECT);
   await makeUnder(page, 'Manuscript', 'New dialogue here');
   const body = ['=== start ===', 'Mara: Who is it?', '-> END', ''].join('\n');
+  await showInkSource(page);
   const ink = page.getByRole('textbox', { name: 'Ink source' });
   await ink.fill(body);
   await waitForSaved(page);

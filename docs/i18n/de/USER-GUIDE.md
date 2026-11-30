@@ -263,21 +263,23 @@ Ein Zeichen, für das keine Schrift vorhanden ist, wird als Fragezeichen gedruck
 Das PDF wird in Ihrem Browser erstellt. Es wird nichts irgendwohin gesendet.
 
 ## Ein Audio- oder Videoskript schreiben
-<!-- source: 7c321803 -->
+<!-- source: 3c36a159 -->
 
-Wählen Sie im Menü eines Kapitels **Neue Sendung hier** und anschließend im Menü der Sendung **Neue Episode hier**. Eine Episode öffnet sich in einer eigenen Ansicht mit zwei Registerkarten:
+Wählen Sie im Menü eines Kapitels **Neue Sendung hier** und anschließend im Menü der Sendung **Neue Episode hier**. Eine Episode öffnet sich in einer eigenen Ansicht mit drei Registerkarten:
 
 - **Episode** liest die Episode mit ihren Zeiten. Jedes Segment zeigt seinen Anfang und seine Dauer sowie die gesprochenen Zeilen, ungesprochenen Text und Musik- oder Geräusch-Cues in der Reihenfolge, in der Sie sie geschrieben haben. Eine gesprochene Zeile zeigt Sprecherin oder Sprecher, Angaben, Wörter und Dauer; ein Cue zeigt Art, Offset und Dauer. Gesamtlaufzeit der Episode, Zahl der Segmente mit Zeitangabe und Sprechtempo der Sendung stehen neben der Ansicht. Eine mit **≈** markierte Zeit ist eine Schätzung aus diesem Sprechtempo; eine Zeit ohne diese Markierung haben Sie in Klammern deklariert. Ein Segment ohne Zeitangabe ist als **Ohne Zeitangabe** markiert und bleibt außerhalb der Gesamtdauer.
+- **Zeilen** bearbeitet jede vorhandene Zeile in einer eigenen Reihe. Bezeichnung, Zeitklammern und ID-Markierung bleiben außerhalb des Feldes, sodass das Bearbeiten der Worte die Identität der Zeile nicht verändert. Segmente sowie das Hinzufügen, Löschen oder Umordnen von Zeilen nehmen Sie in **Quelle** vor.
 - **Quelle** ist der Markdown-Text der Episode. Schreiben Sie `#` für den Episodentitel, `##` für ein Segment, `Name:` für gesprochenen Text, eine Cue-Bezeichnung wie `music:` oder `sfx:` für einen Cue und `[0:15]`, `[at 0:03]` oder `[0:02]` für eine deklarierte Zeit. Caotang fügt die benötigten Zeilen- und Cue-IDs beim Speichern hinzu. Löschen Sie eine solche Markierung nicht: Sie hält die Identität einer Zeile fest, wenn sich ihre Worte ändern.
 
 Parser- und Einstellungshinweise werden neben der Ansicht aufgelistet und nicht verborgen. Kompilieren Sie die Episode über **Kompilieren…** als VO-Skript, Shownotes, Transkript, Teleprompter, Untertitel oder Kapitel, wie der Abschnitt Export beschreibt.
 
 ## Dialoge schreiben
-<!-- source: 6432e2fe -->
+<!-- source: 9eb4f48c -->
 
 Wählen Sie **Neuen Dialog hier** aus dem Menü eines Ordners. Ein Dialog-Container enthält eine Ink-Geschichte: Knoten, Stiche, Wahlmöglichkeiten, Umleitungen, Variablen und Tags.
 
-- **Der Ink-Text** steht unter der Gliederung. Knoten, Stiche, Wahlmöglichkeiten, Umleitungen, Deklarationen und Tags werden in eigenen Stilen gezeichnet.
+- **Zeilen** ist die voreingestellte Bearbeitungsfläche. Jede Reihe bearbeitet die Worte einer gesprochenen Zeile oder Wahlmöglichkeit; Sprecher, Bedingungen, Sprung und Zeilen-ID bleiben an ihrem Platz. Knoten, Stiche, Logik sowie das Hinzufügen, Löschen oder Umordnen von Zeilen bleiben in **Quelle**.
+- **Quelle** ist der Ink-Text unter der Gliederung. Knoten, Stiche, Wahlmöglichkeiten, Umleitungen, Deklarationen und Tags werden in eigenen Stilen gezeichnet.
 - **Verzweigungsgraph.** Jeder Knoten ist eine Karte. Klicken Sie auf eine Karte, um den Cursor zur Kopfzeile dieses Knotens im Text zu bewegen.
 - **Gliederung und Feststellungen.** Die Struktur der Geschichte und das, was die Prüfungen gefunden haben. Beide folgen dem Text, wenn Sie pausieren, etwa 800 ms nach Ihrem letzten Tastendruck.
 - Tab nach einem Umleitpfeil (`->`) vervollständigt den begonnenen Knoten- oder Stichnamen.
@@ -770,9 +772,7 @@ Eine aufgezeichnete Runde lässt sich gegen ein anderes Modell wiederholen, ohne
 - **Eine Karte ist unter dem Agenten-Panel verborgen.** Schließen Sie das Panel, um sie zu erreichen.
 
 ## Was in diesem Build noch fehlt
-<!-- source: 4aa7f2af -->
-> **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
-
+<!-- source: e84d95a9 -->
 - **Zu sehen, was sich in einem Ordner geändert hat.** Wenn ein anderes Programm ein Dokument in Ihrem Projektordner geändert hat, nennt die Frage das Dokument und zeigt den Unterschied nicht, und es gibt kein Zusammenführen. Speichern Sie darüber und vergleichen Sie die Version des Ordners in `.caotang-backup` von Hand.
 - **Exporte.** Das Drehbuch-PDF ist nur US Letter; es gibt keine A4-Seite und keine Wahl der Schriftart.
 - **Zeichen des Kontaktbogens.** Zeichen, die keine seiner Schriften hat, etwa Glagolitisch, werden als `?` gedruckt. Das Kompilierungsprotokoll nennt sie. Emoji werden in Schwarz-Weiß gedruckt, und Hauttöne als die einfache Figur. Chinesischer, japanischer und koreanischer Text hat keine Fettschrift.

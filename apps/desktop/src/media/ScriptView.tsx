@@ -23,6 +23,8 @@ import { DocumentModes } from '../components/DocumentModes.js';
 import { useReport, useSession } from '../components/shared.js';
 import { useStoreRebase } from '../components/use-store-rebase.js';
 import { accessibleText } from '../i18n/accessible-text.js';
+import { LineEditor } from './LineEditor.js';
+import { avLineEditSections, replaceAvLineText } from './line-edit-model.js';
 import { SourceField } from './SourceField.js';
 import { avScriptSegments } from './source-decor.js';
 import { useCodexEntries } from './hooks.js';
@@ -39,7 +41,7 @@ export interface ScriptViewProps {
   readonly onRevealHandled?: () => void;
 }
 
-type Mode = 'episode' | 'source';
+type Mode = 'episode' | 'lines' | 'source';
 const NOOP = (): void => undefined;
 
 export function ScriptView({ session, node, reveal = null, onRevealHandled = NOOP }: ScriptViewProps): ReactNode {
@@ -80,6 +82,7 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
     [deferred, showRead.meta, codex],
   );
   const segments = useMemo(() => avScriptSegments(draft), [draft]);
+  const lineSections = useMemo(() => avLineEditSections(draft, vocabulary), [draft, vocabulary]);
   const codexNames = useMemo(() => new Map(codex.map((entry) => [entry.id, entry.name])), [codex]);
 
   const mintInto = (text: string): string => {
@@ -132,6 +135,11 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
     field.setSelectionRange(at, at);
   }, [draft]);
 
+  const onLineEdit = (line: number, text: string): void => {
+    const next = replaceAvLineText(draft, line, text, vocabularyRef.current);
+    if (next !== null) onSourceChange(next);
+  };
+
   const onSourceChange = (text: string): void => {
     setDraft(text);
     if (idle.current !== null) clearTimeout(idle.current);
@@ -181,11 +189,12 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
               className="segmented av-mode"
               value={mode}
               onValueChange={(next) => {
-                if (next === 'episode' || next === 'source') setMode(next);
+                if (next === 'episode' || next === 'lines' || next === 'source') setMode(next);
               }}
             >
               <SegmentedControlIndicator className="av-mode-indicator" />
               <SegmentedControlItem value="episode" className="segmented-item" title={t`The formatted episode, as it reads`}><Trans>Episode</Trans></SegmentedControlItem>
+              <SegmentedControlItem value="lines" className="segmented-item" title={t`The script’s lines, one row each`}><Trans>Lines</Trans></SegmentedControlItem>
               <SegmentedControlItem value="source" className="segmented-item" title={t`The Markdown source, edited as text`}><Trans>Source</Trans></SegmentedControlItem>
             </SegmentedControl>
           </DocumentModes>
@@ -203,6 +212,10 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
               segments={segments}
               onChange={onSourceChange}
             />
+          ) : mode === 'lines' ? (
+            <div className="av-lines" aria-label={t`Episode lines`}>
+              <LineEditor sections={lineSections} onEdit={onLineEdit} />
+            </div>
           ) : (
             <article className="av-page" aria-label={t`Formatted episode`} lang={session.state.manifest.project.language} dir="auto">
               {parsed.segments.length === 0 ? (

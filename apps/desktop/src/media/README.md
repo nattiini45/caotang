@@ -18,8 +18,11 @@ binder makes their nodes (`media/create-menu.ts`, through `binder.create`).
   uses. Two route chords leave the text alone and go to the binder's facts about the scene: the section chord selects the folder
   the scene is in and focuses its binder row, and the synopsis chord focuses the scene's synopsis in the inspector (`routeChord`,
   element-menu.ts; the shell's `onSourceRoute`).
-- **Write a dialogue container.** The Ink text sits under the outline, with its knots, stitches, choices, diverts,
-  declarations and tags drawn in their own styles. Tab after a divert arrow completes the knot or stitch name. Clicking a
+- **Write a dialogue container.** The Lines editor is the default writing surface: one row edits the words of one spoken
+  line or choice label while its speaker, conditions, divert and stable line id stay in place. The Source editor keeps the
+  Ink text under the outline, with its knots, stitches, choices, diverts,
+  declarations and tags drawn in their own styles; structure, logic, insertion, deletion and reordering happen there.
+  Tab after a divert arrow completes the knot or stitch name. Clicking a
   card in the graph moves the caret to that knot's header in the text. Each choice's label is drawn on its arrow, and the
   choices list under the outline keeps it whole. The graph and the findings follow the text once the writer pauses (800 ms),
   and a codex change (an alias, a rename) is read at once. A compile error shows its line once. *Add line ids to N lines* asks first, then writes an id tag into each line that has none. A
@@ -31,7 +34,7 @@ binder makes their nodes (`media/create-menu.ts`, through `binder.create`).
   the Ink on save. The engine target picks the dialogue table's file: a `yarn-csv` container writes a Yarn Spinner strings
   file, and any other container writes the dialogue table. The locale fills each row's locale (the project's language when
   the container has none), and a container's own locale names its Ink story file (*Dialogue table and container settings*).
-- **Write and read an AV episode.** A show is a folder marked `show`, and its episode is a document marked `av-script` whose body stays Markdown. The Episode tab reads the parser's segments in writing order: spoken lines, unspoken text and cues, with speaker, modifiers, words and timings. The episode total, the timed-segment count, the speech rate and parser or settings notices sit beside the reading; a speech-rate estimate carries `≈`, while a declared bracket does not, and an untimed segment is marked and left out of the total. The Source tab edits the Markdown, decorates headings, labels, timing brackets and id tags, and mints the line and cue ids on the autosave cadence and before the view is left. It never rewrites a malformed or duplicate tag.
+- **Write and read an AV episode.** A show is a folder marked `show`, and its episode is a document marked `av-script` whose body stays Markdown. The Episode tab reads the parser's segments in writing order: spoken lines, unspoken text and cues, with speaker, modifiers, words and timings. The episode total, the timed-segment count, the speech rate and parser or settings notices sit beside the reading; a speech-rate estimate carries `≈`, while a declared bracket does not, and an untimed segment is marked and left out of the total. The Lines tab edits the words of one content line in each row while labels, timing brackets and minted ids stay in place; segment structure and insertion, deletion and reordering stay in Source. The Source tab edits the Markdown, decorates headings, labels, timing brackets and id tags, and mints the line and cue ids on the autosave cadence and before the view is left. It never rewrites a malformed or duplicate tag.
 - **Import a script, an Ink story or a Twee story.** The binder's *Import script* reads a `.fountain` or `.fdx` file: its sections become
   folders, and its scenes become screenplay documents, in one undo step (`screenplay.import`). A `.fdx` file is read with
   `importFdx` first and `FdxImportDialog` lists its scenes, sections, script notes, dual-dialogue pairs and notices, and its

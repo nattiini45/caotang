@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderRow, binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, waitForSaved } from './support.js';
+import { binderRow, binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, waitForSaved, showInkSource } from './support.js';
 
 /**
  * The agent's surfaces for a draft and for a fix (agent-harness §8, coherence.md §6.3, context-assembly §6): a demo draft lands with
@@ -125,6 +125,7 @@ test('a finding on dialogue offers no Fix with agent, because the agent drafts s
   await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitem', { name: 'New dialogue here' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Dialogue: Untitled dialogue' })).toBeVisible();
+  await showInkSource(page);
   await page.getByRole('textbox', { name: 'Ink source' }).fill(ORPHAN_INK);
   await waitForSaved(page);
 

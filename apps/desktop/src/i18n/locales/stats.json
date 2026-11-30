@@ -2,12 +2,12 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 5732,
-      "translated": 5732,
+      "total": 5743,
+      "translated": 5743,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
-      "sameAsEnglish": 127,
+      "sameAsEnglish": 128,
       "completion": 100
     }
   }

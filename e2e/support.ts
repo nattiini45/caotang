@@ -257,6 +257,12 @@ export async function waitForShell(page: Page, shell: 'classic' | 'modern'): Pro
   await expect(page.getByTestId('shell')).toHaveAttribute('data-state', shell);
 }
 
+/** Show the raw Ink source in a dialogue container whose edit pane defaults to its line editor. */
+export async function showInkSource(page: Page): Promise<void> {
+  const mode = page.getByRole('radio', { name: 'Source', exact: true });
+  if ((await mode.count()) > 0) await mode.click();
+}
+
 /** Read a document's body through the hook. */
 export async function bodyOf(page: Page, docId: string): Promise<string | null> {
   return page.evaluate((id) => {

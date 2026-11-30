@@ -1529,3 +1529,65 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* The shared script line editor (dialogue-narrative.md §3, av-script.md §4.1). */
+
+.line-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.line-edit-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.line-edit-heading {
+  margin: 0;
+}
+
+.line-edit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.line-edit-row {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(12rem, 1fr) max-content;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+}
+
+.line-edit-row .line-edit-input {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.line-edit-id {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.line-edit-id.is-unminted {
+  color: var(--warn, var(--muted));
+}
+
+@media (max-width: 720px) {
+  .line-edit-row {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+
+  .line-edit-row .line-edit-input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
