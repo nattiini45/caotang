@@ -136,6 +136,15 @@ Windows and Linux add Help › About Caotang. An item that needs a project is en
 whether one is, with the rest of the state — so a menu never offers a click that would do nothing. Choosing an item sends one
 command to the page, which runs the same handler its toolbar button runs and answers in its own words.
 
+**Direct navigation (#492).** View starts with Write, Board, Timeline, Codex and Pictures on CmdOrCtrl+1 to 5, then Binder,
+Findings and Activity on CmdOrCtrl+6 to 8, enabled while a project is open. Each sends `go-<place>`, and the page shows that view
+or sidebar panel through the same setters the palette's Go to entries use (`chooseView`, `showSidebarTab`); Activity opens the
+agent's last log, Activity or Trace. The chords are registered, because the page claims no Ctrl/Cmd+digit: a browser keeps those
+for its tabs, so the browser app keeps the palette and the guide as its way there and has no such chords. They do not collide with
+the screenplay element chords (Ctrl+Shift+1 to 9, Cmd+Alt+1 to 9) or AltGr (Ctrl+Alt on Windows), since an accelerator matches
+its exact modifiers. The words come from the page in `labels.places`; a page from an earlier build sends none, and the menu then
+offers no navigation items.
+
 **Which shortcuts are the menu's, and which stay the page's.** The page's keymap is the one authority for its own chords, because
 a menu accelerator is delivered *before* the page: a writer pressing Ctrl+Z inside a field would lose the field's own undo to the
 app-wide one, and every context rule in `keymap.ts` would be bypassed. So the menu registers no chord the page owns:
@@ -144,6 +153,7 @@ app-wide one, and every context rule in `keymap.ts` would be bypassed. So the me
 | --- | --- |
 | Ctrl+N (new document), Ctrl+Z (app undo outside fields), Ctrl+Shift+F (focus mode), Ctrl+Alt+F (filter), Ctrl+Enter (open in editor), Ctrl+K and Ctrl+J (Modern's palette and agent), Ctrl+Shift+N (Modern's New menu), F2, Delete, the arrows, Alt+arrows, Enter/Space, Shift+F10, Escape | the page |
 | Ctrl+O (open a folder), Ctrl+, (Settings), Ctrl+W (close window), Ctrl+Q (quit, Windows and Linux) | the menu |
+| CmdOrCtrl+1 to 5 (Write, Board, Timeline, Codex, Pictures) and CmdOrCtrl+6 to 8 (Binder, Findings, the agent's last log: Activity or Trace) | the menu, desktop only (#492) |
 | Cut, Copy, Paste, Select All, Minimize, Quit and the application menu's Hide, on macOS | the menu, as Electron roles |
 
 On Windows and Linux a chord the page owns may still be *shown* beside an item, because Electron can display an accelerator it does

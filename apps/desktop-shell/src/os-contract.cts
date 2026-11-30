@@ -18,6 +18,8 @@ export type NativeCommand =
   | { readonly kind: 'settings' }
   | { readonly kind: 'undo' }
   | { readonly kind: 'focus-mode' }
+  /** The desktop app's direct navigation (#492): a view, or a sidebar panel. */
+  | { readonly kind: NativePlaceCommand }
   /** A folder the shell has already granted, from a link or from the operating system. */
   | { readonly kind: 'open-project'; readonly folder: NativeFolder }
   /**
@@ -25,6 +27,14 @@ export type NativeCommand =
    * words: the page holds the sentence (i18n.md).
    */
   | { readonly kind: 'refused'; readonly reason: NativeRefusal };
+
+/**
+ * The places the desktop app's menu goes to directly, in menu and chord order: the five views on CmdOrCtrl+1–5, then the Binder,
+ * Findings and the last agent log on CmdOrCtrl+6–8 (desktop.md §Native menus, #492). A browser keeps these chords for its tabs, so
+ * only the native host offers them.
+ */
+export type NativePlace = 'write' | 'board' | 'timeline' | 'codex' | 'pictures' | 'binder' | 'findings' | 'activity';
+export type NativePlaceCommand = `go-${NativePlace}`;
 
 /** The reasons a link or an operating-system folder is refused. Each is a sentence in the page's catalogue. */
 export type NativeRefusal =
@@ -54,6 +64,8 @@ export interface NativeLabels {
   readonly undo: string;
   readonly settings: string;
   readonly focusMode: string;
+  /** The direct navigation items' words. A page from an earlier build has none, and the menu then offers none. */
+  readonly places?: Readonly<Record<NativePlace, string>>;
   readonly fullScreen: string;
   readonly minimize: string;
   readonly closeWindow: string;
