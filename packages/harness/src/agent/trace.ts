@@ -156,6 +156,23 @@ export interface ModelResponseRecord extends Base {
   readonly error?: { readonly kind: string; readonly message: Text };
   readonly truncated?: { readonly chars: number };
 }
+/**
+ * A call that ended while it waited for a slot on its profile (provider-gateway §4): nothing was sent and no key was read. It carries
+ * no message, tool or text, only which call it was, how long it waited, and whether the caller aborted (`cancelled`) or stopped
+ * reading (`abandoned`). No `model.request` or `model.response` shares its `callId`.
+ */
+export interface ModelQueuedRecord extends Base {
+  readonly kind: 'model.queued';
+  readonly callId: number;
+  readonly turnId?: string;
+  readonly callIndex?: number;
+  readonly agentPath?: string;
+  readonly profileId: string;
+  readonly 'gen_ai.request.model': string;
+  readonly role?: TaskRole;
+  readonly outcome: 'cancelled' | 'abandoned';
+  readonly waitedMs: number;
+}
 export interface ContextRecord extends Base {
   readonly kind: 'context';
   readonly turnId: string;
@@ -245,6 +262,7 @@ export type TraceRecord =
   | MessageRecord
   | ModelRequestRecord
   | ModelResponseRecord
+  | ModelQueuedRecord
   | ContextRecord
   | ToolCallRecord
   | ToolResultRecord
@@ -777,6 +795,22 @@ export function traceGateway(sink: TraceSink): (event: GatewayTraceEvent) => voi
       });
       return;
     }
+    if (event.type === 'queued') {
+      sink.write({
+        kind: 'model.queued',
+        at: event.at,
+        callId: event.id,
+        ...(event.turnId === undefined ? {} : { turnId: event.turnId }),
+        ...(event.callIndex === undefined ? {} : { callIndex: event.callIndex }),
+        ...(event.agentPath === undefined ? {} : { agentPath: event.agentPath }),
+        profileId: event.profileId,
+        'gen_ai.request.model': event.model,
+        ...(event.role === undefined ? {} : { role: event.role }),
+        outcome: event.outcome,
+        waitedMs: event.waitedMs,
+      });
+      return;
+    }
     const call = open.get(event.id);
     if (call === undefined) return;
     if (event.type === 'first-token') {
@@ -839,6 +873,7 @@ export const REQUIRED_FIELDS: Readonly<Record<TraceKind, Readonly<Record<string,
     'gen_ai.usage.output_tokens': 'number',
     usageSource: 'string',
   },
+  'model.queued': { callId: 'number', profileId: 'string', 'gen_ai.request.model': 'string', outcome: 'string', waitedMs: 'number' },
   context: { turnId: 'string', callIndex: 'number', layers: 'array', dropped: 'array' },
   'tool.call': { turnId: 'string', callId: 'string', tool: 'string', risk: 'string', params: 'object' },
   'tool.result': { turnId: 'string', callId: 'string', outcome: 'string', finishedAt: 'number' },

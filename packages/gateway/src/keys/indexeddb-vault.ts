@@ -14,7 +14,7 @@
  * because the store's README makes the same argument about browser code in general.
  */
 
-import type { KeyVaultPort, SealedEntry } from './vault.js';
+import { sameEntry, type KeyVaultPort, type SealedEntry } from './vault.js';
 
 const STORE_WRAP = 'wrap';
 const STORE_ENTRIES = 'entries';
@@ -124,6 +124,26 @@ export function createIndexedDbVaultPort(options: IndexedDbVaultOptions = {}): K
     async putEntry(profileId, entry) {
       const record: EntryRecord = { profileId, iv: entry.iv, ciphertext: entry.ciphertext };
       await run(STORE_ENTRIES, 'readwrite', (objects) => objects.put(record));
+    },
+    async replaceEntryIf(profileId, current, next) {
+      // The read, the comparison and the write share one readwrite transaction, which the browser serialises against other tabs.
+      const db = await open();
+      return new Promise<boolean>((resolve, reject) => {
+        const tx = db.transaction(STORE_ENTRIES, 'readwrite');
+        const objects = tx.objectStore(STORE_ENTRIES);
+        let replaced = false;
+        const read = objects.get(profileId);
+        read.onsuccess = () => {
+          const stored = read.result as EntryRecord | undefined;
+          if (stored === undefined || !sameEntry(stored, current)) return;
+          const record: EntryRecord = { profileId, iv: next.iv, ciphertext: next.ciphertext };
+          objects.put(record);
+          replaced = true;
+        };
+        tx.oncomplete = () => resolve(replaced);
+        tx.onerror = () => reject(tx.error ?? new Error('Provider key vault transaction failed.'));
+        tx.onabort = () => reject(tx.error ?? new Error('Provider key vault transaction was aborted.'));
+      });
     },
     async deleteEntry(profileId) {
       await run(STORE_ENTRIES, 'readwrite', (objects) => objects.delete(profileId));
