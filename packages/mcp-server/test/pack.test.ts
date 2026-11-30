@@ -462,7 +462,9 @@ describe('staging and packing', () => {
     try {
       const require = createRequire(import.meta.url);
       const serverBundle = join(outDir, 'caotang-mcp.mjs');
-      // The size of the built bundle, and varied the way it is, so this pack costs what the step's pack costs.
+      // A bundle of the built one's order of size, varied the way it is, plus the four CJK fonts: about 36 MB staged against the
+      // step's 42 MB, which also stages the colour emoji, the other fonts and the WebP decoder. Staging the emoji too would
+      // overshoot the step and take 2.5 times as long, and the deterministic test above is the real guard.
       writeFileSync(serverBundle, generatedBundle(10 * 1024 * 1024));
       const fonts = [CJK_FONT_FILE, CJK_COMMON_FONT_FILE, CJK_BOLD_FONT_FILE, CJK_BOLD_COMMON_FONT_FILE].map((file) =>
         require.resolve(`@caotang/font-noto-cjk/${file}`),

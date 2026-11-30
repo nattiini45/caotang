@@ -11,6 +11,7 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 ### Fixed
 
 - **Replay keeps the writer's language line and today's privacy.** A cassette replay of an ordinary app turn no longer stops with a protocol error, because the trace now records the turn's languages and the replay uses them again (#826). A replay withholds a scene moved into a private folder after the recording, and a single-call replay refuses rather than resend it (#828).
+- A resumed coherence review no longer reports the saved checkpoint's verified batch count while it extracts documents again; the progress step counts only batches it actually verified (#729).
 
 ## 0.2.0
 
