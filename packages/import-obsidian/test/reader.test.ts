@@ -234,4 +234,10 @@ describe('the Obsidian vault reader (#281)', () => {
     const read = await readObsidianVault(vaultOf({ '.obsidian/app.json': '{}' }));
     expect(read.ok).toBe(false);
   });
+  it('reads the manuscript body of a single-file Longform index', async () => {
+    const archive = vaultOf({ 'Novel.md': '---\nlongform:\n  format: single\n  title: My Novel\n  draftNumber: 1\n---\n# Chapter One\n\nThe body stays.\n' });
+    const result = await readObsidianVault(archive);
+    if (!result.ok) throw new Error('read failed');
+    expect(result.value.document.blocks.map((block) => block.kind === 'heading' || block.kind === 'para' ? block.text : '')).toContain('The body stays.');
+  });
 });

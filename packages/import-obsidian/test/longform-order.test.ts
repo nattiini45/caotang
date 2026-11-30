@@ -75,4 +75,15 @@ describe('the Longform index', () => {
     expect(group?.role).toBe('part');
     expect(group?.kind === 'folder' ? group.children.map((child) => child.title) : []).toEqual(['Stray']);
   });
+  it('nests one declared scene inside its Longform Part', async () => {
+    const index = '---\nlongform:\n  format: scenes\n  title: My Novel\n  draftNumber: 1\n  scenes:\n    - Part One:\n        - Scene A\n---\n';
+    const archive = openFolder([file('Index.md', index), file('Scenes/Scene A.md', 'Alpha text.')]);
+    if (!archive.ok) throw new Error('open failed');
+    const result = await readObsidianVault(archive.value);
+    if (!result.ok) throw new Error('read failed');
+    const split = splitImport(result.value.document);
+    const part = split.tree.find((node) => node.title === 'Part One');
+    expect(part?.role).toBe('part');
+    expect(part?.kind === 'folder' ? part.children.map((child) => child.title) : []).toEqual(['Scene A']);
+  });
 });

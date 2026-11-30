@@ -217,6 +217,7 @@ interface Fact {
   emptyBefore: number;
   emptyAfter: number;
   unit: string | undefined;
+  chapter: boolean;
   topLevel: boolean;
   styleName: string | undefined;
   toc: boolean;
@@ -271,6 +272,7 @@ function factsOf(blocks: ImportBlock[]): Fact[] {
       emptyBefore: src?.emptyBefore ?? 0,
       emptyAfter: src?.emptyAfter ?? 0,
       unit: src?.sourceUnit,
+      chapter: src?.chapter === true,
       topLevel: src?.topLevel === true,
       styleName: src?.styleName,
       toc: !!src?.toc || (b.kind === 'para' && isTocStyle(src?.styleName)),
@@ -429,7 +431,7 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
   // --- Step B: resolve the chapter rule. ---
   let chapterRule: ChapterRule = rules.chapters;
   if (chapterRule.kind === 'auto') {
-    const declared = usedLevels.find((level) => facts.some((fact, index) => index !== titleIndex && !tocSet.has(index) && fact.level === level && fact.topLevel));
+    const declared = usedLevels.find((level) => facts.some((fact, index) => index !== titleIndex && !tocSet.has(index) && fact.level === level && fact.chapter));
     if (declared !== undefined) {
       chapterRule = { kind: 'heading', level: declared };
     } else if (usedLevels.some((l) => (levelCount.get(l) ?? 0) >= 2)) {

@@ -154,7 +154,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       if (index !== null) {
         drafts.push(index);
         if (title === '' && index.title !== '') title = index.title;
-        continue;
+        if (index.format !== 'single') continue;
       }
     }
 
@@ -299,7 +299,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       const path = byTitle.get(scene.title);
       if (path === undefined) return;
       used.add(path);
-      blocks.push({ kind: 'heading', level: 2, text: scene.title, md: `## ${scene.title}`, src: { sourceUnit: path, ...(inPart ? {} : { topLevel: true }) } });
+      blocks.push({ kind: 'heading', level: 2, text: scene.title, md: `## ${scene.title}`, src: { sourceUnit: path, chapter: true, ...(inPart ? {} : { topLevel: true }) } });
       emitNote(path);
     };
     for (const scene of longform.scenes) emitScene(scene, false);
@@ -340,8 +340,9 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     if (resolved === null) continue;
     const read = await archive.read(resolved);
     if (!read.ok || pictureRefusal(read.value) !== undefined) continue;
-    assetData.set(token, read.value);
-    assets.push({ ref: token, name: resolved.split('/').pop() ?? target, bytes: read.value.length });
+    const bytes = read.value.slice();
+    assetData.set(token, bytes);
+    assets.push({ ref: token, name: resolved.split('/').pop() ?? target, bytes: bytes.length });
   }
   const blockCount = blocks.length;
   const footnoteBlocks = footnotes.map((fn) => ({ kind: 'para' as const, md: fn.md, text: fn.md }));
