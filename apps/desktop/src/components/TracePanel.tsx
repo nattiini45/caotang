@@ -455,6 +455,7 @@ export function TracePanel({ services, session, projectName }: { services: AppSe
             mode,
             ...(destination === undefined ? {} : { target: targetOf(destination) }),
             ...(trace.snapshots.of(turnId) === undefined ? {} : { snapshot: trace.snapshots.of(turnId) }),
+            current: session.state,
             gateway: services.providers.gateway,
             rules,
             ...(maxModelCalls === undefined ? {} : { maxModelCalls }),

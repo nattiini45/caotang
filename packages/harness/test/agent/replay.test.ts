@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { cloneProjectState, type ProjectState } from '@caotang/store';
+import { addFolder, cloneProjectState, moveNode, type ProjectState } from '@caotang/store';
 import type { ChatRequest, Gateway } from '@caotang/gateway';
 import { DEFAULT_MAX_MODEL_CALLS } from '../../src/index.js';
 
@@ -28,6 +28,7 @@ import {
   recordedDecisions,
   replay,
   traceGateway,
+  type LanguagePolicy,
   type ReplaySource,
   type TraceStore,
 } from '../../src/index.js';
@@ -50,7 +51,7 @@ interface Recording {
 }
 
 /** One recorded turn: the mock plans a draft, the prose answers, and the trace is kept as the app keeps it. */
-async function record(options: { readonly reply?: string; readonly native?: boolean; readonly instructions?: string } = {}): Promise<Recording> {
+async function record(options: { readonly reply?: string; readonly native?: boolean; readonly instructions?: string; readonly languages?: LanguagePolicy } = {}): Promise<Recording> {
   const state = makeState();
   // A project with an instructions file puts its text inside an untrusted envelope, whose id is a digest of the turn id.
   if (options.instructions !== undefined) state.agentFiles = { ...state.agentFiles, instructions: { path: 'CAOTANG.md', text: options.instructions } };
@@ -74,6 +75,7 @@ async function record(options: { readonly reply?: string; readonly native?: bool
     decide: async () => ({ action: 'approve' }),
     sessionId: 'record',
     trace: store,
+    ...(options.languages === undefined ? {} : { languages: () => options.languages }),
   });
   const report = await session.submit(INTENT);
   return { state, before, store, turnId: report.turnId, gateway, body: projectBytes(state) };
@@ -517,3 +519,55 @@ function mockRespond(text: string) {
     respond: () => ({ content: text, finishReason: 'stop' as const }),
   };
 }
+
+/** The project as the writer has it now: The Storm moved since the recording into a new folder a read-deny keeps from the agent. */
+function madePrivate(run: Recording): { readonly current: ProjectState; readonly rules: () => { rules: readonly { id: string; effect: 'deny'; tool: string; scope: { subtree: string }; access: 'read'; source: 'app' }[] } } {
+  const current = cloneProjectState(run.state);
+  addFolder(current, { parentId: 'manuscript', title: 'Private', id: 'n_PRIVATE0001' });
+  moveNode(current, 'n_TEMPEST001', { parentId: 'n_PRIVATE0001' });
+  const rules = { rules: [{ id: 'r1', effect: 'deny' as const, tool: '*', scope: { subtree: 'n_PRIVATE0001' }, access: 'read' as const, source: 'app' as const }] };
+  return { current, rules: () => rules };
+}
+
+describe('replay: the recorded language policy', () => {
+  it('replays the first ordinary turn as a cassette when the recording pinned the app’s languages', async () => {
+    const run = await record({ languages: { ui: 'de', project: 'en' } });
+    const result = await replay({ mode: 'cassette', source: run.store, turnId: run.turnId, snapshot: run.before, clock: clock.now });
+
+    expect(result.stoppedAt).toBeUndefined();
+    expect(result.report?.status).toBe('applied');
+    expect(result.projectBytes).toBe(run.body);
+  });
+});
+
+describe('replay: today’s read-deny on today’s project', () => {
+  it('refuses a recorded call when a rule withholds a node only the current project places under its scope', async () => {
+    const run = await record();
+    const base = await mockGateway([mockRespond('A cheaper plan.')]);
+    const { current, rules } = madePrivate(run);
+
+    await expect(
+      replay({ mode: 'call', source: run.store, turnId: run.turnId, callIndex: 1, target: { profileId: await profileOf(base) }, gateway: base, rules, snapshot: run.before, current }),
+    ).rejects.toThrow(/withholds some of its text/);
+  });
+
+  it('refuses a recorded call under rules when it cannot see the current project', async () => {
+    const run = await record();
+    const base = await mockGateway([mockRespond('A cheaper plan.')]);
+    const { rules } = madePrivate(run);
+
+    await expect(
+      replay({ mode: 'call', source: run.store, turnId: run.turnId, callIndex: 1, target: { profileId: await profileOf(base) }, gateway: base, rules, snapshot: run.before }),
+    ).rejects.toThrow(ReplayRefusal);
+  });
+
+  it('withholds from a turn replay a scene the current project made private since the recording', async () => {
+    const run = await record();
+    const { current, rules } = madePrivate(run);
+
+    const result = await replay({ mode: 'cassette', source: run.store, turnId: run.turnId, snapshot: run.before, current, rules, clock: clock.now });
+
+    expect(result.report?.status).not.toBe('applied');
+    expect(result.drafts).toEqual([]);
+  });
+});
