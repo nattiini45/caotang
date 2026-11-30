@@ -366,6 +366,9 @@ importers:
       '@caotang/import-table':
         specifier: workspace:*
         version: link:../../packages/import-table
+      '@caotang/import-textbundle':
+        specifier: workspace:*
+        version: link:../../packages/import-textbundle
       '@caotang/import-xlsx':
         specifier: workspace:*
         version: link:../../packages/import-xlsx
@@ -1166,6 +1169,21 @@ importers:
         version: link:../import-read
 
   packages/import-table: {}
+
+  packages/import-textbundle:
+    dependencies:
+      '@caotang/import-core':
+        specifier: workspace:*
+        version: link:../import-core
+      '@caotang/import-html':
+        specifier: workspace:*
+        version: link:../import-html
+      '@caotang/import-markdown':
+        specifier: workspace:*
+        version: link:../import-markdown
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
 
   packages/import-xlsx:
     dependencies:

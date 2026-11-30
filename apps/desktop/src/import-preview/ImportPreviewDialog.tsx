@@ -366,7 +366,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
               <Trans>Detected: {{ detected: headerLine(plan.counts, codexRows.length) }}</Trans>
             </p>
 
-            <RuleChips source={source} settings={settings} onChange={askRule} destination={destination} folders={folders} onDestination={setDestination} customCommit={source.commit !== undefined} />
+            <RuleChips source={source} settings={settings} onChange={askRule} destination={destination} folders={folders} onDestination={setDestination} customCommit={source.commit !== undefined} fixed={source.fixedDestination?.(settings)} />
             {pendingRule === null ? null : (
               <div className="import-preview-ask" role="group" aria-label={t`Keep your manual edits?`}>
                 <p>
@@ -561,7 +561,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
                       }}
                     />
                     {networkLabel(option)}
-                    {option.detail === undefined ? null : <span className="import-preview-muted">{' '}{option.detail}</span>}
+                    {option.detail === undefined ? null : <span className="import-preview-muted">{option.detail}</span>}
                   </label>
                 ))}
               </fieldset>
@@ -692,6 +692,7 @@ function RuleChips({
   folders,
   onDestination,
   customCommit,
+  fixed,
 }: {
   source: ImportPreviewRequest['source'];
   settings: PreviewSettings;
@@ -700,6 +701,7 @@ function RuleChips({
   folders: readonly { readonly id: string; readonly title: string }[];
   onDestination: (id: string) => void;
   customCommit: boolean;
+  fixed?: 'research';
 }): ReactNode {
   useLingui();
   const chips = source.chips();
@@ -717,7 +719,14 @@ function RuleChips({
           </select>
         </label>
       ))}
-      {customCommit ? null : (
+      {customCommit ? null : fixed === 'research' ? (
+        <label>
+          <span><Trans>Into</Trans></span>
+          <select value="research" disabled onChange={() => undefined}>
+            <option value="research"><Trans>This project, Research</Trans></option>
+          </select>
+        </label>
+      ) : (
         <label>
           <span><Trans>Into</Trans></span>
           <select value={destination} onChange={(event) => onDestination(event.currentTarget.value)}>
@@ -919,6 +928,19 @@ function BinderPane({
   );
 }
 
+function splitKindWord(kind: PreviewMarker['kind']): string {
+  switch (kind) {
+    case 'part':
+      return t`part`;
+    case 'chapter':
+      return t`chapter`;
+    case 'scene':
+      return t`scene`;
+    case 'back-matter':
+      return t`back matter`;
+  }
+}
+
 /** The text pane: only the blocks in view are rendered; the spacers above and below keep the scroll height of the whole. */
 function TextPane({
   readOnly,
@@ -1008,8 +1030,8 @@ function TextPane({
             </div>
           )
         ) : (
-          <div className={`import-preview-marker is-${marker.kind}`} role="note" aria-label={t`Split: ${{ kind: marker.kind }}, because ${{ reason: marker.reason }}`}>
-            <span aria-hidden="true">✂</span> {marker.kind === 'scene' ? t`scene` : marker.kind} · {marker.reason}
+          <div className={`import-preview-marker is-${marker.kind}`} role="note" aria-label={t`Split: ${{ kind: splitKindWord(marker.kind) }}, because ${{ reason: marker.reason }}`}>
+            <span aria-hidden="true">✂</span> {splitKindWord(marker.kind)} · {marker.reason}
             {readOnly ? null : <button type="button" className="button is-quiet" aria-label={t`Remove this split (${{ reason: marker.reason }})`} onClick={() => onRemoveSplit(index)}>
               ×
             </button>}

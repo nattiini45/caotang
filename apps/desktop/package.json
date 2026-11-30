@@ -61,6 +61,7 @@
     "@caotang/import-table": "workspace:*",
     "@caotang/import-xlsx": "workspace:*",
     "@caotang/import-yw7": "workspace:*",
+    "@caotang/import-textbundle": "workspace:*",
     "@caotang/machine": "workspace:*",
     "@caotang/mcp-client": "workspace:*",
     "@caotang/pdf-fonts": "workspace:*",

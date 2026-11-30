@@ -9,7 +9,7 @@
  */
 /* lingui-set comment="The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)" */
 
-import { useRef, type ReactNode } from 'react';
+import { useContext, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
@@ -18,9 +18,11 @@ import { folderAccessSupported } from '../app/fs-access.js';
 import { pickedFolderFiles } from './import-folder-files.js';
 import { openImportPreview } from '../import-preview/requests.js';
 import { useReport } from './shared.js';
+import { ScriptImportBridgeContext } from './ScriptImport.js';
 
 export function ManuscriptImportActions(): ReactNode {
   const report = useReport();
+  const scriptBridge = useContext(ScriptImportBridgeContext);
   const textFile = useRef<HTMLInputElement>(null);
   const rtfFile = useRef<HTMLInputElement>(null);
   const rtfdFolder = useRef<HTMLInputElement>(null);
@@ -39,6 +41,8 @@ export function ManuscriptImportActions(): ReactNode {
   const novelWriterFolder = useRef<HTMLInputElement>(null);
   const markdownFile = useRef<HTMLInputElement>(null);
   const markdownFolder = useRef<HTMLInputElement>(null);
+  const textbundleFile = useRef<HTMLInputElement>(null);
+  const textbundleFolder = useRef<HTMLInputElement>(null);
 
   const failed = (file: File, failure: unknown): void => {
     const problem = failure instanceof Error ? failure.message : String(failure);
@@ -395,6 +399,75 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
+  const openTextPack = async (file: File): Promise<void> => {
+    try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      if (file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
+        report({ text: t`This TextPack is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { openTextBundleImport } = await import('../import-preview/textbundle-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const opened = await openTextBundleImport(file.name, { kind: 'open', reader: 'textbundle-zip', bytes });
+      if (opened.kind === 'fountain') {
+        scriptBridge?.importFountain(file.name, opened.text);
+        return;
+      }
+      openImportPreview({ source: opened.source });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  const openTextBundleFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+    if (list.length === 0) return;
+    try {
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const total = list.reduce((sum, file) => sum + file.size, 0);
+      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+        report({ text: t`The TextBundle is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { openTextBundleImport } = await import('../import-preview/textbundle-source.js');
+      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
+      if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
+        report({ text: t`The TextBundle is too large to import.`, tone: 'error' });
+        return;
+      }
+      const opened = await openTextBundleImport(top, { kind: 'open', reader: 'textbundle-folder', files: read });
+      if (opened.kind === 'fountain') {
+        scriptBridge?.importFountain(top, opened.text);
+        return;
+      }
+      openImportPreview({ source: opened.source });
+    } catch (failure) {
+      report({ text: t`The TextBundle could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
+  const openTextBundleFolder = async (files: readonly File[]): Promise<void> => {
+    const list = [...files];
+    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`TextBundle`;
+    await openTextBundleFiles(top, list.map((file) => ({
+      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
+      size: file.size,
+      read: async () => new Uint8Array(await file.arrayBuffer()),
+    })));
+  };
+
+  const pickTextBundleFolder = async (): Promise<void> => {
+    if (!folderAccessSupported()) {
+      textbundleFolder.current?.click();
+      return;
+    }
+    try {
+      const picked = await pickedFolderFiles();
+      if (picked !== null) await openTextBundleFiles(picked.name, picked.files);
+    } catch (failure) {
+      report({ text: t`The TextBundle could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
   const openAo3 = async (file: File): Promise<void> => {
     try {
       const { ao3PreviewSource, ao3SizeRefusal } = await import('../import-preview/ao3-source.js');
@@ -468,6 +541,12 @@ export function ManuscriptImportActions(): ReactNode {
       </button>
       <button type="button" className="button is-quiet" onClick={() => void pickMarkdownFolder()}>
         <Trans>Import Markdown folder…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => textbundleFile.current?.click()}>
+        <Trans>Import TextPack…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => void pickTextBundleFolder()}>
+        <Trans>Import TextBundle…</Trans>
       </button>
 
       <input
@@ -596,6 +675,32 @@ export function ManuscriptImportActions(): ReactNode {
           const list = files === null ? [] : [...files];
           event.currentTarget.value = '';
           if (list.length > 0) void openMarkdownFolder(list);
+        }}
+      />
+      <input
+        ref={textbundleFile}
+        type="file"
+        hidden
+        accept=".textpack,.zip,application/zip"
+        aria-label={t`TextPack file`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openTextPack(file);
+        }}
+      />
+      <input
+        ref={textbundleFolder}
+        type="file"
+        multiple
+        hidden
+        aria-label={t`TextBundle folder`}
+        {...{ webkitdirectory: '' }}
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          const list = files === null ? [] : [...files];
+          event.currentTarget.value = '';
+          if (list.length > 0) void openTextBundleFolder(list);
         }}
       />
       <input

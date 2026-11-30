@@ -28,7 +28,8 @@ type State =
   | { readonly reader: 'docx'; readonly bytes: Uint8Array; readonly archive: ImportArchive }
   | { readonly reader: 'odt'; readonly bytes: Uint8Array }
   | { readonly reader: 'yw7'; readonly bytes: Uint8Array }
-  | { readonly reader: 'novelwriter'; readonly archive: ImportArchive };
+  | { readonly reader: 'novelwriter'; readonly archive: ImportArchive }
+  | { readonly reader: 'textbundle'; readonly archive: ImportArchive };
 
 /** Flattens an RTF or archive refusal to a code and a message, so it survives the structured clone (an Error's own `code` does not). */
 function serialiseRtf(result: RtfReadResult | RtfdReadResult): SerializableRtfResult {
@@ -58,7 +59,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     }
     const { openFolder, openZip } = await import('@caotang/import-read/zip');
     const archive =
-      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'markdown-zip'
+      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip'
         ? await openZip(req.bytes)
         : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
     if (!archive.ok) throw new Error(archive.error.message);
@@ -68,6 +69,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     else if (req.reader === 'docx') state = { reader: 'docx', bytes: req.bytes, archive: archive.value };
     else if (req.reader === 'novelwriter' || req.reader === 'novelwriter-folder') state = { reader: 'novelwriter', archive: archive.value };
     else if (req.reader === 'markdown-zip' || req.reader === 'markdown-folder') state = { reader: 'markdown-archive', archive: archive.value };
+    else if (req.reader === 'textbundle-zip' || req.reader === 'textbundle-folder') state = { reader: 'textbundle', archive: archive.value };
     else state = { reader: 'rtfd', archive: archive.value };
   };
 
@@ -186,6 +188,17 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       // One Word file, or a zip of them: the archive's own entries say which.
       const single = state.archive.entry('word/document.xml') !== undefined;
       return { kind: 'docx', result: single ? await readDocxArchive(state.archive, req.options ?? {}) : await readDocxZip(state.bytes, req.options ?? {}) };
+    }
+
+    if (req.reader === 'textbundle') {
+      if (state.reader !== 'textbundle') throw new Error('The import reader is not a TextBundle reader.');
+      const { readTextBundle } = await import('@caotang/import-textbundle');
+      return { kind: 'textbundle', result: await readTextBundle(state.archive) };
+    }
+    if (req.reader === 'textbundle-inspect') {
+      if (state.reader !== 'textbundle') throw new Error('The import reader is not a TextBundle reader.');
+      const { inspectTextBundle } = await import('@caotang/import-textbundle');
+      return { kind: 'textbundle-inspect', result: await inspectTextBundle(state.archive) };
     }
     const { readRtf, readRtfd } = await import('@caotang/import-rtf');
     const options = {

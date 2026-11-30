@@ -30,6 +30,7 @@ proposed tree?* A source gives:
 | `load(progress, signal)` | Reads the file once, with a progress line the dialog shows and the dialog's Cancel as the abort. Optional. |
 | `prepare(settings, signal)` | Ensures the document for these settings is read, off the main thread where the reader runs in the Worker host (#390). The dialog calls it before planning whenever a reader chip or option changes; a source that caches by its own read key returns at once when the settings are already read. `plan` then reads the cached document synchronously. Optional. |
 | `prepared(settings)` | Whether `prepare` would return at once (the document is already read), so the dialog shows no reading flash for the default settings. Optional. |
+| `fixedDestination(settings)` | `research` when the source's plan already fixes the whole import there (a Bear `.bear2bk` backup in its note order); the dialog names that destination instead of offering a manuscript target the plan would not use. Optional. |
 | `dispose()` | Releases the source's reader (its Worker) when the preview closes or a newer import replaces it. Optional. |
 | `chips()` | The rule chips, each a choice: chapters at (Heading n / style "X" / "Chapter N" lines / page breaks / none), scenes at, Parts nest or flatten, front matter to manuscript / Research / skip. The splitter source (`splitter-source.ts`) makes these from #266's `Detected`. |
 | `options()` | Reader toggles: tracked changes, comments → notes, underline → italics, images, snapshots, codex auto-detect (decisions 5 and 6, on by default). An option with `network` (host, count, size) is a network step (decision 10): it starts **off** whatever the source says, and its label names the host, the count and the size. |
@@ -86,7 +87,7 @@ The preview's in-memory `import.preview` phase is `loading`, `failed` (reading f
 imports stage theirs. Its params: `parentId` (the manuscript, or a folder of the manuscript: folders are appended, never merged),
 `nodes` (the tree in reading order, each naming its parent folder by index; a top-level node goes under `parentId`, or under
 research with `place: 'research'`; a document may carry the import scene metadata of import-table.md §4), `vocabulary` (the terms to add), `codex` (`codex.importBatch` entries, which may name an
-imported document by index as `node`, other imported documents to attach as `alsoAttach`, and pending `import:` picture refs as `visualRefs`; a row may also carry outgoing relations to other rows or existing entries), and `pictures`.
+imported document by index as `node`, other imported documents to attach as `alsoAttach`, and pending `import:` picture refs as `visualRefs`; a row may also carry outgoing relations to other rows or existing entries), and `pictures`. A source may set `PreviewNode.place` to `research` on its **top-level** nodes to send its whole import to Research (a Bear `.bear2bk` backup); front and back matter also offer `manuscript` and `skip`.
 
 - **A document's kind.** A document node may carry `kind` — `screenplay`, `av-script` or `comic-script`, the kinds `binder.create`
   takes for a document — and the apply makes that kind of document; absent, the document is prose. A folder takes no kind. The
