@@ -46,6 +46,8 @@ export function ManuscriptImportActions(): ReactNode {
   const obsidianFolder = useRef<HTMLInputElement>(null);
   const obsidianZip = useRef<HTMLInputElement>(null);
 
+  const archiveLimits = async () => (await import('@caotang/import-read/zip')).ARCHIVE_LIMITS;
+
   const failed = (file: File, failure: unknown): void => {
     const problem = failure instanceof Error ? failure.message : String(failure);
     report({ text: t`${{ file: isolate(file.name) }} could not be read: ${{ problem }}`, tone: 'error' });
@@ -114,7 +116,7 @@ export function ManuscriptImportActions(): ReactNode {
     if (list.length === 0) return;
     try {
       const { rtfdPreviewSource } = await import('../import-preview/rtf-source.js');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const total = list.reduce((sum, file) => sum + file.size, 0);
       if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The RTFD package is too large to import.`, tone: 'error' });
@@ -141,7 +143,7 @@ export function ManuscriptImportActions(): ReactNode {
       // The size is checked before the file is loaded into memory, as the plain-text and RTF actions do: a 4 GB pick must be
       // refused with a sentence, not crash the tab on its way to the reader's own cap.
       const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const refusal = htmlSizeRefusal(file.name, file.size, zip ? ARCHIVE_LIMITS.maxArchiveBytes : MAX_TEXT_BYTES);
       if (refusal !== undefined) {
         report({ text: refusal, tone: 'error' });
@@ -158,7 +160,7 @@ export function ManuscriptImportActions(): ReactNode {
   const openEpub = async (file: File): Promise<void> => {
     try {
       const { epubPreviewSource, epubSizeRefusal } = await import('../import-preview/epub-source.js');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const refusal = epubSizeRefusal(file.name, file.size, ARCHIVE_LIMITS.maxArchiveBytes);
       if (refusal !== undefined) {
         report({ text: refusal, tone: 'error' });
@@ -184,7 +186,7 @@ export function ManuscriptImportActions(): ReactNode {
   const openDocx = async (file: File): Promise<void> => {
     try {
       const { docxPreviewSource, docxSizeRefusal } = await import('../import-preview/docx-source.js');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const refusal = docxSizeRefusal(file.name, file.size, ARCHIVE_LIMITS.maxArchiveBytes);
       if (refusal !== undefined) {
         report({ text: refusal, tone: 'error' });
@@ -204,7 +206,7 @@ export function ManuscriptImportActions(): ReactNode {
       if (file.size > XML_LIMITS.maxInput) {
         const [first, second] = new Uint8Array(await file.slice(0, 4).arrayBuffer());
         const maxBytes = first === 0x50 && second === 0x4b
-          ? (await import('@caotang/import-read/zip')).ARCHIVE_LIMITS.maxArchiveBytes
+          ? (await archiveLimits()).maxArchiveBytes
           : XML_LIMITS.maxInput;
         const refusal = odtSizeRefusal(file.name, file.size, maxBytes);
         if (refusal !== undefined) {
@@ -283,7 +285,7 @@ export function ManuscriptImportActions(): ReactNode {
 
   const openNovelWriterZip = async (file: File): Promise<void> => {
     try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       if (file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
         report({ text: t`This novelWriter zip is too large to import.`, tone: 'error' });
         return;
@@ -299,7 +301,7 @@ export function ManuscriptImportActions(): ReactNode {
   const openNovelWriterFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
     if (list.length === 0) return;
     try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const total = list.reduce((sum, file) => sum + file.size, 0);
       if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The novelWriter project folder is too large to import.`, tone: 'error' });
@@ -344,7 +346,7 @@ export function ManuscriptImportActions(): ReactNode {
     try {
       const zip = /\.zip$/i.test(file.name) || file.type === 'application/zip';
       const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       if (!zip && file.size > MAX_TEXT_BYTES) {
         report({ text: t`This Markdown file is too large to import.`, tone: 'error' });
         return;
@@ -364,7 +366,7 @@ export function ManuscriptImportActions(): ReactNode {
   const openMarkdownFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
     if (list.length === 0) return;
     try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const total = list.reduce((sum, file) => sum + file.size, 0);
       if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The Markdown folder is too large to import.`, tone: 'error' });
@@ -404,7 +406,7 @@ export function ManuscriptImportActions(): ReactNode {
   const openObsidianZip = async (file: File): Promise<void> => {
     try {
       const { obsidianZipPreviewSource } = await import('../import-preview/obsidian-source.js');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       if (file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
         report({ text: t`The Obsidian vault is too large to import.`, tone: 'error' });
         return;
@@ -422,7 +424,7 @@ export function ManuscriptImportActions(): ReactNode {
     if (list.length === 0) return;
     try {
       const { obsidianPreviewSource } = await import('../import-preview/obsidian-source.js');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const total = list.reduce((sum, file) => sum + file.size, 0);
       if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The Obsidian vault is too large to import.`, tone: 'error' });
@@ -464,7 +466,7 @@ export function ManuscriptImportActions(): ReactNode {
 
   const openTextPack = async (file: File): Promise<void> => {
     try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       if (file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
         report({ text: t`This TextPack is too large to import.`, tone: 'error' });
         return;
@@ -485,7 +487,7 @@ export function ManuscriptImportActions(): ReactNode {
   const openTextBundleFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
     if (list.length === 0) return;
     try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const total = list.reduce((sum, file) => sum + file.size, 0);
       if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The TextBundle is too large to import.`, tone: 'error' });
@@ -536,7 +538,7 @@ export function ManuscriptImportActions(): ReactNode {
       const { ao3PreviewSource, ao3SizeRefusal } = await import('../import-preview/ao3-source.js');
       const epub = /\.epub$/i.test(file.name);
       const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      const ARCHIVE_LIMITS = await archiveLimits();
       const refusal = ao3SizeRefusal(file.name, file.size, epub ? ARCHIVE_LIMITS.maxArchiveBytes : MAX_TEXT_BYTES);
       if (refusal !== undefined) {
         report({ text: refusal, tone: 'error' });
