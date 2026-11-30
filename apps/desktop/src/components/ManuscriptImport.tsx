@@ -404,6 +404,11 @@ export function ManuscriptImportActions(): ReactNode {
   const openObsidianZip = async (file: File): Promise<void> => {
     try {
       const { obsidianZipPreviewSource } = await import('../import-preview/obsidian-source.js');
+      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+      if (file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
+        report({ text: t`The Obsidian vault is too large to import.`, tone: 'error' });
+        return;
+      }
       const bytes = new Uint8Array(await file.arrayBuffer());
       openImportPreview({ source: obsidianZipPreviewSource(file.name, bytes) });
     } catch (failure) {

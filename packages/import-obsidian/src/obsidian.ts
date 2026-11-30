@@ -69,6 +69,7 @@ export function preprocessObsidian(text: string, namespace?: string): ObsidianPr
   const out: string[] = [];
   let inFence = false;
   let fenceChar = '';
+  let fenceLength = 0;
   let inComment = false;
   let commentBuf = '';
 
@@ -79,11 +80,15 @@ export function preprocessObsidian(text: string, namespace?: string): ObsidianPr
     const fence = line.match(/^\s*(`{3,}|~{3,})/);
     if (fence !== null) {
       const mark = fence[1]?.[0] ?? '`';
+      const runLength = fence[1]?.length ?? 0;
+      const closingRest = line.slice((fence[0]?.length ?? 0)).trim();
       if (!inFence) {
         inFence = true;
         fenceChar = mark;
-      } else if (mark === fenceChar) {
+        fenceLength = runLength;
+      } else if (mark === fenceChar && runLength >= fenceLength && closingRest === '') {
         inFence = false;
+        fenceLength = 0;
       }
       out.push(line);
       continue;
@@ -92,6 +97,13 @@ export function preprocessObsidian(text: string, namespace?: string): ObsidianPr
       out.push(line);
       continue;
     }
+
+    // Protect inline code so none of the rewrites below touch it.
+    const spans: string[] = [];
+    line = line.replace(/`[^`\n]*`/g, (whole) => {
+      spans.push(whole);
+      return `${CODE_OPEN}${spans.length - 1}${CODE_CLOSE}`;
+    });
 
     // `%%comments%%` may span lines; carry the open state and buffer across them.
     if (inComment) commentBuf += '\n';
@@ -122,13 +134,6 @@ export function preprocessObsidian(text: string, namespace?: string): ObsidianPr
       }
     }
     line = normal.join('');
-
-    // Protect inline code so none of the rewrites below touch it.
-    const spans: string[] = [];
-    line = line.replace(/`[^`\n]*`/g, (whole) => {
-      spans.push(whole);
-      return `${CODE_OPEN}${spans.length - 1}${CODE_CLOSE}`;
-    });
 
     // A callout opens with `> [!type]`; keep it a blockquote and name its type.
     const callout = line.match(/^(\s*)>\s*\[!([A-Za-z-]+)\][+-]?\s*(.*)$/);

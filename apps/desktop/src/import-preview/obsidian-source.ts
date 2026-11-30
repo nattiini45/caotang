@@ -41,29 +41,36 @@ export function obsidianErrorText(error: ObsidianError): string {
   }
 }
 
-/** Attach each scene's front-matter facts, keyed by the note its first block came from. */
+/** Attach each scene's front-matter facts once, keyed by the note its leaf scene came from. */
 function attachFacts(tree: readonly PreviewNode[], read: ObsidianImport): readonly PreviewNode[] {
+  const attached = new Set<string>();
   const factsFor = (node: PreviewNode): PreviewNode => {
     const block = read.document.blocks[node.startBlock];
     const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-    const facts = unit === undefined ? undefined : read.frontMatter[unit];
+    const leafScene = node.children === undefined && (node.role === 'scene' || node.role === 'text');
+    const facts = unit === undefined || !leafScene || attached.has(unit) ? undefined : read.frontMatter[unit];
     const children = node.children === undefined ? undefined : attachFacts(node.children, read);
     if (facts === undefined) return children === undefined ? node : { ...node, children };
+    if (unit !== undefined) attached.add(unit);
     const { scene, notes } = facts;
     const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
     if (scene.status !== undefined) fields['status'] = scene.status;
     if (scene.label !== undefined) fields['label'] = scene.label;
-    return {
+    const sceneMeta = { ...(node.sceneMeta ?? {}) };
+    if (scene.pov !== undefined) sceneMeta.pov = scene.pov;
+    if (scene.dayOffset !== undefined) sceneMeta.dayOffset = scene.dayOffset;
+    if (scene.storyPart !== undefined) sceneMeta.storyPart = scene.storyPart;
+    const withFacts = {
       ...node,
-      ...(children === undefined ? {} : { children }),
       ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
       ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
-      ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}\n\n${notes}` }),
-      ...(scene.pov === undefined ? {} : { pov: scene.pov }),
-      ...(scene.dayOffset === undefined ? {} : { dayOffset: scene.dayOffset }),
-      ...(scene.storyPart === undefined ? {} : { storyPart: scene.storyPart }),
+      ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}
+
+${notes}` }),
+      ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
       ...(Object.keys(fields).length === 0 ? {} : { fields }),
     };
+    return children === undefined ? withFacts : { ...withFacts, children };
   };
   return tree.map(factsFor);
 }

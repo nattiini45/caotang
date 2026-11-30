@@ -74,6 +74,12 @@ export function resolveAttachment(target: string, notePath: string, paths: reado
       ? normalizePath(dropSlashes(target))
       : null;
   if (exact !== null && paths.includes(exact)) return exact;
+  const given = normalizePath(dropSlashes(target));
+  if (target.includes('/')) {
+    if (paths.includes(given)) return given;
+    const suffix = matchesPathSuffix(paths, given);
+    if (suffix !== null) return suffix;
+  }
   const name = target.split('/').pop() ?? target;
   const matches = paths.filter((path) => (path.split('/').pop() ?? '') === name);
   if (matches.length === 0) return null;
@@ -86,6 +92,11 @@ export function resolveAttachment(target: string, notePath: string, paths: reado
     if (inFolder.length > 0) return shortest(inFolder);
   }
   return shortest(matches);
+}
+
+function matchesPathSuffix(paths: readonly string[], given: string): string | null {
+  const matches = paths.filter((path) => path === given || path.endsWith(`/${given}`));
+  return matches.length === 0 ? null : shortest(matches);
 }
 
 /** The path prefix an `attachmentFolderPath` names, or null when it does not constrain the search. */

@@ -87,6 +87,14 @@ export function parseLongformIndex(frontMatter: readonly string[]): LongformInde
   };
 }
 
+function yamlScalar(value: string): string {
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    try { return JSON.parse(value) as string; } catch { return value.slice(1, -1); }
+  }
+  if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
+  return value;
+}
+
 /** Collect a `- item` list (which may nest `- Part:` with its own indented list) from the block. */
 function collectList(block: readonly Line[], from: number, parentIndent: number): { items: LongformScene[]; next: number } {
   const items: LongformScene[] = [];
@@ -101,7 +109,7 @@ function collectList(block: readonly Line[], from: number, parentIndent: number)
       continue;
     }
     if (!line.text.startsWith('-') || (line.text[1] !== ' ' && line.text[1] !== '\t')) break;
-    const value = line.text.slice(1).trim();
+    const value = yamlScalar(line.text.slice(1).trim());
     const partTitle = value.endsWith(':') ? value.slice(0, -1).trim() : null;
     if (partTitle !== null) {
       const nested = collectList(block, i + 1, itemIndent);

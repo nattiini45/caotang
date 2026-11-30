@@ -240,4 +240,12 @@ describe('the Obsidian vault reader (#281)', () => {
     if (!result.ok) throw new Error('read failed');
     expect(result.value.document.blocks.map((block) => block.kind === 'heading' || block.kind === 'para' ? block.text : '')).toContain('The body stays.');
   });
+  it('turns a Dataview wikilink property into a codex relation', async () => {
+    const result = await readObsidianVault(vaultOf({
+      'Characters/Elena.md': '---\ntype: character\n---\nmentor:: [[Ada]]\n',
+      'Ada.md': 'Ada.',
+    }));
+    if (!result.ok) throw new Error('read failed');
+    expect(result.value.codex[0]?.relations).toEqual([{ target: 'Ada' }]);
+  });
 });

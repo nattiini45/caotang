@@ -41,4 +41,8 @@ describe('the Obsidian vault helpers (#281)', () => {
     expect(resolveAttachment('assets/pic.png', 'Scenes/One.md', paths, '', 'absolute')).toBe('assets/pic.png');
     expect(resolveAttachment('missing/pic.png', 'Scenes/One.md', paths, '', 'absolute')).toBe('assets/pic.png');
   });
+  it('uses directory components of a shortest-format link before the basename fallback', () => {
+    const paths = ['elsewhere/pic.png', 'folderA/pic.png'];
+    expect(resolveAttachment('folderA/pic.png', 'Scenes/One.md', paths, '')).toBe('folderA/pic.png');
+  });
 });

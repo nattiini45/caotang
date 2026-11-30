@@ -72,4 +72,16 @@ describe('the Obsidian preprocessor (#281)', () => {
     expect(read.wikilinks).toBe(1);
     expect(read.keywords).toEqual([]);
   });
+  it('leaves comment markers inside inline code untouched', () => {
+    const read = preprocessObsidian('Keep `%%literal%%` in code.');
+    expect(read.body).toBe('Keep `%%literal%%` in code.');
+    expect(read.notes).toEqual([]);
+  });
+
+  it('closes a fence only at its opening run length', () => {
+    const read = preprocessObsidian('````\n```\n![[inside.md]]\n````\n![[outside.md]]');
+    expect(read.body).toContain('![[inside.md]]');
+    expect(read.body).not.toContain('![[outside.md]]');
+    expect(read.embeds).toHaveLength(1);
+  });
 });

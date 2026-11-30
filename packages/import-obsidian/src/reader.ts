@@ -70,11 +70,13 @@ const listOf = (field: FrontMatterField | undefined): string[] => {
 
 const valueText = (field: FrontMatterField): string => scalarOf(field) ?? '';
 
-const relationTargets = (fields: ReadonlyMap<string, FrontMatterField>): { target: string }[] => {
+const relationTargets = (fields: ReadonlyMap<string, FrontMatterField>, dataview: Record<string, string> = {}): { target: string }[] => {
   const out: { target: string }[] = [];
-  for (const [key, field] of fields) {
+  const values = new Map<string, string>();
+  for (const [key, value] of Object.entries(dataview)) values.set(key, value);
+  for (const [key, field] of fields) values.set(key, valueText(field));
+  for (const [key, value] of values) {
     if (['title', 'aliases', 'type', 'category', 'tags'].includes(key.toLowerCase())) continue;
-    const value = valueText(field);
     const link = value.match(/^\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]$/);
     if (link !== null && (link[1] ?? '') !== '') out.push({ target: link[1] as string });
   }
@@ -180,7 +182,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     if (type !== null) {
       const kept = [...propertyLines(fields), ...Object.entries(pre.dataview).map(([key, value]) => `${key}: ${value}`)];
       const body = [pre.body.trim(), ...(kept.length === 0 ? [] : [kept.join('\n')]), ...(pre.notes.length === 0 ? [] : [`Comments\n${pre.notes.map((note) => `- ${note}`).join('\n')}`])].filter((part) => part !== '').join('\n\n');
-      codex.push({ path, name: props['title'] ?? name, type, aliases, keywords, body, relations: relationTargets(fields) });
+      codex.push({ path, name: props['title'] ?? name, type, aliases, keywords, body, relations: relationTargets(fields, pre.dataview) });
       continue;
     }
 

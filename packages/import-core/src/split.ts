@@ -381,7 +381,8 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
         if (f.level === top) countAtTop++;
       }
       const chosenLevel = rules.chapters.kind === 'heading' ? rules.chapters.level : 0;
-      if (top === minLevel && countAtTop === 1 && chosenLevel !== top) titleIndex = firstHeading;
+      const hasDeclaredChapter = facts.some((fact) => fact.chapter);
+      if (!hasDeclaredChapter && top === minLevel && countAtTop === 1 && chosenLevel !== top) titleIndex = firstHeading;
     }
   }
 
@@ -455,8 +456,9 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
     case 'heading': {
       const level = chapterRule.level;
       let partLevel = 0;
-      // A level above the chapters is a Part even when it appears once (a Longform index's single Part, #281); the title is excluded below.
-      for (const l of usedLevels) if (l < level && (levelCount.get(l) ?? 0) >= 1) partLevel = l;
+      // A declared Longform level above the chapters is a Part even when it appears once; generic heading imports still need the repeated level. The title is excluded below.
+      const declaredChapters = facts.some((fact) => fact.chapter);
+      for (const l of usedLevels) if (l < level && (levelCount.get(l) ?? 0) >= (declaredChapters ? 1 : 2)) partLevel = l;
       if (partLevel) partsInfo = { level: partLevel };
       for (let i = 0; i < n; i++) {
         const f = facts[i] as Fact;
