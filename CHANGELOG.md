@@ -7,15 +7,12 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 ### Changed
 
 - **Hosted crypto follow-ups (#797, #798, #799, #800, #801, #802, #803).** The sealed provider-key vault is padded to size buckets, so its size no longer reveals how many provider keys it holds. A remembered device is bound to its account, and a device remembered before this asks for the passphrase once more. A pasted recovery key with non-breaking spaces between its groups is read. A save whose first attempt landed while its answer was lost is no longer reported as a change from another device. The hosted spec now states the vault key's nonce budget, the 32-bit recovery checksum, and that a server can freeze a project at one version undetected.
+- **Clearer run spend line.** The agent's spend line now reads, for example, "53 tokens used · 0:01 worked of 10:00 allowed", in the live panel, interrupted-run cards and run history alike, so elapsed time is no longer mistaken for a step count. English and German (#589).
 
 ### Added
 
 - **Go to a view from the keyboard in the desktop app.** The **View** menu goes to Write, Board, Timeline, Codex and Pictures on Ctrl+1 to 5 (Cmd on a Mac), and to the Binder, the Findings and the agent's last log on Ctrl+6 to 8. The browser app keeps these keys for its tabs, so it has Search instead. The English and German guides list the keys (#492).
 - **Import TextBundle and TextPack.** **Import TextPack…** reads a `.textpack` (a zipped TextBundle) and **Import TextBundle…** a `.textbundle` package folder, the Markdown interchange of Ulysses, Bear and iA Writer, through the shared import preview in one undo step. The bundle's `text.md` is read as Markdown and the app is named from its `info.json`; Ulysses `%%` comments and `++marked++` text become scene notes, Bear `#tags` become scene keywords, and iA Writer's trailing Authorship block is kept out of the body, with the report counting each. A bundle holding only a Fountain script is routed to **Import script**, while a Fountain bundle in a mixed container becomes a screenplay document beside the Markdown notes. A container of many bundles imports too: a Ulysses group export in folder order and a Bear `.bear2bk` backup oldest first, each note a chapter and its pictures keeping their own bytes. A Bear backup goes into Research, offers its tags as keywords or as a folder per tag, and keeps its creation and modification dates as a note line. iA Writer Content Blocks come in in index order, pictures with their captions and CSV rows as paragraphs, with every unresolved block named in the report. The English and German guides describe the new import (#282).
-
-### Changed
-
-- **Clearer run spend line.** The agent's spend line now reads, for example, "53 tokens used · 0:01 worked of 10:00 allowed", in the live panel, interrupted-run cards and run history alike, so elapsed time is no longer mistaken for a step count. English and German (#589).
 
 ### Fixed
 
