@@ -28,6 +28,7 @@ import { redactDeep, textOf, type ChatMessage, type ChatRole, type FinishReason,
 import type { CommandError, Result } from '@caotang/bus';
 
 import { canonicalJson, isRecord } from '../util.js';
+import type { LanguagePolicy } from './context.js';
 import type { CardRecord, TraceEntry, TurnReport } from './events.js';
 import type { SourcedRule } from '../rules.js';
 
@@ -89,6 +90,8 @@ export interface TurnStartRecord extends Base {
   readonly kind: 'turn.start';
   readonly turnId: string;
   readonly intent: Text;
+  /** The languages the turn pinned at its start (i18n §6.1), so a replay assembles the same system message. Absent: none were pinned. */
+  readonly languages?: LanguagePolicy;
 }
 export interface MachineTraceRecord extends Base {
   readonly kind: 'machine';

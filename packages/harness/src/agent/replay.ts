@@ -38,6 +38,7 @@ import { LAYER_NAMES } from '@caotang/context';
 import { createMockProvider, type MockResponse, type MockScript } from '@caotang/gateway/mock';
 import { cloneProjectState, countBody, nodeById, type ProjectState } from '@caotang/store';
 
+import { scopeNodes, type RuleSet } from '../rules.js';
 import { createHarness, type HarnessOptions } from '../runtime.js';
 import { canonicalJson } from '../util.js';
 import { createContextPort } from './context.js';
@@ -55,6 +56,7 @@ import type {
   TraceMessage,
   TraceRecord,
   TraceSink,
+  TurnStartRecord,
 } from './trace.js';
 
 export type ReplayMode = 'call' | 'turn' | 'cassette';
@@ -279,6 +281,11 @@ export interface ReplayRequest {
   readonly target?: ReplayTarget;
   /** The project as it was when the turn started; required for `turn` and `cassette`, which run on a copy of it. */
   readonly snapshot?: ProjectState;
+  /**
+   * The project as the writer has it now. Today's rules are resolved against it as well as against the snapshot, so a node moved under
+   * a read-deny since the recording stays withheld; under rules, a call replay without it is refused.
+   */
+  readonly current?: ProjectState;
   /** The gateway the turn's calls go through, for `call` and `turn`. */
   readonly gateway?: Gateway;
   /**
@@ -570,15 +577,20 @@ async function callReplay(request: ReplayRequest, calls: readonly RecordedCall[]
   // A call replay sends a prompt that was rendered when it was recorded, so a rule the writer added since cannot be applied to it:
   // what can be done is to refuse when the project withholds anything at all, and say which way to replay instead.
   if (request.rules !== undefined) {
-    if (request.snapshot === undefined) {
+    const rules = request.rules;
+    const states = [request.snapshot, request.current].filter((state): state is ProjectState => state !== undefined);
+    if (states.length === 0) {
       throw new ReplayRefusal('no-snapshot', 'This project has rules, and a call replay cannot check a rendered prompt against them; replay the turn instead, which is assembled again under the rules.');
     }
-    const guarded = createHarness({ state: cloneProjectState(request.snapshot), ports: createAgentPorts(), rules: request.rules });
-    if (guarded.withheldAnywhere().size > 0) {
+    // Today's rules are resolved on the project as it is now too: a scene moved under a read-deny since the recording is withheld today.
+    if (states.some((state) => createHarness({ state: cloneProjectState(state), ports: createAgentPorts(), rules }).withheldAnywhere().size > 0)) {
       throw new ReplayRefusal(
         'withheld-text',
         'This project withholds some of its text from the model, and a recorded prompt cannot be filtered: replay the whole turn instead, which is assembled again under the project’s rules.',
       );
+    }
+    if (request.current === undefined) {
+      throw new ReplayRefusal('no-snapshot', 'This project has rules, and a call replay cannot check a recorded prompt against the project as it is now; replay the turn instead, which is assembled again under the rules.');
     }
   }
   const call = callAt(calls, request.callIndex);
@@ -636,7 +648,7 @@ async function turnReplay(request: ReplayRequest, calls: readonly RecordedCall[]
     state: scratch,
     ports: createAgentPorts(),
     ...(request.clock === undefined ? {} : { clock: request.clock }),
-    ...(request.rules === undefined ? {} : { rules: request.rules }),
+    ...(request.rules === undefined ? {} : { rules: request.current === undefined ? request.rules : pinnedRules(request.rules, request.current) }),
   });
   const decisions = recordedDecisions(request.source, request.turnId);
   const collected: TraceInput[] = [];
@@ -663,6 +675,8 @@ async function turnReplay(request: ReplayRequest, calls: readonly RecordedCall[]
     return { action: 'cancel' };
   };
 
+  // The turn's own language line, as recorded: the app pins one on every turn, and the system message a cassette matches carries it.
+  const languages = languagesOf(request.source, request.turnId);
   replays += 1;
   const session = createAgentSession({
     harness,
@@ -673,6 +687,7 @@ async function turnReplay(request: ReplayRequest, calls: readonly RecordedCall[]
     ...(pinned === undefined ? {} : { profileId: pinned.profileId, ...(pinned.model === undefined ? {} : { model: pinned.model }), ...(pinned.thinking === undefined ? {} : { thinking: pinned.thinking }) }),
     // Its own name, so a replay's ledger rows never fold into the original turn's, nor into an earlier replay's (§8.1).
     sessionId: `${request.sessionId ?? `replay-${request.turnId}`}-${replays}`,
+    ...(languages === undefined ? {} : { languages: () => languages }),
     ...(request.maxModelCalls === undefined ? {} : { maxModelCalls: request.maxModelCalls }),
     ...(request.clock === undefined ? {} : { clock: request.clock }),
     trace: sink,
@@ -722,6 +737,25 @@ function earlierTurns(source: ReplaySource, turnId: string): boolean {
   const turns = source.records().filter((record): record is Extract<TraceRecord, { kind: 'turn.start' }> => record.kind === 'turn.start');
   const at = turns.findIndex((turn) => turn.turnId === turnId);
   return at > 0;
+}
+
+/**
+ * Today's rules, each deny also pinned to the nodes its scope covers in the current project: the scratch copy holds the older tree, where
+ * a folder made private since may not exist or may not yet hold the scene, and a replay withholds what the writer withholds now.
+ */
+function pinnedRules(rules: () => RuleSet, current: ProjectState): () => RuleSet {
+  return () => {
+    const set = rules();
+    const pinned = set.rules.flatMap((rule) =>
+      rule.effect !== 'deny' || rule.scope === undefined ? [] : [...(scopeNodes(rule.scope, current.manifest.tree) ?? [])].map((id) => ({ ...rule, scope: { subtree: id } })),
+    );
+    return { ...set, rules: [...set.rules, ...pinned] };
+  };
+}
+
+function languagesOf(source: ReplaySource, turnId: string): TurnStartRecord['languages'] {
+  for (const record of source.records(turnId)) if (record.kind === 'turn.start') return record.languages;
+  return undefined;
 }
 
 function intentOf(source: ReplaySource, turnId: string): string | undefined {

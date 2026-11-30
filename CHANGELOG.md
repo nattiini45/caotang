@@ -8,6 +8,10 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 - **Import TextBundle and TextPack.** **Import TextPack…** reads a `.textpack` (a zipped TextBundle) and **Import TextBundle…** a `.textbundle` package folder, the Markdown interchange of Ulysses, Bear and iA Writer, through the shared import preview in one undo step. The bundle's `text.md` is read as Markdown and the app is named from its `info.json`; Ulysses `%%` comments and `++marked++` text become scene notes, Bear `#tags` become scene keywords, and iA Writer's trailing Authorship block is kept out of the body, with the report counting each. A bundle holding only a Fountain script is routed to **Import script**, while a Fountain bundle in a mixed container becomes a screenplay document beside the Markdown notes. A container of many bundles imports too: a Ulysses group export in folder order and a Bear `.bear2bk` backup oldest first, each note a chapter and its pictures keeping their own bytes. A Bear backup goes into Research, offers its tags as keywords or as a folder per tag, and keeps its creation and modification dates as a note line. iA Writer Content Blocks come in in index order, pictures with their captions and CSV rows as paragraphs, with every unresolved block named in the report. The English and German guides describe the new import (#282).
 
+### Fixed
+
+- **Replay keeps the writer's language line and today's privacy.** A cassette replay of an ordinary app turn no longer stops with a protocol error, because the trace now records the turn's languages and the replay uses them again (#826). A replay withholds a scene moved into a private folder after the recording, and a single-call replay refuses rather than resend it (#828).
+
 ## 0.2.0
 
 ### Added
