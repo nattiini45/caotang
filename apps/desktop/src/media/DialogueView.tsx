@@ -371,9 +371,10 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
                 </button>
               </div>
             ) : null}
+            <div className="dlg-edit-mode">
             <SegmentedControl
               aria-label={t`How to edit the dialogue`}
-              className="segmented dlg-edit-mode"
+              className="segmented"
               value={editMode}
               onValueChange={(next) => {
                 if (next === 'lines' || next === 'ink') setEditMode(next);
@@ -383,6 +384,7 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
               <SegmentedControlItem value="lines" className="segmented-item" title={t`The spoken lines, one row each`}><Trans>Lines</Trans></SegmentedControlItem>
               <SegmentedControlItem value="ink" className="segmented-item" title={t`The Ink source, edited as text`}><Trans>Source</Trans></SegmentedControlItem>
             </SegmentedControl>
+            </div>
             {editMode === 'lines' ? (
               <div className="dlg-lines-edit" aria-label={t`Dialogue lines`}>
                 <LineEditor sections={lineSections} onEdit={onLineEdit} />
