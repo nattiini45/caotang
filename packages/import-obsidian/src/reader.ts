@@ -6,7 +6,7 @@
  */
 
 import type { ImportDocument } from '@caotang/import-core';
-import { parseMarkdownBody, splitFrontMatter, mapFrontMatter, mapScalarFields, dropUnresolvedPictures, pictureRefusal, type MarkdownFileFacts } from '@caotang/import-markdown';
+import { parseMarkdownBody, splitFrontMatter, mapFrontMatter, mapScalarFields, dropUnresolvedPictures, pictureRefusal, naturalCompare, type MarkdownFileFacts } from '@caotang/import-markdown';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { parseFrontMatterFields, type FrontMatterField } from '@caotang/store/frontmatter';
 import { preprocessObsidian } from './obsidian.js';
@@ -95,20 +95,20 @@ const propertyLines = (fields: ReadonlyMap<string, FrontMatterField>): string[] 
 function isNote(path: string): boolean {
   if (!MD_EXT.test(path)) return false;
   const lower = path.toLowerCase();
-  if (lower.startsWith('.obsidian/') || lower.startsWith('.trash/')) return false;
+  if (lower.startsWith('.obsidian/') || lower.includes('/.obsidian/') || lower.startsWith('.trash/') || lower.includes('/.trash/')) return false;
   if (lower.includes('/templates/') || lower.startsWith('templates/')) return false;
   return true;
 }
 
 function isSkipped(path: string): boolean {
   const lower = path.toLowerCase();
-  return lower.startsWith('.obsidian/') || lower.startsWith('.trash/') || lower.endsWith('.canvas') || lower.endsWith('.base') || lower.includes('/templates/') || lower.startsWith('templates/');
+  return lower.startsWith('.obsidian/') || lower.includes('/.obsidian/') || lower.startsWith('.trash/') || lower.includes('/.trash/') || lower.endsWith('.canvas') || lower.endsWith('.base') || lower.includes('/templates/') || lower.startsWith('templates/');
 }
 
 /** Read an Obsidian vault opened as an archive. */
 export async function readObsidianVault(archive: ImportArchive, options: ObsidianOptions = {}): Promise<ObsidianResult> {
   const paths = archive.entries.map((entry) => entry.path);
-  const notePaths = paths.filter(isNote);
+  const notePaths = paths.filter(isNote).sort(naturalCompare);
   const skipped = [...paths.filter(isSkipped)];
   if (notePaths.length === 0) return { ok: false, error: { kind: 'no-markdown' } };
 
@@ -305,10 +305,10 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     for (const scene of longform.scenes) emitScene(scene, false);
     const unlisted = [...manuscriptNotes.keys()].filter((path) => !used.has(path));
     if (options.unlisted === true && unlisted.length > 0) {
-      blocks.push({ kind: 'heading', level: 1, text: 'Unlisted scenes', md: `# Unlisted scenes`, src: { topLevel: true } });
+      blocks.push({ kind: 'heading', level: 1, text: 'Unlisted scenes', md: `# Unlisted scenes` });
       for (const path of unlisted) {
         const name = (path.split('/').pop() ?? path).replace(MD_EXT, '');
-        blocks.push({ kind: 'heading', level: 2, text: name, md: `## ${name}`, src: { sourceUnit: path, topLevel: true } });
+        blocks.push({ kind: 'heading', level: 2, text: name, md: `## ${name}`, src: { sourceUnit: path } });
         emitNote(path);
       }
     }

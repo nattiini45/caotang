@@ -425,7 +425,8 @@ export const BUDGET = {
   // before every call, so a dynamic import would only trade these bytes for a chunk that must load before the first request; the
   // loopback test reuses the gateway's `isLocalBase` rather than a second predicate; nothing is duplicated and no dependency,
   // stylesheet or chunk was added. The ceiling is the measurement plus about 1%, as CONTRIBUTING's rule sets. [bundle-raise rule 2026-11-24]
-  totalJs: 9_322_000,
+  // The Obsidian import (#281): 9,337.4 kB measured. Named: the reader package, preview source, Worker protocol and catalogue strings, all on-use chunks; first load stays under its ceiling. The ceiling is the measurement rounded up to the thousand. [delegated 2026-11-30]
+  totalJs: 9_338_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap

@@ -60,4 +60,19 @@ describe('the Longform index', () => {
     const split = splitImport(result.value.document);
     expect(split.tree.filter((node) => node.role === 'chapter').map((node) => node.title)).toEqual(['Scene Only']);
   });
+  it('groups imported unlisted scenes in one folder', async () => {
+    const index = '---\nlongform:\n  format: scenes\n  title: My Novel\n  draftNumber: 1\n  scenes:\n    - Scene A\n---\n';
+    const archive = openFolder([
+      file('Index.md', index),
+      file('Scenes/Scene A.md', 'Alpha text.'),
+      file('Scenes/Stray.md', 'Stray text.'),
+    ]);
+    if (!archive.ok) throw new Error('open failed');
+    const result = await readObsidianVault(archive.value, { unlisted: true });
+    if (!result.ok) throw new Error('read failed');
+    const split = splitImport(result.value.document);
+    const group = split.tree.find((node) => node.title === 'Unlisted scenes');
+    expect(group?.role).toBe('part');
+    expect(group?.kind === 'folder' ? group.children.map((child) => child.title) : []).toEqual(['Stray']);
+  });
 });
