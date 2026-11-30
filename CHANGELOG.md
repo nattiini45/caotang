@@ -11,6 +11,7 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 ### Fixed
 
 - **Older background tasks no longer resume without their skill.** A task queued by an earlier version could not show whether its turn had loaded a skill, so resuming it now stops with a reason that says to send the request again in the foreground, instead of drafting without the skill's instructions (#518).
+- On the desktop app, an MCP bearer token two servers at different addresses share keeps working for both when it moves into the keychain: the second address gets its own copy, and its server's settings point at it (#879).
 - A resumed coherence review no longer reports the saved checkpoint's verified batch count while it extracts documents again; the progress step counts only batches it actually verified (#729).
 
 ## 0.2.0

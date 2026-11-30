@@ -12,7 +12,7 @@ import type { McpSettings, WireFactory } from '@caotang/mcp-client';
 
 import { sweepHistory } from './history-store.js';
 import { desktopEgress, egressTargets } from './native-egress.js';
-import { openDesktopKeys } from './native-vault.js';
+import { openDesktopKeys, type TokenCopy } from './native-vault.js';
 import { APP_KEYS, openAppDb, setActiveAppDb, type AppDb } from './app-db.js';
 import { McpApp, serverOrigin } from './mcp.js';
 import { SaveChannel } from './save-channel.js';
@@ -145,7 +145,7 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
   const egress = desktopEgress();
   // A key from an earlier build moves in, or is placed, for the address its own record names; a key whose record is gone stays
   // where it is, because a host that cannot bind a key could never send it (native-vault.ts, #864).
-  const keys = await openDesktopKeys(factory, await migrationOrigins(db, initial.mcp));
+  const keys = await openDesktopKeys(factory, await migrationOrigins(db, initial.mcp), await sharedTokenCopies(initial.mcp));
   const { service, notices: providerNotices } = await ProviderService.open({
     db,
     vault: factory,
@@ -161,6 +161,16 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
   }
   notices.push(...providerNotices);
   const settings = new SettingsStore(db, initial);
+  // A shared token copied for a further address is that server's own token from now on: its settings name the copy (#879).
+  const copied = keys.kind === 'keychain' ? keys.copied : [];
+  if (copied.length > 0) {
+    const current = settings.current().mcp;
+    const servers = current.servers.map((server) => {
+      const copy = copied.find((candidate) => candidate.servers.includes(server.key));
+      return copy === undefined ? server : { ...server, auth: { kind: 'bearer' as const, tokenRef: copy.id } };
+    });
+    await settings.update({ mcp: { ...current, servers } });
+  }
   // The agent trace follows its setting (agent-harness §5.2): on, the gateway is observed; off, nothing is gathered and what was is cleared.
   const traceOn = (): void => service.trace.keep(settings.current().agent.keepTraces);
   traceOn();
@@ -197,10 +207,8 @@ interface PersistedProfile {
  * names. This is auxiliary data for that migration, so a read that fails — or a record that is not a list — names nothing:
  * the keys it would have placed stay denied, and the app opens normally.
  *
- * **One entry holds one address.** A bearer token reference two servers share at two addresses is one entry, so it is placed for
- * the first server that names it and for that one only; the other server is refused a token this computer holds for a different
- * address, in words, rather than being handed the writer's token at its own. Two servers that genuinely need one token each need
- * their own reference, and entering it there is what gives them one (#879).
+ * **One entry holds one address.** A bearer token reference two servers share at two addresses is placed for the first server
+ * that names it; each further address gets its own copy, named by {@link sharedTokenCopies} (#879).
  */
 export async function migrationOrigins(db: Pick<AppDb, 'get'> | null, mcp: McpSettings): Promise<Map<string, string>> {
   const origins = new Map<string, string>();
@@ -228,6 +236,36 @@ export async function migrationOrigins(db: Pick<AppDb, 'get'> | null, mcp: McpSe
     if (!origins.has(tokenRef)) origins.set(tokenRef, serverOrigin(server.url));
   }
   return origins;
+}
+
+/**
+ * The copies a bearer token needs when servers at more than one address share its reference (#879): the first address keeps the
+ * reference itself (see {@link migrationOrigins}), and every further address gets `<reference>:<digest>`, where the digest is
+ * the first 16 hex digits of the SHA-256 of that origin, so the id is stable across opens and one binding stays one address.
+ */
+export async function sharedTokenCopies(mcp: McpSettings): Promise<TokenCopy[]> {
+  const first = new Map<string, string>();
+  const further = new Map<string, { from: string; origin: string; servers: string[] }>();
+  for (const server of mcp.servers) {
+    if (server.auth.kind !== 'bearer') continue;
+    const { tokenRef } = server.auth;
+    const origin = serverOrigin(server.url);
+    const placed = first.get(tokenRef);
+    if (placed === undefined) {
+      first.set(tokenRef, origin);
+      continue;
+    }
+    if (placed === origin) continue;
+    const key = `${tokenRef}\n${origin}`;
+    const entry = further.get(key) ?? { from: tokenRef, origin, servers: [] };
+    entry.servers.push(server.key);
+    further.set(key, entry);
+  }
+  return await Promise.all([...further.values()].map(async (entry) => {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(entry.origin)));
+    const hex = [...digest.slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    return { id: `${entry.from}:${hex}`, ...entry };
+  }));
 }
 
 function errorText(error: unknown): string {
