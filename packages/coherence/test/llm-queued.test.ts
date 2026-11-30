@@ -409,7 +409,7 @@ describe('a resume recomposes the pairs the new spans form', () => {
     });
     const mid = interrupted.at(-1)!;
     expect(mid.extractedDocIds).toEqual(['sA', 'sB', 'sC']);
-    expect(mid.verifiedBatches).toBe(1);
+    expect(mid.verifiedBatches).toBe(0);
 
     const resumed = extractingExcept('none', 'second pass age differs');
     const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: mid });
