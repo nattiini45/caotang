@@ -12,6 +12,7 @@
 import type { CenterMode } from '../../Binder.js';
 import type { RailTab, ShellView } from '../regions.js';
 import type { ModernView } from './layout.js';
+import { sidebarChannel } from './requests.js';
 
 /** The bottom ornament's radio group, in order: every view, always shown (#475). */
 export const ORNAMENT_VIEWS = ['write', 'board', 'timeline', 'codex', 'pictures'] as const satisfies readonly ModernView[];
@@ -62,4 +63,14 @@ export function chooseView(view: Pick<ShellView, 'rail' | 'setRail' | 'setCenter
   }
   if (view.rail === 'codex') view.setRail(RAIL_AFTER_CODEX);
   view.setCenter(CENTER_OF[next]);
+}
+
+/**
+ * Shows a sidebar panel: Modern's sidebar takes the request when it is listening, and otherwise the rail shows the tab. `agent` is
+ * the agent's last log, Activity or Trace, whichever the rail last showed.
+ */
+export function showSidebarTab(view: Pick<ShellView, 'rail' | 'setRail' | 'narrow' | 'setPanel'>, tab: RailTab | 'agent'): void {
+  if (sidebarChannel.send({ tab })) return;
+  view.setRail(tab === 'agent' ? view.rail === 'trace' ? 'trace' : 'activity' : tab);
+  if (view.narrow) view.setPanel('rail');
 }

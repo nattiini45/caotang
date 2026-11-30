@@ -59,6 +59,8 @@ import { evictionVariantApplies, type EvictionFacts } from '../app/picture-notic
 import { ExportSweepOffer, sweepBeforeExport, sweepOfferBeforeExport } from '../media/PictureStorage.js';
 import { saveStateWords } from '../app/integrity-model.js';
 import { nativeFolderId, nativeFoldersAvailable } from '../app/native-folders.js';
+import { chooseView, showSidebarTab } from './shell/modern/views.js';
+import type { ModernView } from './shell/modern/layout.js';
 import { deviceTimeZone, nativeRefusalSentence, onNativeCommand, studioTicks, takeNativeCommands } from '../app/native-os.js';
 import type { NativeCommand } from '../../../desktop-shell/src/os-contract.cjs';
 import { useFolderWatch } from '../app/use-folder-watch.js';
@@ -978,6 +980,20 @@ export function Workspace({
         return;
       case 'focus-mode':
         toggleFocus();
+        return;
+      case 'go-write':
+      case 'go-board':
+      case 'go-timeline':
+      case 'go-codex':
+      case 'go-pictures':
+        chooseView({ rail, setRail, setCenter }, command.kind.slice('go-'.length) as ModernView);
+        return;
+      case 'go-binder':
+      case 'go-findings':
+        showSidebarTab({ rail, setRail, narrow, setPanel }, command.kind === 'go-binder' ? 'binder' : 'findings');
+        return;
+      case 'go-activity':
+        showSidebarTab({ rail, setRail, narrow, setPanel }, 'agent');
         return;
       case 'open-project':
         report({ text: t`Close this project before opening another one from a link.`, tone: 'info' });

@@ -105,6 +105,59 @@ test('the native menu is the page\'s words, and its items do what the page does'
   }
 });
 
+test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the chord reaches it from the page (#492)', async () => {
+  const profile = test.info().outputPath('profile');
+  const folder = test.info().outputPath('Lantern folder');
+  await mkdir(folder, { recursive: true });
+  const electron = await launch(profile);
+  try {
+    const page = await electron.firstWindow();
+    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+    await expect.poll(async () => (await menuItems(electron)).length).toBeGreaterThan(4);
+    const places = ['write', 'board', 'timeline', 'codex', 'pictures', 'binder', 'findings', 'activity'];
+    const labels = ['Write', 'Board', 'Timeline', 'Codex', 'Pictures', 'Binder', 'Findings', 'Activity'];
+    const closed = await menuItems(electron);
+    for (const [index, place] of places.entries()) {
+      // Registered, because the page claims no CmdOrCtrl+digit: a browser keeps those for its tabs.
+      expect(closed.find((item) => item.id === `command:go-${place}`))
+        .toMatchObject({ label: labels[index], accelerator: `CmdOrCtrl+${index + 1}`, registered: true, enabled: false });
+    }
+
+    await choose(electron, folder);
+    await page.getByRole('textbox', { name: 'Project name' }).fill('Lantern Notebook');
+    await page.getByRole('button', { name: 'Create project', exact: true }).click();
+    await expect(page.getByText('Lantern Notebook', { exact: true })).toBeVisible();
+    await expect.poll(async () => (await menuItems(electron)).find((item) => item.id === 'command:go-board')?.enabled).toBe(true);
+
+    const views = page.getByRole('navigation', { name: 'Views and tools' });
+    // A chord on the window's own input path: sendInputEvent reaches the page first, as typing does, and a chord the page does
+    // not claim then reaches the menu. Playwright's keyboard is the DevTools protocol's, which never reaches a menu.
+    const press = async (key: string): Promise<void> => {
+      await electron.evaluate(({ BrowserWindow }, keyCode) => {
+        const contents = BrowserWindow.getAllWindows()[0]!.webContents;
+        const modifiers: Array<'meta' | 'control'> = [process.platform === 'darwin' ? 'meta' : 'control'];
+        contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+        contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+      }, key);
+    };
+    await electron.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('command:go-board')?.click());
+    await expect(views.getByRole('radio', { name: 'Board', exact: true })).toBeChecked();
+    await press('4');
+    await expect(views.getByRole('radio', { name: 'Codex', exact: true })).toBeChecked();
+    await press('1');
+    await expect(views.getByRole('radio', { name: 'Write', exact: true })).toBeChecked();
+
+    await press('7');
+    await expect(page.getByRole('tab', { name: 'Findings' })).toHaveAttribute('aria-selected', 'true');
+    await electron.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('command:go-activity')?.click());
+    await expect(page.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
+    await press('6');
+    await expect(page.getByRole('tab', { name: 'Binder' })).toHaveAttribute('aria-selected', 'true');
+  } finally {
+    await closeShell(electron);
+  }
+});
+
 test('a caotang:// link opens the project folder it names, and one that names nothing opens nothing', async () => {
   const profile = test.info().outputPath('profile');
   const folder = test.info().outputPath('Wren folder');
