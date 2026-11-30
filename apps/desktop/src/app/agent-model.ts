@@ -309,8 +309,8 @@ export function spendLine(run: TurnView['run'], locale: string = formatterLocale
   const tokens = count.format(spend.promptTokens + spend.completionTokens);
   const tokenLimit = limits.maxTokens === undefined ? undefined : count.format(limits.maxTokens);
   const parts = [tokenLimit === undefined
-    ? t({ message: `${tokens} tokens`, comment: 'Live token spend; tokens is a locale-formatted count.' })
-    : t({ message: `${tokens} of ${tokenLimit} tokens`, comment: 'Live token spend against its limit; both values are locale-formatted counts.' })];
+    ? t({ message: `${tokens} tokens used`, comment: 'Live token spend; tokens is a locale-formatted count.' })
+    : t({ message: `${tokens} of ${tokenLimit} tokens used`, comment: 'Live token spend against its limit; both values are locale-formatted counts.' })];
   if (spend.costUsd !== undefined || limits.maxCostUsd !== undefined) {
     const cost = `$${(spend.costUsd ?? 0).toFixed(4)}`;
     const costLimit = limits.maxCostUsd === undefined ? undefined : `$${limits.maxCostUsd.toFixed(4)}`;
@@ -325,7 +325,7 @@ export function spendLine(run: TurnView['run'], locale: string = formatterLocale
   const timeLimit = limits.maxActiveMs === undefined ? undefined : formatClock(limits.maxActiveMs);
   parts.push(timeLimit === undefined
     ? t({ message: `${worked} worked`, comment: 'Active work time; worked is minutes:seconds, not wall-clock time.' })
-    : t({ message: `${worked} of ${timeLimit} worked`, comment: 'Active work time against its limit; both values are minutes:seconds.' }));
+    : t({ message: `${worked} worked of ${timeLimit} allowed`, comment: 'Active work time, then the active time the writer allowed; both values are minutes:seconds, not wall-clock time.' }));
   return parts.join(' · ');
 }
 

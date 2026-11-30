@@ -17,6 +17,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1006,9 +1007,11 @@ export function Workspace({
     }
   };
   // One subscription for the life of the workspace, and the commands that arrived before it: opening a project closes the screen
-  // that would have answered them, so the queue is read again here. The handler is read through a ref, updated after each render.
+  // that would have answered them, so the queue is read again here. The handler is read through a ref, updated in the same commit
+  // as the DOM: a command that arrives once the writer can see a view must act on that view's state, not the render before it
+  // (a passive effect runs after paint, so a menu chord in between read the previous rail, #492).
   const nativeHandler = useRef<(command: NativeCommand) => void>(() => undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     nativeHandler.current = nativeCommand;
   });
   useEffect(() => {
