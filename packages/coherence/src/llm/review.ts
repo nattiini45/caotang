@@ -551,6 +551,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       notes.push(...parsed.notes);
       evaluated.push(scene.docId);
       extractedDocIds.add(scene.docId);
+      verifiedBatches = 0;
     } catch (error) {
       if (!(error instanceof MalformedReplyError)) throw error;
       status = 'partial';
