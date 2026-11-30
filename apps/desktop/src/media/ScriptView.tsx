@@ -30,7 +30,7 @@ import { caretAfterEdit } from './rebase-model.js';
 import { unwrittenFlushOf, saveLineOf } from './screenplay-model.js';
 
 import './script-view.css';
-import { durationIso, episodeHasEstimate, episodeRows, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, type EpisodeRow } from './script-view-model.js';
+import { durationIso, episodeHasEstimate, episodeRows, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, cueOffsetHasEstimate, type EpisodeRow } from './script-view-model.js';
 
 /* lingui-set comment="The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers." */
 export interface ScriptViewProps {
@@ -276,15 +276,15 @@ function SegmentView({ segment, startEstimated, codexNames }: { readonly segment
         <p className="muted"><Trans>No lines yet.</Trans></p>
       ) : (
         <ol className="av-rows">
-          {episodeRows(segment).map((row) => <RowView key={`${row.kind}-${row.bodyLine}`} row={row} codexNames={codexNames} />)}
+          {episodeRows(segment).map((row) => <RowView key={`${row.kind}-${row.bodyLine}`} row={row} segment={segment} codexNames={codexNames} />)}
         </ol>
       )}
     </section>
   );
 }
 
-function RowView({ row, codexNames }: { readonly row: EpisodeRow; readonly codexNames: ReadonlyMap<string, string> }): ReactNode {
-  if (row.kind === 'cue') return <CueView cue={row.cue} />;
+function RowView({ row, segment, codexNames }: { readonly row: EpisodeRow; readonly segment: ScriptSegment; readonly codexNames: ReadonlyMap<string, string> }): ReactNode {
+  if (row.kind === 'cue') return <CueView cue={row.cue} offsetEstimated={cueOffsetHasEstimate(segment, row.cue)} />;
   return <LineView line={row.line} codexNames={codexNames} />;
 }
 
@@ -316,7 +316,7 @@ function LineView({ line, codexNames }: { readonly line: ScriptLine; readonly co
   );
 }
 
-function CueView({ cue }: { readonly cue: ScriptCue }): ReactNode {
+function CueView({ cue, offsetEstimated }: { readonly cue: ScriptCue; readonly offsetEstimated: boolean }): ReactNode {
   return (
     <li className="av-row is-cue">
       <div className="av-row-body">
@@ -326,7 +326,7 @@ function CueView({ cue }: { readonly cue: ScriptCue }): ReactNode {
         {cue.under ? <p className="av-under"><Trans>under the speech</Trans></p> : null}
       </div>
       <div className="av-cue-times">
-        <Time seconds={cue.atSec} label={<Trans>cue offset</Trans>} estimated={!cue.atDeclared} prefix={<Trans>at</Trans>} />
+        <Time seconds={cue.atSec} label={<Trans>cue offset</Trans>} estimated={offsetEstimated} prefix={<Trans>at</Trans>} />
         {cue.forSec === undefined ? null : <Time seconds={cue.forSec} label={<Trans>cue duration</Trans>} prefix={<Trans>for</Trans>} />}
       </div>
     </li>

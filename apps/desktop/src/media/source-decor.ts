@@ -128,7 +128,7 @@ export function avScriptSegments(text: string): Segment[] {
       const from = offset + (match.index ?? 0);
       marks.push({ from, to: from + token.length, cls: 'tok-tag' });
     }
-    offset = end + 1;
+    offset += raw.length + 1;
   }
   return fillSegments(text.length, marks);
 }

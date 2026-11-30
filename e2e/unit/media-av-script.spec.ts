@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { parseEpisode } from '../../packages/script/src/index.js';
 import { avScriptSegments } from '../../apps/desktop/src/media/source-decor.js';
-import { durationIso, episodeHasEstimate, episodeRows, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates } from '../../apps/desktop/src/media/script-view-model.js';
+import { durationIso, episodeHasEstimate, episodeRows, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, cueOffsetHasEstimate } from '../../apps/desktop/src/media/script-view-model.js';
 
 test.describe('the AV episode view model', () => {
   const BODY = [
@@ -46,6 +46,15 @@ test.describe('the AV episode view model', () => {
     expect(segmentStartEstimates(carried.segments).has(carried.segments[0]!.id)).toBe(false);
     expect(segmentStartEstimates(carried.segments).has(carried.segments[1]!.id)).toBe(true);
     expect(segmentStartEstimates(parsed.segments).size).toBe(0);
+
+    const declaredCueEnd = parseEpisode('## Intro\nNarrator: Hello.\nmusic: Theme (under) [at 0:00] [10s]\n');
+    expect(segmentHasEstimate(declaredCueEnd.segments[0]!)).toBe(false);
+    expect(episodeHasEstimate(declaredCueEnd.segments)).toBe(false);
+
+    const exactOffset = parseEpisode('## Main\nNarrator: Hello. [5s]\nmusic: Theme\n');
+    expect(cueOffsetHasEstimate(exactOffset.segments[0]!, exactOffset.segments[0]!.cues[0]!)).toBe(false);
+    const estimatedOffset = parseEpisode('## Main\nNarrator: Hello.\nmusic: Theme\n');
+    expect(cueOffsetHasEstimate(estimatedOffset.segments[0]!, estimatedOffset.segments[0]!.cues[0]!)).toBe(true);
   });
 
   test('timings read as a script clock and as an ISO duration for the time element', () => {
@@ -81,5 +90,13 @@ test.describe('the AV episode view model', () => {
     expect(clsAt('Maya:')).toBe('tok-speaker');
     expect(clsAt('[0:04]')).toBe('tok-tag');
     expect(clsAt('lineId:')).toBe('tok-tag');
+
+    const crlf = '# Episode\r\n## Cold open\r\nMaya: Hello. [0:04]\r\n';
+    const crlfSegments = avScriptSegments(crlf);
+    const clsAtOffset = (at: number): string | null | undefined => crlfSegments.find((segment) => at >= segment.from && at < segment.to)?.cls;
+    expect(clsAtOffset(crlf.indexOf('## Cold open'))).toBe('tok-heading');
+    expect(clsAtOffset(crlf.indexOf('Maya:'))).toBe('tok-speaker');
+    expect(clsAtOffset(crlf.indexOf('[0:04]'))).toBe('tok-tag');
+    expect(crlfSegments.map((segment) => crlf.slice(segment.from, segment.to)).join('')).toBe(crlf);
   });
 });

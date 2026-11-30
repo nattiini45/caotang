@@ -22,6 +22,13 @@ export function episodeRows(segment: ScriptSegment): readonly EpisodeRow[] {
   return rows.sort((a, b) => a.bodyLine - b.bodyLine);
 }
 
+
+/** True when a cue's derived offset sits on a speech clock that already contains an estimate. */
+export function cueOffsetHasEstimate(segment: ScriptSegment, cue: ScriptCue): boolean {
+  if (cue.atDeclared) return false;
+  return segment.lines.some((line) => line.line < cue.line && line.durationSec !== undefined && !line.declared);
+}
+
 /**
  * True when the duration §4 chooses for a segment depends on a speech-rate estimate. An estimate inside the speech can be
  * covered by a later, fully declared cue end: then the segment's duration is exact even though the line's own duration is not.
@@ -40,8 +47,8 @@ export function segmentHasEstimate(segment: ScriptSegment): boolean {
   let endEstimated = speechEstimated && speechEnd > 0;
   for (const cue of segment.cues) {
     const cueEnd = cue.forSec !== undefined ? cue.atSec + cue.forSec : cue.under ? speechEnd : cue.atSec;
-    // A derived offset is the speech clock when the cue was read, and a bed ends at speech end, so both inherit its estimate.
-    const cueEstimated = (!cue.atDeclared || cue.under) && speechEstimated;
+    // A duration cue inherits only its offset's uncertainty; a bed without a duration ends at speech end and inherits that uncertainty.
+    const cueEstimated = cue.forSec !== undefined ? cueOffsetHasEstimate(segment, cue) : cue.under ? speechEstimated && speechEnd > 0 : cueOffsetHasEstimate(segment, cue);
     if (cueEnd > end) {
       end = cueEnd;
       endEstimated = cueEstimated;
