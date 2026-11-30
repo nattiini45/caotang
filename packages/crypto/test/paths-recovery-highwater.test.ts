@@ -35,6 +35,14 @@ describe('the recovery key', () => {
     expect((await decodeRecoveryKey(text.replaceAll('0', 'O').replaceAll('1', 'l'))).export()).toEqual(master.export());
   });
 
+  it('reads pasted text with non-breaking spaces, tabs and line breaks between groups', async () => {
+    const master = generateMasterKey();
+    const text = await encodeRecoveryKey(master);
+    const groups = text.split('-');
+    const pasted = `\u00a0${groups.slice(0, 4).join('\u00a0')}\u2009${groups.slice(4, 8).join('\u202f')}\n${groups.slice(8).join('\t')}\u00a0`;
+    expect((await decodeRecoveryKey(pasted)).export()).toEqual(master.export());
+  });
+
   it('catches a mistyped character by its checksum', async () => {
     const text = await encodeRecoveryKey(generateMasterKey());
     const at = text.indexOf('-') + 2;
