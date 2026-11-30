@@ -21,7 +21,7 @@
  * not against script in the app origin, which can call `decrypt` while the app is open.
  */
 
-import type { KeyVaultPort } from './vault.js';
+import type { KeyVaultPort, SealedEntry } from './vault.js';
 import { EgressDeniedError } from '../errors.js';
 
 /** What is sealed for one profile: the API key, plus the generic profile's custom headers. */
@@ -142,7 +142,7 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     return ensuring;
   };
 
-  const seal = async (profileId: string, payload: KeyPayload): Promise<void> => {
+  const seal = async (profileId: string, payload: KeyPayload): Promise<SealedEntry> => {
     const key = await ensureWrappingKey();
     const iv = randomBytes(IV_BYTES);
     const sealed = await subtle.encrypt(
@@ -150,7 +150,18 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
       key,
       encodePayload(payload),
     );
-    await port.putEntry(profileId, { iv, ciphertext: new Uint8Array(sealed) });
+    const entry = { iv, ciphertext: new Uint8Array(sealed) };
+    await port.putEntry(profileId, entry);
+    return entry;
+  };
+
+  // The revisions this store's own v1 → v2 rewrites produced, by profile: the revision read before the rewrite, and every
+  // revision a rewrite of that same entry wrote. Memory only, and any put or removal forgets the profile, so an approval of the
+  // v1 revision survives only a rewrite this store made of unchanged credentials (provider-gateway §7).
+  const resealed = new Map<string, { readonly from: string; readonly to: Set<string> }>();
+  const write = async (profileId: string, payload: KeyPayload): Promise<void> => {
+    resealed.delete(profileId);
+    await seal(profileId, payload);
   };
 
   const revisionOf = async (entry: Awaited<ReturnType<KeyVaultPort['getEntry']>>): Promise<string> => {
@@ -164,8 +175,12 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
 
   const open = async (profileId: string, expectedRevision?: string): Promise<KeyPayload | undefined> => {
     const entry = await port.getEntry(profileId);
-    if (expectedRevision !== undefined && await revisionOf(entry) !== expectedRevision) {
-      throw new EgressDeniedError('The approved provider credentials changed. This attempt was not sent.');
+    if (expectedRevision !== undefined) {
+      const revision = await revisionOf(entry);
+      const migrated = resealed.get(profileId);
+      if (revision !== expectedRevision && !(migrated?.from === expectedRevision && migrated.to.has(revision))) {
+        throw new EgressDeniedError('The approved provider credentials changed. This attempt was not sent.');
+      }
     }
     if (entry === undefined) return undefined;
     const key = await port.getWrappingKey();
@@ -192,7 +207,11 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
       // v1 → v2 lazy migration: re-seal under a fresh IV. A failed rewrite leaves the
       // readable v1 entry where it was, which is safe to try again next time.
       try {
-        await seal(profileId, payload);
+        const previous = await revisionOf(entry);
+        const rewritten = await revisionOf(await seal(profileId, payload));
+        const known = resealed.get(profileId);
+        if (known?.from === previous) known.to.add(rewritten);
+        else resealed.set(profileId, { from: previous, to: new Set([rewritten]) });
       } catch {
         // The reveal still answered; the migration retries on the next reveal.
       }
@@ -204,17 +223,17 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     // The browser's own store keeps its keys in this origin's storage, which is the only address they can be read at, so the
     // address a host would record is one this store already implies.
     async put(profileId, apiKey, _origin) {
-      await seal(profileId, { apiKey });
+      await write(profileId, { apiKey });
     },
 
     async putPayload(profileId, payload, _origin) {
-      await seal(profileId, payload);
+      await write(profileId, payload);
     },
 
     // This store's keys cannot be read at any other address: the browser holds them for its own origin alone, so the address
     // a host would record is one this store already implies.
     async putPayloadForNewOrigin(profileId, payload, _origin) {
-      await seal(profileId, payload);
+      await write(profileId, payload);
     },
 
     async reveal(profileId) {
@@ -234,6 +253,7 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     },
 
     async remove(profileId) {
+      resealed.delete(profileId);
       await port.deleteEntry(profileId);
     },
     ...(listEntryIds === undefined ? {} : { entryIds: listEntryIds }),
