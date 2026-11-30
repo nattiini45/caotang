@@ -4,6 +4,10 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Changed
+
+- **Hosted crypto follow-ups (#797, #798, #799, #800, #801, #802, #803).** The sealed provider-key vault is padded to size buckets, so its size no longer reveals how many provider keys it holds. A remembered device is bound to its account, and a device remembered before this asks for the passphrase once more. A pasted recovery key with non-breaking spaces between its groups is read. A save whose first attempt landed while its answer was lost is no longer reported as a change from another device. The hosted spec now states the vault key's nonce budget, the 32-bit recovery checksum, and that a server can freeze a project at one version undetected.
+
 ### Added
 
 - **Go to a view from the keyboard in the desktop app.** The **View** menu goes to Write, Board, Timeline, Codex and Pictures on Ctrl+1 to 5 (Cmd on a Mac), and to the Binder, the Findings and the agent's last log on Ctrl+6 to 8. The browser app keeps these keys for its tabs, so it has Search instead. The English and German guides list the keys (#492).
