@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RemoteLeaseHeldError, RemoteSessionError, RemoteUnavailableError, createHttpBlobStore, createHttpLease } from '../src/index.js';
+import { LeaseModeUnsupported, RemoteLeaseHeldError, RemoteSessionError, RemoteUnavailableError, createHttpBlobStore, createHttpLease } from '../src/index.js';
 
 const ORIGIN = 'https://studio.example.test';
 const PROJECT = 'p_lighthouse';
@@ -11,6 +11,7 @@ interface Call {
   readonly account: string | null;
   readonly device: string | null;
   readonly takeover: string | null;
+  readonly active: string | null;
 }
 
 function leaseServer(answer: (call: Call) => Response | null, state = { leased: true, until: 1_000 }) {
@@ -23,6 +24,7 @@ function leaseServer(answer: (call: Call) => Response | null, state = { leased: 
       account: headers['X-Caotang-Account'] ?? null,
       device: headers['X-Caotang-Device'] ?? null,
       takeover: headers['X-Caotang-Takeover'] ?? null,
+      active: headers['X-Caotang-Active'] ?? null,
     };
     calls.push(call);
     return answer(call) ?? (call.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json(state));
@@ -35,6 +37,19 @@ function leaseServer(answer: (call: Call) => Response | null, state = { leased: 
 }
 
 describe('the project lease client', () => {
+  it('asks for an idle handover and reports how long this device has been idle', async () => {
+    const { lease, calls } = leaseServer(() => null);
+    await lease.take({ takeover: 'idle', active: 1234.4 });
+    await lease.take({ active: -5 });
+    expect(calls.map(({ takeover, active }) => [takeover, active])).toEqual([['idle', '1234'], [null, '0']]);
+  });
+
+  it('says an older server does not offer idle handover, so the caller can ask the writer instead', async () => {
+    const { lease } = leaseServer(() => new Response(null, { status: 400 }));
+    await expect(lease.take({ takeover: 'idle' })).rejects.toBeInstanceOf(LeaseModeUnsupported);
+    await expect(lease.take()).rejects.not.toBeInstanceOf(LeaseModeUnsupported);
+  });
+
   it('takes, renews and releases the lease, naming the device on every call', async () => {
     const { lease, calls } = leaseServer(() => null);
 

@@ -20,9 +20,27 @@ export interface LeaseState {
   readonly until: number;
 }
 
+export interface TakeOptions {
+  /**
+   * `true` takes the lease from another device whatever it is doing (the writer's "edit here instead"); `'idle'` takes it only when
+   * the holder has not typed for the server's idle threshold or its lease lapsed, which the server decides (hosted.md §7).
+   */
+  readonly takeover?: boolean | 'idle';
+  /** Milliseconds since this device's last keystroke in the project, so the server can tell an idle holder from an active one. */
+  readonly active?: number;
+}
+
+/** The server does not know `takeover: 'idle'`: an older server, so the caller asks the writer as before. */
+export class LeaseModeUnsupported extends Error {
+  constructor() {
+    super('the server does not offer idle lease handover');
+    this.name = 'LeaseModeUnsupported';
+  }
+}
+
 export interface ProjectLease {
   /** Takes the lease, or renews this device's own; with `takeover`, takes it from another device. */
-  take(options?: { readonly takeover?: boolean }): Promise<LeaseState>;
+  take(options?: TakeOptions): Promise<LeaseState>;
   /** Hands it back, so another device need not wait for it to lapse. */
   release(): Promise<void>;
 }
@@ -79,8 +97,18 @@ export function createHttpLease(options: HttpLeaseOptions): ProjectLease {
 
   return {
     take: async (takeOptions): Promise<LeaseState> => {
-      const response = await request('POST', takeOptions?.takeover === true ? { 'X-Caotang-Takeover': '1' } : {});
+      const extra: Record<string, string> = {};
+      if (takeOptions?.takeover === true) extra['X-Caotang-Takeover'] = '1';
+      if (takeOptions?.takeover === 'idle') extra['X-Caotang-Takeover'] = 'idle';
+      if (takeOptions?.active !== undefined && Number.isFinite(takeOptions.active)) {
+        extra['X-Caotang-Active'] = String(Math.min(Math.max(0, Math.round(takeOptions.active)), 86_400_000));
+      }
+      const response = await request('POST', extra);
       if (response.status === 401 || response.status === 412) throw new RemoteSessionError(response.status);
+      if (response.status === 400 && takeOptions?.takeover === 'idle') {
+        await response.body?.cancel();
+        throw new LeaseModeUnsupported();
+      }
       if (response.status !== 200) {
         await response.body?.cancel();
         throw new Error(`the server refused the project lease (HTTP ${response.status})`);

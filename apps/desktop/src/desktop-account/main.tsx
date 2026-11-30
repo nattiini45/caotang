@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client';
 import { encodeRecoveryKey, importProjectKey, openProjectRecord, rotationPending, unlockAccountKeys, unlockWithRecoveryKey, unwrapProjectKey, type AccountKeyRecord, type SecretKey } from '@caotang/crypto';
 import { QUEUE_KEY_PREFIX } from '../app/hosted-queue.js';
-import { RemoteSessionError, createHttpLease, createHttpProjectRegistry, type RemoteProjectRecord } from '@caotang/remote-store';
+import { LeaseModeUnsupported, RemoteSessionError, createHttpLease, createHttpProjectRegistry, type RemoteProjectRecord } from '@caotang/remote-store';
 import en from './copy.en.json';
 import de from './copy.de.json';
 import { installDevice } from './device.js';
@@ -65,6 +65,7 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
   const renewing = useRef<Promise<boolean> | null>(null);
   const pending = useRef('');
   const wanted = useRef<string | null>(null);
+  const typed = useRef(0);
   const [restored, setRestored] = useState(false);
   const [openRequest, setOpenRequest] = useState(0);
 
@@ -305,8 +306,17 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     if (mode === 'edit') {
       const candidate = createShellLease(projectId, createHttpLease({
         origin: session.origin, projectId, device, accountId: session.account, fetch: fetchAccount,
-      }), LEASE_HEARTBEAT_MS, () => { setNotice('signedOut'); });
-      if (!(await candidate.take({ takeover })).leased) {
+      }), LEASE_HEARTBEAT_MS, () => { setNotice('signedOut'); }, () => Date.now() - typed.current);
+      typed.current = Date.now();
+      let taken = (await candidate.take({ takeover })).leased;
+      if (!taken && !takeover) {
+        try {
+          taken = (await candidate.take({ takeover: 'idle' })).leased;
+        } catch (error) {
+          if (!(error instanceof LeaseModeUnsupported)) throw error;
+        }
+      }
+      if (!taken) {
         setBlocked(project);
         return;
       }
@@ -385,7 +395,11 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
         <div id="account-recovery-actions" />
       </div>
     </header>
-    <iframe ref={frame} src="./studio.html" title={words.studio} onLoad={() => frame.current?.contentWindow?.postMessage(active, ACCOUNT_ORIGIN)} />
+    <iframe ref={frame} src="./studio.html" title={words.studio} onLoad={() => {
+      const studio = frame.current?.contentWindow;
+      studio?.addEventListener('keydown', () => { typed.current = Date.now(); }, true);
+      studio?.postMessage(active, ACCOUNT_ORIGIN);
+    }} />
   </div>;
 
   return <main className="account-window">

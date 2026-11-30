@@ -6,7 +6,7 @@
  * The shell watches the lease rather than the frame: a project is handed to the studio only when this device holds it, and losing
  * it takes the project away again. Nothing here trusts the frame's own claim to be the editor.
  */
-import { RemoteSessionError, type LeaseState, type ProjectLease } from '@caotang/remote-store';
+import { RemoteSessionError, type LeaseState, type ProjectLease, type TakeOptions } from '@caotang/remote-store';
 
 /** How often a held lease is renewed. The server lapses it 60 seconds after the last one, so three beats of slack. */
 export const LEASE_HEARTBEAT_MS = 20_000;
@@ -17,15 +17,16 @@ export interface ShellLease {
   state(): LeaseState;
   expired(): boolean;
   subscribe(listener: () => void): () => void;
-  /** Takes the lease, or renews it; `takeover` is the writer's "edit here instead". */
-  take(options?: { readonly takeover?: boolean }): Promise<LeaseState>;
+  /** Takes the lease, or renews it; `takeover: true` is the writer's "edit here instead", `'idle'` the handover from an idle device. */
+  take(options?: { readonly takeover?: TakeOptions['takeover'] }): Promise<LeaseState>;
   /** Hands it back, so the other device need not wait for it to lapse. */
   release(): Promise<void>;
   /** Stops renewing without telling the server: the tab is going away. */
   stop(): void;
 }
 
-export function createShellLease(projectId: string, lease: ProjectLease, heartbeat: number = LEASE_HEARTBEAT_MS, refreshSession?: () => void): ShellLease {
+export function createShellLease(projectId: string, lease: ProjectLease, heartbeat: number = LEASE_HEARTBEAT_MS, refreshSession?: () => void, idleFor?: () => number): ShellLease {
+  const activity = (): { active?: number } => idleFor === undefined ? {} : { active: idleFor() };
   let held: LeaseState = { leased: false, until: 0 };
   let expired = false;
   // `globalThis` so the renewal runs under the same clock the shell has, and so a test can drive it without a window.
@@ -56,7 +57,7 @@ export function createShellLease(projectId: string, lease: ProjectLease, heartbe
       if (timer === null) {
         const beat = generation;
         timer = setInterval(() => {
-          void lease.take().then(
+          void lease.take(activity()).then(
             (next) => { if (beat === generation) apply(next); },
             (error: unknown) => {
               if (beat !== generation) return;
@@ -87,7 +88,9 @@ export function createShellLease(projectId: string, lease: ProjectLease, heartbe
     },
     take: async (options) => {
       const asked = generation;
-      const next = await lease.take(options?.takeover === true ? { takeover: true } : undefined);
+      const next = await lease.take(options?.takeover === undefined || options.takeover === false
+        ? (idleFor === undefined ? undefined : activity())
+        : { takeover: options.takeover, ...activity() });
       if (asked === generation) apply(next);
       return next;
     },

@@ -17,7 +17,7 @@ export {
   type RemoteBlobStore,
 } from './blob-store.js';
 export { createHttpBlobStore, type HttpBlobStoreOptions } from './http-blob-store.js';
-export { createHttpLease, type HttpLeaseOptions, type LeaseState, type ProjectLease } from './http-lease.js';
+export { LeaseModeUnsupported, createHttpLease, type HttpLeaseOptions, type LeaseState, type ProjectLease, type TakeOptions } from './http-lease.js';
 export {
   createHttpProjectRegistry,
   RemoteProjectExistsError,

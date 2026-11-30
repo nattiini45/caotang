@@ -7,7 +7,7 @@ const LIMIT = 64 * 1024 * 1024;
 const MAX_CALLS = 8;
 const CONNECT = '/v1/auth/desktop/';
 const SESSION = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
-const ALLOWED_HEADERS = new Set(['content-type', 'if-match', 'if-none-match', 'idempotency-key', 'x-caotang-account', 'x-caotang-device', 'x-caotang-takeover']);
+const ALLOWED_HEADERS = new Set(['content-type', 'if-match', 'if-none-match', 'idempotency-key', 'x-caotang-account', 'x-caotang-device', 'x-caotang-takeover', 'x-caotang-active']);
 const PROJECT_API = /^\/v1\/projects\/[A-Za-z0-9_-]{1,64}\/(lease|blobs(?:\/[a-z0-9-]{1,64})?)$/;
 
 export function accountOrigin(input: unknown): string | null {
