@@ -114,7 +114,8 @@ e2e/                     Playwright specs; e2e/unit/ holds the pure model specs
 test/                    repo-level vitest guards (lockfile, toolchain floor, guide claims, …)
 tools/                   third-party-notices.mjs
 docs/architecture/       one spec per module — the contract
-docs/decisions.md        standing decisions, one line each, with who decided
+docs/decisions.md        standing decisions, one line each, with who decided (new ones arrive as docs/decisions.d/ fragments)
+changelog.d/             changelog fragments, folded into CHANGELOG.md at release (tools/fragments.mjs)
 ```
 
 ## Conventions
@@ -123,14 +124,14 @@ For product context and the incumbent design language, read [PRODUCT.md](PRODUCT
 
 These are the project's own rules (see `CONTRIBUTING.md` and `docs/decisions.md`); they hold everywhere.
 
-- **The specs are the contract.** `docs/architecture/*.md` and the code agree. If the code does something the spec does not say, either the code is wrong or the spec is incomplete — fix one of them **in the same pull request**. Changing behaviour a spec describes means changing the spec deliberately in the same PR and adding a line to `docs/decisions.md`.
+- **The specs are the contract.** `docs/architecture/*.md` and the code agree. If the code does something the spec does not say, either the code is wrong or the spec is incomplete — fix one of them **in the same pull request**. Changing behaviour a spec describes means changing the spec deliberately in the same PR and adding a `docs/decisions.d/` fragment.
 - **A new command, tool, project-format file or setting starts in its spec.**
 - **Projects stay local.** Nothing is sent anywhere except the provider and MCP servers the writer configured.
 - **Keys and tokens never go into a project, a bundle, an export or a log.**
 - **The agent changes the project only through the command bus**, so every change is gated, logged and undoable.
 - **Project files stay plain text.** A project is a folder: `caotang.json` (manifest), `coherence.json`, `docs/` (one file per scene, `.md` / `.fountain` / `.ink`), `codex/`, `assets/`, `exports/`, `sessions.jsonl`.
 - **Commits:** the subject is a plain sentence saying what is now true (`The export dialog shows a refused compile beside Compile.`), not "Fix bug". One logical change per commit.
-- **Pull requests:** one change, describable in a sentence or two; say what changed, why, and how you checked it; include tests (a unit test for module behaviour, an e2e test for anything a writer sees); update the writer-facing docs (`README.md`, `docs/USER-GUIDE.md`, `CHANGELOG.md`) when behaviour changes.
+- **Pull requests:** one change, describable in a sentence or two; say what changed, why, and how you checked it; include tests (a unit test for module behaviour, an e2e test for anything a writer sees); update the writer-facing docs (`README.md`, `docs/USER-GUIDE.md`, and a `changelog.d/` fragment) when behaviour changes.
 - **README.md is the project overview, not a changelog.** Per-change notes go to `CHANGELOG.md` and `docs/USER-GUIDE.md`, never to the top of `README.md`. The README changes only when a feature section, the privacy section, the licence or the developer quick start changes; detailed reference material lives in `docs/REFERENCE.md`.
 - **User-facing text** is plain words, whole sentences, and names what the writer can do next.
 - **Tests never need a real provider key.** They run against the built-in mock and demo providers.
@@ -143,9 +144,12 @@ These are the project's own rules (see `CONTRIBUTING.md` and `docs/decisions.md`
   runs on a push to main, on the nightly schedule and on demand, not on every pull request; the desktop release runs it before packaging.
 - Use `pnpm` — the workspace uses `workspace:*` dependencies, which npm and yarn do not resolve the same way.
 - Regenerate `THIRD-PARTY-NOTICES.md` when you add or upgrade a dependency.
-- Add a line to `docs/decisions.md` when you change a standing rule, and update the matching spec.
+- Add a `docs/decisions.d/<YYYY-MM-DD>-<slug>.md` fragment when you change a standing rule, and update the matching spec.
+- Add changelog entries as `changelog.d/<issue>-<slug>.md` fragments (front matter `section: Added|Changed|Fixed|…`, then `- ` bullets). See `changelog.d/README.md`, `docs/decisions.d/README.md` and CONTRIBUTING.md, "Changelog and decision fragments".
 
 **Don't**
+
+- Don't append to `CHANGELOG.md` or `docs/decisions.md` in a PR — every open PR would conflict on them. Add a fragment; `node tools/fragments.mjs fold` merges them at release time.
 
 - Don't add `onlyBuiltDependencies` to `pnpm-workspace.yaml` naming a package that is not installed (see the gotcha above).
 - Don't hand-edit `apps/desktop/dist/` — it is build output.
