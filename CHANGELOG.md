@@ -16,6 +16,9 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 ### Fixed
 
 - **Run recovery retries in the dev server.** A failed run-recovery load in the dev server is now requested again on the next try instead of failing from the browser's cache (#591).
+- **A chapter approval survives the legacy credential upgrade (#765).** Reading a provider key saved in the old format rewrites it in the current format; a chapter batch approved before that rewrite now runs instead of asking for approval again. Editing the key or its headers, or removing it, still asks again.
+- **The agent trace shows a call stopped while it waited for its turn (#662).** A call cancelled or abandoned before the provider was free appears in the Trace tab as a note that nothing was sent, and the trace export carries it as a `model.queued` record with no prompt or reply text.
+- **Idle provider queues are let go (#666).** A provider that is no longer used, a removed one included, no longer keeps its admission queue after its rate-limit pause has ended.
 - **Older background tasks no longer resume without their skill.** A task queued by an earlier version could not show whether its turn had loaded a skill, so resuming it now stops with a reason that says to send the request again in the foreground, instead of drafting without the skill's instructions (#518).
 - On the desktop app, an MCP bearer token two servers at different addresses share keeps working for both when it moves into the keychain: the second address gets its own copy, and its server's settings point at it (#879).
 - A resumed coherence review no longer reports the saved checkpoint's verified batch count while it extracts documents again; the progress step counts only batches it actually verified (#729).
