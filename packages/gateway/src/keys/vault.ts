@@ -29,6 +29,12 @@ export interface KeyVaultPort {
    */
   listEntryIds?(): Promise<readonly string[]>;
   putEntry(profileId: string, entry: SealedEntry): Promise<void>;
+  /**
+   * Writes `next` only if the stored entry is still byte for byte `current`, as one atomic step, and says whether it wrote.
+   * The key store's v1 → v2 rewrite uses it so a rewrite never replaces an edit made since the read. Optional: without it, the
+   * rewrite still happens but an approval of the old revision is not carried over.
+   */
+  replaceEntryIf?(profileId: string, current: SealedEntry, next: SealedEntry): Promise<boolean>;
   deleteEntry(profileId: string): Promise<void>;
 }
 
@@ -57,8 +63,21 @@ export function createMemoryVaultPort(): KeyVaultPort {
     async putEntry(profileId, entry) {
       entries.set(profileId, { iv: new Uint8Array(entry.iv), ciphertext: new Uint8Array(entry.ciphertext) });
     },
+    async replaceEntryIf(profileId, current, next) {
+      const stored = entries.get(profileId);
+      if (stored === undefined || !sameEntry(stored, current)) return false;
+      entries.set(profileId, { iv: new Uint8Array(next.iv), ciphertext: new Uint8Array(next.ciphertext) });
+      return true;
+    },
     async deleteEntry(profileId) {
       entries.delete(profileId);
     },
   };
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, index) => byte === b[index]);
+
+/** Whether two sealed entries are the same bytes. */
+export function sameEntry(a: SealedEntry, b: SealedEntry): boolean {
+  return sameBytes(a.iv, b.iv) && sameBytes(a.ciphertext, b.ciphertext);
 }
