@@ -131,6 +131,24 @@ describe('readNovelWriter', () => {
     expect(chapters.find((chapter) => chapter.title === 'Chapter One')?.scenes.some((scene) => scene.body.includes('Unheaded prose.'))).toBe(false);
   });
 
+  it('keeps a chapter open when its scenes are split into following documents', async () => {
+    const project = PROJECT.replace('<item handle="0000000000003"', '<item handle="000000000000b" parent="0000000000001" root="0000000000001" order="9" type="FILE" class="NOVEL" layout="DOCUMENT"><name>Arrival scene</name></item>\n<item handle="0000000000003"');
+    const result = await read({
+      ...fixture(),
+      'nwProject.nwx': project,
+      'content/0000000000002.nwd': '## Chapter One\n\n%Synopsis: The opening chapter.',
+      'content/000000000000b.nwd': '### Arrival\n\nMara arrives.',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const chapters = result.value.parts[0]?.chapters ?? [];
+    expect(chapters).toHaveLength(1);
+    expect(chapters[0]).toMatchObject({ title: 'Chapter One', synopsis: 'The opening chapter.' });
+    expect(chapters[0]?.scenes).toHaveLength(1);
+    expect(chapters[0]?.scenes[0]).toMatchObject({ title: 'Arrival' });
+    expect(chapters[0]?.scenes[0]?.body).toContain('Mara arrives.');
+  });
+
   it('keeps chapter heading comments in the approximation scene', async () => {
     const chapter = CHAPTER.replace('%Synopsis: The opening chapter.', '%Synopsis: The opening chapter.\n% A chapter-only comment.');
     const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });
