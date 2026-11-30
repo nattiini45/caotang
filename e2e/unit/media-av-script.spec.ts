@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { parseEpisode } from '../../packages/script/src/index.js';
 import { avScriptSegments } from '../../apps/desktop/src/media/source-decor.js';
-import { durationIso, episodeHasEstimate, episodeRows, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, cueOffsetHasEstimate } from '../../apps/desktop/src/media/script-view-model.js';
+import { caretAfterMint, durationIso, episodeHasEstimate, episodeRows, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, cueOffsetHasEstimate, unwrittenEpisodeFlushOf } from '../../apps/desktop/src/media/script-view-model.js';
 
 test.describe('the AV episode view model', () => {
   const BODY = [
@@ -76,6 +76,25 @@ test.describe('the AV episode view model', () => {
     const again = episodeTextOnSave(first.text);
     expect(again).toEqual({ text: first.text, minted: 0 });
     expect(first.text).not.toContain('A note with no speaker. <!-- lineId:');
+  });
+
+  test('a mint keeps the caret on its own line and column, even when several lines gain ids', () => {
+    const before = '## Main\nNarrator: One.\nNarrator: Two.\n';
+    const after = episodeTextOnSave(before).text;
+    const lineColumn = (text: string, at: number): readonly [number, number] => {
+      const prior = text.slice(0, at).split('\n');
+      return [prior.length - 1, prior[prior.length - 1]!.length];
+    };
+    for (const at of [0, before.indexOf('One.'), before.indexOf('Narrator: Two.'), before.length]) {
+      expect(lineColumn(after, caretAfterMint(before, after, at))).toEqual(lineColumn(before, at));
+    }
+    expect(caretAfterMint(before, after, before.length - 1)).toBeLessThan(after.length);
+  });
+
+  test('a failed episode flush names the episode, not a scene', () => {
+    expect(unwrittenEpisodeFlushOf([{ docId: 'd', outcome: 'conflict' }])).toContain('The episode did not save');
+    expect(unwrittenEpisodeFlushOf([{ docId: 'd', outcome: 'failed', error: new Error('no') }])).toContain('The episode did not save');
+    expect(unwrittenEpisodeFlushOf([{ docId: 'd', outcome: 'saved', revision: 2 }])).toBeNull();
   });
 
   test('the source decorations mark headings, labels, timing brackets and id tags without changing the text', () => {

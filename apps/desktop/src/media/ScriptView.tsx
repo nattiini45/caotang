@@ -26,11 +26,10 @@ import { accessibleText } from '../i18n/accessible-text.js';
 import { SourceField } from './SourceField.js';
 import { avScriptSegments } from './source-decor.js';
 import { useCodexEntries } from './hooks.js';
-import { caretAfterEdit } from './rebase-model.js';
-import { unwrittenFlushOf, saveLineOf } from './screenplay-model.js';
+import { saveLineOf } from './screenplay-model.js';
 
 import './script-view.css';
-import { durationIso, episodeHasEstimate, episodeRows, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, cueOffsetHasEstimate, type EpisodeRow } from './script-view-model.js';
+import { durationIso, episodeHasEstimate, episodeRows, caretAfterMint, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, cueOffsetHasEstimate, unwrittenEpisodeFlushOf, type EpisodeRow } from './script-view-model.js';
 
 /* lingui-set comment="The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers." */
 export interface ScriptViewProps {
@@ -86,7 +85,7 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
   const mintInto = (text: string): string => {
     const kept = episodeTextOnSave(text, vocabularyRef.current);
     if (kept.text === text) return text;
-    caretAt.current = caretAfterEdit(text, kept.text, sourceRef.current?.selectionStart ?? text.length);
+    caretAt.current = caretAfterMint(text, kept.text, sourceRef.current?.selectionStart ?? text.length);
     setDraft(kept.text);
     session.autosave.noteEdit(docId, kept.text);
     return kept.text;
@@ -101,7 +100,7 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
       const kept = episodeTextOnSave(draftRef.current, vocabularyRef.current);
       if (kept.text !== draftRef.current) session.autosave.noteEdit(docId, kept.text);
       void session.autosave.flush(docId).then((reports) => {
-        const line = unwrittenFlushOf(reports);
+        const line = unwrittenEpisodeFlushOf(reports);
         if (line !== null) reportRef.current({ text: line, tone: 'error' });
       });
     };
@@ -112,14 +111,10 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
     docId,
     initial: opened,
     apply: async (mark, current) => {
-      const before = draftRef.current;
-      const kept = episodeTextOnSave(before, vocabularyRef.current);
-      if (kept.text !== before) session.autosave.noteEdit(docId, kept.text);
-      await session.autosave.flush(docId);
       if (!current()) return false;
-      session.autosave.open(docId, mark);
       if (idle.current !== null) clearTimeout(idle.current);
       idle.current = null;
+      await session.autosave.reseat(docId, mark);
       setDraft(mark.body);
     },
     failed: (error) => report({ text: t`The text could not be brought up to date: ${{ reason: error instanceof Error ? error.message : String(error) }}`, tone: 'error' }),
@@ -139,12 +134,15 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
 
   const onSourceChange = (text: string): void => {
     setDraft(text);
-    session.autosave.noteEdit(docId, text);
     if (idle.current !== null) clearTimeout(idle.current);
     idle.current = setTimeout(() => {
       idle.current = null;
       mintInto(text);
+      // This timer is the pause's save point: when the mint replaced the pending body, flush it now instead of paying a second debounce.
+      void session.autosave.flush(docId);
     }, AUTOSAVE_DEBOUNCE_MS);
+    // The mint timer is armed first so its noteEdit replaces this pending body in the same pause: one write, not an untagged write followed by a tagged one.
+    session.autosave.noteEdit(docId, text);
   };
 
   const revealHere = reveal !== null && reveal.docId === docId ? reveal : null;

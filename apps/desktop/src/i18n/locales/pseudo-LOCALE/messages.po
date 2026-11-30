@@ -24619,6 +24619,10 @@ msgstr ""
 msgid "The entry's include policy is Never."
 msgstr ""
 
+#: apps/desktop/src/media/script-view-model.ts
+msgid "The episode did not save when its view closed. Your words are in this tab; they will be written again on the next change."
+msgstr ""
+
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "The episode runs {seconds} s as imported."

@@ -87,3 +87,53 @@ test('a mint while Source is not showing leaves no stale caret behind', async ({
   await source.pressSequentially('YZ');
   await expect(source).toHaveValue(/^YZ/);
 });
+
+test('a mint keeps the caret where several lines gained ids', async ({ page }) => {
+  await createProject(page, 'Signal');
+  await makeEpisode(page);
+
+  await page.getByRole('radio', { name: 'Source' }).click();
+  const source = page.getByRole('textbox', { name: 'Episode source' });
+  await source.fill('## Main\nNarrator: One.\nNarrator: Two.\n');
+  const at = '## Main\nNarrator:'.length;
+  await source.evaluate((field, caret) => {
+    const area = field as HTMLTextAreaElement;
+    area.focus();
+    area.setSelectionRange(caret, caret);
+  }, at);
+  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
+  await expect.poll(async () => (((await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '').match(/lineId: sl_/g) ?? []).length).toBe(2);
+
+  await source.pressSequentially('X');
+  await expect(source).toHaveValue(/^## Main\nNarrator:X/);
+});
+
+test('an episode keeps the text typed after an undo, across a reload', async ({ page }) => {
+  await createProject(page, 'Undo Signal');
+  await makeEpisode(page);
+
+  await page.getByRole('radio', { name: 'Source' }).click();
+  const source = page.getByRole('textbox', { name: 'Episode source' });
+  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
+  const episodeBody = async (): Promise<string> => (await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '';
+
+  await source.fill('## Main\nNarrator: First.\n');
+  await expect.poll(episodeBody).toContain('Narrator: First. <!-- lineId: sl_');
+  await waitForSaved(page);
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(source).toHaveValue('');
+  await expect.poll(episodeBody).toBe('');
+
+  await source.fill('## Main\nNarrator: Second.\n');
+  await expect.poll(episodeBody).toContain('Narrator: Second. <!-- lineId: sl_');
+  await waitForSaved(page);
+
+  await page.reload();
+  await page.getByRole('listitem').filter({ hasText: 'Undo Signal' }).getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await page.getByRole('button', { name: 'Expand Untitled show' }).click();
+  await binderTitle(page, 'Untitled episode').click();
+  await page.getByRole('radio', { name: 'Source' }).click();
+  await expect(page.getByRole('textbox', { name: 'Episode source' })).toHaveValue(/Narrator: Second\. <!-- lineId: sl_/);
+});

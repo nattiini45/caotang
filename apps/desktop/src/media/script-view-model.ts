@@ -3,7 +3,10 @@
  * Nothing here touches React, the session or the DOM, so the rules are tested without a browser.
  */
 
+import { t } from '@lingui/core/macro';
+
 import { ensureScriptLineIds, roundSeconds, type ScriptCue, type ScriptLine, type ScriptSegment } from '@caotang/script';
+import type { FlushReport } from '@caotang/store';
 
 /** One row of a segment in body order: a speech, narration or text line, or a cue. */
 export type EpisodeRow =
@@ -99,6 +102,28 @@ export function scriptClock(seconds: number): string {
 /** Seconds as an ISO 8601 duration for a `time` element's machine-readable value. */
 export function durationIso(seconds: number): string {
   return `PT${Number(Math.max(0, seconds).toFixed(2))}S`;
+}
+
+/** Where the caret lands after a mint. A mint only appends an id at the end of a line, so the caret keeps its line and column and shifts only by the tags on earlier lines. */
+export function caretAfterMint(before: string, after: string, caret: number): number {
+  const beforeLines = before.split('\n');
+  const afterLines = after.split('\n');
+  let line = 0;
+  let start = 0;
+  while (line < beforeLines.length - 1 && start + beforeLines[line]!.length + 1 <= caret) {
+    start += beforeLines[line]!.length + 1;
+    line += 1;
+  }
+  const column = caret - start;
+  let shift = 0;
+  for (let index = 0; index < line; index += 1) shift += (afterLines[index]?.length ?? 0) - (beforeLines[index]?.length ?? 0);
+  return start + shift + column;
+}
+
+/** The status line's words when a flush the episode view started on leaving did not write. */
+export function unwrittenEpisodeFlushOf(reports: readonly FlushReport[]): string | null {
+  const unwritten = reports.some((report) => report.outcome === 'failed' || report.outcome === 'conflict');
+  return unwritten ? t`The episode did not save when its view closed. Your words are in this tab; they will be written again on the next change.` : null;
 }
 
 /** The text a save writes: every speech line, narration line and cue that can take an id has one (av-script.md §3). */
