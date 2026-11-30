@@ -32,7 +32,7 @@ describe('the Longform index', () => {
   });
 
   it('keeps the highest draft when a vault holds two indexes', async () => {
-    const older = INDEX.replace('draftNumber: 1', 'draftNumber: 1').replace('Scene B', 'Old Scene');
+    const older = INDEX.replace('Scene B', 'Old Scene');
     const newer = INDEX.replace('draftNumber: 1', 'draftNumber: 2');
     const archive = openFolder([
       file('Old.md', older),

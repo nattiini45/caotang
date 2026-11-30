@@ -68,8 +68,9 @@ export function parseLongformIndex(frontMatter: readonly string[]): LongformInde
         i = nested.next;
         continue;
       }
-      const field = line.text.match(/^([A-Za-z][A-Za-z0-9]*):\s*(.*)$/);
-      if (field !== null) fields.set(field[1] ?? '', (field[2] ?? '').trim());
+      const colon = line.text.indexOf(':');
+      const key = colon < 0 ? '' : line.text.slice(0, colon);
+      if (/^[A-Za-z][A-Za-z0-9]*$/.test(key)) fields.set(key, line.text.slice(colon + 1).trim());
     }
     i += 1;
   }
@@ -99,13 +100,12 @@ function collectList(block: readonly Line[], from: number, parentIndent: number)
       i += 1;
       continue;
     }
-    const item = line.text.match(/^-\s*(.*)$/);
-    if (item === null) break;
-    const value = (item[1] ?? '').trim();
-    const partMatch = value.match(/^(.*):\s*$/);
-    if (partMatch !== null) {
+    if (!line.text.startsWith('-') || (line.text[1] !== ' ' && line.text[1] !== '\t')) break;
+    const value = line.text.slice(1).trim();
+    const partTitle = value.endsWith(':') ? value.slice(0, -1).trim() : null;
+    if (partTitle !== null) {
       const nested = collectList(block, i + 1, itemIndent);
-      items.push({ title: (partMatch[1] ?? '').trim(), children: nested.items });
+      items.push({ title: partTitle, children: nested.items });
       i = nested.next;
       continue;
     }

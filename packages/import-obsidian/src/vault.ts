@@ -71,7 +71,7 @@ export function resolveAttachment(target: string, notePath: string, paths: reado
   const exact = newLinkFormat === 'relative'
     ? normalizePath(noteDirForLink === '' ? target : `${noteDirForLink}/${target}`)
     : newLinkFormat === 'absolute'
-      ? normalizePath(target.replace(/^\//, ''))
+      ? normalizePath(dropSlashes(target))
       : null;
   if (exact !== null && paths.includes(exact)) return exact;
   const name = target.split('/').pop() ?? target;
@@ -97,7 +97,15 @@ function attachmentPrefix(noteDir: string, attachmentFolder: string): string | n
     const sub = folder.slice(2);
     return noteDir === '' ? `${sub}/` : `${noteDir}/${sub}/`;
   }
-  return `${folder.replace(/\/+$/, '')}/`;
+  let end = folder.length;
+  while (end > 0 && folder.charCodeAt(end - 1) === 47) end -= 1;
+  return `${folder.slice(0, end)}/`;
+}
+
+function dropSlashes(path: string): string {
+  let start = 0;
+  while (path.charCodeAt(start) === 47) start += 1;
+  return path.slice(start);
 }
 
 function normalizePath(path: string): string {
