@@ -10,8 +10,11 @@
  */
 
 import type { CenterMode } from '../../Binder.js';
-import type { RailTab, ShellView } from '../regions.js';
+import type { RailTab } from '../regions.js';
 import type { ModernView } from './layout.js';
+import { CENTER_OF } from '../navigation.js';
+
+export { chooseView, RAIL_AFTER_CODEX, showSidebarTab } from '../navigation.js';
 
 /** The bottom ornament's radio group, in order: every view, always shown (#475). */
 export const ORNAMENT_VIEWS = ['write', 'board', 'timeline', 'codex', 'pictures'] as const satisfies readonly ModernView[];
@@ -26,12 +29,6 @@ export function orderViews(hint?: readonly string[]): ModernView[] {
   return [...first, ...ORNAMENT_VIEWS.filter((name) => !first.includes(name))];
 }
 
-const CENTER_OF: Readonly<Record<Exclude<ModernView, 'codex'>, CenterMode>> = {
-  write: 'editor',
-  board: 'corkboard',
-  timeline: 'timeline',
-  pictures: 'pictures',
-};
 
 /** The Classic id a view's radio keeps (Classic's `center-editor`, `center-corkboard`), so tests and links still find it. */
 export function viewControlId(view: ModernView): string {
@@ -52,14 +49,5 @@ export function modernViewOf(rail: RailTab, center: CenterMode): ModernView {
 }
 
 /** The rail tab to go back to when the Codex view is left: the binder, the tab Modern's sidebar opens on. */
-export const RAIL_AFTER_CODEX: RailTab = 'binder';
 
-/** Shows a view, through the workspace's own setters. */
-export function chooseView(view: Pick<ShellView, 'rail' | 'setRail' | 'setCenter'>, next: ModernView): void {
-  if (next === 'codex') {
-    if (view.rail !== 'codex') view.setRail('codex');
-    return;
-  }
-  if (view.rail === 'codex') view.setRail(RAIL_AFTER_CODEX);
-  view.setCenter(CENTER_OF[next]);
-}
+
