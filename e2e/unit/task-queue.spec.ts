@@ -306,6 +306,28 @@ test('closing the queue stops the runner at once: the task is interrupted, saved
   expect((db.rows.get(taskKey(PROJECT, id)) as TaskRecord).items.map((item) => item.state)).toEqual(['pending', 'pending', 'pending']);
 });
 
+test('a new task records that it does not depend on the turn’s skills, and a stored task without that proof fails closed on resume', async () => {
+  const db = memoryDb();
+  const h = queueOver(db);
+  await h.queue.open();
+  const queued = await h.queue.enqueue('Draft the opening.', [scene('A')]);
+  await h.queue.idle();
+  if (!queued.ok) throw new Error(queued.reason);
+  const saved = db.rows.get(taskKey(PROJECT, queued.task.id)) as TaskRecord;
+  expect(saved.skills).toBe('independent');
+  // A record written before the proof existed cannot say whether its turn had loaded a skill, so it is never taken as independent.
+  const { skills: _, ...legacy } = saved;
+  await db.put(taskKey(PROJECT, saved.id), { ...legacy, items: itemsOf(saved.steps), used: 0, status: 'interrupted' });
+  const next = queueOver(db);
+  await next.queue.open();
+  await next.queue.resume(saved.id);
+  await next.queue.idle();
+  expect(next.sessions).toEqual([]);
+  expect(next.staged).toEqual([]);
+  expect(next.queue.snapshot()[0]?.status).toBe('failed');
+  expect(next.queue.snapshot()[0]?.items[0]?.error).toContain('could not show that it does not depend on a skill');
+});
+
 test('after a reload a task that was running is interrupted, and a resume stages only the items still pending', async () => {
   const db = memoryDb();
   const first = queueOver(db, {
