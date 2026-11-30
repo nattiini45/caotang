@@ -76,7 +76,7 @@ test('a mint while Source is not showing leaves no stale caret behind', async ({
   });
   await source.pressSequentially('Narrator: Again.');
   await page.getByRole('radio', { name: 'Episode' }).click();
-  await expect.poll(async () => ((await bodyOf(page, (await episodeNode())?.id ?? '')).match(/lineId: sl_/g) ?? []).length).toBe(2);
+  await expect.poll(async () => (((await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '').match(/lineId: sl_/g) ?? []).length).toBe(2);
 
   await page.getByRole('radio', { name: 'Source' }).click();
   await source.evaluate((field) => {
