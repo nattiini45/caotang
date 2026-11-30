@@ -13,6 +13,7 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 - **A chapter approval survives the legacy credential upgrade (#765).** Reading a provider key saved in the old format rewrites it in the current format; a chapter batch approved before that rewrite now runs instead of asking for approval again. Editing the key or its headers, or removing it, still asks again.
 - **The agent trace shows a call stopped while it waited for its turn (#662).** A call cancelled or abandoned before the provider was free appears in the Trace tab as a note that nothing was sent, and the trace export carries it as a `model.queued` record with no prompt or reply text.
 - **Idle provider queues are let go (#666).** A provider that is no longer used, a removed one included, no longer keeps its admission queue after its rate-limit pause has ended.
+- A resumed coherence review no longer reports the saved checkpoint's verified batch count while it extracts documents again; the progress step counts only batches it actually verified (#729).
 
 ## 0.2.0
 
