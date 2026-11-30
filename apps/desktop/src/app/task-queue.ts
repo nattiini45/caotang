@@ -20,7 +20,7 @@
 
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg, plural, t } from '@lingui/core/macro';
-import { backgroundEligibility, contextOverridesOk, estimatedModelCalls, reviewCallBoundOk, type AgentSession, type ContextOverrides, type PlanStep, type ReviewCallBound, type StageOnlyResult } from '@caotang/harness';
+import { backgroundEligibility, contextOverridesOk, type BackgroundEligibility, estimatedModelCalls, reviewCallBoundOk, type AgentSession, type ContextOverrides, type PlanStep, type ReviewCallBound, type StageOnlyResult } from '@caotang/harness';
 import type { ReviewCheckpoint } from '@caotang/coherence';
 import { canMove } from '@caotang/machine';
 import { newId } from '@caotang/ids';
@@ -214,6 +214,7 @@ export class TaskQueue {
       promptTokens: 0,
       completionTokens: 0,
       runs: 0,
+      skills: 'independent',
       createdAt: at,
       updatedAt: at,
       kind,
@@ -398,13 +399,16 @@ export class TaskQueue {
       if (started === undefined || abort.signal.aborted) return;
       const sessionId = started.runs === 1 ? started.id : started.id + '.run' + started.runs;
       const bounds = started.steps.map((step) => (step.tool === 'coherence.review' ? started.review?.callBound : undefined));
-      const eligible = backgroundEligibility(started.steps, bounds, { allowNoModelStep: started.recurringTaskId !== undefined });
       const pending = started.items.filter((item) => item.state === 'pending');
       const hasDrafts = pending.some((item) => started.steps[item.step]?.tool !== 'coherence.review');
+      const needsAgent = hasDrafts || started.recurringTaskId !== undefined;
+      const eligible: BackgroundEligibility = needsAgent && started.skills !== 'independent'
+        ? { eligible: false, reason: t`This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground.` }
+        : backgroundEligibility(started.steps, bounds, { allowNoModelStep: started.recurringTaskId !== undefined });
       let agent: TaskAgent | string | undefined;
       try {
         if (!eligible.eligible) agent = eligible.reason;
-        else if (hasDrafts || started.recurringTaskId !== undefined) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
+        else if (needsAgent) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
       } catch (error) {
         const errorText = error instanceof Error ? error.message : String(error);
         agent = t`The agent could not be started: ${{ error: errorText }}`;
