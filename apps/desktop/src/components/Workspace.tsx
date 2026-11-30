@@ -59,7 +59,7 @@ import { evictionVariantApplies, type EvictionFacts } from '../app/picture-notic
 import { ExportSweepOffer, sweepBeforeExport, sweepOfferBeforeExport } from '../media/PictureStorage.js';
 import { saveStateWords } from '../app/integrity-model.js';
 import { nativeFolderId, nativeFoldersAvailable } from '../app/native-folders.js';
-import { chooseView, showSidebarTab } from './shell/modern/views.js';
+import { chooseView, showSidebarTab } from './shell/navigation.js';
 import type { ModernView } from './shell/modern/layout.js';
 import { deviceTimeZone, nativeRefusalSentence, onNativeCommand, studioTicks, takeNativeCommands } from '../app/native-os.js';
 import type { NativeCommand } from '../../../desktop-shell/src/os-contract.cjs';
