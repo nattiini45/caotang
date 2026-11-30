@@ -14,7 +14,7 @@ third-party dependencies; it runs on the main thread, in a `'self'` Worker and i
 
 - Wikilinks `[[Note]]`, `[[Note|alias]]`, `[[Note#Heading]]`, `[[Note#^block]]` become their display text (the alias, else the note
   name without a heading or block anchor). Caotang's name-based mention index then links codex names automatically.
-- Embeds `![[image.png|300]]` become picture tokens the vault reader resolves; `![[Other Note]]` inlines the target note's body (default on, a cycle guard falls back to the title text).
+- Embeds `![[image.png|300]]` become picture tokens namespaced by note, so two notes cannot share one token; an unresolved or unusable picture keeps its alt text and is a loss, never an internal ref that resolves to nothing; `![[Other Note]]` inlines the target note's body (default on, a cycle guard falls back to the title text).
 - `%%comments%%` (inline or across lines) become notes, never dropped. `==highlights==` keep their text and drop the markers, counted.
 - Callouts `> [!type]` stay blockquotes with a labelled type. A trailing `^block-id` is stripped, counted.
 - `#tags` become keywords; a heading (`# Word`) is left alone. `aliases:` front matter is kept for the codex entry.
@@ -33,8 +33,7 @@ tag, into the codex types (character, location, object, lore, subplot, other); t
 ## 4. Longform
 
 The index note's `longform:` block names its `format` (scenes or single), `title`, `draftNumber`, `sceneFolder`, ordered `scenes:` and
-`ignoredFiles`. Several drafts keep the highest `draftNumber`. Nested scene lists keep their depth as nested folders (decision 2),
-instead of flattening. `format: single` goes to the splitter.
+`ignoredFiles`. The reader keeps every draft as `drafts` and reads the highest `draftNumber` unless the caller names one; an unknown number falls back to the highest. Scenes the chosen index does not list are named as `unlisted`, left out by default, and only imported under one top-level `Unlisted scenes` heading when the caller asks. Nested scene lists keep their depth as nested folders (decision 2), instead of flattening. `format: single` goes to the splitter.
 
 ## 5. The preview and the commit
 

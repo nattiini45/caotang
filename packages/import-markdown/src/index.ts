@@ -18,6 +18,7 @@ import { parseMarkdownBody } from './markdown.js';
 import { splitFrontMatter, mapFrontMatter, type MarkdownSceneFacts } from './frontmatter.js';
 
 export { parseMarkdownBody } from './markdown.js';
+export { dropUnresolvedPictures, pictureRefusal } from '@caotang/import-html';
 export { splitFrontMatter, mapFrontMatter, mapScalarFields } from './frontmatter.js';
 export type { MarkdownSceneFacts, MappedFrontMatter, FrontMatterFormat } from './frontmatter.js';
 

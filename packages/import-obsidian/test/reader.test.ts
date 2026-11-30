@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { readObsidianVault } from '../src/reader.js';
 
-function vaultOf(files: Record<string, string>): ImportArchive {
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1]);
+const bytesOf = (value: string | Uint8Array): Uint8Array => typeof value === 'string' ? new TextEncoder().encode(value) : value;
+
+function vaultOf(files: Record<string, string | Uint8Array>): ImportArchive {
   const entries = Object.entries(files).map(([path, text]) => ({
     path,
-    size: new TextEncoder().encode(text).length,
+    size: bytesOf(text).length,
     isDirectory: false,
-    compressedSize: new TextEncoder().encode(text).length,
+    compressedSize: bytesOf(text).length,
   }));
   return {
     kind: 'folder',
@@ -18,14 +21,14 @@ function vaultOf(files: Record<string, string>): ImportArchive {
     read: async (path) => {
       const text = files[path];
       if (text === undefined) throw new Error(`no entry ${path}`);
-      return { ok: true, value: new TextEncoder().encode(text) };
+      return { ok: true, value: bytesOf(text) };
     },
     readMany: async (paths) => {
       const map = new Map<string, Uint8Array>();
       for (const path of paths) {
         const text = files[path];
         if (text === undefined) throw new Error(`no entry ${path}`);
-        map.set(path, new TextEncoder().encode(text));
+        map.set(path, bytesOf(text));
       }
       return { ok: true, value: map };
     },
@@ -75,7 +78,7 @@ describe('the Obsidian vault reader (#281)', () => {
   it('resolves an image embed through the attachment folder', async () => {
     const read = await readObsidianVault(vaultOf({
       'Chapter One.md': '# Chapter One\n\n![[cover.png]]',
-      'assets/cover.png': 'fake-png-bytes',
+      'assets/cover.png': PNG,
       '.obsidian/app.json': '{"attachmentFolderPath":"assets"}',
     }));
     expect(read.ok).toBe(true);
@@ -121,6 +124,64 @@ describe('the Obsidian vault reader (#281)', () => {
     expect(read.ok).toBe(true);
     if (!read.ok) return;
     expect(read.value.frontMatter['Chapter One.md']?.scene.status).toBe('final');
+  });
+
+  it('keeps two notes’ same-position embeds apart and drops an unresolved picture with a loss', async () => {
+    const read = await readObsidianVault(vaultOf({
+      'One.md': '# One\n\n![[one.png]]',
+      'Two.md': '# Two\n\n![[two.png]]',
+      'Missing.md': '# Missing\n\n![[missing.png]]',
+      'assets/one.png': PNG,
+      'assets/two.png': PNG,
+    }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.document.assets).toHaveLength(2);
+    expect(new Set((read.value.document.assets ?? []).map((asset) => asset.ref)).size).toBe(2);
+    expect(JSON.stringify(read.value.document.blocks)).not.toContain('import:obsidian-embed');
+    expect(JSON.stringify(read.value.document.losses)).toContain('missing.png');
+  });
+
+  it('leaves Longform scenes the index does not list out by default, counted', async () => {
+    const read = await readObsidianVault(vaultOf({
+      'Index.md': '---\nlongform:\n  format: scenes\n  title: The Landing\n  draftNumber: 1\n  scenes:\n    - Chapter One\n---\n',
+      'Chapter One.md': 'The ferry came.',
+      'Unlisted.md': 'A stray scene.',
+    }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.unlisted).toEqual(['Unlisted.md']);
+    expect(read.value.unlistedImported).toBe(false);
+    expect(JSON.stringify(read.value.document.blocks)).not.toContain('A stray scene.');
+  });
+
+  it('imports unlisted scenes under one heading when asked', async () => {
+    const read = await readObsidianVault(vaultOf({
+      'Index.md': '---\nlongform:\n  format: scenes\n  title: The Landing\n  draftNumber: 1\n  scenes:\n    - Chapter One\n---\n',
+      'Chapter One.md': 'The ferry came.',
+      'Unlisted.md': 'A stray scene.',
+    }), { unlisted: true });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.unlistedImported).toBe(true);
+    const text = JSON.stringify(read.value.document.blocks);
+    expect(text).toContain('Unlisted scenes');
+    expect(text).toContain('A stray scene.');
+  });
+
+  it('keeps every draft and imports the draft the caller names', async () => {
+    const index = (draft: number, scene: string) => `---\nlongform:\n  format: scenes\n  title: Draft ${draft}\n  draftNumber: ${draft}\n  scenes:\n    - ${scene}\n---\n`;
+    const read = await readObsidianVault(vaultOf({
+      'Index One.md': index(1, 'Old Scene'),
+      'Index Two.md': index(2, 'New Scene'),
+      'Old Scene.md': 'Old text.',
+      'New Scene.md': 'New text.',
+    }), { draftNumber: 1 });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.drafts).toHaveLength(2);
+    expect(read.value.longform?.draftNumber).toBe(1);
+    expect(JSON.stringify(read.value.document.blocks)).toContain('Old text.');
   });
 
   it('refuses a vault with no notes', async () => {

@@ -50,7 +50,7 @@ function linkDisplay(inner: string): string {
   return name === '' ? target : name;
 }
 
-export function preprocessObsidian(text: string): ObsidianPreprocess {
+export function preprocessObsidian(text: string, namespace?: string): ObsidianPreprocess {
   const notes: string[] = [];
   const keywords: string[] = [];
   const dataview: Record<string, string> = {};
@@ -151,7 +151,7 @@ export function preprocessObsidian(text: string): ObsidianPreprocess {
     line = line.replace(/!\[\[([^[\]]+)\]\]/g, (_whole, inner: string) => {
       const { target, alias } = splitLink(inner);
       const isImage = IMAGE_EXT.test(target);
-      const token = `import:obsidian-embed-${embeds.length}`;
+      const token = `import:obsidian-embed-${namespace === undefined ? '' : `${namespace}-`}${embeds.length}`;
       embeds.push({ target, isImage, alt: alias, token });
       return token;
     });

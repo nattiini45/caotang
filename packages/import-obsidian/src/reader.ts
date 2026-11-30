@@ -6,7 +6,7 @@
  */
 
 import type { ImportDocument } from '@caotang/import-core';
-import { parseMarkdownBody, splitFrontMatter, mapFrontMatter, mapScalarFields, type MarkdownFileFacts } from '@caotang/import-markdown';
+import { parseMarkdownBody, splitFrontMatter, mapFrontMatter, mapScalarFields, dropUnresolvedPictures, pictureRefusal, type MarkdownFileFacts } from '@caotang/import-markdown';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { preprocessObsidian } from './obsidian.js';
 import { parseLongformIndex, chooseDraft, type LongformIndex, type LongformScene } from './longform.js';
@@ -21,6 +21,13 @@ export interface ObsidianCodexNote {
   readonly body: string;
 }
 
+export interface ObsidianOptions {
+  /** The Longform draft to read; absent or unknown, the highest draft. */
+  readonly draftNumber?: number;
+  /** Bring scenes the index does not list in under one `Unlisted scenes` heading. */
+  readonly unlisted?: boolean;
+}
+
 export interface ObsidianImport {
   document: ImportDocument;
   frontMatter: Record<string, MarkdownFileFacts>;
@@ -28,6 +35,12 @@ export interface ObsidianImport {
   assetData: Map<string, Uint8Array>;
   codex: readonly ObsidianCodexNote[];
   longform: LongformIndex | null;
+  /** Every Longform index the vault holds, so the preview can offer the drafts. */
+  drafts: readonly LongformIndex[];
+  /** Manuscript notes the chosen Longform index does not list. */
+  unlisted: readonly string[];
+  /** Whether those unlisted scenes were imported in this read. */
+  unlistedImported: boolean;
   /** Notes left out without importing: `.obsidian/`, `.trash/`, templates, `.canvas`, `.base`. */
   skipped: readonly string[];
   /** How much Obsidian syntax the reader resolved, for the report. */
@@ -54,7 +67,7 @@ function isSkipped(path: string): boolean {
 }
 
 /** Read an Obsidian vault opened as an archive. */
-export async function readObsidianVault(archive: ImportArchive): Promise<ObsidianResult> {
+export async function readObsidianVault(archive: ImportArchive, options: ObsidianOptions = {}): Promise<ObsidianResult> {
   const paths = archive.entries.map((entry) => entry.path);
   const notePaths = paths.filter(isNote);
   const skipped = paths.filter(isSkipped);
@@ -78,14 +91,15 @@ export async function readObsidianVault(archive: ImportArchive): Promise<Obsidia
   const codex: ObsidianCodexNote[] = [];
   const frontMatter: Record<string, MarkdownFileFacts> = {};
   const blocks: ImportDocument['blocks'] = [];
-  const manuscriptNotes = new Map<string, { body: string; blocks: ImportDocument['blocks']; embeds: ReturnType<typeof preprocessObsidian>['embeds'] }>();
+  const manuscriptNotes = new Map<string, { body: string; parsed: ReturnType<typeof parseMarkdownBody>; embeds: ReturnType<typeof preprocessObsidian>['embeds']; index: number }>();
+  const embedDefs = new Map<string, { target: string; notePath: string }>();
   const assetData = new Map<string, Uint8Array>();
-  let longform: LongformIndex | null = null;
+  const drafts: LongformIndex[] = [];
   let title = '';
   const embedTargets = new Map<string, { target: string; notePath: string }>();
   const resolved = { wikilinks: 0, highlights: 0, callouts: 0, blockIds: 0, dataview: 0, comments: 0 };
 
-  for (const path of notePaths) {
+  for (const [noteIndex, path] of notePaths.entries()) {
     const read = await archive.read(path);
     if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
     const text = new TextDecoder().decode(read.value);
@@ -95,13 +109,13 @@ export async function readObsidianVault(archive: ImportArchive): Promise<Obsidia
     if (split.front !== null) {
       const index = parseLongformIndex(split.front.split('\n'));
       if (index !== null) {
-        longform = chooseDraft(longform === null ? [index] : [longform, index]);
+        drafts.push(index);
         if (title === '' && index.title !== '') title = index.title;
         continue;
       }
     }
 
-    const pre = preprocessObsidian(split.body);
+    const pre = preprocessObsidian(split.body, String(noteIndex));
     resolved.wikilinks += pre.wikilinks;
     resolved.highlights += pre.highlights;
     resolved.callouts += pre.callouts;
@@ -138,12 +152,21 @@ export async function readObsidianVault(archive: ImportArchive): Promise<Obsidia
     }
     const noteTitle = mapped?.metadata.title ?? dataviewMapped?.metadata.title;
     if (title === '' && noteTitle !== undefined && noteTitle !== '') title = noteTitle;
-    const parsed = parseMarkdownBody(pre.body, fileName);
-    manuscriptNotes.set(path, { body: pre.body, blocks: parsed.blocks, embeds: pre.embeds });
+    let bodyForParse = pre.body;
+    for (const embed of pre.embeds) {
+      embedDefs.set(embed.token, { target: embed.target, notePath: path });
+      if (embed.isImage) bodyForParse = bodyForParse.split(embed.token).join(`![${embed.alt}](${embed.token})`);
+    }
+    const parsed = parseMarkdownBody(bodyForParse, fileName, String(noteIndex));
+    manuscriptNotes.set(path, { body: bodyForParse, parsed, embeds: pre.embeds, index: noteIndex });
     // Merge the note's tags into its scene keywords.
     const facts = frontMatter[fileName];
     if (facts !== undefined && pre.keywords.length > 0) facts.scene.keywords = [...(facts.scene.keywords ?? []), ...pre.keywords];
   }
+
+  const highest = chooseDraft(drafts);
+  const named = options.draftNumber === undefined ? undefined : drafts.find((index) => index.draftNumber === options.draftNumber);
+  const longform = named ?? highest;
 
   // Build the block list: a Longform index orders its scenes and nests Parts as folders (decision 2); otherwise natural order.
   // Note embeds `![[Other]]` inline the target note's body (default on, cycle guard); image embeds stay tokens.
@@ -178,11 +201,12 @@ export async function readObsidianVault(archive: ImportArchive): Promise<Obsidia
     if (note.embeds.some((embed) => !embed.isImage)) {
       const imageEmbeds: { token: string; target: string; notePath: string }[] = [];
       const inlined = inlineBody(path, new Set([path]), imageEmbeds);
-      blocks.push(...parseMarkdownBody(inlined, path).blocks);
-      for (const embed of imageEmbeds) embedTargets.set(embed.token, { target: embed.target, notePath: embed.notePath });
+      const reparsed = parseMarkdownBody(inlined, path, String(note.index));
+      blocks.push(...reparsed.blocks);
+      for (const [token, rawTarget] of reparsed.imageTargets) embedTargets.set(token, embedDefs.get(rawTarget) ?? { target: rawTarget, notePath: path });
     } else {
-      blocks.push(...note.blocks);
-      for (const embed of note.embeds) embedTargets.set(embed.token, { target: embed.target, notePath: path });
+      blocks.push(...note.parsed.blocks);
+      for (const [token, rawTarget] of note.parsed.imageTargets) embedTargets.set(token, embedDefs.get(rawTarget) ?? { target: rawTarget, notePath: path });
     }
   };
   if (longform !== null && longform.format === 'scenes' && longform.scenes.length > 0) {
@@ -207,24 +231,48 @@ export async function readObsidianVault(archive: ImportArchive): Promise<Obsidia
       emitNote(path);
     };
     for (const scene of longform.scenes) emitScene(scene, false);
-    for (const path of manuscriptNotes.keys()) if (!used.has(path)) emitNote(path);
+    const unlisted = [...manuscriptNotes.keys()].filter((path) => !used.has(path));
+    if (options.unlisted === true && unlisted.length > 0) {
+      blocks.push({ kind: 'heading', level: 1, text: 'Unlisted scenes', md: `# Unlisted scenes`, src: { topLevel: true } });
+      for (const path of unlisted) {
+        const name = (path.split('/').pop() ?? path).replace(MD_EXT, '');
+        blocks.push({ kind: 'heading', level: 2, text: name, md: `## ${name}`, src: { sourceUnit: path, topLevel: true } });
+        emitNote(path);
+      }
+    }
   } else {
     for (const path of manuscriptNotes.keys()) emitNote(path);
   }
 
   if (blocks.length === 0 && codex.length === 0) return { ok: false, error: { kind: 'no-markdown' } };
+  const listedTitles = new Set<string>();
+  const collectTitles = (scenes: readonly LongformScene[]): void => {
+    for (const scene of scenes) {
+      listedTitles.add(scene.title);
+      if (scene.children !== undefined) collectTitles(scene.children);
+    }
+  };
+  if (longform !== null) collectTitles(longform.scenes);
+  const unlisted = longform !== null && longform.format === 'scenes' && longform.scenes.length > 0
+    ? [...manuscriptNotes.keys()].filter((path) => !listedTitles.has((path.split('/').pop() ?? path).replace(MD_EXT, '')))
+    : [];
 
-  // Resolve image embeds against the vault, honouring the attachment folder.
-  const document: ImportDocument = { blocks, assets: [] };
+  // Resolve image embeds against the vault, honouring the attachment folder. A picture with no usable bytes
+  // never reaches the manuscript as an internal ref: its alt text stays and the target is a loss.
+  const assets: NonNullable<ImportDocument['assets']> = [];
+  const targets = new Map<string, string>();
   for (const [token, { target, notePath }] of embedTargets) {
     if (!/\.(png|jpe?g|gif|svg|webp|bmp|avif|tiff?)$/i.test(target)) continue;
+    targets.set(token, target);
     const resolved = resolveAttachment(target, notePath, paths, attachmentFolder);
     if (resolved === null) continue;
     const read = await archive.read(resolved);
-    if (!read.ok) continue;
+    if (!read.ok || pictureRefusal(read.value) !== undefined) continue;
     assetData.set(token, read.value);
-    document.assets?.push({ ref: token, name: resolved.split('/').pop() ?? target, bytes: read.value.length });
+    assets.push({ ref: token, name: resolved.split('/').pop() ?? target, bytes: read.value.length });
   }
+  const dropped = dropUnresolvedPictures(blocks, new Set(assetData.keys()), targets);
+  const document: ImportDocument = { blocks: dropped.blocks, losses: [...dropped.losses], assets };
 
   return {
     ok: true,
@@ -235,6 +283,9 @@ export async function readObsidianVault(archive: ImportArchive): Promise<Obsidia
       assetData,
       codex,
       longform,
+      drafts,
+      unlisted,
+      unlistedImported: options.unlisted === true && unlisted.length > 0,
       skipped,
       resolved,
     },
