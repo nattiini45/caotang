@@ -4,7 +4,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { Input } from '@ui-sdk/react/input';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { LineEditSection } from './line-edit-model.js';
 
@@ -22,6 +22,26 @@ function roleLabel(role: string): string {
   return t`Text`;
 }
 
+function LineInput({ row, onEdit }: { readonly row: LineEditSection['rows'][number]; readonly onEdit: LineEditorProps['onEdit'] }): ReactNode {
+  const [text, setText] = useState(row.text);
+  const [seen, setSeen] = useState(row.text);
+  if (row.text !== seen) {
+    setSeen(row.text);
+    setText(row.text);
+  }
+  return (
+    <Input
+      className="line-edit-input"
+      aria-label={t`Line ${{ line: row.line }}`}
+      dir="auto"
+      value={text}
+      onValueChange={(next) => {
+        setText(next);
+        onEdit(row.line, next, row.role);
+      }}
+    />
+  );
+}
 
 export function LineEditor({ sections, onEdit }: LineEditorProps): ReactNode {
   useLingui();
@@ -38,13 +58,7 @@ export function LineEditor({ sections, onEdit }: LineEditorProps): ReactNode {
               <li key={row.key} className="line-edit-row">
                 <span className="chip chip-label line-edit-role">{roleLabel(row.role)}</span>
                 {row.label === undefined ? null : <span className="chip line-edit-speaker" dir="auto">{row.label}</span>}
-                <Input
-                  className="line-edit-input"
-                  aria-label={t`Line ${{ line: row.line }}`}
-                  dir="auto"
-                  value={row.text}
-                  onValueChange={(text) => onEdit(row.line, text, row.role)}
-                />
+                <LineInput row={row} onEdit={onEdit} />
                 {row.lineId === undefined ? null : <code className={`line-edit-id${row.minted ? '' : ' is-unminted'}`}>{row.lineId}</code>}
               </li>
             ))}

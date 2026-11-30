@@ -15,6 +15,16 @@ test.describe('the shared line editor model', () => {
     expect(replaceAvLineText(body, 4, 'A different note.')).toContain('\nA different note.\n');
   });
 
+  test('typing an AV row one character at a time keeps one separator before its id', () => {
+    let body = 'Maya: Hello there. <!-- lineId: sl_0000000001 -->\n';
+    let value = '';
+    for (const char of 'Welcome back.') {
+      value += char;
+      body = replaceAvLineText(body, 1, value) ?? body;
+    }
+    expect(body).toBe('Maya: Welcome back. <!-- lineId: sl_0000000001 -->\n');
+  });
+
   test('an AV edit preserves CRLF around the edited physical line', () => {
     const body = '## Main\r\nHOST: Hello. [0:04]\r\nNext.\r\n';
     expect(replaceAvLineText(body, 2, 'Hi.')).toBe('## Main\r\nHOST: Hi. [0:04]\r\nNext.\r\n');
@@ -29,6 +39,16 @@ test.describe('the shared line editor model', () => {
     ]);
     expect(replaceInkLineText(body, 2, 'Hi.')).toBe(body.replace('Alice: Hello.', 'Alice: Hi.'));
     expect(replaceInkLineText(body, 3, 'Wave back')).toBe(body.replace('[Wave # lineId:', '[Wave back # lineId:'));
+  });
+
+  test('typing an Ink row one character at a time keeps one separator before its id', () => {
+    let body = 'Alice: Hello. # lineId: l_0000000001\n-> END\n';
+    let value = '';
+    for (const char of 'Hi there.') {
+      value += char;
+      body = replaceInkLineText(body, 1, value, 'line') ?? body;
+    }
+    expect(body).toBe('Alice: Hi there. # lineId: l_0000000001\n-> END\n');
   });
 
   test('an Ink choice label and its spoken tail on one physical line edit separate spans', () => {

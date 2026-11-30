@@ -1568,12 +1568,22 @@
   min-inline-size: 0;
 }
 
+.line-edit-role {
+  grid-column: 1;
+}
+
+.line-edit-speaker {
+  grid-column: 2;
+}
+
 .line-edit-row .line-edit-input {
+  grid-column: 3;
   min-inline-size: 0;
   inline-size: 100%;
 }
 
 .line-edit-id {
+  grid-column: 4;
   color: var(--muted);
   font-size: 10px;
   white-space: nowrap;
@@ -1586,6 +1596,11 @@
 @media (max-width: 720px) {
   .line-edit-row {
     grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+
+  .line-edit-id {
+    grid-column: 3;
+    grid-row: 1;
   }
 
   .line-edit-row .line-edit-input {

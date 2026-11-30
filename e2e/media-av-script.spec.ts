@@ -77,7 +77,9 @@ test('a writer edits one AV line without losing its timing or minted id', async 
   await page.getByRole('radio', { name: 'Lines' }).click();
   const row = page.getByRole('textbox', { name: 'Line 4' });
   await expect(row).toHaveValue('Hello there.');
-  await row.fill('Welcome back.');
+  await row.click();
+  await row.press('ControlOrMeta+A');
+  await row.pressSequentially('Welcome back.');
   await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain(`Maya: Welcome back. <!-- lineId: ${id} -->`);
   await waitForSaved(page);
 

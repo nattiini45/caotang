@@ -81,7 +81,13 @@ export function replaceAvLineText(body: string, line: number, text: string, voca
   while (physical[contentStart] === ' ' || physical[contentStart] === '\t') contentStart += 1;
   const words = readTiming(entry.rest, entry.role === 'cue' ? 'cue' : 'line').words;
   if (physical.slice(contentStart, contentStart + words.length) !== words) return null;
-  return replaceRange(body, start + contentStart, start + contentStart + words.length, text);
+  const wordsEnd = contentStart + words.length;
+  let editableEnd = wordsEnd;
+  while (physical[editableEnd] === ' ' || physical[editableEnd] === '\t') editableEnd += 1;
+  const suffix = physical.slice(editableEnd);
+  const separated = editableEnd > wordsEnd && (suffix.startsWith('[') || suffix.startsWith('<!--'));
+  const replacement = separated && text !== '' && !/\s$/.test(text) ? `${text} ` : text;
+  return replaceRange(body, start + contentStart, start + editableEnd, replacement);
 }
 
 /** AV rows grouped under their segment headings, with the opening lines first. */
@@ -147,5 +153,11 @@ function inkRowOf(line: DialogueLine): LineEditRow {
 export function replaceInkLineText(body: string, line: number, text: string, role?: string): string | null {
   const found = parseInk(body).lines.find((item) => item.line === line && (role === undefined || item.kind === role));
   if (found === undefined) return null;
-  return replaceRange(body, found.from, found.to, text);
+  let to = found.to;
+  while ((body[to] === ' ' || body[to] === '\t') && to < body.length) to += 1;
+  const newline = body.indexOf('\n', to);
+  const suffix = body.slice(to, newline < 0 ? body.length : newline);
+  const separated = to > found.to && (suffix === '' || suffix.startsWith('#') || suffix.startsWith('->') || suffix.startsWith(']'));
+  const replacement = separated && suffix !== '' && text !== '' && !/\s$/.test(text) ? `${text} ` : text;
+  return replaceRange(body, found.from, to, replacement);
 }
