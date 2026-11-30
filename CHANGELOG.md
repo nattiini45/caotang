@@ -8,6 +8,14 @@ All notable changes to Caotang are recorded here. The format follows [Keep a Cha
 
 - **Import TextBundle and TextPack.** **Import TextPack…** reads a `.textpack` (a zipped TextBundle) and **Import TextBundle…** a `.textbundle` package folder, the Markdown interchange of Ulysses, Bear and iA Writer, through the shared import preview in one undo step. The bundle's `text.md` is read as Markdown and the app is named from its `info.json`; Ulysses `%%` comments and `++marked++` text become scene notes, Bear `#tags` become scene keywords, and iA Writer's trailing Authorship block is kept out of the body, with the report counting each. A bundle holding only a Fountain script is routed to **Import script**, while a Fountain bundle in a mixed container becomes a screenplay document beside the Markdown notes. A container of many bundles imports too: a Ulysses group export in folder order and a Bear `.bear2bk` backup oldest first, each note a chapter and its pictures keeping their own bytes. A Bear backup goes into Research, offers its tags as keywords or as a folder per tag, and keeps its creation and modification dates as a note line. iA Writer Content Blocks come in in index order, pictures with their captions and CSV rows as paragraphs, with every unresolved block named in the report. The English and German guides describe the new import (#282).
 
+### Changed
+
+- **Clearer run spend line.** The agent's spend line now reads, for example, "53 tokens used · 0:01 worked of 10:00 allowed", in the live panel, interrupted-run cards and run history alike, so elapsed time is no longer mistaken for a step count. English and German (#589).
+
+### Fixed
+
+- **Run recovery retries in the dev server.** A failed run-recovery load in the dev server is now requested again on the next try instead of failing from the browser's cache (#591).
+
 ## 0.2.0
 
 ### Added

@@ -3396,8 +3396,8 @@ msgstr "{tokens} of {budget} tokens"
 
 #. Live token spend against its limit; both values are locale-formatted counts.
 #: apps/desktop/src/app/agent-model.ts
-msgid "{tokens} of {tokenLimit} tokens"
-msgstr "{tokens} of {tokenLimit} tokens"
+msgid "{tokens} of {tokenLimit} tokens used"
+msgstr "{tokens} of {tokenLimit} tokens used"
 
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
@@ -3405,11 +3405,14 @@ msgid "{tokens} recorded tokens"
 msgstr "{tokens} recorded tokens"
 
 #. A prompt layer with no budget: its token count.
-#. Live token spend; tokens is a locale-formatted count.
-#: apps/desktop/src/app/agent-model.ts
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "{tokens} tokens"
 msgstr "{tokens} tokens"
+
+#. Live token spend; tokens is a locale-formatted count.
+#: apps/desktop/src/app/agent-model.ts
+msgid "{tokens} tokens used"
+msgstr "{tokens} tokens used"
 
 #. The picture board's storage actions. count, removed and remaining are numbers; name and title are a picture's caption or a file name; reason and detail are a sentence a command or a browser wrote.
 #: apps/desktop/src/media/picture-storage-model.ts
@@ -3604,15 +3607,15 @@ msgstr "{words} / {target} words today"
 msgid "{wordsGained, plural, one {# word} other {# words}}"
 msgstr "{wordsGained, plural, one {# word} other {# words}}"
 
-#. Active work time against its limit; both values are minutes:seconds.
-#: apps/desktop/src/app/agent-model.ts
-msgid "{worked} of {timeLimit} worked"
-msgstr "{worked} of {timeLimit} worked"
-
 #. Active work time; worked is minutes:seconds, not wall-clock time.
 #: apps/desktop/src/app/agent-model.ts
 msgid "{worked} worked"
 msgstr "{worked} worked"
+
+#. Active work time, then the active time the writer allowed; both values are minutes:seconds, not wall-clock time.
+#: apps/desktop/src/app/agent-model.ts
+msgid "{worked} worked of {timeLimit} allowed"
+msgstr "{worked} worked of {timeLimit} allowed"
 
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
