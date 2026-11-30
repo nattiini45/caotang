@@ -95,4 +95,12 @@ describe('the Longform index', () => {
     const split = splitImport(result.value.document);
     expect(split.tree.filter((node) => node.role === 'chapter').map((node) => node.title)).toEqual(['Scene A']);
   });
+  it('does not make an ordinary single heading a Part only because declared chapters exist', async () => {
+    const split = splitImport({ blocks: [
+      { kind: 'heading', level: 1, text: 'Notebook', md: '# Notebook', src: { sourceUnit: 'Notebook.md' } },
+      { kind: 'heading', level: 2, text: 'Scene A', md: '## Scene A', src: { sourceUnit: 'Scene A.md', chapter: true } },
+      { kind: 'para', text: 'Scene text.', md: 'Scene text.', src: { sourceUnit: 'Scene A.md' } },
+    ] });
+    expect(split.tree.some((node) => node.role === 'part' && node.title === 'Notebook')).toBe(false);
+  });
 });

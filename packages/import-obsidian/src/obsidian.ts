@@ -190,10 +190,14 @@ export function preprocessObsidian(text: string, namespace?: string): ObsidianPr
     });
 
     // A trailing `^block-id` is an anchor, not prose.
-    line = line.replace(/\s*\^([A-Za-z0-9-]+)\s*$/, (_whole, _id: string) => {
+    const trailingBlock = line.match(/\s\^[A-Za-z0-9-]+\s*$/);
+    if (trailingBlock !== null) {
       blockIds += 1;
-      return '';
-    });
+      line = line.slice(0, trailingBlock.index).trimEnd();
+    } else if (/^\^[A-Za-z0-9-]+\s*$/.test(line)) {
+      blockIds += 1;
+      line = '';
+    }
 
     // Restore the protected inline code.
     line = line.replace(CODE_RESTORE, (_whole, index: string) => spans[Number(index)] ?? '');

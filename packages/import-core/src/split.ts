@@ -218,6 +218,7 @@ interface Fact {
   emptyAfter: number;
   unit: string | undefined;
   chapter: boolean;
+  part: boolean;
   topLevel: boolean;
   styleName: string | undefined;
   toc: boolean;
@@ -273,6 +274,7 @@ function factsOf(blocks: ImportBlock[]): Fact[] {
       emptyAfter: src?.emptyAfter ?? 0,
       unit: src?.sourceUnit,
       chapter: src?.chapter === true,
+      part: src?.part === true,
       topLevel: src?.topLevel === true,
       styleName: src?.styleName,
       toc: !!src?.toc || (b.kind === 'para' && isTocStyle(src?.styleName)),
@@ -456,9 +458,9 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
     case 'heading': {
       const level = chapterRule.level;
       let partLevel = 0;
-      // A declared Longform level above the chapters is a Part even when it appears once; generic heading imports still need the repeated level. The title is excluded below.
-      const declaredChapters = facts.some((fact) => fact.chapter);
-      for (const l of usedLevels) if (l < level && (levelCount.get(l) ?? 0) >= (declaredChapters ? 1 : 2)) partLevel = l;
+      // A level the reader declared as Longform Parts is a Part even when it appears once; generic heading imports still need the repeated level.
+      const declaredParts = new Set(facts.filter((fact) => fact.part).map((fact) => fact.level));
+      for (const l of usedLevels) if (l < level && ((levelCount.get(l) ?? 0) >= 2 || declaredParts.has(l))) partLevel = l;
       if (partLevel) partsInfo = { level: partLevel };
       for (let i = 0; i < n; i++) {
         const f = facts[i] as Fact;

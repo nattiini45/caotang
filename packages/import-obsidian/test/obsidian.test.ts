@@ -84,4 +84,8 @@ describe('the Obsidian preprocessor (#281)', () => {
     expect(read.body).not.toContain('![[outside.md]]');
     expect(read.embeds).toHaveLength(1);
   });
+  it('does not strip superscript-style text without whitespace before the caret', () => {
+    expect(preprocessObsidian('The answer is 2^10.').body).toContain('2^10');
+    expect(preprocessObsidian('The answer is final ^block-1').body).toBe('The answer is final');
+  });
 });

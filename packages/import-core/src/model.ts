@@ -37,6 +37,8 @@ export interface Signals {
   toc?: boolean;
   /** A heading the reader already knows is a chapter boundary (a Longform scene, #281). */
   chapter?: boolean;
+  /** A heading the reader already knows is a Part boundary (a Longform Part, #281). */
+  part?: boolean;
   /** A chapter that closes any open Part and stands at the top level (a Longform scene outside every Part, #281). */
   topLevel?: boolean;
 }

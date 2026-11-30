@@ -55,6 +55,13 @@ export type ObsidianResult = { ok: true; value: ObsidianImport } | { ok: false; 
 
 const MD_EXT = /\.(md|markdown|mdown|mkd)$/i;
 
+type CodexDraft = Omit<ObsidianCodexNote, 'body'> & {
+  readonly body: string;
+  readonly embeds: ReturnType<typeof preprocessObsidian>['embeds'];
+  readonly properties: readonly string[];
+  readonly comments: readonly string[];
+};
+
 const scalarOf = (field: FrontMatterField | undefined): string | undefined => {
   if (field === undefined) return undefined;
   if (field.inline !== undefined) return field.inline.join(', ');
@@ -132,6 +139,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
   }
 
   const codex: ObsidianCodexNote[] = [];
+  const codexDrafts = new Map<string, CodexDraft>();
   const frontMatter: Record<string, MarkdownFileFacts> = {};
   const blocks: ImportDocument['blocks'] = [];
   const footnotes: NonNullable<ImportDocument['footnotes']> = [];
@@ -178,11 +186,27 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     const keywords = [...new Set([...tagKeywords, ...pre.keywords])];
 
     const name = (path.split('/').pop() ?? path).replace(MD_EXT, '');
+    let bodyWithImages = pre.body;
+    for (const embed of pre.embeds) {
+      embedDefs.set(embed.token, { target: embed.target, notePath: path });
+      if (embed.isImage) bodyWithImages = bodyWithImages.split(embed.token).join(`![${embed.alt}](${embed.token})`);
+    }
+
     const type = classifyCodexNote(path, props, keywords);
     if (type !== null) {
       const kept = [...propertyLines(fields), ...Object.entries(pre.dataview).map(([key, value]) => `${key}: ${value}`)];
-      const body = [pre.body.trim(), ...(kept.length === 0 ? [] : [kept.join('\n')]), ...(pre.notes.length === 0 ? [] : [`Comments\n${pre.notes.map((note) => `- ${note}`).join('\n')}`])].filter((part) => part !== '').join('\n\n');
-      codex.push({ path, name: props['title'] ?? name, type, aliases, keywords, body, relations: relationTargets(fields, pre.dataview) });
+      codexDrafts.set(path, {
+        path,
+        name: props['title'] ?? name,
+        type,
+        aliases,
+        keywords,
+        body: bodyWithImages,
+        relations: relationTargets(fields, pre.dataview),
+        embeds: pre.embeds,
+        properties: kept,
+        comments: pre.notes,
+      });
       continue;
     }
 
@@ -195,11 +219,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     }
     const noteTitle = mapped?.metadata.title ?? dataviewMapped?.metadata.title;
     if (title === '' && noteTitle !== undefined && noteTitle !== '') title = noteTitle;
-    let bodyForParse = pre.body;
-    for (const embed of pre.embeds) {
-      embedDefs.set(embed.token, { target: embed.target, notePath: path });
-      if (embed.isImage) bodyForParse = bodyForParse.split(embed.token).join(`![${embed.alt}](${embed.token})`);
-    }
+    const bodyForParse = bodyWithImages;
     const parsed = parseMarkdownBody(bodyForParse, fileName, String(noteIndex));
     manuscriptNotes.set(path, { body: bodyForParse, parsed, embeds: pre.embeds, index: noteIndex });
     // Merge the note's tags into its scene keywords.
@@ -218,9 +238,8 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       manuscriptNotes.delete(path);
       if (!skipped.includes(path)) skipped.push(path);
     }
-    for (let index = codex.length - 1; index >= 0; index -= 1) {
-      const note = codex[index];
-      if (note !== undefined && isIgnored(note.path)) codex.splice(index, 1);
+    for (const path of [...codexDrafts.keys()]) {
+      if (isIgnored(path)) codexDrafts.delete(path);
     }
   }
 
@@ -231,8 +250,12 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     const name = (path.split('/').pop() ?? path).replace(MD_EXT, '');
     if (!noteByName.has(name)) noteByName.set(name, path);
   }
+  for (const path of codexDrafts.keys()) {
+    const name = (path.split('/').pop() ?? path).replace(MD_EXT, '');
+    if (!noteByName.has(name)) noteByName.set(name, path);
+  }
   const inlineBody = (path: string, seen: ReadonlySet<string>, imageEmbeds: { token: string; target: string; notePath: string }[]): string => {
-    const note = manuscriptNotes.get(path);
+    const note = manuscriptNotes.get(path) ?? codexDrafts.get(path);
     if (note === undefined) return '';
     let body = note.body;
     for (const embed of note.embeds) {
@@ -283,6 +306,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       for (const [token, rawTarget] of note.parsed.imageTargets) embedTargets.set(token, embedDefs.get(rawTarget) ?? { target: rawTarget, notePath: path });
     }
   };
+  let unlisted: string[] = [];
   if (longform !== null && longform.format === 'scenes' && longform.scenes.length > 0) {
     // The index's title is the book title (a Title-styled heading), so a single Part below it is not mistaken for the title.
     if (longform.title !== '') blocks.push({ kind: 'heading', level: 1, text: longform.title, md: `# ${longform.title}`, src: { styleName: 'Title' } });
@@ -294,7 +318,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     const used = new Set<string>();
     const emitScene = (scene: LongformScene, inPart: boolean): void => {
       if (scene.children !== undefined && scene.children.length > 0) {
-        blocks.push({ kind: 'heading', level: 1, text: scene.title, md: `# ${scene.title}` });
+        blocks.push({ kind: 'heading', level: 1, text: scene.title, md: `# ${scene.title}`, src: { part: true } });
         for (const child of scene.children) emitScene(child, true);
         return;
       }
@@ -305,9 +329,9 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       emitNote(path);
     };
     for (const scene of longform.scenes) emitScene(scene, false);
-    const unlisted = [...manuscriptNotes.keys()].filter((path) => !used.has(path));
+    unlisted = [...manuscriptNotes.keys()].filter((path) => !used.has(path));
     if (options.unlisted === true && unlisted.length > 0) {
-      blocks.push({ kind: 'heading', level: 1, text: 'Unlisted scenes', md: `# Unlisted scenes` });
+      blocks.push({ kind: 'heading', level: 1, text: 'Unlisted scenes', md: `# Unlisted scenes`, src: { part: true } });
       for (const path of unlisted) {
         const name = (path.split('/').pop() ?? path).replace(MD_EXT, '');
         blocks.push({ kind: 'heading', level: 2, text: name, md: `## ${name}`, src: { sourceUnit: path } });
@@ -318,18 +342,14 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     for (const path of manuscriptNotes.keys()) emitNote(path);
   }
 
-  if (blocks.length === 0 && codex.length === 0) return { ok: false, error: { kind: 'no-markdown' } };
-  const listedTitles = new Set<string>();
-  const collectTitles = (scenes: readonly LongformScene[]): void => {
-    for (const scene of scenes) {
-      listedTitles.add(scene.title);
-      if (scene.children !== undefined) collectTitles(scene.children);
-    }
-  };
-  if (longform !== null) collectTitles(longform.scenes);
-  const unlisted = longform !== null && longform.format === 'scenes' && longform.scenes.length > 0
-    ? [...manuscriptNotes.keys()].filter((path) => !listedTitles.has((path.split('/').pop() ?? path).replace(MD_EXT, '')))
-    : [];
+  if (blocks.length === 0 && codexDrafts.size === 0) return { ok: false, error: { kind: 'no-markdown' } };
+  const codexBodies: { draft: CodexDraft; body: string }[] = [];
+  for (const [path, draft] of codexDrafts) {
+    const imageEmbeds: { token: string; target: string; notePath: string }[] = [];
+    const body = inlineBody(path, new Set([path]), imageEmbeds);
+    for (const embed of imageEmbeds) embedTargets.set(embed.token, { target: embed.target, notePath: embed.notePath });
+    codexBodies.push({ draft, body });
+  }
 
   // Resolve image embeds against the vault, honouring the attachment folder. A picture with no usable bytes
   // never reaches the manuscript as an internal ref: its alt text stays and the target is a loss.
@@ -348,12 +368,31 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
   }
   const blockCount = blocks.length;
   const footnoteBlocks = footnotes.map((fn) => ({ kind: 'para' as const, md: fn.md, text: fn.md }));
-  const dropped = dropUnresolvedPictures([...blocks, ...footnoteBlocks], new Set(assetData.keys()), targets);
+  const codexBlocks = codexBodies.map(({ body }) => ({ kind: 'para' as const, md: body, text: body }));
+  const dropped = dropUnresolvedPictures([...blocks, ...footnoteBlocks, ...codexBlocks], new Set(assetData.keys()), targets);
   const keptBlocks = dropped.blocks.slice(0, blockCount);
   const keptFootnotes = footnotes.map((fn, index) => {
     const rewritten = dropped.blocks[blockCount + index];
     return rewritten !== undefined && rewritten.kind === 'para' ? { ...fn, md: rewritten.md } : fn;
   });
+  for (const [index, { draft }] of codexBodies.entries()) {
+    const rewritten = dropped.blocks[blockCount + footnoteBlocks.length + index];
+    const resolvedBody = rewritten !== undefined && rewritten.kind === 'para' ? rewritten.md : codexBodies[index]?.body ?? '';
+    const body = [
+      resolvedBody.trim(),
+      ...(draft.properties.length === 0 ? [] : [draft.properties.join('\n')]),
+      ...(draft.comments.length === 0 ? [] : [`Comments\n${draft.comments.map((note) => `- ${note}`).join('\n')}`]),
+    ].filter((part) => part !== '').join('\n\n');
+    codex.push({
+      path: draft.path,
+      name: draft.name,
+      type: draft.type,
+      aliases: draft.aliases,
+      keywords: draft.keywords,
+      body,
+      relations: draft.relations,
+    });
+  }
   const document: ImportDocument = { blocks: keptBlocks, footnotes: keptFootnotes, losses: [...readerLosses, ...dropped.losses], assets };
 
   return {

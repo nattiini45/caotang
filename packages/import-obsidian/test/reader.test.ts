@@ -234,6 +234,39 @@ describe('the Obsidian vault reader (#281)', () => {
     const read = await readObsidianVault(vaultOf({ '.obsidian/app.json': '{}' }));
     expect(read.ok).toBe(false);
   });
+  it('reads a codex-only vault', async () => {
+    const result = await readObsidianVault(vaultOf({
+      'Characters/Elena.md': '---\ntype: character\n---\nElena is the ferry captain.',
+    }));
+    if (!result.ok) throw new Error('read failed');
+    expect(result.value.codex.map((note) => note.name)).toEqual(['Elena']);
+  });
+
+  it('resolves picture and note embeds inside a codex note body', async () => {
+    const result = await readObsidianVault(vaultOf({
+      'Characters/Elena.md': '---\ntype: character\n---\nElena keeps ![[Fragment]] and ![[cover.png|cover]].',
+      'Fragment.md': 'the tide table',
+      'assets/cover.png': PNG,
+      'Chapter One.md': '# Chapter One\n\nThe ferry came.',
+    }));
+    if (!result.ok) throw new Error('read failed');
+    const body = result.value.codex.find((note) => note.name === 'Elena')?.body ?? '';
+    expect(body).toContain('the tide table');
+    expect(body).toMatch(/!\[cover\]\(import:obsidian-embed-[^)]+\)/);
+    expect(body).not.toMatch(/^import:obsidian-embed-/m);
+    expect(result.value.assetData.size).toBe(1);
+  });
+
+  it('counts unlisted scenes by path when two notes share a title', async () => {
+    const index = '---\nlongform:\n  format: scenes\n  draftNumber: 1\n  scenes:\n    - Stray\n---\n';
+    const result = await readObsidianVault(vaultOf({
+      'Index.md': index,
+      'Other/Stray.md': 'Listed text.',
+      'Scenes/Stray.md': 'Unlisted text.',
+    }));
+    if (!result.ok) throw new Error('read failed');
+    expect(result.value.unlisted).toEqual(['Scenes/Stray.md']);
+  });
   it('reads the manuscript body of a single-file Longform index', async () => {
     const archive = vaultOf({ 'Novel.md': '---\nlongform:\n  format: single\n  title: My Novel\n  draftNumber: 1\n---\n# Chapter One\n\nThe body stays.\n' });
     const result = await readObsidianVault(archive);
