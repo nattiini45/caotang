@@ -151,6 +151,7 @@ test('a mixed archive imports its Markdown notes and Fountain bundle together, i
   const dialog = page.getByRole('dialog', { name: 'Import “mixed.textpack”' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('1 Fountain bundle becomes a screenplay document beside the Markdown notes.');
+  await expect(dialog).toContainText('2 Markdown notes become prose documents beside the screenplay.');
   expect(await traceNames(page)).not.toContain('screenplay.import');
 
   await dialog.getByRole('button', { name: /Import/ }).last().click();

@@ -203,7 +203,7 @@ export function expandContentBlocks(text: string, files: ReadonlyMap<string, str
       const kind = kindOfBlock(path);
       if (kind === 'image') {
         out.images.push({ path, caption });
-        lines.push(`![${caption}](${path})`);
+        lines.push(`![${caption}](${path.replace(/ /g, '%20')})`);
         continue;
       }
       if (kind === 'other') {

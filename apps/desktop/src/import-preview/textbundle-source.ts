@@ -40,29 +40,38 @@ export function textbundleErrorText(error: TextBundleError): string {
   }
 }
 
-/** Attach each scene's front-matter facts, keyed by the file its first block came from. */
+function withFacts(node: PreviewNode, facts: TextBundleImport['frontMatter'][string]): PreviewNode {
+  const { scene, notes } = facts;
+  const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
+  if (scene.status !== undefined) fields['status'] = scene.status;
+  if (scene.label !== undefined) fields['label'] = scene.label;
+  const sceneMeta = { ...(node.sceneMeta ?? {}) };
+  if (scene.pov !== undefined) sceneMeta.pov = scene.pov;
+  if (scene.dayOffset !== undefined) sceneMeta.dayOffset = scene.dayOffset;
+  if (scene.storyPart !== undefined) sceneMeta.storyPart = scene.storyPart;
+  return {
+    ...node,
+    ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
+    ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
+    ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}\n\n${notes}` }),
+    ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
+    ...(Object.keys(fields).length === 0 ? {} : { fields }),
+  };
+}
+
+/** Attach each scene's front-matter facts once, keyed by the file its first block came from. */
 function attachFacts(tree: readonly PreviewNode[], read: TextBundleImport): readonly PreviewNode[] {
+  const attached = new Set<string>();
   const factsFor = (node: PreviewNode): PreviewNode => {
     const block = read.document.blocks[node.startBlock];
     const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-    const facts = unit === undefined ? undefined : read.frontMatter[unit];
-    const children = node.children === undefined ? undefined : attachFacts(node.children, read);
+    const leafScene = node.children === undefined && (node.role === 'scene' || node.role === 'text');
+    const facts = unit === undefined || !leafScene || attached.has(unit) ? undefined : read.frontMatter[unit];
+    const children = node.children === undefined ? undefined : node.children.map(factsFor);
     if (facts === undefined) return children === undefined ? node : { ...node, children };
-    const { scene, notes } = facts;
-    const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
-    if (scene.status !== undefined) fields['status'] = scene.status;
-    if (scene.label !== undefined) fields['label'] = scene.label;
-    return {
-      ...node,
-      ...(children === undefined ? {} : { children }),
-      ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
-      ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
-      ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}\n\n${notes}` }),
-      ...(scene.pov === undefined ? {} : { pov: scene.pov }),
-      ...(scene.dayOffset === undefined ? {} : { dayOffset: scene.dayOffset }),
-      ...(scene.storyPart === undefined ? {} : { storyPart: scene.storyPart }),
-      ...(Object.keys(fields).length === 0 ? {} : { fields }),
-    };
+    if (unit !== undefined) attached.add(unit);
+    const withSceneFacts = withFacts(node, facts);
+    return children === undefined ? withSceneFacts : { ...withSceneFacts, children };
   };
   return tree.map(factsFor);
 }
@@ -121,7 +130,10 @@ function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?:
       }
       if (notice.kind === 'fountain-bundles') {
         const count = notice.count;
-        return [plural(count, { one: '# Fountain bundle becomes a screenplay document beside the Markdown notes.', other: '# Fountain bundles become screenplay documents beside the Markdown notes.' })];
+        const fountain = plural(count, { one: '# Fountain bundle becomes a screenplay document beside the Markdown notes.', other: '# Fountain bundles become screenplay documents beside the Markdown notes.' });
+        const markdownCount = read.bundles.filter((note) => note.kind === 'markdown').length;
+        if (markdownCount === 0) return [fountain];
+        return [fountain, plural(markdownCount, { one: '# Markdown note becomes a prose document beside the screenplay.', other: '# Markdown notes become prose documents beside the screenplay.' })];
       }
       if (notice.kind === 'ia-content-blocks') {
         const count = notice.count;

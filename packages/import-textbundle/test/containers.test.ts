@@ -211,6 +211,19 @@ describe('an iA Writer project archive', () => {
     'Book.textbundle/images/lamp.png': png('the-lamp-picture'),
   };
 
+  it('names title-less container notes after their bundle folders, not text.md', async () => {
+    const result = await read({
+      'First Note.textbundle/text.md': 'The first note.',
+      'Second Note.textbundle/text.md': 'The second note.',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.bundles.map((note) => note.title)).toEqual(['First Note', 'Second Note']);
+    const text = JSON.stringify(result.value.document.blocks);
+    expect(text).toContain('First Note');
+    expect(text).toContain('Second Note');
+  });
+
   it('resolves the same Content Block path within the bundle that names it', async () => {
     const result = await read({
       'One.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'pro.writer.mac', title: 'One' }),

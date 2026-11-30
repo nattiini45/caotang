@@ -11,7 +11,7 @@ Like the other readers it has **no DOM and no third-party dependencies**, so it 
 
 - `readTextBundle(archive)` reads a TextBundle folder, a TextPack zip, a Ulysses group export or a Bear `.bear2bk` backup opened by
   `@caotang/import-read/zip`. It returns `{ ok: true, value }` or `{ ok: false, error }`; nothing throws for anything about the input.
-- The value is a `TextBundleImport`: the Markdown reader's `ImportDocument`, per-file front-matter facts, title, resolved picture bytes,
+- The value is a `TextBundleImport`: the Markdown reader's `ImportDocument`, per-file front-matter facts (their scene metadata carried once onto the leaf scene), title, resolved picture bytes,
   the detected `app`, `notices` naming what was mapped or kept out, `bundles` (one `TextBundleNote` per bundle, in import order, with its
   title, Markdown-or-Fountain kind, tags, unit and dates) and `container` (`single`, `bear-backup` or `group`).
 - **One bundle is one document**, unchanged: its unit is its text file's name and no heading is added. **Many bundles are one document
@@ -35,7 +35,7 @@ Like the other readers it has **no DOM and no third-party dependencies**, so it 
 - **iA Writer** — the trailing Authorship block (`---` … `...`) is kept out of the body and reported; `[%key]` variables stay as text.
   **Content Blocks** (`src/ia.ts`), only in a bundle iA Writer made: a line holding only a path rooted at `/` stands for that file, in the order the index lists them.
   `/Chapter 1.md` takes the file's text in (recursively, depth 8, a cycle kept out and reported); `/images/x.png "caption"` becomes
-  `![caption](images/x.png)` so the bundle resolves its bytes; `/data.csv` (or `.tsv`) becomes one paragraph per row, its cells joined with
+  `![caption](images/x.png)` so the bundle resolves its bytes, with a space in the path percent-encoded so Markdown still reads it as an image; `/data.csv` (or `.tsv`) becomes one paragraph per row, its cells joined with
   a comma and a space, reported as an approximation because the columns are not kept; quotes keep a comma or a newline inside its cell, and a `.tsv` separates at tabs. A path no file carries, and a file the import does
   not read (a `.pdf`), keep their line as text and are named in the report. A fenced code block is never read for blocks; a fence closes only on the same mark, so a mismatched marker does not expose its contents as blocks. The archive's
   text files are read only when a body actually names one.
@@ -54,7 +54,7 @@ shared preview's one `binder.importTree`, so one Undo takes all of it back, pict
 
 `apps/desktop/src/import-preview/textbundle-source.ts` shows the container through the shared splitter source. The file choice first asks
 the opened Worker only whether the input is one lone Fountain screenplay; a Markdown bundle or mixed container is not parsed before its dialog, so its full read
-keeps the preview's progress, cancel and timeout. In a mixed container the Fountain bundles are marked `kind: 'screenplay'` in the proposed tree and the report counts them beside the Markdown notes. Two choices belong to the writer, not the reader:
+keeps the preview's progress, cancel and timeout. In a mixed container the Fountain bundles are marked `kind: 'screenplay'` in the proposed tree and the report counts both kinds: screenplay documents beside prose documents. Two choices belong to the writer, not the reader:
 
 - **Bear tags** — a chip offered when a Bear container has tags: `Keywords on each note` (the default) or `A folder per tag`. With folders,
   the notes are grouped under a folder per tag segment (`#harbour/night` nests), the first tag placing the note and every tag staying on it

@@ -187,6 +187,34 @@ describe('a Bear backup in the preview', () => {
   });
 });
 
+describe('TextBundle front matter in the preview', () => {
+  it('carries scene metadata into the commit once, on the leaf scene', async () => {
+    const source = await open({
+      'Book.textbundle/info.json': '{}',
+      'Book.textbundle/text.md': '---\npov: Elena\nday: 3\nprologue: true\ncustom: keep me\n---\n\n# Chapter\n\nFirst.\n\n* * *\n\nSecond.',
+    }, 'Book.textbundle');
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    const nodes: PreviewNode[] = [];
+    const walk = (entries: readonly PreviewNode[]): void => {
+      for (const node of entries) {
+        nodes.push(node);
+        walk(node.children ?? []);
+      }
+    };
+    walk(plan.tree);
+    const withMeta = nodes.filter((node) => node.sceneMeta?.pov === 'Elena');
+    expect(withMeta).toHaveLength(1);
+    expect(withMeta[0]?.sceneMeta).toMatchObject({ pov: 'Elena', dayOffset: 3, storyPart: 'prologue' });
+    expect(nodes.filter((node) => node.notes?.includes('custom: keep me'))).toHaveLength(1);
+
+    const commit = commitOf(plan);
+    const scenes = commit.params.nodes.filter((node) => node.type === 'document');
+    expect(scenes.filter((node) => node.sceneMeta?.pov === 'Elena')).toHaveLength(1);
+    expect(scenes.find((node) => node.sceneMeta?.pov === 'Elena')?.sceneMeta).toMatchObject({ dayOffset: 3, storyPart: 'prologue' });
+  });
+});
+
 describe('a mixed Fountain and Markdown container in the preview', () => {
   it('keeps every note and marks the Fountain document as a screenplay', async () => {
     const source = await open(MIXED, 'mixed.textpack');
@@ -206,6 +234,9 @@ describe('a mixed Fountain and Markdown container in the preview', () => {
     expect(script?.body).toBe('INT. HOUSE - DAY\n\nAlice waves.');
     expect(docs.map((doc) => doc.body).join('\n')).toContain('The first note.');
     expect(docs.map((doc) => doc.body).join('\n')).toContain('The last note.');
+    const report = (source.report?.(plan) ?? []).flatMap((section) => section.lines);
+    expect(report).toContain('1 Fountain bundle becomes a screenplay document beside the Markdown notes.');
+    expect(report).toContain('2 Markdown notes become prose documents beside the screenplay.');
 
     const commit = commitOf(plan);
     expect(commit.params.nodes.filter((node) => node.type === 'document')).toHaveLength(3);

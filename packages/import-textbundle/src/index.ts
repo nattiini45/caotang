@@ -459,7 +459,8 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
       return { ok: false, error: { kind: 'no-text' } };
     }
     const value = markdown.value;
-    const noteTitle = bundle.title !== '' ? bundle.title : value.title;
+    const markdownFallback = baseOf(bundle.files.textPath).replace(/\.(md|markdown|mdown|mkd)$/i, '');
+    const noteTitle = bundle.title !== '' ? bundle.title : value.title === markdownFallback ? fallbackTitle(bundle) : value.title;
     if (title === '') title = noteTitle;
 
     const facts = value.frontMatter[unit];

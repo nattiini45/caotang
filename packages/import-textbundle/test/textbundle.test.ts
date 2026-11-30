@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { appOf, ulyssesComments, bearTags, iaAuthorship, inspectTextBundle, readTextBundle } from '../src/index.js';
-import { contentBlockRefs, csvParagraphs } from '../src/ia.js';
+import { contentBlockRefs, csvParagraphs, expandContentBlocks } from '../src/ia.js';
 import { openZip } from '@caotang/import-read/zip';
 import { rawZip, textZip } from '../../import-read/test/zip-fixtures.js';
 
@@ -50,6 +50,14 @@ describe('iA Writer CSV Content Blocks', () => {
 
   it('keeps a quoted newline inside one CSV row', () => {
     expect(csvParagraphs('Name,Place\n"Ada\nLovelace",The Rock')).toEqual(['Name, Place', 'Ada\nLovelace, The Rock']);
+  });
+});
+
+describe('Content Block image paths', () => {
+  it('percent-encodes a space so Markdown still parses the image', () => {
+    const expanded = expandContentBlocks('/images/my image.png "A pier"', new Map());
+    expect(expanded.body).toBe('![A pier](images/my%20image.png)');
+    expect(expanded.images).toEqual([{ path: 'images/my image.png', caption: 'A pier' }]);
   });
 });
 
