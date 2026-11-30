@@ -518,8 +518,8 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
   };
 
   for (const item of documents.filter((entry) => effectiveClass(entry) === 'NOVEL' && entry.layout !== 'NOTE')) {
-    chapter = undefined;
     const segments = parseDocument(documentText(item));
+    if (!segments.some((segment) => segment.level > 0)) chapter = undefined;
     for (const segment of segments) {
       if (segment.level === 1) {
         if (segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
