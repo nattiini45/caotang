@@ -1246,6 +1246,11 @@ msgstr "{count, plural, one {# Zeile hat} other {# Zeilen haben}} eine andere Ze
 msgid "{count, plural, one {# run of empty lines may mark a scene break: Scenes at offers it.} other {# runs of empty lines may mark scene breaks: Scenes at offers them.}}"
 msgstr "{count, plural, one {# Folge leerer Zeilen kann einen Szenenwechsel markieren: „Szenen bei“ bietet sie an.} other {# Folgen leerer Zeilen können Szenenwechsel markieren: „Szenen bei“ bietet sie an.}}"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "{count, plural, one {# segment is untimed and is left out of the total.} other {# segments are untimed and are left out of the total.}}"
+msgstr "{count, plural, one {# Segment hat keine Zeitangabe und bleibt außerhalb der Gesamtdauer.} other {# Segmente haben keine Zeitangabe und bleiben außerhalb der Gesamtdauer.}}"
+
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{count, plural, one {# shift} other {# shifts}}"
@@ -2828,6 +2833,11 @@ msgstr "{putCount, plural, one {# Bild auf seine Einstellung gesetzt.} other {# 
 msgid "{putCount, plural, one {Put # picture on its shot} other {Put # pictures on their shots}}; {left, plural, one {# file was} other {# files were}} not imported."
 msgstr "{putCount, plural, one {# Bild auf seine Einstellung gesetzt} other {# Bilder auf ihre Einstellungen gesetzt}}; {left, plural, one {# Datei wurde} other {# Dateien wurden}} nicht importiert."
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "{rate} words per minute"
+msgstr "{rate} Wörter pro Minute"
+
 #. The value is a day reading such as “Day −14”.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "{reading}, before day 0."
@@ -3298,6 +3308,11 @@ msgstr "{textBoxes, plural, one {# Textfeld wurde als Absatz gelesen} other {# T
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
 msgid "{thinking, select, off {Off} low {Low} medium {Medium} high {High} xhigh {Extra high} max {Maximum} other {Provider default}}"
 msgstr "{thinking, select, off {Aus} low {Niedrig} medium {Mittel} high {Hoch} xhigh {Sehr hoch} max {Maximal} other {Provider-Standard}}"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "{timed} of {total}"
+msgstr "{timed} von {total}"
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
@@ -6095,6 +6110,11 @@ msgstr "Fragt Sie, bevor der Agent {tool} verwendet"
 msgid "Aspect ratio"
 msgstr "Seitenverhältnis"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "at"
+msgstr "bei"
+
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "At least"
@@ -6322,6 +6342,11 @@ msgstr "Automatisch: Formatvorlage „{name}“"
 #: apps/desktop/src/app/trace-model.ts
 msgid "Automatically approved {tool} using your Settings rule for {ruleTool}."
 msgstr "{tool} wurde durch Ihre Einstellungsregel für {ruleTool} automatisch freigegeben."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "AV episode"
+msgstr "AV-Episode"
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
@@ -8968,6 +8993,11 @@ msgctxt "keyboard key"
 msgid "Ctrl"
 msgstr "Strg"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "cue duration"
+msgstr "Cue-Dauer"
+
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "cue identifiers left out; the script mints its own line ids on save. First: {sample}"
@@ -8977,6 +9007,11 @@ msgstr "Cue-Kennungen außen vor; das Skript erzeugt beim Speichern eigene Zeile
 #: apps/desktop/src/app/findings-model.ts
 msgid "Cue matches no codex entry"
 msgstr "Cue passt zu keinem Kodexeintrag"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "cue offset"
+msgstr "Cue-Offset"
 
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
@@ -10119,6 +10154,11 @@ msgstr "Schritt {number} entfernen"
 msgid "Drop to add these pictures to the project."
 msgstr "Legen Sie hier ab, um diese Bilder zum Projekt hinzuzufügen."
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "duration"
+msgstr "Dauer"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/PlanCard.tsx
@@ -10666,10 +10706,35 @@ msgstr "Eintragstyp"
 msgid "Epilogue"
 msgstr "Epilog"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Episode"
+msgstr "Episode"
+
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "Episode settings changed"
 msgstr "Episodeneinstellungen geändert"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Episode source"
+msgstr "Episodenquelle"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Episode status"
+msgstr "Episodenstatus"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Episode timings and notices"
+msgstr "Episodentimings und Hinweise"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Episode: {title}"
+msgstr "Episode: {title}"
 
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
 #: apps/desktop/src/import-preview/epub-source.ts
@@ -10718,10 +10783,20 @@ msgctxt "keyboard key"
 msgid "Esc"
 msgstr "Esc"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "estimated"
+msgstr "geschätzt"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Estimated input {input} tokens and output {output} tokens across the planned reads. Actual provider use may differ."
 msgstr "Geschätzte Eingabe von {input} Token und Ausgabe von {output} Token über die geplanten Lesevorgänge. Die tatsächliche Nutzung des Anbieters kann abweichen."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "estimated total runtime"
+msgstr "geschätzte Gesamtlaufzeit"
 
 #. Interpolated values: tokens (estimated prompt tokens), budget (configured token budget), window (model context window), reserve (reserved output, thinking and system tokens)
 #: apps/desktop/src/components/RequestContext.tsx
@@ -10821,6 +10896,11 @@ msgstr "jede Referenz nennt einen Kodex-Eintrag oder ein Projektbild, oder sie w
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Every synopsis is filled"
 msgstr "Jede Synopsis ist ausgefüllt"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Every timing in the total is declared."
+msgstr "Jedes Timing in der Gesamtdauer ist deklariert."
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -11607,6 +11687,11 @@ msgstr "Fußnoten"
 msgid "Footnotes, comments and deletions with no place in the text ({count}) are kept under “Unreferenced notes” in the notes of “{title}”."
 msgstr "Fußnoten, Kommentare und Löschungen ohne Platz im Text ({count}) werden unter „Nicht verknüpfte Anmerkungen“ in den Notizen von „{title}“ aufbewahrt."
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "for"
+msgstr "für"
+
 #: apps/desktop/src/components/InspectorDialogue.tsx
 msgid "For example en or en-GB"
 msgstr "Zum Beispiel en oder en-GB"
@@ -11686,6 +11771,11 @@ msgstr "Abgezweigt von {title}"
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "Forked from an earlier session"
 msgstr "Von einer früheren Sitzung abgezweigt"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Formatted episode"
+msgstr "Formatierte Episode"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
@@ -13935,6 +14025,11 @@ msgstr "Zeile {line}"
 msgid "line {line}: {message}"
 msgstr "Zeile {line}: {message}"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Line {line}: {message}"
+msgstr "Zeile {line}: {message}"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Line {line}."
@@ -13944,6 +14039,11 @@ msgstr "Zeile {line}."
 #: apps/desktop/src/media/prompt-edit-model.ts
 msgid "line {number} of the take's settings is not \"key: value\""
 msgstr "Zeile {number} der Einstellungen des Takes ist nicht \"key: value\""
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "line duration"
+msgstr "Zeilendauer"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -15073,6 +15173,11 @@ msgstr "Im Internet genannt"
 msgid "Names"
 msgstr "Namen"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Narration"
+msgstr "Erzählung"
+
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "Narration-level deception."
@@ -15230,6 +15335,10 @@ msgstr "Neuer Eintrag"
 msgid "New entry: <0/>"
 msgstr "Neuer Eintrag: <0/>"
 
+#: apps/desktop/src/media/create-menu.ts
+msgid "New episode here"
+msgstr "Neue Episode hier"
+
 #. Interpolated values: title is the writer's reference title.
 #: apps/desktop/src/components/CodexReferences.tsx
 msgid "New external reference"
@@ -15341,6 +15450,10 @@ msgstr "Neue Einstellung"
 #: apps/desktop/src/media/create-menu.ts
 msgid "New shot here"
 msgstr "Neue Einstellung hier"
+
+#: apps/desktop/src/media/create-menu.ts
+msgid "New show here"
+msgstr "Neue Sendung hier"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
@@ -15636,6 +15749,11 @@ msgstr "Kein Limit"
 #: apps/desktop/src/media/ink-model.ts
 msgid "No line needed an id."
 msgstr "Keine Zeile brauchte eine ID."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "No lines yet."
+msgstr "Noch keine Zeilen."
 
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
@@ -17043,6 +17161,11 @@ msgstr "OpenDocument-Datei"
 #: apps/desktop/src/app/activity-model.ts
 msgid "Opened in the editor"
 msgstr "Im Editor geöffnet"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Opening"
+msgstr "Eröffnung"
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -21437,6 +21560,16 @@ msgstr "Prompt für eine Szene ansehen"
 msgid "See them all in the Agenda"
 msgstr "Alle in der Agenda ansehen"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "segment duration"
+msgstr "Segmentdauer"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "segment start"
+msgstr "Segmentbeginn"
+
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Select {title}"
@@ -22351,11 +22484,13 @@ msgstr "Etwas, das der Import nicht lesen kann, wurde weggelassen."
 msgid "Sound effect"
 msgstr "Soundeffekt"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
 #: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "Source"
 msgstr "Quelle"
 
@@ -22388,6 +22523,11 @@ msgstr "Sprecher anders geschrieben"
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Speech"
 msgstr "Dialog"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Speech rate"
+msgstr "Sprechtempo"
 
 #. Interpolated values: id is the local run id; number is the step number; tool and status are recorded identifiers; detail is the recorded step detail; calls, reserved, prompt, completion, estimated and steps are counts; cost is recorded USD cost or unknown; active is milliseconds.
 #: apps/desktop/src/app/run-log-export.ts
@@ -22428,6 +22568,11 @@ msgstr "Sprint-Timer"
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "SRT cue coordinates left out: a script has no screen position. First: {sample}"
 msgstr "SRT-Cue-Koordinaten außen vor: ein Skript hat keine Bildschirmposition. Zuerst: {sample}"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "start"
+msgstr "Beginn"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/ProjectServer.tsx
@@ -24477,6 +24622,10 @@ msgstr "Der Eintrag wird manuell einbezogen und ist nicht mit dem Fokus verknüp
 msgid "The entry's include policy is Never."
 msgstr "Die Einbeziehen-Regel des Eintrags ist „Nie“."
 
+#: apps/desktop/src/media/script-view-model.ts
+msgid "The episode did not save when its view closed. Your words are in this tab; they will be written again on the next change."
+msgstr "Die Episode wurde beim Schließen ihrer Ansicht nicht gespeichert. Ihre Wörter befinden sich in diesem Tab; sie werden bei der nächsten Änderung erneut geschrieben."
+
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "The episode runs {seconds} s as imported."
@@ -24733,6 +24882,11 @@ msgstr "Die Einstellung für Ordnerkopien konnte nicht gelesen werden. Öffnen S
 #: apps/desktop/src/app/lifecycle.ts
 msgid "The folder’s writing history could not be read, so it is not in the backup."
 msgstr "Der Schreibverlauf des Ordners konnte nicht gelesen werden und ist daher nicht in der Sicherung enthalten."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "The formatted episode, as it reads"
+msgstr "Die formatierte Episode, wie sie sich liest"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
@@ -25056,6 +25210,11 @@ msgstr "Der Markdown-Ordner konnte nicht gelesen werden: {problem}"
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The Markdown folder is too large to import."
 msgstr "Der Markdown-Ordner ist zu groß für den Import."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "The Markdown source, edited as text"
+msgstr "Die Markdown-Quelle, als Text bearbeitet"
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "The maximum must be at least the minimum."
@@ -25647,10 +25806,12 @@ msgstr "Der eingereihte Modell-Prüfplan"
 msgid "The read rules changed while this scan ran. Run the scan again to see the current result."
 msgstr "Die Leseregeln haben sich während dieses Scans geändert. Starte den Scan erneut, um das aktuelle Ergebnis zu sehen."
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "The reader kept these as written"
-msgstr "Der Reader hat diese so übernommen, wie sie geschrieben sind"
+msgstr "Die Verarbeitung hat diese Angaben unverändert übernommen"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -26391,11 +26552,13 @@ msgid "The text changed under this draft"
 msgstr "Der Text hat sich unter diesem Entwurf geändert"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/components/EditorPane.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "The text could not be brought up to date: {reason}"
 msgstr "Der Text konnte nicht auf den neuesten Stand gebracht werden: {reason}"
 
@@ -26481,6 +26644,11 @@ msgstr "Die Gesamtsumme ({total} Tokens) liegt unter den gemeinsamen Layer-Oberg
 #: apps/desktop/src/components/context-labels.ts
 msgid "The total budget of {total} tokens is full ({layer}, rank {rank})."
 msgstr "Das Gesamtbudget von {total} Tokens ist ausgeschöpft ({layer}, Rang {rank})."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "The total includes speech-rate estimates."
+msgstr "Die Gesamtdauer enthält Schätzungen aus dem Sprechtempo."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
@@ -27025,6 +27193,11 @@ msgstr "Dieser Endpunkt nimmt kein JSON-Antwortformat an, daher bittet der Agent
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "This entry links to nothing yet."
 msgstr "Dieser Eintrag verweist noch auf nichts."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "This episode is empty. Switch to Source and write a segment heading, such as ## Cold open."
+msgstr "Diese Episode ist leer. Wechseln Sie zu Quelle und schreiben Sie eine Segmentüberschrift, zum Beispiel ## Cold open."
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -27899,6 +28072,11 @@ msgstr "Zeitsprung"
 msgid "Time skip (declared)"
 msgstr "Zeitsprung (deklariert)"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Timed segments"
+msgstr "Segmente mit Zeitangabe"
+
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -28136,6 +28314,16 @@ msgstr "Beginn des Textkörpers"
 #: apps/desktop/src/components/RequestParamsFields.tsx
 msgid "top_p, stop"
 msgstr "top_p, stop"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "total runtime"
+msgstr "Gesamtlaufzeit"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Total runtime"
+msgstr "Gesamtlaufzeit"
 
 #. Modern interface: the binder tab bar and the sidebar beside it.
 #. Modern interface: the binder tab bar and the sidebar beside it.
@@ -28429,6 +28617,11 @@ msgstr "unter {amount}"
 msgid "Under each page or chapter"
 msgstr "Unter jeder Seite oder jedem Kapitel"
 
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "under the speech"
+msgstr "unter dem gesprochenen Text"
+
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -28625,6 +28818,11 @@ msgstr "Bis der Server mehr meldet: {window}-Token-Fenster, keine nativen Tools,
 #: apps/desktop/src/app/provider-details.ts
 msgid "Until the server says more: a small window, no native tools, no image input."
 msgstr "Bis der Server mehr meldet: ein kleines Fenster, keine nativen Tools, keine Bildeingabe."
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Untimed"
+msgstr "Ohne Zeitangabe"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
@@ -28989,6 +29187,11 @@ msgstr "Größer anzeigen"
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "View of the dialogue"
 msgstr "Ansicht des Dialogs"
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "View of the episode"
+msgstr "Ansicht der Episode"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx

@@ -4,7 +4,7 @@
  * vocabulary the store, the exporter and the app share, so the store never imports the exporter.
  */
 
-export type DefaultTitleKind = 'document' | 'entry' | 'scene' | 'section' | 'shot' | 'dialogue' | 'storyboard' | 'comic' | 'comicPage' | 'chapter';
+export type DefaultTitleKind = 'document' | 'entry' | 'scene' | 'section' | 'shot' | 'dialogue' | 'storyboard' | 'comic' | 'comicPage' | 'show' | 'episode' | 'chapter';
 
 type Titles = Readonly<Record<DefaultTitleKind, string>>;
 
@@ -18,6 +18,8 @@ const ENGLISH: Titles = {
   storyboard: 'Storyboard',
   comic: 'Untitled comic',
   comicPage: 'New page',
+  show: 'Untitled show',
+  episode: 'Untitled episode',
   /** A chapter New makes when there is none to go into; New numbers it ("Chapter 3"). */
   chapter: 'Chapter',
 };
@@ -25,10 +27,10 @@ const ENGLISH: Titles = {
 /** By language subtag. A language not listed reads as English. */
 const TABLE: Readonly<Record<string, Titles>> = {
   en: ENGLISH,
-  de: { document: 'Ohne Titel', entry: 'Eintrag ohne Titel', scene: 'Szene ohne Titel', section: 'Abschnitt ohne Titel', shot: 'Neue Einstellung', dialogue: 'Dialog ohne Titel', storyboard: 'Storyboard', comic: 'Comic ohne Titel', comicPage: 'Neue Seite', chapter: 'Kapitel' },
-  fr: { document: 'Sans titre', entry: 'Entrée sans titre', scene: 'Scène sans titre', section: 'Section sans titre', shot: 'Nouveau plan', dialogue: 'Dialogue sans titre', storyboard: 'Storyboard', comic: 'Bande dessinée sans titre', comicPage: 'Nouvelle page', chapter: 'Chapitre' },
-  es: { document: 'Sin título', entry: 'Entrada sin título', scene: 'Escena sin título', section: 'Sección sin título', shot: 'Plano nuevo', dialogue: 'Diálogo sin título', storyboard: 'Guion gráfico', comic: 'Cómic sin título', comicPage: 'Página nueva', chapter: 'Capítulo' },
-  ja: { document: '無題', entry: '無題の項目', scene: '無題のシーン', section: '無題のセクション', shot: '新しいショット', dialogue: '無題の会話', storyboard: 'ストーリーボード', comic: '無題のコミック', comicPage: '新しいページ', chapter: '章' },
+  de: { document: 'Ohne Titel', entry: 'Eintrag ohne Titel', scene: 'Szene ohne Titel', section: 'Abschnitt ohne Titel', shot: 'Neue Einstellung', dialogue: 'Dialog ohne Titel', storyboard: 'Storyboard', comic: 'Comic ohne Titel', comicPage: 'Neue Seite', show: 'Sendung ohne Titel', episode: 'Episode ohne Titel', chapter: 'Kapitel' },
+  fr: { document: 'Sans titre', entry: 'Entrée sans titre', scene: 'Scène sans titre', section: 'Section sans titre', shot: 'Nouveau plan', dialogue: 'Dialogue sans titre', storyboard: 'Storyboard', comic: 'Bande dessinée sans titre', comicPage: 'Nouvelle page', show: 'Émission sans titre', episode: 'Épisode sans titre', chapter: 'Chapitre' },
+  es: { document: 'Sin título', entry: 'Entrada sin título', scene: 'Escena sin título', section: 'Sección sin título', shot: 'Plano nuevo', dialogue: 'Diálogo sin título', storyboard: 'Guion gráfico', comic: 'Cómic sin título', comicPage: 'Página nueva', show: 'Programa sin título', episode: 'Episodio sin título', chapter: 'Capítulo' },
+  ja: { document: '無題', entry: '無題の項目', scene: '無題のシーン', section: '無題のセクション', shot: '新しいショット', dialogue: '無題の会話', storyboard: 'ストーリーボード', comic: '無題のコミック', comicPage: '新しいページ', show: '無題の番組', episode: '無題のエピソード', chapter: '章' },
 };
 
 const ALL: readonly Titles[] = Object.values(TABLE);
