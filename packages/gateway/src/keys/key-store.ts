@@ -245,7 +245,9 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     },
 
     async credentialRevision(profileId) {
-      return revisionOf(await port.getEntry(profileId));
+      const revision = await revisionOf(await port.getEntry(profileId));
+      const migrated = resealed.get(profileId);
+      return migrated !== undefined && migrated.to.has(revision) ? migrated.from : revision;
     },
 
     async has(profileId) {
