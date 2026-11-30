@@ -136,6 +136,44 @@ test('a Fountain-only TextBundle routes to the screenplay importer without touch
   expect(await traceNames(page)).not.toContain('binder.importTree');
 });
 
+test('a mixed archive imports its Markdown notes and Fountain bundle together, in source order', async ({ page }) => {
+  await createProject(page, 'Mixed TextBundle');
+  const buffer = storedZip({
+    'Group/AAA.textbundle/info.json': JSON.stringify({ title: 'First note' }),
+    'Group/AAA.textbundle/text.md': 'The first note.',
+    'Group/Script.textbundle/info.json': JSON.stringify({ type: 'net.pointlesslyinsane.fountain', title: 'The Script' }),
+    'Group/Script.textbundle/text.fountain': 'INT. HOUSE - DAY\n\nAlice waves.',
+    'Group/ZZZ.textbundle/info.json': JSON.stringify({ title: 'Last note' }),
+    'Group/ZZZ.textbundle/text.md': 'The last note.',
+  });
+  await page.locator('input[type="file"][aria-label="TextPack file"]').setInputFiles({ name: 'mixed.textpack', mimeType: 'application/zip', buffer });
+
+  const dialog = page.getByRole('dialog', { name: 'Import “mixed.textpack”' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('1 Fountain bundle becomes a screenplay document beside the Markdown notes.');
+  expect(await traceNames(page)).not.toContain('screenplay.import');
+
+  await dialog.getByRole('button', { name: /Import/ }).last().click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+
+  const tree = await treeOf(page);
+  const chapters = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder').map((node) => node.title);
+  expect(chapters).toEqual(['First note', 'The Script', 'Last note']);
+  const scriptChapter = tree.find((node) => node.title === 'The Script');
+  const script = tree.find((node) => node.parentId === scriptChapter?.id && node.type === 'document');
+  expect(script?.kind).toBe('screenplay');
+  const scriptBody = await bodyOf(page, script?.id ?? '');
+  expect(scriptBody).toContain('INT. HOUSE - DAY');
+  expect(scriptBody).toContain('Alice waves.');
+  for (const title of ['First note', 'Last note']) {
+    const chapter = tree.find((node) => node.title === title);
+    const prose = tree.find((node) => node.parentId === chapter?.id && node.type === 'document');
+    expect(prose?.kind).toBeNull();
+  }
+});
+
 test('a Bear backup imports its notes oldest first into Research, with its dates kept and its tags as keywords', async ({ page }) => {
   await createProject(page, 'Bear Backup');
   await chooseBackup(page);

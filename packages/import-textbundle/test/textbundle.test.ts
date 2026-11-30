@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { appOf, ulyssesComments, bearTags, iaAuthorship, inspectTextBundle, readTextBundle } from '../src/index.js';
+import { contentBlockRefs, csvParagraphs } from '../src/ia.js';
 import { openZip } from '@caotang/import-read/zip';
 import { rawZip, textZip } from '../../import-read/test/zip-fixtures.js';
 
@@ -39,6 +40,22 @@ describe('Bear tags', () => {
     const { body } = bearTags('# The Landing\n\nText.', 'The Landing');
     expect(body).not.toContain('# The Landing');
     expect(body).toContain('Text.');
+  });
+});
+
+describe('iA Writer CSV Content Blocks', () => {
+  it('keeps a TSV comma cell inside its row', () => {
+    expect(csvParagraphs('Name\tPlace\nAda\tThe Rock, Maine', '\t')).toEqual(['Name, Place', 'Ada, The Rock, Maine']);
+  });
+
+  it('keeps a quoted newline inside one CSV row', () => {
+    expect(csvParagraphs('Name,Place\n"Ada\nLovelace",The Rock')).toEqual(['Name, Place', 'Ada\nLovelace, The Rock']);
+  });
+});
+
+describe('Content Block fences', () => {
+  it('does not close a backtick fence at a tilde fence', () => {
+    expect(contentBlockRefs('```\n~~~\n/chapter.md\n```')).toEqual([]);
   });
 });
 
@@ -113,5 +130,55 @@ describe('readTextBundle', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).toEqual({ kind: 'fountain', text: 'INT. HOUSE - DAY' });
+  });
+
+  it('treats null info.json metadata as absent rather than throwing', async () => {
+    const opened = await openZip(textZip({ 'info.json': 'null', 'text.md': 'Text.' }));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readTextBundle(opened.value);
+    expect(result.ok).toBe(true);
+  });
+
+  it('collects non-ASCII Bear tags whole', () => {
+    expect(bearTags('Text #seè/nacht, #überfall and #cafe\u0301.', 'Text').keywords).toEqual(['seè/nacht', 'überfall', 'cafe\u0301']);
+  });
+
+  it('does not expand Content Block syntax outside an iA Writer bundle', async () => {
+    const opened = await openZip(textZip({ 'info.json': '{}', 'text.md': '/missing.md' }));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readTextBundle(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.notices.some((notice) => notice.kind === 'ia-block-missing')).toBe(false);
+    expect(JSON.stringify(result.value.document.blocks)).toContain('/missing.md');
+  });
+
+  it('keeps Markdown notes beside a Fountain bundle in a mixed container', async () => {
+    const opened = await openZip(textZip({
+      'Group/AAA.textbundle/info.json': JSON.stringify({ title: 'First note' }),
+      'Group/AAA.textbundle/text.md': 'The first note.',
+      'Group/Script.textbundle/info.json': JSON.stringify({ type: 'net.pointlesslyinsane.fountain', title: 'The Script' }),
+      'Group/Script.textbundle/text.fountain': 'INT. HOUSE - DAY\n\nAlice waves.',
+      'Group/ZZZ.textbundle/info.json': JSON.stringify({ title: 'Last note' }),
+      'Group/ZZZ.textbundle/text.md': 'The last note.',
+    }));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    await expect(inspectTextBundle(opened.value)).resolves.toEqual({ kind: 'markdown' });
+    const result = await readTextBundle(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.bundles.map((bundle) => [bundle.title, bundle.kind])).toEqual([
+      ['First note', 'markdown'],
+      ['The Script', 'fountain'],
+      ['Last note', 'markdown'],
+    ]);
+    const text = JSON.stringify(result.value.document.blocks);
+    expect(text).toContain('The first note.');
+    expect(text).toContain('INT. HOUSE - DAY');
+    expect(text).toContain('The last note.');
+    expect(result.value.notices).toContainEqual({ kind: 'fountain-bundles', count: 1 });
   });
 });

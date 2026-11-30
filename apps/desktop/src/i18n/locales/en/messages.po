@@ -1111,6 +1111,11 @@ msgstr "{count, plural, one {# formula is} other {# formulas are}} read as a cac
 
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "{count, plural, one {# Fountain bundle becomes a screenplay document beside the Markdown notes.} other {# Fountain bundles become screenplay documents beside the Markdown notes.}}"
+msgstr "{count, plural, one {# Fountain bundle becomes a screenplay document beside the Markdown notes.} other {# Fountain bundles become screenplay documents beside the Markdown notes.}}"
+
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "{count, plural, one {# iA Writer Content Block came in where the index lists it.} other {# iA Writer Content Blocks came in where the index lists them.}}"
 msgstr "{count, plural, one {# iA Writer Content Block came in where the index lists it.} other {# iA Writer Content Blocks came in where the index lists them.}}"
 

@@ -54,16 +54,34 @@ export function kindOfBlock(path: string): ContentBlockRef['kind'] {
   return 'other';
 }
 
+interface Fence {
+  readonly char: '`' | '~';
+  readonly length: number;
+}
+
+/** A Markdown fence marker: opening or closing only with the same character at the same or greater length. */
+function fenceOf(line: string): Fence | null {
+  const match = /^\s*(`{3,}|~{3,})/.exec(line);
+  if (match === null) return null;
+  const marks = match[1] as string;
+  return { char: marks[0] as '`' | '~', length: marks.length };
+}
+
+function insideFence(line: string, open: Fence | null): { readonly inside: boolean; readonly next: Fence | null } {
+  const fence = fenceOf(line);
+  if (fence === null) return { inside: open !== null, next: open };
+  if (open === null) return { inside: true, next: fence };
+  return fence.char === open.char && fence.length >= open.length ? { inside: true, next: null } : { inside: true, next: open };
+}
+
 /** The Content Block lines of a body, in order. A fenced code block is never read for blocks. */
 export function contentBlockRefs(text: string): ContentBlockRef[] {
   const refs: ContentBlockRef[] = [];
-  let fenced = false;
+  let fence: Fence | null = null;
   for (const line of text.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) {
-      fenced = !fenced;
-      continue;
-    }
-    if (fenced) continue;
+    const state = insideFence(line, fence);
+    fence = state.next;
+    if (state.inside) continue;
     const match = contentBlockLine(line);
     if (match === null) continue;
     refs.push({ path: match.path, caption: match.caption, kind: kindOfBlock(match.path) });
@@ -95,13 +113,52 @@ export function csvCells(row: string, separator = ','): string[] {
   return cells;
 }
 
+/** Rows of a CSV or TSV, honouring quotes across a newline. A newline inside quotes stays in its cell, never a row of its own. */
+export function csvRows(text: string, separator?: string): string[][] {
+  const sep = separator ?? (text.split(/\r?\n/, 1)[0]?.includes('\t') ? '\t' : ',');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  const endCell = (): void => {
+    row.push(cell.trim());
+    cell = '';
+  };
+  const endRow = (): void => {
+    endCell();
+    if (row.some((value) => value !== '')) rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i] as string;
+    if (quoted) {
+      if (char === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else quoted = false;
+      } else if (char === '\r' && text[i + 1] === '\n') {
+        cell += '\n';
+        i += 1;
+      } else cell += char;
+      continue;
+    }
+    if (char === '"' && cell === '') quoted = true;
+    else if (char === sep) endCell();
+    else if (char === '\n') endRow();
+    else if (char === '\r' && text[i + 1] === '\n') {
+      endRow();
+      i += 1;
+    } else cell += char;
+  }
+  if (cell !== '' || row.length > 0) endRow();
+  return rows;
+}
+
 /** A CSV as paragraphs: one per row, its cells joined with a comma and a space. The header row is the first paragraph. */
-export function csvParagraphs(text: string): string[] {
-  const separator = text.includes('\t') && !text.includes(',') ? '\t' : ',';
-  return text
-    .split(/\r?\n/)
-    .filter((row) => row.trim() !== '')
-    .map((row) => csvCells(row, separator).filter((cell) => cell !== '').join(', '))
+export function csvParagraphs(text: string, separator?: string): string[] {
+  return csvRows(text, separator)
+    .map((row) => row.filter((cell) => cell !== '').join(', '))
     .filter((row) => row !== '');
 }
 
@@ -133,14 +190,11 @@ export function expandContentBlocks(text: string, files: ReadonlyMap<string, str
 
   const walk = (body: string, stack: readonly string[], depth: number): string => {
     const lines: string[] = [];
-    let fenced = false;
+    let fence: Fence | null = null;
     for (const line of body.split('\n')) {
-      if (/^\s*(```|~~~)/.test(line)) {
-        fenced = !fenced;
-        lines.push(line);
-        continue;
-      }
-      const match = fenced ? null : contentBlockLine(line);
+      const state = insideFence(line, fence);
+      fence = state.next;
+      const match = state.inside ? null : contentBlockLine(line);
       if (match === null) {
         lines.push(line);
         continue;
@@ -165,7 +219,7 @@ export function expandContentBlocks(text: string, files: ReadonlyMap<string, str
       }
       if (kind === 'csv') {
         out.csv.push(path);
-        lines.push(csvParagraphs(held).join('\n\n'));
+        lines.push(csvParagraphs(held, /\.tsv$/i.test(path) ? '\t' : undefined).join('\n\n'));
         continue;
       }
       const stripped = iaAuthorship(held);

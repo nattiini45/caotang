@@ -10,7 +10,7 @@ import { createEmptyManifest, createProjectState } from '@caotang/store';
 import { pinFormatLocale } from '../src/i18n/locale.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type PreviewNode, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
 import { TEXTBUNDLE_CHIPS, textbundlePreviewSource } from '../src/import-preview/textbundle-source.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
 import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
@@ -59,6 +59,16 @@ const PROJECT: Record<string, string> = {
   'Book.textbundle/Chapter 1.md': '# Chapter One\n\nThe ferry came.',
   'Book.textbundle/Chapter 2.md': '# Chapter Two\n\nThe letter arrived.',
   'Book.textbundle/data.csv': 'Name,Place\nAda,The Rock',
+};
+
+
+const MIXED: Record<string, string> = {
+  'Group/AAA.textbundle/info.json': JSON.stringify({ title: 'First note' }),
+  'Group/AAA.textbundle/text.md': 'The first note.',
+  'Group/Script.textbundle/info.json': JSON.stringify({ type: 'net.pointlesslyinsane.fountain', title: 'The Script' }),
+  'Group/Script.textbundle/text.fountain': 'INT. HOUSE - DAY\n\nAlice waves.',
+  'Group/ZZZ.textbundle/info.json': JSON.stringify({ title: 'Last note' }),
+  'Group/ZZZ.textbundle/text.md': 'The last note.',
 };
 
 const filesOf = (files: Record<string, string>): { path: string; size: number; bytes: Uint8Array }[] =>
@@ -124,6 +134,25 @@ describe('a Bear backup in the preview', () => {
     expect(report).toContain('3 notes kept their Bear dates as note lines');
   });
 
+  it('writes each note’s date line once, not on every scene of the note', async () => {
+    const source = await open({
+      ...BACKUP,
+      'Bear Notes/AAA.textbundle/text.md': 'The ferry came. #sea\n\n* * *\n\nThe tide turned.\n',
+    });
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    const notes: string[] = [];
+    const walk = (nodes: readonly PreviewNode[]): void => {
+      for (const node of nodes) {
+        if (node.notes !== undefined) notes.push(node.notes);
+        walk(node.children ?? []);
+      }
+    };
+    walk(plan.tree);
+    const created = notes.join('\n').match(/Created May 1, 2024/g) ?? [];
+    expect(created).toHaveLength(1);
+  });
+
   it('offers the tag choice, keeps keywords by default, and sorts into tag folders when asked', async () => {
     const source = await open(BACKUP);
     const chip = source.chips().find((entry) => entry.id === TEXTBUNDLE_CHIPS.tags);
@@ -155,6 +184,33 @@ describe('a Bear backup in the preview', () => {
     expect(sea.startBlock).toBe(note.startBlock);
     expect(sea.endBlock).toBe(note.endBlock);
     expect(sea.words).toBe(note.words);
+  });
+});
+
+describe('a mixed Fountain and Markdown container in the preview', () => {
+  it('keeps every note and marks the Fountain document as a screenplay', async () => {
+    const source = await open(MIXED, 'mixed.textpack');
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    const docs: { title: string; body: string; kind: string | undefined }[] = [];
+    const walk = (nodes: readonly PreviewNode[]): void => {
+      for (const node of nodes) {
+        if (node.body !== undefined) docs.push({ title: node.title, body: node.body, kind: node.kind });
+        walk(node.children ?? []);
+      }
+    };
+    walk(plan.tree);
+    expect(docs.filter((doc) => doc.kind === 'screenplay')).toHaveLength(1);
+    expect(docs.filter((doc) => doc.kind === undefined)).toHaveLength(2);
+    const script = docs.find((doc) => doc.kind === 'screenplay');
+    expect(script?.body).toBe('INT. HOUSE - DAY\n\nAlice waves.');
+    expect(docs.map((doc) => doc.body).join('\n')).toContain('The first note.');
+    expect(docs.map((doc) => doc.body).join('\n')).toContain('The last note.');
+
+    const commit = commitOf(plan);
+    expect(commit.params.nodes.filter((node) => node.type === 'document')).toHaveLength(3);
+    expect(commit.params.nodes.filter((node) => node.kind === 'screenplay')).toHaveLength(1);
+    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
   });
 });
 

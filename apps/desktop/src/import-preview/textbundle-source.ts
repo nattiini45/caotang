@@ -119,6 +119,10 @@ function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?:
         const count = notice.count;
         return [plural(count, { one: '# note kept its Bear dates as a note line; the project has no date field.', other: '# notes kept their Bear dates as note lines; the project has no date field.' })];
       }
+      if (notice.kind === 'fountain-bundles') {
+        const count = notice.count;
+        return [plural(count, { one: '# Fountain bundle becomes a screenplay document beside the Markdown notes.', other: '# Fountain bundles become screenplay documents beside the Markdown notes.' })];
+      }
       if (notice.kind === 'ia-content-blocks') {
         const count = notice.count;
         return [plural(count, { one: '# iA Writer Content Block came in where the index lists it.', other: '# iA Writer Content Blocks came in where the index lists them.' })];
@@ -184,7 +188,7 @@ function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?:
       const read = current;
       if (read === null) return plan;
       const tree = attachFacts(plan.tree, read);
-      const dated = withDates(tree, read);
+      const dated = withScreenplayKinds(withDates(tree, read), read);
       const asFolders = settings.chips[TEXTBUNDLE_CHIPS.tags] === 'folders';
       // A Bear backup is a note app's archive: it goes to Research unless the writer sorts it by tag into the manuscript.
       const place = read.container === 'bear-backup' && !asFolders ? ('research' as const) : undefined;
@@ -192,6 +196,28 @@ function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?:
       return { ...plan, tree: asFolders ? byTagFolder(placed, read) : placed };
     },
   };
+}
+
+/** Mark every document whose blocks come only from a Fountain bundle as a screenplay; the surrounding chapter and Markdown notes stay prose. */
+function withScreenplayKinds(tree: readonly PreviewNode[], read: TextBundleImport): readonly PreviewNode[] {
+  const fountainUnits = new Set(read.bundles.filter((note) => note.kind === 'fountain').map((note) => note.unit));
+  if (fountainUnits.size === 0) return tree;
+  const walk = (node: PreviewNode): PreviewNode => {
+    const children = node.children === undefined ? undefined : node.children.map(walk);
+    if (node.body === undefined) return children === undefined ? node : { ...node, children };
+    let fountain = false;
+    let markdown = false;
+    for (let index = node.startBlock; index <= node.endBlock; index += 1) {
+      const block = read.document.blocks[index];
+      const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
+      if (unit === undefined) continue;
+      if (fountainUnits.has(unit)) fountain = true;
+      else markdown = true;
+    }
+    if (!fountain || markdown) return children === undefined ? node : { ...node, children };
+    return { ...node, kind: 'screenplay', ...(children === undefined ? {} : { children }) };
+  };
+  return tree.map(walk);
 }
 
 /** Each note's Bear dates as a note line: the project has no date field, and the keep-everything rule says nothing is dropped silently. */
@@ -213,12 +239,15 @@ function withDates(tree: readonly PreviewNode[], read: TextBundleImport): readon
     }
     return parts.join(' · ');
   };
+  const datedUnits = new Set<string>();
   const walk = (node: PreviewNode): PreviewNode => {
     const block = read.document.blocks[node.startBlock];
     const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-    const note = unit === undefined ? undefined : byUnit.get(unit);
+    const note = unit === undefined || datedUnits.has(unit) ? undefined : byUnit.get(unit);
+    const dated = note !== undefined && (note.created !== undefined || note.modified !== undefined);
+    if (dated && unit !== undefined) datedUnits.add(unit);
     const children = node.children === undefined ? undefined : node.children.map(walk);
-    if (note === undefined || (note.created === undefined && note.modified === undefined)) {
+    if (!dated || note === undefined) {
       return children === undefined ? node : { ...node, children };
     }
     const line = lineFor(note);

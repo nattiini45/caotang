@@ -1111,6 +1111,11 @@ msgstr "{count, plural, one {# Formel wird} other {# Formeln werden}} als gespei
 
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
+msgid "{count, plural, one {# Fountain bundle becomes a screenplay document beside the Markdown notes.} other {# Fountain bundles become screenplay documents beside the Markdown notes.}}"
+msgstr "{count, plural, one {# Fountain-Bundle wird zu einem Drehbuchdokument neben den Markdown-Notizen.} other {# Fountain-Bundles werden zu Drehbuchdokumenten neben den Markdown-Notizen.}}"
+
+#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "{count, plural, one {# iA Writer Content Block came in where the index lists it.} other {# iA Writer Content Blocks came in where the index lists them.}}"
 msgstr "{count, plural, one {# iA-Writer-Content-Block kam dort herein, wo der Index ihn aufführt.} other {# iA-Writer-Content-Blocks kamen dort herein, wo der Index sie aufführt.}}"
 
@@ -13017,7 +13022,7 @@ msgstr "Es hat mehr Zeilen, als ein HTML-Import liest."
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "It holds no HTML page."
-msgstr "Es hat mehr Zeilen, als ein TextBundle-Import liest."
+msgstr "Sie enthält keine HTML-Seite."
 
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/markdown-source.ts
@@ -13067,7 +13072,7 @@ msgstr "Es ist größer, als ein EPUB-Import liest."
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "It is larger than an HTML import reads."
-msgstr "Es ist größer, als ein TextBundle-Import liest."
+msgstr "Es ist größer, als ein HTML-Import liest."
 
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/rtf-source.ts
@@ -13135,7 +13140,7 @@ msgstr "Es ist kein EPUB: Es hat kein Paketdokument."
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "It is not an HTML import."
-msgstr "Es ist kein TextBundle-Import."
+msgstr "Es ist kein HTML-Import."
 
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #: apps/desktop/src/media/prompt-pack-model.ts

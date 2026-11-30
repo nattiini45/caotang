@@ -13,30 +13,31 @@ Like the other readers it has **no DOM and no third-party dependencies**, so it 
   `@caotang/import-read/zip`. It returns `{ ok: true, value }` or `{ ok: false, error }`; nothing throws for anything about the input.
 - The value is a `TextBundleImport`: the Markdown reader's `ImportDocument`, per-file front-matter facts, title, resolved picture bytes,
   the detected `app`, `notices` naming what was mapped or kept out, `bundles` (one `TextBundleNote` per bundle, in import order, with its
-  title, tags, unit and dates) and `container` (`single`, `bear-backup` or `group`).
+  title, Markdown-or-Fountain kind, tags, unit and dates) and `container` (`single`, `bear-backup` or `group`).
 - **One bundle is one document**, unchanged: its unit is its text file's name and no heading is added. **Many bundles are one document
   with a chapter per note**: each note gets an `# <title>` heading, its unit is its own `text.md` path, and its picture tokens are
   namespaced so two notes' pictures keep their own bytes. A Bear backup reads oldest first by `creationDate`; every other container keeps
   its folder order, numbers natural (`2` before `10`).
-- Errors: `no-text` (no `text.md`/`.markdown`/`.mdown`/`.mkd`), `fountain` (a `text.fountain` bundle, or a bundle whose `info.json` type names Fountain, routes to the screenplay importer),
+- Errors: `no-text` (no `text.md`/`.markdown`/`.mdown`/`.mkd` and no `text.fountain`), `fountain` (a lone `text.fountain` bundle, or a lone bundle whose `info.json` type names Fountain, routes to the screenplay importer),
   `ask-encoding`, `too-large`, `too-many-lines`, `archive`.
+- A mixed container is classified per bundle, never by its first metadata file: every Markdown or TextBundle note stays on the Markdown path, and every Fountain bundle becomes one screenplay-kind document beside them in source order. One Fountain bundle next to Markdown notes never diverts or drops the container.
 
 ## 2. App detection and mappings
 
-`info.json`'s `creatorIdentifier` names the app; without it the bundle is `generic`. In a container the first app named wins.
+`info.json`'s `creatorIdentifier` names the app; without it, or when the JSON is malformed or not an object, the bundle is `generic`. In a container the first app named wins.
 
 - **Ulysses** — `%%` comments (a whole line or inline, to the line's end) and `++inline++` comments become notes, never dropped. Material
   sheets are excluded by Ulysses itself, so an export holds only the sheets the writer chose.
-- **Bear** — `#tag`, `#nested/tag` and closed `#multi word tag#` become keywords **in the order the note wrote them**; a leading `# H1`
+- **Bear** — `#tag`, `#nested/tag` and closed `#multi word tag#` become keywords **in the order the note wrote them**, with Unicode letters and numbers whole; a leading `# H1`
   equal to the title is stripped. A `.bear2bk` backup is a zip of TextBundles; `bundleDates` reads `creationDate`/`modificationDate` from
-  `info.json` or from Bear's own `net.shinyfrog.bear` dictionary. The project has no date field, so the preview keeps them as a note line
+  `info.json` or from Bear's own `net.shinyfrog.bear` dictionary. The project has no date field, so the preview keeps them once per note as a note line
   (`Created …` · `Modified …`) and the report says so.
 - **iA Writer** — the trailing Authorship block (`---` … `...`) is kept out of the body and reported; `[%key]` variables stay as text.
-  **Content Blocks** (`src/ia.ts`): a line holding only a path rooted at `/` stands for that file, in the order the index lists them.
+  **Content Blocks** (`src/ia.ts`), only in a bundle iA Writer made: a line holding only a path rooted at `/` stands for that file, in the order the index lists them.
   `/Chapter 1.md` takes the file's text in (recursively, depth 8, a cycle kept out and reported); `/images/x.png "caption"` becomes
   `![caption](images/x.png)` so the bundle resolves its bytes; `/data.csv` (or `.tsv`) becomes one paragraph per row, its cells joined with
-  a comma and a space, reported as an approximation because the columns are not kept. A path no file carries, and a file the import does
-  not read (a `.pdf`), keep their line as text and are named in the report. A fenced code block is never read for blocks. The archive's
+  a comma and a space, reported as an approximation because the columns are not kept; quotes keep a comma or a newline inside its cell, and a `.tsv` separates at tabs. A path no file carries, and a file the import does
+  not read (a `.pdf`), keep their line as text and are named in the report. A fenced code block is never read for blocks; a fence closes only on the same mark, so a mismatched marker does not expose its contents as blocks. The archive's
   text files are read only when a body actually names one.
 
 ## 3. Pictures and the keep-everything rule
@@ -52,8 +53,8 @@ shared preview's one `binder.importTree`, so one Undo takes all of it back, pict
 ## 4. The preview
 
 `apps/desktop/src/import-preview/textbundle-source.ts` shows the container through the shared splitter source. The file choice first asks
-the opened Worker only whether the bundle is a Fountain screenplay; a Markdown bundle is not parsed before its dialog, so its full read
-keeps the preview's progress, cancel and timeout. Two choices belong to the writer, not the reader:
+the opened Worker only whether the input is one lone Fountain screenplay; a Markdown bundle or mixed container is not parsed before its dialog, so its full read
+keeps the preview's progress, cancel and timeout. In a mixed container the Fountain bundles are marked `kind: 'screenplay'` in the proposed tree and the report counts them beside the Markdown notes. Two choices belong to the writer, not the reader:
 
 - **Bear tags** — a chip offered when a Bear container has tags: `Keywords on each note` (the default) or `A folder per tag`. With folders,
   the notes are grouped under a folder per tag segment (`#harbour/night` nests), the first tag placing the note and every tag staying on it

@@ -211,6 +211,23 @@ describe('an iA Writer project archive', () => {
     'Book.textbundle/images/lamp.png': png('the-lamp-picture'),
   };
 
+  it('resolves the same Content Block path within the bundle that names it', async () => {
+    const result = await read({
+      'One.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'pro.writer.mac', title: 'One' }),
+      'One.textbundle/text.md': '/chapters/shared.md',
+      'One.textbundle/chapters/shared.md': 'The first bundle text.',
+      'Two.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'pro.writer.mac', title: 'Two' }),
+      'Two.textbundle/text.md': '/chapters/shared.md',
+      'Two.textbundle/chapters/shared.md': 'The second bundle text.',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const text = JSON.stringify(result.value.document.blocks);
+    expect(text).toContain('The first bundle text.');
+    expect(text).toContain('The second bundle text.');
+    expect(result.value.notices.some((notice) => notice.kind === 'ia-block-missing')).toBe(false);
+  });
+
   it('resolves a Content Block in a nested folder by its bundle-relative path', async () => {
     const result = await read({
       'Book.textbundle/info.json': JSON.stringify({ creatorIdentifier: 'pro.writer.mac', title: 'The Book' }),
