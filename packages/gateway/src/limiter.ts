@@ -72,10 +72,23 @@ export class ProfileLimiter {
   private queue(profileId: string): Queue {
     let queue = this.queues.get(profileId);
     if (queue === undefined) {
+      this.collectIdle();
       queue = { active: 0, pausedUntil: 0, waiting: [] };
       this.queues.set(profileId, queue);
     }
     return queue;
+  }
+
+  /**
+   * Drops every queue with no active call, no waiter and no pause left. A queue paused with nobody waiting holds no timer (so
+   * cancellation leaves zero timers behind), which means nothing wakes it when the pause ends; the next queue the limiter creates
+   * collects it instead, so a profile that stops being used, a removed one included, is never kept past the next call.
+   */
+  private collectIdle(): void {
+    const now = this.clock.now();
+    for (const [id, queue] of this.queues) {
+      if (queue.active === 0 && queue.waiting.length === 0 && queue.pausedUntil <= now) this.queues.delete(id);
+    }
   }
 
   private pump(profileId: string, queue: Queue): void {
