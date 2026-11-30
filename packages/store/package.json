@@ -10,7 +10,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./artifact-fs": "./src/artifact-fs.ts",
-    "./encoding": "./src/encoding.ts"
+    "./encoding": "./src/encoding.ts",
+    "./frontmatter": "./src/frontmatter.ts"
   },
   "dependencies": {
     "@caotang/machine": "workspace:*",

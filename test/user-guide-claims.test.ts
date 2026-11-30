@@ -777,7 +777,7 @@ describe('the import preview (#267)', () => {
     expect(manuscript).toContain('htmlZipPreviewSource');
     expect(read('apps/desktop/src/components/Binder.tsx')).toContain('<ManuscriptImportActions />');
     const notYet = guide.slice(guide.indexOf('## What is not in this build yet'));
-    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, captions, spreadsheet, Plottr, yWriter, novelWriter, Scapple, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview')
+    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, Markdown, TextBundle, captions, spreadsheet, Plottr, yWriter, novelWriter, Scapple, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview')
     expect(notYet).not.toContain('There is no **Import RTF** command yet');
     expect(changelog).toContain('**One import preview for every structured import.**');
     expect(read('docs/architecture/import-preview.md')).toContain('## 5. The commit: `binder.importTree`');
@@ -922,4 +922,29 @@ describe('the captions import (#287)', () => {
     expect(changelog).toContain('**Import OpenDocument.**');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **OpenDocument importieren…** liest eine LibreOffice-');
   });
+
+  it('the Markdown import: the guide’s claims match the reader, the button and the spec', () => {
+    expect(guide).toContain('- **Import Markdown…** reads a `.md` file or a zip holding Markdown files');
+    expect(guide).toContain('**Import TextPack…** reads a `.textpack`');
+    expect(guide).toContain('internet pictures are listed and never downloaded');
+    expect(guide).toContain('files that are neither Markdown nor pictures are named');
+    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    expect(manuscript).toContain("await import('../import-preview/markdown-source.js')");
+    expect(manuscript).toContain('markdownPreviewSource(file.name, bytes)');
+    expect(manuscript).toContain('markdownZipPreviewSource(file.name, bytes)');
+    expect(manuscript).toContain('markdownFolderPreviewSource(top, read)');
+    expect(manuscript).toContain("await import('../import-preview/textbundle-source.js')");
+    expect(manuscript).toContain('openTextBundleImport(top, { kind: \'open\', reader: \'textbundle-folder\', files: read })');
+    expect(manuscript).toContain('openTextBundleImport(file.name, { kind: \'open\', reader: \'textbundle-zip\', bytes })');
+    expect(manuscript).toContain('scriptBridge?.importFountain(file.name, opened.text)');
+    const source = read('apps/desktop/src/import-preview/markdown-source.ts');
+    expect(source).toContain('scanExtra');
+    expect(source).toContain("suggested: 'status'");
+    expect(source).toContain("suggested: 'label'");
+    expect(read('packages/import-markdown/src/index.ts')).toContain('readMarkdownArchive');
+    expect(read('docs/architecture/import-markdown.md')).toContain('listed and never fetched');
+    expect(changelog).toContain('**Markdown import (#280).**');
+    expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **Markdown importieren…** liest eine `.md`-Datei');
+  });
+
 });
