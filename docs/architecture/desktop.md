@@ -302,8 +302,12 @@ where it is. An entry that holds only headers moves like any other key, under it
 to keeps it. A machine where the move stops part-way keeps every key it did not move, and the app says so rather than opening as
 though nothing were missing. A key moves (or, for MCP, a bearer token moves) only for an address its own record names: a provider
 profile's endpoint origin, or an MCP server's own URL origin for the token its settings reference. Two servers that name one
-reference at two addresses are one entry's worth of token: it is placed for the first server that names it, in the settings'
-own order, and the second is refused rather than handed a token saved for another address (#879). A credential whose record is
+reference at two addresses keep one binding per address: the reference is placed for the first server that names it, in the
+settings' own order, and the token is copied for each further address under `<reference>:<digest>` (the first 16 hex digits of
+the SHA-256 of that origin), bound to that address, before the browser's entry is removed; the servers at that address then name
+the copy in their settings, so the writer does not enter the token again (#879). A copy that cannot be stored keeps the browser's
+entry, and the next open tries again. A token an earlier build already moved is in the keychain alone, where the page cannot
+read it, so a second server that shared it is refused in words and takes the token entered again. A credential whose record is
 gone, or whose address does not parse, is left where it is and stays denied.
 
 **A key the keychain already held has no address, and stays denied (#864).** A record written before addresses were kept holds
