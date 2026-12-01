@@ -183,6 +183,7 @@ import {
   type SynopsisDoc,
   type SynopsisProposal,
 } from './drafting.js';
+import { synopsisInstruction, synopsisSourceView } from './synopsis.js';
 import {
   callArgs,
   errorSummary,
@@ -909,29 +910,6 @@ function unsureNote(steps: readonly StepRecord[]): string {
 function expectOf(text: string): string {
   const trimmed = text.trim();
   return trimmed === '' ? 'the step the call asks for' : trimmed;
-}
-
-/**
- * synopsis.fill's task text for one document (L7). The notes are in it for `notes` and `both`. For `notes` the
- * text is not sent, and the task says so: the focus layer lists an empty body as empty, and it has no stand-in
- * for a full document, so the model is told in words that the synopsis is drafted from the notes alone.
- */
-export function synopsisInstruction(node: TreeNode, source: 'text' | 'notes' | 'both'): string {
-  const notes = source !== 'text' && node.notes.trim() !== '' ? `\nNotes:\n${node.notes.trim()}` : '';
-  const withheld = source === 'notes' ? '\nThe text of this document is not sent: write the synopsis from the notes alone.' : '';
-  return `Document "${node.title}":${notes}${withheld}\nBrief: write the synopsis of this document.`;
-}
-
-/**
- * The view of one document a synopsis is drafted from (`source`, agent-harness §3 row 7). `notes` leaves the
- * text out of the focus layer, and `synopsisInstruction` says it was left out. Everything else is the document
- * as it is. A view, not a change: the project itself is not touched.
- */
-function sourceView(state: ProjectState, docId: string, source: 'text' | 'notes' | 'both'): ProjectState {
-  if (source !== 'notes') return state;
-  const record = state.documents.get(docId);
-  if (record === undefined) return state;
-  return { ...state, documents: new Map(state.documents).set(docId, { ...record, body: '' }) };
 }
 
 /** Whether a step has applied in this turn. Its origin is the key, so a reorder does not change what has run. */
@@ -2666,9 +2644,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       const previews: PromptPreview[] = [];
       for (const node of nodes) {
         const call = await assembleForDraft(turn, {
-      nonce: turn.nonce,
+          nonce: turn.nonce,
           ...history,
-          state: sourceView(state, node.id, source),
+          state: synopsisSourceView(state, node.id, source),
           task: withSkills(turn, { tool: 'synopsis.fill', instruction: synopsisInstruction(node, source), focus: node.id }, step.contextOverrides),
           role: synopsisRole(maxWords),
           limits: limitsFor(turn, options.role, 'summarize'),

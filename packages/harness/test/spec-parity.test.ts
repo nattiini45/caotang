@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { profileFor } from '@caotang/context';
 
 import { TOOL_METADATA, TOOL_NAMES, metadataFor } from '../src/index.js';
+import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 
 const specPath = resolve(__dirname, '../../../docs/architecture/agent-harness.md');
 
@@ -108,10 +109,10 @@ describe('the metadata table as a whole', () => {
   // module's three tools (coherence.md §7, registry 14 → 17). The v0.1 surface is still the frozen 14.
   it('keeps agent.plan in the table as the fourteenth row, and marks the extensions as the only rows beyond it', () => {
     expect(metadataFor('agent.plan')?.risk).toBe('meta');
-    const extensions = TOOL_METADATA.filter((meta) => meta.surface === 'extension').map((meta) => meta.name);
+    const extensions = ALL_TOOL_METADATA.filter((meta) => meta.surface === 'extension').map((meta) => meta.name);
     // Then tool.search (extensibility §5), then the storyboard and prompt-pack modules' tools. Each is an
     // extension row, so none can be mistaken for part of the frozen v0.1 surface. The dialogue module's two rows close the
-    // list (dialogue-narrative.md §7), then the skills row (extensibility §10) and the delegation row (agent-harness §2), the memory read follows them (context-assembly §2, LI), then the timeline read (timeline.md §5.1), the picture rows (pictures.md §8.1) and the comic rows (comics.md §3.2), the four external-only host-model rows (agent-harness §3), and the eight allowlisted bus primitives close it, the last of them `timeline.edit` (agent-harness §3).
+    // list (dialogue-narrative.md §7), then the skills row (extensibility §10) and the delegation row (agent-harness §2), the memory read follows them (context-assembly §2, LI), then the timeline read (timeline.md §5.1), the picture rows (pictures.md §8.1) and the comic rows (comics.md §3.2), the eight external-only host-model rows (agent-harness §3), and the eight allowlisted bus primitives close it, the last of them `timeline.edit` (agent-harness §3).
     expect(extensions).toEqual([
       'doc.import',
       'codex.import',
@@ -144,6 +145,8 @@ describe('the metadata table as a whole', () => {
       'comic.scriptFromPages',
       'scene.brief',
       'scene.apply',
+      'synopsis.brief',
+      'synopsis.apply',
       'shots.brief',
       'shots.apply',
       'dialogue.brief',
@@ -161,7 +164,7 @@ describe('the metadata table as a whole', () => {
   });
 
   it('gives every row a non-empty description, a positive cap and a descriptionVersion of at least 1', () => {
-    for (const meta of TOOL_METADATA) {
+    for (const meta of ALL_TOOL_METADATA) {
       expect(meta.description.trim().length, meta.name).toBeGreaterThan(40);
       expect(meta.response_token_cap, meta.name).toBeGreaterThan(0);
       expect(meta.descriptionVersion, meta.name).toBeGreaterThanOrEqual(1);
@@ -172,7 +175,7 @@ describe('the metadata table as a whole', () => {
   // row's hash beside the version it was written under. Here the manifest is only read back: every row is in it, at its version.
   it('has every row in the prompt manifest, at the descriptionVersion the row declares', () => {
     const manifest = JSON.parse(readFileSync(resolve(__dirname, 'golden/prompt-manifest.json'), 'utf8')) as { id: string; descriptionVersion?: number }[];
-    for (const meta of TOOL_METADATA) {
+    for (const meta of ALL_TOOL_METADATA) {
       expect(manifest.find((entry) => entry.id === `tool.${meta.name}`)?.descriptionVersion, meta.name).toBe(meta.descriptionVersion);
     }
   });

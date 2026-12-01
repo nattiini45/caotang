@@ -122,7 +122,7 @@ import { portPreflights } from './agent/ports.js';
 import { STAGED_PROSE, blockOf, blockWords, createHookRunner, exportHookNodes, hookLabel, proseOf, type HookInput, type HookRun, type HookSource } from './hooks.js';
 import { invokeMcpReadHook, type McpReadHook } from './mcp-hooks.js';
 import { MODEL_HOOK_LIMIT, MODEL_HOOK_REWRITE_PENDING, MODEL_HOOK_TOOLS, invokeModelHook, modelHookMessages, modelHookTransformField, sameModelHook, type ModelHook, type ModelHookActor, type ModelHookRewrite } from './model-hooks.js';
-import { TOOL_METADATA, capOf, metadataFor, type ToolMetadata, type ToolName, type ToolRisk } from './metadata.js';
+import { TOOL_METADATA, TOOL_NAMES, capOf, metadataFor, type ToolMetadata, type ToolName, type ToolRisk } from './metadata.js';
 import type { ResultData } from './results.js';
 import { coherenceAsyncPorts, coherencePorts, stageReviewPlan, type CoherenceSource } from './tools/coherence.js';
 import { NO_SERVERS, toolSearchPort } from './tools/search.js';
@@ -163,6 +163,7 @@ import type {
   ToolCall,
   ToolOutcome,
   ToolValue,
+  ToolEntry,
   ToolPort,
   TurnContext,
 } from './types.js';
@@ -177,6 +178,8 @@ export interface HarnessOptions {
   readonly clock?: () => number;
   /** Injected implementations for the four port tools. A tool without one is refused as not wired. */
   readonly ports?: Readonly<Partial<Record<PortToolName, ToolPort>>>;
+  /** Registry rows a host adds beyond the first-load table, with their schemas already joined. The MCP server uses this for host-only rows. */
+  readonly additionalEntries?: ReadonlyMap<ToolName, ToolEntry>;
   /** Today's session progress, for `project.overview`. Absent when the app does not supply it. */
   readonly session?: () => SessionSnapshot | undefined;
   /** The bus's post-commit notification (command-bus §3, step 7). */
@@ -791,7 +794,7 @@ export function createHarness(options: HarnessOptions): Harness {
     if (tool === 'text.search') return withheldAnywhere(set, state);
     const own = withheldNodes(set, state, tool);
     // A row that stands for an in-app tool keeps from its prompt what a read-deny keeps from that tool's (metadata `mirrors`).
-    const mirrored = metadataFor(tool)?.mirrors;
+    const mirrored = metadataOf(tool)?.mirrors;
     return mirrored === undefined ? own : new Set([...own, ...withheldNodes(set, state, mirrored)]);
   };
   /** The nodes a call names, or undefined when they cannot be worked out (and a scoped rule then fails closed). */
@@ -837,10 +840,12 @@ export function createHarness(options: HarnessOptions): Harness {
   const log = options.history?.log ?? createActivityLog();
   const idempotency = createIdempotencyCache();
   const mcpHookIdempotency = createIdempotencyCache();
-  const entries = buildEntries();
+  const entries = new Map(buildEntries());
+  for (const [name, entry] of options.additionalEntries ?? []) entries.set(name, entry);
+  const metadataOf = (tool: string) => entries.get(tool as ToolName)?.meta ?? metadataFor(tool);
 
   // The writer's hooks (hooks.md). Read at each call, like the rules; a hook only ever refuses, warns or notes, and it runs after the gate.
-  const hooks = options.hooks === undefined ? undefined : createHookRunner(options.hooks, { state, withheld: (tool) => tool === '' ? withheldAnywhere(currentRules(), state) : withheldFor(tool) });
+  const hooks = options.hooks === undefined ? undefined : createHookRunner(options.hooks, { state, metadata: metadataOf, withheld: (tool) => tool === '' ? withheldAnywhere(currentRules(), state) : withheldFor(tool) });
   const hookRuns = new Map<string, HookRun[]>();
   const hookSeen = new Map<string, Set<string>>();
   const mcpHookCalls = new Map<string, Map<string, { fingerprint: string; result: Promise<ToolOutcome> }>>();
@@ -1371,18 +1376,26 @@ export function createHarness(options: HarnessOptions): Harness {
 
   function listTools(): readonly ToolListing[] {
     if (cachedTools !== undefined) return cachedTools;
-    cachedTools = TOOL_METADATA.map((meta) => {
-      const entry = entries.get(meta.name);
-      if (entry === undefined) throw new Error(`no entry for tool "${meta.name}"`);
-      return {
+    const metadata = new Map([...entries.values()].map((entry) => [entry.meta.name, entry.meta]));
+    const rows: ToolListing[] = [];
+    for (const name of TOOL_NAMES) {
+      const meta = metadata.get(name);
+      const entry = entries.get(name);
+      if (meta === undefined || entry === undefined) {
+        // A row outside the first-load table exists only where its host has joined its entry; every first-load row must be present.
+        if (metadataFor(name) !== undefined) throw new Error(`no entry for tool "${name}"`);
+        continue;
+      }
+      rows.push({
         ...meta,
         callable: entry.kind !== 'protocol',
         wired: entry.kind === 'native' || (entry.kind === 'port' && (ports[entry.port] !== undefined || asyncPorts[entry.port] !== undefined)),
         async: entry.kind === 'port' && ports[entry.port] === undefined && asyncPorts[entry.port] !== undefined,
         schema: entry.schema,
         ...(entry.kind === 'protocol' ? {} : { resultSchema: entry.resultSchema }),
-      };
-    });
+      });
+    }
+    cachedTools = rows;
     return cachedTools;
   }
 

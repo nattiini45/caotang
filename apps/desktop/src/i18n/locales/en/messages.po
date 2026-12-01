@@ -5953,11 +5953,6 @@ msgstr "Applied"
 msgid "Apply"
 msgstr "Apply"
 
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.shotsApply.content"
-msgstr "Apply derived shots"
-
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "Apply selected ({count})"
@@ -5972,11 +5967,6 @@ msgstr "Apply writes it into the scene. Retry drafts it again. Discard leaves th
 #: apps/desktop/src/app/agent-model.ts
 msgid "Applying"
 msgstr "Applying"
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.shotsApply.active"
-msgstr "Applying derived shots"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
@@ -6835,50 +6825,6 @@ msgstr "Break lines only ({count})"
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Brief"
 msgstr "Brief"
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneBrief.bare.content"
-msgstr "Brief a draft"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneBrief.content"
-msgstr "Brief a draft of “{doc}”"
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueBrief.bare.content"
-msgstr "Brief dialogue"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueBrief.content"
-msgstr "Brief dialogue in “{doc}”"
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneBrief.bare.active"
-msgstr "Briefing a draft"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneBrief.active"
-msgstr "Briefing a draft of “{doc}”"
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueBrief.bare.active"
-msgstr "Briefing dialogue"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueBrief.active"
-msgstr "Briefing dialogue in “{doc}”"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/Home.tsx
@@ -18391,20 +18337,10 @@ msgstr "POV {povName}"
 msgid "Preference"
 msgstr "Preference"
 
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.shotsBrief.content"
-msgstr "Prepare a shots brief"
-
 #. Interpolated values: calls, cap
 #: apps/desktop/src/components/PlanOfferCard.tsx
 msgid "Prepares this plan in the current turn and may send draft requests to the model."
 msgstr "Prepares this plan in the current turn and may send draft requests to the model."
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.shotsBrief.active"
-msgstr "Preparing a shots brief"
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -30312,11 +30248,6 @@ msgstr "Write a [Picture: caption] line in their place"
 msgid "harness.progress.comicScriptFromPages.content"
 msgstr "Write a comic script from the pages"
 
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneApply.bare.content"
-msgstr "Write a drafted text"
-
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
 #: apps/desktop/src/components/timeline/TimelineView.tsx
 msgid "Write a scene in the manuscript, and the timeline shows it. Scenes with a day sit on the story axis, and the rest wait on a shelf."
@@ -30332,11 +30263,6 @@ msgstr "Write a script from the pages?"
 msgid "harness.progress.codexWrite.none.content"
 msgstr "Write codex entries"
 
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueApply.bare.content"
-msgstr "Write drafted dialogue"
-
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "Write it back"
@@ -30349,18 +30275,6 @@ msgstr "Write only in the current document"
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Write scope"
 msgstr "Write scope"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueApply.content"
-msgstr "Write the drafted dialogue into “{doc}”"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneApply.content"
-msgstr "Write the drafted text into “{doc}”"
 
 #. Interpolated values: bytes, folder, max, name, path, problem, size, taken
 #: apps/desktop/src/app/skills-model.ts
@@ -30425,35 +30339,13 @@ msgstr "Writing a comic script from the pages"
 
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneApply.bare.active"
-msgstr "Writing a drafted text"
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
 msgid "harness.progress.codexWrite.none.active"
 msgstr "Writing codex entries"
-
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueApply.bare.active"
-msgstr "Writing drafted dialogue"
 
 #. Interpolated values: count, day, days, error
 #: apps/desktop/src/components/WritingHistory.tsx
 msgid "Writing history"
 msgstr "Writing history"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.dialogueApply.active"
-msgstr "Writing the drafted dialogue into “{doc}”"
-
-#. Interpolated values: doc
-#. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.sceneApply.active"
-msgstr "Writing the drafted text into “{doc}”"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx

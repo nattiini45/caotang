@@ -113,16 +113,16 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     };
   });
 
-  it('lists the three briefs in every mode, and the three applies only with --allow-writes, behind a confirmation', async () => {
+  it('lists the four briefs in every mode, and the four applies only with --allow-writes, behind a confirmation', async () => {
     const ro = (await roClient.listTools()).tools;
-    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'dialogue.brief', 'shots.brief']));
+    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief']));
     expect(ro.map((tool) => tool.name)).not.toEqual(expect.arrayContaining(['scene.apply']));
-    for (const name of ['scene.apply', 'dialogue.apply', 'shots.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
+    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
 
     const rw = (await rwClient.listTools()).tools;
     const byName = new Map(rw.map((tool) => [tool.name, tool]));
-    for (const name of ['scene.brief', 'dialogue.brief', 'shots.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
-    for (const name of ['scene.apply', 'dialogue.apply', 'shots.apply']) {
+    for (const name of ['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
+    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply']) {
       expect(byName.get(name)?.description?.startsWith('Requires user confirmation.'), name).toBe(true);
       expect(byName.get(name)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
     }
@@ -224,6 +224,36 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(folderBytes(writable.root)).not.toEqual(before);
   });
 
+
+  it('writes a synopsis batch over a real MCP client, confirms once, and refuses malformed replies before asking', async () => {
+    const result = await rwClient.callTool({ name: 'synopsis.brief', arguments: { docs: [LANDING, STORM], max_words: 20 } });
+    const brief = dataOf(result) as unknown as Brief & { readonly calls: readonly { readonly doc: { readonly id: string }; readonly messages: readonly { readonly content: string }[] }[] };
+    expect(brief.applyTool).toBe('synopsis.apply');
+    expect(brief.calls).toHaveLength(2);
+    expect(brief.calls[0]?.messages.map((message) => message.content).join('\n')).toContain(LANDING_BODY);
+    expect(brief.calls[1]?.messages.map((message) => message.content).join('\n')).toContain('Brief: write the synopsis');
+    const reply = JSON.stringify({ items: [
+      { docId: LANDING, synopsis: 'Elena returns home.' },
+      { docId: STORM, synopsis: 'The lamp fails in rain.' },
+    ] });
+    asked.length = 0;
+    const malformed = await rwClient.callTool({ name: 'synopsis.apply', arguments: { ...brief.applyWith, reply: 'not json' } });
+    expect(refusalText(malformed)).toContain('not valid JSON');
+    expect(asked).toEqual([]);
+    const short = await rwClient.callTool({ name: 'synopsis.apply', arguments: { ...brief.applyWith, reply: JSON.stringify({ items: [{ docId: LANDING, synopsis: 'Only one.' }] }) } });
+    expect(refusalText(short)).toContain('no synopsis was drafted for');
+    expect(refusalText(short)).toContain('The Storm');
+    expect(asked).toEqual([]);
+
+    dataOf(await rwClient.callTool({ name: 'synopsis.apply', arguments: { ...brief.applyWith, reply } }));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('write 2 synopses for "The Landing", "The Storm"');
+    expect(asked[0]).not.toContain('Elena returns home.');
+    expect(writable.session.state.manifest.tree.find((node) => node.id === LANDING)?.synopsis).toBe('Elena returns home.');
+    expect(writable.session.state.manifest.tree.find((node) => node.id === STORM)?.synopsis).toBe('The lamp fails in rain.');
+    const manifest = JSON.parse(readFileSync(join(writable.root, 'caotang.json'), 'utf8')) as { tree: { id: string; synopsis?: string }[] };
+    expect(manifest.tree.find((node) => node.id === STORM)?.synopsis).toBe('The lamp fails in rain.');
+  });
 
   it('plans shots from a screenplay over a real MCP client, confirms once, and writes the storyboard folder', async () => {
     const brief = dataOf(await rwClient.callTool({ name: 'shots.brief', arguments: { doc: HARBOUR, granularity: 'key-shots' } })) as unknown as Brief;

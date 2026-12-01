@@ -4,13 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { TASK_PHRASES, TOOL_NAMES, costLineRef, emptyTaskList, phraseFor, reduceTaskList, type AgentEvent, type PlanStepView } from '../../src/index.js';
+import { TASK_PHRASES, costLineRef, emptyTaskList, phraseFor, reduceTaskList, type AgentEvent, type PlanStepView } from '../../src/index.js';
 
 describe('task-list message references', () => {
   it('gives every tool phrase a content and active-form reference with a stable, namespaced id', () => {
     const ids = new Set<string>();
-    for (const tool of TOOL_NAMES) {
-      const phrase = TASK_PHRASES[tool]({});
+    for (const [tool, phraseForTool] of Object.entries(TASK_PHRASES)) {
+      const phrase = phraseForTool({});
       expect(phrase.contentRef, tool).toBeDefined();
       expect(phrase.activeFormRef, tool).toBeDefined();
       for (const ref of [phrase.contentRef!, phrase.activeFormRef!]) {

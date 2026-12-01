@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   TASK_PHRASES,
-  TOOL_NAMES,
   emptyTaskList,
   headerLineOf,
   headerRefOf,
@@ -75,10 +74,10 @@ function expectItem(list: TaskList, key: string, content: string, activeForm: st
 
 describe('the task list’s English and its references', () => {
   it('renders every phrase’s reference to its English line for every branch shape', () => {
-    for (const tool of TOOL_NAMES) {
+    for (const [tool, phraseFor] of Object.entries(TASK_PHRASES)) {
       for (const params of SHAPES) {
         const where = `${tool} ${JSON.stringify(params)}`;
-        const phrase = TASK_PHRASES[tool](params);
+        const phrase = phraseFor(params);
         expectPair(`${where}: content`, phrase.contentRef, phrase.content);
         expectPair(`${where}: active form`, phrase.activeFormRef, phrase.activeForm);
       }

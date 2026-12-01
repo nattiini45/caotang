@@ -8,7 +8,9 @@ import { addDocument, addNode } from '@caotang/store';
 import { VIDEO_TEMPLATE_IDS } from '@caotang/video-prompt-pack';
 import { describe, expect, it } from 'vitest';
 
-import { createAgentPorts, TOOL_METADATA, TOOL_NAMES } from '../src/index.js';
+import { createAgentPorts, TOOL_NAMES } from '../src/index.js';
+import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
+import { synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { LANDING, LANDING_BODY, makeHarness, makeState, refusalOf, run, runAsync, snapshotOf, valueOf } from './fixtures.js';
 
 describe('the activity source', () => {
@@ -85,10 +87,10 @@ function gateState() {
 }
 
 describe('the tool-level permission matrix', () => {
-  const writeConfirm = TOOL_METADATA.filter((meta) => meta.risk === 'write-confirm').map((meta) => meta.name);
-  const writeAuto = TOOL_METADATA.filter((meta) => meta.risk === 'write-auto').map((meta) => meta.name);
+  const writeConfirm = ALL_TOOL_METADATA.filter((meta) => meta.risk === 'write-confirm').map((meta) => meta.name);
+  const writeAuto = ALL_TOOL_METADATA.filter((meta) => meta.risk === 'write-auto').map((meta) => meta.name);
 
-  // The host-model applies, scene.apply and dialogue.apply, are write-confirm too (agent-harness §3, "External-only rows").
+  // The host-model applies are write-confirm too (agent-harness §3, "External-only rows").
   // The extensions add two write-confirm tools (codex.import, coherence.review) and one write-auto tool
   // (coherence.setFindingStatus, restricted to `fixed` by the coherence tool's own rule); the
   // storyboard and prompt-pack modules' write tools: shots.derive and prompt.draft (write-confirm), and the
@@ -119,6 +121,7 @@ describe('the tool-level permission matrix', () => {
       'scene.draft',
       'shots.apply',
       'shots.derive',
+      'synopsis.apply',
       'synopsis.fill',
       'timeline.edit',
       'vocabulary.upsert',
@@ -144,8 +147,10 @@ describe('the tool-level permission matrix', () => {
           'scene.apply': implemented,
           'dialogue.apply': implemented,
           'shots.apply': implemented,
+          'synopsis.apply': implemented,
         },
         asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
+        additionalEntries: synopsisToolEntries(),
       },
       gateState(),
     );
@@ -187,15 +192,17 @@ describe('a delegated agent’s calls (agent-harness §2, "Delegate")', () => {
           'scene.apply': implemented,
           'dialogue.apply': implemented,
           'shots.apply': implemented,
+          'synopsis.apply': implemented,
         },
         asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
+        additionalEntries: synopsisToolEntries(),
       },
       state,
     );
     const before = snapshotOf(state);
     // Every write-confirm tool, and the two write-auto tools whose params fit in a line: the gate is what answers, not the closed-set check.
     const writes: [string, Record<string, unknown>][] = [
-      ...TOOL_METADATA.filter((meta) => meta.risk === 'write-confirm').map((meta): [string, Record<string, unknown>] => [meta.name, minimalParams(meta.name)]),
+      ...ALL_TOOL_METADATA.filter((meta) => meta.risk === 'write-confirm').map((meta): [string, Record<string, unknown>] => [meta.name, minimalParams(meta.name)]),
       ['meta.set', { targets: [LANDING], status: 'final' }],
       ['notes.append', { doc: LANDING, text: 'Hello.' }],
     ];
@@ -292,6 +299,8 @@ function minimalParams(name: string): Record<string, unknown> {
       return { doc: LANDING, ink: 'Hi.', briefId: 'b_0000000000' };
     case 'shots.apply':
       return { doc: LANDING, reply: '{"shots":[]}', briefId: 'b_0000000000' };
+    case 'synopsis.apply':
+      return { docs: [LANDING], reply: '{"items":[]}', briefId: 'b_0000000000' };
     case 'synopsis.fill':
       return { docs: [LANDING] };
     case 'shots.derive':

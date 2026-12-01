@@ -347,8 +347,9 @@ describe('the model-call count', () => {
 });
 
 describe('the phrase table', () => {
-  it('has a phrase for every tool the registry lists, extension rows included', () => {
-    const listed = makeHarness().tools().map((tool) => tool.name);
+  it('has a phrase for every tool the app can plan, extension rows included', () => {
+    const hostOnly = new Set(['scene.brief', 'scene.apply', 'shots.brief', 'shots.apply', 'dialogue.brief', 'dialogue.apply', 'synopsis.brief', 'synopsis.apply']);
+    const listed = makeHarness().tools().map((tool) => tool.name).filter((name) => !hostOnly.has(name));
     expect(listed.length).toBeGreaterThanOrEqual(26);
     for (const name of listed) {
       const words = TASK_PHRASES[name as keyof typeof TASK_PHRASES]?.({});
@@ -356,7 +357,8 @@ describe('the phrase table', () => {
       expect(words?.content.trim(), name).not.toBe('');
       expect(words?.activeForm.trim(), name).not.toBe('');
     }
-    expect(Object.keys(TASK_PHRASES).sort()).toEqual([...TOOL_NAMES].sort());
+    expect(Object.keys(TASK_PHRASES).sort()).toEqual([...TOOL_NAMES].filter((name) => !hostOnly.has(name)).sort());
+    for (const name of hostOnly) expect(TASK_PHRASES[name as keyof typeof TASK_PHRASES], `${name} is external-only`).toBeUndefined();
   });
 
   it('words a call from its own params', () => {

@@ -18,7 +18,6 @@ import { metadataFor } from '../metadata.js';
 import { projectScanInput } from '../scan-worker.js';
 import type { AskBack } from '../plan.js';
 import { NO_RULES, type RulesProvider, type SourcedRule } from '../rules.js';
-import { TOOL_TARGETS } from '../targets.js';
 import { countIn, heldFile } from '../tools/coherence.js';
 import { canonicalJson, firstCodePoints } from '../util.js';
 import type { BudgetMeter, BudgetSpend, BudgetStop, RunLimits } from './budget.js';
@@ -298,7 +297,7 @@ export function scopeBreaches(report: TurnReport, state: ProjectState, before: r
       continue;
     }
     if (meta.risk === 'read' || meta.risk === 'meta') continue;
-    const targets = TOOL_TARGETS[meta.name];
+    const targets = meta.targets;
     if (targets === 'project') continue;
     const worked = targets(entry.params, view);
     if (!worked.ok) {

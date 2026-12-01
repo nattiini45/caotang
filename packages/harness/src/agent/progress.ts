@@ -11,7 +11,7 @@
 
 import type { MessageRef } from '@caotang/i18n';
 
-import { isToolName, type ToolName } from '../metadata.js';
+import { isToolName, type CoreToolName } from '../metadata.js';
 import type { CallParams } from '../types.js';
 import type { PlanCardView, PlanStepView, StatusCard, StatusState } from './cards.js';
 import { DEFAULT_MAX_MODEL_CALLS, type AgentEvent, type TurnPhase } from './events.js';
@@ -70,11 +70,14 @@ const plain = (content: MessageRef, activeForm: MessageRef): TaskPhrase =>
   phrase(content.message, activeForm.message, content, activeForm);
 
 /**
- * One phrase per registry tool, including the extension rows. Keyed by `ToolName`, so a row added to the registry without
- * a phrase here does not compile, and `test/agent/progress.test.ts` reads `harness.tools()` back to prove it. The text
- * is fixed wording plus the call's own params: a tool's description is never used (descriptions of external tools are untrusted).
+ * One phrase per tool the app can plan or card, including the extension rows. Keyed by `TaskToolName`, so a row of that kind
+ * added without a phrase here does not compile, and `test/agent/progress.test.ts` reads `harness.tools()` back to prove it.
+ * External-only host rows have no phrase: the app never plans or cards them. The text is fixed wording plus the call's own params: a tool's
+ * description is never used (descriptions of external tools are untrusted).
  */
-export const TASK_PHRASES: Readonly<Record<ToolName, TaskPhraseFn>> = {
+type TaskToolName = Exclude<CoreToolName, 'scene.brief' | 'scene.apply' | 'shots.brief' | 'shots.apply' | 'dialogue.brief' | 'dialogue.apply'>;
+
+export const TASK_PHRASES: Readonly<Record<TaskToolName, TaskPhraseFn>> = {
   'text.search': () => plain({ id: 'harness.progress.textSearch.content', message: 'Find project passages' }, { id: 'harness.progress.textSearch.active', message: 'Finding project passages' }),
   'session.history': () => plain({ id: 'harness.progress.sessionHistory.content', message: 'Read this role’s earlier turns' }, { id: 'harness.progress.sessionHistory.active', message: 'Reading this role’s earlier turns' }),
   'project.overview': () => plain({ id: 'harness.progress.projectOverview.content', message: 'Read the project overview' }, { id: 'harness.progress.projectOverview.active', message: 'Reading the project overview' }),
@@ -272,8 +275,6 @@ export const TASK_PHRASES: Readonly<Record<ToolName, TaskPhraseFn>> = {
   'coherence.setFindingStatus': () => plain({ id: 'harness.progress.setFindingStatus.content', message: 'Update a finding' }, { id: 'harness.progress.setFindingStatus.active', message: 'Updating a finding' }),
   'tool.search': () => plain({ id: 'harness.progress.toolSearch.content', message: 'Search for tools' }, { id: 'harness.progress.toolSearch.active', message: 'Searching for tools' }),
   'shots.derive': () => plain({ id: 'harness.progress.shotsDerive.content', message: 'Derive shots' }, { id: 'harness.progress.shotsDerive.active', message: 'Deriving shots' }),
-  'shots.brief': () => plain({ id: 'harness.progress.shotsBrief.content', message: 'Prepare a shots brief' }, { id: 'harness.progress.shotsBrief.active', message: 'Preparing a shots brief' }),
-  'shots.apply': () => plain({ id: 'harness.progress.shotsApply.content', message: 'Apply derived shots' }, { id: 'harness.progress.shotsApply.active', message: 'Applying derived shots' }),
   'shots.annotate': () => plain({ id: 'harness.progress.shotsAnnotate.content', message: 'Annotate shots' }, { id: 'harness.progress.shotsAnnotate.active', message: 'Annotating shots' }),
   'prompt.draft': () => plain({ id: 'harness.progress.promptDraft.content', message: 'Draft video prompts' }, { id: 'harness.progress.promptDraft.active', message: 'Drafting video prompts' }),
   'prompt.variant': () => plain({ id: 'harness.progress.promptVariant.content', message: 'Draft a prompt variant' }, { id: 'harness.progress.promptVariant.active', message: 'Drafting a prompt variant' }),
@@ -366,51 +367,6 @@ export const TASK_PHRASES: Readonly<Record<ToolName, TaskPhraseFn>> = {
     return phrase(`Set the synopsis of ${quoted(doc)}`, `Setting the synopsis of ${quoted(doc)}`,
       { id: 'harness.progress.synopsisSet.content', message: 'Set the synopsis of “{doc}”', values: { doc: clipped(doc) } },
       { id: 'harness.progress.synopsisSet.active', message: 'Setting the synopsis of “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  // The host-model pairs (main) never run in a turn of the app; the phrases keep the table total.
-  'scene.brief': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.sceneBrief.bare.content', message: 'Brief a draft' },
-      { id: 'harness.progress.sceneBrief.bare.active', message: 'Briefing a draft' },
-    );
-    return phrase(`Brief a draft of ${quoted(doc)}`, `Briefing a draft of ${quoted(doc)}`,
-      { id: 'harness.progress.sceneBrief.content', message: 'Brief a draft of “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.sceneBrief.active', message: 'Briefing a draft of “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'scene.apply': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.sceneApply.bare.content', message: 'Write a drafted text' },
-      { id: 'harness.progress.sceneApply.bare.active', message: 'Writing a drafted text' },
-    );
-    return phrase(`Write the drafted text into ${quoted(doc)}`, `Writing the drafted text into ${quoted(doc)}`,
-      { id: 'harness.progress.sceneApply.content', message: 'Write the drafted text into “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.sceneApply.active', message: 'Writing the drafted text into “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'dialogue.brief': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.dialogueBrief.bare.content', message: 'Brief dialogue' },
-      { id: 'harness.progress.dialogueBrief.bare.active', message: 'Briefing dialogue' },
-    );
-    return phrase(`Brief dialogue in ${quoted(doc)}`, `Briefing dialogue in ${quoted(doc)}`,
-      { id: 'harness.progress.dialogueBrief.content', message: 'Brief dialogue in “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.dialogueBrief.active', message: 'Briefing dialogue in “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'dialogue.apply': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.dialogueApply.bare.content', message: 'Write drafted dialogue' },
-      { id: 'harness.progress.dialogueApply.bare.active', message: 'Writing drafted dialogue' },
-    );
-    return phrase(`Write the drafted dialogue into ${quoted(doc)}`, `Writing the drafted dialogue into ${quoted(doc)}`,
-      { id: 'harness.progress.dialogueApply.content', message: 'Write the drafted dialogue into “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.dialogueApply.active', message: 'Writing the drafted dialogue into “{doc}”', values: { doc: clipped(doc) } },
     );
   },
   'vocabulary.upsert': (params) => {
@@ -519,7 +475,10 @@ function externalName(tool: string): { readonly server: string; readonly alias: 
  * the server key and the alias in its qualified name, never from its description, which is untrusted input (extensibility §4).
  */
 export function phraseFor(tool: string, params: CallParams, nameOf?: NameOf): TaskPhrase {
-  if (isToolName(tool)) return TASK_PHRASES[tool](nameOf === undefined ? params : named(params, nameOf));
+  if (isToolName(tool)) {
+    const row = TASK_PHRASES[tool as TaskToolName];
+    if (row !== undefined) return row(nameOf === undefined ? params : named(params, nameOf));
+  }
   const external = externalName(tool);
   if (external !== null) {
     const call = `“${external.alias}” on “${external.server}”`;

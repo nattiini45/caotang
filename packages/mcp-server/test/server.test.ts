@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Client as LegacyClient, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { Client } from '@modelcontextprotocol/client';
 import { mcpExposure, metadataFor, TOOL_METADATA } from '@caotang/harness';
+import { SYNOPSIS_TOOL_METADATA } from '@caotang/harness/synopsis-external';
 import { NodeArtifactFs, manifestOnDisk } from '@caotang/sdk/folder';
 import { ArtifactNotFoundError, parseDocumentFile } from '@caotang/store';
 
@@ -60,8 +61,9 @@ async function listedNames(client: Client): Promise<string[]> {
 
 /** The app-only rows this server never lists, including current-role conversation recall (tools.ts, `IN_APP_ONLY`). */
 const IN_APP_ONLY = ['memory.write', 'instructions.propose', 'session.history'];
+const ALL_METADATA = TOOL_METADATA.concat(SYNOPSIS_TOOL_METADATA);
 /** The registry's write rows: every one of them is listed with --allow-writes, unless it needs a model (MODEL_BACKED), is in-app only, or has no port here. */
-const WRITE_TOOLS = TOOL_METADATA.filter((meta) => (meta.risk === 'write-auto' || meta.risk === 'write-confirm') && !IN_APP_ONLY.includes(meta.name)).map((meta) => meta.name);
+const WRITE_TOOLS = ALL_METADATA.filter((meta) => (meta.risk === 'write-auto' || meta.risk === 'write-confirm') && !IN_APP_ONLY.includes(meta.name)).map((meta) => meta.name);
 
 /** Writes whose ports need the writer's own files or vision/review host: unwired here, so never listed. */
 const NO_PORT_HERE = ['pictures.import', 'pictures.transcribe'];
@@ -201,7 +203,7 @@ describe('the tool surface', () => {
       const { tools } = await client.listTools();
       const asking = tools.filter((tool) => (tool.description ?? '').startsWith('Requires user confirmation.')).map((tool) => tool.name);
       // The write-confirm tools this server lists (the harness's registry, minus the model-backed ones it does not list).
-      const confirming = TOOL_METADATA.filter((meta) => meta.risk === 'write-confirm' && mcpExposure(meta).exposed && !MODEL_BACKED.includes(meta.name))
+      const confirming = ALL_METADATA.filter((meta) => meta.risk === 'write-confirm' && mcpExposure(meta).exposed && !MODEL_BACKED.includes(meta.name))
         .map((meta) => meta.name);
       expect(asking.sort()).toEqual(confirming.filter((name) => tools.some((tool) => tool.name === name)).sort());
       expect(asking).toContain('doc.import');
@@ -890,8 +892,8 @@ describe('a folder another program changed', () => {
 
 describe('the registry seam', () => {
   it('exposes exactly the tools the harness declares, and the protocol row is not among them', () => {
-    const names = TOOL_METADATA.map((meta) => meta.name);
-    const exposed = TOOL_METADATA.filter((meta) => mcpExposure(meta).exposed).map((meta) => meta.name);
+    const names = ALL_METADATA.map((meta) => meta.name);
+    const exposed = ALL_METADATA.filter((meta) => mcpExposure(meta).exposed).map((meta) => meta.name);
     expect(exposed.length).toBe(names.length - 1);
     expect(exposed).not.toContain('agent.plan');
     expect(metadataFor('doc.import')?.surface).toBe('extension');
@@ -926,6 +928,7 @@ describe('the registry seam', () => {
             'project.overview',
             'scene.brief',
             'shots.brief',
+            'synopsis.brief',
             'text.search',
             'timeline.read',
           ]);
@@ -964,6 +967,8 @@ describe('the registry seam', () => {
             'shots.annotate',
             'shots.apply',
             'shots.brief',
+            'synopsis.apply',
+            'synopsis.brief',
             'synopsis.set',
             'text.search',
             'timeline.edit',

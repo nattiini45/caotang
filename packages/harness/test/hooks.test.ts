@@ -35,6 +35,8 @@ import {
   type HookSpec,
 } from '../src/index.js';
 import { STAGED_PROSE, WRITTEN_TEXT } from '../src/hooks.js';
+import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
+import { createSynopsisBriefPorts, synopsisHookProse, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { CHAPTER_ONE, ENTRY, ENTRY_TWO, LANDING, OPENED, STORM, clock, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
 
 let ids = 0;
@@ -137,6 +139,15 @@ describe('the prose a call would write', () => {
     expect(proseOf('dialogue.draft', { doc: 'x' }, { ink: '=== a ===\nHi.' })).toBe('=== a ===\nHi.');
   });
 
+  it('reads a synopsis.apply reply decoded and after its word limit, never the raw JSON', () => {
+    const escaped = '{"items":[{"docId":"n_BEACH00001","synopsis":"\\u0053uddenly, the lamp failed."}]}';
+    expect(synopsisHookProse({ docs: ['n_BEACH00001'], briefId: 'b', reply: escaped, max_words: 50 })).toBe('Suddenly, the lamp failed.');
+    const beyondLimit = JSON.stringify({ items: [{ docId: 'n_BEACH00001', synopsis: `${'plain '.repeat(50)}suddenly` }] });
+    expect(synopsisHookProse({ docs: ['n_BEACH00001'], briefId: 'b', reply: beyondLimit, max_words: 50 })).not.toContain('suddenly');
+    expect(() => synopsisHookProse({ docs: ['n_BEACH00001'], briefId: 'b', reply: 'not json' })).toThrow('the hook cannot read');
+    expect(() => proseOf('synopsis.apply', { docs: ['n_BEACH00001'], briefId: 'b', reply: escaped, max_words: 50 })).toThrow('the hook cannot read');
+  });
+
   it('is every string of an external tool\'s arguments', () => {
     expect(proseOf('mcp__s_ABC__write', { page: { title: 'T', blocks: ['a', 'b'] } })).toBe('T\na\nb');
   });
@@ -220,7 +231,7 @@ describe('the text a native write tool writes', () => {
     createHookRunner([pattern(['suddenly'], { onBlock: 'block', failClosed: true, ...over })], { state }).run({ event: 'tool.before', tool, params, affected: [] });
 
   it('lists a row for every write tool, and every free string of its params is read or set aside, so a new tool cannot go unguarded', () => {
-    const tools = makeHarness().tools();
+    const tools = makeHarness({ additionalEntries: synopsisToolEntries() }).tools();
     const free = (schema: unknown, at: string, out: string[]): string[] => {
       if (typeof schema !== 'object' || schema === null) return out;
       const node = schema as Record<string, unknown>;
@@ -233,7 +244,7 @@ describe('the text a native write tool writes', () => {
       for (const option of [...((node['oneOf'] as unknown[] | undefined) ?? []), ...((node['anyOf'] as unknown[] | undefined) ?? [])]) free(option, at, out);
       return out;
     };
-    const writes = TOOL_METADATA.filter((meta) => meta.risk.startsWith('write'));
+    const writes = ALL_TOOL_METADATA.filter((meta) => meta.risk.startsWith('write'));
     expect(writes.length).toBeGreaterThan(20);
     for (const meta of writes) {
       const row = WRITTEN_TEXT[meta.name];
@@ -758,11 +769,13 @@ describe('a hook scoped to a draft tool', () => {
   function host(hooks: readonly HookSpec[]) {
     const state = makeState();
     addDocument(state, { id: TAVERN, parentId: 'manuscript', title: 'Tavern', type: 'dialogue', body: '', now: OPENED });
+    const ledger = createBriefLedger({ now: () => clock.now() });
     const harness = createProductHarness({
       state,
       ports: 'external',
       externalWrites: true,
-      externalPorts: createBriefPorts({ ledger: createBriefLedger({ now: () => clock.now() }) }),
+      externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }) },
+      additionalEntries: synopsisToolEntries(),
       clock: clock.now,
       hooks,
     });
@@ -790,6 +803,17 @@ describe('a hook scoped to a draft tool', () => {
     const error = refusalOf(run(harness, 'dialogue.apply', { ...applyWith, ink }, { permission: { confirmed: true } }));
     expect(codeOf(error)).toBe('hook_blocked');
     expect(getBody(state, TAVERN)).toBe('');
+  });
+
+  it('also holds synopsis.apply, reading the decoded synopsis rather than its JSON escapes', () => {
+    const { state, harness, brief } = host([pattern(['suddenly'], { matcher: { tools: ['synopsis.fill'] }, onBlock: 'block' })]);
+    const applyWith = brief('synopsis.brief', { docs: [LANDING] });
+    const escaped = `{"items":[{"docId":"${LANDING}","synopsis":"\\u0053uddenly, the lamp failed."}]}`;
+    const error = refusalOf(run(harness, 'synopsis.apply', { ...applyWith, reply: escaped }, { permission: { confirmed: true } }));
+    expect(codeOf(error)).toBe('hook_blocked');
+    expect(state.manifest.tree.find((node) => node.id === LANDING)?.synopsis).toBe('Elena returns to the island.');
+    const clean = JSON.stringify({ items: [{ docId: LANDING, synopsis: 'The lamp failed.' }] });
+    expect(run(harness, 'synopsis.apply', { ...applyWith, reply: clean }, { permission: { confirmed: true } }).ok).toBe(true);
   });
 
   it('does not reach a row whose mirrored tool the matcher leaves out', () => {
