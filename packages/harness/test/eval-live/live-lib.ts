@@ -67,8 +67,10 @@ export function keyFor(preset: string, env: NodeJS.ProcessEnv = process.env): st
 }
 
 export function parseModelSpec(text: string): ModelSpec {
-  const [preset, explicit] = text.split(':', 2);
-  if (preset === undefined || preset.trim() === '') throw new Error(`a model must be written as preset:model or preset, got ${JSON.stringify(text)}`);
+  const separator = text.indexOf(':');
+  const preset = separator === -1 ? text : text.slice(0, separator);
+  const explicit = separator === -1 ? undefined : text.slice(separator + 1);
+  if (preset.trim() === '') throw new Error(`a model must be written as preset:model or preset, got ${JSON.stringify(text)}`);
   const definition = presetFor(preset);
   if (definition === undefined) throw new Error(`no provider preset named "${preset}"`);
   const model = explicit !== undefined && explicit !== '' ? explicit : definition.defaultModel;
@@ -185,6 +187,10 @@ export async function liveGateway(spec: ModelSpec, apiKey: string): Promise<Gate
   return createGateway({ profiles, keys });
 }
 
+export interface LiveCapture {
+  exchanges?: readonly CassetteExchange[];
+}
+
 export interface LiveRun {
   readonly evaluation: Evaluation;
   readonly exchanges: readonly CassetteExchange[];
@@ -193,11 +199,12 @@ export interface LiveRun {
   readonly ms: number;
 }
 
-export async function runLiveTask(task: GoldenTask, spec: ModelSpec, apiKey: string, gatewayFor: (spec: ModelSpec, apiKey: string) => Promise<Gateway> = liveGateway): Promise<LiveRun> {
+export async function runLiveTask(task: GoldenTask, spec: ModelSpec, apiKey: string, gatewayFor: (spec: ModelSpec, apiKey: string) => Promise<Gateway> = liveGateway, capture?: LiveCapture): Promise<LiveRun> {
   const started = Date.now();
   let captured: ReturnType<typeof cassetteCapture> | undefined;
   const evaluation = await evaluate(scenarioOf(task, async () => {
     captured = cassetteCapture(await gatewayFor(spec, apiKey));
+    if (capture !== undefined) capture.exchanges = captured.exchanges;
     return captured.gateway;
   }));
   if (captured === undefined) throw new Error('the live gateway was not built');

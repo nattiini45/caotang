@@ -30,6 +30,7 @@ describe('the local eval tooling', () => {
     expect(explicit).toEqual({ preset: 'anthropic', model: 'claude-sonnet-4.5' });
     expect(slugOf(explicit)).toBe('anthropic-claude-sonnet-4-5');
     expect(parseModelSpec('anthropic').preset).toBe('anthropic');
+    expect(parseModelSpec('anthropic:claude:beta')).toEqual({ preset: 'anthropic', model: 'claude:beta' });
     expect(modelSpecOf('anthropic', 'claude-test')).toEqual({ preset: 'anthropic', model: 'claude-test' });
     expect(modelSpecOf(undefined, 'anthropic:claude-test')).toEqual({ preset: 'anthropic', model: 'claude-test' });
     expect(() => modelSpecOf('openai', 'anthropic:claude-test')).toThrow('does not match');
@@ -89,7 +90,9 @@ describe('the local eval tooling', () => {
   it('runs a golden task through the live-run path with no network, captures every exchange, and passes its checks', async () => {
     const [task] = await loadTasks('draft-empty-scene');
     if (task === undefined) throw new Error('draft-empty-scene did not load');
-    const run = await runLiveTask(task, { preset: 'anthropic', model: 'claude-test' }, 'sk-test-secret-key', async () => scriptedGateway(task.script()));
+    const capture: { exchanges?: readonly CassetteExchange[] } = {};
+    const run = await runLiveTask(task, { preset: 'anthropic', model: 'claude-test' }, 'sk-test-secret-key', async () => scriptedGateway(task.script()), capture);
+    expect(capture.exchanges).toBe(run.exchanges);
     expect(run.evaluation.failures).toEqual([]);
     expect(run.exchanges.length).toBeGreaterThan(0);
     expect(run.outputs.length).toBeGreaterThan(0);
