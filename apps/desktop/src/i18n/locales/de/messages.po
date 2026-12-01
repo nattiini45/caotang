@@ -17922,6 +17922,7 @@ msgid "Pick every model you want to use with this key. They all share it, and ea
 msgstr "Wählen Sie alle Modelle, die Sie mit diesem Schlüssel nutzen möchten. Sie teilen sich den Schlüssel, und jedes erscheint in der Modellauswahl des Chatfensters. Das zuerst gewählte ist der Startpunkt für ein neues Gespräch."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
+#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "Picture"
 msgstr "Bild"

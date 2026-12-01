@@ -217,6 +217,14 @@ describe('SplitResult → plan', () => {
     expect(blocks[3]).toEqual({ kind: 'break', text: '* * *' });
   });
 
+  it('shows an inline picture as its alt text rather than its internal import ref (#949)', () => {
+    const shown = previewBlockOf(para('See ![the lamp](import:markdown-image-0-1) beside the door.'));
+    expect(shown.text).toBe('See the lamp beside the door.');
+    expect(shown.text).not.toContain('import:');
+    expect(previewBlockOf(para('See ![](import:markdown-image-0-1) beside the door.')).text).toBe('See Picture beside the door.');
+    expect(previewBlockOf(para('See ![a\\]b](import:markdown-image-0-1) beside the door.')).text).toBe('See a]b beside the door.');
+  });
+
   it('leaves the pictures out of every body when the pictures option is off, and says so', () => {
     const plan = planOfSplit(split(BOOK), [], { pictures: false });
     const bodies = JSON.stringify(plan.tree);

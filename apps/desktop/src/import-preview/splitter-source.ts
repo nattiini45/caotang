@@ -353,13 +353,25 @@ export function chipsFromSplit(result: SplitResult): PreviewChip[] {
 // SplitResult → plan
 // ---------------------------------------------------------------------------------------------------------------------------
 
+/** An imported picture's alt text as the walkers write it: escaped pairs (`\]`, `\\`) or any character but `]`, `\` and a newline. */
+const PICTURE_ALT = String.raw`(?:\\.|[^\]\\\n])*`;
+/** A Markdown paragraph that is one imported picture, `![alt](import:…)`: what leaves a body whole when the pictures option is off. */
+const PICTURE_PARAGRAPH = new RegExp(`^!\\[${PICTURE_ALT}\\]\\(import:[^)\\s]*\\)$`, 'u');
+/** An imported picture inside a sentence: its alt text stays and the ref goes, so no body keeps a target the import will not write. */
+const PICTURE_INLINE = new RegExp(`!\\[(${PICTURE_ALT})\\]\\(import:[^)\\s]*\\)`, 'gu');
+
+/** An inline imported picture in the writer-facing text pane: its alt text, or the picture word when the alt is empty. */
+function previewText(text: string): string {
+  return text.replace(PICTURE_INLINE, (_whole, alt: string) => (alt === '' ? t`Picture` : alt.replace(/\\([\\\]])/g, '$1')));
+}
+
 /** One block of the text pane. A picture shows as its description; a page break as an empty line. */
 export function previewBlockOf(block: ImportBlock): PreviewBlock {
   switch (block.kind) {
     case 'heading':
-      return { kind: 'heading', text: block.text };
+      return { kind: 'heading', text: previewText(block.text) };
     case 'para':
-      return { kind: 'para', text: block.text };
+      return { kind: 'para', text: previewText(block.text) };
     case 'break':
       return { kind: 'break', text: block.marker };
     case 'pagebreak':
@@ -370,13 +382,6 @@ export function previewBlockOf(block: ImportBlock): PreviewBlock {
       return { kind: 'other', text: block.md };
   }
 }
-
-/** An imported picture's alt text as the walkers write it: escaped pairs (`\]`, `\\`) or any character but `]`, `\` and a newline. */
-const PICTURE_ALT = String.raw`(?:\\.|[^\]\\\n])*`;
-/** A Markdown paragraph that is one imported picture, `![alt](import:…)`: what leaves a body whole when the pictures option is off. */
-const PICTURE_PARAGRAPH = new RegExp(`^!\\[${PICTURE_ALT}\\]\\(import:[^)\\s]*\\)$`, 'u');
-/** An imported picture inside a sentence: its alt text stays and the ref goes, so no body keeps a target the import will not write. */
-const PICTURE_INLINE = new RegExp(`!\\[(${PICTURE_ALT})\\]\\(import:[^)\\s]*\\)`, 'gu');
 
 /** The body without its imported pictures: a picture's own paragraph leaves, and an inline picture becomes its alt text. */
 export function withoutPictures(body: string): string {
