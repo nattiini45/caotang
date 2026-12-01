@@ -4,7 +4,8 @@
  * `av.speaker-unknown` and `av.runtime-overrun`.
  *
  * An episode is a document, so its findings quote the lines they name and obey the scan scope like other document
- * checks. They are keyed by the episode id plus the fact they name, not by a line number that an edit can move. The
+ * checks. They are keyed by the episode id plus the fact they name: an untimed segment uses its heading and first
+ * minted line or cue id where it has one, and only an unminted segment falls back to its line position. The
  * episode title and speaker are writer text inside the message reference's values, so the app's renderer isolates them
  * for the interface direction.
  */
@@ -53,21 +54,35 @@ function secondsCount(seconds: number): string {
   return `${secondsText(seconds)} ${seconds === 1 ? 'second' : 'seconds'}`;
 }
 
-function segmentLabel(segment: ScriptSegment): string {
-  return segment.title === '' ? 'the opening segment' : `the segment "${segment.title}"`;
+function segmentLabel(segment: ScriptSegment, opening: boolean): string {
+  if (opening) return 'the opening segment';
+  return segment.title === '' ? `the untitled segment at line ${segment.line}` : `the segment "${segment.title}"`;
+}
+
+function openingSegment(segment: ScriptSegment): boolean {
+  return segment.id === 'segment-0';
+}
+
+/** The most stable key the episode has for a segment: its heading plus a minted line or cue id when one is present. */
+function segmentKey(segment: ScriptSegment): string {
+  const firstMinted = [...segment.lines, ...segment.cues].sort((a, b) => a.line - b.line).find((item) => item.minted)?.id;
+  return JSON.stringify([segment.title, firstMinted ?? `line:${segment.line}`]);
 }
 
 function untimedDraft(episode: AvScriptFact, segment: ScriptSegment): DraftFinding {
   const title = episodeTitle(episode);
-  const opening = segment.title === '';
+  const opening = openingSegment(segment);
+  const unnamed = !opening && segment.title === '';
   const message = opening
     ? `The opening segment of the episode "${title}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.`
-    : `The segment "${segment.title}" in the episode "${title}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.`;
+    : unnamed
+      ? `The untitled segment at line ${segment.line} of the episode "${title}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.`
+      : `The segment "${segment.title}" in the episode "${title}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.`;
   return {
     checkId: UNTIMED,
     type: 'untimed-segment',
     severity: 'info',
-    factGroup: groupKey(episode.docId, `untimed-segment:${segment.id}`),
+    factGroup: groupKey(episode.docId, `untimed-segment:${segmentKey(segment)}`),
     evidence: [lineEvidence(episode, segment.line)],
     message,
     messageRef: opening
@@ -77,12 +92,19 @@ function untimedDraft(episode: AvScriptFact, segment: ScriptSegment): DraftFindi
             'The opening segment of the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
           values: { episodeTitle: title },
         }
-      : {
-          id: 'coherence.av.untimedSegment',
-          message:
-            'The segment "{segmentTitle}" in the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
-          values: { episodeTitle: title, segmentTitle: segment.title },
-        },
+      : unnamed
+        ? {
+            id: 'coherence.av.untimedUnnamedSegment',
+            message:
+              'The untitled segment at line {line} of the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
+            values: { episodeTitle: title, line: segment.line },
+          }
+        : {
+            id: 'coherence.av.untimedSegment',
+            message:
+              'The segment "{segmentTitle}" in the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
+            values: { episodeTitle: title, segmentTitle: segment.title },
+          },
     expected: 'a timed line, or a cue with a declared duration',
   };
 }
@@ -144,7 +166,7 @@ function estimatedSegments(episode: AvScriptFact): readonly ScriptSegment[] {
 }
 
 function listSegmentNames(segments: readonly ScriptSegment[]): string {
-  return segments.map(segmentLabel).join(', ');
+  return segments.map((segment) => segmentLabel(segment, openingSegment(segment))).join(', ');
 }
 
 /** `av.runtime-overrun`: the episode total is over the show target; estimates in the total are named by segment. */

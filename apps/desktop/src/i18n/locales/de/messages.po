@@ -26804,6 +26804,12 @@ msgstr "Die unlesbare caotang.json bleibt im Ordner unter einem Namen mit dem Da
 msgid "The unsaved text is too large to keep a spare copy in this browser, so a reload in the next moment could lose it."
 msgstr "Der ungespeicherte Text ist zu groß, um eine Ersatzkopie in diesem Browser zu behalten, daher könnte ein erneutes Laden im nächsten Moment ihn verlieren."
 
+#. Interpolated values: episodeTitle, line
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedUnnamedSegment"
+msgstr "Das unbenannte Segment in Zeile {line} der Episode \"{episodeTitle}\" hat keine Zeitangabe und zählt daher nicht zur Gesamtdauer. Fügen Sie einer Zeile oder einem Cue eine Dauer hinzu, oder schreiben Sie Sprache, die die Sprechratenschätzung zeitlich bemessen kann."
+
 #. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #: apps/desktop/src/media/PictureStorage.tsx
 msgid "The unused files could not be listed, so none was removed: {reason}"

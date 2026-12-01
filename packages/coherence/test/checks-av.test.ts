@@ -62,6 +62,23 @@ describe('av.untimed-segment (av-script.md §7)', () => {
     expect(out.drafts[0]?.message).not.toContain('segment-0');
   });
 
+  it('calls a bare mid-episode heading an untitled segment at its line, not the opening segment', () => {
+    const state = avState({ body: '## Music\nMUSIC: Theme\n##\nMUSIC: Bridge\n' });
+    const out = run(state, ['av.untimed-segment']);
+    const bare = out.drafts.find((draft) => draft.message.includes('untitled segment'));
+    expect(bare?.message).toContain('The untitled segment at line 3 of the episode "Episode 1" is untimed');
+    expect(bare?.messageRef?.id).toBe('coherence.av.untimedUnnamedSegment');
+    expect(out.drafts.some((draft) => draft.messageRef?.id === 'coherence.av.untimedOpeningSegment')).toBe(false);
+  });
+
+  it('keeps the untimed fact group stable when a heading above moves the segment number', () => {
+    const cue = 'MUSIC: Theme <!-- lineId: sc_0123456789 -->';
+    const before = run(avState({ body: `## Main\n${cue}\n` }), ['av.untimed-segment']).drafts[0]?.factGroup;
+    const after = run(avState({ body: `## Intro\nNARRATION: Words [0:01]\n## Main\n${cue}\n` }), ['av.untimed-segment']).drafts[0]?.factGroup;
+    expect(before).toBeDefined();
+    expect(after).toBe(before);
+  });
+
   it('does not report a cue-only segment when its cue declares a duration', () => {
     const state = avState({ body: '## Music\nMUSIC: Theme [0:05]\n' });
     expect(run(state, ['av.untimed-segment']).drafts).toEqual([]);
