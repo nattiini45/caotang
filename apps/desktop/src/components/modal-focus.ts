@@ -4,11 +4,12 @@ const TABBABLE = 'a[href],area[href],button,input:not([type=hidden]),select,text
 
 /** The dialog's keyboard stops in DOM order: not disabled, inert or hidden, and not behind a negative tabindex. */
 export function tabbableElements(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((element) => {
+  const stops = [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((element) => {
     if (element.matches(':disabled') || element.tabIndex < 0 || element.closest('[inert]') !== null) return false;
     const style = getComputedStyle(element);
     return style.display !== 'none' && style.visibility === 'visible' && element.getClientRects().length > 0;
   });
+  return [...stops.filter((element) => element.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...stops.filter((element) => element.tabIndex === 0)];
 }
 
 /** Keep a plain Tab keypress inside the dialog. Returns whether this keypress was handled. */

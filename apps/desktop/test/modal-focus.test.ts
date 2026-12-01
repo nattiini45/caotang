@@ -49,6 +49,14 @@ describe('the modal dialog focus cycle (#919)', () => {
     expect(document.activeElement).toBe(middle);
   });
 
+  it('orders positive tab indexes before the DOM-order stops', () => {
+    const { dialog, first, middle, last } = parts();
+    first.tabIndex = 2;
+    middle.tabIndex = 1;
+    last.tabIndex = 0;
+    expect(tabbableElements(dialog)).toEqual([middle, first, last]);
+  });
+
   it('skips hidden, disabled and negative-tabindex stops', () => {
     const { dialog, first, middle, last } = parts();
     first.tabIndex = -1;
