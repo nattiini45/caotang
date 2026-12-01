@@ -87,7 +87,9 @@ export const BUDGET = {
     // rounded up to the thousand.
     // CSV/TSV import (#288): startup modules shared with lazy readers are layered into app-shared (785.9 kB raw measured for the Markdown import command wiring, after the folder walker was deduplicated and the reader/source kept lazy)
     // and package-shared (529.8 kB raw measured) instead of dozens of small chunks. The caps are those measurements plus about 1%.
-    'app-shared': 803_000,
+    // Modal Tab cycling (#919) must be installed before any native modal opens: 804.5 kB raw measured after the candidate list was kept explicit
+    // (the shorter all-elements query counted non-focusable anchors), so the cap is that measurement plus about 1%, rounded up to the thousand.
+    'app-shared': 812_000,
     'package-shared': 535_000,
     'vendor-store': 710_000,
   },

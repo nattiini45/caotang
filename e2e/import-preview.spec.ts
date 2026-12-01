@@ -75,6 +75,29 @@ test('a DOCX-like file: split reasons, a removed split, a rule change that asks,
   expect((await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(false);
 });
 
+test('Tab at either end of the dialog cycles back inside it', async ({ page }) => {
+  await createProject(page, 'Import Focus');
+  await openFixture(page, 'lighthouseSource');
+
+  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  await expect(dialog).toBeVisible();
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await cancel.focus();
+  await expect(cancel).toBeFocused();
+
+  // Cancel is the dialog's last control. Tab must stay inside the dialog rather than leave the document for the browser chrome.
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => {
+    const active = document.activeElement;
+    const open = document.querySelector('dialog[open]');
+    return active instanceof HTMLElement && open?.contains(active) === true;
+  })).toBe(true);
+
+  // From that first control, Shift+Tab wraps back to Cancel.
+  await page.keyboard.press('Shift+Tab');
+  await expect(cancel).toBeFocused();
+});
+
 test('Import writes the tree, the codex rows and the picture as one undo step, and Undo takes it all back', async ({ page }) => {
   await createProject(page, 'Lighthouse Commit');
   const before = await treeOf(page);

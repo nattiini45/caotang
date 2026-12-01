@@ -3,6 +3,10 @@
   "locales": {
     "de": {
       "sections": {
+        "caotang-user-guide": {
+          "hash": "7918f0af",
+          "anchor": "caotang-benutzerhandbuch"
+        },
         "projects": {
           "hash": "d320c708",
           "anchor": "projekte"
