@@ -12512,6 +12512,7 @@ msgstr ""
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Twine/Twee import. Interpolated values: knot is a passage name.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -12519,6 +12520,7 @@ msgstr ""
 #: apps/desktop/src/components/McpSection.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
