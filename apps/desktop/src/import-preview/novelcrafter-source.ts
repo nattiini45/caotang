@@ -208,7 +208,14 @@ function makeNovelCrafterSource(fileName: string, openReq: ReaderOpen): ImportPr
       const plan = base.plan(settings, overrides);
       const read = current;
       if (read === null) return plan;
+      if (read.document.blocks.length === 0) {
+        return { ...plan, tree: [], counts: { ...plan.counts, chapters: 0 } };
+      }
       return { ...plan, tree: attachFacts(plan.tree, read) };
+    },
+    importLabel: (preview, settings) => {
+      const fallback = t`Import`;
+      return preview.tree.length === 0 ? fallback : base.importLabel?.(preview, settings) ?? fallback;
     },
   };
 }
