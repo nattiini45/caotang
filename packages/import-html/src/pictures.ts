@@ -171,18 +171,24 @@ export function dropUnresolvedPictures(
   });
 
   if (missing.size === 0 && unusable.size === 0 && remoteTargets.size === 0) return { blocks: out, losses: [] };
+  // A `data:` URI is not a name a writer can read; every embedded picture answers to the same words.
+  const shownNames = (names: readonly string[]): (string | null)[] => [...new Set(names.map((name) => (name.startsWith('data:') ? null : name)))];
   const listOf = (names: readonly string[]): string => {
-    // A `data:` URI is not a name a writer can read; every embedded picture answers to the same words.
-    const shown = [...new Set(names.map((name) => (name.startsWith('data:') ? 'an embedded picture' : name)))];
-    const named = shown.slice(0, NAMED_LIMIT);
+    const shown = shownNames(names);
+    const named = shown.slice(0, NAMED_LIMIT).map((name) => name ?? 'an embedded picture');
     const rest = shown.length - named.length;
     return `${named.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
+  };
+  const detailOf = (names: readonly string[], reason: 'missing' | 'remote' | 'format' | 'size'): LossWarning['detail'] => {
+    const shown = shownNames(names);
+    return { kind: 'picture-targets', reason, names: shown.slice(0, NAMED_LIMIT), total: shown.length };
   };
   const losses: LossWarning[] = [];
   if (missing.size > 0) {
     losses.push({
       code: 'image-unreadable',
       message: `${listOf([...missing.keys()])} could not be read from the file; the words beside each picture are kept.`,
+      detail: detailOf([...missing.keys()], 'missing'),
       count: missing.size,
     });
   }
@@ -190,6 +196,7 @@ export function dropUnresolvedPictures(
     losses.push({
       code: 'image-unreadable',
       message: `${listOf([...remoteTargets.keys()])} is on the internet and is not downloaded; the words beside each picture are kept.`,
+      detail: detailOf([...remoteTargets.keys()], 'remote'),
       count: remoteTargets.size,
     });
   }
@@ -200,6 +207,7 @@ export function dropUnresolvedPictures(
       losses.push({
         code: 'image-unreadable',
         message: `${listOf(byFormat)} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside each picture are kept.`,
+        detail: detailOf(byFormat, 'format'),
         count: byFormat.length,
       });
     }
@@ -207,6 +215,7 @@ export function dropUnresolvedPictures(
       losses.push({
         code: 'image-unreadable',
         message: `${listOf(bySize)} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside each picture are kept.`,
+        detail: detailOf(bySize, 'size'),
         count: bySize.length,
       });
     }

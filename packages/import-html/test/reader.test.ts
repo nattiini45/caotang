@@ -217,6 +217,7 @@ describe('the HTML reader (#299)', () => {
     expect(loss?.message).toContain('not a PNG, JPEG or WebP');
     expect(loss?.message).toContain('an embedded picture');
     expect(loss?.message).not.toContain('base64');
+    expect(loss?.detail).toEqual({ kind: 'picture-targets', reason: 'format', names: [null], total: 1 });
   });
 
   it('offers no picture the store would refuse: a GIF in the zip and a picture over the pixel budget', async () => {
@@ -232,8 +233,8 @@ describe('the HTML reader (#299)', () => {
     expect(read.value.document.assets?.map((asset) => asset.name)).toEqual(['ok.png']);
     expect(read.value.assetData.size).toBe(1);
     const losses = read.value.document.losses ?? [];
-    expect(losses.find((loss) => loss.message?.includes('anim.gif') === true)?.message).toContain('not a PNG, JPEG or WebP');
-    expect(losses.find((loss) => loss.message?.includes('huge.png') === true)?.message).toContain('larger than a picture may be');
+    expect(losses.find((loss) => loss.message?.includes('anim.gif') === true)).toMatchObject({ detail: { kind: 'picture-targets', reason: 'format', names: ['anim.gif'], total: 1 } });
+    expect(losses.find((loss) => loss.message?.includes('huge.png') === true)).toMatchObject({ detail: { kind: 'picture-targets', reason: 'size', names: ['huge.png'], total: 1 } });
     const md = read.value.document.blocks.map((block) => (block.kind === 'image' ? block.assetRef : 'md' in block ? block.md : '')).join('\n');
     expect(md).toContain('the animation');
     expect(md).toContain('the map');

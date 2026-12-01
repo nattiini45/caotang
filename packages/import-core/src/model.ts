@@ -45,7 +45,7 @@ export interface Signals {
   topLevel?: boolean;
 }
 
-/** Why a reader could not keep a block (or part of it) as it was. The reader's own words go in `LossWarning.message`. */
+/** Why a reader could not keep a block (or part of it) as it was. The reader's fallback words go in `LossWarning.message`; localizable data goes in `detail`. */
 export type LossCode =
   | 'table'
   | 'image-unreadable'
@@ -121,10 +121,24 @@ export interface ImportComment {
   author?: string;
 }
 
+/** Structured data behind a loss whose sentence the app composes in the interface language. */
+export type LossDetail =
+  | {
+      kind: 'picture-targets';
+      reason: 'missing' | 'remote' | 'format' | 'size';
+      /** Up to twenty target names after duplicates are removed; `null` is the folded `data:` target, whose words the app translates. */
+      names: readonly (string | null)[];
+      /** How many unique writer-facing targets there are, including any beyond `names`. */
+      total: number;
+    }
+  | { kind: 'tables-as-prose' }
+  | { kind: 'task-items-as-prose' };
+
 export interface LossWarning {
   code: LossCode;
-  /** The reader's description, shown in the losses report. */
+  /** The reader's description, shown in the losses report when no localized detail is present. */
   message?: string;
+  detail?: LossDetail;
   blockIndex?: number;
   count?: number;
 }
