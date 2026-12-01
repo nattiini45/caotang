@@ -23,6 +23,7 @@ export async function openNovelCrafterZip(files: readonly File[], report: Report
   }
   const zip = zips[0] as File;
   const file = manuscripts[0];
+  let reading = zip;
   try {
     const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
     const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
@@ -36,10 +37,12 @@ export async function openNovelCrafterZip(files: readonly File[], report: Report
     }
     const { novelcrafterZipPreviewSource } = await import('../import-preview/novelcrafter-source.js');
     const bytes = new Uint8Array(await zip.arrayBuffer());
+    reading = file ?? zip;
     const manuscript = file === undefined ? undefined : { path: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+    reading = zip;
     openImportPreview({ source: novelcrafterZipPreviewSource(zip.name, bytes, manuscript) });
   } catch (failure) {
-    failed(zip, failure);
+    failed(reading, failure);
   }
 }
 
