@@ -52,6 +52,8 @@ the old rule. Import waits while it asks.
 - **Text pane.** Each ✂ marker says why it splits ("Heading 1", "scene break "* * *"", "your split") and has `×`, which removes the
   split (a manual split is taken back; a rule's split is overridden, and the source writes the break into the scene as `***`).
   Between two blocks, hover or focus shows **+ split here** and **+ chapter here**. Clicking a block selects its node in the binder.
+  An inline imported picture shows as its alt text, or as the word **Picture** when it has none; the pane never shows the internal
+  `import:` ref, which stays only in the body the commit resolves.
 - **Binder pane.** A `tree` with one row per node (`aria-level`, `aria-setsize`, `aria-posinset`), roving focus, and the keys:
   arrows move, Right and Left open and close a folder, F2 renames (Enter commits, Escape cancels, an input method's Enter is its
   own), Space leaves a node out (its checkbox does the same), Alt+Up and Alt+Down reorder among siblings, Ctrl+M (Cmd+M) merges a
