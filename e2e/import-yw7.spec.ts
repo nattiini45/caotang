@@ -158,6 +158,28 @@ test('a yWriter project offers its chapters, cast and notes, and Import writes t
   expect(await sceneMetaOf(page)).toEqual({});
 });
 
+test('a yWriter project with only codex entries commits their pages without a manuscript placeholder', async ({ page }) => {
+  await createProject(page, 'yWriter Codex Only');
+  const codexOnly = `<?xml version="1.0" encoding="UTF-8"?>
+<YWRITER7>
+  <CHARACTERS><CHARACTER><ID>1</ID><Title>Mara</Title><Desc>The captain.</Desc></CHARACTER></CHARACTERS>
+  <LOCATIONS><LOCATION><ID>1</ID><Title>The Harbour</Title><Desc>A rocky shore.</Desc></LOCATION></LOCATIONS>
+</YWRITER7>`;
+  await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'codex.yw7', mimeType: 'text/xml', buffer: Buffer.from(codexOnly) });
+
+  const dialog = page.getByRole('dialog', { name: 'Import “codex.yw7”' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.import-preview-detected')).toContainText('2 codex rows');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+  const tree = await treeOf(page);
+  expect(tree.filter((node) => node.parentId === 'research' && node.type === 'document').map((node) => node.title)).toEqual(['Mara', 'The Harbour']);
+  expect(tree.filter((node) => node.parentId === 'manuscript')).toEqual([]);
+});
+
 test('a file that is not a yWriter project is refused with a plain message', async ({ page }) => {
   await createProject(page, 'yWriter Refusal');
   await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'notes.yw7', mimeType: 'text/xml', buffer: Buffer.from('<root/>') });
