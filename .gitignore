@@ -25,6 +25,9 @@ Thumbs.db
 # Local working projects (migrations, personal manuscripts) — never committed
 .local/
 
+# Local model benchmark output — never committed by default
+eval-results/
+
 # Local env — never commit provider keys
 .env
 .env.*

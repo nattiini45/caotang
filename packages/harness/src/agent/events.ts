@@ -110,6 +110,8 @@ export interface TurnReport {
   readonly modelCalls: number;
   /** The planner replies the provider ended with `length`, parsed or not, at the request's cap or short of it (issue #97). Absent when none was. */
   readonly cutReplies?: number;
+  /** Planner replies whose JSON or tool-call arguments did not parse and were answered back. Absent when none was. */
+  readonly malformedReplies?: number;
   /**
    * What the turn's calls read from the provider's prompt cache, and each planner call that should have read it and did not, with
    * the likely cause (agent-harness §5, "Prompt cache"). Absent when no call reported a cache breakdown.
