@@ -353,7 +353,7 @@ export function chipsFromSplit(result: SplitResult): PreviewChip[] {
 // SplitResult → plan
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/** An imported picture's alt text as the walkers write it: escaped pairs (`\]`, `\\`) or any character but `]`, `\` and a newline. */
+/** An imported picture's alt text as the walkers write it: escaped pairs (`\[`, `\]`, `\\`) or any character but `]`, `\` and a newline. */
 const PICTURE_ALT = String.raw`(?:\\.|[^\]\\\n])*`;
 /** A Markdown paragraph that is one imported picture, `![alt](import:…)`: what leaves a body whole when the pictures option is off. */
 const PICTURE_PARAGRAPH = new RegExp(`^!\\[${PICTURE_ALT}\\]\\(import:[^)\\s]*\\)$`, 'u');
@@ -362,7 +362,7 @@ const PICTURE_INLINE = new RegExp(`!\\[(${PICTURE_ALT})\\]\\(import:[^)\\s]*\\)`
 
 /** An inline imported picture in the writer-facing text pane: its alt text, or the picture word when the alt is empty. */
 function previewText(text: string): string {
-  return text.replace(PICTURE_INLINE, (_whole, alt: string) => (alt === '' ? t`Picture` : alt.replace(/\\([\\\]])/g, '$1')));
+  return text.replace(PICTURE_INLINE, (_whole, alt: string) => (alt === '' ? t`Picture` : alt.replace(/\\([\\[\]])/g, '$1')));
 }
 
 /** One block of the text pane. A picture shows as its description; a page break as an empty line. */
