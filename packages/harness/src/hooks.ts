@@ -124,6 +124,7 @@ export const WRITTEN_TEXT: Readonly<Record<string, WrittenText>> = {
   'coherence.review': { read: [], skip: ['scope.docIds[]'] },
   'coherence.setFindingStatus': { read: ['note'], skip: ['findingId'] },
   'shots.derive': { read: [], skip: ['doc', 'styleNote'] },
+  'shots.apply': { read: ['reply'], skip: ['doc', 'styleNote', 'briefId'] },
   'shots.annotate': { read: ['action'], skip: ['shots[]', 'image.assetId', 'spec.lens'] },
   'prompt.draft': { read: [], skip: ['shots[]', 'vendor', 'instruction'] },
   'dialogue.draft': { read: [], skip: ['doc', 'instruction', 'fromBeats[]'] },

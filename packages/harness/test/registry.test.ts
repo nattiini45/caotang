@@ -26,10 +26,10 @@ describe('the registry joins every tool to its metadata', () => {
   // the dialogue module's two (dialogue-narrative.md §7), which register because the module imports the bus and
   // not the harness. The spec's media-track count is twenty-three (14 + coherence 3 + storyboard 2 + prompt-pack 2 +
   // dialogue 2, agent-harness.md §10). The registry also carries doc.import, codex.import and tool.search, which that
-  // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the four external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `dialogue.brief`, `dialogue.apply`, agent-harness §3), so it holds fifty-five.
-  it('lists all fifty-five rows, in the metadata table’s order', () => {
+  // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the six external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `shots.brief`, `shots.apply`, `dialogue.brief` and `dialogue.apply`, agent-harness §3), so it holds fifty-seven.
+  it('lists all fifty-seven rows, in the metadata table’s order', () => {
     expect(listing.map((item) => item.name)).toEqual([...TOOL_NAMES]);
-    expect(listing).toHaveLength(55);
+    expect(listing).toHaveLength(57);
   });
 
   // Two of the coherence tools are wired to the engine by default (coherence.scan and
@@ -60,6 +60,8 @@ describe('the registry joins every tool to its metadata', () => {
         'scene.apply',
         'scene.brief',
         'scene.draft',
+        'shots.apply',
+        'shots.brief',
         'shots.derive',
         'skill.load',
         'skill.read',
@@ -120,6 +122,8 @@ describe('the registry joins every tool to its metadata', () => {
       'comic.scriptFromPages',
       'scene.brief',
       'scene.apply',
+      'shots.brief',
+      'shots.apply',
       'dialogue.brief',
       'dialogue.apply',
       'notes.replace',
