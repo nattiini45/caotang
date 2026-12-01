@@ -29,7 +29,8 @@ type State =
   | { readonly reader: 'odt'; readonly bytes: Uint8Array }
   | { readonly reader: 'yw7'; readonly bytes: Uint8Array }
   | { readonly reader: 'novelwriter'; readonly archive: ImportArchive }
-  | { readonly reader: 'textbundle'; readonly archive: ImportArchive };
+  | { readonly reader: 'textbundle'; readonly archive: ImportArchive }
+  | { readonly reader: 'obsidian'; readonly archive: ImportArchive };
 
 /** Flattens an RTF or archive refusal to a code and a message, so it survives the structured clone (an Error's own `code` does not). */
 function serialiseRtf(result: RtfReadResult | RtfdReadResult): SerializableRtfResult {
@@ -59,7 +60,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     }
     const { openFolder, openZip } = await import('@caotang/import-read/zip');
     const archive =
-      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip'
+      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip'
         ? await openZip(req.bytes)
         : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
     if (!archive.ok) throw new Error(archive.error.message);
@@ -70,6 +71,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     else if (req.reader === 'novelwriter' || req.reader === 'novelwriter-folder') state = { reader: 'novelwriter', archive: archive.value };
     else if (req.reader === 'markdown-zip' || req.reader === 'markdown-folder') state = { reader: 'markdown-archive', archive: archive.value };
     else if (req.reader === 'textbundle-zip' || req.reader === 'textbundle-folder') state = { reader: 'textbundle', archive: archive.value };
+    else if (req.reader === 'obsidian-folder' || req.reader === 'obsidian-zip') state = { reader: 'obsidian', archive: archive.value };
     else state = { reader: 'rtfd', archive: archive.value };
   };
 
@@ -133,6 +135,11 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       if (state.reader === 'markdown') return { kind: 'markdown', result: readMarkdownFile(state.bytes, state.fileName ?? 'Markdown.md', { dropUnresolved: true }) };
       if (state.reader === 'markdown-archive') return { kind: 'markdown', result: await readMarkdownArchive(state.archive) };
       throw new Error('The import reader is not a Markdown reader.');
+    }
+    if (req.reader === 'obsidian') {
+      if (state.reader !== 'obsidian') throw new Error('The import reader is not an Obsidian reader.');
+      const { readObsidianVault } = await import('@caotang/import-obsidian');
+      return { kind: 'obsidian', result: await readObsidianVault(state.archive, req.options ?? {}) };
     }
     if (req.reader === 'novelwriter') {
       if (state.reader !== 'novelwriter') throw new Error('The import reader is not a novelWriter reader.');

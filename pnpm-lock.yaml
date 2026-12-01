@@ -348,6 +348,9 @@ importers:
       '@caotang/import-novelwriter':
         specifier: workspace:*
         version: link:../../packages/import-novelwriter
+      '@caotang/import-obsidian':
+        specifier: workspace:*
+        version: link:../../packages/import-obsidian
       '@caotang/import-odt':
         specifier: workspace:*
         version: link:../../packages/import-odt
@@ -1132,6 +1135,21 @@ importers:
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../import-read
+
+  packages/import-obsidian:
+    dependencies:
+      '@caotang/import-core':
+        specifier: workspace:*
+        version: link:../import-core
+      '@caotang/import-markdown':
+        specifier: workspace:*
+        version: link:../import-markdown
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+      '@caotang/store':
+        specifier: workspace:*
+        version: link:../store
 
   packages/import-odt:
     dependencies:

@@ -425,12 +425,11 @@ export const BUDGET = {
   // before every call, so a dynamic import would only trade these bytes for a chunk that must load before the first request; the
   // loopback test reuses the gateway's `isLocalBase` rather than a second predicate; nothing is duplicated and no dependency,
   // stylesheet or chunk was added. The ceiling is the measurement plus about 1%, as CONTRIBUTING's rule sets. [bundle-raise rule 2026-11-24]
-  // The AV episode view (#210), measured on this branch at 9,337,862 bytes: the lazy ScriptView chunk (10.5 kB raw),
-  // the ui-sdk segmented control it uses (4.2 kB raw), and the English catalogue strings the view and create menu need.
-  // Optimisations tried first: the parser stays in the on-use script chunk the AV exports already use, the route and create
-  // menu compare the literal kind instead of importing it, the view's stylesheet is its own on-use chunk, and no dependency
-  // was added. The ceiling is the measurement plus about 1%, as CONTRIBUTING's rule sets. [bundle-raise rule 2026-11-30]
-  totalJs: 9_425_000,
+  // The AV episode view (#210) and the Obsidian import (#281), measured together on this branch at 9,386,151 bytes: the lazy
+  // ScriptView chunk, its ui-sdk control, the Obsidian reader, preview source, Worker protocol and catalogue strings, all on-use
+  // chunks. No dependency was added. The ceiling is the measurement plus about 1%, as CONTRIBUTING's rule sets.
+  // [bundle-raise rule 2026-11-30]
+  totalJs: 9_481_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
