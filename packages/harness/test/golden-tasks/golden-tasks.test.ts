@@ -102,7 +102,8 @@ afterAll(() => {
 
 /** The gateway that replays a cassette, and the replay it reads misses from. */
 async function replayOf(cassette: Cassette, name: string) {
-  const replay = replayScript(cassette, { rerecord: RERECORD, name });
+  const rerecord = cassette.header.synthetic === true ? RERECORD : `corepack pnpm eval:record --task ${cassette.header.task} --preset ${cassette.header.preset} --model ${cassette.header.model}`;
+  const replay = replayScript(cassette, { rerecord, name });
   return { replay, gateway: await scriptedGateway([replay.script]) };
 }
 

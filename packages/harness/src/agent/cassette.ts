@@ -14,9 +14,9 @@
  * and refuses an unknown record kind or anything that looks like a credential. `serializeCassette` scrubs the keys it is given
  * and the shape of a credential, then reads its own output back through `parseCassette`, so what it writes is what a load accepts.
  *
- * This module is the minimal, self-contained form of what #76 (the trace record format) and #82 (`requestKey`, cassette scripts)
- * will own: when they land, their key and format replace these, and the names here are the ones to absorb. Nothing outside tests
- * and eval tooling imports it, and it uses `node:crypto`, so it is not part of the app bundle.
+ * The format deliberately shares `caotang.trace/1`'s name, but it is not a trace export: a trace names tool calls and message
+ * bodies, while a keyed cassette must also pin every tool description exactly. Nothing outside tests and eval tooling imports
+ * this module, and it uses `node:crypto`, so it is not part of the app bundle.
  */
 
 import { createHash } from 'node:crypto';
@@ -61,8 +61,19 @@ export interface CanonicalRequest {
   readonly responseFormat?: 'text' | { readonly jsonSchemaHint: unknown };
 }
 
+export interface CassetteUsage {
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+  readonly cachedPromptTokens?: number;
+  readonly cacheWritePromptTokens?: number;
+  readonly reasoningTokens?: number;
+  readonly providerCostUsd?: number;
+}
+
 export interface CassetteResponse {
   readonly content: string;
+  /** The provider-reported usage of the recorded call, when it reported one. Replay ignores it: CI ceilings keep the mock count. */
+  readonly usage?: CassetteUsage;
   readonly toolCalls?: readonly { readonly id: string; readonly name: string; readonly argumentsJson: string }[];
   readonly finishReason?: 'stop' | 'length' | 'error' | 'tool_calls';
   /** A scripted failure the provider raised instead of answering. */
@@ -201,7 +212,7 @@ function requestOf(value: unknown, where: string): CanonicalRequest {
 
 function responseOf(value: unknown, where: string): CassetteResponse {
   if (!isObject(value) || typeof value['content'] !== 'string') throw new CassetteError(`${where}: response must hold content as a string`);
-  const extra = stray(value, ['content', 'toolCalls', 'finishReason', 'error']);
+  const extra = stray(value, ['content', 'toolCalls', 'finishReason', 'error', 'usage']);
   if (extra !== undefined) throw new CassetteError(`${where}: response holds an unknown field "${extra}"`);
   if (value['finishReason'] !== undefined && !FINISH_REASONS.has(String(value['finishReason']))) throw new CassetteError(`${where}: finishReason is not one of stop, length, error, tool_calls`);
   let error: CassetteResponse['error'];
@@ -217,11 +228,29 @@ function responseOf(value: unknown, where: string): CassetteResponse {
       ...(raw['message'] === undefined ? {} : { message: raw['message'] as string }),
     };
   }
+  let usage: CassetteUsage | undefined;
+  if (value['usage'] !== undefined) {
+    const raw = value['usage'];
+    if (!isObject(raw) || stray(raw, ['promptTokens', 'completionTokens', 'cachedPromptTokens', 'cacheWritePromptTokens', 'reasoningTokens', 'providerCostUsd']) !== undefined) throw new CassetteError(`${where}: usage holds only token counts and providerCostUsd`);
+    const count = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+    if (!count(raw['promptTokens']) || !count(raw['completionTokens'])) throw new CassetteError(`${where}: usage needs promptTokens and completionTokens as non-negative whole numbers`);
+    for (const field of ['cachedPromptTokens', 'cacheWritePromptTokens', 'reasoningTokens'] as const) if (raw[field] !== undefined && !count(raw[field])) throw new CassetteError(`${where}: usage ${field} must be a non-negative whole number`);
+    if (raw['providerCostUsd'] !== undefined && (typeof raw['providerCostUsd'] !== 'number' || !Number.isFinite(raw['providerCostUsd']) || raw['providerCostUsd'] < 0)) throw new CassetteError(`${where}: usage providerCostUsd must be a non-negative number`);
+    usage = {
+      promptTokens: raw['promptTokens'] as number,
+      completionTokens: raw['completionTokens'] as number,
+      ...(raw['cachedPromptTokens'] === undefined ? {} : { cachedPromptTokens: raw['cachedPromptTokens'] as number }),
+      ...(raw['cacheWritePromptTokens'] === undefined ? {} : { cacheWritePromptTokens: raw['cacheWritePromptTokens'] as number }),
+      ...(raw['reasoningTokens'] === undefined ? {} : { reasoningTokens: raw['reasoningTokens'] as number }),
+      ...(raw['providerCostUsd'] === undefined ? {} : { providerCostUsd: raw['providerCostUsd'] as number }),
+    };
+  }
   return {
     content: value['content'],
     ...(value['toolCalls'] === undefined ? {} : { toolCalls: callsOf(value['toolCalls'], where) }),
     ...(value['finishReason'] === undefined ? {} : { finishReason: value['finishReason'] as NonNullable<CassetteResponse['finishReason']> }),
     ...(error === undefined ? {} : { error }),
+    ...(usage === undefined ? {} : { usage }),
   };
 }
 

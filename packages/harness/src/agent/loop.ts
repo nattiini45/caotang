@@ -742,6 +742,8 @@ interface Turn {
   restoredChapterSpend?: BudgetSpend;
   /** The planner replies the provider ended with `length` this turn, parsed or not, at the cap or short of it: the report's `cutReplies`. */
   cutReplies: number;
+  /** The planner replies whose JSON or tool-call arguments did not parse and were answered back: the report's `malformedReplies`. */
+  malformedReplies: number;
   /** What the turn's calls got from the provider's prompt cache, and the planner calls that missed it (cache-watch.ts). */
   readonly cache: CacheWatch;
   /** The tools the planner declared on its last call, in the order the turn first declared them (`stableToolOrder`). */
@@ -4424,6 +4426,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
           }
         }
         if (malformed.length > 0) {
+          turn.malformedReplies += 1;
           // A cut reply's last call is the one that stops mid-way: its refusal names the cut, not its arguments, and keeps its step number.
           // An earlier call that failed to parse was whole when it arrived, so it keeps its own refusal.
           const truncated = reply.cut ? malformed.find((refused) => refused.index === calls.length - 1) : undefined;
@@ -4461,6 +4464,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       } else {
         const parsed: Result<Reply, string> = parseReply(reply.text);
         if (!parsed.ok) {
+          turn.malformedReplies += 1;
           // The parse decides whether there is a problem; the finish reason decides how it is described (issue #97).
           const cut = reply.cut ? cutOf(turn, reply, cap) : undefined;
           turn.messages.push({ role: 'user', content: cut === undefined ? parsed.error : cutReplyWords(cut.atCap) });
@@ -4533,6 +4537,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       dropped: turn.dropped,
       modelCalls: turn.modelCalls + turn.chapterCalls,
       ...(turn.cutReplies === 0 ? {} : { cutReplies: turn.cutReplies }),
+      ...(turn.malformedReplies === 0 ? {} : { malformedReplies: turn.malformedReplies }),
       ...cacheField(turn.cache.report()),
       ...(settled.stop === undefined ? {} : { stop: settled.stop }),
       ...(settled.budgetStop === undefined ? {} : { budgetStop: settled.budgetStop }),
@@ -4856,6 +4861,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       delegations: 0,
       chapterCalls: 0,
       cutReplies: 0,
+      malformedReplies: 0,
       cache: new CacheWatch(),
       unreadCuts: 0,
       replyCut: false,
