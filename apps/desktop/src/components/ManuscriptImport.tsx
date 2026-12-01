@@ -700,6 +700,7 @@ export function ManuscriptImportActions(): ReactNode {
         ref={novelWriterZip}
         type="file"
         hidden
+        data-testid="novelwriter-zip-input"
         accept=".zip,application/zip"
         aria-label={t`novelWriter zip`}
         onChange={(event) => {
