@@ -109,10 +109,10 @@ export function ShotCoverage({ session, shotId, ports }: ShotCoverageProps): Rea
         </ul>
       )}
       {choices.length === 0 ? (
-        <p className="muted"><Trans>There is no screenplay scene or prose document to cover yet.</Trans></p>
+        <p className="muted"><Trans>There is no screenplay scene, AV episode or prose document to cover yet.</Trans></p>
       ) : editable ? (
         <div className="sb-cover-picker">
-          <p className="muted"><Trans>Choose a scene or a document, select the words this shot covers in its text, then cover them.</Trans></p>
+          <p className="muted"><Trans>Choose a scene, episode or document, select the words this shot covers in its text, then cover them.</Trans></p>
           <label>
             <span><Trans>Script</Trans></span>
             <select
@@ -126,7 +126,7 @@ export function ShotCoverage({ session, shotId, ports }: ShotCoverageProps): Rea
               {choices.map((choice) => (
                 <option key={choice.id} value={choice.id}>
                   {choice.title}
-                  {choice.kind === 'screenplay' ? ' (scene)' : ' (prose)'}
+                  {choice.kind === 'screenplay' ? ' (scene)' : choice.kind === 'av-script' ? ' (episode)' : ' (prose)'}
                 </option>
               ))}
             </select>

@@ -239,3 +239,15 @@
 .av-side .sp-readout dd {
   font-size: var(--text-lg);
 }
+
+.av-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+}
+
+.av-covered {
+  margin: 0;
+  font-size: var(--text-xs);
+}

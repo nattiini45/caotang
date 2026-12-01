@@ -56,7 +56,8 @@ export interface ManuscriptFolder {
 
 /**
  * A storyboard shot, as the shot checks read it (storyboard.md §5). Read from the tree, not from a document,
- * because a shot has no body: its dialogue coverage is anchors into the screenplay documents it names.
+ * because a shot has no body: its dialogue coverage is anchors into the script documents it names. Codec notices
+ * are reported centrally when a project opens; a scan carries the coverage facts, not the open report.
  */
 export interface ShotFact {
   readonly id: string;
@@ -211,7 +212,7 @@ function kindOf(node: TreeNode): string | undefined {
 /**
  * The storyboard shots of the tree, read through the storyboard's own codec (storyboard.md §2.2), so a shot's
  * coverage and duration mean what the storyboard means by them. A shot with malformed metadata contributes what
- * the codec kept; the codec's notices are the storyboard's to show, not the check's.
+ * the codec kept; the codec's notices are reported centrally when the project opens, not duplicated into a scan.
  */
 function shotsOf(state: ProjectState): ShotFact[] {
   const shots: ShotFact[] = [];
