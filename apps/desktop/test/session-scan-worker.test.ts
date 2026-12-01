@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryIndexedDb, openRuntimeStore, writeProjectState, type ProjectState } from '@caotang/store';
+import { MemoryIndexedDb, addDocument, addNode, openRuntimeStore, writeProjectState, type ProjectState } from '@caotang/store';
 import { emptyCoherenceFile, planReview, type CoherenceFile, type ScanComputeOutcome } from '@caotang/coherence';
 import { computeScanWorker, type ScanWorkerInput } from '@caotang/harness';
 import { buildState } from '../../../packages/coherence/test/fixtures.js';
@@ -80,6 +80,23 @@ it('publishes the worker’s drafts and records the run on the main thread', asy
   expect(result.data.documents).toBe(1);
   expect(session.state.coherence?.runs).toHaveLength(1);
   expect(session.scanInFlight()).toBe(false);
+});
+
+it('runs the background scan with the show target runtime and cue vocabulary', async () => {
+  const state = buildState({ scenes: [{ id: 'n_SCENE00001', title: 'Scene', body: 'The ferry arrived.' }] });
+  const chapter = addNode(state, { id: 'n_CHAPTER001', parentId: 'manuscript', title: 'Chapter', type: 'folder' });
+  const show = addNode(state, { id: 'n_SHOW000001', parentId: chapter.id, title: 'The show', type: 'folder', kind: 'show' });
+  show.showMeta = { targetRuntimeSec: 1, cueVocabulary: ['bed'] };
+  addDocument(state, { id: 'n_EPISODE001', parentId: show.id, title: 'Episode 1', kind: 'av-script', body: 'BED: Rain [0:02]\nNARRATION: Words [0:02]\n' });
+  const { session, worker } = await setup(state);
+
+  const pending = session.scanCoherenceAsync({ approvedLargeScope: true });
+  worker.resolve(await outcomeFor(worker));
+  const result = await pending;
+  expect(result.ok).toBe(true);
+  const findings = session.state.coherence?.findings ?? [];
+  expect(findings.some((finding) => finding.checkId === 'av.runtime-overrun' && finding.status === 'open')).toBe(true);
+  expect(findings.some((finding) => finding.checkId === 'av.speaker-unknown' && finding.status === 'open')).toBe(false);
 });
 
 it('sends only the held file’s check inputs, never its old findings or runs', async () => {

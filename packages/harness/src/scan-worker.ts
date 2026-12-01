@@ -108,6 +108,19 @@ function projectComicPage(comicPage: NonNullable<TreeNode['comicPage']>, hidden:
   } as NonNullable<TreeNode['comicPage']>;
 }
 
+/** The AV show settings the coherence checks read, copied field by field so feed and presentation metadata stay out of the worker. */
+function projectShowMeta(showMeta: NonNullable<TreeNode['showMeta']>): NonNullable<TreeNode['showMeta']> {
+  if (!isRecord(showMeta)) return {};
+  const raw = showMeta as Record<string, unknown>;
+  return {
+    ...(raw['targetRuntimeSec'] === undefined ? {} : { targetRuntimeSec: raw['targetRuntimeSec'] }),
+    ...(raw['speechRateWpm'] === undefined ? {} : { speechRateWpm: raw['speechRateWpm'] }),
+    ...(raw['ratePreset'] === undefined ? {} : { ratePreset: raw['ratePreset'] }),
+    ...(Array.isArray(raw['cueVocabulary']) ? { cueVocabulary: [...raw['cueVocabulary']] } : {}),
+    ...(raw['defaultSpeaker'] === undefined ? {} : { defaultSpeaker: raw['defaultSpeaker'] }),
+  };
+}
+
 function projectScanNode(node: TreeNode, hidden: ReadonlySet<string>): TreeNode {
   return {
     id: node.id,
@@ -124,6 +137,7 @@ function projectScanNode(node: TreeNode, hidden: ReadonlySet<string>): TreeNode 
     ...(node.shot === undefined ? {} : { shot: projectShot(node.shot, hidden) }),
     ...(node.comic === undefined ? {} : { comic: projectComic(node.comic) }),
     ...(node.comicPage === undefined ? {} : { comicPage: projectComicPage(node.comicPage, hidden) }),
+    ...(node.showMeta === undefined ? {} : { showMeta: projectShowMeta(node.showMeta) }),
   };
 }
 

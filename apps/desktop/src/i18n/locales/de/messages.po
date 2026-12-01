@@ -5604,6 +5604,21 @@ msgstr "Ein Wiederherstellungspunkt eines Agent-Durchlaufs enthält kein Projekt
 msgid "An agent run was interrupted"
 msgstr "Ein Agent-Durchlauf wurde unterbrochen"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV episode runs over its target runtime"
+msgstr "Eine AV-Episode überschreitet ihre Ziel-Laufzeit"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV segment has no timing and is left out of the episode total"
+msgstr "Ein AV-Segment hat keine Zeitangabe und zählt nicht zur Gesamtdauer der Episode"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV speaker matches no codex entry"
+msgstr "Ein AV-Sprecher passt zu keinem Kodex-Eintrag"
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
@@ -17369,6 +17384,11 @@ msgstr "über dem Limit"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
+msgid "Over the target runtime"
+msgstr "Über der Ziel-Laufzeit"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
 msgid "Overlapping scenes"
 msgstr "Sich überschneidende Szenen"
 
@@ -21610,6 +21630,11 @@ msgstr "Segmentdauer"
 msgid "segment start"
 msgstr "Segmentbeginn"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "Segment without a timing"
+msgstr "Segment ohne Zeitangabe"
+
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Select {title}"
@@ -24666,6 +24691,18 @@ msgstr "Der Eintrag wird manuell einbezogen und ist nicht mit dem Fokus verknüp
 msgid "The entry's include policy is Never."
 msgstr "Die Einbeziehen-Regel des Eintrags ist „Nie“."
 
+#. Interpolated values: episodeTitle, totalSeconds, targetSeconds, overSeconds
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.runtimeOverrunDeclared"
+msgstr "Die Episode \"{episodeTitle}\" läuft {totalSeconds, plural, one {# Sekunde} other {# Sekunden}} gegenüber ihrer Zielzeit von {targetSeconds, number} Sekunden, also {overSeconds, plural, one {# Sekunde} other {# Sekunden}} zu lang. Alle Zeiten in der Gesamtdauer sind deklariert. Kürzen Sie die Episode, erhöhen Sie die Zielzeit oder deklarieren Sie Zeiten."
+
+#. Interpolated values: episodeTitle, totalSeconds, targetSeconds, overSeconds, estimatedSegments
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.runtimeOverrunEstimated"
+msgstr "Die Episode \"{episodeTitle}\" läuft {totalSeconds, plural, one {# Sekunde} other {# Sekunden}} gegenüber ihrer Zielzeit von {targetSeconds, number} Sekunden, also {overSeconds, plural, one {# Sekunde} other {# Sekunden}} zu lang. Die Gesamtdauer verwendet Sprechratenschätzungen in {estimatedSegments}. Kürzen Sie die Episode, erhöhen Sie die Zielzeit oder deklarieren Sie Zeiten."
+
 #: apps/desktop/src/media/script-view-model.ts
 msgid "The episode did not save when its view closed. Your words are in this tab; they will be written again on the next change."
 msgstr "Die Episode wurde beim Schließen ihrer Ansicht nicht gespeichert. Ihre Wörter befinden sich in diesem Tab; sie werden bei der nächsten Änderung erneut geschrieben."
@@ -25431,6 +25468,12 @@ msgstr "Das geöffnete Dokument ist keine Szene, die der Agent entwirft. Öffnen
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "the open undo groups"
 msgstr "die offenen Rückgängig-Gruppen"
+
+#. Interpolated values: episodeTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedOpeningSegment"
+msgstr "Das Anfangssegment der Episode \"{episodeTitle}\" hat keine Zeitangabe und zählt daher nicht zur Gesamtdauer. Fügen Sie einer Zeile oder einem Cue eine Dauer hinzu, oder schreiben Sie Sprache, die die Sprechratenschätzung zeitlich bemessen kann."
 
 #. Interpolated values: error
 #: apps/desktop/src/app/services.ts
@@ -26288,6 +26331,12 @@ msgstr "Der Abschnitt „{from}“ enthält keine Buchstaben oder Ziffern, die i
 msgid "the section “{name}”"
 msgstr "der Abschnitt „{name}“"
 
+#. Interpolated values: episodeTitle, segmentTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedSegment"
+msgstr "Das Segment \"{segmentTitle}\" in der Episode \"{episodeTitle}\" hat keine Zeitangabe und zählt daher nicht zur Gesamtdauer. Fügen Sie einer Zeile oder einem Cue eine Dauer hinzu, oder schreiben Sie Sprache, die die Sprechratenschätzung zeitlich bemessen kann."
+
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "The selected coherence checks pass"
 msgstr "Die ausgewählten Kohärenzprüfungen bestehen"
@@ -26475,6 +26524,12 @@ msgstr "Der Skill konnte nicht gelesen werden: {reason}"
 #: apps/desktop/src/components/Workspace.tsx
 msgid "the Skills panel"
 msgstr "das Skills-Panel"
+
+#. Interpolated values: episodeTitle, speaker
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.unknownSpeaker"
+msgstr "Der Sprecher \"{speaker}\" in der Episode \"{episodeTitle}\" passt zu keiner Figur im Kodex. Fügen Sie {speaker} dem Kodex hinzu, oder fügen Sie das Label der Cue-Vokabularliste der Sendung hinzu, falls es ein Cue sein sollte."
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -26748,6 +26803,12 @@ msgstr "Die unlesbare caotang.json bleibt im Ordner unter einem Namen mit dem Da
 #: apps/desktop/src/components/Workspace.tsx
 msgid "The unsaved text is too large to keep a spare copy in this browser, so a reload in the next moment could lose it."
 msgstr "Der ungespeicherte Text ist zu groß, um eine Ersatzkopie in diesem Browser zu behalten, daher könnte ein erneutes Laden im nächsten Moment ihn verlieren."
+
+#. Interpolated values: episodeTitle, line
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedUnnamedSegment"
+msgstr "Das unbenannte Segment in Zeile {line} der Episode \"{episodeTitle}\" hat keine Zeitangabe und zählt daher nicht zur Gesamtdauer. Fügen Sie einer Zeile oder einem Cue eine Dauer hinzu, oder schreiben Sie Sprache, die die Sprechratenschätzung zeitlich bemessen kann."
 
 #. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #: apps/desktop/src/media/PictureStorage.tsx

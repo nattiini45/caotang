@@ -55,6 +55,10 @@
           "hash": "b4891c6b",
           "anchor": "der-kodex"
         },
+        "findings": {
+          "hash": "345b9ee5",
+          "anchor": "feststellungen"
+        },
         "knowledge": {
           "hash": "6e10c440",
           "anchor": "wissen"
@@ -96,7 +100,7 @@
           "anchor": "caotang-per-skript-steuern"
         },
         "what-is-not-in-this-build-yet": {
-          "hash": "e84d95a9",
+          "hash": "249d95a4",
           "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }
