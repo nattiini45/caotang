@@ -79,6 +79,8 @@ describe('the registry declares a result for every callable row', () => {
       'scene.apply',
       'scene.brief',
       'shots.annotate',
+      'shots.apply',
+      'shots.brief',
       'shots.derive',
       'skill.load',
       'skill.read',

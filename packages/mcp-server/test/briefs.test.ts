@@ -17,6 +17,8 @@ import { NodeArtifactFs } from '../src/index.js';
 import {
   FERRYMAN,
   FERRYMAN_BODY,
+  HARBOUR,
+  HARBOUR_BODY,
   LANDING,
   LANDING_BODY,
   OPENED,
@@ -111,16 +113,16 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     };
   });
 
-  it('lists the two briefs in every mode, and the two applies only with --allow-writes, behind a confirmation', async () => {
+  it('lists the three briefs in every mode, and the three applies only with --allow-writes, behind a confirmation', async () => {
     const ro = (await roClient.listTools()).tools;
-    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'dialogue.brief']));
+    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'dialogue.brief', 'shots.brief']));
     expect(ro.map((tool) => tool.name)).not.toEqual(expect.arrayContaining(['scene.apply']));
-    for (const name of ['scene.apply', 'dialogue.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
+    for (const name of ['scene.apply', 'dialogue.apply', 'shots.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
 
     const rw = (await rwClient.listTools()).tools;
     const byName = new Map(rw.map((tool) => [tool.name, tool]));
-    for (const name of ['scene.brief', 'dialogue.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
-    for (const name of ['scene.apply', 'dialogue.apply']) {
+    for (const name of ['scene.brief', 'dialogue.brief', 'shots.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
+    for (const name of ['scene.apply', 'dialogue.apply', 'shots.apply']) {
       expect(byName.get(name)?.description?.startsWith('Requires user confirmation.'), name).toBe(true);
       expect(byName.get(name)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
     }
@@ -220,6 +222,35 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(asked).toEqual([]);
     expect(getBody(writable.session.state, STORM)).not.toContain('Second.');
     expect(folderBytes(writable.root)).not.toEqual(before);
+  });
+
+
+  it('plans shots from a screenplay over a real MCP client, confirms once, and writes the storyboard folder', async () => {
+    const brief = dataOf(await rwClient.callTool({ name: 'shots.brief', arguments: { doc: HARBOUR, granularity: 'key-shots' } })) as unknown as Brief;
+    expect(brief.applyTool).toBe('shots.apply');
+    expect(brief.messages.map((message) => message.content).join('\n')).toContain(HARBOUR_BODY);
+    const reply = JSON.stringify({ shots: [
+      { shotSize: 'WS', cameraAngle: 'eye', cameraMovement: 'static', action: 'Elena waits at the harbour.', durationSec: 4, dialogueQuotes: [] },
+      { shotSize: 'CU', action: 'Elena asks about the light.', durationSec: 3, dialogueQuotes: [] },
+    ] });
+    asked.length = 0;
+    const notJson = await rwClient.callTool({ name: 'shots.apply', arguments: { ...brief.applyWith, reply: 'Here are the shots.' } });
+    expect(refusalText(notJson)).toContain('not JSON');
+    const noShots = await rwClient.callTool({ name: 'shots.apply', arguments: { ...brief.applyWith, reply: '{"shots":[]}' } });
+    expect(refusalText(noShots)).toContain('no shots were proposed');
+    expect(asked).toEqual([]);
+
+    dataOf(await rwClient.callTool({ name: 'shots.apply', arguments: { ...brief.applyWith, reply: `\`\`\`json\n${reply}\n\`\`\`` } }));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('create 2 storyboard shots for "Harbour"');
+    expect(asked[0]).not.toContain('Elena waits at the harbour.');
+    const folder = writable.session.state.manifest.tree.find((node) => node.type === 'folder' && node.title === 'Harbour — Shots');
+    expect(folder).toBeDefined();
+    expect(writable.session.state.manifest.tree.filter((node) => node.parentId === folder?.id)).toHaveLength(2);
+    const second = await rwClient.callTool({ name: 'shots.apply', arguments: { ...brief.applyWith, reply } });
+    expect(refusalText(second)).toContain('already has its shots folder');
+    expect(asked).toHaveLength(1);
+    expect(writable.session.state.manifest.tree.filter((node) => node.type === 'folder' && node.title === 'Harbour — Shots')).toHaveLength(1);
   });
 
   it('refuses what scene.draft would refuse, with the in-app words, in a brief and in an apply', async () => {

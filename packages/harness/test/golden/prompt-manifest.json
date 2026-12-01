@@ -331,6 +331,16 @@
     "descriptionVersion": 2
   },
   {
+    "id": "tool.shots.brief",
+    "sha256": "6b4667faa4a785c6c4c0e3923809924fa4228eb61268eb0e53b1c6b982ca04c2",
+    "descriptionVersion": 1
+  },
+  {
+    "id": "tool.shots.apply",
+    "sha256": "4d86e9ab70465ba2cd82f21ac2d6f26afbfd7da907407942603062ba83d1c801",
+    "descriptionVersion": 1
+  },
+  {
     "id": "tool.dialogue.brief",
     "sha256": "73a9cab6abdfced893b47ca7caa2814b64fccb9559091e774b642d4588cc33b6",
     "descriptionVersion": 1

@@ -2369,6 +2369,77 @@
     ],
     "additionalProperties": false
   },
+  "shots.brief": {
+    "type": "object",
+    "description": "The screenplay scene to plan shots from, and how.",
+    "properties": {
+      "doc": {
+        "type": "string",
+        "description": "The screenplay scene: a title, or an id.",
+        "minLength": 1
+      },
+      "granularity": {
+        "type": "string",
+        "enum": [
+          "key-shots",
+          "full-coverage"
+        ],
+        "description": "key-shots covers the scene with the shots that carry it; full-coverage covers every line of dialogue and action.",
+        "default": "key-shots"
+      },
+      "styleNote": {
+        "type": "string",
+        "description": "A shot style to follow, passed to the model with the scene.",
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "doc"
+    ],
+    "additionalProperties": false
+  },
+  "shots.apply": {
+    "type": "object",
+    "description": "The shots JSON you wrote, the scene it is for, and the brief it answers.",
+    "properties": {
+      "doc": {
+        "type": "string",
+        "description": "The screenplay scene of the brief: a title, or an id.",
+        "minLength": 1
+      },
+      "reply": {
+        "type": "string",
+        "description": "The JSON object the brief asked for, at most 16384 characters, with a \"shots\" list and nothing else around it.",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "granularity": {
+        "type": "string",
+        "enum": [
+          "key-shots",
+          "full-coverage"
+        ],
+        "description": "The granularity of the brief.",
+        "default": "key-shots"
+      },
+      "styleNote": {
+        "type": "string",
+        "description": "The style note of the brief.",
+        "maxLength": 500
+      },
+      "briefId": {
+        "type": "string",
+        "description": "The briefId the brief returned. A brief expires after 30 minutes, or when the text it was made from changes.",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "doc",
+      "reply",
+      "briefId"
+    ],
+    "additionalProperties": false
+  },
   "dialogue.brief": {
     "type": "object",
     "description": "The container, the brief, and where the draft goes.",

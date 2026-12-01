@@ -925,6 +925,7 @@ describe('the registry seam', () => {
             'pictures.view',
             'project.overview',
             'scene.brief',
+            'shots.brief',
             'text.search',
             'timeline.read',
           ]);
@@ -961,6 +962,8 @@ describe('the registry seam', () => {
             'scene.apply',
             'scene.brief',
             'shots.annotate',
+            'shots.apply',
+            'shots.brief',
             'synopsis.set',
             'text.search',
             'timeline.edit',

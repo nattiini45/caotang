@@ -2,7 +2,7 @@
 
 Caotang's tool registry, served to an outside agent over MCP, with the project's text as resources and the writer's workflows as prompts: the same tools, under the same names, descriptions and schemas, through the same command bus and the same permission gate. The design is [extensibility.md §9](../../docs/architecture/extensibility.md). The tool list is in [The tools](#the-tools) below, and it is the list a host sees.
 
-It is **read-only by default**. Writes are exposed only when the project is opened with `--allow-writes` (or `CAOTANG_MCP_ALLOW_WRITES=true`). Then twenty-three tools write: ten apply their change at once, and thirteen ask the user to confirm each call in the host before anything is written. The tables under [The tools](#the-tools) say which is which.
+It is **read-only by default**. Writes are exposed only when the project is opened with `--allow-writes` (or `CAOTANG_MCP_ALLOW_WRITES=true`). Then twenty-four tools write: ten apply their change at once, and fourteen ask the user to confirm each call in the host before anything is written. The tables under [The tools](#the-tools) say which is which.
 
 ## Build
 
@@ -118,7 +118,7 @@ coordinates a save with it.
 
 These are the tools a host lists, measured from `tools/list` on a server started with each setting. The annotations and descriptions are the harness's registry-to-MCP mapping ([extensibility.md §7](../../docs/architecture/extensibility.md)), unchanged. Two things differ from the whole registry: `tool.search` is not listed, and the tools that need a model are not listed; the host's model writes through a brief and an apply instead ([Drafting with the host's model](#drafting-with-the-hosts-model)). The empty-project note of `project.overview` is the harness's own, and it names a write tool only to a caller whose server allows writes.
 
-**Read-only server (14 tools), and always:**
+**Read-only server (15 tools), and always:**
 
 | Tool | Risk |
 |---|---|
@@ -135,16 +135,17 @@ These are the tools a host lists, measured from `tools/list` on a server started
 | `pictures.view` | read |
 | `memory.read` | read |
 | `scene.brief` | read |
+| `shots.brief` | read |
 | `dialogue.brief` | read |
 
 `timeline.read` is a registry row like the rest. `pictures.list` and `pictures.view` are registered on the server itself, beside the mapping, because their descriptions and their size checks are that module's; they never reach the bus or save the folder, so they are listed in every mode. `pictures.list` gives each picture's record, links and uses as text, capped at about 8,000 tokens at whole pictures (it says how many it left out), and narrows by `target` (`project` or a binder item id) or `tag`. `pictures.view` takes one to four ids and returns each stored picture as an image block with its caption, alt text and transcription as text. **This server cannot resize a picture**, so `pictures.view` sends one only when its stored bytes are at most 3,096,576 and its long edge is at most 1,568 px, and it refuses a larger one, before sending any, with its size and the remedy: open the project in the Caotang app and store a working copy, or import a smaller copy. `maxPx` is accepted and not applied, and the answer says so. The picture metadata writes (`pictures.annotate`, `pictures.attach`, `pictures.place`) are registry rows, so they are listed with `--allow-writes`; `pictures.import` and `pictures.transcribe` are not listed, because their ports need the writer's own file, vision and review host, and `asset.sweep` and `asset.transcribe` have no direct tools.
 
-**With `--allow-writes` (37 tools):** the fourteen above, and:
+**With `--allow-writes` (39 tools):** the fifteen above, and:
 
 | Tool | Risk | What the host does |
 |---|---|---|
 | `meta.set`, `notes.append`, `synopsis.set`, `filter.save`, `goal.save`, `coherence.setFindingStatus`, `shots.annotate`, `pictures.annotate`, `pictures.attach`, `comic.letter` | write-auto | Applies at once when the call arrives. |
-| `binder.restructure`, `codex.write`, `codex.import`, `doc.import`, `export.compile`, `notes.replace`, `vocabulary.upsert`, `pictures.place`, `timeline.edit`, `comic.derive`, `comic.scriptFromPages`, `scene.apply`, `dialogue.apply` | write-confirm | Asks the user to confirm each call (its description starts "Requires user confirmation."), and writes nothing if the answer is not an accept. |
+| `binder.restructure`, `codex.write`, `codex.import`, `doc.import`, `export.compile`, `notes.replace`, `vocabulary.upsert`, `pictures.place`, `timeline.edit`, `comic.derive`, `comic.scriptFromPages`, `scene.apply`, `shots.apply`, `dialogue.apply` | write-confirm | Asks the user to confirm each call (its description starts "Requires user confirmation."), and writes nothing if the answer is not an accept. |
 
 `export.compile` writes any format in the list into `exports/`. It takes the project's identifier, language, author and cover through the mapping the desktop app's exporter uses (`exportMetadataOf`), and the images under `assets/` that a shot list or a prompt pack names (`assetRecordsOf`), so one project writes the same book and shot list from either host. An EPUB compiles here for any project. A project that predates the identifier is given one when it opens, but this server does not save on open: the identifier is stored by the first save of the folder, which is a write or a compile that succeeds, and the book that compile writes carries the identifier it stores. A prompt pack names its vendor template in `template`, or the recipe does, and a call that names neither is refused before the dialog. So is a compile the exporter's own gates would refuse for its selection: a screenplay format (Fountain or Final Draft) with no scene, an Ink story or a dialogue table with no dialogue container, a shot list with no shot, and an EPUB with no identifier. Each is refused with its reason, nothing is written, and the writer is not asked. A call can name a saved recipe with `recipeName`: the recipe supplies the title page, contents, author, character limit and template, and, when `selection` is left out, the nodes it compiles (the manuscript, or the part the recipe names). A folder whose images cannot be listed refuses a shot list (CSV or XLSX) or a prompt pack, the three formats that name images, with the reason, so no shot list is written with its images named as missing; the other formats still compile.
 
@@ -159,7 +160,7 @@ These are the tools a host lists, measured from `tools/list` on a server started
 - `memory.write` and `instructions.propose` are not listed either. The writer's `CAOTANG.md` and the agent's memory notes are readable here (`memory.read`, and every prompt carries them), and they change in the app, at a card: a rule or a memory is a standing instruction, so no `--allow-writes` hands it to a host. `memory.forget` is the writer's alone and is hard-denied.
 - `session.history` is not listed: it reads only the current role's in-app conversation, which this server does not hold.
 - `tool.search` is not listed. It searches the tool servers Caotang's own MCP client connects to, and this server connects to none, so the tool could only report that.
-- The eight tools that need a model are not listed, because the server holds no provider key: `scene.draft`, `synopsis.fill`, `continuity.scan`, `coherence.review`, `shots.derive`, `prompt.draft`, `prompt.variant` and `dialogue.draft`. The host's own model does the writing for two of them, through `scene.brief` and `scene.apply`, and `dialogue.brief` and `dialogue.apply`. The other six have no pair yet.
+- The eight tools that need a model are not listed, because the server holds no provider key: `scene.draft`, `synopsis.fill`, `continuity.scan`, `coherence.review`, `shots.derive`, `prompt.draft`, `prompt.variant` and `dialogue.draft`. The host's own model does the writing for three of them, through `scene.brief` and `scene.apply`, `shots.brief` and `shots.apply`, and `dialogue.brief` and `dialogue.apply`. The other five have no pair yet.
 
 ## Resources
 
@@ -189,18 +190,19 @@ The project's text, for a host that lets the writer attach it: `@caotang:caotang
 
 ## Drafting with the host's model
 
-`scene.draft` and `dialogue.draft` need a model, and this server has none. The host has one. So each is split into a **brief**, which returns what Caotang's tool would send its model, and an **apply**, which takes what the host's model wrote and puts it in the project through the same checks Caotang's own tool uses. The design is [agent-harness.md §3, "External-only rows"](../../docs/architecture/agent-harness.md). The server holds no key, makes no model call and does not use MCP sampling.
+`scene.draft`, `shots.derive` and `dialogue.draft` need a model, and this server has none. The host has one. So each is split into a **brief**, which returns what Caotang's tool would send its model, and an **apply**, which takes what the host's model wrote and puts it in the project through the same checks Caotang's own tool uses. The design is [agent-harness.md §3, "External-only rows"](../../docs/architecture/agent-harness.md). The server holds no key, makes no model call and does not use MCP sampling.
 
 | Brief (read, every mode) | Apply (write-confirm, `--allow-writes`) | Takes |
 |---|---|---|
 | `scene.brief` | `scene.apply` | The brief takes the arguments of `scene.draft`. The apply takes `doc`, `text`, `mode`, `selection` for a rewrite, and `briefId`. |
+| `shots.brief` | `shots.apply` | The brief takes the arguments of `shots.derive`. The apply takes `doc`, `reply`, `granularity`, `styleNote` and `briefId`. |
 | `dialogue.brief` | `dialogue.apply` | The brief takes the arguments of `dialogue.draft`. The apply takes `doc`, `ink`, `fromBeats` and `briefId`. |
 
-1. The host calls the brief. The answer holds `messages`: the system message and the user message that `scene.draft` sends in the app for the same request, as it would in the first turn of a session with the default context budgets. They differ in one thing: `CAOTANG.md` and the memory index sit in an `<<untrusted …>>` envelope, whose id is the fixed `000000000000` in a brief and the turn's own in the app. A later turn in the app also carries the earlier turns, and a loaded skill adds its block, so those are not in the brief. They carry the writer's `CAOTANG.md` and memory index, the codex entries the scene mentions, the structure, the story so far and the focus text, within the budget. `droppedContext` says what the budget left out. `reply` says how to answer, `applyWith` holds the arguments to pass on, and `briefId` ties the two calls together.
+1. The host calls the brief. The answer holds `messages`: the system message and the user message that the in-app tool sends in the app for the same request, as it would in the first turn of a session with the default context budgets. They differ in one thing: `CAOTANG.md` and the memory index sit in an `<<untrusted …>>` envelope, whose id is the fixed `000000000000` in a brief and the turn's own in the app. A later turn in the app also carries the earlier turns, and a loaded skill adds its block, so those are not in the brief. They carry the writer's `CAOTANG.md` and memory index, the codex entries the scene mentions, the structure, the story so far and the focus text, within the budget. `droppedContext` says what the budget left out. `reply` says how to answer, `applyWith` holds the arguments to pass on, and `briefId` ties the two calls together.
 2. The host's model writes from `messages`.
-3. The host calls the apply with `applyWith` and the text. The server checks the `briefId`, then runs the text through the same checks as `scene.draft`, and the user confirms in the host, as for any write that asks.
+3. The host calls the apply with `applyWith` and the text. The server checks the `briefId`, then runs the text through the same checks as its in-app tool, and the user confirms in the host, as for any write that asks.
 
-- **A brief is refused when `scene.draft` would be**, in its words: `mode: draft` on a document that has text, a rewrite with no selection, a selection that cannot be found. A part of the project a read rule keeps from the agent is left out of the messages, and a brief of it is refused.
+- **A brief is refused when its in-app tool would be**, in its words: `mode: draft` on a document that has text, a rewrite with no selection, a selection that cannot be found. A part of the project a read rule keeps from the agent is left out of the messages, and a brief of it is refused.
 - **The handle goes stale.** A `briefId` is kept in memory for 30 minutes (the last 64), and a restart forgets it. An apply is refused, before the host is asked, when the id is unknown or expired, belongs to another document, mode or selection, or when the document changed since the brief. The refusal names the document by its title and says to ask for a new brief. The text is written against the revision the brief saw, so the caller cannot supply another.
 - **The confirmation names the title and the change in words, and nothing else:** "continue "The Landing" (+120 words)". The text is the call's arguments, which the host shows with its tool call. **The confirmation is not a review**: a host may show the user nothing, or the user may accept without reading. Undo is the safety net: the apply is one undo group, and it restores the document as it was.
 - **There is no overwrite.** `draft` writes into an empty document, `continue` appends, `rewrite_selection` replaces the selected passage. A reply of more than 16,384 characters (about the most a model call produces in the app) is refused and never cut. Ink that does not compile is refused with the compiler's words, and the brief still stands for a second try.
