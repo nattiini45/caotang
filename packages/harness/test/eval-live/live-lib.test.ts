@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ChatChunk, Gateway } from '@caotang/gateway';
 import { canonicalRequest, keyOfCanonical, scriptedGateway, serializeCassette, type CassetteExchange } from '../../src/agent/cassette.js';
-import { assertLocalEval, benchRowProblem, benchTable, cassetteCapture, keyFor, loadTasks, runLiveTask, median, modelSpecOf, parseModelSpec, slugOf, writeBench, type BenchRow } from './live-lib.js';
+import { assertLocalEval, benchRowProblem, benchTable, cassetteCapture, keyFor, loadTasks, runLiveTask, scenarioOf, median, modelSpecOf, parseModelSpec, slugOf, writeBench, type BenchRow } from './live-lib.js';
 
 describe('the local eval tooling', () => {
   it('reads keys only from the CAOTANG_SMOKE variable of the preset', () => {
@@ -85,6 +85,16 @@ describe('the local eval tooling', () => {
       for await (const chunk of failed.gateway.complete(request)) void chunk;
     }).rejects.toThrow(key);
     expect(failed.exchanges[0]?.response.error?.kind).toBe('provider');
+
+    const late: Gateway = {
+      async *complete(): AsyncIterable<ChatChunk> {
+        yield { finishReason: 'stop' };
+        throw Object.assign(new Error(`late ${key}`), { kind: 'provider' });
+      },
+    } as unknown as Gateway;
+    const lateFailure = cassetteCapture(late);
+    await expect(async () => { for await (const chunk of lateFailure.gateway.complete(request)) void chunk; }).rejects.toThrow(key);
+    expect(lateFailure.exchanges[0]?.response.finishReason).toBe('error');
   });
 
   it('runs a golden task through the live-run path with no network, captures every exchange, and passes its checks', async () => {
@@ -96,6 +106,11 @@ describe('the local eval tooling', () => {
     expect(run.evaluation.failures).toEqual([]);
     expect(run.exchanges.length).toBeGreaterThan(0);
     expect(run.outputs.length).toBeGreaterThan(0);
+    const live = scenarioOf(task, async () => scriptedGateway(task.script()));
+    expect(live.expect).toMatchObject({ status: task.expect.status });
+    expect(live.expect.cards).toBeUndefined();
+    expect(live.expect.trace).toBeUndefined();
+    expect(live.expect.requests).toBeUndefined();
   });
 
   it('never writes a seeded key into a cassette error body or benchmark results', () => {

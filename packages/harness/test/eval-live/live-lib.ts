@@ -124,7 +124,7 @@ export function scenarioOf(task: GoldenTask, gateway: Scenario['gateway']): Scen
     ...(task.decisions === undefined ? {} : { decisions: task.decisions }),
     ...(task.preload === undefined ? {} : { preload: task.preload }),
     checks: task.checks,
-    expect: { ...task.expect, ...task.budgets },
+    expect: { status: task.expect.status, ...task.budgets },
   };
 }
 
@@ -160,7 +160,7 @@ export function cassetteCapture(base: Gateway): { readonly gateway: Gateway; rea
         ...(typeof err.detail === 'string' ? { detail: err.detail } : {}),
         ...(typeof err.message === 'string' ? { message: err.message } : {}),
       };
-      finishReason ??= 'error';
+      finishReason = 'error';
     }
     const canonical = canonicalRequest(request);
     exchanges.push({
