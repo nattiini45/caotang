@@ -227,6 +227,8 @@ export type PortToolName =
   // Model-backed handwriting transcription (pictures.md §8.4): the loop supplies the generated proposal, the host reviews it.
   | 'pictures.transcribe'
   // The host-model pairs (agent-harness §3, "External-only rows"), wired only where a brief ledger is supplied: the MCP server.
+  | 'shots.brief'
+  | 'shots.apply'
   | 'scene.brief'
   | 'scene.apply'
   | 'dialogue.brief'

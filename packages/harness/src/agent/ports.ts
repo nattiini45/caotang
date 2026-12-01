@@ -23,7 +23,7 @@ import { entryWithheld } from '@caotang/context';
 import { dialogueDraftTool } from '@caotang/dialogue';
 import { resolveAnchor, type TextAnchor } from '@caotang/editor';
 import { getBody, getRevision, nodeById, type CodexEntry, type ProjectState } from '@caotang/store';
-import { deriveShotsTool, shotFieldOf, specRowOf, type DerivePlan } from '@caotang/storyboard';
+import { DERIVE_FOLDER_SUFFIX, deriveShotsTool, shotFieldOf, specRowOf, type DerivePlan } from '@caotang/storyboard';
 import { commitPromptDraftTool, type PromptDraftProposal, type VariantProposal } from '@caotang/video-prompt-pack';
 
 import { failure, refusal } from '../errors.js';
@@ -33,7 +33,7 @@ import { batchRefusal } from '../tools/common.js';
 import { delegatePort } from '../tools/delegate.js';
 import { transcriptionPreview, type PictureTranscriptionPlan } from '../tools/transcription.js';
 import { asFindingsProposal, asSceneProposal, asSynopsisProposal, wordsOf } from './drafting.js';
-import { storyboardOf } from './storyboard-model.js';
+import { parseDeriveReply, storyboardOf } from './storyboard-model.js';
 
 /** Synopsis limit, project-format §2 (the bus enforces it too; checked here so a batch refuses before its first write). */
 const SYNOPSIS_MAX = 2000;
@@ -170,6 +170,25 @@ function shotsDerivePreflight(params: CallParams, state: ProjectState, proposal?
   return planned === undefined || planned.ok ? undefined : planned.error;
 }
 
+/** The state check of a `shots.apply` call: the host reply parsed as the in-app derive reply, then planned against the scene. */
+export function shotsApplyPreflight(params: CallParams, state: ProjectState): CommandError | undefined {
+  const parsed = parseDeriveReply(String(params['reply'] ?? '').trim());
+  if (!parsed.ok) {
+    return refusal('invalid-params', parsed.message, { correctiveHint: 'send the JSON object the brief asks for, with a shots list', target: 'params.reply' });
+  }
+  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  if (!node.ok) return node.error;
+  const folderTitle = `${node.value.title}${DERIVE_FOLDER_SUFFIX}`;
+  const existing = state.manifest.tree.some((item) => item.type === 'folder' && item.parentId === node.value.parentId && item.title === folderTitle);
+  if (existing) {
+    return refusal('invalid-params', `"${node.value.title}" already has its shots folder "${folderTitle}", so nothing was written`, {
+      correctiveHint: 'open the existing shots folder, or move or delete it before deriving again',
+      target: 'params.doc',
+    });
+  }
+  return shotsDerivePreflight(params, state, parsed.value);
+}
+
 /** The storyboard's refusals of a derive that are about the scene, not the shots: a prose scene, one with no folder, an empty one. */
 const SCENE_REFUSALS: ReadonlySet<string> = new Set(['not-screenplay', 'doc-orphan', 'doc-empty']);
 
@@ -196,6 +215,7 @@ export const portPreflights: Partial<Record<PortToolName, (params: CallParams, s
   'scene.draft': sceneDraftPreflight,
   'shots.derive': shotsDerivePreflight,
   'scene.apply': sceneApplyPreflight,
+  'shots.apply': shotsApplyPreflight,
   'dialogue.apply': dialogueApplyPreflight,
 };
 

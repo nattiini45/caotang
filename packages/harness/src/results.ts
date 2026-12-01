@@ -456,7 +456,7 @@ const briefParts = {
   ),
   reply: param.string('What to do with the reply.'),
   applyWith: param.freeObject('The params to pass to the apply tool, less the reply.'),
-  applyTool: param.choice('The tool that applies the reply.', ['scene.apply', 'dialogue.apply']),
+  applyTool: param.choice('The tool that applies the reply.', ['scene.apply', 'dialogue.apply', 'shots.apply']),
   droppedContext: strings('What the context assembly left out.'),
 };
 const briefRequired = ['briefId', 'revision', 'expiresAt', 'framing', 'messages', 'reply', 'applyWith', 'applyTool', 'droppedContext'] as const;
@@ -471,6 +471,12 @@ export const dialogueBriefResult = param.object(
   'The messages dialogue.draft would send, and how to apply the reply.',
   { container: ref('container'), ...briefParts },
   ['container', ...briefRequired],
+);
+
+export const shotsBriefResult = param.object(
+  'The messages shots.derive would send, and how to apply the reply.',
+  { doc: ref('document'), granularity: param.choice('How the shots cover the scene.', ['key-shots', 'full-coverage']), ...briefParts },
+  ['doc', 'granularity', ...briefRequired],
 );
 
 /* The seven allowlisted primitives (tools/primitive-tools.ts). */
@@ -587,6 +593,8 @@ export const RESULT_SPECS = {
   'scene.apply': sceneDraftResult,
   'dialogue.brief': dialogueBriefResult,
   'dialogue.apply': DIALOGUE_DRAFT_RESULT,
+  'shots.brief': shotsBriefResult,
+  'shots.apply': shotsDeriveResult,
   'notes.replace': notesReplaceResult,
   'synopsis.set': synopsisSetResult,
   'vocabulary.upsert': vocabularyUpsertResult,
