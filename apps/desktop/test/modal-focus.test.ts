@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { holdTabInDialog, tabbableElements } from '../src/components/modal-focus.js';
+import { holdTabInDialog, installDialogTabCycling, tabbableElements } from '../src/components/modal-focus.js';
 
 function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   return new KeyboardEvent('keydown', { key, cancelable: true, ...init });
@@ -55,6 +55,47 @@ describe('the modal dialog focus cycle (#919)', () => {
     middle.tabIndex = 1;
     last.tabIndex = 0;
     expect(tabbableElements(dialog)).toEqual([middle, first, last]);
+  });
+
+  it('wraps from a programmatically focused stop outside the tab order', () => {
+    const { dialog, first, last } = parts();
+    last.insertAdjacentHTML('afterend', '<div id="row" tabindex="-1">row</div>');
+    const row = dialog.querySelector<HTMLElement>('#row')!;
+    row.focus();
+    const event = press('Tab');
+    expect(holdTabInDialog(dialog, event)).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('keeps focus cycling when the active stop is an SVG element', () => {
+    const { dialog, first, last } = parts();
+    first.insertAdjacentHTML('beforebegin', '<svg id="icon" tabindex="0"></svg>');
+    const icon = dialog.querySelector<SVGElement>('#icon')!;
+    icon.focus();
+    expect(document.activeElement).toBe(icon);
+    expect(holdTabInDialog(dialog, press('Tab', { shiftKey: true }))).toBe(true);
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('keeps only the checked radio of a group in the tab order', () => {
+    const { dialog } = parts();
+    dialog.insertAdjacentHTML('afterbegin', '<input type="radio" name="choice" id="one"><input type="radio" name="choice" id="two" checked>');
+    expect(tabbableElements(dialog).map((element) => element.id)).toEqual(['two', 'first', 'middle', 'last']);
+  });
+
+  it('handles a dialog opened outside the shared Modal component through the document listener', () => {
+    const { first, last } = parts();
+    const release = installDialogTabCycling(document);
+    try {
+      last.focus();
+      const event = press('Tab', { bubbles: true });
+      last.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(first);
+    } finally {
+      release();
+    }
   });
 
   it('skips hidden, disabled and negative-tabindex stops', () => {

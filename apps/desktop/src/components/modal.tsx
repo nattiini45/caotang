@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore, type ComponentPropsWithRef, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 
-import { holdTabInDialog } from './modal-focus.js';
 import { modalStack, type ModalPriority } from './modal-stack.js';
 
 export function useModalValue<T>(slot: string): [T | null, (value: SetStateAction<T | null>) => void] {
@@ -126,16 +125,11 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>, open = 
     install();
     const dialog = ref.current;
     if (dialog === null || !open) return;
-    const holdTab = (event: KeyboardEvent): void => {
-      holdTabInDialog(dialog, event);
-    };
-    dialog.addEventListener('keydown', holdTab);
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open) dialog.showModal();
     focus?.current?.focus();
     register(dialog, priority, opener);
     return () => {
-      dialog.removeEventListener('keydown', holdTab);
       if (dialog.open) dialog.close();
       reconcile();
     };
