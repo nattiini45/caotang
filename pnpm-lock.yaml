@@ -345,6 +345,9 @@ importers:
       '@caotang/import-markdown':
         specifier: workspace:*
         version: link:../../packages/import-markdown
+      '@caotang/import-novelcrafter':
+        specifier: workspace:*
+        version: link:../../packages/import-novelcrafter
       '@caotang/import-novelwriter':
         specifier: workspace:*
         version: link:../../packages/import-novelwriter
@@ -1117,6 +1120,21 @@ importers:
       '@caotang/import-html':
         specifier: workspace:*
         version: link:../import-html
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+      '@caotang/store':
+        specifier: workspace:*
+        version: link:../store
+
+  packages/import-novelcrafter:
+    dependencies:
+      '@caotang/import-core':
+        specifier: workspace:*
+        version: link:../import-core
+      '@caotang/import-markdown':
+        specifier: workspace:*
+        version: link:../import-markdown
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../import-read
