@@ -730,11 +730,13 @@ describe('the import preview (#267)', () => {
     expect(read('apps/desktop/src/components/TweeImportDialog.tsx')).toContain('tweePreviewSource(');
     expect(guide).toContain('- **The import preview.** An import that brings in a whole book shows it first as a proposed binder beside its text');
     expect(guide).toContain('one **Undo** takes all of it back, pictures and codex entries included');
-    expect(guide).toContain('**Import Twee**, **Import Inklewriter**, **Import Highland**, **Import plain text…**, **Import RTF…**, **Import RTFD…**, **Import captions…**, **Import spreadsheet…**, **Import Plottr…**, **Import yWriter…**, **Import novelWriter zip…**, **Import Scapple…**, **Import novelWriter folder…**, **Import Word…**, **Import OpenDocument…**, **Import HTML…**, **Import EPUB…**, **Import AO3…** and **Import Kanka…** open it.');
+    expect(guide).toContain('**Import Twee**, **Import Inklewriter**, **Import Highland**, **Import plain text…**, **Import RTF…**, **Import RTFD…**, **Import captions…**, **Import spreadsheet…**, **Import Plottr…**, **Import yWriter…**, **Import novelWriter zip…**, **Import Scapple…**, **Import novelWriter folder…**, **Import NovelCrafter zip…**, **Import NovelCrafter folder…**, **Import Word…**, **Import OpenDocument…**, **Import HTML…**, **Import EPUB…**, **Import AO3…** and **Import Kanka…** open it.');
     expect(guide).toContain('- **Import yWriter…** reads a yWriter 7 `.yw7` project');
     expect(guide).toContain('Caotang does not have a compile exclusion');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **yWriter importieren…** liest ein yWriter-7-`.yw7`-Projekt');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('Caotang kennt keinen Ausschluss aus der Kompilierung');
+    expect(guide).toContain('- **Import NovelCrafter zip…** reads a NovelCrafter export zip');
+    expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **NovelCrafter-Zip importieren…** liest eine NovelCrafter-Export-Zip');
     expect(guide).toContain('- **Import Scapple…** reads a Scapple `.scap` board');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **Scapple importieren…** liest eine Scapple-`.scap`-Tafel');
     expect(guide).toContain('**Import Inklewriter** reads an Inklewriter story export');
@@ -778,7 +780,7 @@ describe('the import preview (#267)', () => {
     expect(manuscript).toContain('htmlZipPreviewSource');
     expect(read('apps/desktop/src/components/Binder.tsx')).toContain('<ManuscriptImportActions />');
     const notYet = guide.slice(guide.indexOf('## What is not in this build yet'));
-    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, Markdown, TextBundle, captions, spreadsheet, Plottr, yWriter, novelWriter, Scapple, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview')
+    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, Markdown, TextBundle, captions, spreadsheet, Plottr, yWriter, novelWriter, Scapple, NovelCrafter, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview')
     expect(notYet).not.toContain('There is no **Import RTF** command yet');
     expect(changelog).toContain('**One import preview for every structured import.**');
     expect(read('docs/architecture/import-preview.md')).toContain('## 5. The commit: `binder.importTree`');
