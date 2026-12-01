@@ -42,6 +42,7 @@ export function holdTabInDialog(dialog: HTMLDialogElement, event: KeyboardEvent)
   const items = tabbableElements(dialog);
   if (items.length === 0) {
     event.preventDefault();
+    dialog.tabIndex = -1;
     dialog.focus();
     return true;
   }

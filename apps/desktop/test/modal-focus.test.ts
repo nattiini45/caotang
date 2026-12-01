@@ -78,6 +78,17 @@ describe('the modal dialog focus cycle (#919)', () => {
     expect(document.activeElement).toBe(last);
   });
 
+  it('focuses an empty dialog itself as the boundary fallback', () => {
+    document.body.innerHTML = '<dialog open></dialog>';
+    const dialog = document.querySelector('dialog') as HTMLDialogElement;
+    dialog.tabIndex = -1;
+    dialog.focus();
+    expect(document.activeElement).toBe(dialog);
+    const event = press('Tab');
+    expect(holdTabInDialog(dialog, event)).toBe(true);
+    expect(document.activeElement).toBe(dialog);
+  });
+
   it('keeps only the checked radio of a group in the tab order', () => {
     const { dialog } = parts();
     dialog.insertAdjacentHTML('afterbegin', '<input type="radio" name="choice" id="one"><input type="radio" name="choice" id="two" checked>');

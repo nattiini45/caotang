@@ -85,7 +85,7 @@ test('Tab at either end of the dialog cycles back inside it', async ({ page }) =
   await cancel.focus();
   await expect(cancel).toBeFocused();
 
-  // Cancel is the dialog's last control. Tab must wrap to its first control, not leave the document for the browser chrome.
+  // Cancel is the dialog's last control. Tab must stay inside the dialog rather than leave the document for the browser chrome.
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => {
     const active = document.activeElement;
