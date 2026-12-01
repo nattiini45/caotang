@@ -142,7 +142,7 @@ test('a Markdown folder orders files naturally, imports relative pictures and wr
     'day: 2',
     '---',
     '',
-    '![The pier](../assets/pier.png)',
+    'The pier stood ahead. ![The pier](../assets/pier.png)',
   ].join('\n'));
   mkdirSync(join(root, 'assets'), { recursive: true });
   writeFileSync(join(root, 'assets', 'pier.png'), PNG);
@@ -155,6 +155,8 @@ test('a Markdown folder orders files naturally, imports relative pictures and wr
   const dialog = page.getByRole('dialog', { name: 'Import “Book”' });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
+  await expect(dialog.locator('.import-preview-textpane')).toContainText('The pier stood ahead. The pier');
+  await expect(dialog.locator('.import-preview-textpane')).not.toContainText('import:');
   await dialog.getByRole('button', { name: /Import/ }).last().click();
   await expect(dialog).toBeHidden();
   await waitForSaved(page);
