@@ -120,6 +120,8 @@ pnpm dev               # the app at http://127.0.0.1:5173
 pnpm verify            # lint, typecheck and unit tests: the pre-PR gate
 pnpm build             # the production build in apps/desktop/dist/
 pnpm test:e2e          # the Playwright suite (pnpm exec playwright install chromium once)
+pnpm eval:record --task <id|all> --preset <id>   # record golden-task cassettes locally; needs a key
+pnpm eval:bench --models <preset:model[,…]>      # benchmark models locally; needs keys
 ```
 
 Tests run against the built-in mock and demo providers and never need a key. The real-key provider round runs only with `CAOTANG_SMOKE=1`; without it the suite reads no key and never opens `caotang.env`, so a key file on your machine cannot make `pnpm test:e2e` spend.

@@ -1222,5 +1222,6 @@ describe('a planner reply the provider cut (issue #97)', () => {
     expect(lastUserOf(seen[1])).toContain('not valid JSON');
     expect(seen[1]?.maxOutputTokens).toBeUndefined();
     expect(run.report.cutReplies).toBeUndefined();
+    expect(run.report.malformedReplies).toBe(1);
   });
 });

@@ -137,6 +137,15 @@ describe('parseCassette and serializeCassette', () => {
     const leaking = exchangeOf(request(SYSTEM, { role: 'user', content: 'use key sk-live-AAAABBBBCCCC please' }), 'ok');
     expect(() => serializeCassette(cassetteOf(leaking))).toThrow(CassetteError);
   });
+  it('keeps provider usage as informational cassette data', () => {
+    const exchange = exchangeOf(request(SYSTEM, USER), 'ok');
+    const withUsage = { ...exchange, response: { ...exchange.response, usage: { promptTokens: 3, completionTokens: 2, providerCostUsd: 0.001 } } };
+    const roundTrip = parseCassette(serializeCassette(cassetteOf(withUsage)));
+    expect(roundTrip.exchanges[0]?.response.usage).toEqual({ promptTokens: 3, completionTokens: 2, providerCostUsd: 0.001 });
+    const bad = { ...withUsage, response: { ...withUsage.response, usage: { promptTokens: -1, completionTokens: 2 } } };
+    expect(() => parseCassette(serializeCassette(cassetteOf(bad)))).toThrow('promptTokens');
+  });
+
 });
 
 describe('replayScript', () => {
