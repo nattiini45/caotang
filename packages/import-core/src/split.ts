@@ -217,6 +217,10 @@ interface Fact {
   emptyBefore: number;
   emptyAfter: number;
   unit: string | undefined;
+  chapter: boolean;
+  part: boolean;
+  partDepth: number | undefined;
+  topLevel: boolean;
   styleName: string | undefined;
   toc: boolean;
 }
@@ -270,6 +274,10 @@ function factsOf(blocks: ImportBlock[]): Fact[] {
       emptyBefore: src?.emptyBefore ?? 0,
       emptyAfter: src?.emptyAfter ?? 0,
       unit: src?.sourceUnit,
+      chapter: src?.chapter === true,
+      part: src?.part === true,
+      partDepth: src?.partDepth,
+      topLevel: src?.topLevel === true,
       styleName: src?.styleName,
       toc: !!src?.toc || (b.kind === 'para' && isTocStyle(src?.styleName)),
     };
@@ -323,6 +331,8 @@ interface Role {
   consume: boolean;
   title?: string;
   reason: SplitReason;
+  /** A part's zero-based nesting depth, or the count of open Parts a reader-declared chapter belongs inside. */
+  partDepth?: number;
   /** An epilogue when the book has Parts: a chapter at the top level, after the last part, not inside it. */
   topLevel?: boolean;
 }
@@ -377,7 +387,8 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
         if (f.level === top) countAtTop++;
       }
       const chosenLevel = rules.chapters.kind === 'heading' ? rules.chapters.level : 0;
-      if (top === minLevel && countAtTop === 1 && chosenLevel !== top) titleIndex = firstHeading;
+      const hasDeclaredChapter = facts.some((fact) => fact.chapter);
+      if (!hasDeclaredChapter && top === minLevel && countAtTop === 1 && chosenLevel !== top) titleIndex = firstHeading;
     }
   }
 
@@ -425,9 +436,13 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
   const styles = [...styleCount].filter(([, c]) => c >= 2).map(([styleName, count]) => ({ styleName, count }));
 
   // --- Step B: resolve the chapter rule. ---
+  const chapterRuleWasAuto = rules.chapters.kind === 'auto';
   let chapterRule: ChapterRule = rules.chapters;
   if (chapterRule.kind === 'auto') {
-    if (usedLevels.some((l) => (levelCount.get(l) ?? 0) >= 2)) {
+    const declared = usedLevels.find((level) => facts.some((fact, index) => index !== titleIndex && !tocSet.has(index) && fact.level === level && fact.chapter));
+    if (declared !== undefined) {
+      chapterRule = { kind: 'heading', level: declared };
+    } else if (usedLevels.some((l) => (levelCount.get(l) ?? 0) >= 2)) {
       const l0 = usedLevels.find((l) => (levelCount.get(l) ?? 0) >= 2) as number;
       const l1 = usedLevels.find((l) => l > l0 && (levelCount.get(l) ?? 0) >= 2);
       chapterRule = { kind: 'heading', level: l1 !== undefined && levelLooksLikeParts(facts, l0, titleIndex) ? l1 : l0 };
@@ -448,17 +463,32 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
     case 'heading': {
       const level = chapterRule.level;
       let partLevel = 0;
-      for (const l of usedLevels) if (l < level && (levelCount.get(l) ?? 0) >= 2) partLevel = l;
+      // Reader-declared Parts keep their own nesting depth; generic heading imports still need a repeated level.
+      const declaredParts = new Set(facts.filter((fact) => fact.part).map((fact) => fact.level));
+      const declaredPartBase = declaredParts.size === 0 ? 0 : Math.min(...declaredParts);
+      if (declaredParts.size > 0) partLevel = declaredPartBase;
+      else for (const l of usedLevels) if (l < level && (levelCount.get(l) ?? 0) >= 2) partLevel = l;
       if (partLevel) partsInfo = { level: partLevel };
       for (let i = 0; i < n; i++) {
         const f = facts[i] as Fact;
         if (f.level === 0 || i === titleIndex || tocSet.has(i) || isBackName(i)) continue;
         const reason: SplitReason = { source: 'heading', level: f.level };
-        if (f.level === partLevel && f.special) {
+        if (f.part) {
+          roles[i] = { type: 'part', consume: true, title: f.text, reason, partDepth: f.partDepth ?? Math.max(0, f.level - declaredPartBase) };
+        } else if (f.chapter && chapterRuleWasAuto) {
+          roles[i] = {
+            type: 'chapter',
+            consume: true,
+            title: f.text,
+            reason,
+            ...(declaredParts.size > 0 ? { partDepth: f.partDepth ?? Math.max(0, f.level - declaredPartBase - 1) } : {}),
+            ...(partLevel && (f.special === 'epilogue' || f.topLevel) ? { topLevel: true } : {}),
+          };
+        } else if (declaredParts.size === 0 && f.level === partLevel && f.special) {
           roles[i] = { type: 'chapter', consume: true, title: f.text, reason, topLevel: true };
-        } else if (f.level === partLevel) roles[i] = { type: 'part', consume: true, title: f.text, reason };
+        } else if (declaredParts.size === 0 && f.level === partLevel) roles[i] = { type: 'part', consume: true, title: f.text, reason };
         else if (f.level <= level) {
-          roles[i] = { type: 'chapter', consume: true, title: f.text, reason, ...(partLevel && f.special === 'epilogue' ? { topLevel: true } : {}) };
+          roles[i] = { type: 'chapter', consume: true, title: f.text, reason, ...(partLevel && (f.special === 'epilogue' || f.topLevel) ? { topLevel: true } : {}) };
         }
       }
       break;
@@ -1001,6 +1031,7 @@ function buildTree(
   let front: Chunk | null = null;
   let backChunk: Chunk | null = null;
   let part: ProposedFolder | null = null;
+  const partStack: ProposedFolder[] = [];
   let chapter: ProposedFolder | null = null;
   let scene: Chunk | null = null;
   let sceneIsText = false;
@@ -1110,8 +1141,15 @@ function buildTree(
         if (mode === 'back') closeBack();
         mode = 'body';
         partCount++;
+        const depth = role.partDepth ?? 0;
         part = { kind: 'folder', id: `part-${i}`, role: 'part', title: role.title ?? '', startBlock: i, words: 0, children: [] };
-        if (!flatten) tree.push(part);
+        if (!flatten) {
+          partStack.length = depth;
+          const parent = depth > 0 ? partStack[depth - 1] : undefined;
+          if (parent !== undefined) parent.children.push(part);
+          else tree.push(part);
+          partStack[depth] = part;
+        }
         pendingOwners.push(i);
         continue;
       }
@@ -1120,7 +1158,13 @@ function buildTree(
         closeChapter();
         if (mode === 'back') closeBack();
         mode = 'body';
-        if (role.topLevel) part = null;
+        if (role.topLevel) {
+          part = null;
+          partStack.length = 0;
+        } else if (!flatten && role.partDepth !== undefined) {
+          partStack.length = role.partDepth;
+          part = role.partDepth === 0 ? null : (partStack[role.partDepth - 1] ?? null);
+        }
         chapter = { kind: 'folder', id: `chapter-${i}`, role: 'chapter', title: role.title ?? '', startBlock: i, words: 0, children: [] };
         if (part && flatten) chapter.keywords = [part.title];
         if (part && !flatten) part.children.push(chapter);
@@ -1134,6 +1178,7 @@ function buildTree(
         closeChapter();
         if (mode === 'back') closeBack();
         part = null;
+        partStack.length = 0;
         mode = 'back';
         backChunk = newChunk(`back-${i}`, role.title ?? '', i);
         adopt(backChunk);

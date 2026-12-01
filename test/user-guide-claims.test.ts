@@ -730,7 +730,9 @@ describe('the import preview (#267)', () => {
     expect(read('apps/desktop/src/components/TweeImportDialog.tsx')).toContain('tweePreviewSource(');
     expect(guide).toContain('- **The import preview.** An import that brings in a whole book shows it first as a proposed binder beside its text');
     expect(guide).toContain('one **Undo** takes all of it back, pictures and codex entries included');
-    expect(guide).toContain('**Import Twee**, **Import Inklewriter**, **Import Highland**, **Import plain text…**, **Import RTF…**, **Import RTFD…**, **Import captions…**, **Import spreadsheet…**, **Import Plottr…**, **Import yWriter…**, **Import novelWriter zip…**, **Import Scapple…**, **Import novelWriter folder…**, **Import NovelCrafter zip…**, **Import NovelCrafter folder…**, **Import Word…**, **Import OpenDocument…**, **Import HTML…**, **Import EPUB…**, **Import AO3…** and **Import Kanka…** open it.');
+    expect(guide).toContain('**Import Twee**, **Import Inklewriter**, **Import Highland**, **Import plain text…**, **Import RTF…**, **Import RTFD…**, **Import captions…**, **Import spreadsheet…**, **Import Plottr…**, **Import yWriter…**, **Import novelWriter zip…**, **Import Scapple…**, **Import novelWriter folder…**, **Import NovelCrafter zip…**, **Import NovelCrafter folder…**, **Import Word…**, **Import OpenDocument…**, **Import HTML…**, **Import EPUB…**, **Import AO3…**, **Import Kanka…**, **Import Obsidian vault…** and **Import Obsidian zip…** open it.');
+    expect(guide).toContain('- **Import Obsidian vault…** reads an Obsidian vault folder');
+    expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **Obsidian-Vault importieren…** liest einen Obsidian-Vault-Ordner');
     expect(guide).toContain('- **Import yWriter…** reads a yWriter 7 `.yw7` project');
     expect(guide).toContain('Caotang does not have a compile exclusion');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **yWriter importieren…** liest ein yWriter-7-`.yw7`-Projekt');
@@ -778,9 +780,11 @@ describe('the import preview (#267)', () => {
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **Tabelle importieren…** liest eine tabellarische `.csv`-, `.tsv`- oder begrenzte `.txt`-Datei oder ein Arbeitsblatt einer Excel-`.xlsx`-Arbeitsmappe');
     expect(read('docs/architecture/import-table.md')).toContain('the writer chooses what the rows become and what each column means');
     expect(manuscript).toContain('htmlZipPreviewSource');
+    expect(manuscript).toContain("await import('../import-preview/obsidian-source.js')");
+    expect(manuscript).toContain('obsidianZipPreviewSource');
     expect(read('apps/desktop/src/components/Binder.tsx')).toContain('<ManuscriptImportActions />');
     const notYet = guide.slice(guide.indexOf('## What is not in this build yet'));
-    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, Markdown, TextBundle, captions, spreadsheet, Plottr, yWriter, novelWriter, Scapple, NovelCrafter, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview')
+    expect(notYet).toContain('the Twee, plain-text, RTF, RTFD, Markdown, TextBundle, Obsidian, captions, spreadsheet, Plottr, yWriter, novelWriter, Scapple, NovelCrafter, Word, OpenDocument, HTML, EPUB, AO3 and Kanka imports open the preview')
     expect(notYet).not.toContain('There is no **Import RTF** command yet');
     expect(changelog).toContain('**One import preview for every structured import.**');
     expect(read('docs/architecture/import-preview.md')).toContain('## 5. The commit: `binder.importTree`');

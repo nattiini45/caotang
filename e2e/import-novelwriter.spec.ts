@@ -22,7 +22,7 @@ async function sceneMetaOf(page: Page): Promise<Record<string, { pov?: string; e
 }
 
 const chooseZip = async (page: Page, bytes: Uint8Array = SAMPLE, name = 'sample.zip'): Promise<void> => {
-  await page.locator('input[accept=".zip,application/zip"]').setInputFiles({ name, mimeType: 'application/zip', buffer: Buffer.from(bytes) });
+  await page.getByTestId('novelwriter-zip-input').setInputFiles({ name, mimeType: 'application/zip', buffer: Buffer.from(bytes) });
 };
 
 test('a novelWriter zip offers its structure and tagged notes, and Import writes them as one step', async ({ page }) => {

@@ -35,6 +35,14 @@ export interface Signals {
   sourceUnit?: string;
   /** The block is part of a generated table of contents (a Word TOC field, an EPUB `toc` landmark). */
   toc?: boolean;
+  /** A heading the reader already knows is a chapter boundary (a Longform scene, #281). */
+  chapter?: boolean;
+  /** A heading the reader already knows is a Part boundary (a Longform Part, #281). */
+  part?: boolean;
+  /** On a Part, its zero-based nesting depth; on a declared chapter, how many open Parts contain it. */
+  partDepth?: number;
+  /** A chapter that closes any open Part and stands at the top level (a Longform scene outside every Part, #281). */
+  topLevel?: boolean;
 }
 
 /** Why a reader could not keep a block (or part of it) as it was. The reader's own words go in `LossWarning.message`. */
