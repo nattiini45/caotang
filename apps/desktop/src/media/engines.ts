@@ -34,7 +34,7 @@ export {
   type ShotMeta,
 } from '@caotang/storyboard';
 export { checkShotMeta, readShotMeta, storedValueOf } from '@caotang/storyboard';
-export { displayNumbers, planMoveShot, shotsIn } from '@caotang/storyboard';
+export { displayNumberOf, displayNumbers, planMoveShot, shotsIn, shotsInBinderOrder } from '@caotang/storyboard';
 export type { ShotCommand } from '@caotang/storyboard';
 export { shotFieldOf } from '@caotang/storyboard';
 export { listAssets, readImage } from '@caotang/storyboard';

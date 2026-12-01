@@ -6,7 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, firstChapter, idOf, trace, traceNames, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, createProject, firstChapter, idOf, trace, traceNames, waitForSaved, showInkSource } from './support.js';
 
 const SCENE_TEXT = 'INT. LIGHTHOUSE - NIGHT\n\nThe lamp turns.\n';
 const INK_TEXT = '=== start ===\nAlice: Hello.\n* [Wave] -> wave\n* [Leave] -> END\n\n=== wave ===\nAlice: Bye.\n-> END\n';
@@ -56,6 +56,7 @@ test('the text of a screenplay scene and of a dialogue container survives a relo
   await page.getByRole('textbox', { name: 'Fountain source' }).fill(SCENE_TEXT);
 
   await makeUnder(page, 'Manuscript', 'New dialogue here');
+  await showInkSource(page);
   await page.getByRole('textbox', { name: 'Ink source' }).fill(INK_TEXT);
   await waitForSaved(page);
 
@@ -70,6 +71,7 @@ test('the text of a screenplay scene and of a dialogue container survives a relo
   await expect(page.getByRole('region', { name: 'Screenplay: Untitled scene' })).toContainText('The lamp turns.');
 
   await binderTitle(page, 'Untitled dialogue').click();
+  await showInkSource(page);
   await expect(page.getByRole('textbox', { name: 'Ink source' })).toHaveValue(INK_TEXT);
 });
 
@@ -77,6 +79,7 @@ test('the graph follows the Ink once the writer pauses, and Add line ids asks be
   await createProject(page, PROJECT);
   await makeUnder(page, 'Manuscript', 'New dialogue here');
 
+  await showInkSource(page);
   await page.getByRole('textbox', { name: 'Ink source' }).fill(INK_TEXT);
   // The graph reads the text on idle, so the knot named in the text is drawn once the writer has paused.
   await expect(page.getByRole('button', { name: /^wave:/ })).toBeVisible();
@@ -127,6 +130,7 @@ test('each media format compiles through the bus from the Compile dialog, and do
   await page.getByRole('textbox', { name: 'Fountain source' }).fill(SCENE_TEXT);
 
   await makeUnder(page, 'Manuscript', 'New dialogue here');
+  await showInkSource(page);
   await page.getByRole('textbox', { name: 'Ink source' }).fill(INK_TEXT);
   // The dialogue table refuses a spoken line with no id, so the writer adds them first, as the dialog says.
   await page.getByRole('button', { name: /^Add line ids to \d+ lines?$/ }).click();

@@ -9,7 +9,7 @@ import { createGoalScene } from './goal-scene-flow.js';
 import { searchWhileTyping } from './text-search-flow.js';
 import { scanStartupCancellation } from './harness-worker-flow.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, firstChapter, waitForSaved, writerText, chooseInterfaceLanguage} from './support.js';
+import { binderTitle, createProject, firstChapter, waitForSaved, writerText, chooseInterfaceLanguage, showInkSource } from './support.js';
 
 /**
  * The production build, smoke-tested. This spec runs only in the `production-preview` project (playwright.config.ts), against
@@ -489,6 +489,7 @@ test('the Ink compiler is a chunk of its own: a project with no dialogue never f
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Dialogue: Untitled dialogue' })).toBeVisible();
   expect(chunks()).toContain('ink-full');
+  await showInkSource(page);
   await page.getByRole('textbox', { name: 'Ink source' }).fill('=== start ===\nAlice: Hello.\n* [Leave] -> END\n');
   await expect(page.getByRole('button', { name: /^start:/ })).toBeVisible();
   await waitForSaved(page);

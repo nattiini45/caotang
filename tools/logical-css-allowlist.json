@@ -60,6 +60,12 @@
       "context": "CSSProperties",
       "property": "paddingLeft",
       "count": 1
+    },
+    {
+      "file": "media/script-view.css",
+      "context": ".av-mode-indicator",
+      "property": "left",
+      "count": 1
     }
   ]
 }

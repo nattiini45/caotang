@@ -16,7 +16,7 @@ are not imported. A missing, unreadable or non-UTF-8 document is empty in the im
 than rejecting the whole project.
 
 §2 Manuscript structure. In `NOVEL` documents with the DOCUMENT layout, Markdown headings carry the structure: `#` a part, `##` a chapter and
-`###` a scene; `####` stays in the scene text as a section heading. Text directly under a part or chapter heading is
+`###` a scene; `####` stays in the scene text as a section heading. The current part and chapter continue across consecutive document files until another part or chapter heading opens one; a document with no headings at all starts its own item-named chapter. Text directly under a part or chapter heading is
 imported as a scene because Caotang folders hold no text, and that approximation is named in the losses. `%Synopsis:`
 and `%Short:` comments become synopsis text (the two prefixes are interchangeable); other `%` comments become scene notes,
 or a Comments section on a note's Research or codex page, rather than story text. `%~` ignored text stays out and is counted.

@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readFolded } from '../tools/fragments.mjs';
 
 const repoRoot = resolve(__dirname, '..');
 
@@ -160,7 +161,7 @@ describe('the not-in-this-build lists name only what is missing', () => {
 
   it('the changelog’s known limits name no built feature, in any of its bullets', () => {
     // The whole section is read, not only the "Not in this build" bullet: the stale continuity-check claim was a bullet of its own.
-    const limits = sectionsUnder(read('CHANGELOG.md'), '### Known limits');
+    const limits = sectionsUnder(readFolded('changelog'), '### Known limits');
     expect(limits.split('\n').some((line) => line.startsWith('- **Not in this build:**')), 'the changelog has a "Not in this build" line').toBe(true);
     for (const feature of BUILT_FEATURES) expect(limits, `names ${feature.name} as missing`).not.toMatch(feature.pattern);
   });

@@ -14,7 +14,7 @@ async function checksum(master: Uint8Array): Promise<Uint8Array> {
 
 /**
  * The master key as text a writer can print: version byte, key, a 4-byte checksum, in Crockford base32 and
- * groups of five. 60 characters; a mistyped one is caught by the checksum, not by a failed decrypt.
+ * groups of five. 60 characters; a mistyped one is caught by the 32-bit checksum (about 1 in 4.3 × 10⁹ slips through), not by a failed decrypt.
  */
 export async function encodeRecoveryKey(master: SecretKey): Promise<string> {
   if (master.role !== 'master') throw new CryptoError('invalid-argument', 'a recovery key encodes the master key');
@@ -25,11 +25,11 @@ export async function encodeRecoveryKey(master: SecretKey): Promise<string> {
   return groups.join('-');
 }
 
-/** Accepts the printed form in any case, with or without dashes and spaces; O reads as 0, and I or L as 1. */
+/** Accepts the printed form in any case, with or without dashes and any whitespace (a non-breaking space included); O reads as 0, and I or L as 1. */
 export async function decodeRecoveryKey(text: string): Promise<SecretKey> {
   let clean = '';
   for (const ch of text.toUpperCase()) {
-    if (ch === '-' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') continue;
+    if (ch === '-' || /\s/u.test(ch)) continue;
     clean += ch === 'O' ? '0' : ch === 'I' || ch === 'L' ? '1' : ch;
   }
   const bytes = decodeBase32(clean);

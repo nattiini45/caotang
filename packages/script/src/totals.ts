@@ -42,6 +42,41 @@ export function segmentTiming(lines: readonly ScriptLine[], cues: readonly Scrip
   return { speechEndSec: roundSeconds(speechEnd), durationSec: roundSeconds(end), timed: true };
 }
 
+/** True when a cue's derived offset sits on a speech clock that already contains an estimate (§4). */
+export function cueOffsetHasEstimate(segment: ScriptSegment, cue: ScriptCue): boolean {
+  if (cue.atDeclared) return false;
+  return segment.lines.some((line) => line.line < cue.line && line.durationSec !== undefined && !line.declared);
+}
+
+/**
+ * True when the duration §4 chooses for a segment depends on a speech-rate estimate. An estimate inside the speech can be
+ * covered by a later, fully declared cue end: then the segment's duration is exact even though the line's own duration is not.
+ */
+export function segmentHasEstimate(segment: ScriptSegment): boolean {
+  if (segment.durationSec === undefined) return false;
+  let speechEnd = 0;
+  let speechEstimated = false;
+  for (const line of segment.lines) {
+    if (line.durationSec === undefined) continue;
+    speechEnd += line.durationSec;
+    if (!line.declared) speechEstimated = true;
+  }
+  speechEnd = roundSeconds(speechEnd);
+  let end = speechEnd;
+  let endEstimated = speechEstimated && speechEnd > 0;
+  for (const cue of segment.cues) {
+    const cueEnd = cue.forSec !== undefined ? cue.atSec + cue.forSec : cue.under ? speechEnd : cue.atSec;
+    const cueEstimated = cue.forSec !== undefined ? cueOffsetHasEstimate(segment, cue) : cue.under ? speechEstimated && speechEnd > 0 : cueOffsetHasEstimate(segment, cue);
+    if (cueEnd > end) {
+      end = cueEnd;
+      endEstimated = cueEstimated;
+    } else if (cueEnd === end && cueEnd > 0) {
+      endEstimated = endEstimated || cueEstimated;
+    }
+  }
+  return endEstimated;
+}
+
 /** The episode totals over its segments, in body order: the `AnimaticTotals` shape (§2). */
 export function scriptTotals(segments: readonly Pick<ScriptSegment, 'id' | 'durationSec'>[]): ScriptTotals {
   let seconds = 0;

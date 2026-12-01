@@ -188,6 +188,7 @@ describe('the record format', () => {
     s.write({ kind: 'context', at: 1, turnId: 't.turn-1', callIndex: 1, layers: [{ id: 'L0', tokens: 40 }], dropped: ['Codex: left out'] });
     s.write(request('t.turn-1', 1, [system, user('hello')]));
     s.write(response('t.turn-1', 1, 'hi'));
+    s.write({ kind: 'model.queued', at: 2, callId: 2, turnId: 't.turn-1', callIndex: 2, profileId: 'prv_1', 'gen_ai.request.model': 'model-x', outcome: 'cancelled', waitedMs: 40 });
     s.write({ kind: 'tool.call', at: 3, turnId: 't.turn-1', callId: 'c1', tool: 'doc.read', risk: 'read', params: { doc: 'Landing' } });
     s.write({ kind: 'tool.progress', at: 3.5, turnId: 't.turn-1', callId: 'c1', progress: 1, total: 4, message: 'Reading the shelf' });
     s.write({ kind: 'tool.result', at: 4, turnId: 't.turn-1', callId: 'c1', outcome: 'ok', startedAt: 3, finishedAt: 4, body: { text: 'The ferry' } });

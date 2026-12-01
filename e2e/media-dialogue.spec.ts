@@ -6,7 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, waitForSaved, writerText } from './support.js';
+import { binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, waitForSaved, writerText, showInkSource } from './support.js';
 
 const PROJECT = 'Night Shift';
 
@@ -39,6 +39,7 @@ async function caretOf(page: Page): Promise<number | null> {
 test('the Ink source draws its knots and diverts, and Tab completes a knot name after a divert', async ({ page }) => {
   await createProject(page, PROJECT);
   await makeDialogue(page);
+  await showInkSource(page);
   await inkSource(page).fill(`${INK}\n-> wa`);
 
   await expect(page.locator('.src-layer .tok-knot')).toHaveCount(2);
@@ -52,7 +53,9 @@ test('the Ink source draws its knots and diverts, and Tab completes a knot name 
 test('a graph card moves the caret to the header of its knot in the Ink text', async ({ page }) => {
   await createProject(page, PROJECT);
   await makeDialogue(page);
+  await showInkSource(page);
   await inkSource(page).fill(INK);
+  await page.locator('.dlg-edit-mode').getByRole('radio').nth(0).click();
   // The graph reads the text once the writer pauses, so the card appears a moment after the fill.
   const card = page.getByRole('button', { name: /^wave:/ });
   await expect(card).toBeVisible();
@@ -61,6 +64,33 @@ test('a graph card moves the caret to the header of its knot in the Ink text', a
   await expect(inkSource(page)).toBeFocused();
   expect(await caretOf(page)).toBe(INK.indexOf('=== wave ==='));
 });
+
+test('the line editor edits one spoken line and one choice without moving their ids', async ({ page }) => {
+  await createProject(page, PROJECT);
+  await makeDialogue(page);
+  await showInkSource(page);
+  await inkSource(page).fill(INK);
+  await expect(page.getByRole('button', { name: /^wave:/ })).toBeVisible();
+
+  await page.getByRole('button', { name: /^Add line ids to \d+ lines?$/ }).click();
+  await page.getByRole('button', { name: /^Add \d+ line ids?$/ }).click();
+  const dialogueId = await idOf(page, 'Untitled dialogue');
+  await expect.poll(() => bodyOf(page, dialogueId)).toMatch(/Alice: Hello\. # lineId: l_/);
+  const before = (await bodyOf(page, dialogueId)) ?? '';
+  const lineId = /Alice: Hello\. # lineId: (l_[0-9A-HJKMNP-TV-Z]{10})/.exec(before)?.[1];
+  const choiceId = /\* \[Wave # lineId: (l_[0-9A-HJKMNP-TV-Z]{10}_c)\]/.exec(before)?.[1];
+  expect(lineId).toBeTruthy();
+  expect(choiceId).toBeTruthy();
+
+  await page.getByRole('radio', { name: 'Lines', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Line 2' })).toHaveValue('Hello.');
+  await page.getByRole('textbox', { name: 'Line 2' }).fill('Hi.');
+  await page.getByRole('textbox', { name: 'Line 3' }).fill('Wave back');
+  await expect.poll(() => bodyOf(page, dialogueId)).toContain(`Alice: Hi. # lineId: ${lineId}`);
+  await expect.poll(() => bodyOf(page, dialogueId)).toContain(`* [Wave back # lineId: ${choiceId}] -> wave`);
+  await waitForSaved(page);
+});
+
 
 test('a whole Ink story imports as one branching container per knot cluster, in one step', async ({ page }) => {
   await createProject(page, PROJECT);

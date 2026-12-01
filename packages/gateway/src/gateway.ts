@@ -141,6 +141,12 @@ export type GatewayTraceEvent =
    * have (§6). It carries the answering call's own `id`, so it lands in that call's record, between its request and its response.
    */
   | { readonly type: 'fallback'; readonly id: number; readonly from: { readonly profileId: string; readonly model: string }; readonly to: { readonly profileId: string; readonly model: string }; readonly reason: FallbackReason; readonly at: number }
+  /**
+   * A call ended while it waited for admission (§4), before any key was read or request sent: `cancelled` when the caller aborted,
+   * `abandoned` when the caller returned or threw into the iterator. Metadata only: it carries no request text, tool, header or
+   * preview, and no `request` or `response` event shares its `id`.
+   */
+  | { readonly type: 'queued'; readonly id: number; readonly profileId: string; readonly model: string; readonly role?: TaskRole; readonly turnId?: string; readonly callIndex?: number; readonly agentPath?: string; readonly outcome: 'cancelled' | 'abandoned'; readonly waitedMs: number; readonly at: number }
   /** The first delta of text or reasoning reached the caller. */
   | { readonly type: 'first-token'; readonly id: number; readonly at: number }
   /** One attempt ended, with the outcome its request-log line carries. A retry is an attempt of its own. */
@@ -439,16 +445,25 @@ export function createGateway(options: GatewayOptions): Gateway {
     // through a profile the resolver names for it. This refusal lands before any profile lookup or key reveal.
     assertRoleAllows(req.role, routed, req.step);
     const queuedProfile = targetOf(routed?.profileId ?? req.profileId);
+    const queuedAt = clock.now();
+    const tellQueued = async (): Promise<void> => {
+      const observe = observer;
+      if (observe === undefined || req.privatePayload === true) return;
+      const { traceQueued } = await import('./trace.js');
+      traceQueued(observe, req, queuedProfile, req.model ?? routed?.model ?? queuedProfile.defaultModel, ++calls, queuedAt, clock, signal?.reason === ITERATOR_ABANDONED);
+    };
     let release: () => void;
     try {
       release = await limiter.acquire(queuedProfile.id, req.role === 'background', signal);
     } catch (error) {
       if (!(error instanceof CallerCancelled)) throw error;
+      await tellQueued();
       yield { finishReason: 'error', usage: ZERO };
       return;
     }
     try {
       if (signal?.aborted) {
+        await tellQueued();
         yield { finishReason: 'error', usage: ZERO };
         return;
       }

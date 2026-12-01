@@ -54,7 +54,7 @@ const VIEW_NAMES: Readonly<Record<ModernView, () => string>> = {
   pictures: () => t`Pictures`,
 };
 
-const DOCUMENT_ICONS = { scene: 'scene', screenplay: 'screenplay', dialogue: 'ask', storyboard: 'board', 'comic-page': 'comic' } as const;
+const DOCUMENT_ICONS = { scene: 'scene', screenplay: 'screenplay', dialogue: 'ask', storyboard: 'board', 'comic-page': 'comic', 'av-script': 'screenplay' } as const;
 
 /** A view's visible name, for the title capsule's breadcrumb and **⋯**. */
 export function viewName(view: ModernView): string {

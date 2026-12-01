@@ -3,7 +3,8 @@
  * What .github/workflows/release.yml asks of the repository when a `v*` tag is pushed.
  *
  *   node tools/release.mjs check <tag>      fails unless the tag names the version in packages/mcp-server/package.json,
- *                                           packages/mcp-server/manifest.json and server.json
+ *                                           packages/mcp-server/manifest.json and server.json, or while changelog.d
+ *                                           still holds fragments that are not folded into CHANGELOG.md
  *   node tools/release.mjs notes <version>  prints the CHANGELOG.md section of that version, for the release notes
  *
  * The release asset is built from the tagged source, so a tag that disagrees with those three files would publish a bundle
@@ -13,6 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFragments } from './fragments.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const TAG = /^v\d+\.\d+\.\d+$/;
@@ -56,6 +58,8 @@ function main(argv) {
       manifestVersion: readJson('packages/mcp-server/manifest.json').version,
       serverVersion: readJson('server.json').version,
     });
+    const unfolded = readFragments('changelog').length;
+    if (unfolded > 0) problems.push(`changelog.d holds ${unfolded} fragment(s) not yet in CHANGELOG.md; run node tools/fragments.mjs fold and commit`);
     for (const problem of problems) console.error(problem);
     return problems.length === 0 ? 0 : 1;
   }

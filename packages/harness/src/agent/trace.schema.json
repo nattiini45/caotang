@@ -10,7 +10,7 @@
     "seq": { "type": "integer", "minimum": 0, "description": "Increases down the file." },
     "at": { "type": "number", "description": "Milliseconds on the clock the session was given." },
     "sessionId": { "type": "string" },
-    "kind": { "enum": ["header", "turn.start", "machine", "message", "model.request", "model.response", "context", "tool.call", "tool.result", "tool.progress", "card", "rule.approved", "ladder", "hook", "turn.end"] },
+    "kind": { "enum": ["header", "turn.start", "machine", "message", "model.request", "model.response", "model.queued", "context", "tool.call", "tool.result", "tool.progress", "card", "rule.approved", "ladder", "hook", "turn.end"] },
     "truncated": { "type": "object", "required": ["chars"], "properties": { "chars": { "type": "integer", "minimum": 1 } }, "description": "Present when the record was cut to the 64 KB record cap: the characters left out." }
   },
   "oneOf": [
@@ -20,6 +20,7 @@
     { "$ref": "#/$defs/message" },
     { "$ref": "#/$defs/model.request" },
     { "$ref": "#/$defs/model.response" },
+    { "$ref": "#/$defs/model.queued" },
     { "$ref": "#/$defs/context" },
     { "$ref": "#/$defs/tool.call" },
     { "$ref": "#/$defs/tool.result" },
@@ -43,7 +44,7 @@
       "required": ["format", "app", "project"]
     },
     "turn.start": {
-      "properties": { "kind": { "const": "turn.start" }, "turnId": { "type": "string" }, "intent": { "$ref": "#/$defs/text" } },
+      "properties": { "kind": { "const": "turn.start" }, "turnId": { "type": "string" }, "intent": { "$ref": "#/$defs/text" }, "languages": { "type": "object", "required": ["ui", "project"], "properties": { "ui": { "type": "string" }, "project": { "type": "string" } }, "description": "The languages the turn pinned at its start." } },
       "required": ["turnId", "intent"]
     },
     "machine": {
@@ -118,6 +119,22 @@
         "error": { "type": "object", "required": ["kind", "message"] }
       },
       "required": ["callId", "finishedAt", "attempts", "tries", "gen_ai.response.finish_reasons", "content", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "usageSource"]
+    },
+    "model.queued": {
+      "description": "A call that ended while it waited for admission: nothing was sent and no key was read. Metadata only.",
+      "properties": {
+        "kind": { "const": "model.queued" },
+        "callId": { "type": "integer" },
+        "turnId": { "type": "string" },
+        "callIndex": { "type": "integer", "minimum": 1 },
+        "agentPath": { "type": "string" },
+        "profileId": { "type": "string" },
+        "gen_ai.request.model": { "type": "string" },
+        "role": { "type": "string" },
+        "outcome": { "enum": ["cancelled", "abandoned"] },
+        "waitedMs": { "type": "number", "minimum": 0 }
+      },
+      "required": ["callId", "profileId", "gen_ai.request.model", "outcome", "waitedMs"]
     },
     "context": {
       "properties": {

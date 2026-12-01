@@ -14,6 +14,10 @@ function project(): ProjectState {
   Object.assign(nodeById(state, 'n_SCENE00001') as TreeNode, { kind: 'screenplay' });
   addDocument(state, { parentId: 'manuscript', title: 'Empty scene', id: 'n_EMPTY00001', body: '', now: NOW });
   Object.assign(nodeById(state, 'n_EMPTY00001') as TreeNode, { kind: 'screenplay' });
+  addDocument(state, { parentId: 'manuscript', title: 'Episode 1', id: 'n_EPISODE001', body: '## Cold open\nNarrator: Hello.', now: NOW });
+  Object.assign(nodeById(state, 'n_EPISODE001') as TreeNode, { kind: 'av-script' });
+  addFolder(state, { parentId: 'manuscript', title: 'Not an episode', id: 'n_FOLDAV0001', now: NOW });
+  Object.assign(nodeById(state, 'n_FOLDAV0001') as TreeNode, { kind: 'av-script' });
   addDocument(state, { parentId: 'manuscript', title: 'Ink', id: 'n_DIALOG0001', body: '-> END', now: NOW });
   Object.assign(nodeById(state, 'n_DIALOG0001') as TreeNode, { type: 'dialogue', kind: 'branching' });
   addDocument(state, { parentId: 'manuscript', title: 'A line', id: 'n_BEAT000001', body: 'Hi.', now: NOW });
@@ -46,6 +50,10 @@ test.describe('which view a node gets', () => {
     expect(mediaKindOf(nodeOf(project(), 'n_BOARD00001'))).toBe('storyboard');
   });
 
+  test('an AV script document gets the episode view', () => {
+    expect(mediaKindOf(nodeOf(project(), 'n_EPISODE001'))).toBe('av-script');
+  });
+
   test('a dialogue container gets the dialogue view', () => {
     expect(mediaKindOf(nodeOf(project(), 'n_DIALOG0001'))).toBe('dialogue');
   });
@@ -62,5 +70,6 @@ test.describe('which view a node gets', () => {
     const state = project();
     expect(mediaKindOf(nodeOf(state, 'n_DOCBOARD01'))).toBeNull();
     expect(mediaKindOf(nodeOf(state, 'n_FOLDSCRN01'))).toBeNull();
+    expect(mediaKindOf(nodeOf(state, 'n_FOLDAV0001'))).toBeNull();
   });
 });

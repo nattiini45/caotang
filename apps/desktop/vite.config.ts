@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { lingui } from '@lingui/vite-plugin';
@@ -42,6 +43,23 @@ function retryChunkUrl(urlPath: string, sourcePath: string, exportName: string, 
       if (resolved === null) throw new Error(`The retryable module ${source} did not resolve.`);
       const ref = this.emitFile({ type: 'chunk', id: resolved.id, name });
       return { code: `export const ${exportName} = import.meta.ROLLUP_FILE_URL_${ref};\n`, map: null };
+    },
+  };
+}
+
+/**
+ * The dev server's counterpart of `retryChunkUrl`: Vite serves the module as source, so its URL is the source file's own, and a fresh
+ * query asks for it again after a failed load. Vitest does not load this config, so its module mocks still see the ordinary import.
+ */
+function retrySourceUrl(urlPath: string, sourcePath: string, exportName: string): Plugin {
+  const urlModule = fileURLToPath(new URL(urlPath, import.meta.url)).replaceAll('\\', '/');
+  const source = posix.relative(posix.dirname(urlPath), sourcePath);
+  return {
+    name: `caotang-retry-source-url-${exportName}`,
+    apply: 'serve',
+    transform(_code, id) {
+      if (id.replaceAll('\\', '/') !== urlModule) return null;
+      return { code: `export const ${exportName} = new URL('./${source}', import.meta.url).href;\n`, map: null };
     },
   };
 }
@@ -152,6 +170,7 @@ export default defineConfig(({ command, mode }) => ({
     lingui({ macroTransform: true, failOnCompileError: true }), react(), thirdPartyNotices(),
     retryChunkUrl('src/i18n/de-catalogue-url.ts', 'src/i18n/locales/de/messages.po', 'deCatalogueUrl', 'messages'),
     retryChunkUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl', 'run-recovery'),
+    retrySourceUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl'),
     retryChunkUrl('src/workers/harness-worker-url.ts', 'src/workers/harness-worker.ts', 'harnessWorkerUrl', 'harness-worker'),
     retryChunkUrl('src/app/text-search-worker-url.ts', 'src/app/text-search.worker.ts', 'textSearchWorkerUrl', 'text-search.worker'),
     retryChunkUrl('src/import-preview/reader-worker-url.ts', 'src/import-preview/reader.worker.ts', 'readerWorkerUrl', 'reader.worker'),

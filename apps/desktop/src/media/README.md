@@ -1,13 +1,13 @@
-# Media views (screenplay, branching dialogue, storyboard)
+# Media views (screenplay, branching dialogue, storyboard, AV script)
 
-React views for the three media engines in the app: the screenplay scene, the storyboard board (with the video prompt
-pack as its second tab) and the dialogue container. The centre pane mounts them (`components/Workspace.tsx`), and the
+React views for the media engines in the app: the screenplay scene, the storyboard board (with the video prompt
+pack as its second tab), the dialogue container and the AV episode. The centre pane mounts them (`components/Workspace.tsx`), and the
 binder makes their nodes (`media/create-menu.ts`, through `binder.create`).
 
 ## What a writer can do
 
-- **Make a node.** A chapter's context menu offers *New screenplay scene here*, *New storyboard here* and *New dialogue
-  here*. A storyboard's offers *New shot here*. Each is a `binder.create`, so the bus checks the kind and the parent. A
+- **Make a node.** A chapter's context menu offers *New screenplay scene here*, *New storyboard here*, *New dialogue
+  here* and *New show here*. A storyboard's offers *New shot here*, and a show's offers *New episode here*. Each is a `binder.create`, so the bus checks the kind and the parent. A
   storyboard holds only shots, and a shot lives only in a storyboard: the bus refuses a move or a create that breaks either.
 - **Write a screenplay scene.** The Script tab draws the scene as it reads; the Source tab edits the Fountain text, with
   the headings, cues, parentheticals, transitions and notes drawn in their own styles over it; the Pages tab shows the
@@ -18,8 +18,11 @@ binder makes their nodes (`media/create-menu.ts`, through `binder.create`).
   uses. Two route chords leave the text alone and go to the binder's facts about the scene: the section chord selects the folder
   the scene is in and focuses its binder row, and the synopsis chord focuses the scene's synopsis in the inspector (`routeChord`,
   element-menu.ts; the shell's `onSourceRoute`).
-- **Write a dialogue container.** The Ink text sits under the outline, with its knots, stitches, choices, diverts,
-  declarations and tags drawn in their own styles. Tab after a divert arrow completes the knot or stitch name. Clicking a
+- **Write a dialogue container.** The Lines editor is the default writing surface: one row edits the words of one spoken
+  line or choice label while its speaker, conditions, divert and stable line id stay in place. The Source editor keeps the
+  Ink text under the outline, with its knots, stitches, choices, diverts,
+  declarations and tags drawn in their own styles; structure, logic, insertion, deletion and reordering happen there.
+  Tab after a divert arrow completes the knot or stitch name. Clicking a
   card in the graph moves the caret to that knot's header in the text. Each choice's label is drawn on its arrow, and the
   choices list under the outline keeps it whole. The graph and the findings follow the text once the writer pauses (800 ms),
   and a codex change (an alias, a rename) is read at once. A compile error shows its line once. *Add line ids to N lines* asks first, then writes an id tag into each line that has none. A
@@ -31,6 +34,7 @@ binder makes their nodes (`media/create-menu.ts`, through `binder.create`).
   the Ink on save. The engine target picks the dialogue table's file: a `yarn-csv` container writes a Yarn Spinner strings
   file, and any other container writes the dialogue table. The locale fills each row's locale (the project's language when
   the container has none), and a container's own locale names its Ink story file (*Dialogue table and container settings*).
+- **Write and read an AV episode.** A show is a folder marked `show`, and its episode is a document marked `av-script` whose body stays Markdown. The Episode tab reads the parser's segments in writing order: spoken lines, unspoken text and cues, with speaker, modifiers, words and timings. The episode total, the timed-segment count, the speech rate and parser or settings notices sit beside the reading; a speech-rate estimate carries `≈`, while a declared bracket does not, and an untimed segment is marked and left out of the total. The Lines tab edits the words of one content line in each row while labels, timing brackets and minted ids stay in place; segment structure and insertion, deletion and reordering stay in Source. The Source tab edits the Markdown, decorates headings, labels, timing brackets and id tags, and mints the line and cue ids on the autosave cadence and before the view is left. It never rewrites a malformed or duplicate tag.
 - **Import a script, an Ink story or a Twee story.** The binder's *Import script* reads a `.fountain` or `.fdx` file: its sections become
   folders, and its scenes become screenplay documents, in one undo step (`screenplay.import`). A `.fdx` file is read with
   `importFdx` first and `FdxImportDialog` lists its scenes, sections, script notes, dual-dialogue pairs and notices, and its
@@ -90,6 +94,7 @@ their request through, is passed by the centre: it opens the agent drawer and su
 |---|---|---|
 | document with `kind: 'screenplay'` | `ScreenplayView` | in the editor's centre, in place of the prose editor |
 | dialogue container (`type: 'dialogue'`) | `DialogueView` | in the editor's centre, in place of the prose editor |
+| document with `kind: 'av-script'` | `ScriptView` | in the editor's centre, in place of the prose editor |
 | folder with `kind: 'storyboard'` | `StoryboardView` | in place of the corkboard, which the board is in shot mode |
 | a shot | none of its own | its storyboard shows, because a card is edited on the board |
 
@@ -99,8 +104,8 @@ editor (`activeDoc` skips it), so the editor and a media view never hold one doc
 Each view runs inside `MediaBoundary`, an error boundary, so a view that throws shows its fallback and the app keeps
 running.
 
-The storyboard, its prompt pack tab and the dialogue view are loaded when they are first opened (`React.lazy`, through
-`lazyView` in `components/lazy-view.tsx`); the screenplay view is not, as it is small and its package is the store's. Each
+Every media view, including the AV episode view and the script parser it uses, is loaded when it is first opened (`React.lazy`, through
+`lazyView` in `components/lazy-view.tsx`). Each
 view sits in a `LazyBoundary` inside `MediaBoundary`: a status line ("Loading Storyboard…") while the code arrives, and
 **Try again** and **Reload** if it cannot be fetched. A browser may keep a failed import for the life of the page, so
 Reload is the sure way out. The check in `e2e/lazy-views.spec.ts` holds a request, and refuses one, to show both.
@@ -114,11 +119,11 @@ card's picture survives a reload with no folder attached.
 ## Engine imports
 
 `engines.ts` is the only file in this folder that names an engine package. The desktop declares `@caotang/screenplay`,
-`@caotang/storyboard`, `@caotang/dialogue` and `@caotang/video-prompt-pack` as workspace dependencies, so the names are bare
+`@caotang/storyboard`, `@caotang/dialogue`, `@caotang/script` and `@caotang/video-prompt-pack` as workspace dependencies, so the names are bare
 specifiers.
 
-One exception is open: `ScreenplayPreview.tsx` imports `paginate` and `LAYOUT` from `@caotang/screenplay` directly, because
-`engines.ts` does not re-export them yet. Moving the two names into `engines.ts` removes the exception.
+Two exceptions are open: `ScreenplayPreview.tsx` imports `paginate` and `LAYOUT` from `@caotang/screenplay` directly, because
+`engines.ts` does not re-export them yet, and `ScriptView.tsx` imports `@caotang/script` directly so the route and create menu cannot pull the parser into the first-load bundle. Moving the screenplay names into `engines.ts` removes the first exception; the second is deliberate laziness.
 
 ## What the store keeps
 
@@ -126,7 +131,7 @@ One exception is open: `ScreenplayPreview.tsx` imports `paginate` and `LAYOUT` f
   node's line, and read back on load. An unknown kind string is kept; a metadata value of the wrong shape is dropped with
   a notice.
 - A body is named for its kind: `docs/<id>.fountain` for a screenplay, `docs/<id>.ink` for a dialogue container, and
-  `docs/<id>.md` for prose. A `.md` written before a kind had its own file still loads, and the next save writes the
+  `docs/<id>.md` for prose and an AV episode. A `.md` written before a kind had its own file still loads, and the next save writes the
   kind's file and removes that `.md`. A `.fountain` or `.ink` file no node owns is recovered as a screenplay or a dialogue container, under the
   manuscript's `Recovered` folder, where the binder shows it. A raw Ink file has no title of its own and is named
   *Recovered dialogue*.

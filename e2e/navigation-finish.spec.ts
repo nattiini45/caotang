@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { binderTitle, createProject, firstChapter, waitForSaved, chooseInterfaceLanguage, showInkSource } from './support.js';
 
 async function modern(page: Page): Promise<void> {
   await page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true }).click();
@@ -68,6 +68,7 @@ for (const shell of ['Classic', 'Modern'] as const) {
   test(`${shell}: dialogue keeps its Ink body when changing the presentation`, async ({ page }) => {
     test.setTimeout(90_000);
     await media(page, 'New dialogue here');
+    await showInkSource(page);
     const source = page.getByRole('textbox', { name: 'Ink source' });
     const ink = '-> start\n=== start ===\nMara: Hello.\n-> END\n';
     await source.fill(ink);
@@ -173,5 +174,6 @@ test('German document modes fit the narrow ornament and translate dialogue contr
   const modes = bar.getByRole('radiogroup', { name: 'Ansicht des Dialogs' });
   await expect(modes.getByRole('radio')).toHaveText(['Graph', 'Ink']);
   await modes.getByRole('radio', { name: 'Ink', exact: true }).click();
+  await showInkSource(page);
   await expect(page.getByRole('textbox', { name: 'Ink-Quelltext' })).toBeVisible();
 });
