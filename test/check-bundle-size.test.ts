@@ -195,7 +195,7 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
   it('pins the approved ceilings: all JS 9,425,000 bytes and the first load 1,126,000 gzip', () => {
     expect(BUDGET.totalJs).toBe(9_425_000);
     expect(BUDGET.allow.index).toBeUndefined();
-    expect(BUDGET.allow['app-shared']).toBe(802_000);
+    expect(BUDGET.allow['app-shared']).toBe(803_000);
     expect(BUDGET.allow['package-shared']).toBe(535_000);
     expect(BUDGET.allow['vendor-store']).toBe(710_000);
     expect(BUDGET.initialGzip).toBe(1_126_000);

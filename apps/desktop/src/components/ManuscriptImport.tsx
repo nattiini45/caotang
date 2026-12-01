@@ -340,71 +340,21 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
-  // NovelCrafter exports the manuscript and the codex separately, so the zip may be picked together with the manuscript file
-  // beside it (#292). One zip and at most one text file; the zip alone still works, and its own manuscript is used when it has one.
+  // The NovelCrafter picker itself is lazy too: the first load carries its buttons, not its cap and archive wiring (#292).
   const openNovelCrafterZip = async (files: readonly File[]): Promise<void> => {
-    const list = [...files];
-    const zips = list.filter((file) => /\.zip$/i.test(file.name));
-    const manuscripts = list.filter((file) => /\.(md|markdown|mdown|mkd|txt)$/i.test(file.name));
-    if (zips.length !== 1 || zips.length + manuscripts.length !== list.length) {
-      report({ text: t`Choose the NovelCrafter codex zip. A manuscript file beside it is imported with it.`, tone: 'error' });
-      return;
-    }
-    if (manuscripts.length > 1) {
-      report({ text: t`Choose one manuscript file beside the codex zip.`, tone: 'error' });
-      return;
-    }
-    const zip = zips[0] as File;
-    const file = manuscripts[0];
-    try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
-      const { MAX_TEXT_BYTES } = await import('@caotang/import-read/text');
-      if (zip.size > ARCHIVE_LIMITS.maxArchiveBytes) {
-        report({ text: t`This NovelCrafter zip is too large to import.`, tone: 'error' });
-        return;
-      }
-      if (file !== undefined && file.size > MAX_TEXT_BYTES) {
-        report({ text: t`This NovelCrafter manuscript is too large to import.`, tone: 'error' });
-        return;
-      }
-      const { novelcrafterZipPreviewSource } = await import('../import-preview/novelcrafter-source.js');
-      const bytes = new Uint8Array(await zip.arrayBuffer());
-      const manuscript = file === undefined ? undefined : { path: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
-      openImportPreview({ source: novelcrafterZipPreviewSource(zip.name, bytes, manuscript) });
-    } catch (failure) {
-      failed(zip, failure);
-    }
-  };
-
-  const openNovelCrafterFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
-    if (list.length === 0) return;
-    try {
-      const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
-      const total = list.reduce((sum, file) => sum + file.size, 0);
-      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
-        report({ text: t`The NovelCrafter export is too large to import.`, tone: 'error' });
-        return;
-      }
-      const { novelcrafterFolderPreviewSource } = await import('../import-preview/novelcrafter-source.js');
-      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
-      if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
-        report({ text: t`The NovelCrafter export is too large to import.`, tone: 'error' });
-        return;
-      }
-      openImportPreview({ source: novelcrafterFolderPreviewSource(top, read) });
-    } catch (failure) {
-      report({ text: t`The NovelCrafter export could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
-    }
+    const picker = await import('./novelcrafter-picker.js');
+    await picker.openNovelCrafterZip(files, report, failed);
   };
 
   const openNovelCrafterFolder = async (files: readonly File[]): Promise<void> => {
     const list = [...files];
     const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`NovelCrafter export`;
-    await openNovelCrafterFiles(top, list.map((file) => ({
+    const picker = await import('./novelcrafter-picker.js');
+    await picker.openNovelCrafterFiles(top, list.map((file) => ({
       path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
       size: file.size,
       read: async () => new Uint8Array(await file.arrayBuffer()),
-    })));
+    })), report);
   };
 
   const pickNovelCrafterFolder = async (): Promise<void> => {
@@ -414,7 +364,10 @@ export function ManuscriptImportActions(): ReactNode {
     }
     try {
       const picked = await pickedFolderFiles();
-      if (picked !== null) await openNovelCrafterFiles(picked.name, picked.files);
+      if (picked !== null) {
+        const picker = await import('./novelcrafter-picker.js');
+        await picker.openNovelCrafterFiles(picked.name, picked.files, report);
+      }
     } catch (failure) {
       report({ text: t`The NovelCrafter export could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
     }

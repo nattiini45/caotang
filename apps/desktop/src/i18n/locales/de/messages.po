@@ -8005,7 +8005,7 @@ msgid "Choose Next to go to the first change."
 msgstr "Wählen Sie Weiter, um zur ersten Änderung zu gehen."
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "Choose one manuscript file beside the codex zip."
 msgstr "Wählen Sie eine Manuskriptdatei neben dem Kodex-Zip."
 
@@ -8036,7 +8036,7 @@ msgid "Choose the models"
 msgstr "Wählen Sie die Modelle"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "Choose the NovelCrafter codex zip. A manuscript file beside it is imported with it."
 msgstr "Wählen Sie das NovelCrafter-Kodex-Zip. Eine Manuskriptdatei daneben wird zusammen mit ihm importiert."
 
@@ -25568,12 +25568,13 @@ msgstr "Die Notizen zu „<0/>“, Wort für Wort vom Alten zum Neuen ({wordsBef
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "The NovelCrafter export could not be read: {problem}"
 msgstr "Der NovelCrafter-Export konnte nicht gelesen werden: {problem}"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "The NovelCrafter export is too large to import."
 msgstr "Der NovelCrafter-Export ist zu groß für den Import."
 
@@ -27647,12 +27648,12 @@ msgid "This model takes none"
 msgstr "Dieses Modell nimmt keine"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "This NovelCrafter manuscript is too large to import."
 msgstr "Dieses NovelCrafter-Manuskript ist zu groß für den Import."
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "This NovelCrafter zip is too large to import."
 msgstr "Dieses NovelCrafter-Zip ist zu groß für den Import."
 

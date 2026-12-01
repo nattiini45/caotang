@@ -8005,7 +8005,7 @@ msgid "Choose Next to go to the first change."
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "Choose one manuscript file beside the codex zip."
 msgstr ""
 
@@ -8036,7 +8036,7 @@ msgid "Choose the models"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "Choose the NovelCrafter codex zip. A manuscript file beside it is imported with it."
 msgstr ""
 
@@ -25568,12 +25568,13 @@ msgstr ""
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "The NovelCrafter export could not be read: {problem}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "The NovelCrafter export is too large to import."
 msgstr ""
 
@@ -27647,12 +27648,12 @@ msgid "This model takes none"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "This NovelCrafter manuscript is too large to import."
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "This NovelCrafter zip is too large to import."
 msgstr ""
 
