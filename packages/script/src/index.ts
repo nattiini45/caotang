@@ -45,4 +45,4 @@ export {
 } from './settings.js';
 export { resolveScriptSpeaker, type ScriptSpeakerResolution } from './speakers.js';
 export { readBracket, readTiming, type BracketReading, type TimingNotice, type TimingRead } from './timing.js';
-export { roundSeconds, scriptTotals, segmentTiming, type SegmentTiming } from './totals.js';
+export { cueOffsetHasEstimate, roundSeconds, scriptTotals, segmentHasEstimate, segmentTiming, type SegmentTiming } from './totals.js';

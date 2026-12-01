@@ -361,8 +361,8 @@ describe('comic.balloon-coverage in the registry (comics.md §3.2)', () => {
     covered('pn_b', [balloon('bl_b', 'Hold the line!')], [cover('2. JONAH: Hold the line!', 'bl_b')]),
   ];
 
-  it('is registered after the lint, with a label and a spec-named place in the closed list', () => {
-    expect(DETERMINISTIC_CHECK_IDS.at(-1)).toBe('comic.balloon-coverage');
+  it('is registered after the lint and before the AV checks, with a label and a spec-named place in the closed list', () => {
+    expect(DETERMINISTIC_CHECK_IDS.indexOf('comic.balloon-coverage')).toBe(DETERMINISTIC_CHECK_IDS.indexOf('av.untimed-segment') - 1);
     expect(Object.keys(DETERMINISTIC_CHECKS)).toContain('comic.balloon-coverage');
     expect(DETERMINISTIC_CHECK_LABELS['comic.balloon-coverage']).toBe('A script line has no balloon, or a balloon no longer matches its script line');
   });

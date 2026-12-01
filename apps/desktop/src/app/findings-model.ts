@@ -65,6 +65,9 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'comic.em-dash': msg`A balloon uses an em dash instead of a double dash`,
   'comic.caps-policy': msg`A ß in a caps book will be lettered as SS`,
   'comic.balloon-coverage': msg`A script line has no balloon, or a balloon no longer matches its script line`,
+  'av.untimed-segment': msg`An AV segment has no timing and is left out of the episode total`,
+  'av.speaker-unknown': msg`An AV speaker matches no codex entry`,
+  'av.runtime-overrun': msg`An AV episode runs over its target runtime`,
 };
 
 const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
@@ -97,6 +100,8 @@ const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   staleAnchor: msg`Balloon’s script text changed`,
   brokenBalloon: msg`Balloon missing from its panel`,
   staleDocument: msg`Lettered from another script`,
+  'untimed-segment': msg`Segment without a timing`,
+  'runtime-overrun': msg`Over the target runtime`,
 };
 
 const REASON_LABELS: Readonly<Record<(typeof DISMISSAL_REASONS)[number]['id'], MessageDescriptor>> = {

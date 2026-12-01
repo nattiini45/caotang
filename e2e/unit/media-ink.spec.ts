@@ -115,7 +115,7 @@ test.describe('the binder menu for media nodes', () => {
     const items = mediaCreateItems(node({ id: 'n_CHAPTER001', type: 'folder', title: 'Chapter 1' }), (parentId, spec) =>
       made.push({ parentId, spec }),
     );
-    expect(labels(items)).toEqual(['New screenplay scene here', 'New storyboard here', 'New dialogue here', 'New comic here']);
+    expect(labels(items)).toEqual(['New screenplay scene here', 'New storyboard here', 'New dialogue here', 'New comic here', 'New show here']);
 
     for (const item of items) item.onSelect();
     expect(made).toEqual([
@@ -123,12 +123,22 @@ test.describe('the binder menu for media nodes', () => {
       { parentId: 'n_CHAPTER001', spec: { type: 'folder', kind: 'storyboard', title: 'Storyboard' } },
       { parentId: 'n_CHAPTER001', spec: { type: 'dialogue', kind: 'branching', title: 'Untitled dialogue' } },
       { parentId: 'n_CHAPTER001', spec: { type: 'folder', kind: 'comic', title: 'Untitled comic' } },
+      { parentId: 'n_CHAPTER001', spec: { type: 'folder', kind: 'show', title: 'Untitled show' } },
     ]);
   });
 
   test('a storyboard offers a shot and nothing else, because a storyboard holds only shots', () => {
     const board = node({ id: 'n_BOARD00001', type: 'folder', title: 'Board', kind: 'storyboard' });
     expect(labels(mediaCreateItems(board, () => undefined))).toEqual(['New shot here']);
+  });
+
+  test('a show offers an episode and nothing else, because a show holds episodes', () => {
+    const show = node({ id: 'n_SHOW000001', type: 'folder', title: 'Show', kind: 'show' });
+    const made: { parentId: string; spec: MediaCreateSpec }[] = [];
+    const items = mediaCreateItems(show, (parentId, spec) => made.push({ parentId, spec }));
+    expect(labels(items)).toEqual(['New episode here']);
+    items[0]?.onSelect();
+    expect(made).toEqual([{ parentId: 'n_SHOW000001', spec: { type: 'document', kind: 'av-script', title: 'Untitled episode' } }]);
   });
 
   test('a document offers no media entry, because a document is not a container', () => {

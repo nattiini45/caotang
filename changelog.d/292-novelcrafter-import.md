@@ -1,0 +1,5 @@
+---
+section: Added
+---
+
+- **Import NovelCrafter.** **Import NovelCrafter zip…** reads a NovelCrafter export zip and **Import NovelCrafter folder…** a folder of one, through the shared import preview in one undo step. Each codex folder under `characters/`, `locations/`, `objects/`, `lore/` and the like becomes a codex entry with its `aliases:` and `tags:`, confirmable in the preview; its description, the relations its `metadata.json` names (listed as Connections), its custom fields and its `notes.md` are kept in the entry's research text, and a thumbnail comes in as a picture. Any manuscript Markdown in the export is split into chapters and scenes with its front-matter synopses. Since NovelCrafter exports the manuscript and the codex separately, the manuscript file can be picked together with the codex zip: it becomes the manuscript, the zip supplies the codex and the pictures, and both import as one step; the export's own manuscript is then left out and listed. Progressions, chats, snippets and prompts stay in NovelCrafter and are listed; the DOCX manuscript waits for the Word reader (#279). The English and German guides describe the new import (#292).

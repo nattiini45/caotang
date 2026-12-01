@@ -6,7 +6,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { AnimaticTotals } from '../../storyboard/src/animatic.js';
-import { parseEpisode, scriptTotals, type ScriptTotals } from '../src/index.js';
+import { parseEpisode, scriptTotals, segmentHasEstimate, type ScriptTotals } from '../src/index.js';
 
 describe('ScriptTotals is the AnimaticTotals shape', () => {
   it('is the same type as AnimaticTotals (a type-only import, so the script package does not depend on storyboard at runtime)', () => {
@@ -68,5 +68,16 @@ describe('a segment is timed by its lines and declared cue durations', () => {
     // Seven words at 150 wpm is 2.8 s; one word is 0.4 s.
     const episode = parseEpisode('## A\nHOST: one two three four five six seven\nHOST: eight');
     expect(episode.totals).toEqual({ seconds: 3.2, timedCount: 1, untimed: [] });
+  });
+
+  it('says which segment durations depend on a speech-rate estimate', () => {
+    const estimated = parseEpisode('## A\nHOST: one two three\n## B\nHOST: exact [0:02]');
+    expect(estimated.segments.map(segmentHasEstimate)).toEqual([true, false]);
+  });
+
+  it('does not call a segment estimated when a declared cue end covers the estimate', () => {
+    const episode = parseEpisode('## A\nHOST: one two three\nMUSIC: Button [at 0:03] [0:01]');
+    expect(episode.segments[0]?.durationSec).toBe(4);
+    expect(segmentHasEstimate(episode.segments[0]!)).toBe(false);
   });
 });

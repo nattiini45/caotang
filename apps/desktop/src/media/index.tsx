@@ -3,7 +3,7 @@
  * has, or `null` when the node has none and the App shows what it showed before. The README says where App.tsx
  * mounts it.
  *
- * The stylesheet is imported here, so the App gets it by importing this module and nowhere else.
+ * The shared stylesheet is imported here, so the App gets it by importing this module and nowhere else; the AV view carries its own stylesheet in its lazy chunk.
  */
 
 import type { ReactNode } from 'react';
@@ -29,6 +29,7 @@ const DialogueView = lazyView(() => import('./DialogueView.js').then((module) =>
 const ScreenplayView = lazyView(() => import('./ScreenplayView.js').then((module) => ({ default: module.ScreenplayView })));
 const StoryboardView = lazyView(() => import('./StoryboardView.js').then((module) => ({ default: module.StoryboardView })));
 const ComicPageView = lazyView(() => import('./ComicPageView.js').then((module) => ({ default: module.ComicPageView })));
+const ScriptView = lazyView(() => import('./ScriptView.js').then((module) => ({ default: module.ScriptView })));
 
 export interface MediaViewProps {
   readonly session: ProjectSession;
@@ -119,6 +120,8 @@ function viewOf(node: TreeNode, props: MediaViewProps): ReactNode | null {
       );
     case 'comic-page':
       return <ComicPageView key={node.id} session={props.session} node={node} />;
+    case 'av-script':
+      return <ScriptView key={node.id} session={props.session} node={node} reveal={props.reveal} onRevealHandled={props.onRevealHandled} />;
     case null:
       return null;
   }

@@ -17,6 +17,7 @@ import { getBody, getRevision, type TreeNode } from '@caotang/store';
 import type { ProjectSession } from '../app/session.js';
 import type { RevealRequest } from '../components/EditorPane.js';
 import { useReport, useSession } from '../components/shared.js';
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { DocumentModes, useSeparateDocumentModes } from '../components/DocumentModes.js';
 import { radioStep } from '../components/radio-keys.js';
 import { LAYOUT_COLUMN_WIDTH, LAYOUT_ROW_HEIGHT, readDialogueMeta, type DialogueFinding } from './engines.js';
@@ -32,6 +33,8 @@ import {
   textOnSave,
 } from './ink-model.js';
 import { knotCompletion } from './ink-keys.js';
+import { LineEditor } from './LineEditor.js';
+import { inkLineEditSections, replaceInkLineText } from './line-edit-model.js';
 import { SourceField } from './SourceField.js';
 import { inkSegments } from './source-decor.js';
 import { caretAfterEdit } from './rebase-model.js';
@@ -64,6 +67,7 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
   useSession(session);
   const separateModes = useSeparateDocumentModes();
   const [mode, setMode] = useState<'graph' | 'ink'>('graph');
+  const [editMode, setEditMode] = useState<'lines' | 'ink'>('lines');
   const jump = useRef<number | null>(null);
   const report = useReport();
   // The cleanup below runs after the view is gone, so it calls the report it last saw, and the effect does not restart for it.
@@ -99,6 +103,7 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
   // The Ink source's decorations, from the draft as the writer typed it (dialogue-narrative.md §3): a knot header, a choice and
   // a divert are styled on the keystroke, and no reparse waits for the pause the graph waits for.
   const inkSegmentsOf = useMemo(() => inkSegments(draft), [draft]);
+  const lineSections = useMemo(() => inkLineEditSections(draft), [draft]);
 
   // Open the container on the session's autosave, at the revision the store holds, and flush it when the view goes. A
   // flush that did not write is named on the status line, because nothing on screen is left to say so.
@@ -148,6 +153,13 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
   }, [draft]);
 
   /** Each keystroke is written through the autosave; the graph and findings follow once the writer pauses. */
+  const onLineEdit = (line: number, text: string, role: string): boolean => {
+    const next = replaceInkLineText(draft, line, text, role);
+    if (next === null) return false;
+    onSourceChange(next);
+    return true;
+  };
+
   const onSourceChange = (text: string): void => {
     setDraft(text);
     session.autosave.noteEdit(docId, text);
@@ -189,15 +201,16 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
    */
   const chooseNode = (id: string): void => {
     setPicked(id);
+    setEditMode('ink');
     const at = caretOfNode(docId, draft, codex, id);
     if (at === null) return;
-    if (!separateModes || mode === 'ink') {
-      inkField.current?.focus();
-      inkField.current?.setSelectionRange(at, at);
+    if (inkField.current !== null && (!separateModes || mode === 'ink')) {
+      inkField.current.focus();
+      inkField.current.setSelectionRange(at, at);
       return;
     }
     jump.current = at;
-    setMode('ink');
+    if (separateModes && mode !== 'ink') setMode('ink');
   };
 
   useLayoutEffect(() => {
@@ -216,6 +229,7 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
    */
   const revealHere = reveal !== null && reveal.docId === docId;
   if (revealHere && separateModes && mode !== 'ink') setMode('ink');
+  if (revealHere && editMode !== 'ink') setEditMode('ink');
   useEffect(() => {
     if (reveal === null || reveal.docId !== docId) return;
     if (separateModes && mode !== 'ink') return;
@@ -359,16 +373,36 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
                 </button>
               </div>
             ) : null}
-            <SourceField
-              label={t`Ink source`}
-              inputRef={inkField}
-              inputClassName="notes ink-source"
-              rows={14}
-              value={draft}
-              segments={inkSegmentsOf}
-              onChange={onSourceChange}
-              onKeyDown={onInkKeyDown}
-            />
+            <div className="dlg-edit-mode">
+            <SegmentedControl
+              aria-label={t`How to edit the dialogue`}
+              className="segmented"
+              value={editMode}
+              onValueChange={(next) => {
+                if (next === 'lines' || next === 'ink') setEditMode(next);
+              }}
+            >
+              <SegmentedControlIndicator />
+              <SegmentedControlItem value="lines" className="segmented-item" title={t`The spoken lines, one row each`}><Trans>Lines</Trans></SegmentedControlItem>
+              <SegmentedControlItem value="ink" className="segmented-item" title={t`The Ink source, edited as text`}><Trans>Source</Trans></SegmentedControlItem>
+            </SegmentedControl>
+            </div>
+            {editMode === 'lines' ? (
+              <div className="dlg-lines-edit" aria-label={t`Dialogue lines`}>
+                <LineEditor sections={lineSections} onEdit={onLineEdit} />
+              </div>
+            ) : (
+              <SourceField
+                label={t`Ink source`}
+                inputRef={inkField}
+                inputClassName="notes ink-source"
+                rows={14}
+                value={draft}
+                segments={inkSegmentsOf}
+                onChange={onSourceChange}
+                onKeyDown={onInkKeyDown}
+              />
+            )}
             <p className={`counter editor-save${documentSaveState(save) === 'conflict' ? ' load-banner' : ''}`} role="status" data-testid="document-save-state" data-state={documentSaveState(save)}>
               {saveLineOf(save)}
             </p>

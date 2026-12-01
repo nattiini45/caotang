@@ -263,12 +263,24 @@ Ein Zeichen, für das keine Schrift vorhanden ist, wird als Fragezeichen gedruck
 
 Das PDF wird in Ihrem Browser erstellt. Es wird nichts irgendwohin gesendet.
 
+## Ein Audio- oder Videoskript schreiben
+<!-- source: d21609a5 -->
+
+Wählen Sie im Menü eines Kapitels **Neue Sendung hier** und anschließend im Menü der Sendung **Neue Episode hier**. Eine Episode öffnet sich in einer eigenen Ansicht mit drei Registerkarten:
+
+- **Episode** liest die Episode mit ihren Zeiten. Jedes Segment zeigt seinen Anfang und seine Dauer sowie die gesprochenen Zeilen, ungesprochenen Text und Musik- oder Geräusch-Cues in der Reihenfolge, in der Sie sie geschrieben haben. Eine gesprochene Zeile zeigt Sprecherin oder Sprecher, Angaben, Wörter und Dauer; ein Cue zeigt Art, Offset und Dauer. Gesamtlaufzeit der Episode, Zahl der Segmente mit Zeitangabe und Sprechtempo der Sendung stehen neben der Ansicht. Eine mit **≈** markierte Zeit ist eine Schätzung aus diesem Sprechtempo; eine Zeit ohne diese Markierung haben Sie in Klammern deklariert. Ein Segment ohne Zeitangabe ist als **Ohne Zeitangabe** markiert und bleibt außerhalb der Gesamtdauer. Wenn eine Storyboard-Einstellung eine Zeile abdeckt, trägt die Zeile eine **Einstellung**-Markierung mit der Nummer der Einstellung.
+- **Zeilen** bearbeitet jede vorhandene Zeile in einer eigenen Reihe. Bezeichnung, Zeitklammern und ID-Markierung bleiben außerhalb des Feldes, sodass das Bearbeiten der Worte die Identität der Zeile nicht verändert. Segmente sowie das Hinzufügen, Löschen oder Umordnen von Zeilen nehmen Sie in **Quelle** vor.
+- **Quelle** ist der Markdown-Text der Episode. Schreiben Sie `#` für den Episodentitel, `##` für ein Segment, `Name:` für gesprochenen Text, eine Cue-Bezeichnung wie `music:` oder `sfx:` für einen Cue und `[0:15]`, `[at 0:03]` oder `[0:02]` für eine deklarierte Zeit. Caotang fügt die benötigten Zeilen- und Cue-IDs beim Speichern hinzu. Löschen Sie eine solche Markierung nicht: Sie hält die Identität einer Zeile fest, wenn sich ihre Worte ändern.
+
+Parser- und Einstellungshinweise werden neben der Ansicht aufgelistet und nicht verborgen. Kompilieren Sie die Episode über **Kompilieren…** als VO-Skript, Shownotes, Transkript, Teleprompter, Untertitel oder Kapitel, wie der Abschnitt Export beschreibt.
+
 ## Dialoge schreiben
-<!-- source: 6432e2fe -->
+<!-- source: 9eb4f48c -->
 
 Wählen Sie **Neuen Dialog hier** aus dem Menü eines Ordners. Ein Dialog-Container enthält eine Ink-Geschichte: Knoten, Stiche, Wahlmöglichkeiten, Umleitungen, Variablen und Tags.
 
-- **Der Ink-Text** steht unter der Gliederung. Knoten, Stiche, Wahlmöglichkeiten, Umleitungen, Deklarationen und Tags werden in eigenen Stilen gezeichnet.
+- **Zeilen** ist die voreingestellte Bearbeitungsfläche. Jede Reihe bearbeitet die Worte einer gesprochenen Zeile oder Wahlmöglichkeit; Sprecher, Bedingungen, Sprung und Zeilen-ID bleiben an ihrem Platz. Knoten, Stiche, Logik sowie das Hinzufügen, Löschen oder Umordnen von Zeilen bleiben in **Quelle**.
+- **Quelle** ist der Ink-Text unter der Gliederung. Knoten, Stiche, Wahlmöglichkeiten, Umleitungen, Deklarationen und Tags werden in eigenen Stilen gezeichnet.
 - **Verzweigungsgraph.** Jeder Knoten ist eine Karte. Klicken Sie auf eine Karte, um den Cursor zur Kopfzeile dieses Knotens im Text zu bewegen.
 - **Gliederung und Feststellungen.** Die Struktur der Geschichte und das, was die Prüfungen gefunden haben. Beide folgen dem Text, wenn Sie pausieren, etwa 800 ms nach Ihrem letzten Tastendruck.
 - Tab nach einem Umleitpfeil (`->`) vervollständigt den begonnenen Knoten- oder Stichnamen.
@@ -286,7 +298,7 @@ Die Container-Einstellungen ändern diese Dateien:
 - In der Yarn-Strings-Datei bekommt eine Zeile oder Wahlmöglichkeit, deren Textzelle mit `=`, `+`, `-`, `@`, einem Tab oder einem Wagenrücklauf beginnt, ein Apostroph vorangestellt, wie bei jedem CSV-Export, damit eine Tabellenkalkulation sie nicht als Formel ausführt. Die Zelle einer gesprochenen Zeile beginnt mit dem Namen des Sprechers, wenn sie einen hat. Das Apostroph wird in die Zelle selbst geschrieben, sodass ein Werkzeug, das die Datei liest, es mit der Zeile bekommt; Caotang hat nicht geprüft, wie Yarn Spinner es anzeigt. Die Sprach-, Datei- und Kommentarzellen bekommen denselben Schutz.
 
 ## Ein Storyboard planen
-<!-- source: d2e2c388 -->
+<!-- source: 0bfcc7db -->
 
 Wählen Sie **Neues Storyboard hier** aus dem Menü eines Ordners. Ein Storyboard enthält Einstellungen, und jede Einstellung ist eine Karte. Wählen Sie **Neue Einstellung hier**, um eine hinzuzufügen.
 
@@ -299,7 +311,7 @@ Wählen Sie **Neues Storyboard hier** aus dem Menü eines Ordners. Ein Storyboar
 
 **Bilder.** Im Abschnitt **Bild** einer Einstellung wählen Sie **Bilddatei wählen** (PNG, JPEG oder WebP). Sie können ein Bild auch auf eine Karte fallen lassen oder einfügen, während die Karte ausgewählt ist. **Oder ein Bild aus dem Projekt verwenden** verweist die Einstellung auf ein Bild, das das Projekt enthält, und **Kein Bild** entfernt das Bild der Einstellung. Das Bild wird in diesem Browser aufbewahrt und auch im Projektordner, wenn Sie in einen solchen speichern. Exportieren Sie ein Bundle, um eine Kopie zu behalten. Wenn der Browser den Speicher verweigert, hält ein Bild nur, solange der Tab geöffnet ist. Wählen Sie ein Bild aus, um es größer zu sehen, und wählen Sie **Schließen** oder drücken Sie Escape, um zurückzukehren. Ein Bild, dessen Datei verschwunden ist, wird verworfen, wenn das Projekt geöffnet wird, und ein Hinweis sagt das beim Öffnen und auf der Tafel an. Ein Ordner, in den Caotang nicht exportieren kann, wird trotzdem auf seine Bilder hin gelesen. Das Kontaktsheet zeichnet PNG-, JPEG- und WebP-Bilder; ein animiertes WebP zeigt in der App seinen ersten Frame und seine Bildunterschrift, wenn der MCP-Server oder die Befehlszeile das Sheet kompiliert.
 
-**Drehbuchabdeckung.** Im Abschnitt **Drehbuchabdeckung** einer Einstellung wählen Sie eine Szene oder ein Dokument, markieren die Wörter ihres Textes, die die Einstellung abdeckt, und wählen dann **Markierten Text abdecken**. **Entfernen** nimmt eine Abdeckung zurück. Wenn eine Passage im Text mehrfach vorkommt, in irgendeiner Datei, lehnt Caotang sie ab und sagt, an wie vielen Stellen, also markieren Sie mehr Wörter um die gemeinte herum. Eine Markierung über einen Zeilenumbruch hinweg wird abgedeckt.
+**Drehbuchabdeckung.** Im Abschnitt **Drehbuchabdeckung** einer Einstellung wählen Sie eine Drehbuchszene, eine AV-Episode oder ein Prosadokument, markieren die Wörter ihres Textes, die die Einstellung abdeckt, und wählen dann **Markierten Text abdecken**. Die Einstellung listet die abgedeckten Wörter, ihre Karte zählt sie, und eine AV-Episode markiert jede abgedeckte Zeile mit der Nummer der Einstellung. **Entfernen** nimmt eine Abdeckung zurück. Wenn eine Passage im Text mehrfach vorkommt, in irgendeiner Datei, lehnt Caotang sie ab und sagt, an wie vielen Stellen, also markieren Sie mehr Wörter um die gemeinte herum. Eine Markierung über einen Zeilenumbruch hinweg wird abgedeckt.
 
 **Der Prompt der Einstellung.** Der Abschnitt **Prompt** schreibt den Prompt eines Zielmodells für die Einstellung: Kamera, Motiv, Handlung, Kontext und Stil; den Ton; den negativen Prompt; die Clip-Länge, das Seitenverhältnis, die Auflösung und den Seed; sowie ihre Referenzen. Verwenden Sie **Anbieter für diesen Prompt**, um das Modell zu wählen. **Prompt speichern** speichert den Prompt dieses Anbieters, und die Prompts der anderen Anbieter bleiben, wie sie waren. Der Text, den Sie für einen Anbieter eingeben, bleibt erhalten, wenn Sie zu einem anderen Anbieter wechseln und zurück. Eine Änderung am gespeicherten Prompt, etwa durch **Rückgängig** oder den Entwurf des Agenten, kann ihn ersetzen, und dann sagt der Abschnitt das an. **Diesen Prompt entfernen** löscht ihn. Jede Prüfung unter den Feldern nennt ein Problem, und **Zum Feld springen** holt dieses Feld in den Blick. **Notiz des Autors für diese Einstellung** ist für Sie und wird nicht an das Modell gesendet. **Referenz hinzufügen** fügt einen Kodex-Eintrag oder ein Bild hinzu, das der Prompt mit der Einstellung mitsendet, und **Beste Aufnahme** vermerkt die Aufnahme, die Sie aus Ihrer eigenen Generierung behalten haben.
 
@@ -363,7 +375,7 @@ Die Liste **Erscheint in** zeigt jedes Dokument, in dem der Name oder ein Alias 
 **Visuelle Referenzen.** Der Abschnitt **Visuelle Referenzen** wählt Bilder aus, die bereits im Projekt vorhanden sind, über das Menü **Bild hinzufügen**, und jedes kann entfernt werden. Das Prompt-Pack nennt diese Bilder für die Szenen, in denen der Eintrag erscheint, damit Sie sie in Ihrem Video-Werkzeug anhängen können. Caotang lädt keines davon hoch. Wenn der Agent einen Eintrag mit visuellen Referenzen vorschlägt, nennt seine Karte jedes Bild mit seinem Dateinamen und sagt Bescheid, wenn ein Bild nicht mehr im Projekt ist.
 
 ## Feststellungen
-<!-- source: 5f0b519d -->
+<!-- source: 345b9ee5 -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Die Registerkarte **Feststellungen** prüft das Manuskript. Sie hat zwei Arten von Prüfungen:
@@ -414,6 +426,8 @@ Eine Drehbuch-Szene und ein verzweigter Dialog können dieselben Personen auf un
 - eine Figur, die nur das Drehbuch hat, oder die nur der Dialog hat.
 
 Das sind Hinweise, keine Fehler: Ein Zweig kann einer Figur zu Recht eine Zeile geben, die dem flachen Skript fehlt, also weisen Sie einen Hinweis mit einem Grund zurück, wenn der Unterschied beabsichtigt ist. Es werden nur Sprecher verglichen, niemals die Zeilen oder was sie bedeuten. Eine Szene ohne Verknüpfung wird nicht verglichen, und der Ausführungsverlauf sagt, wie viele Szenen verglichen wurden und wie viele nicht. Eine Verknüpfung zu einem Container, der archiviert oder verschwunden ist, wird im Inspektor als fehlend angezeigt, mit einer Schaltfläche zum Löschen. Es werden nur Drehbuch-Szenen verglichen.
+
+Ein Scan prüft außerdem jede AV-Episode in seinem Umfang. Ein Segment ohne Zeitangabe — also ohne eine gesprochene Zeile mit Zeit und ohne einen Cue mit deklarierter Dauer — ist ein Hinweis, weil es nicht zur Gesamtdauer der Episode zählt. Ein Sprecherlabel, das zu keiner Figur im Kodex passt, ist eine Warnung; die Feststellung nennt beide Korrekturen: Fügen Sie den Sprecher dem Kodex hinzu, oder fügen Sie das Label der Cue-Vokabularliste der Sendung hinzu, falls es ein Cue sein sollte. Wenn die Sendung eine Ziel-Laufzeit deklariert, ist eine Episode über dieser Zielzeit eine Warnung; die Feststellung sagt, welche Segmentzeiten Schätzungen aus der Sprechrate sind, weil diese Werte unverbindlich sind. Wählen Sie ein Zitat, um die Passage der Episode zu öffnen.
 
 Der **Ausführungsverlauf** listet jeden Lauf auf. **Erneut ausführen** wiederholt einen Lauf mit demselben Umfang und den Prüfungen, die Sie jetzt eingeschaltet haben. **Lauf verwerfen** entfernt einen Lauf, und Rückgängig stellt ihn wieder her. Die Prüfungsgruppe im Export-Dialog schreibt die Feststellungen und Läufe als Kohärenzbericht, in Markdown oder JSON.
 
@@ -761,9 +775,7 @@ Eine aufgezeichnete Runde lässt sich gegen ein anderes Modell wiederholen, ohne
 - **Eine Karte ist unter dem Agenten-Panel verborgen.** Schließen Sie das Panel, um sie zu erreichen.
 
 ## Was in diesem Build noch fehlt
-<!-- source: 4aa7f2af -->
-> **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
-
+<!-- source: 37fb1f86 -->
 - **Zu sehen, was sich in einem Ordner geändert hat.** Wenn ein anderes Programm ein Dokument in Ihrem Projektordner geändert hat, nennt die Frage das Dokument und zeigt den Unterschied nicht, und es gibt kein Zusammenführen. Speichern Sie darüber und vergleichen Sie die Version des Ordners in `.caotang-backup` von Hand.
 - **Exporte.** Das Drehbuch-PDF ist nur US Letter; es gibt keine A4-Seite und keine Wahl der Schriftart.
 - **Zeichen des Kontaktbogens.** Zeichen, die keine seiner Schriften hat, etwa Glagolitisch, werden als `?` gedruckt. Das Kompilierungsprotokoll nennt sie. Emoji werden in Schwarz-Weiß gedruckt, und Hauttöne als die einfache Figur. Chinesischer, japanischer und koreanischer Text hat keine Fettschrift.
@@ -779,6 +791,7 @@ Eine aufgezeichnete Runde lässt sich gegen ein anderes Modell wiederholen, ohne
 - **Skill-Skripte und -Dateien.** Skills, die Skripte enthalten: Caotang verwendet ihre Anweisungen und führt die Skripte nicht aus. Nur Textreferenzen und Textdateien unter assets/ können gelesen werden. Es gibt keine projektübergreifenden Skills und keine Möglichkeit, einen Skill beim Namen auszuführen. Nur der Ordner `.agents/skills` des Projekts wird gelesen.
 - **Helfer-Agenten.** Nur die Agenten **Reader** und **General** existieren; eigene können Sie nicht schreiben. Ein Helfer kann keinen anderen Helfer starten, und Helfer laufen einer nach dem anderen.
 - **Hintergrundaufgaben.** Arbeit läuft nur, solange das Projekt in diesem Tab geöffnet ist. Schließen unterbricht die Aufgabe; **Fortsetzen** führt nur Arbeit aus, die noch von ihrer Freigabe und verbleibenden Aufrufgrenze gedeckt ist. **Abbrechen** funktioniert auch beim Start; **Wird abgebrochen…** bedeutet, dass der Lauf noch stoppt. Schließen macht eine abgebrochene Aufgabe nicht fortsetzbar. Eine geänderte Prüfung braucht eine neue Kostenvorschau, keine automatische Modelländerung oder zusätzlichen Aufrufe. Ein Hintergrundaufruf wartet auf den freien Agenten; eine bereits gesendete Anfrage zählt weiterhin gegen das Anfragelimit.
+- **Podcasts und Videoskripte.** Eine Episode erscheint noch nicht als Streifen auf der Zeitachse, und der SRT-Export sowie der zweispaltige AV-Kompile fehlen noch.
 - **Oberflächensprachen.** Deutsch ist enthalten, aber maschinell übersetzt und nicht muttersprachlich geprüft; der Sprachwähler sagt dies. Ein Entwicklungs-Build kann zwei Testsprachen zeigen, ein englisches mit Akzenten und ein rechts-nach-links laufendes, mit `?pseudo=1`; der ausgelieferte Build hat keins von beiden, und die Adresse bewirkt dort nichts. Eine rechts-nach-links-Oberfläche wird gespiegelt, aber die Spiegelung und die deutsche Textexpansion wurden noch nicht von einem muttersprachlichen Prüfer an echten Seiten geprüft.
 - **Ein veröffentlichter Desktop-Build.** Es gibt noch keine Download-Seite und kein Tag. Das Programm selbst ist gebaut: die [Entwicklungsumgebung](../apps/desktop-shell/README.md) führt es aus diesem Quelltext aus, mit nativen Ordnern, dem Schlüsselbund des Computers, seinen eigenen Anbieteranfragen und seinem Projektserver, und ein Tag `desktop-v<version>` baut die Pakete für Windows, macOS und Linux in CI, jedes mit einer `SHA256SUMS`-Datei daneben ([docs/INSTALL.md](INSTALL.md) installiert eines, wenn es sie gibt). Was fehlt, ist die Veröffentlichung selbst: Die Pakete sind unsigniert, daher warnen Windows und macOS beim ersten Öffnen, Signieren und Notarisieren sind spätere Arbeit, und das Programm prüft nie auf eine Aktualisierung und installiert keine. Unter macOS behalten die eigenen Einträge des Programmmenüs — Über, Ausblenden und Beenden — ihre englischen Beschriftungen.
 - **Konten in der eigenständigen Browseranwendung.** Diese Anwendung speichert alles in diesem Browser oder in einem Ordner Ihrer Wahl und verbindet sich nicht mit dem Kontoserver. Das Anbieter-Relay ist in diesem Build nicht enthalten.

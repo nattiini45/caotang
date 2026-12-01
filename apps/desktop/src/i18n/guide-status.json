@@ -35,12 +35,16 @@
           "hash": "952ebb2f",
           "anchor": "ein-drehbuch-schreiben"
         },
+        "writing-an-audio-or-video-script": {
+          "hash": "d21609a5",
+          "anchor": "ein-audio--oder-videoskript-schreiben"
+        },
         "writing-dialogue": {
-          "hash": "6432e2fe",
+          "hash": "9eb4f48c",
           "anchor": "dialoge-schreiben"
         },
         "planning-a-storyboard": {
-          "hash": "d2e2c388",
+          "hash": "0bfcc7db",
           "anchor": "ein-storyboard-planen"
         },
         "writing-a-comic": {
@@ -50,6 +54,10 @@
         "the-codex": {
           "hash": "b4891c6b",
           "anchor": "der-kodex"
+        },
+        "findings": {
+          "hash": "345b9ee5",
+          "anchor": "feststellungen"
         },
         "knowledge": {
           "hash": "6e10c440",
@@ -90,6 +98,10 @@
         "scripting-caotang": {
           "hash": "170443fb",
           "anchor": "caotang-per-skript-steuern"
+        },
+        "what-is-not-in-this-build-yet": {
+          "hash": "37fb1f86",
+          "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }
     }

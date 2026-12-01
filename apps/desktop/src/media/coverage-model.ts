@@ -7,14 +7,17 @@
  */
 
 import { t } from '@lingui/core/macro';
+import { resolveAnchor } from '@caotang/coherence/anchors';
 import { getBody, getRevision, nodeById, type ProjectState, type TreeNode } from '@caotang/store';
 
 import {
   captureTextAnchor,
+  displayNumberOf,
   isShotNode,
   locateQuote,
   readShotMeta,
   shotFieldOf,
+  shotsInBinderOrder,
   storedValueOf,
   type DialogueCoverage,
   type ShotCommand,
@@ -24,11 +27,11 @@ import {
 
 
 /* lingui-set comment="Shot coverage refusals. Interpolated values: shotId is a shot's id; places is a count." */
-/** A document the picker can cover text in: a screenplay scene, or a prose document. */
+/** A document the picker can cover text in: a screenplay scene, an AV episode, or a prose document. */
 export interface ScriptChoice {
   readonly id: string;
   readonly title: string;
-  readonly kind: 'screenplay' | 'prose';
+  readonly kind: 'screenplay' | 'av-script' | 'prose';
 }
 
 /** The documents a shot can cover, in the binder's tree order. A dialogue container is not a script the picker offers. */
@@ -36,6 +39,7 @@ export function scriptChoicesOf(state: ProjectState): ScriptChoice[] {
   return state.manifest.tree.flatMap((node: TreeNode): ScriptChoice[] => {
     if (node.type !== 'document') return [];
     if (node.kind === 'screenplay') return [{ id: node.id, title: node.title, kind: 'screenplay' }];
+    if (node.kind === 'av-script') return [{ id: node.id, title: node.title, kind: 'av-script' }];
     if (node.kind === undefined) return [{ id: node.id, title: node.title, kind: 'prose' }];
     return [];
   });
@@ -115,9 +119,76 @@ export function coverageRowsOf(state: ProjectState, shotId: string): CoverageRow
   }));
 }
 
+/** A shot covering one AV script line, as the episode view names it. */
+export interface CoveringShot {
+  readonly id: string;
+  readonly title: string;
+  readonly number?: number;
+}
+
+interface BodyLineRange {
+  readonly line: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+function bodyLinesOf(body: string): readonly BodyLineRange[] {
+  const lines: BodyLineRange[] = [];
+  let from = 0;
+  let line = 1;
+  for (let at = 0; at < body.length; at += 1) {
+    if (body.charAt(at) !== '\n') continue;
+    lines.push({ line, from, to: at });
+    line += 1;
+    from = at + 1;
+  }
+  lines.push({ line, from, to: body.length });
+  return lines;
+}
+
+function displayRangeOf(anchor: TextAnchor, body: string): { readonly from: number; readonly to: number } | undefined {
+  // The episode view only displays coverage; it never rewrites an anchor. It uses the deterministic resolver the
+  // coverage check uses, so a line shown as covered is the line the check counts, and drift is absent in both places.
+  return resolveAnchor(anchor, body);
+}
+
+/**
+ * The AV script source lines covered by shots, keyed by the parser's 1-based source line. An anchor is read against the
+ * stored body as it stands; one that no longer resolves shows nothing here, because `script.shot-coverage` is the
+ * place that reports its drift.
+ */
+export function avCoverageByLineOf(state: ProjectState, docId: string): ReadonlyMap<number, readonly CoveringShot[]> {
+  const body = getBody(state, docId);
+  const lines = bodyLinesOf(body);
+  const byLine = new Map<number, CoveringShot[]>();
+  for (const shot of shotsInBinderOrder(state)) {
+    const coverage = (readShotMeta(shotFieldOf(shot)).meta.dialogue ?? []).filter(
+      (entry) => entry.kind === 'av-script-line' && entry.docId === docId,
+    );
+    if (coverage.length === 0) continue;
+    const number = displayNumberOf(state, shot.id);
+    const shown: CoveringShot = {
+      id: shot.id,
+      title: shot.title || shot.id,
+      ...(number === undefined ? {} : { number }),
+    };
+    for (const entry of coverage) {
+      const range = displayRangeOf(entry.anchor, body);
+      if (range === undefined) continue;
+      for (const line of lines) {
+        if (line.to <= range.from || line.from >= range.to) continue;
+        const existing = byLine.get(line.line) ?? [];
+        if (!existing.some((other) => other.id === shown.id)) byLine.set(line.line, [...existing, shown]);
+      }
+    }
+  }
+  return byLine;
+}
+
 /** The `shot.setMeta` that adds one coverage to a shot, after the coverage it already holds. */
 export function coverCommand(state: ProjectState, shotId: string, docId: string, anchor: TextAnchor): StoryboardResult<ShotCommand> {
-  return rewriteCoverage(state, shotId, (current) => [...current, { kind: 'fountain-element', docId, anchor }]);
+  const kind = nodeById(state, docId)?.kind === 'av-script' ? 'av-script-line' : 'fountain-element';
+  return rewriteCoverage(state, shotId, (current) => [...current, { kind, docId, anchor }]);
 }
 
 /** The `shot.setMeta` that removes one coverage from a shot, by its position in the list. */

@@ -23,12 +23,15 @@ import {
   SHOT_ENUMS,
   SHOT_ENUM_FIELDS,
   SHOT_META_KEYS,
+  COVERAGE_KINDS,
   type DialogueCoverage,
   type ShotEnumField,
   type ShotMeta,
   type TextAnchor,
 } from './model.js';
 import { codePointCount, type StoryboardRefusal } from './result.js';
+
+const KNOWN_COVERAGE_KINDS = new Set<string>(COVERAGE_KINDS);
 
 /** What a load made of one shot's metadata. `meta` is the well-formed part; the rest is kept beside it. */
 export interface ShotMetaRead {
@@ -84,12 +87,15 @@ function readAnchor(raw: unknown): TextAnchor | undefined {
   return { from, to, exact, prefix, suffix, capturedRevision };
 }
 
-function readCoverage(entry: unknown): DialogueCoverage | undefined {
-  if (!isPlainObject(entry) || entry.kind !== 'fountain-element') return undefined;
+function readCoverage(entry: unknown): { readonly coverage?: DialogueCoverage; readonly kind?: string } {
+  if (!isPlainObject(entry)) return {};
   const docId = entry.docId;
-  if (typeof docId !== 'string' || docId === '') return undefined;
+  if (typeof docId !== 'string' || docId === '') return {};
   const anchor = readAnchor(entry.anchor);
-  return anchor === undefined ? undefined : { kind: 'fountain-element', docId, anchor };
+  if (anchor === undefined) return {};
+  if (typeof entry.kind !== 'string' || entry.kind === '') return {};
+  const kind = entry.kind;
+  return { coverage: { kind: kind as DialogueCoverage['kind'], docId, anchor }, kind };
 }
 
 /**
@@ -143,9 +149,12 @@ export function readShotMeta(raw: unknown): ShotMetaRead {
       if (Array.isArray(value)) {
         const kept: DialogueCoverage[] = [];
         value.forEach((entry: unknown, index) => {
-          const coverage = readCoverage(entry);
-          if (coverage === undefined) notices.push(`dialogue entry ${index + 1} is malformed; dropped`);
-          else kept.push(coverage);
+          const read = readCoverage(entry);
+          if (read.coverage === undefined) notices.push(`dialogue entry ${index + 1} is malformed; dropped`);
+          else {
+            kept.push(read.coverage);
+            if (!KNOWN_COVERAGE_KINDS.has(read.kind ?? '')) notices.push(`dialogue entry ${index + 1} has unrecognised kind "${read.kind}"; kept`);
+          }
         });
         meta.dialogue = kept;
       } else {

@@ -6,6 +6,7 @@
 
 import type { ProjectState } from '@caotang/store';
 
+import { avScriptsOf } from './av.js';
 import type { CheckInput, DialogueFacts } from './checks/common.js';
 import { resolveMentions, type MentionCacheSource, type MentionDetector } from './mentions.js';
 import { entriesOf, snapshotManuscript, type ManuscriptSnapshot, type SnapshotOptions } from './scope.js';
@@ -41,6 +42,7 @@ export function assembleInput(state: ProjectState, file: CoherenceFile, options:
       hits: resolved.hits,
       shots: snapshot.shots,
       comics: snapshot.comics,
+      avScripts: avScriptsOf(state, entries, new Set(snapshot.scanned.map((scene) => scene.docId))),
       ...(state.manifest.project.language !== undefined ? { language: state.manifest.project.language } : {}),
       knowledge: file.knowledge,
       treeDocuments: new Map(state.manifest.tree.filter((node) => node.type === 'document').map((node) => [node.id, node.title || node.id])),

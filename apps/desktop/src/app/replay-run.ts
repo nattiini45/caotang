@@ -24,6 +24,8 @@ export interface RunReplayOptions {
   readonly target?: ReplayTarget;
   /** The project as the turn found it, kept by the tab while traces are on. */
   readonly snapshot?: ProjectState;
+  /** The project as the writer has it now, which today's rules are resolved against as well as the snapshot. */
+  readonly current?: ProjectState;
   readonly gateway: Gateway;
   /** The agent's rules, read now, so the replay is assembled under the same read-deny as the turn. */
   readonly rules: () => { readonly rules: readonly SourcedRule[] };
@@ -72,6 +74,7 @@ export async function runReplay(options: RunReplayOptions): Promise<ReplayResult
     turnId: options.turnId,
     ...(options.target === undefined ? {} : { target: options.target }),
     ...(options.snapshot === undefined ? {} : { snapshot: options.snapshot }),
+    ...(options.current === undefined ? {} : { current: options.current }),
     gateway: options.gateway,
     rules: options.rules,
     ...(options.maxModelCalls === undefined ? {} : { maxModelCalls: options.maxModelCalls }),

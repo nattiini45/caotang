@@ -13,7 +13,7 @@ import type { TreeNode } from '@caotang/store';
 
 import { isScreenplayKind, isStoryboardFolder } from './engines.js';
 
-export type MediaKind = 'screenplay' | 'storyboard' | 'dialogue' | 'comic-page';
+export type MediaKind = 'screenplay' | 'storyboard' | 'dialogue' | 'comic-page' | 'av-script';
 
 /** The `kind` marker on a node, when it is a string. The store's `TreeNode` does not declare it (storyboard model.ts). */
 export function kindOfNode(node: TreeNode): string | undefined {
@@ -23,6 +23,7 @@ export function kindOfNode(node: TreeNode): string | undefined {
 
 export function mediaKindOf(node: TreeNode): MediaKind | null {
   if (node.type === 'document' && isScreenplayKind(kindOfNode(node))) return 'screenplay';
+  if (node.type === 'document' && kindOfNode(node) === 'av-script') return 'av-script';
   if (isStoryboardFolder(node)) return 'storyboard';
   if (node.type === 'dialogue') return 'dialogue';
   if (node.type === 'comic-page') return 'comic-page';

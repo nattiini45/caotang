@@ -15,6 +15,8 @@ const COMIC = 'n_COMIC00001';
 const PAGE = 'n_PAGE000001';
 const SCRIPT = 'n_SCRIPT0001';
 const ENTRY = 'c_ENTRY00001';
+const SHOW = 'n_SHOW000001';
+const EPISODE = 'n_EPISODE001';
 
 function trap(target: object, key: string, label: string): void {
   Object.defineProperty(target, key, { get: () => { throw new Error(`read denied content: ${label}`); }, enumerable: true, configurable: true });
@@ -41,6 +43,16 @@ function makeState(): ProjectState {
 }
 
 const emptyFile = (): CoherenceFile => ({ formatVersion: 1, findings: [], runs: [], sceneMeta: {}, worldRules: [], knowledge: [], reviewState: {} });
+
+function addAvEpisode(state: ProjectState, body: string, showMeta: Record<string, unknown>): void {
+  addFolder(state, { parentId: 'manuscript', title: 'Chapter', id: 'n_CHAPTER001' });
+  addFolder(state, { parentId: 'n_CHAPTER001', title: 'A Show', id: SHOW });
+  const show = nodeById(state, SHOW);
+  if (show !== undefined) { show.kind = 'show'; show.showMeta = showMeta; }
+  addDocument(state, { parentId: SHOW, title: 'Episode 1', body, id: EPISODE });
+  const episode = nodeById(state, EPISODE);
+  if (episode !== undefined) episode.kind = 'av-script';
+}
 
 describe('the worker scan projection filters denied fact sources before reading them', () => {
   it('does not read a dialogue body for a changed or document-only scan', () => {
@@ -175,6 +187,16 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     expect(await workerCompute(state, file, undefined, { mode: 'full' })).toEqual(syncCompute(state, file, { mode: 'full' }));
   });
 
+  it('uses the projected show target runtime and cue vocabulary in an AV scan', async () => {
+    const state = makeState();
+    addAvEpisode(state, 'BED: Rain [0:02]\nNARRATION: Words [0:02]\n', { targetRuntimeSec: 1, cueVocabulary: ['bed'] });
+    const file = emptyFile();
+    const outcome = await workerCompute(state, file, undefined, { mode: 'full' });
+    expect(outcome).toEqual(syncCompute(state, file, { mode: 'full' }));
+    expect(outcome.ok && outcome.compute.drafts.some((draft) => draft.checkId === 'av.runtime-overrun')).toBe(true);
+    expect(outcome.ok && outcome.compute.drafts.some((draft) => draft.checkId === 'av.speaker-unknown')).toBe(false);
+  });
+
   it('a changed scan matches, using the review state it carries', async () => {
     const state = makeState();
     const file = emptyFile();
@@ -239,6 +261,26 @@ describe('the worker scan projection carries only what the checks read', () => {
     addDocument(state, { parentId: 'research', title: 'Research', body: 'RESEARCH-BODY', id: 'n_RESEARCH01' });
     const projected = projectScanInput(state, emptyFile(), undefined, { mode: 'doc', docIds: ['n_RESEARCH01'] });
     expect(projected.state.documents.has('n_RESEARCH01')).toBe(true);
+  });
+
+  it('carries only the scan-relevant AV show settings, never feed or presentation metadata', () => {
+    const state = makeState();
+    addAvEpisode(state, 'NARRATION: Words [0:02]\n', {
+      targetRuntimeSec: 9,
+      speechRateWpm: 150,
+      ratePreset: 'narration',
+      cueVocabulary: ['bed'],
+      defaultSpeaker: 'Mara',
+      feedTitle: 'SECRET-FEED-TITLE',
+      description: 'SECRET-SHOW-DESCRIPTION',
+      author: 'SECRET-AUTHOR',
+      link: 'https://example.invalid/secret',
+    });
+    const projected = projectScanInput(state, emptyFile(), undefined, { mode: 'full' });
+    const show = projected.state.manifest.tree.find((node) => node.id === SHOW);
+    expect(show?.showMeta).toEqual({ targetRuntimeSec: 9, speechRateWpm: 150, ratePreset: 'narration', cueVocabulary: ['bed'], defaultSpeaker: 'Mara' });
+    const json = JSON.stringify(projected);
+    for (const secret of ['SECRET-FEED-TITLE', 'SECRET-SHOW-DESCRIPTION', 'SECRET-AUTHOR', 'example.invalid']) expect(json).not.toContain(secret);
   });
 
   it('drops shot text and fields the checks do not read, keeping duration and coverage', () => {
