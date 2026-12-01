@@ -16,6 +16,7 @@
 import { plural, t } from '@lingui/core/macro';
 
 import type { ImportTreeCodexEntry, ImportTreeNode, ImportTreeParams } from '@caotang/bus';
+import type { canonicalizeBody } from '@caotang/editor';
 import type { importScanSentence, scanImport } from '@caotang/harness';
 import type { keepsImportedBody } from '@caotang/store';
 
@@ -30,6 +31,7 @@ export interface PreviewHelpers {
   readonly scanImport: typeof scanImport;
   readonly importScanSentence: typeof importScanSentence;
   readonly keepsImportedBody: typeof keepsImportedBody;
+  readonly canonicalizeBody: typeof canonicalizeBody;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -732,7 +734,8 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   };
 
   function addDocument(node: PreviewNode, parent: number | undefined, place: 'research' | undefined): void {
-    const body = node.body ?? '';
+    const importedBody = node.body ?? '';
+    const body = node.kind === undefined ? helpers.canonicalizeBody(importedBody) : importedBody;
     if (!helpers.keepsImportedBody(body, node.title)) unkept.push(node.title);
     nodes.push({ type: 'document', title: node.title, body, ...(node.sceneMeta === undefined ? {} : { sceneMeta: node.sceneMeta }), ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...metaOf(node) });
     indexOf.set(node.id, nodes.length - 1);
@@ -777,7 +780,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     const answer = input.codexAnswers[row.id] ?? { action: 'import' };
     if (answer.action === 'skip') continue;
     if (answer.action === 'page') {
-      if (row.page !== undefined) pages.push({ title: row.page.title, body: row.page.body });
+      if (row.page !== undefined) pages.push({ title: row.page.title, body: helpers.canonicalizeBody(row.page.body) });
       else { const rowName = row.name; notices.push(t`“${rowName}” has no text of its own, so it was not imported as a page.`); }
       continue;
     }

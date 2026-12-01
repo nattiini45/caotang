@@ -202,7 +202,7 @@ const leadNotesWithABlock = (tree: MdastRoot): void => {
   }
 };
 
-export const parseWithDiagnostics = async (body: string): Promise<ParseResult> => {
+const parseWithDiagnosticsSync = (body: string, withDialect = true): ParseResult => {
   const warnings: LossWarning[] = [];
   const capture = new ProvenanceCapture(body);
   const processor = unified()
@@ -212,7 +212,8 @@ export const parseWithDiagnostics = async (body: string): Promise<ParseResult> =
       schema: caotangSchema,
       handlers: createParseHandlers(caotangSchema, warnings, capture) as never,
     });
-  const tree = (await processor.run(processor.parse(body))) as MdastRoot;
+  // Every transformer on this chain is synchronous; runSync keeps the import commit's canonicalization synchronous too.
+  const tree = processor.runSync(processor.parse(body)) as MdastRoot;
   // #270: the notes go to the end, in reference order, and numeric labels re-flow,
   // before the compile, so the document and the parse tree the dialect sniffer
   // reads agree on the order of their blocks.
@@ -254,8 +255,16 @@ export const parseWithDiagnostics = async (body: string): Promise<ParseResult> =
   // See `warnMergedInlineRuns` for the measurements and the sibling-shaped
   // premise this replaced. `sniffDialect` below is the same move on §5's channel.
   warnMergedInlineRuns(tree, warnings);
-  return { doc, warnings, dialect: sniffDialect(body, tree, doc, warnings, footnotes) };
+  return { doc, warnings, dialect: withDialect ? sniffDialect(body, tree, doc, warnings, footnotes) : [] };
 };
+
+export const parseWithDiagnostics = async (body: string): Promise<ParseResult> => parseWithDiagnosticsSync(body);
+
+/**
+ * The body exactly as this editor's first save would write it. Import commits use it so opening an imported scene does not
+ * create a second, normalization-only write outside the import's one undo step.
+ */
+export const canonicalizeBody = (body: string): string => serialize(parseWithDiagnosticsSync(body, false).doc);
 
 /**
  * §5 step 2 for callers with nowhere to put a warning — the exact-class suite

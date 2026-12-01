@@ -52,6 +52,7 @@ import {
   EXACT_CLASS_MDAST_TYPES,
   SPEC_STRINGIFY_OPTIONS,
   createParseHandlers,
+  canonicalizeBody,
   createSerializeHandlers,
   insertionOf,
   parse,
@@ -187,6 +188,19 @@ describe('§5 · syntax normalization, which is the other half of §3.3', () => 
       const second = await roundTrip(body);
       expect(second, name).toBe(first);
     }
+  });
+});
+
+describe('canonicalizeBody (#950)', () => {
+  it('answers the first-save spelling for foreign dialect Markdown, synchronously', () => {
+    expect(canonicalizeBody('See *door* now.\n')).toBe('See _door_ now.\n');
+    expect(canonicalizeBody('* one\n* two\n')).toBe('- one\n- two\n');
+    expect(canonicalizeBody('one\\\ntwo\n')).toBe('one  \ntwo\n');
+  });
+
+  it('keeps import picture refs and footnotes in the stored spelling', () => {
+    expect(canonicalizeBody('See ![pier](import:markdown-image-0-1).\n')).toBe('See ![pier](import:markdown-image-0-1).\n');
+    expect(canonicalizeBody('X[^2] and Y[^1]\n\n[^1]: one\n\n[^2]: two\n')).toBe('X[^1] and Y[^2]\n\n[^1]: two\n\n[^2]: one\n');
   });
 });
 
