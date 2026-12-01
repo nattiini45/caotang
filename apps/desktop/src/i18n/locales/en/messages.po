@@ -6013,6 +6013,11 @@ msgstr "Applied"
 msgid "Apply"
 msgstr "Apply"
 
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.shotsApply.content"
+msgstr "Apply derived shots"
+
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "Apply selected ({count})"
@@ -6027,6 +6032,11 @@ msgstr "Apply writes it into the scene. Retry drafts it again. Discard leaves th
 #: apps/desktop/src/app/agent-model.ts
 msgid "Applying"
 msgstr "Applying"
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.shotsApply.active"
+msgstr "Applying derived shots"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
@@ -18438,10 +18448,20 @@ msgstr "POV {povName}"
 msgid "Preference"
 msgstr "Preference"
 
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.shotsBrief.content"
+msgstr "Prepare a shots brief"
+
 #. Interpolated values: calls, cap
 #: apps/desktop/src/components/PlanOfferCard.tsx
 msgid "Prepares this plan in the current turn and may send draft requests to the model."
 msgstr "Prepares this plan in the current turn and may send draft requests to the model."
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.shotsBrief.active"
+msgstr "Preparing a shots brief"
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx

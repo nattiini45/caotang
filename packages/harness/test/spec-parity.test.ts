@@ -144,6 +144,8 @@ describe('the metadata table as a whole', () => {
       'comic.scriptFromPages',
       'scene.brief',
       'scene.apply',
+      'shots.brief',
+      'shots.apply',
       'dialogue.brief',
       'dialogue.apply',
       'notes.replace',

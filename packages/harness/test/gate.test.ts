@@ -117,6 +117,7 @@ describe('the tool-level permission matrix', () => {
       'prompt.draft',
       'scene.apply',
       'scene.draft',
+      'shots.apply',
       'shots.derive',
       'synopsis.fill',
       'timeline.edit',
@@ -142,6 +143,7 @@ describe('the tool-level permission matrix', () => {
           'dialogue.draft': implemented,
           'scene.apply': implemented,
           'dialogue.apply': implemented,
+          'shots.apply': implemented,
         },
         asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
       },
@@ -184,6 +186,7 @@ describe('a delegated agent’s calls (agent-harness §2, "Delegate")', () => {
           'dialogue.draft': implemented,
           'scene.apply': implemented,
           'dialogue.apply': implemented,
+          'shots.apply': implemented,
         },
         asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
       },
@@ -287,6 +290,8 @@ function minimalParams(name: string): Record<string, unknown> {
       return { doc: LANDING, text: 'Write.', briefId: 'b_0000000000' };
     case 'dialogue.apply':
       return { doc: LANDING, ink: 'Hi.', briefId: 'b_0000000000' };
+    case 'shots.apply':
+      return { doc: LANDING, reply: '{"shots":[]}', briefId: 'b_0000000000' };
     case 'synopsis.fill':
       return { docs: [LANDING] };
     case 'shots.derive':

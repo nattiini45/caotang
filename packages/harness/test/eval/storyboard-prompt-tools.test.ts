@@ -194,6 +194,9 @@ describe('the storyboard and prompt-pack tools the agent drafts (storyboard.md Â
   it('a derive reply is read as its shot list, fenced or bare, and a reply with no shot list is refused by name', () => {
     expect(parseDeriveReply(DERIVE_REPLY)).toEqual({ ok: true, value: JSON.parse(DERIVE_REPLY) });
     expect(parseDeriveReply('```json\n{"shots": []}\n```')).toEqual({ ok: true, value: { shots: [] } });
+    expect(parseDeriveReply('```json{"shots": []}```')).toEqual({ ok: true, value: { shots: [] } });
+    const unclosedRepetition = parseDeriveReply(`\`\`\`json\n${'\t'.repeat(20_000)}`);
+    expect(unclosedRepetition.ok).toBe(false);
     const notJson = parseDeriveReply('Here are the shots.');
     expect(notJson.ok).toBe(false);
     if (!notJson.ok) expect(notJson.message).toContain('not JSON');
