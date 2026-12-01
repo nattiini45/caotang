@@ -73,6 +73,19 @@ describe('readShotMeta: a load keeps what it can, and says what it dropped', () 
     expect(read.notices.join('\n')).toContain('image is not an asset id');
   });
 
+  it('reads an AV script-line coverage entry beside a fountain one', () => {
+    const av = { ...coverage, kind: 'av-script-line' };
+    expect(readShotMeta({ dialogue: [coverage, av] })).toMatchObject({ meta: { dialogue: [coverage, av] }, notices: [] });
+  });
+
+  it('keeps an unrecognised dialogue coverage kind and names it in the notice', () => {
+    const future = { ...coverage, kind: 'future-kind' };
+    const read = readShotMeta({ dialogue: [future] });
+    expect(read.meta.dialogue).toEqual([future]);
+    expect(read.notices).toEqual(['dialogue entry 1 has unrecognised kind "future-kind"; kept']);
+    expect(writeShotMeta(read)).toEqual({ dialogue: [future] });
+  });
+
   it('drops a malformed dialogue entry and keeps the valid ones beside it', () => {
     const bad = { kind: 'fountain-element', docId: 'n_3W8RN2TQ6C', anchor: { from: 9, to: 4, exact: 'x', prefix: '', suffix: '', capturedRevision: 0 } };
     const read = readShotMeta({ dialogue: [coverage, bad] });

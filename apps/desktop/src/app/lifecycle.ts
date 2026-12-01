@@ -756,13 +756,20 @@ export async function adopt(
       }
     }
     await settleForOpen(session);
-    noticesOut.push(...imageDropNotice(session), ...hookNotice(session));
+    noticesOut.push(...(await openCoverageNoticesOf(state)), ...imageDropNotice(session), ...hookNotice(session));
     if (copiedFrom !== null) await rememberCopiedFrom(session.projectId, copiedFrom);
     return { session, notices: noticesOut, droppedFields: [...droppedFields], copiedFrom };
   } catch (error) {
     await session.closeSafely().catch(() => undefined);
     throw error;
   }
+}
+
+/** Coverage notices are read only when shots exist, so a project without a storyboard never loads the storyboard codec. */
+async function openCoverageNoticesOf(state: ProjectState): Promise<string[]> {
+  if (!state.manifest.tree.some((node) => node.type === 'shot')) return [];
+  const { coverageNoticesOf } = await import('./coverage-notices.js');
+  return coverageNoticesOf(state);
 }
 
 /** The folder's `caotang.json` text, or `null` when the folder has none. */
@@ -940,6 +947,7 @@ function manifestTextOf(state: ProjectState, stamp: string): string {
   return sortedJson(parsed);
 }
 
+
 /** JSON with every object's keys sorted, at every depth, so a value compares the same whatever order its keys were written in. */
 function sortedJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => {
@@ -992,7 +1000,7 @@ export async function openStored(
       }
     }
     await settleForOpen(session);
-    noticesOut.push(...imageDropNotice(session), ...hookNotice(session));
+    noticesOut.push(...(await openCoverageNoticesOf(state)), ...imageDropNotice(session), ...hookNotice(session));
     return { session, notices: noticesOut, droppedFields: [...load.droppedFields], copiedFrom: null };
   } catch (error) {
     await session.closeSafely().catch(() => undefined);

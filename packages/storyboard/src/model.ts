@@ -162,9 +162,15 @@ export interface TextAnchor {
   readonly capturedRevision: number;
 }
 
-/** §2.2's `DialogueCoverage`: the covered cue, dialogue or heading range in a screenplay scene. */
+export const COVERAGE_KINDS = ['fountain-element', 'av-script-line'] as const;
+export type KnownCoverageKind = (typeof COVERAGE_KINDS)[number];
+
+/** A closed string union that still admits a coverage kind a newer build wrote. */
+export type CoverageKind = KnownCoverageKind | (string & Record<never, never>);
+
+/** §2.2's `DialogueCoverage`: the covered cue, dialogue or script-line range in a screenplay or AV script. */
 export interface DialogueCoverage {
-  readonly kind: 'fountain-element';
+  readonly kind: CoverageKind;
   readonly docId: string;
   readonly anchor: TextAnchor;
 }

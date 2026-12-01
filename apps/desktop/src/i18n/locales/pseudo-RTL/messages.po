@@ -4508,6 +4508,11 @@ msgstr ""
 msgid "A screenplay scene is compared with its linked dialogue on speakers only."
 msgstr ""
 
+#. Project-open coverage notices. Interpolated values: shot is a shot title; kind is a stored coverage kind.
+#: apps/desktop/src/app/coverage-notices.ts
+msgid "A script coverage entry in “{shot}” uses the unrecognised kind “{kind}”. It was kept."
+msgstr ""
+
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "A script line has no balloon, or a balloon no longer matches its script line"
@@ -7835,7 +7840,7 @@ msgstr ""
 
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #: apps/desktop/src/media/ShotCoverage.tsx
-msgid "Choose a scene or a document, select the words this shot covers in its text, then cover them."
+msgid "Choose a scene, episode or document, select the words this shot covers in its text, then cover them."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
@@ -8935,6 +8940,11 @@ msgstr ""
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #: apps/desktop/src/media/ShotCoverage.tsx
 msgid "Coverage removed."
+msgstr ""
+
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#: apps/desktop/src/media/ScriptView.tsx
+msgid "Covered by"
 msgstr ""
 
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
@@ -22032,8 +22042,10 @@ msgstr ""
 
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/prompt-pack-model.ts
+#: apps/desktop/src/media/ScriptView.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Shot {number}"
 msgstr ""
@@ -26995,7 +27007,7 @@ msgstr ""
 
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #: apps/desktop/src/media/ShotCoverage.tsx
-msgid "There is no screenplay scene or prose document to cover yet."
+msgid "There is no screenplay scene, AV episode or prose document to cover yet."
 msgstr ""
 
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.

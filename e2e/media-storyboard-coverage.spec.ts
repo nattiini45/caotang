@@ -64,3 +64,43 @@ test('the words a shot covers are selected in the script, kept across a reload, 
   await page.getByRole('button', { name: /^Remove the coverage of/ }).click();
   await expect(page.getByText('This shot covers no script text yet.')).toBeVisible();
 });
+
+test('a shot covers an AV script line, and both the shot and the episode show the coverage', async ({ page }) => {
+  await createProject(page, PROJECT);
+  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'New show here' }).click();
+  await page.keyboard.press('Escape');
+  await binderTitle(page, 'Untitled show').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'New episode here' }).click();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('textbox', { name: 'Episode source' }).fill('Maya: Hello there. [0:02]\n');
+  await expect.poll(async () => page.evaluate(() => {
+    const tree = (globalThis as unknown as { __caotang?: { tree(): { title: string; id: string }[] } }).__caotang?.tree() ?? [];
+    const episode = tree.find((node) => node.title === 'Untitled episode');
+    return episode === undefined ? '' : ((globalThis as unknown as { __caotang?: { body(id: string): string | null } }).__caotang?.body(episode.id) ?? '');
+  })).toContain('<!-- lineId: sl_');
+  await waitForSaved(page);
+
+  await makeUnder(page, 'Manuscript', 'New storyboard here');
+  await makeUnder(page, 'Storyboard', 'New shot here');
+  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
+  await page.getByLabel('Script to cover from').selectOption({ label: 'Untitled episode (episode)' });
+  const script = page.getByRole('textbox', { name: 'Script text' });
+  await script.evaluate((el: HTMLTextAreaElement) => {
+    const at = el.value.indexOf('Hello there.');
+    el.focus();
+    el.setSelectionRange(at, at + 'Hello there.'.length);
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', bubbles: true }));
+  });
+  await page.getByRole('button', { name: 'Cover the selected text' }).click();
+  await expect(page.getByRole('list', { name: 'Covered script text' })).toContainText('Hello there.');
+  await expect(page.getByRole('article', { name: 'Shot 1: New shot' })).toContainText('1 line covered');
+
+  await page.getByRole('button', { name: 'Expand Untitled show' }).click();
+  await binderTitle(page, 'Untitled episode').click();
+  const episode = page.getByRole('region', { name: /Episode: Untitled episode/ });
+  await expect(episode.getByText('Hello there.')).toBeVisible();
+  await expect(episode.locator('.av-covered')).toHaveText('Shot 1');
+});

@@ -28,6 +28,7 @@ import { avLineEditSections, replaceAvLineText } from './line-edit-model.js';
 import { SourceField } from './SourceField.js';
 import { avScriptSegments } from './source-decor.js';
 import { useCodexEntries } from './hooks.js';
+import { avCoverageByLineOf, type CoveringShot } from './coverage-model.js';
 import { saveLineOf } from './screenplay-model.js';
 
 import './script-view.css';
@@ -84,6 +85,7 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
   const segments = useMemo(() => avScriptSegments(draft), [draft]);
   const lineSections = useMemo(() => avLineEditSections(draft, vocabulary), [draft, vocabulary]);
   const codexNames = useMemo(() => new Map(codex.map((entry) => [entry.id, entry.name])), [codex]);
+  const coverageByLine = useMemo(() => avCoverageByLineOf(session.state, docId), [session.state, docId]);
 
   const mintInto = (text: string): string => {
     const kept = episodeTextOnSave(text, vocabularyRef.current);
@@ -224,7 +226,7 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
                 <p className="muted"><Trans>This episode is empty. Switch to Source and write a segment heading, such as ## Cold open.</Trans></p>
               ) : (
                 parsed.segments.map((segment) => (
-                  <SegmentView key={segment.id} segment={segment} startEstimated={startEstimates.has(segment.id)} codexNames={codexNames} />
+                  <SegmentView key={segment.id} segment={segment} startEstimated={startEstimates.has(segment.id)} codexNames={codexNames} coverageByLine={coverageByLine} />
                 ))
               )}
             </article>
@@ -271,7 +273,7 @@ function untimedSentence(count: number): string {
   return t`${plural(count, { one: '# segment is untimed and is left out of the total.', other: '# segments are untimed and are left out of the total.' })}`;
 }
 
-function SegmentView({ segment, startEstimated, codexNames }: { readonly segment: ScriptSegment; readonly startEstimated: boolean; readonly codexNames: ReadonlyMap<string, string> }): ReactNode {
+function SegmentView({ segment, startEstimated, codexNames, coverageByLine }: { readonly segment: ScriptSegment; readonly startEstimated: boolean; readonly codexNames: ReadonlyMap<string, string>; readonly coverageByLine: ReadonlyMap<number, readonly CoveringShot[]> }): ReactNode {
   const estimated = segmentHasEstimate(segment);
   return (
     <section className="av-segment" aria-label={segment.title === '' ? undefined : segment.title}>
@@ -290,16 +292,16 @@ function SegmentView({ segment, startEstimated, codexNames }: { readonly segment
         <p className="muted"><Trans>No lines yet.</Trans></p>
       ) : (
         <ol className="av-rows">
-          {episodeRows(segment).map((row) => <RowView key={`${row.kind}-${row.bodyLine}`} row={row} segment={segment} codexNames={codexNames} />)}
+          {episodeRows(segment).map((row) => <RowView key={`${row.kind}-${row.bodyLine}`} row={row} segment={segment} codexNames={codexNames} coverageByLine={coverageByLine} />)}
         </ol>
       )}
     </section>
   );
 }
 
-function RowView({ row, segment, codexNames }: { readonly row: EpisodeRow; readonly segment: ScriptSegment; readonly codexNames: ReadonlyMap<string, string> }): ReactNode {
-  if (row.kind === 'cue') return <CueView cue={row.cue} offsetEstimated={cueOffsetHasEstimate(segment, row.cue)} />;
-  return <LineView line={row.line} codexNames={codexNames} />;
+function RowView({ row, segment, codexNames, coverageByLine }: { readonly row: EpisodeRow; readonly segment: ScriptSegment; readonly codexNames: ReadonlyMap<string, string>; readonly coverageByLine: ReadonlyMap<number, readonly CoveringShot[]> }): ReactNode {
+  if (row.kind === 'cue') return <CueView cue={row.cue} offsetEstimated={cueOffsetHasEstimate(segment, row.cue)} coverage={coverageByLine.get(row.cue.line) ?? []} />;
+  return <LineView line={row.line} codexNames={codexNames} coverage={coverageByLine.get(row.line.line) ?? []} />;
 }
 
 function speakerOf(line: ScriptLine, codexNames: ReadonlyMap<string, string>): string {
@@ -308,12 +310,13 @@ function speakerOf(line: ScriptLine, codexNames: ReadonlyMap<string, string>): s
   return resolved ?? line.label ?? '';
 }
 
-function LineView({ line, codexNames }: { readonly line: ScriptLine; readonly codexNames: ReadonlyMap<string, string> }): ReactNode {
+function LineView({ line, codexNames, coverage }: { readonly line: ScriptLine; readonly codexNames: ReadonlyMap<string, string>; readonly coverage: readonly CoveringShot[] }): ReactNode {
   if (line.kind === 'text') {
     return (
       <li className="av-row is-text">
         <div className="av-row-body">
           <p>{line.text}</p>
+          <CoverageMarks shots={coverage} />
         </div>
       </li>
     );
@@ -324,13 +327,28 @@ function LineView({ line, codexNames }: { readonly line: ScriptLine; readonly co
         <p className="av-speaker">{speakerOf(line, codexNames)}</p>
         {line.modifiers.length === 0 ? null : <p className="av-modifiers">{line.modifiers.join(' · ')}</p>}
         <p className="av-text">{line.text}</p>
+        <CoverageMarks shots={coverage} />
       </div>
       {line.durationSec === undefined ? null : <Time seconds={line.durationSec} label={<Trans>line duration</Trans>} estimated={!line.declared} />}
     </li>
   );
 }
 
-function CueView({ cue, offsetEstimated }: { readonly cue: ScriptCue; readonly offsetEstimated: boolean }): ReactNode {
+function CoverageMarks({ shots }: { readonly shots: readonly CoveringShot[] }): ReactNode {
+  if (shots.length === 0) return null;
+  return (
+    <p className="av-coverage">
+      <span className="visually-hidden"><Trans>Covered by</Trans> </span>
+      {shots.map((shot) => (
+        <span key={shot.id} className="badge av-covered" title={shot.title}>
+          {shot.number === undefined ? shot.title : t`Shot ${{ number: shot.number }}`}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function CueView({ cue, offsetEstimated, coverage }: { readonly cue: ScriptCue; readonly offsetEstimated: boolean; readonly coverage: readonly CoveringShot[] }): ReactNode {
   return (
     <li className="av-row is-cue">
       <div className="av-row-body">
@@ -338,6 +356,7 @@ function CueView({ cue, offsetEstimated }: { readonly cue: ScriptCue; readonly o
         {cue.modifiers.length === 0 ? null : <p className="av-modifiers">{cue.modifiers.join(' · ')}</p>}
         <p className="av-text">{cue.text}</p>
         {cue.under ? <p className="av-under"><Trans>under the speech</Trans></p> : null}
+        <CoverageMarks shots={coverage} />
       </div>
       <div className="av-cue-times">
         <Time seconds={cue.atSec} label={<Trans>cue offset</Trans>} estimated={offsetEstimated} prefix={<Trans>at</Trans>} />

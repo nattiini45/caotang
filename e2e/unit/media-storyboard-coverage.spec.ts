@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { captureSelection, coverCommand, coverageRowsOf, scriptChoicesOf, uncoverCommand } from '../../apps/desktop/src/media/coverage-model.js';
+import { avCoverageByLineOf, captureSelection, coverCommand, coverageRowsOf, scriptChoicesOf, uncoverCommand } from '../../apps/desktop/src/media/coverage-model.js';
 import type { ShotCommand } from '../../apps/desktop/src/media/engines.js';
 import { resolveAnchor } from '../../packages/coherence/src/anchors.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
@@ -12,6 +12,7 @@ const SHOT = 'n_SHOTA00001';
 const SCENE = 'n_SCENE00001';
 const PROSE = 'n_PROSE00001';
 const DIALOGUE = 'n_INK000001';
+const EPISODE = 'n_EPISODE001';
 const SCENE_TEXT = 'ELENA: "We leave at dawn."\n\nThe ferry waits.';
 
 /** A project with a screenplay scene, a prose document, a dialogue container, and a storyboard holding one shot. */
@@ -20,17 +21,19 @@ function project(sceneBody = SCENE_TEXT): ProjectState {
   addDocument(state, { parentId: 'manuscript', title: 'Scene 1', body: sceneBody, kind: 'screenplay', now: NOW, id: SCENE });
   addDocument(state, { parentId: 'manuscript', title: 'Chapter text', body: 'The ferry was late.', now: NOW, id: PROSE });
   addDocument(state, { parentId: 'manuscript', title: 'Dialogue', body: '=== start ===\n', kind: 'branching', type: 'dialogue', now: NOW, id: DIALOGUE });
+  addDocument(state, { parentId: 'manuscript', title: 'Episode 1', body: 'HOST: The ferry waits. [0:03]\n', kind: 'av-script', now: NOW, id: EPISODE });
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   addShotNode(state, { parentId: FOLDER, id: SHOT, title: 'Wide', stored: {}, now: NOW });
   return state;
 }
 
 test.describe('the scripts a shot can cover', () => {
-  test('a screenplay scene and a prose document are offered, and a dialogue container is not', () => {
+  test('a screenplay scene, an AV episode and a prose document are offered, and a dialogue container is not', () => {
     const choices = scriptChoicesOf(project());
     expect(choices).toEqual([
       { id: SCENE, title: 'Scene 1', kind: 'screenplay' },
       { id: PROSE, title: 'Chapter text', kind: 'prose' },
+      { id: EPISODE, title: 'Episode 1', kind: 'av-script' },
     ]);
   });
 });
@@ -119,6 +122,15 @@ test.describe('the coverage a shot holds', () => {
     expect(added.value.params).toMatchObject({ nodeId: SHOT, expect: {}, stored: { dialogue: [{ kind: 'fountain-element', docId: SCENE }] } });
   });
 
+  test('covering an AV episode stores the av-script-line kind', () => {
+    const state = project();
+    const captured = captureSelection(state, EPISODE, { from: 6, to: 21, text: 'The ferry waits' });
+    if (!captured.ok) throw new Error(captured.message);
+    const added = coverCommand(state, SHOT, EPISODE, captured.anchor);
+    if (!added.ok) throw new Error(added.refusal.message);
+    expect(added.value.params).toMatchObject({ stored: { dialogue: [{ kind: 'av-script-line', docId: EPISODE }] } });
+  });
+
   test('the rows name the document and the covered text, and an uncover takes out the row at its index', () => {
     const state = project();
     const shot = nodeById(state, SHOT);
@@ -137,6 +149,27 @@ test.describe('the coverage a shot holds', () => {
     if (!removed.ok) throw new Error(removed.refusal.message);
     const params = removed.value.params as unknown as { stored: { dialogue: { docId: string }[] } };
     expect(params.stored.dialogue.map((entry) => entry.docId)).toEqual([PROSE]);
+  });
+
+  test('the episode view model names the covering shot on the covered source line, after the line moves', () => {
+    const state = project();
+    const captured = captureSelection(state, EPISODE, { from: 6, to: 21, text: 'The ferry waits' });
+    if (!captured.ok) throw new Error(captured.message);
+    const added = coverCommand(state, SHOT, EPISODE, captured.anchor);
+    if (!added.ok) throw new Error(added.refusal.message);
+    const shot = nodeById(state, SHOT);
+    if (shot === undefined) throw new Error('no shot');
+    const params = added.value.params as { readonly stored: Record<string, unknown> };
+    shot.shot = params.stored;
+
+    expect(avCoverageByLineOf(state, EPISODE).get(1)).toEqual([{ id: SHOT, title: 'Wide', number: 1 }]);
+
+    const record = state.documents.get(EPISODE);
+    if (record === undefined) throw new Error('no episode body');
+    record.body = `# Moved down
+
+${record.body}`;
+    expect(avCoverageByLineOf(state, EPISODE).get(3)).toEqual([{ id: SHOT, title: 'Wide', number: 1 }]);
   });
 
   test('a command for a node that is not a shot is refused, and no command is built', () => {
