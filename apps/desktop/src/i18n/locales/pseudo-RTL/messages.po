@@ -14106,6 +14106,11 @@ msgstr ""
 msgid "harness.progress.picturesList.content"
 msgstr ""
 
+#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/obsidian-source.ts
+msgid "Listed scene “{title}” was not found in the vault."
+msgstr ""
+
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.picturesList.active"

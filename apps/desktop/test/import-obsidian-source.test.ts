@@ -89,4 +89,12 @@ describe('the Obsidian preview', () => {
     expect(titles).toContain('Unlisted scenes');
     expect(titles).toContain('Stray');
   });
+  it('reports an index-listed scene the vault does not hold', async () => {
+    const source = await open({
+      'Index.md': '---\nlongform:\n  format: scenes\n  draftNumber: 1\n  scenes:\n    - Missing Scene\n    - Scene A\n---\n',
+      'Scenes/Scene A.md': 'Alpha text.',
+    });
+    const lines = source.report?.(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES)).flatMap((list) => list.lines) ?? [];
+    expect(lines.some((line) => line.includes('Missing Scene') && line.includes('not found'))).toBe(true);
+  });
 });

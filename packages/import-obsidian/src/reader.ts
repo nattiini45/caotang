@@ -42,6 +42,8 @@ export interface ObsidianImport {
   drafts: readonly LongformIndex[];
   /** Manuscript notes the chosen Longform index does not list. */
   unlisted: readonly string[];
+  /** Index-listed scene titles no note in the vault resolves. */
+  missing: readonly string[];
   /** Whether those unlisted scenes were imported in this read. */
   unlistedImported: boolean;
   /** Notes left out without importing: `.obsidian/`, `.trash/`, templates, `.canvas`, `.base`. */
@@ -307,6 +309,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
     }
   };
   let unlisted: string[] = [];
+  const missing: string[] = [];
   if (longform !== null && longform.format === 'scenes' && longform.scenes.length > 0) {
     // The index's title is the book title (a Title-styled heading), so a single Part below it is not mistaken for the title.
     if (longform.title !== '') blocks.push({ kind: 'heading', level: 1, text: longform.title, md: `# ${longform.title}`, src: { styleName: 'Title' } });
@@ -316,16 +319,21 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       if (!byTitle.has(name)) byTitle.set(name, path);
     }
     const used = new Set<string>();
-    const emitScene = (scene: LongformScene, inPart: boolean): void => {
+    const emitScene = (scene: LongformScene, inPart: boolean, depth = 0): void => {
       if (scene.children !== undefined && scene.children.length > 0) {
-        blocks.push({ kind: 'heading', level: 1, text: scene.title, md: `# ${scene.title}`, src: { part: true } });
-        for (const child of scene.children) emitScene(child, true);
+        const level = Math.min(6, depth + 1);
+        blocks.push({ kind: 'heading', level, text: scene.title, md: `${'#'.repeat(level)} ${scene.title}`, src: { part: true, partDepth: depth } });
+        for (const child of scene.children) emitScene(child, true, depth + 1);
         return;
       }
       const path = byTitle.get(scene.title);
-      if (path === undefined) return;
+      if (path === undefined) {
+        if (!missing.includes(scene.title)) missing.push(scene.title);
+        return;
+      }
       used.add(path);
-      blocks.push({ kind: 'heading', level: 2, text: scene.title, md: `## ${scene.title}`, src: { sourceUnit: path, chapter: true, ...(inPart ? {} : { topLevel: true }) } });
+      const level = Math.min(6, depth + 2);
+      blocks.push({ kind: 'heading', level, text: scene.title, md: `${'#'.repeat(level)} ${scene.title}`, src: { sourceUnit: path, chapter: true, partDepth: depth, ...(inPart ? {} : { topLevel: true }) } });
       emitNote(path);
     };
     for (const scene of longform.scenes) emitScene(scene, false);
@@ -393,6 +401,13 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       relations: draft.relations,
     });
   }
+  if (missing.length > 0) {
+    readerLosses.push({
+      code: 'unsupported',
+      message: `${missing.join(', ')} ${missing.length === 1 ? 'is a scene the Longform index names but the vault does not hold' : 'are scenes the Longform index names but the vault does not hold'}.`,
+      count: missing.length,
+    });
+  }
   const document: ImportDocument = { blocks: keptBlocks, footnotes: keptFootnotes, losses: [...readerLosses, ...dropped.losses], assets };
 
   return {
@@ -406,6 +421,7 @@ export async function readObsidianVault(archive: ImportArchive, options: Obsidia
       longform,
       drafts,
       unlisted,
+      missing,
       unlistedImported: options.unlisted === true && unlisted.length > 0,
       skipped,
       resolved,

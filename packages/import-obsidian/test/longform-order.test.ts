@@ -103,4 +103,47 @@ describe('the Longform index', () => {
     ] });
     expect(split.tree.some((node) => node.role === 'part' && node.title === 'Notebook')).toBe(false);
   });
+  it('nests a Longform Part inside its parent Part', async () => {
+    const index = '---\nlongform:\n  format: scenes\n  title: My Novel\n  draftNumber: 1\n  scenes:\n    - Outer:\n      - Inner:\n        - Scene A\n---\n';
+    const archive = openFolder([file('Index.md', index), file('Scenes/Scene A.md', 'Alpha text.')]);
+    if (!archive.ok) throw new Error('open failed');
+    const result = await readObsidianVault(archive.value);
+    if (!result.ok) throw new Error('read failed');
+    const split = splitImport(result.value.document);
+    const outer = split.tree.find((node) => node.title === 'Outer');
+    const inner = outer?.kind === 'folder' ? outer.children.find((node) => node.title === 'Inner') : undefined;
+    expect(outer?.role).toBe('part');
+    expect(inner?.role).toBe('part');
+    expect(inner?.kind === 'folder' ? inner.children.map((child) => child.title) : []).toEqual(['Scene A']);
+  });
+  it('returns to the outer Part after a nested Part ends', async () => {
+    const index = '---\nlongform:\n  format: scenes\n  title: My Novel\n  draftNumber: 1\n  scenes:\n    - Outer:\n      - Inner:\n        - Scene A\n      - Scene B\n---\n';
+    const archive = openFolder([
+      file('Index.md', index),
+      file('Scenes/Scene A.md', 'Alpha text.'),
+      file('Scenes/Scene B.md', 'Beta text.'),
+    ]);
+    if (!archive.ok) throw new Error('open failed');
+    const result = await readObsidianVault(archive.value);
+    if (!result.ok) throw new Error('read failed');
+    const split = splitImport(result.value.document);
+    const outer = split.tree.find((node) => node.title === 'Outer');
+    const inner = outer?.kind === 'folder' ? outer.children.find((node) => node.title === 'Inner') : undefined;
+    expect(inner?.kind === 'folder' ? inner.children.map((child) => child.title) : []).toEqual(['Scene A']);
+    expect(outer?.kind === 'folder' ? outer.children.filter((child) => child.role === 'chapter').map((child) => child.title) : []).toEqual(['Scene B']);
+  });
+
+  it('keeps nesting deeper than Markdown’s six heading levels', async () => {
+    const index = '---\nlongform:\n  format: scenes\n  title: My Novel\n  draftNumber: 1\n  scenes:\n    - P1:\n      - P2:\n        - P3:\n          - P4:\n            - P5:\n              - P6:\n                - P7:\n                  - Scene A\n---\n';
+    const archive = openFolder([file('Index.md', index), file('Scenes/Scene A.md', 'Alpha text.')]);
+    if (!archive.ok) throw new Error('open failed');
+    const result = await readObsidianVault(archive.value);
+    if (!result.ok) throw new Error('read failed');
+    const split = splitImport(result.value.document);
+    let node = split.tree.find((item) => item.title === 'P1');
+    for (const title of ['P2', 'P3', 'P4', 'P5', 'P6', 'P7']) {
+      node = node?.kind === 'folder' ? node.children.find((item) => item.title === title) : undefined;
+    }
+    expect(node?.kind === 'folder' ? node.children.map((child) => child.title) : []).toEqual(['Scene A']);
+  });
 });

@@ -182,6 +182,7 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
       if (dataview > 0) lines.push(plural(dataview, { one: '# Dataview field became metadata', other: '# Dataview fields became metadata' }));
       const blockIds = r.blockIds;
       if (blockIds > 0) lines.push(plural(blockIds, { one: '# block id was removed', other: '# block ids were removed' }));
+      for (const title of read.missing) lines.push(t`Listed scene “${{ title }}” was not found in the vault.`);
       const unlisted = read.unlisted.length;
       if (unlisted > 0 && !read.unlistedImported) lines.push(plural(unlisted, { one: '# unlisted scene was left out', other: '# unlisted scenes were left out' }));
       if (unlisted > 0 && read.unlistedImported) lines.push(plural(unlisted, { one: '# unlisted scene came in under Unlisted scenes', other: '# unlisted scenes came in under Unlisted scenes' }));

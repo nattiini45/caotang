@@ -34,7 +34,7 @@ tag, into the codex types (character, location, object, lore, subplot, other); o
 ## 4. Longform
 
 The index note's `longform:` block names its `format` (scenes or single), `title`, `draftNumber`, `sceneFolder`, ordered `scenes:` and
-`ignoredFiles`; ignored files are left out and listed. The reader keeps every draft as `drafts` and reads the highest `draftNumber` unless the caller names one; an unknown number falls back to the highest. Scenes the chosen index does not list are named as `unlisted` by path, left out by default, and only imported under one top-level `Unlisted scenes` heading when the caller asks. Nested scene lists keep their depth as nested folders (decision 2), instead of flattening. `format: single` goes to the splitter.
+`ignoredFiles`; ignored files are left out and listed. The reader keeps every draft as `drafts` and reads the highest `draftNumber` unless the caller names one; an unknown number falls back to the highest. Scenes the chosen index does not list are named as `unlisted` by path, left out by default, and only imported under one top-level `Unlisted scenes` heading when the caller asks. Nested scene lists keep their depth as nested folders (decision 2), instead of flattening. A scene the index names but no note resolves is named in `missing`, left out, and reported. `format: single` goes to the splitter.
 
 ## 5. The preview and the commit
 

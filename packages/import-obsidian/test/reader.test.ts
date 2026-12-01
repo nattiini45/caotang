@@ -257,6 +257,16 @@ describe('the Obsidian vault reader (#281)', () => {
     expect(result.value.assetData.size).toBe(1);
   });
 
+  it('reports an index-listed scene no note resolves', async () => {
+    const result = await readObsidianVault(vaultOf({
+      'Index.md': '---\nlongform:\n  format: scenes\n  draftNumber: 1\n  scenes:\n    - Missing Scene\n    - Present Scene\n---\n',
+      'Present Scene.md': 'The ferry came.',
+    }));
+    if (!result.ok) throw new Error('read failed');
+    expect(result.value.missing).toEqual(['Missing Scene']);
+    expect(JSON.stringify(result.value.document.blocks)).toContain('The ferry came.');
+  });
+
   it('counts unlisted scenes by path when two notes share a title', async () => {
     const index = '---\nlongform:\n  format: scenes\n  draftNumber: 1\n  scenes:\n    - Stray\n---\n';
     const result = await readObsidianVault(vaultOf({
