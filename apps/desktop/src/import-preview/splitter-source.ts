@@ -210,9 +210,9 @@ function lossWord(code: LossCode): string {
 
 /** The picture targets a structured loss names, as a localized list; any beyond the reader's cap become a count. */
 function pictureTargets(detail: { readonly names: readonly (string | null)[]; readonly total: number }): string {
-  const items = detail.names.map((name) => (name === null ? t`an embedded picture` : isolate(name)));
+  const items = detail.names.map((name, index) => (name === null ? (index === 0 ? t`An embedded picture` : t`an embedded picture`) : isolate(name)));
   const rest = detail.total - detail.names.length;
-  if (rest > 0) items.push(plural(rest, { one: '# more picture', other: '# more pictures' }));
+  if (rest > 0) items.push(plural(rest, { one: 'one other picture', other: '# more pictures' }));
   return listFormat(appFormatLocale()).format(items);
 }
 
