@@ -1,0 +1,5 @@
+---
+section: Added
+---
+
+- **Import Obsidian.** **Import Obsidian vault…** reads an Obsidian vault folder and **Import Obsidian zip…** a zip of one, through the shared import preview in one undo step. Wikilinks become display text, `%%comments%%` become notes, `==highlights==` keep their text, callouts stay labelled blockquotes, `#tags` become keywords and Dataview fields become metadata, with the report counting each. Notes in `Characters/`, `Locations/` and similar folders (or with a `type:` property or `#character` tag) become codex entries with their `aliases:`, confirmable in the preview. A Longform index imports its scenes in order, keeping nested Parts as folders; the preview starts with the highest draft and can re-read another, while unlisted scenes stay out unless their option brings them in under one heading. LegendKeeper and Milanote exports read as plain Markdown vaults. Pictures resolve by shortest path honouring the vault's attachment folder and link format; `.obsidian/`, `.trash/`, templates, `.canvas` and `.base` are skipped and listed. The English and German guides describe the new import (#281).
