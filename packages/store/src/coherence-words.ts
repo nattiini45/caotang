@@ -79,6 +79,9 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   'comic.em-dash': 'A balloon uses an em dash instead of a double dash',
   'comic.caps-policy': 'A ß in a caps book will be lettered as SS',
   'comic.balloon-coverage': 'A script line has no balloon, or a balloon no longer matches its script line',
+  'av.untimed-segment': 'An AV segment has no timing and is left out of the episode total',
+  'av.speaker-unknown': 'An AV speaker matches no codex entry',
+  'av.runtime-overrun': 'An AV episode runs over its target runtime',
 };
 
 /**

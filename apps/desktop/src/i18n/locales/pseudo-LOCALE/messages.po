@@ -5604,6 +5604,21 @@ msgstr ""
 msgid "An agent run was interrupted"
 msgstr ""
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV episode runs over its target runtime"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV segment has no timing and is left out of the episode total"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV speaker matches no codex entry"
+msgstr ""
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
@@ -17369,6 +17384,11 @@ msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
+msgid "Over the target runtime"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
 msgid "Overlapping scenes"
 msgstr ""
 
@@ -21610,6 +21630,11 @@ msgstr ""
 msgid "segment start"
 msgstr ""
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "Segment without a timing"
+msgstr ""
+
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Select {title}"
@@ -24666,6 +24691,18 @@ msgstr ""
 msgid "The entry's include policy is Never."
 msgstr ""
 
+#. Interpolated values: episodeTitle, totalSeconds, targetSeconds, overSeconds
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.runtimeOverrunDeclared"
+msgstr ""
+
+#. Interpolated values: episodeTitle, totalSeconds, targetSeconds, overSeconds, estimatedSegments
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.runtimeOverrunEstimated"
+msgstr ""
+
 #: apps/desktop/src/media/script-view-model.ts
 msgid "The episode did not save when its view closed. Your words are in this tab; they will be written again on the next change."
 msgstr ""
@@ -25430,6 +25467,12 @@ msgstr ""
 #. A root of the picture sweep's inventory, named in the sentence that says why a sweep was refused. key is a document's journal key; root is the name of another root; reason is a sentence.
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "the open undo groups"
+msgstr ""
+
+#. Interpolated values: episodeTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedOpeningSegment"
 msgstr ""
 
 #. Interpolated values: error
@@ -26288,6 +26331,12 @@ msgstr ""
 msgid "the section “{name}”"
 msgstr ""
 
+#. Interpolated values: episodeTitle, segmentTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedSegment"
+msgstr ""
+
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "The selected coherence checks pass"
 msgstr ""
@@ -26474,6 +26523,12 @@ msgstr ""
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "the Skills panel"
+msgstr ""
+
+#. Interpolated values: episodeTitle, speaker
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.unknownSpeaker"
 msgstr ""
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.

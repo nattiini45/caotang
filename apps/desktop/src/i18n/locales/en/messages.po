@@ -5604,6 +5604,21 @@ msgstr "An agent run restore point has no project manifest."
 msgid "An agent run was interrupted"
 msgstr "An agent run was interrupted"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV episode runs over its target runtime"
+msgstr "An AV episode runs over its target runtime"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV segment has no timing and is left out of the episode total"
+msgstr "An AV segment has no timing and is left out of the episode total"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "An AV speaker matches no codex entry"
+msgstr "An AV speaker matches no codex entry"
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
@@ -17369,6 +17384,11 @@ msgstr "over the limit"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
+msgid "Over the target runtime"
+msgstr "Over the target runtime"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
 msgid "Overlapping scenes"
 msgstr "Overlapping scenes"
 
@@ -21610,6 +21630,11 @@ msgstr "segment duration"
 msgid "segment start"
 msgstr "segment start"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model.ts
+msgid "Segment without a timing"
+msgstr "Segment without a timing"
+
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Select {title}"
@@ -24666,6 +24691,18 @@ msgstr "The entry uses Manual policy and is not attached to the focus."
 msgid "The entry's include policy is Never."
 msgstr "The entry's include policy is Never."
 
+#. Interpolated values: episodeTitle, totalSeconds, targetSeconds, overSeconds
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.runtimeOverrunDeclared"
+msgstr "The episode \"{episodeTitle}\" runs {totalSeconds, plural, one {# second} other {# seconds}} against its {targetSeconds, number}-second target, {overSeconds, plural, one {# second} other {# seconds}} over. All timings in the total are declared. Cut the episode, raise the target, or declare timings."
+
+#. Interpolated values: episodeTitle, totalSeconds, targetSeconds, overSeconds, estimatedSegments
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.runtimeOverrunEstimated"
+msgstr "The episode \"{episodeTitle}\" runs {totalSeconds, plural, one {# second} other {# seconds}} against its {targetSeconds, number}-second target, {overSeconds, plural, one {# second} other {# seconds}} over. The total uses speech-rate estimates in {estimatedSegments}. Cut the episode, raise the target, or declare timings."
+
 #: apps/desktop/src/media/script-view-model.ts
 msgid "The episode did not save when its view closed. Your words are in this tab; they will be written again on the next change."
 msgstr "The episode did not save when its view closed. Your words are in this tab; they will be written again on the next change."
@@ -25431,6 +25468,12 @@ msgstr "The open document is not a scene the agent drafts. Open a scene to see t
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "the open undo groups"
 msgstr "the open undo groups"
+
+#. Interpolated values: episodeTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedOpeningSegment"
+msgstr "The opening segment of the episode \"{episodeTitle}\" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time."
 
 #. Interpolated values: error
 #: apps/desktop/src/app/services.ts
@@ -26288,6 +26331,12 @@ msgstr "The section “{from}” has no letters or digits ink can use in a name,
 msgid "the section “{name}”"
 msgstr "the section “{name}”"
 
+#. Interpolated values: episodeTitle, segmentTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.untimedSegment"
+msgstr "The segment \"{segmentTitle}\" in the episode \"{episodeTitle}\" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time."
+
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "The selected coherence checks pass"
 msgstr "The selected coherence checks pass"
@@ -26475,6 +26524,12 @@ msgstr "The skill could not be read: {reason}"
 #: apps/desktop/src/components/Workspace.tsx
 msgid "the Skills panel"
 msgstr "the Skills panel"
+
+#. Interpolated values: episodeTitle, speaker
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/av.ts
+msgid "coherence.av.unknownSpeaker"
+msgstr "The speaker \"{speaker}\" in the episode \"{episodeTitle}\" matches no codex character. Add {speaker} to the codex, or add the label to the show's cue vocabulary if it was meant as a cue."
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx

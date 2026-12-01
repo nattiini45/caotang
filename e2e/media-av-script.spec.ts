@@ -167,3 +167,18 @@ test('an episode keeps the text typed after an undo, across a reload', async ({ 
   await page.getByRole('radio', { name: 'Source' }).click();
   await expect(page.getByRole('textbox', { name: 'Episode source' })).toHaveValue(/Narrator: Second\. <!-- lineId: sl_/);
 });
+
+test('the Findings scan reports an untimed segment and an unknown speaker in an AV episode', async ({ page }) => {
+  await createProject(page, 'Signal');
+  await makeEpisode(page);
+
+  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('textbox', { name: 'Episode source' }).fill('## Music\nmusic: Theme starts\n## Main\nMaya: Hello there. [0:02]\n');
+  await waitForSaved(page);
+
+  await page.getByRole('tab', { name: 'Findings' }).click();
+  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  const findings = page.getByTestId('findings-panel');
+  await expect(findings).toContainText(/The segment "\u2068?Music\u2069?" in the episode "\u2068?Untitled episode\u2069?" is untimed/);
+  await expect(findings).toContainText(/The speaker "\u2068?Maya\u2069?" in the episode "\u2068?Untitled episode\u2069?" matches no codex character/);
+});

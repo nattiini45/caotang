@@ -8,6 +8,7 @@
  */
 
 import type { MessageRef } from '@caotang/i18n';
+import type { ParsedEpisode } from '@caotang/script';
 import type { CodexEntry } from '@caotang/store';
 
 import type { CueFacts } from '../cues.js';
@@ -54,6 +55,16 @@ export interface DialogueSpeaker {
   readonly entryId?: string;
 }
 
+/** An AV episode as the AV checks read it: its document identity, show target, and current parse (av-script.md §7). */
+export interface AvScriptFact {
+  readonly docId: string;
+  readonly title: string;
+  readonly body: string;
+  /** The show's declared target runtime. Absent means `av.runtime-overrun` has nothing to compare against. */
+  readonly targetRuntimeSec?: number;
+  readonly episode: ParsedEpisode;
+}
+
 export interface CheckInput {
   /** Scanned scenes in binder order. */
   readonly scenes: readonly ScannedScene[];
@@ -73,6 +84,8 @@ export interface CheckInput {
   readonly language?: string;
   /** The dialogue module's validation, when the app supplied it. Absent means the branch checks are not evaluated. */
   readonly dialogue?: DialogueFacts;
+  /** Every AV episode in the project, parsed with its show's settings (av-script.md §7). Absent is the same as none. */
+  readonly avScripts?: readonly AvScriptFact[];
   /**
    * The screenplay read of each scene body, keyed by `scene.docId`, when the run computed it: the three script checks
    * share one parse per scene. The map is trusted as it stands — a check quotes these facts as finding evidence

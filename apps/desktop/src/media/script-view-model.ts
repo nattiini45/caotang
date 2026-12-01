@@ -5,7 +5,7 @@
 
 import { t } from '@lingui/core/macro';
 
-import { ensureScriptLineIds, roundSeconds, type ScriptCue, type ScriptLine, type ScriptSegment } from '@caotang/script';
+import { cueOffsetHasEstimate, ensureScriptLineIds, roundSeconds, segmentHasEstimate, type ScriptCue, type ScriptLine, type ScriptSegment } from '@caotang/script';
 import type { FlushReport } from '@caotang/store';
 
 /** One row of a segment in body order: a speech, narration or text line, or a cue. */
@@ -26,41 +26,7 @@ export function episodeRows(segment: ScriptSegment): readonly EpisodeRow[] {
 }
 
 
-/** True when a cue's derived offset sits on a speech clock that already contains an estimate. */
-export function cueOffsetHasEstimate(segment: ScriptSegment, cue: ScriptCue): boolean {
-  if (cue.atDeclared) return false;
-  return segment.lines.some((line) => line.line < cue.line && line.durationSec !== undefined && !line.declared);
-}
-
-/**
- * True when the duration §4 chooses for a segment depends on a speech-rate estimate. An estimate inside the speech can be
- * covered by a later, fully declared cue end: then the segment's duration is exact even though the line's own duration is not.
- */
-export function segmentHasEstimate(segment: ScriptSegment): boolean {
-  if (segment.durationSec === undefined) return false;
-  let speechEnd = 0;
-  let speechEstimated = false;
-  for (const line of segment.lines) {
-    if (line.durationSec === undefined) continue;
-    speechEnd += line.durationSec;
-    if (!line.declared) speechEstimated = true;
-  }
-  speechEnd = roundSeconds(speechEnd);
-  let end = speechEnd;
-  let endEstimated = speechEstimated && speechEnd > 0;
-  for (const cue of segment.cues) {
-    const cueEnd = cue.forSec !== undefined ? cue.atSec + cue.forSec : cue.under ? speechEnd : cue.atSec;
-    // A duration cue inherits only its offset's uncertainty; a bed without a duration ends at speech end and inherits that uncertainty.
-    const cueEstimated = cue.forSec !== undefined ? cueOffsetHasEstimate(segment, cue) : cue.under ? speechEstimated && speechEnd > 0 : cueOffsetHasEstimate(segment, cue);
-    if (cueEnd > end) {
-      end = cueEnd;
-      endEstimated = cueEstimated;
-    } else if (cueEnd === end && cueEnd > 0) {
-      endEstimated = endEstimated || cueEstimated;
-    }
-  }
-  return endEstimated;
-}
+export { cueOffsetHasEstimate, segmentHasEstimate };
 
 /** True when any timed segment's own duration is estimated. */
 export function episodeHasEstimate(segments: readonly ScriptSegment[]): boolean {
