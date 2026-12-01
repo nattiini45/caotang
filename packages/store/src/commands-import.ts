@@ -1,3 +1,4 @@
+// i18n: package-refs
 /**
  * The apply of `binder.importTree` (import-preview.md §5, issue #267): the shared import preview's commit, one command and so one
  * undo group. Its descriptor is the bus's (`importTreeCommands.binderImportTree`), which validates the whole batch against a
@@ -328,9 +329,39 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
       ...(madeEntries.length === 0 ? [] : [`${madeEntries.length} codex entr${madeEntries.length === 1 ? 'y' : 'ies'}`]),
       ...(paths.size === 0 ? [] : [`${paths.size} picture${paths.size === 1 ? '' : 's'}`]),
     ];
+    const entries = madeEntries.length;
+    const pictureCount = paths.size;
+    const values = { documents, folders, entries, pictures: pictureCount };
     context.report({
       affected: top.map((id) => ({ nodeId: id, title: nodeById(state, id)?.title ?? id })),
       summary: `imported ${parts.join(', ')}`,
+      summaryRef:
+        entries === 0 && pictureCount === 0
+          ? {
+              id: 'store.binder.importSummary',
+              message: 'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}',
+              values,
+            }
+          : entries > 0 && pictureCount === 0
+            ? {
+                id: 'store.binder.importSummaryCodex',
+                message:
+                  'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {entries, plural, one {# codex entry} other {# codex entries}}',
+                values,
+              }
+            : entries === 0
+              ? {
+                  id: 'store.binder.importSummaryPictures',
+                  message:
+                    'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {pictures, plural, one {# picture} other {# pictures}}',
+                  values,
+                }
+              : {
+                  id: 'store.binder.importSummaryCodexPictures',
+                  message:
+                    'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {entries, plural, one {# codex entry} other {# codex entries}}, {pictures, plural, one {# picture} other {# pictures}}',
+                  values,
+                },
     });
     return {
       parentId: destination,
