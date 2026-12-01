@@ -1,6 +1,6 @@
 # Caotang user guide
 
-If a dialog opens while another is open, your input stays underneath. Escape acts on the top dialog and returns focus to the one below. A stopped-tab notice always takes precedence and cannot be dismissed. Modern hides background notice capsules while a dialog is open, still announces new notices, and shows current notices again when you close the dialog. In both shells, a workspace error stays until you choose **Dismiss** or a newer error replaces it. An informational notice or a dialog closing does not clear it.
+If a dialog opens while another is open, your input stays underneath. Escape acts on the top dialog and returns focus to the one below. Tab and Shift+Tab stay inside the top dialog: at its last control focus moves back to the first, and at its first control Shift+Tab moves to the last. A stopped-tab notice always takes precedence and cannot be dismissed. Modern hides background notice capsules while a dialog is open, still announces new notices, and shows current notices again when you close the dialog. In both shells, a workspace error stays until you choose **Dismiss** or a newer error replaces it. An informational notice or a dialog closing does not clear it.
 
 This guide is for writers. It says what you see in Caotang and what each control does. For setup and the technical side, see the [README](../README.md). If you installed Caotang for desktop, [Caotang for desktop](#caotang-for-desktop) says what is different there. The last section lists what is not in this build yet.
 

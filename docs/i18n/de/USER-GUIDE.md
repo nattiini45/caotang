@@ -1,6 +1,7 @@
 # Caotang-Benutzerhandbuch
-<!-- source: 633bef70 -->
-> **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
+<!-- source: 7918f0af -->
+
+Wenn ein Dialog geöffnet wird, während ein anderer geöffnet ist, bleibt Ihre Eingabe darunter erhalten. Escape wirkt auf den obersten Dialog und gibt den Fokus an den darunterliegenden zurück. Tab und Umschalt+Tab bleiben im obersten Dialog: Am letzten Steuerelement springt der Fokus zurück zum ersten, und am ersten Steuerelement springt Umschalt+Tab zum letzten. Ein Hinweis zu einem angehaltenen Tab hat immer Vorrang und kann nicht geschlossen werden. Modern verbirgt Hinweiskapseln im Hintergrund, solange ein Dialog geöffnet ist, kündigt neue Hinweise weiterhin an und zeigt aktuelle Hinweise wieder an, wenn Sie den Dialog schließen. In beiden Oberflächen bleibt ein Arbeitsbereichsfehler bestehen, bis Sie **Zurückweisen** wählen oder ein neuerer Fehler ihn ersetzt. Ein reiner Informationshinweis oder das Schließen eines Dialogs entfernt ihn nicht.
 
 Dieses Handbuch ist für Autorinnen und Autoren. Es beschreibt, was Sie in Caotang sehen und was jedes Steuerelement bewirkt. Zur Einrichtung und zur technischen Seite siehe [README](../README.md). Wenn Sie Caotang für Desktop installiert haben, sagt [Caotang für Desktop](#caotang-für-desktop), was dort anders ist. Der letzte Abschnitt listet auf, was in diesem Build noch fehlt.
 
