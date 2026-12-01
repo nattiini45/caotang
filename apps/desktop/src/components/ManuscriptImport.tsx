@@ -39,6 +39,8 @@ export function ManuscriptImportActions(): ReactNode {
   const scappleFile = useRef<HTMLInputElement>(null);
   const novelWriterZip = useRef<HTMLInputElement>(null);
   const novelWriterFolder = useRef<HTMLInputElement>(null);
+  const novelcrafterZip = useRef<HTMLInputElement>(null);
+  const novelcrafterFolder = useRef<HTMLInputElement>(null);
   const markdownFile = useRef<HTMLInputElement>(null);
   const markdownFolder = useRef<HTMLInputElement>(null);
   const textbundleFile = useRef<HTMLInputElement>(null);
@@ -342,6 +344,39 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
+  // The NovelCrafter picker itself is lazy too: the first load carries its buttons, not its cap and archive wiring (#292).
+  const openNovelCrafterZip = async (files: readonly File[]): Promise<void> => {
+    const picker = await import('./novelcrafter-picker.js');
+    await picker.openNovelCrafterZip(files, report, failed);
+  };
+
+  const openNovelCrafterFolder = async (files: readonly File[]): Promise<void> => {
+    const list = [...files];
+    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`NovelCrafter export`;
+    const picker = await import('./novelcrafter-picker.js');
+    await picker.openNovelCrafterFiles(top, list.map((file) => ({
+      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
+      size: file.size,
+      read: async () => new Uint8Array(await file.arrayBuffer()),
+    })), report);
+  };
+
+  const pickNovelCrafterFolder = async (): Promise<void> => {
+    if (!folderAccessSupported()) {
+      novelcrafterFolder.current?.click();
+      return;
+    }
+    try {
+      const picked = await pickedFolderFiles();
+      if (picked !== null) {
+        const picker = await import('./novelcrafter-picker.js');
+        await picker.openNovelCrafterFiles(picked.name, picked.files, report);
+      }
+    } catch (failure) {
+      report({ text: t`The NovelCrafter export could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
   const openMarkdown = async (file: File): Promise<void> => {
     try {
       const zip = /\.zip$/i.test(file.name) || file.type === 'application/zip';
@@ -601,6 +636,12 @@ export function ManuscriptImportActions(): ReactNode {
       <button type="button" className="button is-quiet" onClick={() => void pickNovelWriterFolder()}>
         <Trans>Import novelWriter folder…</Trans>
       </button>
+      <button type="button" className="button is-quiet" onClick={() => novelcrafterZip.current?.click()}>
+        <Trans>Import NovelCrafter zip…</Trans>
+      </button>
+      <button type="button" className="button is-quiet" onClick={() => void pickNovelCrafterFolder()}>
+        <Trans>Import NovelCrafter folder…</Trans>
+      </button>
       <button type="button" className="button is-quiet" onClick={() => markdownFile.current?.click()}>
         <Trans>Import Markdown…</Trans>
       </button>
@@ -721,6 +762,34 @@ export function ManuscriptImportActions(): ReactNode {
           const list = files === null ? [] : [...files];
           event.currentTarget.value = '';
           if (list.length > 0) void openNovelWriterFolder(list);
+        }}
+      />
+      <input
+        ref={novelcrafterZip}
+        type="file"
+        multiple
+        hidden
+        accept=".zip,.md,.markdown,.mdown,.mkd,.txt"
+        aria-label={t`NovelCrafter export zip`}
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          const list = files === null ? [] : [...files];
+          event.currentTarget.value = '';
+          if (list.length > 0) void openNovelCrafterZip(list);
+        }}
+      />
+      <input
+        ref={novelcrafterFolder}
+        type="file"
+        multiple
+        hidden
+        aria-label={t`NovelCrafter export folder`}
+        {...{ webkitdirectory: '' }}
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          const list = files === null ? [] : [...files];
+          event.currentTarget.value = '';
+          if (list.length > 0) void openNovelCrafterFolder(list);
         }}
       />
       <input

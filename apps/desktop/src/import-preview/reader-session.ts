@@ -29,6 +29,7 @@ type State =
   | { readonly reader: 'odt'; readonly bytes: Uint8Array }
   | { readonly reader: 'yw7'; readonly bytes: Uint8Array }
   | { readonly reader: 'novelwriter'; readonly archive: ImportArchive }
+  | { readonly reader: 'novelcrafter'; readonly archive: ImportArchive; readonly manuscript?: { readonly path: string; readonly bytes: Uint8Array } }
   | { readonly reader: 'textbundle'; readonly archive: ImportArchive }
   | { readonly reader: 'obsidian'; readonly archive: ImportArchive };
 
@@ -60,7 +61,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     }
     const { openFolder, openZip } = await import('@caotang/import-read/zip');
     const archive =
-      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip'
+      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'novelcrafter-zip' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip'
         ? await openZip(req.bytes)
         : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
     if (!archive.ok) throw new Error(archive.error.message);
@@ -69,6 +70,12 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     else if (req.reader === 'kanka') state = { reader: 'kanka', archive: archive.value };
     else if (req.reader === 'docx') state = { reader: 'docx', bytes: req.bytes, archive: archive.value };
     else if (req.reader === 'novelwriter' || req.reader === 'novelwriter-folder') state = { reader: 'novelwriter', archive: archive.value };
+    else if (req.reader === 'novelcrafter-folder' || req.reader === 'novelcrafter-zip') {
+      state =
+        req.reader === 'novelcrafter-zip' && req.manuscript !== undefined
+          ? { reader: 'novelcrafter', archive: archive.value, manuscript: req.manuscript }
+          : { reader: 'novelcrafter', archive: archive.value };
+    }
     else if (req.reader === 'markdown-zip' || req.reader === 'markdown-folder') state = { reader: 'markdown-archive', archive: archive.value };
     else if (req.reader === 'textbundle-zip' || req.reader === 'textbundle-folder') state = { reader: 'textbundle', archive: archive.value };
     else if (req.reader === 'obsidian-folder' || req.reader === 'obsidian-zip') state = { reader: 'obsidian', archive: archive.value };
@@ -145,6 +152,11 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       if (state.reader !== 'novelwriter') throw new Error('The import reader is not a novelWriter reader.');
       const { readNovelWriter } = await import('@caotang/import-novelwriter');
       return { kind: 'novelwriter', result: await readNovelWriter(state.archive) };
+    }
+    if (req.reader === 'novelcrafter') {
+      if (state.reader !== 'novelcrafter') throw new Error('The import reader is not a NovelCrafter reader.');
+      const { readNovelCrafterExport } = await import('@caotang/import-novelcrafter');
+      return { kind: 'novelcrafter', result: await readNovelCrafterExport(state.archive, state.manuscript) };
     }
     if (req.reader === 'plottr') {
       if (state.reader !== 'plottr') throw new Error('The import reader is not a Plottr reader.');

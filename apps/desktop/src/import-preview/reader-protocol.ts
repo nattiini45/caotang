@@ -28,6 +28,7 @@ import type { Yw7Result } from '@caotang/import-yw7';
 import type { NovelWriterResult } from '@caotang/import-novelwriter';
 import type { ScappleResult } from '@caotang/import-scapple';
 import type { MarkdownResult } from '@caotang/import-markdown';
+import type { NovelCrafterResult } from '@caotang/import-novelcrafter';
 import type { TextBundleInspection, TextBundleResult } from '@caotang/import-textbundle';
 import type { ObsidianOptions, ObsidianResult } from '@caotang/import-obsidian';
 import type { DecodableEncoding } from '@caotang/store/encoding';
@@ -58,6 +59,14 @@ export type ReaderOpen =
   | { readonly kind: 'open'; readonly reader: 'markdown-zip'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'novelwriter'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'novelwriter-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
+  | { readonly kind: 'open'; readonly reader: 'novelcrafter-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
+  | {
+      readonly kind: 'open';
+      readonly reader: 'novelcrafter-zip';
+      readonly bytes: Uint8Array;
+      /** A manuscript picked beside the zip, since NovelCrafter exports the manuscript and the codex separately (#292). */
+      readonly manuscript?: { readonly path: string; readonly bytes: Uint8Array };
+    }
   | { readonly kind: 'open'; readonly reader: 'textbundle-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
   | { readonly kind: 'open'; readonly reader: 'textbundle-zip'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'obsidian-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
@@ -83,6 +92,7 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'scapple' }
   | { readonly kind: 'read'; readonly reader: 'markdown' }
   | { readonly kind: 'read'; readonly reader: 'novelwriter' }
+  | { readonly kind: 'read'; readonly reader: 'novelcrafter' }
   | { readonly kind: 'read'; readonly reader: 'textbundle' }
   | { readonly kind: 'read'; readonly reader: 'textbundle-inspect' }
   | { readonly kind: 'read'; readonly reader: 'obsidian'; readonly options?: ObsidianOptions };
@@ -112,6 +122,7 @@ export type ReaderResult =
   | { readonly kind: 'scapple'; readonly result: ScappleResult }
   | { readonly kind: 'markdown'; readonly result: MarkdownResult }
   | { readonly kind: 'novelwriter'; readonly result: NovelWriterResult }
+  | { readonly kind: 'novelcrafter'; readonly result: NovelCrafterResult }
   | { readonly kind: 'textbundle'; readonly result: TextBundleResult }
   | { readonly kind: 'textbundle-inspect'; readonly result: TextBundleInspection }
   | { readonly kind: 'obsidian'; readonly result: ObsidianResult };
@@ -159,6 +170,7 @@ export function resultTransferList(result: ReaderResult): Transferable[] {
   else if (result.kind === 'docx' && result.result.ok) pictures = result.result.value.assetData.values();
   else if (result.kind === 'kanka' && result.result.ok) pictures = result.result.value.assetData.values();
   else if (result.kind === 'markdown' && result.result.ok) pictures = result.result.value.assetData.values();
+  else if (result.kind === 'novelcrafter' && result.result.ok) pictures = result.result.value.assetData.values();
   else if (result.kind === 'textbundle' && result.result.ok) pictures = result.result.value.assetData.values();
   else if (result.kind === 'obsidian' && result.result.ok) pictures = result.result.value.assetData.values();
   else return [];

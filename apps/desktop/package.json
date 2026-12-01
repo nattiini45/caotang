@@ -51,6 +51,7 @@
     "@caotang/import-html": "workspace:*",
     "@caotang/import-inklewriter": "workspace:*",
     "@caotang/import-kanka": "workspace:*",
+    "@caotang/import-novelcrafter": "workspace:*",
     "@caotang/import-novelwriter": "workspace:*",
     "@caotang/import-odt": "workspace:*",
     "@caotang/import-obsidian": "workspace:*",

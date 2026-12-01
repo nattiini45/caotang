@@ -1347,6 +1347,7 @@ msgstr "{count, plural, one {Import # document} other {Import # documents}}"
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -1359,6 +1360,7 @@ msgstr "{count, plural, one {Import # document} other {Import # documents}}"
 #: apps/desktop/src/import-preview/html-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
@@ -1903,6 +1905,16 @@ msgstr "{field}: {message}"
 msgid "{field}: {to}"
 msgstr "{field}: {to}"
 
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "{fields, plural, one {# custom field kept in the research text} other {# custom fields kept in the research text}}"
+msgstr "{fields, plural, one {# custom field kept in the research text} other {# custom fields kept in the research text}}"
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "{file} — the export’s own text; the file you picked is the manuscript."
+msgstr "{file} — the export’s own text; the file you picked is the manuscript."
+
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "{file} becomes one AV script episode. Read what the import changes first; rename the show and the episode here if you like."
@@ -1922,6 +1934,11 @@ msgstr "{file} could not be read as a Highland script."
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "{file} could not be read as an Excel workbook."
 msgstr "{file} could not be read as an Excel workbook."
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "{file} could not be read, so that codex entry is not in the import."
+msgstr "{file} could not be read, so that codex entry is not in the import."
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
@@ -2760,6 +2777,11 @@ msgstr "{product} documentation"
 msgid "{progress} of {total}"
 msgstr "{progress} of {total}"
 
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "{progressions, plural, one {# progression stays in NovelCrafter} other {# progressions stay in NovelCrafter}}"
+msgstr "{progressions, plural, one {# progression stays in NovelCrafter} other {# progressions stay in NovelCrafter}}"
+
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
 msgid "{project} is open. Scheduled tasks keep running while Caotang is in the tray."
@@ -2894,6 +2916,11 @@ msgstr "{refusal} Select a chapter first, or make one with New folder."
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "{relations, plural, one {# connection is written as text on its page, not as a typed relation} other {# connections are written as text on their pages, not as typed relations}}"
 msgstr "{relations, plural, one {# connection is written as text on its page, not as a typed relation} other {# connections are written as text on their pages, not as typed relations}}"
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "{relations, plural, one {# relation listed as a Connection} other {# relations listed as Connections}}"
+msgstr "{relations, plural, one {# relation listed as a Connection} other {# relations listed as Connections}}"
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
@@ -3336,6 +3363,11 @@ msgstr "{textBoxes, plural, one {# text box was read as a paragraph} other {# te
 msgid "{thinking, select, off {Off} low {Low} medium {Medium} high {High} xhigh {Extra high} max {Maximum} other {Provider default}}"
 msgstr "{thinking, select, off {Off} low {Low} medium {Medium} high {High} xhigh {Extra high} max {Maximum} other {Provider default}}"
 
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "{thumbnails, plural, one {# thumbnail kept as a picture} other {# thumbnails kept as pictures}}"
+msgstr "{thumbnails, plural, one {# thumbnail kept as a picture} other {# thumbnails kept as pictures}}"
+
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "{timed} of {total}"
@@ -3649,6 +3681,11 @@ msgstr "{width} × {height} px ({megapixels} MP)"
 #: apps/desktop/src/import-preview/obsidian-source.ts
 msgid "{wikilinks, plural, one {# wikilink became its display text} other {# wikilinks became their display text}}"
 msgstr "{wikilinks, plural, one {# wikilink became its display text} other {# wikilinks became their display text}}"
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "{withNotes, plural, one {# entry’s notes kept as research notes} other {# entries’ notes kept as research notes}}"
+msgstr "{withNotes, plural, one {# entry’s notes kept as research notes} other {# entries’ notes kept as research notes}}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
@@ -4805,6 +4842,7 @@ msgstr "about {size}"
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -4817,6 +4855,7 @@ msgstr "about {size}"
 #: apps/desktop/src/import-preview/html-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
@@ -7666,6 +7705,11 @@ msgstr "Chat model"
 msgid "Chat thinking level"
 msgstr "Chat thinking level"
 
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "Chats, snippets and prompts are not part of the export."
+msgstr "Chats, snippets and prompts are not part of the export."
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/GoalRecovery.tsx
@@ -8009,6 +8053,11 @@ msgstr "Choose how the timeline names the days of your story. The days you set o
 msgid "Choose Next to go to the first change."
 msgstr "Choose Next to go to the first change."
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/novelcrafter-picker.ts
+msgid "Choose one manuscript file beside the codex zip."
+msgstr "Choose one manuscript file beside the codex zip."
+
 #. js-lingui-explicit-id
 #: packages/gateway/src/profiles.ts
 msgid "gateway.invalid.presetRequired"
@@ -8034,6 +8083,11 @@ msgstr "Choose PNG, JPEG or WebP pictures, drop them here, or paste them. They s
 #: apps/desktop/src/components/ProviderSetup.tsx
 msgid "Choose the models"
 msgstr "Choose the models"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/novelcrafter-picker.ts
+msgid "Choose the NovelCrafter codex zip. A manuscript file beside it is imported with it."
+msgstr "Choose the NovelCrafter codex zip. A manuscript file beside it is imported with it."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
@@ -12641,6 +12695,16 @@ msgstr "Import Markdown…"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import NovelCrafter folder…"
+msgstr "Import NovelCrafter folder…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import NovelCrafter zip…"
+msgstr "Import NovelCrafter zip…"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Import novelWriter folder…"
 msgstr "Import novelWriter folder…"
 
@@ -13239,6 +13303,11 @@ msgstr "It has more lines than a TextBundle import reads."
 msgid "It has more lines than an HTML import reads."
 msgstr "It has more lines than an HTML import reads."
 
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "It holds no codex entries and no manuscript."
+msgstr "It holds no codex entries and no manuscript."
+
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "It holds no HTML page."
@@ -13313,6 +13382,11 @@ msgstr "It is not a Kanka import."
 #: apps/desktop/src/import-preview/markdown-source.ts
 msgid "It is not a Markdown import."
 msgstr "It is not a Markdown import."
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "It is not a NovelCrafter import."
+msgstr "It is not a NovelCrafter import."
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
@@ -14019,6 +14093,11 @@ msgstr "Left margin"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Left out"
 msgstr "Left out"
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "Left out for the manuscript you chose"
+msgstr "Left out for the manuscript you chose"
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
@@ -16455,7 +16534,11 @@ msgid "Not in the project yet"
 msgstr "Not in the project yet"
 
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
 msgid "Not in this import"
 msgstr "Not in this import"
 
@@ -16796,6 +16879,26 @@ msgstr "Nothing was scanned: no document was open to this scan.{why}"
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "Notices"
 msgstr "Notices"
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "NovelCrafter codex"
+msgstr "NovelCrafter codex"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "NovelCrafter export"
+msgstr "NovelCrafter export"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "NovelCrafter export folder"
+msgstr "NovelCrafter export folder"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "NovelCrafter export zip"
+msgstr "NovelCrafter export zip"
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
@@ -19081,6 +19184,7 @@ msgstr "Reading “{doc}”"
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -19101,6 +19205,7 @@ msgstr "Reading “{doc}”"
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
@@ -25569,6 +25674,19 @@ msgstr "The notes of “<0/>”, word by word from the old to the new ({wordsBef
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/novelcrafter-picker.ts
+msgid "The NovelCrafter export could not be read: {problem}"
+msgstr "The NovelCrafter export could not be read: {problem}"
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/novelcrafter-picker.ts
+msgid "The NovelCrafter export is too large to import."
+msgstr "The NovelCrafter export is too large to import."
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The novelWriter project folder could not be read: {problem}"
 msgstr "The novelWriter project folder could not be read: {problem}"
 
@@ -27648,6 +27766,16 @@ msgstr "This model proposed different steps, and nobody approved the like of the
 msgid "This model takes none"
 msgstr "This model takes none"
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/novelcrafter-picker.ts
+msgid "This NovelCrafter manuscript is too large to import."
+msgstr "This NovelCrafter manuscript is too large to import."
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/novelcrafter-picker.ts
+msgid "This NovelCrafter zip is too large to import."
+msgstr "This NovelCrafter zip is too large to import."
+
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 msgid "This novelWriter project carries no scenes, notes or entries."
@@ -28439,10 +28567,12 @@ msgid "Title page"
 msgstr "Title page"
 
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
@@ -29618,6 +29748,11 @@ msgstr "What an entry cannot hold"
 msgid "What changed since the last scan"
 msgstr "What changed since the last scan"
 
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "What could not be read"
+msgstr "What could not be read"
+
 #. A root of the picture sweep's inventory, named in the sentence that says why a sweep was refused. key is a document's journal key; root is the name of another root; reason is a sentence.
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "what else the session holds"
@@ -29649,6 +29784,11 @@ msgstr "What it would cost"
 #: apps/desktop/src/components/EncodingDialog.tsx
 msgid "What should Caotang do with it?"
 msgstr "What should Caotang do with it?"
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "What stays in NovelCrafter"
+msgstr "What stays in NovelCrafter"
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
@@ -29701,6 +29841,11 @@ msgstr "What the import cannot keep"
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "What the import does"
 msgstr "What the import does"
+
+#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#: apps/desktop/src/import-preview/novelcrafter-source.ts
+msgid "What the import kept"
+msgstr "What the import kept"
 
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
