@@ -9,7 +9,7 @@
  * for the interface direction.
  */
 
-import { segmentHasEstimate, type ScriptSegment } from '@caotang/script';
+import { roundSeconds, segmentHasEstimate, type ScriptSegment } from '@caotang/script';
 
 import { EVIDENCE_QUOTE_LIMIT, type Evidence } from '../model.js';
 import { codePointPrefix } from '../text.js';
@@ -156,7 +156,8 @@ export function checkAvRuntimeOverrun(input: CheckInput): CheckOutput {
     const total = episode.episode.totals.seconds;
     if (target === undefined || total <= target) continue;
     const title = episodeTitle(episode);
-    const over = Number((total - target).toFixed(2));
+    const over = roundSeconds(total - target);
+    if (over <= 0) continue;
     const estimated = estimatedSegments(episode);
     const declared = estimated.length === 0;
     const detail = declared

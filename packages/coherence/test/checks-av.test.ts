@@ -119,6 +119,10 @@ describe('av.runtime-overrun (av-script.md §7)', () => {
     );
   });
 
+  it('does not fire when the excess rounds away at the totals precision', () => {
+    expect(run(avState({ body: 'HOST: one two three\n', targetRuntimeSec: 1.1995 }), ['av.runtime-overrun']).drafts).toEqual([]);
+  });
+
   it('does not fire without a declared target', () => {
     expect(run(avState({ body: 'HOST: Hello [0:10]\n' }), ['av.runtime-overrun']).drafts).toEqual([]);
   });

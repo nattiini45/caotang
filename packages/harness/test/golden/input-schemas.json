@@ -1003,7 +1003,10 @@
             "comic.balloon-density",
             "comic.em-dash",
             "comic.caps-policy",
-            "comic.balloon-coverage"
+            "comic.balloon-coverage",
+            "av.untimed-segment",
+            "av.speaker-unknown",
+            "av.runtime-overrun"
           ],
           "description": "A deterministic check id."
         },
