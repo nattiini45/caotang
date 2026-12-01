@@ -98,10 +98,6 @@
         "scripting-caotang": {
           "hash": "170443fb",
           "anchor": "caotang-per-skript-steuern"
-        },
-        "what-is-not-in-this-build-yet": {
-          "hash": "37fb1f86",
-          "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }
     }
