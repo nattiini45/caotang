@@ -10,10 +10,11 @@ import { draftScript, userTextOf } from '@caotang/gateway/mock';
 import type { ChatMessage, MessageContent } from '@caotang/gateway';
 import { describe, expect, it } from 'vitest';
 
-import { addDocument, getBody, getRevision, type ProjectState } from '@caotang/store';
+import { addDocument, getBody, getRevision, setBody, type ProjectState } from '@caotang/store';
 
 import { BRIEF_CAP, BRIEF_TTL_MS, briefRefusal, createAgentPorts, createAgentSession, createBriefLedger, createBriefPorts, createContextPort, createProductHarness, draftModeRefusal, metadataFor, plannerTools, TOOL_METADATA, type Harness, type RulesProvider } from '../src/index.js';
 import { dialogueRole, sceneRole } from '../src/agent/drafting.js';
+import { deriveRole, deriveUserText } from '../src/agent/storyboard-model.js';
 import { heldBrief } from '../src/tools/briefs.js';
 import { withResultChecks } from '../src/testing.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../src/tools/ports.js';
@@ -58,6 +59,7 @@ function apply(harness: Harness, name: string, params: Record<string, unknown>) 
 
 interface Brief {
   readonly briefId: string;
+  readonly applyTool: string;
   readonly messages: ChatMessage[];
   readonly applyWith: Record<string, unknown>;
   readonly droppedContext: string[];
@@ -130,8 +132,8 @@ describe('the registry column', () => {
   const rows = TOOL_METADATA.filter((meta) => meta.externalOnly === true).map((meta) => meta.name);
 
   it('marks the four host-model rows external-only, and the apply rows write-confirm', () => {
-    expect(rows).toEqual(['scene.brief', 'scene.apply', 'dialogue.brief', 'dialogue.apply']);
-    expect(rows.map((name) => metadataFor(name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm']);
+    expect(rows).toEqual(['scene.brief', 'scene.apply', 'shots.brief', 'shots.apply', 'dialogue.brief', 'dialogue.apply']);
+    expect(rows.map((name) => metadataFor(name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm']);
     for (const name of rows) expect(metadataFor(name), name).toMatchObject({ surface: 'extension', load: 'deferred' });
     expect(metadataFor('scene.brief')?.mirrors).toBe('scene.draft');
     expect(metadataFor('dialogue.apply')?.mirrors).toBe('dialogue.draft');
@@ -257,6 +259,84 @@ describe('a brief is what the in-app tool sends its model', () => {
     const data = briefOf(brief(harness, 'scene.brief', { doc: 'Harbour', instruction: 'More.', mode: 'continue' }).data);
     expect(textOf(data.messages[0]?.content ?? '').startsWith(sceneRole(undefined, 'screenplay', 'continue'))).toBe(true);
     expect(data.messages[0]?.content).toContain('Fountain');
+  });
+});
+
+
+describe('shots.brief and shots.apply', () => {
+  const SCENE = 'n_SCRN000001';
+  const BODY = 'INT. HARBOUR - NIGHT\n\nELENA waits.\n\nELENA\nI was gone nine years.\n';
+  const REPLY = JSON.stringify({ shots: [
+    { shotSize: 'WS', cameraAngle: 'eye', cameraMovement: 'static', action: 'Elena waits at the harbour.', durationSec: 4, dialogueQuotes: ['ELENA waits.'] },
+    { shotSize: 'CU', action: 'Elena speaks.', durationSec: 3, dialogueQuotes: ['I was gone nine years.'] },
+  ] });
+
+  function screenplayState(): ProjectState {
+    const state = project();
+    addDocument(state, { id: SCENE, parentId: 'manuscript', title: 'Harbour', kind: 'screenplay', body: BODY, now: OPENED });
+    return state;
+  }
+
+  it('returns the messages shots.derive sends, with the scene and the derive contract', () => {
+    const { harness } = hostOf(screenplayState());
+    const data = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour', granularity: 'full-coverage', styleNote: 'handheld and tight' }).data);
+    expect(data.applyTool).toBe('shots.apply');
+    expect(data.messages).toEqual([
+      { role: 'system', content: deriveRole('full-coverage') },
+      { role: 'user', content: deriveUserText('Harbour', BODY, 'handheld and tight') },
+    ]);
+    expect(data.applyWith).toEqual({ doc: SCENE, granularity: 'full-coverage', styleNote: 'handheld and tight', briefId: data.briefId });
+  });
+
+  it('writes a valid reply through the storyboard planner behind confirmation, and undo removes it', () => {
+    const state = screenplayState();
+    const before = snapshotOf(state);
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const done = valueOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: REPLY }));
+    const folder = state.manifest.tree.find((node) => node.type === 'folder' && node.title === 'Harbour — Shots');
+    expect(folder).toBeDefined();
+    expect(state.manifest.tree.filter((node) => node.parentId === folder?.id)).toHaveLength(2);
+    expect(done.undoGroupId).toBeDefined();
+    const second = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: REPLY }));
+    expect(second.message).toContain('"Harbour" already has its shots folder "Harbour — Shots"');
+    expect(state.manifest.tree.filter((node) => node.type === 'folder' && node.title === 'Harbour — Shots')).toHaveLength(1);
+    expect(harness.undo.undo(done.undoGroupId ?? '').ok).toBe(true);
+    expect(snapshotOf(state)).toBe(before);
+  });
+
+  it('refuses malformed JSON and a shot the storyboard planner refuses, with nothing written', () => {
+    const state = screenplayState();
+    const before = snapshotOf(state);
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const malformed = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: 'not json' }));
+    expect(malformed.message).toContain('the reply was not JSON');
+    const bad = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: JSON.stringify({ shots: [{ shotSize: 'XXL', action: 'Bad.' }] }) }));
+    expect(bad.message).toContain('shot 1:');
+    expect(snapshotOf(state)).toBe(before);
+  });
+
+  it('names both scenes when a brief is used for another scene', () => {
+    const state = screenplayState();
+    addDocument(state, { id: 'n_SCRN000002', parentId: 'manuscript', title: 'Breakwater', kind: 'screenplay', body: BODY, now: OPENED });
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const mismatch = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, doc: 'Breakwater', reply: REPLY }));
+    expect(mismatch.message).toContain('was made for "Harbour", and this call names "Breakwater"');
+  });
+
+  it('refuses a stale brief by the scene title, and different derive arguments, before anything is written', () => {
+    const state = screenplayState();
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const changed = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, granularity: 'full-coverage', reply: REPLY }));
+    expect(changed.message).toContain('different derive arguments');
+    const written = valueOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: REPLY }));
+    expect(harness.undo.undo(written.undoGroupId ?? '').ok).toBe(true);
+    setBody(state, SCENE, `${BODY}\nThe gull cries.\n`);
+    const stale = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: REPLY }));
+    expect(stale.message).toContain('"Harbour" has changed since the brief');
   });
 });
 

@@ -10,6 +10,7 @@ import { nodeById, type ProjectState } from '@caotang/store';
 import { isShotNode, readShotMeta, shotFieldOf, type DeriveGranularity } from '@caotang/storyboard';
 import { VIDEO_MODES, type CoveredScript, type PromptModel, type ShotNode, type StoryboardSnapshot, type VideoShotRef } from '@caotang/video-prompt-pack';
 
+import { stripJsonCodeFence } from './json-fence.js';
 import { DRAFT_SYSTEM_PREFIX } from './protocol.js';
 
 /** A stored prompt record the engine can read: a vendor, a mode from the closed list, and a prompt object. Anything else is left out. */
@@ -83,10 +84,9 @@ export function deriveUserText(title: string, body: string, styleNote: string | 
  * is refused in words the loop returns to the model; the shots themselves are checked by the planner.
  */
 export function parseDeriveReply(text: string): { readonly ok: true; readonly value: { readonly shots: readonly unknown[] } } | { readonly ok: false; readonly message: string } {
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(text.trim());
   let value: unknown;
   try {
-    value = JSON.parse(fenced === null ? text.trim() : (fenced[1] ?? ''));
+    value = JSON.parse(stripJsonCodeFence(text));
   } catch {
     return { ok: false, message: 'the reply was not JSON: reply with an object that holds a "shots" list, and nothing else' };
   }

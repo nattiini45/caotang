@@ -32,6 +32,7 @@ import type { PromptPreview } from '@caotang/context';
 
 import { param, type ObjectSpec } from '../schema.js';
 import { checkParams } from '../validate.js';
+import { stripJsonCodeFence } from './json-fence.js';
 import { DRAFT_SYSTEM_PREFIX } from './protocol.js';
 import { estimateTokens } from '../tokens.js';
 import { isRecord } from '../util.js';
@@ -298,11 +299,9 @@ const FINDINGS_HINT = { title: 'Continuity findings', description: 'Exactly one 
 
 /** The parse of a findings reply: JSON, then the closed-set check. A failure names what to fix. */
 export function parseFindingsReply(content: string): Result<FindingsProposal, string> {
-  const trimmed = content.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(trimmed);
   let value: unknown;
   try {
-    value = JSON.parse(fenced?.[1] ?? trimmed);
+    value = JSON.parse(stripJsonCodeFence(content));
   } catch {
     return err('the continuity reply was not valid JSON, so no findings were recorded');
   }

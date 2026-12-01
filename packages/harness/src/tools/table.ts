@@ -46,6 +46,8 @@ import {
   continuityScanParams,
   dialogueApplyParams,
   dialogueBriefParams,
+  shotsApplyParams,
+  shotsBriefParams,
   refineSceneDraft,
   sceneApplyParams,
   sceneBriefParams,
@@ -70,6 +72,11 @@ type Definition =
   | { readonly kind: 'port'; readonly port: PortToolName; readonly params: ObjectSpec; readonly refine?: Refine }
   | { readonly kind: 'protocol'; readonly params: ObjectSpec };
 
+/** One port row, with its optional refusal rule absent unless given. Shared so an external-only row costs its name and params, not another copy of the shape. */
+function portDefinition(port: PortToolName, params: ObjectSpec, refine?: Refine): Definition {
+  return { kind: 'port', port, params, ...(refine === undefined ? {} : { refine }) };
+}
+
 const DEFINITIONS: Readonly<Record<ToolName, Definition>> = {
   'project.overview': { kind: 'native', params: projectOverviewParams, prepare: prepareProjectOverview },
   'binder.read_tree': { kind: 'native', params: readTreeParams, prepare: prepareReadTree },
@@ -77,12 +84,12 @@ const DEFINITIONS: Readonly<Record<ToolName, Definition>> = {
   'notes.read': { kind: 'native', params: notesReadParams, prepare: prepareNotesRead },
   'meta.set': { kind: 'native', params: metaSetParams, prepare: prepareMetaSet, refine: refineMetaSet },
   'notes.append': { kind: 'native', params: notesAppendParams, prepare: prepareNotesAppend },
-  'synopsis.fill': { kind: 'port', port: 'synopsis.fill', params: synopsisFillParams },
-  'scene.draft': { kind: 'port', port: 'scene.draft', params: sceneDraftParams, refine: refineSceneDraft },
+  'synopsis.fill': portDefinition('synopsis.fill', synopsisFillParams),
+  'scene.draft': portDefinition('scene.draft', sceneDraftParams, refineSceneDraft),
   'binder.restructure': { kind: 'native', params: restructureParams, prepare: prepareRestructure },
-  'continuity.scan': { kind: 'port', port: 'continuity.scan', params: continuityScanParams },
+  'continuity.scan': portDefinition('continuity.scan', continuityScanParams),
   'export.compile': { kind: 'native', params: exportCompileParams, prepare: prepareExportCompile },
-  'codex.read': { kind: 'port', port: 'codex.read', params: codexReadParams },
+  'codex.read': portDefinition('codex.read', codexReadParams),
   'codex.write': { kind: 'native', params: codexWriteParams, prepare: prepareCodexWrite },
   'agent.plan': { kind: 'protocol', params: planParams },
   'doc.import': { kind: 'native', params: docImportParams, prepare: prepareDocImport },
@@ -91,7 +98,7 @@ const DEFINITIONS: Readonly<Record<ToolName, Definition>> = {
   'coherence.review': coherenceDefinition('coherence.review'),
   'coherence.setFindingStatus': coherenceDefinition('coherence.setFindingStatus'),
   // The Tier-2 gateway, read from the MCP client's entry (extensibility §5).
-  'tool.search': { kind: 'port', port: 'tool.search', params: TOOL_SEARCH_ENTRY.params as unknown as ObjectSpec },
+  'tool.search': portDefinition('tool.search', TOOL_SEARCH_ENTRY.params as unknown as ObjectSpec),
   // The storyboard and prompt-pack modules' tools, read from each module's own entries.
   'shots.derive': extensionDefinition(STORYBOARD_TOOL_ENTRIES, 'shots.derive'),
   'shots.annotate': extensionDefinition(STORYBOARD_TOOL_ENTRIES, 'shots.annotate'),
@@ -101,14 +108,14 @@ const DEFINITIONS: Readonly<Record<ToolName, Definition>> = {
   'dialogue.draft': extensionDefinition(DIALOGUE_TOOL_ENTRIES, 'dialogue.draft'),
   'dialogue.table': extensionDefinition(DIALOGUE_TOOL_ENTRIES, 'dialogue.table'),
   // The project's skills (extensibility.md §10).
-  'skill.load': { kind: 'port', port: 'skill.load', params: skillLoadParams },
-  'skill.read': { kind: 'port', port: 'skill.read', params: skillReadParams },
+  'skill.load': portDefinition('skill.load', skillLoadParams),
+  'skill.read': portDefinition('skill.read', skillReadParams),
   // The writer's instructions and the agent's memory notes (context-assembly.md §2, layer LI).
   'memory.read': { kind: 'native', params: memoryReadParams, prepare: prepareMemoryRead },
   // Delegation to a built-in helper agent (agent-harness §2): the loop answers it; the port is the answer outside a turn.
-  'agent.delegate': { kind: 'port', port: 'agent.delegate', params: delegateParams },
-  'session.history': { kind: 'port', port: 'session.history', params: sessionHistoryParams },
-  'text.search': { kind: 'port', params: textSearchParams, port: 'text.search' },
+  'agent.delegate': portDefinition('agent.delegate', delegateParams),
+  'session.history': portDefinition('session.history', sessionHistoryParams),
+  'text.search': portDefinition('text.search', textSearchParams),
   // The story timeline's read (timeline.md §5.1). Its write, timeline.edit, is a primitive below.
   'timeline.read': { kind: 'native', params: timelineReadParams, prepare: prepareTimelineRead },
   // The picture registry's native tools (pictures.md §8.1).
@@ -116,10 +123,12 @@ const DEFINITIONS: Readonly<Record<ToolName, Definition>> = {
   // The comic script/page workflow's native tools (comics.md §3.2).
   ...COMIC_DEFINITIONS,
   // The host-model pairs (agent-harness §3, "External-only rows"): the in-app tool's arguments in, the host's reply back through the in-app port.
-  'scene.brief': { kind: 'port', port: 'scene.brief', params: sceneBriefParams, refine: refineSceneDraft },
-  'scene.apply': { kind: 'port', port: 'scene.apply', params: sceneApplyParams, refine: refineSceneDraft },
-  'dialogue.brief': { kind: 'port', port: 'dialogue.brief', params: dialogueBriefParams },
-  'dialogue.apply': { kind: 'port', port: 'dialogue.apply', params: dialogueApplyParams },
+  'scene.brief': portDefinition('scene.brief', sceneBriefParams, refineSceneDraft),
+  'scene.apply': portDefinition('scene.apply', sceneApplyParams, refineSceneDraft),
+  'dialogue.brief': portDefinition('dialogue.brief', dialogueBriefParams),
+  'dialogue.apply': portDefinition('dialogue.apply', dialogueApplyParams),
+  'shots.brief': portDefinition('shots.brief', shotsBriefParams),
+  'shots.apply': portDefinition('shots.apply', shotsApplyParams),
   // The allowlisted bus primitives, each built from its command's descriptor (tools/primitive.ts).
   ...Object.fromEntries(PRIMITIVE_TOOL_NAMES.map((name) => [name, primitiveDefinition(name)])) as Record<PrimitiveToolName, Definition>,
 };

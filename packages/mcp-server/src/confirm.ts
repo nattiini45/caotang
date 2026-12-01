@@ -37,6 +37,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { createRequestStateCodec, type InputResponseView, type RequestStateCodec } from '@modelcontextprotocol/server';
 import { assertNever, defineMachine, type MachineTable } from '@caotang/machine';
+import { parseDeriveReply } from '@caotang/harness';
 import { countBody, type ProjectState } from '@caotang/store';
 
 import { createTtlMap } from './ttl-map.js';
@@ -281,6 +282,12 @@ export function confirmationSummary(
       const delta = countBody(text).words - (typeof selected === 'string' ? countBody(selected).words : 0);
       const verb = params['mode'] === 'rewrite_selection' ? 'rewrite a passage of' : params['mode'] === 'continue' ? 'continue' : 'write a draft into';
       return `${verb} ${named(params['doc'])} (${signed(delta)} ${Math.abs(delta) === 1 ? 'word' : 'words'})`;
+    }
+    case 'shots.apply': {
+      const reply = typeof params['reply'] === 'string' ? params['reply'] : '';
+      const parsed = parseDeriveReply(reply);
+      const shots = parsed.ok ? parsed.value.shots.length : 0;
+      return shots === 0 ? `apply a storyboard reply for ${named(params['doc'])}` : `create ${counted(shots, 'storyboard shot', 'storyboard shots')} for ${named(params['doc'])}`;
     }
     case 'dialogue.apply': {
       const words = typeof params['ink'] === 'string' ? countBody(params['ink']).words : 0;

@@ -183,6 +183,33 @@ export const sceneApplyParams: ObjectSpec = param.object(
   ['doc', 'text', 'briefId'],
 );
 
+
+export const shotsBriefParams: ObjectSpec = param.object(
+  'The screenplay scene to plan shots from, and how.',
+  {
+    doc: param.string('The screenplay scene: a title, or an id.', { nonBlank: true }),
+    granularity: param.choice('key-shots covers the scene with the shots that carry it; full-coverage covers every line of dialogue and action.', ['key-shots', 'full-coverage'], { default: 'key-shots' }),
+    styleNote: param.string('A shot style to follow, passed to the model with the scene.', { maxLength: 500 }),
+  },
+  ['doc'],
+);
+
+export const shotsApplyParams: ObjectSpec = param.object(
+  'The shots JSON you wrote, the scene it is for, and the brief it answers.',
+  {
+    doc: param.string('The screenplay scene of the brief: a title, or an id.', { nonBlank: true }),
+    reply: param.string(`The JSON object the brief asked for, at most ${BRIEF_REPLY_MAX_CHARS} characters, with a "shots" list and nothing else around it.`, {
+      nonBlank: true,
+      maxLength: BRIEF_REPLY_MAX_CHARS,
+      overflowHint: 'plan fewer shots, apply them, and ask for a new brief for the rest',
+    }),
+    granularity: param.choice('The granularity of the brief.', ['key-shots', 'full-coverage'], { default: 'key-shots' }),
+    styleNote: param.string('The style note of the brief.', { maxLength: 500 }),
+    briefId: BRIEF_ID,
+  },
+  ['doc', 'reply', 'briefId'],
+);
+
 export const dialogueBriefParams: ObjectSpec = param.object(
   'The container, the brief, and where the draft goes.',
   {

@@ -275,6 +275,8 @@ export const TOOL_TARGETS: Readonly<Record<ToolName, ToolTargets>> = {
   'comic.scriptFromPages': comicBook('both'),
   'scene.brief': oneDoc('reads'),
   'scene.apply': oneDoc('both'),
+  'shots.brief': oneDoc('reads'),
+  'shots.apply': oneDoc('both'),
   'dialogue.brief': oneContainer('reads'),
   'dialogue.apply': oneContainer('both'),
   'notes.replace': oneDoc('writes'),
