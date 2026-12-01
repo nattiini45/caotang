@@ -34,7 +34,7 @@ day zero and may be negative. A time of day is kept in the notes and named in th
 
 §4 Codex. `CHARACTERS`, `LOCATIONS` and `ITEMS` become codex rows — character, location, object — `AKA` their aliases
 (one yWriter alternate name each), and `Desc`, `Bio`, `Goals`, `Notes` and `FullName` sections on each entry's own page, which is always
-created (`preferPage`). A named `ImageFile` is reported; the picture is not in the file.
+created (`preferPage`). A project with rows but no chapters, scenes or Research documents opens with an empty preview tree and commits those rows' pages through the shared codex/page-only `binder.importTree` batch (import-preview.md §5). A named `ImageFile` is reported; the picture is not in the file.
 
 §5 Project fields. `PROJECT`'s title and author are exposed through the preview source's metadata hook and kept with
 the word target and its deadline on a Research document named "yWriter project". They do not overwrite the open

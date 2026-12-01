@@ -75,6 +75,20 @@ describe('the NovelCrafter preview', () => {
     expect(rows[0]?.page?.body).toContain('- role: protagonist');
   });
 
+  it('shows a codex-only export without a placeholder manuscript chapter', async () => {
+    const codexOnly = ['characters/Elena/entry.md', 'characters/Elena/metadata.json', 'characters/Elena/notes.md'].flatMap((path) => {
+      const text = files[path as keyof typeof files];
+      return [{ path, size: bytesOf(text).length, bytes: bytesOf(text) }];
+    });
+    const source = novelcrafterFolderPreviewSource('codex-only', codexOnly);
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree).toEqual([]);
+    expect(plan.counts.chapters).toBe(0);
+    expect(source.importLabel?.(plan, settings)).toBe('Import');
+  });
+
   it('reports what is kept and lost, and scans imported titles', async () => {
     const source = await open();
     const settings = initialSettings(source.chips(), source.options());

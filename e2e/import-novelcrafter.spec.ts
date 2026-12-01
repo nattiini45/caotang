@@ -104,7 +104,7 @@ test('a NovelCrafter export opens with its manuscript and a codex row, and Impor
   // The codex entry the manuscript does not name is kept as a research page of its own.
   expect(tree.some((node) => node.type === 'document' && node.title === 'Elena')).toBe(true);
 });
-test('a codex-only export commits its entries as Research pages, with one empty manuscript chapter beside them', async ({ page }) => {
+test('a codex-only export commits its entries as Research pages without a manuscript placeholder', async ({ page }) => {
   await createProject(page, 'NovelCrafter Codex');
   const codexOnly: Record<string, string> = {
     'characters/Elena/entry.md': '---\nname: Elena\naliases: [El]\n---\nElena is the ferry captain.\n',
@@ -117,17 +117,14 @@ test('a codex-only export commits its entries as Research pages, with one empty 
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 codex rows');
   await expect(dialog.getByRole('combobox', { name: 'What to do with Elena', exact: true })).toBeVisible();
 
-  // The entries land as Research pages. The splitter's empty "Manuscript" chapter comes with them: `binder.importTree` needs a node,
-  // and that placeholder is what lets a codex-only export commit at all (import-novelcrafter.md §3).
-  await dialog.getByRole('button', { name: /Import/ }).last().click();
+  // The entries land as Research pages; the shared commit takes codex pages with no document nodes (import-preview.md §5).
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog).toBeHidden();
   await waitForSaved(page);
   expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
   const tree = await treeOf(page);
   expect(tree.filter((node) => node.parentId === 'research' && node.type === 'document').map((node) => node.title)).toEqual(['Elena', 'The Rock']);
-  const chapters = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder');
-  expect(chapters.map((node) => node.title)).toEqual(['Manuscript']);
-  expect(tree.some((node) => node.parentId === chapters[0]?.id)).toBe(false);
+  expect(tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder')).toEqual([]);
   expect(await bodyOf(page, tree.find((node) => node.title === 'Elena')?.id ?? '')).toContain('Elena is the ferry captain.');
 });
 

@@ -216,6 +216,15 @@ test.describe('the commit', () => {
     expect(skipped.notices).toContain('“Before chapter 1” was left out, as chosen in the preview.');
   });
 
+  test('a mapped unknown status is ignored unless the writer chooses otherwise', () => {
+    const base = plan();
+    const scene: PreviewNode = { id: 's', role: 'scene', title: 'S', startBlock: 0, endBlock: 0, words: 1, body: 'x', fields: { state: 'Beta read' } };
+    const tree: PreviewNode[] = [{ id: 'c', role: 'chapter', title: 'C', startBlock: 0, endBlock: 0, words: 1, children: [scene] }];
+    const commit = buildCommit(input({ plan: { ...base, tree }, mapping: { state: 'status' } }));
+    expect(commit.params.vocabulary).toBeUndefined();
+    expect(commit.params.nodes[1]?.status).toBeUndefined();
+  });
+
   test('a mapped field becomes metadata, and a status the writer adds rides in the vocabulary', () => {
     const base = plan();
     const scene: PreviewNode = { id: 's', role: 'scene', title: 'S', startBlock: 0, endBlock: 0, words: 1, body: 'x', fields: { state: 'Beta read', tags: ['harbour', 'night'], pov: 'Mara' } };
