@@ -205,4 +205,3 @@ test('the export’s own manuscript is named when a file is picked beside it', a
   expect(bodies.join('\n')).toContain('The ferry came at noon.');
   expect(bodies.join('\n')).not.toContain('This one is not the manuscript.');
 });
-
