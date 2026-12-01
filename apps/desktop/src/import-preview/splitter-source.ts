@@ -379,7 +379,7 @@ export function previewBlockOf(block: ImportBlock): PreviewBlock {
     case 'image':
       return { kind: 'image', text: block.alt.trim() === '' ? t`Picture` : t`Picture: ${{ text: block.alt }}` };
     case 'other':
-      return { kind: 'other', text: block.md };
+      return { kind: 'other', text: previewText(block.md) };
   }
 }
 

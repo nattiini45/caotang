@@ -224,6 +224,7 @@ describe('SplitResult → plan', () => {
     expect(previewBlockOf(para('See ![](import:markdown-image-0-1) beside the door.')).text).toBe('See Picture beside the door.');
     expect(previewBlockOf(para('See ![a\\]b](import:markdown-image-0-1) beside the door.')).text).toBe('See a]b beside the door.');
     expect(previewBlockOf(para('See ![a\\[b](import:markdown-image-0-1) beside the door.')).text).toBe('See a[b beside the door.');
+    expect(previewBlockOf({ kind: 'other', md: '| See ![the lamp](import:markdown-image-0-1) |' }).text).toBe('| See the lamp |');
   });
 
   it('leaves the pictures out of every body when the pictures option is off, and says so', () => {
