@@ -65,6 +65,18 @@ describe('opening and focus', () => {
     expect(win(two, 'codex:b').rect.x - win(two, 'binder:a').rect.x).toBe(32);
   });
 
+  it('a repeated maximise keeps the snap zone a restore returns to', () => {
+    const l = run([
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'snap', id: 'binder:a', zone: 'start-half' },
+      { type: 'maximise', id: 'binder:a' },
+      { type: 'maximise', id: 'binder:a' },
+      { type: 'restore', id: 'binder:a' },
+    ]);
+    expect(win(l, 'binder:a').state).toBe('snapped');
+    expect(win(l, 'binder:a').snap).toBe('start-half');
+  });
+
   it('cycles windows by recency and skips minimised ones', () => {
     let l = run([
       { type: 'open', kind: 'binder', key: 'a' },

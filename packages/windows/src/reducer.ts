@@ -163,7 +163,7 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
       return raise(
         update(layout, w.id, {
           state: 'maximised',
-          snap: w.state === 'snapped' ? w.snap : undefined,
+          snap: w.state === 'snapped' || w.state === 'maximised' ? w.snap : undefined,
           minimisedFrom: undefined,
           rect: { x: 0, y: 0, w: desktop.w, h: desktop.h },
           restoreRect: w.state === 'normal' ? w.rect : w.restoreRect,
