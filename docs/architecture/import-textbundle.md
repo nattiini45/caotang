@@ -9,8 +9,8 @@ Like the other readers it has **no DOM and no third-party dependencies**, so it 
 
 ## 1. Inputs and outputs
 
-- `readTextBundle(archive)` reads a TextBundle folder, a TextPack zip, a Ulysses group export or a Bear `.bear2bk` backup opened by
-  `@caotang/import-read/zip`. It returns `{ ok: true, value }` or `{ ok: false, error }`; nothing throws for anything about the input.
+- `readTextBundle(archive, options?)` reads a TextBundle folder, a TextPack zip, a Ulysses group export or a Bear `.bear2bk` backup opened by
+  `@caotang/import-read/zip`; the app boundary passes `bearBackup` when the chooser file name ends in `.bear2bk`, because a one-note backup carries no other truthful container signal in its bytes. It returns `{ ok: true, value }` or `{ ok: false, error }`; nothing throws for anything about the input.
 - The value is a `TextBundleImport`: the Markdown reader's `ImportDocument`, per-file front-matter facts (their scene metadata carried once onto the leaf scene), title, resolved picture bytes,
   the detected `app`, `notices` naming what was mapped or kept out, `bundles` (one `TextBundleNote` per bundle, in import order, with its
   title, Markdown-or-Fountain kind, tags, unit and dates) and `container` (`single`, `bear-backup` or `group`).
@@ -29,7 +29,7 @@ Like the other readers it has **no DOM and no third-party dependencies**, so it 
 - **Ulysses** — `%%` comments (a whole line or inline, to the line's end) and `++inline++` comments become notes, never dropped. Material
   sheets are excluded by Ulysses itself, so an export holds only the sheets the writer chose.
 - **Bear** — `#tag`, `#nested/tag` and closed `#multi word tag#` become keywords **in the order the note wrote them**, with Unicode letters and numbers whole; a leading `# H1`
-  equal to the title is stripped. A `.bear2bk` backup is a zip of TextBundles; `bundleDates` reads `creationDate`/`modificationDate` from
+  equal to the title is stripped. A `.bear2bk` backup is a zip of TextBundles, even when it holds only one note; `bundleDates` reads `creationDate`/`modificationDate` from
   `info.json` or from Bear's own `net.shinyfrog.bear` dictionary. The project has no date field, so the preview keeps them once per note as a note line
   (`Created …` · `Modified …`) and the report says so.
 - **iA Writer** — the trailing Authorship block (`---` … `...`) is kept out of the body and reported; `[%key]` variables stay as text.
