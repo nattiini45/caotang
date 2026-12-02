@@ -169,6 +169,37 @@ describe('readNovelWriter', () => {
     expect(result.value.losses.some((loss) => loss.subject === 'inactive' && loss.title === 'Mara note')).toBe(true);
   });
 
+
+  it('converts supported synopsis shortcodes and reports unsupported ones in scene, chapter and codex descriptions', async () => {
+    const chapter = CHAPTER.replace('%Synopsis: The opening chapter.', '%Synopsis: [b]Bold chapter[/b] [u]under[/u]').replace('### Arrival', '### Arrival\n\n%Synopsis: [i]Scene summary[/i] [u]under[/u]');
+    const mara = MARA.replace('%Short: A careful smuggler.', '%Short: A [b]careful[/b] [u]smuggler[/u].');
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter, 'content/0000000000004.nwd': mara });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const chapterRow = result.value.parts[0]?.chapters[0];
+    expect(chapterRow?.synopsis).toBe('**Bold chapter** under');
+    expect(chapterRow?.scenes[0]?.synopsis).toBe('_Scene summary_ under');
+    expect(result.value.codex.find((row) => row.name === 'Mara Vale')?.description).toBe('A **careful** smuggler.');
+    expect(result.value.losses.some((loss) => loss.subject === 'shortcode' && loss.value === 'u')).toBe(true);
+  });
+
+  it('warns once for an inactive manuscript document even when a synopsis-only chapter makes no scene', async () => {
+    const inactive = PROJECT.replace('<name status="s000001" import="i000001">Chapter One File</name>', '<name status="s000001" import="i000001" active="false">Chapter One File</name>');
+    const result = await read({ ...fixture(), 'nwProject.nwx': inactive, 'content/0000000000002.nwd': '## Chapter One\n\n%Synopsis: Only a summary.' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const warnings = result.value.losses.filter((loss) => loss.subject === 'inactive' && loss.title === 'Chapter One File');
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('does not duplicate the inactive warning for a manuscript document with several scenes', async () => {
+    const inactive = PROJECT.replace('<name status="s000001" import="i000001">Chapter One File</name>', '<name status="s000001" import="i000001" active="false">Chapter One File</name>');
+    const result = await read({ ...fixture(), 'nwProject.nwx': inactive, 'content/0000000000002.nwd': '### One\n\nA.\n\n### Two\n\nB.' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.losses.filter((loss) => loss.subject === 'inactive' && loss.title === 'Chapter One File')).toHaveLength(1);
+  });
+
   it('pairs nested same-tag shortcodes with their matching closing tags', async () => {
     const chapter = CHAPTER.replace('Mara arrives. [b]Bold[/b] and [i]italic[/i] and [u]underlined[/u].', '[b]outer [b]inner[/b] end[/b] and [i]outer [i]inner[/i] end[/i]');
     const result = await read({ ...fixture(), 'content/0000000000002.nwd': chapter });

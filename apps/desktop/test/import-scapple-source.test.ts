@@ -107,6 +107,31 @@ describe('the Scapple preview', () => {
     expect(plan.tree[0]?.body).toContain('\\# Literal');
   });
 
+
+  it('keeps only the shared batch of embedded images and reports the rest before Import', async () => {
+    const notes = Array.from({ length: 501 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><ImageData Type="PNG" Name="p${index}.png">${PNG}</ImageData></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes></ScappleDocument>`));
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(source.pictures?.()).toHaveLength(500);
+    expect(plan.counts.images).toBe(500);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('500');
+  });
+
+  it('resolves a duplicate-title arrow by the target note, not by its colliding title', async () => {
+    const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
+    const input = `<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes><Note ID="1" Position="0,0" Width="100">${red}<String>Twin</String><PointsToNoteIDs>2</PointsToNoteIDs></Note><Note ID="2" Position="0,30" Width="100">${red}<String>Twin</String></Note></Notes><NoteStyles><Style Name="Red Text" ID="red" AffectTextColor="Yes"><TextColor>0.985948 0.0 0.026947</TextColor></Style></NoteStyles></ScappleDocument>`;
+    const source = await open(new TextEncoder().encode(input));
+    const settings = chips(initialSettings(source.chips(), source.options()), { 'scapple-mode': 'codex', 'scapple-style': 'Red Text' });
+    const rows = source.codexRows?.(settings) ?? [];
+    expect(rows.map((row) => row.name)).toEqual(['Twin', 'Twin']);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: { [rows[1]?.id ?? '']: { action: 'skip' } }, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    expect(commit.params.codex?.entries).toHaveLength(1);
+    expect(commit.params.codex?.entries[0]?.relations).toBeUndefined();
+    expect(commit.notices.join('\n')).toContain('relation');
+  });
+
   it('gives images on duplicate-id notes distinct refs', async () => {
     const duplicates = `<?xml version="1.0" encoding="UTF-8"?><ScappleDocument Version="1.2"><Notes><Note ID="1" Position="0,0" Width="100"><ImageData Type="PNG" Name="one.png">${PNG}</ImageData></Note><Note ID="1" Position="0,100" Width="100"><ImageData Type="PNG" Name="two.png">${PNG}</ImageData></Note></Notes></ScappleDocument>`;
     const source = await open(new TextEncoder().encode(duplicates));

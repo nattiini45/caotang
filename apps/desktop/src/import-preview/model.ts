@@ -165,7 +165,7 @@ export interface PreviewCodexRow {
   /** Picture refs (`import:…`) the entry uses as visual references after the import stores them. */
   readonly visualRefs?: readonly string[];
   /** Outgoing typed relations to other rows, by their source names (Scapple arrows). */
-  readonly relations?: readonly { readonly target: string }[];
+  readonly relations?: readonly { readonly target: string; readonly targetRowId?: string }[];
   /** Preview node ids of imported research documents this entry also attaches to. */
   readonly attachmentNodes?: readonly string[];
   /**
@@ -780,7 +780,15 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     nodes[nodeIndex] = { ...node, sceneMeta };
   }
 
-  // The codex rows, by the writer's answers.
+  // The codex rows, by the writer's answers. Identity-carrying relations resolve here, after skips and renames are known.
+  const rowOutcomes = new Map<string, string>();
+  for (const row of input.codexRows) {
+    const answer = input.codexAnswers[row.id] ?? { action: 'import' as const };
+    if (answer.action === 'skip' || answer.action === 'page') continue;
+    const name = answer.action === 'rename' ? answer.name.trim() : row.name;
+    if (name !== '') rowOutcomes.set(row.id, name);
+  }
+  let droppedRelations = 0;
   const entries: ImportTreeCodexEntry[] = [];
   const pages: { title: string; body: string }[] = [];
   for (const row of input.codexRows) {
@@ -801,7 +809,14 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       ...(row.aliases === undefined || row.aliases.length === 0 ? {} : { aliases: [...row.aliases] }),
       ...(row.includePolicy === undefined ? {} : { includePolicy: row.includePolicy }),
       ...(row.visualRefs === undefined || row.visualRefs.length === 0 ? {} : { visualRefs: [...row.visualRefs] }),
-      ...(row.relations === undefined || row.relations.length === 0 ? {} : { relations: row.relations.map((relation) => ({ target: codexRef(relation.target) })) }),
+      ...(row.relations === undefined || row.relations.length === 0 ? {} : { relations: row.relations.flatMap((relation) => {
+        const target = relation.targetRowId === undefined ? codexRef(relation.target) : rowOutcomes.get(relation.targetRowId);
+        if (target === undefined) {
+          droppedRelations += 1;
+          return [];
+        }
+        return [{ target }];
+      }) }),
     };
     const extra = (row.attachmentNodes ?? []).flatMap((id) => {
       const at = indexOf.get(id);
@@ -831,8 +846,14 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   for (const [index, entry] of entries.entries()) {
     if (entry.relations === undefined) continue;
     const kept = entry.relations.filter((relation) => entryTerms.has(relation.target.trim().toLowerCase()));
+    droppedRelations += entry.relations.length - kept.length;
     entries[index] = { ...entry, ...(kept.length === 0 ? {} : { relations: kept }) };
     if (kept.length === 0) delete entries[index]!.relations;
+  }
+
+  if (droppedRelations > 0) {
+    const count = plural(droppedRelations, { one: '# relation', other: '# relations' });
+    notices.push(droppedRelations === 1 ? t`${count} to a left-out codex row was not imported.` : t`${count} to left-out codex rows were not imported.`);
   }
 
   // The pictures the kept bodies use, and only those — codex pages' bodies count too, since an entity page carries

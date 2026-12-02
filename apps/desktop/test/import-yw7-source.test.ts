@@ -101,6 +101,26 @@ describe('the yWriter preview', () => {
     expect(source.codexRows?.().find((row) => row.name === 'Compass')?.type).toBe('object');
   });
 
+
+  it('pages the day-zero choices so a scene beyond the first thirty can anchor the import', async () => {
+    const scenes = Array.from({ length: 35 }, (_, index) => `<SCENE><ID>${index + 1}</ID><Title>Day ${index + 1}</Title><SceneContent>Text.</SceneContent><SpecificDateTime>2020-${String(Math.floor(index / 28) + 1).padStart(2, '0')}-${String((index % 28) + 1).padStart(2, '0')} 08:00</SpecificDateTime></SCENE>`).join('');
+    const refs = Array.from({ length: 35 }, (_, index) => `<ScID>${index + 1}</ScID>`).join('');
+    const xml = `<?xml version="1.0"?><YWRITER7><SCENES>${scenes}</SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes>${refs}</Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
+    const source = yw7PreviewSource('many-dates.yw7', new TextEncoder().encode(xml));
+    await source.load?.(() => {}, new AbortController().signal);
+    await prepare(source);
+    const firstPage = source.chips().find((item) => item.id === 'yw7-day-zero');
+    expect(firstPage?.options.some((option) => option.value === 'scene:35')).toBe(false);
+    expect(source.chips().some((item) => item.id === 'yw7-day-zero-page')).toBe(true);
+    const settings = await prepare(source, { 'yw7-day-zero-page': '1' });
+    const secondPage = source.chips().find((item) => item.id === 'yw7-day-zero');
+    expect(secondPage?.options.some((option) => option.value === 'scene:35')).toBe(true);
+    const chosen = await prepare(source, { 'yw7-day-zero-page': '1', 'yw7-day-zero': 'scene:35' });
+    expect(scene(source, chosen, 'Day 1')?.sceneMeta?.dayOffset).toBe(-37);
+    expect(scene(source, chosen, 'Day 35')?.sceneMeta?.dayOffset).toBe(0);
+    expect(settings.chips['yw7-day-zero-page']).toBe('1');
+  });
+
   it('does not let an empty scene claim the next scene’s first block', async () => {
     const xml = `<?xml version="1.0"?><YWRITER7><SCENES><SCENE><ID>1</ID><Title>Empty</Title><SceneContent></SceneContent></SCENE><SCENE><ID>2</ID><Title>Next</Title><SceneContent>Text.</SceneContent></SCENE></SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
     const source = yw7PreviewSource('empty.yw7', new TextEncoder().encode(xml));
