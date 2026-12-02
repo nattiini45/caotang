@@ -72,3 +72,21 @@ test('a Plottr outline imports as synopsis scenes, codex rows, research notes an
   expect((await treeOf(page)).some((node) => node.title === 'Opening')).toBe(false);
   expect((await page.evaluate(() => (globalThis as unknown as { __caotang?: { codex(): unknown[] } }).__caotang?.codex() ?? [])).length).toBe(0);
 });
+
+test('an over-large Plottr selection cannot commit independent codex rows', async ({ page }) => {
+  const cards = Array.from({ length: 5001 }, (_, id) => ({ id, beatId: 1, title: `Card ${id}`, description: '' }));
+  const tooLarge = {
+    series: { name: 'Too large' },
+    beats: [{ id: 1, title: 'Act', position: 0 }],
+    cards,
+    characters: [{ id: 1, name: 'Ada', description: 'The navigator' }],
+  };
+  await createProject(page, 'Plottr Limit');
+  await page.locator('input[type="file"][aria-label="Plottr file"]').setInputFiles({ name: 'too-large.pltr', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tooLarge), 'utf8') });
+
+  const dialog = page.getByRole('dialog').last();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("above one import's limit");
+  await expect(dialog.getByRole('button', { name: /Import/ })).toBeDisabled();
+  await expect(dialog).toContainText('Ada');
+});

@@ -233,7 +233,8 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
     };
     const projected = walk(shaped.tree, () => 1);
     if (projected > IMPORT_TREE_NODES_MAX) {
-      return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [...shaped.losses, { message: t`This Plottr selection makes ${{ projected: formatCount(projected) }} binder nodes, above one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Choose a smaller file or split it in Plottr first; nothing was offered for import.` }], flags: [] };
+      const refusal = t`This Plottr selection makes ${{ projected: formatCount(projected) }} binder nodes, above one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Choose a smaller file or split it in Plottr first; nothing was offered for import.`;
+      return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [...shaped.losses, { message: refusal }], flags: [], refusal };
     }
     return { blocks: shaped.blocks, markers: [], tree: shaped.tree, counts: { words: shaped.words, parts: 0, chapters: walk(shaped.tree, (node) => (node.role === 'chapter' ? 1 : 0)), scenes: shaped.scenes, images: read?.images.length ?? 0, comments: 0, footnotes: 0 }, losses: shaped.losses, flags: [] };
   };

@@ -107,6 +107,8 @@ export interface PreviewPlan {
   readonly counts: PreviewCounts;
   readonly losses: readonly PreviewLoss[];
   readonly flags: readonly PreviewFlag[];
+  /** A writer-facing reason this proposal cannot be committed at all; the dialog keeps Import disabled while it is present. */
+  readonly refusal?: string;
 }
 
 /** Manual splits by block index, applied by the source after its rules (#266's `SplitOverrides`). */

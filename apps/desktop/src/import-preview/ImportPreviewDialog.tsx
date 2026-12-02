@@ -261,7 +261,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
   };
 
   const commit = async (): Promise<void> => {
-    if (plan === null || !send({ type: 'commit' })) return;
+    if (plan === null || plan.refusal !== undefined || !send({ type: 'commit' })) return;
     try {
       if (source.commit !== undefined) {
         const done = await source.commit(plan);
@@ -650,8 +650,13 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
               {phase.message}
             </p>
           )}
+          {plan?.refusal === undefined ? null : (
+            <p className="import-preview-error" role="alert" style={{ flexBasis: '100%', margin: 0 }}>
+              {plan.refusal}
+            </p>
+          )}
           {plan === null ? null : (
-            <button type="button" className="button is-primary" disabled={committing || pendingRule !== null} onClick={() => void commit()}>
+            <button type="button" className="button is-primary" disabled={committing || pendingRule !== null || plan.refusal !== undefined} onClick={() => void commit()}>
               {importLabel}
             </button>
           )}

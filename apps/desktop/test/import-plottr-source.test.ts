@@ -225,6 +225,7 @@ describe('plottrPreviewSource', () => {
     const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
     expect(plan.tree).toEqual([]);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('5,000');
+    expect(plan.refusal).toContain('5,000');
   });
 
   it('names a case-variant plotline it cannot preserve as a distinct thread', async () => {

@@ -18344,7 +18344,7 @@ msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Plotlines differing only by letter case cannot stay distinct in Caotang; these were not imported as threads: {value}"
+msgid "Plotlines differing only by letter case or surrounding whitespace cannot stay distinct in Caotang; these were not imported as threads: {value}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
