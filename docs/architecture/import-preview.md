@@ -96,8 +96,11 @@ imported document by index as `node`, other imported documents to attach as `als
   Highland import (screenplay.md §2.2) marks its scenes `screenplay` this way, so a script keeps its kind through the shared preview.
 - **What the preview decides before the command.** A node left out is not sent, nor anything under it, nor a picture only its text
   used (the status line says so). A scene or front matter at the top of an import into the manuscript gets a folder of its own name,
-  because a document goes inside a chapter. Keywords, synopsis and notes are fitted to the binder's limits. Every body is checked
-  through the store's own save and parse (`keepsImportedBody`); one that would not come back unchanged blocks Import and is named.
+  because a document goes inside a chapter. Keywords, synopsis and notes are fitted to the binder's limits. Every prose body, and every
+  codex page body, is written through the editor's canonical Markdown load/save pair before the command is built, so the normalization
+  a first editor save would otherwise make is part of the import's one undo step; a document with a script `kind` is not Markdown and is
+  left byte for byte as its reader wrote it. Every body is then checked through the store's own save and parse (`keepsImportedBody`);
+  one that would not come back unchanged — or whose canonicalization loses a construct the editor cannot represent — blocks Import and is named.
   A Research folder keeps its children under itself rather than flattening them to the Research root.
   A batch may be codex pages and entries alone; `nodes` may then be empty, and empty only means no documents, pages or entries at all. The completion count counts each codex page as the Research document it becomes.
   When the batch still carries scene metadata and no coherence file is open, the preview refuses before dispatch and says to reopen
