@@ -151,6 +151,7 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
       if (!w) return layout;
       if (w.state === 'minimised') return raise(reviveIfMinimised(layout, w.id, desktop), w.id);
       if (w.state === 'normal') return raise(layout, w.id);
+      if (w.state === 'maximised' && w.snap) return raise(update(layout, w.id, { state: 'snapped', rect: zoneRect(w.snap, desktop) }), w.id);
       return raise(
         update(layout, w.id, { state: 'normal', snap: undefined, rect: clampRect(w.restoreRect ?? w.rect, w.kind, desktop), restoreRect: undefined }),
         w.id,
@@ -162,7 +163,7 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
       return raise(
         update(layout, w.id, {
           state: 'maximised',
-          snap: undefined,
+          snap: w.state === 'snapped' ? w.snap : undefined,
           minimisedFrom: undefined,
           rect: { x: 0, y: 0, w: desktop.w, h: desktop.h },
           restoreRect: w.state === 'normal' ? w.rect : w.restoreRect,

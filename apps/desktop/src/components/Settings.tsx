@@ -47,6 +47,7 @@ import {
   ROLE_STEP_ROWS,
 } from '../app/settings.js';
 import { applyInterface, interfaceStatus, rememberInterface, subscribeInterface, type Interface } from '../app/interface.js';
+import { currentWindows, setWindows, subscribeWindows } from '../app/windows-preference.js';
 import { readModernPreferences, setModernPreference, type ModernPreferences } from '../app/modern-preferences.js';
 import { nativeEgressAvailable } from '../app/native-egress.js';
 import { canSetCloseToTray } from '../app/native-os.js';
@@ -1136,6 +1137,7 @@ function AppearanceSection({ services }: { readonly services: AppServices }): Re
   // Modern's two switches (modern-interface.md §9.4), shown while Modern is chosen; they apply to Modern only.
   const [modernPrefs, setModernPrefs] = useState<ModernPreferences>(() => readModernPreferences());
   const chooseModernPref = (name: keyof ModernPreferences, on: boolean): void => setModernPrefs(setModernPreference(name, on));
+  const windows = useSyncExternalStore(subscribeWindows, currentWindows);
   return (
     <section className="settings-section" aria-labelledby="settings-appearance">
       <h3 id="settings-appearance">
@@ -1224,8 +1226,15 @@ function AppearanceSection({ services }: { readonly services: AppServices }): Re
             />{' '}
             {t`Reduce motion`}
           </label>
+          <label className="check">
+            <input type="checkbox" checked={windows} data-testid="modern-windows" onChange={(event) => setWindows(event.currentTarget.checked)} />{' '}
+            {t`Windows`}
+          </label>
           <p className="muted">
             {t`These apply to the Modern interface: glass becomes solid, and nothing slides or grows. Your system’s own settings for transparency and motion are always followed as well.`}
+          </p>
+          <p className="muted">
+            {t`Windows puts the binder, the page, Scene info and the agent in windows you can move, resize, minimise to the taskbar and snap side by side. It needs a window at least 960 pixels wide.`}
           </p>
         </fieldset>
       ) : null}

@@ -1,6 +1,6 @@
 # Window manager
 
-> Status: **in progress**, built phase by phase behind the Modern *Windows* toggle (epic #992; phases #985–#991). This document is the contract; §12 says which phase delivers what.
+> Status: **in progress** (W-0 and W-1 built), built phase by phase behind the Modern *Windows* toggle (epic #992; phases #985–#991). This document is the contract; §12 says which phase delivers what.
 > Builds on: `modern-interface.md` (Modern shell, slots §6.1, geometry, companion window §7.4, a11y §9), `ui-modules.md` (Classic shell, keymap §2.5/§5.6), `state-machines.md` (`packages/machine`), `desktop.md` (desktop host), `tools/check-bundle-size.mjs`.
 
 **Decided.** Windowing is a **toggle inside the Modern interface**, off by default; Classic, and Modern with the toggle off, stay as they are (W1). Opening from the binder puts documents into **tabs inside a document window**, and a tab can be dragged out into its own window (W3). The taskbar is fixed at the bottom (W2). The layout is saved in the app, per project and per device, never in the project folder (W4). Windows are in-app only for now; a pop-out to native windows may come later (W5). Ctrl+` cycles windows and F6 cycles regions (W6). There is one agent window per project plus the home agent, optionally always on top (W7). The home conversation stays separate when a project opens, with an option to bring a summary into the project (W8). At most six editors stay mounted; the least recently used minimised one unloads and reopens from disk (W9). The same document is never open in two tabs or windows in the first version (W10).
@@ -173,6 +173,18 @@ Every chord lives in `keymap.ts` and the guide's Keyboard table (EN/DE), and the
 ### 6.2 Keyboard move/resize
 Window menu › **Move** or **Size** enters a mode: arrows move/resize by 16 px (Shift: 1 px), Enter commits, Escape reverts. A visually hidden live text reports position and size ("Chapter 3, 640 by 480, left half").
 
+### 6.2a As built in W-1
+
+- The switch is `caotang.modern.windows` (`app/windows-preference.ts`), a checkbox under Settings › Appearance › Modern interface. `ModernShell` renders the `WindowedDesktop` instead of its stage content when it is on and the window is not narrow.
+- W-1's desktop has four windows: `binder:main`, `document:1` (the page: the centre views exactly as Modern's page shows them), `inspector:main` and `agent:main`. The first arrangement is the binder at the inline start, the page beside it, and the agent at the end when it is open. The agent window follows the workspace's agent toggle both ways (Ctrl+J, its own Close, the taskbar).
+- The taskbar (UI SDK `toolbar` "Windows") has one button per W-1 window in that order, `aria-pressed` for the window in front, `data-state` `open`/`minimised`/`closed`; a closed window's button opens it. The save state sits at its end. Start, the launcher and the context menu arrive with W-4.
+- The window menu is a UI SDK `menu` behind the button at the start of each title bar; Ctrl+Alt+Space presses the focused window's. **Move** and **Size** enter the keyboard mode of §6.2; while it is on, the desktop takes every key first.
+- Until Start arrives (W-4), the views (Write, Board, Timeline, Codex, Pictures) are reached through Search (Ctrl+K), which the desktop keeps mounted; the page window shows the chosen view.
+- Closing the page window keeps the editor mounted, hidden, so its undo history and caret survive, and the empty desktop offers **Open the page**.
+- Notices take their own row above the desktop, so a banner never covers a title bar.
+- Restoring a maximised window that was snapped returns it to its zone; restoring again returns it to the rect it had before the snap.
+- Not yet: the agent tools (`window.list`, `window.focus`, `window.arrange`) through `createAgent`, minimise animations and the live-thumbnail-free tooltip arrive with W-6.
+
 ### 6.3 Semantics
 - Each window: `role="region"` (not `dialog`: windows are non-modal and many) named by its title via `aria-labelledby`; `aria-roledescription="window"`. Minimised windows are `hidden`.
 - The taskbar: `toolbar` "Windows"; Start: `menu`.
@@ -219,7 +231,7 @@ Revisit only if the window manager gains cross-window workflows with approval or
 
 ## 11. Performance
 
-- **First load** (Classic or Modern with windowing off): unchanged. The `windows` package core (reducer, snapping, presets; estimated 4–6 kB gzip) and the frame/taskbar (estimated 8–12 kB gzip) load in a `window-manager` chunk only when windowing is on, alongside `modern-shell`. The gate gains a "windowed first load" line: first load + `modern-shell` + `window-manager` must stay under **1,127,000 B gzip**.
+- **First load** (Classic, or Modern with the switch off): unchanged, and its 1,127,000 B gzip ceiling never moves. The `windows` package, the frame and the taskbar load in the on-use `window-manager` chunk only while the switch is on in a wide window (59.7 kB raw, 18.7 kB gzip at W-1; `BUDGET.lazy` caps it at 66 kB and keeps it out of the first load). The window chords live in `app/window-keys.ts`, not `keymap.ts`, so they load with the chunk. Modern's own first load is already measured separately (`modernFirstLoadDelta`); the windowed desktop adds this chunk on demand on top of it.
 - **Window bodies are lazy**: each kind maps to an existing or new lazy chunk; a window shows a skeleton frame at its rect immediately (no layout shift) and fills when the chunk resolves. Restoring a project with eight windows loads only visible (non-minimised) bodies; minimised bodies load on restore.
 - **Editors**: each document window is one editor instance. Cap at **6 mounted editors** (W9); beyond that the least recently focused minimised document unmounts its editor (keeps the scroll and selection in its record) and remounts on restore.
 - **Drag/resize**: transform-only during the gesture, `content-visibility: auto` on window bodies, `contain: layout paint` on each frame; resize commits a new width only on pointer-up for documents (live width during drag uses a scaled snapshot) — measured INP target < 100 ms on a 4×-throttled CPU.

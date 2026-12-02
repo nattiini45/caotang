@@ -2422,6 +2422,47 @@ msgstr ""
 msgid "{n, plural, one {# document} other {# documents}}"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} closed"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} focused"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} maximised"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} minimised"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} restored"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} snapped to the end half"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} snapped to the start half"
+msgstr ""
+
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #: apps/desktop/src/components/timeline/Agenda.tsx
 msgid "{name} ({count, plural, one {# scene} other {# scenes}})"
@@ -2498,9 +2539,19 @@ msgstr ""
 msgid "{name} of step {number}"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name} opened"
+msgstr ""
+
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{name} picture pin: {from} → {to}"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name} put back"
 msgstr ""
 
 #. Lost paragraph placements. name is a picture's caption or file name, the writer's own text.
@@ -2521,6 +2572,11 @@ msgstr ""
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
 #: apps/desktop/src/components/timeline/TimelineView.tsx
 msgid "{name}, {count, plural, one {# scene} other {# scenes}}"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name}, {width} by {height}, at {x}, {y}"
 msgstr ""
 
 #. The pictures on the timeline. Interpolated values: title is the picture's name, which is the writer's own text, and count is a number.
@@ -5493,6 +5549,7 @@ msgstr ""
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/app/activity-model.ts
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -5501,6 +5558,7 @@ msgstr ""
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Agent"
 msgstr ""
 
@@ -6561,7 +6619,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "Back to the editor"
 msgstr ""
 
@@ -6756,6 +6814,7 @@ msgstr ""
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/Binder.tsx
@@ -6763,6 +6822,7 @@ msgstr ""
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 #: apps/desktop/src/components/shell/modern/bottom-ornament.tsx
 #: apps/desktop/src/components/shell/modern/narrow-panels.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "Binder"
 msgstr ""
@@ -8239,6 +8299,7 @@ msgstr ""
 #. The shot picture viewer. Interpolated values: title is the shot's title.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/CardPictureDialog.tsx
 #: apps/desktop/src/components/lazy-view.tsx
 #: apps/desktop/src/components/RecoveryDialog.tsx
@@ -8246,6 +8307,7 @@ msgstr ""
 #: apps/desktop/src/components/Settings.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 #: apps/desktop/src/media/ComicPhotoReturn.tsx
 #: apps/desktop/src/media/ShotLightbox.tsx
 msgid "Close"
@@ -8255,6 +8317,11 @@ msgstr ""
 #: apps/desktop/src/components/AgentPanel.tsx
 msgctxt "agent window"
 msgid "Close"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Close {title}"
 msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
@@ -14781,6 +14848,16 @@ msgstr ""
 msgid "Max words"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Maximise"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Maximise {title}"
+msgstr ""
+
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Maximum iterations (1–50)"
 msgstr ""
@@ -14938,6 +15015,16 @@ msgstr ""
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #: apps/desktop/src/components/BinderFilters.tsx
 msgid "Min words"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Minimise"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Minimise {title}"
 msgstr ""
 
 #. The desktop app's native menu and tray. {project} is the open project's own name.
@@ -15245,6 +15332,16 @@ msgstr ""
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Most model calls in a run"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Move"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Move {name} with the arrow keys, then press Enter"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
@@ -17391,6 +17488,11 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Open the document to scan it alone, or choose another scope."
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Open the page"
 msgstr ""
 
 #. Interpolated values: confirm, file, files, generation, name, path
@@ -20204,9 +20306,16 @@ msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: calls
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Restore"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Restore {title}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -21605,9 +21714,12 @@ msgstr ""
 #. Modern interface: Scene info, the inspector as a popover from the title capsule.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Scene info"
 msgstr ""
 
@@ -22575,11 +22687,18 @@ msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: size and budget are formatted sizes; count is a number.
+#. Windowed desktop: windows and the taskbar.
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
 #: apps/desktop/src/components/PictureStorageMeter.tsx
 #: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Size"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Size {name} with the arrow keys, then press Enter"
 msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
@@ -22696,6 +22815,16 @@ msgstr ""
 
 #: apps/desktop/src/components/FdxImportDialog.tsx
 msgid "SmartType"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Snap to the end half"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Snap to the start half"
 msgstr ""
 
 #. Interpolated values: size and budget are formatted sizes; count is a number.
@@ -24154,9 +24283,11 @@ msgstr ""
 #. Modern interface: the agent's companion window.
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "the agent"
 msgstr ""
 
@@ -24649,7 +24780,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the codex"
 msgstr ""
 
@@ -24762,7 +24893,7 @@ msgstr ""
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/narrow-model.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the corkboard"
 msgstr ""
 
@@ -25791,6 +25922,11 @@ msgstr ""
 msgid "The page breaks follow the screenplay page: about 55 lines a page, 12 point Courier."
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "The page is closed. Your work is saved."
+msgstr ""
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "The page is no longer in the project."
@@ -25887,7 +26023,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the pictures"
 msgstr ""
 
@@ -26979,7 +27115,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the timeline"
 msgstr ""
 
@@ -27149,6 +27285,11 @@ msgstr ""
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "The whole turn"
+msgstr ""
+
+#. Modern interface: the stage and the page.
+#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+msgid "the windows"
 msgstr ""
 
 #. Interpolated values: count, stamp, titles
@@ -30160,9 +30301,33 @@ msgstr ""
 msgid "will re-resolve at execution"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "window"
+msgstr ""
+
 #. The desktop app's native menu and tray. {project} is the open project's own name.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/app/native-os.ts
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Window"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Window menu for {title}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Windows"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Windows puts the binder, the page, Scene info and the agent in windows you can move, resize, minimise to the taskbar and snap side by side. It needs a window at least 960 pixels wide."
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
