@@ -154,11 +154,11 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const start = blocks.length;
       const body = node.body !== undefined && !withPictures ? node.body.replace(/!\[([^\]]*)\]\(import:[^)]+\)/g, (_match, alt: string) => alt) : node.body;
       if (body !== undefined) pushBodyBlocks(body, blocks);
-      const endBlock = blocks.length - 1;
       const children = (node.children ?? []).flatMap((child) => {
         const made = make(child, false);
         return made === undefined ? [] : [made];
       });
+      const endBlock = Math.max(start, blocks.length - 1);
       const folder = node.type === 'folder' || children.length > 0;
       const nestedFolder = children.some((child) => child.children !== undefined);
       if (folder) {

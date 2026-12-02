@@ -63,6 +63,7 @@ describe('the Scrivener preview', () => {
     expect(volume?.children?.some((node) => node.id === part?.id)).toBe(true);
     expect(part?.children?.some((node) => node.id === chapter?.id)).toBe(true);
     expect(chapter?.children?.some((node) => node.id === opening?.id)).toBe(true);
+    expect(chapter?.endBlock).toBeGreaterThanOrEqual(opening?.endBlock ?? 0);
     expect(opening?.role).toBe('scene');
     expect(opening?.excludeFromCompile).toBeUndefined();
     expect(opening?.synopsis).toContain('Nec dubitamus');
