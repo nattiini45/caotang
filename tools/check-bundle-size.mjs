@@ -249,7 +249,11 @@ export const BUDGET = {
   // (1,161.8 kB: a dynamic import of a barrel pulls its whole re-export graph into shared chunks). The notice's English text is in the
   // entry catalogue as every screen's is, 0.7 kB of that chunk.
   // Spreadsheet table import (#288/#289) measures 1,103,479 bytes gzip after the shared startup modules were layered; the readers and mapping UI stay lazy.
-  initialGzip: 1_126_000,
+  // Interface-language loss sentences (#948) measure 1,126,239 bytes gzip on the merge of main 6de650b5 (#921/#927/#928), +391 over that
+  // main's 1,125,848. Named: the compiled English catalogue's structured-loss sentences, which must precede first paint (i18n.md §3.3);
+  // the readers' added fields are types or data, and the preview composer stays in the lazy splitter source. The ceiling is the measurement
+  // rounded up to the thousand. [delegated 2026-12-01]
+  initialGzip: 1_127_000,
   /** All JS, raw. */
   // 5,168.5 kB measured with upstream fontkit 2.0.4 (browser-module, 356 kB, loaded on use for Devanagari text) and the Indic shaper, which is
   // about 280 kB of it; the ceiling is that plus about 5%. 5,824.3 kB measured with Cousine Regular (396 kB, loaded on use for the screenplay PDF font choice, #19).

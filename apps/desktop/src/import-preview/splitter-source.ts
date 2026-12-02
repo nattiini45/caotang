@@ -11,7 +11,7 @@
  *
  * This module is part of each reader's lazy chunk (text-source.ts, rtf-source.ts), never of the first load.
  */
-/* lingui-set comment="The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number" */
+/* lingui-set comment="The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest" */
 
 import { plural, t } from '@lingui/core/macro';
 import {
@@ -32,7 +32,9 @@ import {
   type SplitRuleInput,
 } from '@caotang/import-core';
 
-import { formatCount } from '../i18n/locale.js';
+import { isolate, listFormat } from '@caotang/i18n';
+
+import { appFormatLocale, formatCount } from '../i18n/locale.js';
 import type {
   ImportPreviewSource,
   PreviewBlock,
@@ -206,8 +208,52 @@ function lossWord(code: LossCode): string {
   }
 }
 
-/** A reader's loss as the report lists it: the reader's own words when it gave some, else the code's. */
+/** The picture targets a structured loss names, as a localized list; any beyond the reader's cap become a count. */
+function pictureTargets(detail: { readonly names: readonly (string | null)[]; readonly total: number }): string {
+  const items = detail.names.map((name, index) => (name === null ? (index === 0 ? t`An embedded picture` : t`an embedded picture`) : isolate(name)));
+  const rest = detail.total - detail.names.length;
+  if (rest > 0) items.push(plural(rest, { one: 'one other picture', other: '# more pictures' }));
+  return listFormat(appFormatLocale()).format(items);
+}
+
+/** A structured reader loss in the interface language; undefined when the warning carries no structure the app knows. */
+function detailLoss(warning: LossWarning): string | undefined {
+  const detail = warning.detail;
+  if (detail === undefined) return undefined;
+  const count = warning.count ?? 1;
+  if (detail.kind === 'tables-as-prose') return plural(count, { one: '# table was kept as prose.', other: '# tables were kept as prose.' });
+  if (detail.kind === 'task-items-as-prose') return plural(count, { one: '# task-list item was kept as prose.', other: '# task-list items were kept as prose.' });
+  const targets = pictureTargets(detail);
+  const one = detail.total === 1;
+  switch (detail.reason) {
+    case 'missing':
+      return one
+        ? t`${{ targets }} could not be read from the file; the words beside the picture are kept.`
+        : t`${{ targets }} could not be read from the file; the words beside each picture are kept.`;
+    case 'remote':
+      return one
+        ? t`${{ targets }} is on the internet and is not downloaded; the words beside the picture are kept.`
+        : t`${{ targets }} are on the internet and are not downloaded; the words beside each picture are kept.`;
+    case 'format':
+      return one
+        ? t`${{ targets }} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept.`
+        : t`${{ targets }} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept.`;
+    case 'size':
+      return one
+        ? t`${{ targets }} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept.`
+        : t`${{ targets }} are larger than a picture may be (16 MB and 50 megapixels), so they are not imported; the words beside each picture are kept.`;
+  }
+}
+
+/** A reader's loss as the report lists it: its structured words first, then the reader's own words, else the code's. */
 export function lossOf(warning: LossWarning): PreviewLoss {
+  const detailed = detailLoss(warning);
+  if (detailed !== undefined) {
+    return {
+      message: detailed,
+      ...(warning.blockIndex === undefined ? {} : { blockIndex: warning.blockIndex }),
+    };
+  }
   return {
     message: warning.message ?? lossWord(warning.code),
     ...(warning.count === undefined ? {} : { count: warning.count }),

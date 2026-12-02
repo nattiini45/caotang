@@ -311,7 +311,8 @@ describe('archive read', () => {
     if (!result.ok) return;
     expect(result.value.document.blocks[0]).toMatchObject({ kind: 'para', md: 'Before pier after.', text: 'Before pier after.' });
     expect(result.value.document.assets ?? []).toEqual([]);
-    expect(result.value.document.losses?.some((loss) => loss.code === 'image-unreadable' && loss.message?.includes('assets/missing.png'))).toBe(true);
+    const loss = result.value.document.losses?.find((row) => row.code === 'image-unreadable' && row.message?.includes('assets/missing.png'));
+    expect(loss).toMatchObject({ detail: { kind: 'picture-targets', reason: 'missing', names: ['assets/missing.png'], total: 1 } });
   });
 
   it('does not offer a picture the store would refuse, and keeps the rest of the import', async () => {
