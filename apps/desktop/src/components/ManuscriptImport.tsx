@@ -631,7 +631,10 @@ export function ManuscriptImportActions(): ReactNode {
   const openScrivenerFiles = async (top: string, list: readonly ScrivenerPickedFile[]): Promise<void> => {
     const { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
     const needed = list.filter((file) => scrivenerMemberNeeded(file.path));
-    if (needed.length === 0) return;
+    if (needed.length === 0) {
+      report({ text: t`This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it.`, tone: 'error' });
+      return;
+    }
     try {
       const { scrivenerFolderPreviewSource } = await import('../import-preview/scrivener-source.js');
       const ARCHIVE_LIMITS = await archiveLimits();
