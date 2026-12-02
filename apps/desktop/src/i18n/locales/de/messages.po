@@ -531,8 +531,8 @@ msgstr "„{title}“ ist vor dem Agenten verborgen{tools}"
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
-msgid "“{title}” is inactive in novelWriter; it imports with its text because Caotang has no inactive scene flag."
-msgstr "„{title}“ ist in novelWriter inaktiv; es wird mit seinem Text importiert, weil Caotang kein Kennzeichen für inaktive Szenen hat."
+msgid "“{title}” is inactive in novelWriter; it imports with its text because Caotang has no inactive document flag."
+msgstr "„{title}“ ist in novelWriter inaktiv; es wird mit seinem Text importiert, weil Caotang kein Kennzeichen für inaktive Dokumente hat."
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
@@ -1599,6 +1599,16 @@ msgstr "{count} Einstellungen haben ihre Bilder verloren, weil die Dateien nicht
 msgid "{count} tasks are due: {names}."
 msgstr "{count} Aufgaben sind fällig: {names}."
 
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "{count} to a left-out codex row was not imported."
+msgstr "{count} zu einem ausgelassenen Kodex-Eintrag wurde nicht importiert."
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "{count} to left-out codex rows were not imported."
+msgstr "{count} zu ausgelassenen Kodex-Einträgen wurden nicht importiert."
+
 #. Interpolated values: completion, count, levels, prompt, window
 #. Interpolated values: completion, count, levels, prompt, window
 #: apps/desktop/src/app/provider-details.ts
@@ -1804,6 +1814,11 @@ msgstr "{dropped, plural, one {# Kontexteintrag ausgelassen} other {# Kontextein
 #: apps/desktop/src/import-preview/model.ts
 msgid "{dropped, plural, one {# picture} other {# pictures}}"
 msgstr "{dropped, plural, one {# Bild} other {# Bilder}}"
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "{droppedRelations, plural, one {# relation} other {# relations}}"
+msgstr "{droppedRelations, plural, one {# Beziehung} other {# Beziehungen}}"
 
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
 #: apps/desktop/src/media/ink-model.ts
@@ -9314,6 +9329,11 @@ msgstr "Datiert {date}."
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "dated inside the main story"
 msgstr "innerhalb der Haupthandlung datiert"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "Dated scenes"
+msgstr "Datierte Szenen"
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
@@ -17175,8 +17195,18 @@ msgstr "Nur der Dialog hat diesen Sprecher"
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Only the first {pictureCap} pictures of this board can import in one batch; the rest are left out."
+msgstr "Nur die ersten {pictureCap} Bilder dieser Tafel können in einem Stapel importiert werden; die übrigen werden ausgelassen."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
 msgid "Only the first {relationCap} arrows from one note become typed codex relations; the rest stay as text."
 msgstr "Nur die ersten {relationCap} Pfeile einer Notiz werden typisierte Kodex-Beziehungen; die übrigen bleiben Text."
+
+#. The Scapple import. Interpolated values: file, title, value and count.
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Only the first {textCap} characters of this board's imported text fit in one batch; the rest are left out."
+msgstr "Nur die ersten {textCap} Zeichen des importierten Texts dieser Tafel passen in einen Stapel; der Rest wird ausgelassen."
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Only the named binder items"
@@ -21630,6 +21660,11 @@ msgstr "Szene oder Ordner"
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Scene status"
 msgstr "Szenenstatus"
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "Scenes {first}–{last}"
+msgstr "Szenen {first}–{last}"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
@@ -27002,6 +27037,11 @@ msgstr "Die Zeitachse benennt Tage nach"
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "The timeline on landscape pages you can print, one part per fresh page, with the day scale and a footer on every page."
 msgstr "Die Zeitachse auf Querformatseiten, die Sie drucken können, ein Teil pro neuer Seite, mit der Tag-Skala und einer Fußzeile auf jeder Seite."
+
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/yw7-source.ts
+msgid "The title of “{title}” is too long; text after {value} characters is left out."
+msgstr "Der Titel von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. Interpolated values: key
 #: apps/desktop/src/app/mcp.ts

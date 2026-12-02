@@ -216,8 +216,6 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
         options: [{ value: 'earliest', label: t`The earliest dated scene` }, ...rows.map(({ scene, chapter }) => ({ value: `scene:${scene.id}`, label: t`${{ scene: scene.title }} — ${{ chapter }}` }))],
       };
       if (pageCount <= 1) return [chip];
-      const first = page * DAY_ZERO_PAGE_SIZE + 1;
-      const last = Math.min(dated.length, (page + 1) * DAY_ZERO_PAGE_SIZE);
       return [chip, {
         id: DAY_ZERO_PAGE,
         label: t`Dated scenes`,

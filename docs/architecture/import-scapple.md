@@ -26,21 +26,21 @@ that do not match stay as grouped Research cards. The writer can still skip, ren
 only in the shared codex table.
 
 §3 Connections and relations. A `PointsToNoteIDs` entry is a directed arrow from the note that carries it to the target.
-In the style-classified mode, an arrow to another imported entry or an existing codex entry becomes a typed codex relation; the shared batch
-import creates the relation after the batch entries exist. Undirected `ConnectedNoteIDs` lines have no direction, so they are
+In the style-classified mode, an arrow to another imported entry or an existing codex entry becomes a typed codex relation; the preview carries the target note's identity internally and resolves it only after the writer's row answers are known, so a skipped or duplicate-titled target cannot resolve to the wrong entry. The shared batch
+import creates the relation after the batch entries exist; a relation whose target is left out or impossible is omitted and reported. Undirected `ConnectedNoteIDs` lines have no direction, so they are
 kept as text in the note or board rather than inventing one. An incoming arrow is marked as incoming in a note's own connection list; the board-wide list writes each undirected line once. Arrows past the codex's 40-relation cap, connections to notes that are neither imported entries nor existing codex entries, and every
 connection in the board and card modes, are text in the same way. Dangling ids are named with their source note.
 
 §4 Images, formatting and losses. `<ImageData>` is base64. PNG, JPEG and WebP payloads become picture assets linked in
-the note or page that carries them. Another payload, invalid base64 and an image over the image cap are left out and
+the note or page that carries them. Only the shared batch's first 500 pictures are offered to Import; later supported pictures are left out before commit and reported. Another payload, invalid base64 and an image over the image cap are left out and
 named; Scapple commonly embeds TIFF data, which Caotang's picture registry does not accept. Note positions, colours,
 borders, fonts and alignment are visual layout rather than manuscript content and are not kept; the import preserves the
 board's structure through reading order, background-shape grouping and the chosen style classification, and the loss list
 says so. Inline bold, italic and font ranges are flattened to plain text and counted. Text over the per-note cap is cut
-and counted. Board display, auto-fit and print settings are application layout, not manuscript content, and are counted in the losses. Every imported title, body, synopsis, codex description and page goes through the preview's injection scan.
+and counted. While the preview is built, the generated Research-document bodies also share the import batch's 20,000,000-character aggregate budget: the body crossing that budget is cut there and later bodies are empty, with the omission reported rather than letting the whole import fail validation. Board display, auto-fit and print settings are application layout, not manuscript content, and are counted in the losses. Every imported title, body, synopsis, codex description and page goes through the preview's injection scan.
 
 §5 Shared batch relations. `codex.importBatch` entries may carry `relations`, each naming another entry of the batch or
-an existing codex entry by name or alias, with an optional label. The validator refuses a missing target, a self-link,
+an existing codex entry by name or alias. Preview sources may additionally carry an internal target-row identity with the name; the commit uses that identity after skip, rename and page-only answers are known, then emits only the final entry name, with an optional label. The validator refuses a missing target, a self-link,
 more than §2.3's 40 relations, an over-long label and unknown fields before anything is written. The apply resolves the
 names after every entry exists and mints ordinary `rel_` relations, so Undo of the import removes the links with their
 entries. `binder.importTree` passes the same rows through the same validation and performs the same resolution inside its
