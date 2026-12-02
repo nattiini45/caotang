@@ -68,7 +68,7 @@ export type ReaderOpen =
       readonly manuscript?: { readonly path: string; readonly bytes: Uint8Array };
     }
   | { readonly kind: 'open'; readonly reader: 'textbundle-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'textbundle-zip'; readonly bytes: Uint8Array }
+  | { readonly kind: 'open'; readonly reader: 'textbundle-zip'; readonly bytes: Uint8Array; readonly fileName?: string }
   | { readonly kind: 'open'; readonly reader: 'obsidian-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
   | { readonly kind: 'open'; readonly reader: 'obsidian-zip'; readonly bytes: Uint8Array };
 

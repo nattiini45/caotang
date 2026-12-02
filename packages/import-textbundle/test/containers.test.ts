@@ -52,6 +52,23 @@ describe('a Bear .bear2bk backup', () => {
     expect(text).not.toContain('# The Landing\\n');
   });
 
+  it('treats a one-note backup as a backup when the app boundary says bear2bk', async () => {
+    const opened = await openZip(rawZip(Object.entries({
+      'Notes/Only.textbundle/info.json': bearInfo('Only note', '2024-05-01T10:00:00Z', '2024-05-03T10:00:00Z'),
+      'Notes/Only.textbundle/text.md': 'The only note. #sea',
+    }).map(([name, value]) => ({ name, data: enc.encode(value) }))));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readTextBundle(opened.value, { bearBackup: true });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.container).toBe('bear-backup');
+    expect(result.value.bundles).toHaveLength(1);
+    expect(result.value.bundles[0]?.created).toBe('2024-05-01T10:00:00Z');
+    expect(result.value.bundles[0]?.modified).toBe('2024-05-03T10:00:00Z');
+    expect(result.value.notices).toContainEqual({ kind: 'bear-dates', count: 1 });
+  });
+
   it('keeps a container footnote on the scene block it belongs to', async () => {
     const result = await read({
       'Notes/A.textbundle/info.json': bearInfo('One', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'),

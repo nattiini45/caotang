@@ -212,6 +212,20 @@ describe('the XHTML walker (#299)', () => {
     expect(JSON.stringify(head.value.blocks)).not.toContain('hidden words');
   });
 
+  it('preserves paragraph boundaries inside a blockquote and a list item', () => {
+    const { blocks } = walk('<blockquote><p>One</p><p>Two</p></blockquote><ul><li><p>First</p><p>Second</p></li></ul>');
+    const mds = blocks.filter((b) => b.kind === 'para').map((b) => (b.kind === 'para' ? b.md : ''));
+    expect(mds[0]).toBe('> One\n>\n> Two');
+    expect(mds[1]).toBe('- First\n\n  Second');
+  });
+
+  it('keeps literal table text out of Markdown links and emphasis', () => {
+    const { blocks } = walk('<table><tr><td>*literal*</td><td>[label](https://example.test)</td></tr></table>');
+    const para = blocks[0];
+    expect(para?.kind === 'para' && para.md).toBe('\\*literal\\* \\[label\\](https://example.test)');
+    expect(para?.kind === 'para' && para.text).toBe('*literal* [label](https://example.test)');
+  });
+
   it('separates table cells and rows when it flattens them to prose', () => {
     const { blocks } = walk('<table><tr><td>Mary</td><td>Smith</td></tr><tr><td>Ann</td><td>Lee</td></tr></table>');
     expect(blocks[0]?.kind === 'para' && blocks[0].md).toBe('Mary Smith\nAnn Lee');

@@ -22,7 +22,7 @@ is the shared splitter's job; this reader only emits blocks and the per-file fro
 
 ## 2. Body dialect
 
-The body is normalised to the Caotang dialect (CommonMark plus GFM strike and images, footnotes as inline `[^n]`; in an archive each file's footnote labels are namespaced before the files are merged, so repeated labels cannot cross scenes):
+The body is normalised to the Caotang dialect (CommonMark plus GFM strike and images, footnotes as inline `[^n]`; in an archive each file's syntactic footnote labels outside inline and fenced code are namespaced before the files are merged, so repeated labels cannot cross scenes and literal code stays unchanged):
 
 - ATX headings (`#`…`######`) keep their level; an **empty heading** is left empty so the splitter reads it as a scene break.
 - A **setext underline** (`===` level 1, `---` level 2) under a paragraph line is a heading, not a thematic break.
@@ -35,8 +35,8 @@ The body is normalised to the Caotang dialect (CommonMark plus GFM strike and im
 ## 3. Front matter
 
 A leading `---` (YAML) or `+++` (TOML) fence is split from the body; an opener with no closer is not front matter; the closing fence counts only at column zero. YAML is read by the
-store's own codec (`@caotang/store/frontmatter`, extended for imports — [project-format.md](project-format.md) §3); TOML by a small
-reader for its common subset (`key = value`, strings, numbers, bools, arrays of scalars, including arrays written over several lines).
+store's own codec (`@caotang/store/frontmatter`, extended for imports — [project-format.md](project-format.md) §3); a valid YAML key outside the store's project-format subset is preserved non-fatally rather than rejecting the file. TOML is read by a small
+reader for its common subset (`key = value`, strings, numbers, bools, arrays of scalars, including arrays written over several lines); double-quoted basic-string escapes are decoded, while single-quoted literal strings keep their backslashes.
 
 The mapping: `title`/`author`/`language` → metadata; `synopsis`|`summary`|`description` → synopsis; `tags`|`keywords` → keywords;
 `status`, `label`, `pov`/`POV` as written; `day`|`storyDay` → a numeric day offset only when it is an integer inside the command's range (an invalid value stays in notes); `prologue: true` / `epilogue: true` → the story part.
@@ -45,7 +45,7 @@ preserves as literal blocks; flow-sequence items copied there keep YAML-safe quo
 
 ## 4. Folder and zip structure
 
-Each Markdown file is a scene (`sourceUnit`) and each directory is a chapter. The splitter first keeps every file whole; the preview then flattens its per-file chapters back into the directory grouping the archive itself declares, because a unit boundary names a file rather than a folder. Files are read in **numeric-prefix natural order** (`2.md` before `10.md`), residue (`__MACOSX/`, `._*`, `.DS_Store`) left out, and the order remains editable in the preview. The title is the first file's `title`, else the folder/file name with its extension and leading number stripped.
+Each Markdown file is a scene (`sourceUnit`) and every directory prefix is a chapter, with child directories nested beneath their parents. The splitter first keeps every file whole; the preview then replaces its per-file chapters with the nested directory grouping the archive itself declares, because a unit boundary names a file rather than a folder. Files are read in **numeric-prefix natural order** (`2.md` before `10.md`), residue (`__MACOSX/`, `._*`, `.DS_Store`) left out, and the order remains editable in the preview. The title is the first file's `title`, else the folder/file name with its extension and leading number stripped.
 
 ## 5. Pictures
 

@@ -3121,6 +3121,7 @@ msgid "{targets} are larger than a picture may be (16 MB and 50 megapixels), so 
 msgstr "{targets} überschreiten die Grenzen für Bilder (16 MB und 50 Megapixel) und werden daher nicht importiert; die Wörter neben den Bildern bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
+#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{targets} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept."
 msgstr "{targets} sind keine PNG-, JPEG- oder WebP-Bilder und werden daher nicht importiert; die Wörter neben den Bildern bleiben erhalten."
@@ -3145,6 +3146,7 @@ msgstr "{targets} konnte aus der Datei nicht gelesen werden; die Wörter neben d
 msgid "{targets} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept."
 msgstr "{targets} überschreitet die Grenzen für ein Bild (16 MB und 50 Megapixel) und wird daher nicht importiert; die Wörter neben dem Bild bleiben erhalten."
 
+#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{targets} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept."
@@ -24600,7 +24602,9 @@ msgstr "Dieses Buch ist durch DRM geschützt ({file}), daher kann Caotang es nic
 msgid "This book is protected by DRM ({file}), so Caotang cannot read it. Remove the protection with the tool you bought it from, then import it again."
 msgstr "Dieses Buch ist durch DRM geschützt ({file}), daher kann Caotang es nicht lesen. Entfernen Sie den Schutz mit dem Werkzeug, von dem Sie es gekauft haben, und importieren Sie es dann erneut."
 
+#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/app/picture-transcoder.ts
+#: apps/desktop/src/import-preview/splitter-source.ts
 msgid "This browser cannot open HEIC photos."
 msgstr "Dieser Browser kann keine HEIC-Fotos öffnen."
 

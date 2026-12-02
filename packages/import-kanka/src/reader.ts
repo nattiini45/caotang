@@ -11,6 +11,7 @@ import { openZip, type ImportArchive } from '@caotang/import-read/zip';
 
 import { campaignName, moduleLabels, parseInfo, versionAtLeast, type KankaInfo } from './campaign.js';
 import { codexTypeOf, moduleOfPath, parseEntityFile, type KankaEntity } from './entity.js';
+import { isHeicBytes } from './heic.js';
 import { entityPage, reminderDate, DEFAULT_KANKA_LABELS, type KankaLabels, type KankaPage } from './pages.js';
 
 export interface KankaImport {
@@ -78,6 +79,9 @@ function dataUriBytes(target: string): Uint8Array | null {
 }
 
 const isSvg = (path: string): boolean => /\.svgz?$/i.test(path);
+
+/** HEIC is the one non-store format the host may still convert; every other refusal is final in the reader. */
+const unusablePicture = (bytes: Uint8Array, why: PictureRefusal | undefined): why is PictureRefusal => why !== undefined && !(why === 'format' && isHeicBytes(bytes));
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 /** Remove the Markdown image for a ref; its alt text may itself hold escaped brackets. */
@@ -188,7 +192,7 @@ export async function readKankaArchive(archive: ImportArchive, options: KankaRea
     if (!bytes.ok) return null;
     usedPaths.add(clean);
     const why = pictureRefusal(bytes.value);
-    if (why !== undefined) {
+    if (unusablePicture(bytes.value, why)) {
       unsupportedPicturePaths.add(clean);
       noteUnsupportedPicture(clean, why);
       return null;
@@ -230,7 +234,7 @@ export async function readKankaArchive(archive: ImportArchive, options: KankaRea
         continue;
       }
       const why = pictureRefusal(data);
-      if (why !== undefined) {
+      if (unusablePicture(data, why)) {
         noteUnsupportedPicture(/^data:/i.test(target) ? 'an embedded picture' : target, why, imageRef);
         body = withoutImageRef(body, imageRef);
         continue;

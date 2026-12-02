@@ -206,6 +206,19 @@ describe('the Kanka entities (#293)', () => {
     expect(missing.value.missingPictures).toBe(1);
   });
 
+  it('carries a HEIC picture for the host to convert or skip', async () => {
+    const heic = new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0, 0, 0, 0, 0x6d, 0x69, 0x66, 0x31]);
+    const read = await readKanka(zipOf({
+      ...CAMPAIGN,
+      'characters/elena_11.json': (CAMPAIGN['characters/elena_11.json'] as string).replace('campaigns/1/elena.png', 'campaigns/1/elena.heic'),
+      'campaigns/1/elena.heic': heic,
+    }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect([...read.value.assetData.values()]).toContainEqual(heic);
+    expect(read.value.losses.some((row) => row.message?.includes('elena.heic'))).toBe(false);
+  });
+
   it('skips an unsupported picture as a named loss and imports the rest of the campaign', async () => {
     const unsupported = Uint8Array.from(atob('R0lGODlhAQABAAAAACw='), (c) => c.charCodeAt(0));
     const withGif = {
