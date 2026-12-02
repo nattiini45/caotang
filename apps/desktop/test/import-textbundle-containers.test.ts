@@ -11,9 +11,10 @@ import { pinFormatLocale } from '../src/i18n/locale.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type PreviewNode, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
-import { TEXTBUNDLE_CHIPS, textbundlePreviewSource } from '../src/import-preview/textbundle-source.js';
+import { TEXTBUNDLE_CHIPS, textbundlePreviewSource, textbundleZipPreviewSource } from '../src/import-preview/textbundle-source.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
 import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
 
 /** The same reader session the real Worker runs, in process, so these tests exercise real reader output in Node. */
 class InProcessWorker {
@@ -121,6 +122,22 @@ describe('a Bear backup in the preview', () => {
     expect(top.every((node) => node.place === 'research')).toBe(true);
     expect(commit.params.nodes.filter((node) => node.parent !== undefined).every((node) => node.place === undefined)).toBe(true);
     expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+  });
+
+  it('threads the .bear2bk file name into a one-note backup’s classification', async () => {
+    const zip = textZip({
+      'Notes/Only.textbundle/info.json': bearInfo('Only note', '2024-05-01T10:00:00Z'),
+      'Notes/Only.textbundle/text.md': 'The only note. #sea\n',
+    });
+    const source = textbundleZipPreviewSource('one.bear2bk', zip);
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree.length).toBeGreaterThan(0);
+    expect(plan.tree.every((node) => node.place === 'research')).toBe(true);
+    expect(source.fixedDestination?.(settings)).toBe('research');
+    const notes = plan.tree.flatMap((node) => [node.notes ?? '', ...(node.children ?? []).map((child) => child.notes ?? '')]).join('\n');
+    expect(notes).toContain('Created May 1, 2024');
   });
 
   it('keeps each note’s dates as a note line and says the project has no date field', async () => {

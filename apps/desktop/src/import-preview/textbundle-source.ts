@@ -76,8 +76,14 @@ function attachFacts(tree: readonly PreviewNode[], read: TextBundleImport): read
   return tree.map(factsFor);
 }
 
+/** The `.bear2bk` file name is the app's truthful container signal; the zip's bytes do not carry it. */
+function namedTextBundleOpen(fileName: string, openReq: ReaderOpen): ReaderOpen {
+  return openReq.reader === 'textbundle-zip' ? { ...openReq, fileName } : openReq;
+}
+
 /** A TextBundle folder or TextPack zip in the preview, read in the Worker. */
-function makeTextBundleSource(fileName: string, openReq: ReaderOpen, preloaded?: { readonly host: ReaderHost; readonly opened?: boolean; readonly read?: TextBundleImport }): ImportPreviewSource {
+function makeTextBundleSource(fileName: string, requestedOpen: ReaderOpen, preloaded?: { readonly host: ReaderHost; readonly opened?: boolean; readonly read?: TextBundleImport }): ImportPreviewSource {
+  const openReq = namedTextBundleOpen(fileName, requestedOpen);
   const host = preloaded?.host ?? new ReaderHost();
   let current: TextBundleImport | null = preloaded?.read ?? null;
   let loaded = preloaded?.read !== undefined;
@@ -329,7 +335,7 @@ export type OpenedTextBundle =
 export async function openTextBundleImport(fileName: string, openReq: ReaderOpen): Promise<OpenedTextBundle> {
   const host = new ReaderHost();
   try {
-    await host.open(openReq, new AbortController().signal);
+    await host.open(namedTextBundleOpen(fileName, openReq), new AbortController().signal);
     const reply = await host.read({ kind: 'read', reader: 'textbundle-inspect' }, new AbortController().signal);
     if (reply.kind !== 'textbundle-inspect') throw new Error(t`It is not a TextBundle import.`);
     if (reply.result.kind === 'fountain') {

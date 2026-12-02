@@ -242,6 +242,12 @@ function detailLoss(warning: LossWarning): string | undefined {
       return one
         ? t`${{ targets }} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept.`
         : t`${{ targets }} are larger than a picture may be (16 MB and 50 megapixels), so they are not imported; the words beside each picture are kept.`;
+    case 'heic': {
+      const base = one
+        ? t`${{ targets }} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept.`
+        : t`${{ targets }} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept.`;
+      return `${base} ${t`This browser cannot open HEIC photos.`}`;
+    }
   }
 }
 

@@ -70,6 +70,11 @@ export type TextBundleError =
 
 export type TextBundleResult = { ok: true; value: TextBundleImport } | { ok: false; error: TextBundleError };
 
+export interface TextBundleReadOptions {
+  /** The chooser's file name ended in `.bear2bk`, the only signal a zip of one Bear note carries outside its bytes. */
+  readonly bearBackup?: boolean;
+}
+
 const TEXT_NAMES = ['text.md', 'text.markdown', 'text.mdown', 'text.mkd'];
 
 /** Name the app from info.json's creatorIdentifier, falling back to the bundle's shape. */
@@ -360,7 +365,7 @@ async function fountainError(archive: ImportArchive, path: string): Promise<Text
  * Read a TextBundle, a TextPack, a Ulysses group export or a Bear `.bear2bk` opened as an archive. One bundle is one document; many
  * bundles become one document with a chapter per note, in the container's order.
  */
-export async function readTextBundle(archive: ImportArchive): Promise<TextBundleResult> {
+export async function readTextBundle(archive: ImportArchive, options: TextBundleReadOptions = {}): Promise<TextBundleResult> {
   const paths = archive.entries.map((e) => e.path);
   const bundles = await bundleFilesOf(archive);
   if (bundles.length === 0) return { ok: false, error: { kind: 'no-text' } };
@@ -375,7 +380,7 @@ export async function readTextBundle(archive: ImportArchive): Promise<TextBundle
     mapped.push(read.value);
   }
   const app = mapped.find((bundle) => bundle.app !== 'generic')?.app ?? 'generic';
-  const container: TextBundleImport['container'] = mapped.length === 1 ? 'single' : app === 'bear' ? 'bear-backup' : 'group';
+  const container: TextBundleImport['container'] = options.bearBackup === true ? 'bear-backup' : mapped.length === 1 ? 'single' : app === 'bear' ? 'bear-backup' : 'group';
 
   // A Bear backup reads in the order the notes were written; every other container keeps its folder order.
   const order = container === 'bear-backup'

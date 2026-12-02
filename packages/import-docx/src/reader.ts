@@ -199,12 +199,30 @@ interface WalkState {
   tocDepth: number;
 }
 
-/** The runs of a paragraph, as Markdown, with the notes and pictures they carry. */
-function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, deleting: boolean): string {
-  let out = '';
+interface RenderedRuns {
+  /** The generated Markdown. */
+  md: string;
+  /** The writer's source prose, before any Markdown escaping or generated link syntax. */
+  text: string;
+}
+
+const emptyRendered = (): RenderedRuns => ({ md: '', text: '' });
+
+function appendRendered(target: RenderedRuns, md: string, text: string): void {
+  target.md += md;
+  target.text += text;
+}
+
+function appendRuns(target: RenderedRuns, rendered: RenderedRuns): void {
+  appendRendered(target, rendered.md, rendered.text);
+}
+
+/** The runs of a paragraph, as Markdown beside their source plain text, with the notes and pictures they carry. */
+function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, deleting: boolean): RenderedRuns {
+  const out = emptyRendered();
   for (const child of element.children) {
     if (child.type === 'text') {
-      out += deleting ? '' : escapeDocxInline(child.text);
+      if (!deleting) appendRendered(out, escapeDocxInline(child.text), child.text);
       continue;
     }
     if (child.type !== 'element') continue;
@@ -215,22 +233,38 @@ function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, 
       if (style.size !== null) state.sizes.push(style.size);
       if (style.underline) state.dropped.underline += 1;
       let text = '';
+      let plain = '';
       for (const part of child.children) {
         if (part.type === 'text') {
           text += escapeDocxInline(part.text);
+          plain += part.text;
           continue;
         }
         if (part.type !== 'element') continue;
         const name = part.ns === W ? part.local : '';
-        if (name === 't' || name === 'delText') text += escapeDocxInline(textOf(part));
-        else if (name === 'tab') text += '\t';
+        if (name === 't' || name === 'delText') {
+          const source = textOf(part);
+          text += escapeDocxInline(source);
+          plain += source;
+        }
+        else if (name === 'tab') {
+          text += '\t';
+          plain += '\t';
+        }
         else if (name === 'br') {
           if (attr(part, 'type', W) === 'page') state.pageBreakInRuns = true;
-          else text += '\n';
+          else {
+            text += '\n';
+            plain += '\n';
+          }
         }
-        else if (name === 'noBreakHyphen') text += '-';
-        else if (name === 'softHyphen') text += '';
-        else if (name === 'instrText') text += '';
+        else if (name === 'noBreakHyphen') {
+          text += '-';
+          plain += '-';
+        }
+        else if (name === 'softHyphen' || name === 'instrText') {
+          // No visible source text.
+        }
         else if (name === 'footnoteReference' || name === 'endnoteReference') {
           const id = attr(part, 'id', W) ?? '';
           const note = name === 'footnoteReference' ? state.footnotes.get(id) : state.endnotes.get(id);
@@ -238,6 +272,7 @@ function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, 
             state.noteIndex += 1;
             const label = String(state.noteIndex);
             text += `[^${label}]`;
+            plain += `[^${label}]`;
             state.notes.push({ blockIndex: state.blocks.length, label, md: note.md });
           }
         } else if (name === 'commentReference') {
@@ -252,12 +287,18 @@ function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, 
           }
           state.openComments.delete(id);
         } else if (name === 'drawing' || name === 'pict' || name === 'object') {
-          text += drawingContent(part, state, inherited, deleting);
+          const rendered = drawingContent(part, state, inherited, deleting);
+          text += rendered.md;
+          plain += rendered.text;
         } else if (name === 'txbxContent') {
-          text += textBox(part, state, inherited, deleting);
+          const rendered = textBox(part, state, inherited, deleting);
+          text += rendered.md;
+          plain += rendered.text;
         }
       }
-      out += deleting ? '' : emphasise(text, { ...style, bold: style.bold || inherited.bold, italic: style.italic || inherited.italic, caps: style.caps || inherited.caps }, state.options.underlineAs);
+      if (!deleting) {
+        appendRendered(out, emphasise(text, { ...style, bold: style.bold || inherited.bold, italic: style.italic || inherited.italic, caps: style.caps || inherited.caps }, state.options.underlineAs), plain);
+      }
       for (const open of state.openComments.values()) open.text += text;
       continue;
     }
@@ -265,7 +306,7 @@ function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, 
       state.changes.insertions += 1;
       if (local === 'moveTo') state.changes.moves += 1;
       if (state.options.tracked === 'reject') continue;
-      out += renderRuns(child, state, inherited, deleting);
+      appendRuns(out, renderRuns(child, state, inherited, deleting));
       continue;
     }
     if (local === 'del' || local === 'moveFrom') {
@@ -273,30 +314,30 @@ function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, 
       if (local === 'moveFrom') state.changes.moves += 1;
       if (state.options.tracked === 'accept') continue;
       const placementStart = state.imagePlacements.length;
-      const text = renderRuns(child, state, inherited, false);
+      const rendered = renderRuns(child, state, inherited, false);
       if (state.options.tracked === 'keep') {
         state.imagePlacements.length = placementStart;
-        if (text.trim() !== '') {
-          state.deletions.push({ blockIndex: state.blocks.length, text });
+        if (rendered.md.trim() !== '') {
+          state.deletions.push({ blockIndex: state.blocks.length, text: rendered.md });
           // "Accept, and list what was deleted" means the scene's notes carry it: the comment list is the channel
           // the splitter already turns into the owning chunk's notes.
-          state.commentList.push({ blockIndex: state.blocks.length, md: text });
+          state.commentList.push({ blockIndex: state.blocks.length, md: rendered.md });
         }
         continue;
       }
-      out += text;
+      appendRuns(out, rendered);
       continue;
     }
     if (local === 'hyperlink') {
       const id = attr(child, 'id', R);
       const rel = id === undefined ? undefined : state.rels.get(id);
-      const text = renderRuns(child, state, inherited, deleting);
+      const rendered = renderRuns(child, state, inherited, deleting);
       if (rel === undefined || !safeHref(rel.target)) {
         if (rel !== undefined) state.dropped.unsafeLinks += 1;
-        out += text;
+        appendRuns(out, rendered);
         continue;
       }
-      out += text.trim() === '' ? text : `[${text}](${rel.target})`;
+      appendRendered(out, rendered.md.trim() === '' ? rendered.md : `[${rendered.md}](${rel.target})`, rendered.text);
       continue;
     }
     if (local === 'commentRangeStart') {
@@ -306,16 +347,20 @@ function renderRuns(element: XmlElement, state: WalkState, inherited: RunStyle, 
     }
     if (local === 'commentRangeEnd') continue;
     if (local === 'pPr' || local === 'proofErr' || local === 'bookmarkStart' || local === 'bookmarkEnd') continue;
-    out += renderRuns(child, state, inherited, deleting);
+    appendRuns(out, renderRuns(child, state, inherited, deleting));
   }
   return out;
 }
 
 /** A text box flattened into the prose where its shape sits. */
-function textBox(element: XmlElement, state: WalkState, inherited: RunStyle, deleting: boolean): string {
+function textBox(element: XmlElement, state: WalkState, inherited: RunStyle, deleting: boolean): RenderedRuns {
   state.dropped.textBoxes += 1;
   state.losses.push({ code: 'text-box', message: 'A text box was read as a paragraph.', blockIndex: state.blocks.length });
-  return kids(element, 'p').map((paragraph) => renderRuns(paragraph, state, inherited, deleting)).join('\n\n');
+  const rendered = kids(element, 'p').map((paragraph) => renderRuns(paragraph, state, inherited, deleting));
+  return {
+    md: rendered.map((part) => part.md).join('\n\n'),
+    text: rendered.map((part) => part.text).join('\n\n'),
+  };
 }
 
 /** The parent of every element below a drawing, so a picture can take the label of its own shape. */
@@ -390,22 +435,22 @@ function imageOf(image: XmlElement, state: WalkState, parents: ReadonlyMap<XmlEl
 }
 
 /** A drawing's text boxes and pictures walked once in document order; a fallback representation is not a second placement. */
-function drawingContent(element: XmlElement, state: WalkState, inherited: RunStyle, deleting: boolean): string {
+function drawingContent(element: XmlElement, state: WalkState, inherited: RunStyle, deleting: boolean): RenderedRuns {
   const parents = parentMap(element);
-  let out = '';
+  const out = emptyRendered();
   let lastTextBox = false;
   const walk = (current: XmlElement): void => {
     for (const child of current.children) {
       if (child.type !== 'element') continue;
       if (child.local === 'Fallback') continue;
       if (child.local === 'txbxContent') {
-        if (lastTextBox) out += '\n\n';
-        out += textBox(child, state, inherited, deleting);
+        if (lastTextBox) appendRendered(out, '\n\n', '\n\n');
+        appendRuns(out, textBox(child, state, inherited, deleting));
         lastTextBox = true;
         continue;
       }
       if (child.local === 'blip' || child.local === 'imagedata') {
-        out += imageOf(child, state, parents);
+        appendRendered(out, imageOf(child, state, parents), '');
         lastTextBox = false;
         continue;
       }
@@ -455,11 +500,6 @@ function paragraphSignals(paragraph: XmlElement, state: WalkState, md: string): 
     ...(toc ? { toc: true } : {}),
   };
   return { signals, heading, list, quote: style?.quote === true, pageBreak, toc };
-}
-
-/** The writer's source prose without the backslashes added only to protect Markdown. */
-function plainSource(md: string): string {
-  return md.replace(/(^|[^\\])\[((?:\\.|[^\x5d\\])*)\]\(([^)]*)\)/g, '$1$2').replace(/\\([\\*`[\]_~<&])/g, '$1');
 }
 
 /** Read one opened `.docx` archive. */
@@ -528,7 +568,9 @@ export async function readDocxArchive(archive: ImportArchive, options: DocxOptio
     const sizeStart = state.sizes.length;
     const placementStart = state.imagePlacements.length;
     state.pageBreakInRuns = false;
-    const md = renderRuns(element, state, PLAIN, false).replace(/[ \t]+/g, ' ').trim();
+    const rendered = renderRuns(element, state, PLAIN, false);
+    const md = rendered.md.replace(/[ \t]+/g, ' ').trim();
+    const plain = rendered.text.replace(/[ \t]+/g, ' ').trim();
     const own = state.sizes.slice(sizeStart).sort((a, b) => a - b);
     if (own.length > 0) state.paragraphSizes.set(state.blocks.length, own[Math.floor(own.length / 2)] ?? 0);
     const { signals, heading, list, quote, pageBreak, toc } = paragraphSignals(element, state, md);
@@ -550,24 +592,30 @@ export async function readDocxArchive(archive: ImportArchive, options: DocxOptio
       return;
     }
     if (heading !== null) {
-      const text = plainSource(md);
-      push({ kind: 'heading', level: heading, text, md: `${'#'.repeat(heading)} ${md}`, src: withEmpty });
+      push({ kind: 'heading', level: heading, text: plain, md: `${'#'.repeat(heading)} ${md}`, src: withEmpty });
       return;
     }
     const safe = md.trim() === '#' ? md : escapeLineStarts(md);
     const body = list !== null ? `${list}${safe}` : quote ? `> ${safe}` : safe;
-    push({ kind: 'para', md: body, text: plainSource(md), src: withEmpty });
+    push({ kind: 'para', md: body, text: plain, src: withEmpty });
   };
 
   const table = (element: XmlElement): void => {
     const rows = kids(element, 'tr');
     state.losses.push({ code: 'table', message: `A table of ${rows.length} rows was read as paragraphs.`, blockIndex: state.blocks.length, count: rows.length });
     for (const row of rows) {
-      const cells = kids(row, 'tc').map((cell) => kids(cell, 'p').map((p) => renderRuns(p, state, PLAIN, false).trim()).filter((text) => text !== '').join(' '));
-      const md = cells.filter((cell) => cell !== '').join(' — ');
+      const cells = kids(row, 'tc').map((cell) => {
+        const rendered = kids(cell, 'p').map((paragraph) => renderRuns(paragraph, state, PLAIN, false));
+        return {
+          md: rendered.map((part) => part.md.trim()).filter((text) => text !== '').join(' '),
+          text: rendered.map((part) => part.text.trim()).filter((text) => text !== '').join(' '),
+        };
+      });
+      const md = cells.map((cell) => cell.md).filter((cell) => cell !== '').join(' — ');
       if (md !== '') {
         const safe = escapeLineStarts(md);
-        push({ kind: 'para', md: safe, text: plainSource(md), src: { ...(state.options.unit === undefined ? {} : { sourceUnit: state.options.unit }) } });
+        const plain = cells.map((cell) => cell.text).filter((cell) => cell !== '').join(' — ');
+        push({ kind: 'para', md: safe, text: plain, src: { ...(state.options.unit === undefined ? {} : { sourceUnit: state.options.unit }) } });
       }
     }
   };

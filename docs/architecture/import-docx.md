@@ -41,7 +41,8 @@ marked `toc` and counted; the splitter leaves it out.
 
 `w:t` is text (`xml:space="preserve"` keeps its spaces), `w:tab` a tab, `w:br` a line break, `w:br w:type="page"` a page break.
 Source text is escaped before it reaches Markdown, so literal `*door*`, backticks, `[name](target)` or a line-start marker stays
-prose; only the formatting the reader itself generates becomes Markdown. Bold, italic and strike become Markdown; **underline
+prose; only the formatting the reader itself generates becomes Markdown. The plain `text` of a block is collected beside that
+rendering, not reconstructed from the Markdown afterwards, so a generated hyperlink cannot leak its target into a title or preview. Bold, italic and strike become Markdown; **underline
 becomes italics** by default and is counted (option: off). Small caps, fonts, colours, highlighting and indents are dropped and
 counted. `w:hyperlink` keeps its text and, when the target passes the safe-href rule (http, https, mailto or relative), its link;
 a `javascript:` target keeps the text only and is counted.

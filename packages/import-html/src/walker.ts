@@ -455,9 +455,10 @@ function walkNode(node: XmlNode, state: WalkState, context: InlineContext, inher
       if (!isElement(item) || item.local.toLowerCase() !== 'li') continue;
       const marker = tag === 'ul' ? '- ' : `${index}. `;
       index += 1;
-      const rendered = inlineText(item, state, { ...context });
+      const rendered = blockContainerText(item, state, { ...context }) ?? inlineText(item, state, { ...context });
       if (rendered.md.trim() !== '') {
-        emit(marker + rendered.md.trim(), rendered.text.trim(), { ...own, ...blockStyle(item, state) });
+        const formatted = formatContainerPieces(rendered, marker, ' '.repeat(marker.length), '\n\n');
+        emit(formatted.md, formatted.text, { ...own, ...blockStyle(item, state) });
         // The list's own page break belongs to the first item it produces, not to every item; an item's own style still applies.
         delete own.pageBreak;
       }
@@ -465,8 +466,11 @@ function walkNode(node: XmlNode, state: WalkState, context: InlineContext, inher
     return;
   }
   if (tag === 'blockquote') {
-    const rendered = inlineText(node, state, { ...context });
-    if (rendered.md.trim() !== '') emit(`> ${rendered.md.trim()}`, rendered.text.trim(), own);
+    const rendered = blockContainerText(node, state, { ...context }) ?? inlineText(node, state, { ...context });
+    if (rendered.md.trim() !== '') {
+      const formatted = formatContainerPieces(rendered, '> ', '> ', '\n>\n');
+      emit(formatted.md, formatted.text, own);
+    }
     return;
   }
   if (tag === 'pre') {
@@ -482,7 +486,8 @@ function walkNode(node: XmlNode, state: WalkState, context: InlineContext, inher
   if (tag === 'table') {
     const text = tableText(node);
     if (text !== '') {
-      emit(text, text, own);
+      const md = text.split('\n').map((line) => escapeText(line)).join('\n');
+      emit(md, text, own);
       state.losses.push({ code: 'table', message: 'A table was kept as prose.', detail: { kind: 'tables-as-prose' }, count: 1 });
     }
     return;
@@ -591,6 +596,50 @@ function inlineText(element: XmlElement, state: WalkState, context: InlineContex
     text += inner.text;
   }
   return { md, text };
+}
+
+/**
+ * The paragraphs inside a list item or blockquote as separate pieces. A `<p>` child is a boundary, while inline text and
+ * inline elements still join the piece they belong to; the caller adds the quote or list indentation to every line.
+ */
+function blockContainerText(element: XmlElement, state: WalkState, context: InlineContext): InlineRender | undefined {
+  const pieces: InlineRender[] = [];
+  let sawBlock = false;
+  for (const child of element.children) {
+    if (child.type === 'text') {
+      const raw = child.text.replace(/\s+/g, ' ');
+      if (raw.trim() !== '') pieces.push({ md: escapeText(raw.trim()), text: raw.trim() });
+      continue;
+    }
+    if (child.type !== 'element') continue;
+    const tag = child.local.toLowerCase();
+    if (DROP_TAGS.has(tag)) continue;
+    if (BLOCK_TAGS.has(tag)) {
+      sawBlock = true;
+      const rendered = inlineText(child, state, { ...context });
+      if (rendered.md.trim() !== '') pieces.push({ md: rendered.md.trim(), text: rendered.text.trim() });
+      continue;
+    }
+    const rendered = inlineText(child, state, context);
+    if (rendered.md.trim() !== '') pieces.push({ md: rendered.md.trim(), text: rendered.text.trim() });
+  }
+  if (!sawBlock || pieces.length === 0) return undefined;
+  return {
+    md: pieces.map((piece) => piece.md).join('\n\n'),
+    text: pieces.map((piece) => piece.text).join('\n\n'),
+  };
+}
+
+/** Prefix every line of each piece, keeping a blank structural line between the paragraphs. */
+function formatContainerPieces(rendered: InlineRender, firstPrefix: string, laterPrefix: string, separator: string): InlineRender {
+  const pieces = rendered.md.split('\n\n').filter((piece) => piece.trim() !== '');
+  const md = pieces
+    .map((piece, index) => {
+      const prefix = index === 0 ? firstPrefix : laterPrefix;
+      return piece.split('\n').map((line) => `${prefix}${line}`).join('\n');
+    })
+    .join(separator);
+  return { md, text: rendered.text };
 }
 
 /** The plain text of an element, for code. Elements that must never show contribute nothing. */

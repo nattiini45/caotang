@@ -125,7 +125,8 @@ export interface ImportComment {
 export type LossDetail =
   | {
       kind: 'picture-targets';
-      reason: 'missing' | 'remote' | 'format' | 'size';
+      /** `heic` is a HEIC photo the host could not decode; `format` is every other unsupported format. */
+      reason: 'missing' | 'remote' | 'format' | 'size' | 'heic';
       /** Up to twenty target names after duplicates are removed; `null` is the folded `data:` target, whose words the app translates. */
       names: readonly (string | null)[];
       /** How many unique writer-facing targets there are, including any beyond `names`. */
