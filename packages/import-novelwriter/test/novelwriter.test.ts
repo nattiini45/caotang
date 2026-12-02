@@ -183,6 +183,15 @@ describe('readNovelWriter', () => {
     expect(result.value.losses.some((loss) => loss.subject === 'shortcode' && loss.value === 'u')).toBe(true);
   });
 
+
+  it('counts an unsupported codex synopsis shortcode once when the summary is not repeated in the page', async () => {
+    const mara = MARA.replace('%Short: A careful smuggler.', '%Short: A [u]careful[/u] smuggler.');
+    const result = await read({ ...fixture(), 'content/0000000000002.nwd': '## Chapter One\n\nText.', 'content/0000000000004.nwd': mara });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.losses.find((loss) => loss.subject === 'shortcode' && loss.value === 'u')?.count).toBe(1);
+  });
+
   it('warns once for an inactive manuscript document even when a synopsis-only chapter makes no scene', async () => {
     const inactive = PROJECT.replace('<name status="s000001" import="i000001">Chapter One File</name>', '<name status="s000001" import="i000001" active="false">Chapter One File</name>');
     const result = await read({ ...fixture(), 'nwProject.nwx': inactive, 'content/0000000000002.nwd': '## Chapter One\n\n%Synopsis: Only a summary.' });

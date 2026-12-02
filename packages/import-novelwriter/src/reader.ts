@@ -401,7 +401,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
     const type = typeOf(className);
     const piece = (segment: Segment, withHeading = true, withSummary = true): string => {
       const heading = withHeading && segment.level > 0 ? `${'#'.repeat(segment.level)} ${segment.title}` : '';
-      const summaryText = convertShortcodes(segment.synopsis, shortcodes);
+      const summaryText = withSummary ? convertShortcodes(segment.synopsis, shortcodes) : segment.synopsis;
       const summary = withSummary && summaryText !== '' ? `## Synopsis\n\n${summaryText}` : '';
       const prose = cleanBody(segment.bodyLines, shortcodes, segment.footnotes);
       const comments = segment.notes.length === 0 ? '' : `## Comments\n\n${segment.notes.join('\n\n')}`;
