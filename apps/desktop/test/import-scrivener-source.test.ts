@@ -98,6 +98,32 @@ describe('the Scrivener preview', () => {
     expect(stripped?.body).toContain('After');
   });
 
+  it('offers every project in one input and rereads the chosen one', async () => {
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const project = (title: string): string => `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="${title}" Type="Text"><Title>${title}</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData></BinderItem></Binder></ScrivenerProject>`;
+    const rtf = (text: string): string => `{\\rtf1\\ansi ${text}\\par}`;
+    const files = ['One', 'Two'].flatMap((name) => {
+      const xml = project(name);
+      const body = rtf(`${name} text`);
+      return [
+        { path: `${name}.scriv/${name}.scrivx`, size: xml.length, bytes: encode(xml) },
+        { path: `${name}.scriv/Files/Data/${name}/content.rtf`, size: body.length, bytes: encode(body) },
+      ];
+    });
+    const source = scrivenerPreviewSource('two-projects.zip', { kind: 'open', reader: 'scrivener-folder', files });
+    await source.load?.(() => {}, new AbortController().signal);
+    const chip = source.chips().find((row) => row.id === 'scrivener-project');
+    expect(chip?.options.map((option) => option.value)).toEqual(['One.scriv/One.scrivx', 'Two.scriv/Two.scrivx']);
+    const settings = initialSettings(source.chips(), source.options());
+    expect(flatten(source.plan(settings, NO_OVERRIDES).tree).some((node) => node.title === 'One')).toBe(true);
+    const chosen = { ...settings, chips: { ...settings.chips, 'scrivener-project': 'Two.scriv/Two.scrivx' } };
+    await source.prepare?.(chosen, new AbortController().signal);
+    expect(source.prepared?.(chosen)).toBe(true);
+    const titles = flatten(source.plan(chosen, NO_OVERRIDES).tree).map((node) => node.title);
+    expect(titles).toContain('Two');
+    expect(titles).not.toContain('One');
+  });
+
   it('keeps media stubs by default and Trash only after the explicit choice', async () => {
     const source = scrivenerPreviewSource('ScrivenerTesting.scriv', fixtureReq());
     await source.load?.(() => {}, new AbortController().signal);
