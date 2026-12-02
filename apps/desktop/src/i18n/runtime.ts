@@ -172,10 +172,17 @@ async function chunkMessagesFor(catalogue: ChunkCatalogue, id: string): Promise<
 /** The entry catalogue and every registered chunk's catalogue for an id; rejects when any of them fails. */
 async function messagesFor(id: string): Promise<Messages> {
   if (id === SOURCE_LOCALE_TAG) return englishMessages;
+  const loaded = new Set(chunkCatalogues.keys());
   const [entry, ...chunks] = await Promise.all([
     loadNonSourceCatalogue(id),
     ...[...chunkCatalogues.values()].map(({ catalogue }) => chunkMessagesFor(catalogue, id)),
   ]);
+  // A chunk that registered while these loaded saw the old language; it joins this activation too.
+  for (let late = [...chunkCatalogues.values()].filter(({ catalogue }) => !loaded.has(catalogue.name)); late.length > 0; ) {
+    for (const { catalogue } of late) loaded.add(catalogue.name);
+    chunks.push(...(await Promise.all(late.map(({ catalogue }) => chunkMessagesFor(catalogue, id)))));
+    late = [...chunkCatalogues.values()].filter(({ catalogue }) => !loaded.has(catalogue.name));
+  }
   return withEnglishFallback(Object.assign({}, ...chunks, entry) as Messages);
 }
 

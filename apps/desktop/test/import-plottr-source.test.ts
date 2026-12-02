@@ -116,7 +116,7 @@ describe('plottrPreviewSource', () => {
     const source = await openBytes('gif.pltr', new TextEncoder().encode(JSON.stringify(raw)));
     const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
     expect(source.pictures?.()).toEqual([]);
-    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('Unsupported embedded images were left out');
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('Unsupported images were left out');
     expect(source.codexRows?.().find((row) => row.name === 'Ada')?.visualRefs).toBeUndefined();
     raw['images'] = { 1: { id: 1, name: 'Vector', data: 'data:image/svg+xml;base64,PHN2Zy8+' } };
     const svgSource = await openBytes('svg.pltr', new TextEncoder().encode(JSON.stringify(raw)));
@@ -165,4 +165,96 @@ describe('plottrPreviewSource', () => {
     expect(hamlet?.alsoAttach?.length).toBeGreaterThan(0);
     expect(hamlet?.alsoAttach?.every((at) => commit.params.nodes[at]?.place === 'research')).toBe(true);
   });
+
+  it('keeps unresolved series-level orphan cards out of one chosen book and names them', async () => {
+    const file = {
+      series: { name: 'Series' },
+      books: { allIds: [1, 2], 1: { title: 'First' }, 2: { title: 'Second' } },
+      beats: {
+        1: { index: { 10: { id: 10, title: 'First act', position: 0 } }, children: { null: [10], 10: [] } },
+        2: { index: { 20: { id: 20, title: 'Second act', position: 0 } }, children: { null: [20], 20: [] } },
+      },
+      cards: [{ id: 1, title: 'Series card', description: 'unplaced' }],
+    };
+    const source = await openBytes('orphan-series.pltr', new TextEncoder().encode(JSON.stringify(file)));
+    const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
+    expect(plan.tree.map((node) => node.title)).toEqual(['First act']);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('Series-level cards with no book were left out');
+  });
+
+  it('keeps picture refs unique when raw Plottr image ids differ only outside the ref alphabet', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const file = {
+      series: { name: 'Series' }, beats: [], cards: [],
+      images: {
+        1: { id: 'a/b', name: 'One', data: `data:image/png;base64,${png}` },
+        2: { id: 'a?b', name: 'Two', data: `data:image/png;base64,${png}` },
+      },
+    };
+    const source = await openBytes('colliding-images.pltr', new TextEncoder().encode(JSON.stringify(file)));
+    const refs = source.pictures?.().map((picture) => picture.ref) ?? [];
+    expect(new Set(refs).size).toBe(2);
+  });
+
+  it('keeps at most the shared 500-picture import batch cap and names the omission', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const images: Record<string, unknown> = {};
+    for (let id = 1; id <= 501; id += 1) images[id] = { id, name: `Image ${id}`, data: `data:image/png;base64,${png}` };
+    const source = await openBytes('many-images.pltr', new TextEncoder().encode(JSON.stringify({ series: { name: 'Series' }, beats: [], cards: [], images })));
+    const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
+    expect(source.pictures?.()).toHaveLength(500);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('500 pictures');
+  });
+
+  it('counts nested beats in the chapter count', async () => {
+    const file = {
+      series: { name: 'Series' },
+      books: { allIds: [1], 1: { title: 'Book' } },
+      beats: { 1: { index: { 1: { id: 1, title: 'Act', position: 0 }, 2: { id: 2, title: 'Nested chapter', position: 0 } }, children: { null: [1], 1: [2], 2: [] } } },
+      cards: [],
+    };
+    const source = await openBytes('nested-beats.pltr', new TextEncoder().encode(JSON.stringify(file)));
+    const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
+    expect(plan.counts.chapters).toBe(2);
+  });
+
+  it('refuses a preview tree that cannot fit the shared node cap instead of offering an impossible import', async () => {
+    const cards = Array.from({ length: 5001 }, (_, id) => ({ id, beatId: 1, title: `Card ${id}`, description: '' }));
+    const file = { series: { name: 'Series' }, books: { allIds: [1], 1: { title: 'Book' } }, beats: [{ id: 1, title: 'Act', position: 0 }], cards };
+    const source = await openBytes('too-many-nodes.pltr', new TextEncoder().encode(JSON.stringify(file)));
+    const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
+    expect(plan.tree).toEqual([]);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('5,000');
+    expect(plan.refusal).toContain('5,000');
+  });
+
+  it('names a case-variant plotline it cannot preserve as a distinct thread', async () => {
+    const file = {
+      series: { name: 'Series' },
+      books: { allIds: [1], 1: { title: 'Book' } },
+      beats: [{ id: 1, title: 'Act', position: 0 }],
+      lines: [{ id: 1, bookId: 1, title: 'The Lamp' }, { id: 2, bookId: 1, title: 'the lamp' }],
+      cards: [
+        { id: 1, beatId: 1, lineId: 1, title: 'Setup', positionWithinLine: 0 },
+        { id: 2, beatId: 1, lineId: 2, title: 'Use', positionWithinLine: 1 },
+      ],
+    };
+    const source = await openBytes('case-lines.pltr', new TextEncoder().encode(JSON.stringify(file)));
+    const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('the lamp');
+    const threads = plan.tree[0]?.children?.flatMap((node) => node.sceneMeta?.threads ?? []).map((thread) => thread.id) ?? [];
+    expect(new Set(threads.map((id) => id.toLowerCase())).size).toBe(threads.length);
+  });
+
+
+  it('leaves out a supported picture whose encoded reference cannot fit the shared ref limit', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const id = `image-${'x'.repeat(200)}`;
+    const file = { series: { name: 'Series' }, beats: [], cards: [], images: { 1: { id, name: 'Long', data: `data:image/png;base64,${png}` } } };
+    const source = await openBytes('long-image-id.pltr', new TextEncoder().encode(JSON.stringify(file)));
+    const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
+    expect(source.pictures?.()).toEqual([]);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('references');
+  });
+
 });

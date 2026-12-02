@@ -61,7 +61,7 @@ export interface Yw7Loss {
   readonly message?: string;
   readonly count?: number;
   /** Machine-readable context for the preview's localised sentence. */
-  readonly subject?: 'image' | 'unused-scene' | 'invalid-date' | 'research-chapter' | 'truncated-body' | 'truncated-notes';
+  readonly subject?: 'image' | 'unused-scene' | 'invalid-date' | 'research-chapter' | 'truncated-body' | 'truncated-notes' | 'truncated-title';
   readonly title?: string;
   readonly value?: string;
   readonly detail?: string;
@@ -113,6 +113,13 @@ export const DEFAULT_YW7_STATUS = ['Outline', 'Draft', '1st Edit', '2nd Edit', '
 const stripControls = (text: string): string => [...text].map((char) => { const code = char.charCodeAt(0); return code < 32 && char !== '\n' && char !== '\t' ? '' : char === '\u007F' ? '' : char; }).join('');
 
 const cut = (text: string, chars: number): string => (text.length <= chars ? text : `${text.slice(0, chars - 1).trimEnd()}…`);
+
+const cutTitle = (title: string, losses: Yw7Loss[]): string => {
+  const chars = [...title];
+  if (chars.length <= 200) return title;
+  losses.push({ code: 'field', subject: 'truncated-title', title, value: '200', message: `The title "${title}" is too long; text after 200 characters is left out.` });
+  return `${chars.slice(0, 199).join('').trimEnd()}…`;
+};
 
 const cutReported = (text: string, chars: number, losses: Yw7Loss[], title: string, detail: string): string => {
   if (text.length > chars) losses.push({ code: 'field', subject: 'truncated-notes', title, detail, value: String(chars), message: `The ${detail} of "${title}" is too long; text after ${chars} characters is left out.` });
@@ -319,7 +326,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
   if (scenesEl !== undefined) {
     for (const scene of childElements(scenesEl, 'SCENE')) {
       const id = field(scene, 'ID') ?? `scene-${scenesById.size + 1}`;
-      const title = field(scene, 'Title') || `Scene ${id}`;
+      const title = cutTitle(field(scene, 'Title') || `Scene ${id}`, losses);
       const desc = field(scene, 'Desc');
       const content = sceneMarkup(field(scene, 'SceneContent') ?? '');
       underlinedMarkup += content.underlined;
@@ -434,7 +441,7 @@ export function readYw7(bytes: Uint8Array, options: Yw7ReadOptions = {}): Yw7Res
   const ordered = new Set<string>();
   if (chaptersEl !== undefined) {
     for (const chapter of childElements(chaptersEl, 'CHAPTER')) {
-      const title = field(chapter, 'Title') || 'Chapter';
+      const title = cutTitle(field(chapter, 'Title') || 'Chapter', losses);
       const desc = field(chapter, 'Desc');
       const scenes: Yw7Scene[] = [];
       const refs = firstChild(chapter, 'Scenes');

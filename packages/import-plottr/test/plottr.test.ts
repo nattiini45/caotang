@@ -76,6 +76,20 @@ describe('readPlottr', () => {
     expect(read.value.categories.get('__proto__')).toBe('Category');
   });
 
+  it('names an item-count refusal instead of calling it a file-size error', () => {
+    const file = { series: { name: 'Series' }, beats: [], cards: Array.from({ length: 20001 }, (_, id) => ({ id, title: `Card ${id}` })) };
+    const read = readPlottr(new TextEncoder().encode(JSON.stringify(file)));
+    expect(read.ok).toBe(false);
+    if (!read.ok) expect(read.error).toMatchObject({ kind: 'too-many-items', message: expect.stringContaining('20,000') });
+  });
+
+  it('does not trust a declared image MIME when the bytes match no supported signature', () => {
+    const file = { series: { name: 'Series' }, beats: [], cards: [], images: { 1: { id: 1, name: 'Fake', data: 'data:image/png;base64,AAAA' } } };
+    const read = readPlottr(new TextEncoder().encode(JSON.stringify(file)));
+    expect(read.ok).toBe(true);
+    if (read.ok) expect(read.value.images[0]).toMatchObject({ mime: 'application/octet-stream', mislabeled: false });
+  });
+
   it('names malformed JSON and non-Plottr JSON instead of throwing', () => {
     expect(readPlottr(new TextEncoder().encode('{')).ok).toBe(false);
     expect(readPlottr(new TextEncoder().encode('{"hello":true}')).ok).toBe(false);

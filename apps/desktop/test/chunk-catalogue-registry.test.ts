@@ -35,6 +35,18 @@ describe('the chunk catalogue registry', () => {
     expect(withEnglishFallback({})['chunk-english']).toEqual(['Chunk sentence']);
   });
 
+  it('includes a chunk that registers while a German switch is loading', async () => {
+    activateEnglish();
+    const entryWait = deferred();
+    await registerChunkCatalogue({ name: 'test-gate', en: { 'chunk-gate': ['Gate'] }, load: { de: () => entryWait.promise } });
+    const switching = activateCatalogue('de');
+    await registerChunkCatalogue({ name: 'test-late', en: { 'chunk-late': ['Late'] }, load: { de: async () => ({ 'chunk-late': ['Spät'] }) } });
+    entryWait.resolve({ 'chunk-gate': ['Tor'] });
+    await switching;
+    expect(i18n.locale).toBe('de');
+    expect(i18n._('chunk-late')).toBe('Spät');
+  });
+
   it('loads every registered chunk\'s catalogue before a German activation, and only then activates', async () => {
     activateEnglish();
     const german = deferred();
