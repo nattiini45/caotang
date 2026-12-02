@@ -80,6 +80,20 @@ describe('opening and focus', () => {
     expect(run([{ type: 'cycle', direction: 1 }], emptyLayout())).toEqual(emptyLayout());
   });
 
+  it('cycles past an always-on-top window that sits above the focused one', () => {
+    let l = run([
+      { type: 'open', kind: 'agent', key: 'p' },
+      { type: 'alwaysOnTop', id: 'agent:p', on: true },
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'open', kind: 'codex', key: 'b' },
+    ]);
+    expect(l.focused).toBe('codex:b');
+    l = run([{ type: 'cycle', direction: 1 }], l);
+    expect(l.focused).toBe('binder:a');
+    l = run([{ type: 'cycle', direction: -1 }], l);
+    expect(l.focused).toBe('agent:p');
+  });
+
   it('returns the identical layout for actions that change nothing', () => {
     const l = run([{ type: 'open', kind: 'binder', key: 'a' }]);
     for (const a of [

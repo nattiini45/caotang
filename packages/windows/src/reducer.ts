@@ -133,7 +133,8 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
     case 'cycle': {
       const order = byZ(layout.windows.filter((w) => w.state !== 'minimised'));
       if (order.length < 2) return layout;
-      const next = action.direction === 1 ? order[1]! : order[order.length - 1]!;
+      const at = Math.max(0, order.findIndex((w) => w.id === layout.focused));
+      const next = order[(at + action.direction + order.length) % order.length]!;
       return raise(layout, next.id);
     }
     case 'close': {
