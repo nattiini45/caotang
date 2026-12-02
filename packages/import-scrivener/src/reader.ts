@@ -179,6 +179,12 @@ function normaliseNode(node: ScrivenerNode): ScrivenerNode {
   return { ...node, type: 'folder', body: undefined, children: [child, ...children] };
 }
 
+
+function withInheritedExclusion(node: ScrivenerNode, inherited: boolean): ScrivenerNode {
+  const excluded = inherited || !node.includeInCompile;
+  return { ...node, includeInCompile: !excluded, children: node.children.map((child) => withInheritedExclusion(child, excluded)) };
+}
+
 function normaliseTree(nodes: readonly ScrivenerNode[]): ScrivenerNode[] {
   return nodes.map(normaliseNode);
 }
@@ -308,7 +314,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
       templateSheets = nodesDepth(node.children);
       continue;
     }
-    if (type === 'DraftFolder') manuscript.push(...node.children);
+    if (type === 'DraftFolder') manuscript.push(...node.children.map((child) => withInheritedExclusion(child, !node.includeInCompile)));
     else research.push(node);
   }
   losses.push({ code: 'compile-metadata', count: 1 });

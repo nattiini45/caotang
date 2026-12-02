@@ -639,7 +639,7 @@ export function ManuscriptImportActions(): ReactNode {
       const { scrivenerFolderPreviewSource } = await import('../import-preview/scrivener-source.js');
       const ARCHIVE_LIMITS = await archiveLimits();
       const total = needed.reduce((sum, file) => sum + file.size, 0);
-      if (needed.length > SCRIVENER_ZIP_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+      if (needed.length > SCRIVENER_ZIP_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes || needed.some((file) => file.size > ARCHIVE_LIMITS.maxEntryBytes)) {
         report({ text: t`The Scrivener project folder is too large to import.`, tone: 'error' });
         return;
       }
