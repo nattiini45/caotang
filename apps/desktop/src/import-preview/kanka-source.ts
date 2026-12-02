@@ -9,7 +9,7 @@
 import { plural, t } from '@lingui/core/macro';
 import type { KankaError, KankaImport } from '@caotang/import-kanka';
 import { codexTypeOf, isHeicBytes } from '@caotang/import-kanka';
-import type { PictureDecoder } from '@caotang/pictures';
+import { PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, pixelSize, sniffImage, type PictureDecoder } from '@caotang/pictures';
 
 import { browserPictureDecoder } from '../app/picture-decoder.js';
 
@@ -56,7 +56,10 @@ export async function prepareKankaHeicPictures(read: KankaImport, decoder: Pictu
     const data = read.assetData.get(asset.ref);
     if (data === undefined || !isHeicBytes(data)) continue;
     const converted = decoder?.heicToJpeg === undefined ? undefined : await decoder.heicToJpeg(data).catch(() => undefined);
-    if (converted !== undefined) {
+    const validJpeg = converted !== undefined && sniffImage(converted) === 'jpeg';
+    const size = validJpeg ? pixelSize(converted) : undefined;
+    const oversized = validJpeg && (converted.length > PICTURE_MAX_BYTES || (size !== undefined && size.width * size.height > PICTURE_MAX_PIXELS));
+    if (validJpeg && !oversized) {
       read.assetData.set(asset.ref, converted);
       asset.bytes = converted.length;
       asset.mime = 'image/jpeg';
@@ -68,7 +71,7 @@ export async function prepareKankaHeicPictures(read: KankaImport, decoder: Pictu
     for (const page of read.pages) page.body = withoutImageRef(page.body, asset.ref);
     if (read.gallery !== null) read.gallery.body = withoutImageRef(read.gallery.body, asset.ref);
     const name = asset.name ?? asset.ref;
-    read.losses.push({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'heic', names: [name], total: 1 } });
+    read.losses.push({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: oversized ? 'size' : 'heic', names: [name], total: 1 } });
   }
 }
 

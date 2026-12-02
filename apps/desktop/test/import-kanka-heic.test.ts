@@ -40,6 +40,13 @@ describe('Kanka HEIC pictures', () => {
     expect(read.losses).toHaveLength(0);
   });
 
+  it('skips a conversion result that is not JPEG instead of letting it refuse the campaign', async () => {
+    const read = fixture();
+    await prepareKankaHeicPictures(read, { heicToJpeg: async () => HEIC });
+    expect(read.assetData.has('import:kanka-image-1')).toBe(false);
+    expect(read.losses[0]?.detail).toMatchObject({ reason: 'heic' });
+  });
+
   it('skips HEIC when conversion throws instead of refusing the campaign', async () => {
     const read = fixture();
     await prepareKankaHeicPictures(read, { heicToJpeg: async () => { throw new Error('decode failed'); } });
