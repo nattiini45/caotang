@@ -213,8 +213,8 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
     }
   }
 
-  if (tableCount > 0) losses.push({ code: 'table', count: tableCount, message: `${tableCount} table(s) kept as prose.` });
-  if (taskCount > 0) losses.push({ code: 'formatting', count: taskCount, message: `${taskCount} task-list item(s) kept as prose.` });
+  if (tableCount > 0) losses.push({ code: 'table', count: tableCount, message: `${tableCount} table(s) kept as prose.`, detail: { kind: 'tables-as-prose' } });
+  if (taskCount > 0) losses.push({ code: 'formatting', count: taskCount, message: `${taskCount} task-list item(s) kept as prose.`, detail: { kind: 'task-items-as-prose' } });
 
   return { blocks, footnotes, losses, imageRefs, imageTargets };
 }
