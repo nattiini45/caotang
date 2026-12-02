@@ -1,0 +1,251 @@
+# Window manager
+
+> Status: **in progress**, built phase by phase behind the Modern *Windows* toggle (epic #992; phases #985–#991). This document is the contract; §12 says which phase delivers what.
+> Builds on: `modern-interface.md` (Modern shell, slots §6.1, geometry, companion window §7.4, a11y §9), `ui-modules.md` (Classic shell, keymap §2.5/§5.6), `state-machines.md` (`packages/machine`), `desktop.md` (desktop host), `tools/check-bundle-size.mjs`.
+
+**Decided.** Windowing is a **toggle inside the Modern interface**, off by default; Classic, and Modern with the toggle off, stay as they are (W1). Opening from the binder puts documents into **tabs inside a document window**, and a tab can be dragged out into its own window (W3). The taskbar is fixed at the bottom (W2). The layout is saved in the app, per project and per device, never in the project folder (W4). Windows are in-app only for now; a pop-out to native windows may come later (W5). Ctrl+` cycles windows and F6 cycles regions (W6). There is one agent window per project plus the home agent, optionally always on top (W7). The home conversation stays separate when a project opens, with an option to bring a summary into the project (W8). At most six editors stay mounted; the least recently used minimised one unloads and reopens from disk (W9). The same document is never open in two tabs or windows in the first version (W10).
+
+## 0. What exists today
+
+| Area | Today | Consequence for this epic |
+|---|---|---|
+| Shell state | `components/Workspace.tsx` holds state and handlers; `ClassicShell` and `ModernShell` arrange the same `ShellRegions` | The window manager is a **third arrangement of the same regions**, not a fork of feature logic (modern-interface G3). |
+| Modern stage | `ModernShell` = wallpaper stage + one floating page + seven slots; `StageGeometry` computes page width and the room the sidebar and companion take | The stage is already a "desktop". The page becomes one window among several; geometry becomes per-window rectangles. |
+| Agent | Companion window (M8) inside a project; nothing exists without a project (`Home` is a projects list) | D3 needs the agent to mount without a `ProjectSession`. |
+| One document at a time | The editor shows the selected binder node; the centre switches Write/Board/Timeline/Codex/Pictures as a radio | "Several chapters open side by side" needs **several editor instances**, which is the deepest change in the epic. |
+| View prefs | Local storage keys like `caotang.modern.binderPinned`, `caotang.modern.sceneInfoDocked` | Layout persistence follows the same pattern (app-level, never in the project folder; see W4). |
+| UI behaviour | `@ui-sdk/core` and `@ui-sdk/react` 0.1.0-beta.1 pinned; ships `resizable`, `toolbar`, `menu`, `tabs`, `toast`, `dialog`; **no window, no draggable frame, no taskbar** | Window frame, move and resize are built from `@ui-sdk/core` behaviours (skill path 2). Gap to report upstream. |
+| Electron | `apps/desktop-shell`: one main `BrowserWindow` plus the account window; native menus and tray | The OS-in-app runs inside the single renderer window (W5). |
+| State machines | `packages/machine` with typed transition tables and exhaustive checks | Window lifecycle goes there (§9), not XState. |
+| Bundle | First-load gzip ceiling 1,127,000 B (the current cap in `check-bundle-size.mjs`) | The manager core must fit; every window body is a lazy chunk (§11). |
+
+## 1. Goals and non-goals
+
+**Goals**
+- G1. Every surface the writer works in can be a **window**: moved, resized, minimised to a taskbar, restored, maximised, closed.
+- G2. **Several documents open at once**, side by side, each its own editor with its own selection, undo history pointer and scroll.
+- G3. **Snapping and tiling presets** (halves, thirds, 2×2, main + stack) so side-by-side is one gesture or one chord, not pixel work.
+- G4. **Everything by keyboard**, every change announced; no window is reachable only by pointer.
+- G5. The **agent exists without a project** (D3): the first window on the empty desktop, able to answer and help set up a project.
+- G6. Layout **persists per project** and restores on reopen; the no-project desktop keeps its own layout.
+- G7. **No big-bang rewrite**: Classic and Modern keep working; windowing arrives as a mode of Modern, view by view.
+- G8. First load stays under 1,127,000 B gzip; window bodies load lazily.
+
+**Non-goals**
+- No multiple native OS windows in v1 (W5 decides later).
+- No new feature content; windows host the existing components.
+- No change to the project format, the bus, or the agent's permissions. The no-project agent gets **no project tools** (§7).
+- No narrow (<960 px) windowing: narrow keeps §13 of modern-interface (one full-screen surface, a sheet switcher).
+
+## 2. Vocabulary
+
+- **Desktop**: the stage (Modern's wallpaper) that holds windows; one per app tab / Electron window.
+- **Window**: a frame (title bar, controls, resize edges) around one **surface**.
+- **Surface kind**: what a window shows. One registry, `WINDOW_KINDS`.
+- **Taskbar**: the persistent bar listing every open window, plus Start.
+- **Layout**: the set of windows with their rectangles, z-order, state and focus, serialised.
+- **Preset**: a named arrangement that assigns rectangles to the open windows.
+
+## 3. The window model
+
+### 3.1 Surface kinds
+
+| Kind | Key (identity) | Multi-instance | Needs a project | Body (existing component) |
+|---|---|---|---|---|
+| `document` | minted window id (`document:<n>`) holding an ordered tab list of binder node ids | yes, several document windows, each with tabs (W3) | yes | `EditorPane` (prose, screenplay, dialogue, comic via their views) |
+| `board` | binder folder id or `root` | yes | yes | `Corkboard` / `StoryboardView` |
+| `timeline` | — | no | yes | timeline view |
+| `codex` | entry id or `list` | yes per entry | yes | `CodexPanel` / `CodexDetails` |
+| `pictures` | — | no | yes | pictures view |
+| `binder` | — | no | yes | `Binder` + footer |
+| `inspector` | follows focused document, or pinned to a node | yes when pinned | yes | `Inspector` (Scene info content) |
+| `findings` / `activity` / `trace` | — | no | yes | existing panels |
+| `agent` | session id (`home` without a project) | yes (W7) | **no** | `AgentPanel` / companion content |
+| `settings` | section | no | no | `Settings` |
+| `projects` | — | no | no | `Home` |
+
+Modal dialogs (Export, Recovery, confirm, …) are **not** windows; they stay modal over the whole desktop. Popovers and menus stay popovers anchored to their window.
+
+### 3.2 Window record
+
+```ts
+type WindowId = string;                 // `\${kind}:\${key}`, stable, so reopening the same doc focuses its window
+type WindowState = 'normal' | 'minimised' | 'maximised' | 'snapped';
+interface DocTabs { tabs: NodeId[]; active: NodeId }   // kind 'document' only (W3); order = strip order
+interface WindowRecord {
+  id: WindowId; kind: SurfaceKind; key: string;
+  rect: { x: number; y: number; w: number; h: number };   // CSS px, desktop-relative, logical (inline-start = x)
+  restoreRect?: Rect;                     // the rect before maximise/snap, for restore
+  state: WindowState; snap?: SnapZone;    // which zone when snapped
+  z: number;                              // stacking order, higher on top
+  minimisedFrom?: WindowState;            // restore target after minimise
+  doc?: DocTabs;                          // document windows only (W3)
+}
+interface Layout { version: 1; windows: WindowRecord[]; focused?: WindowId; preset?: PresetId; taskbar: { pinned: SurfaceKind[] } }
+```
+
+The layout is **pure data** in a new package `packages/windows` (no DOM, no React): reducer, snapping, presets, clamping, serialisation, migration. The app renders it.
+
+### 3.3 Rules
+1. One window per id. A binder node is open in **at most one tab across all document windows** (W10): opening a node that is already open activates its tab and focuses (and restores) its window. Otherwise it opens as a **new tab in the focused document window** (else the most recently focused one; a new document window if none exists). Ctrl+Enter in the binder opens it in a new document window.
+1a. Tabs (W3): `openTab`, `activateTab`, `closeTab`, `moveTab` (reorder), `detachTab` (drag out → new document window at the drop point, sized like its source), `attachTab` (drop on another window's strip → joins it at the drop index). Closing the last tab closes the window. Only the active tab mounts an editor.
+2. Minimum size per kind (document 360×240, agent 320×320, others 280×200); a window never leaves the desktop entirely: at least 48 px of title bar stays reachable after any move or viewport resize (clamp on resize).
+3. Closing the last `document` window does not close the project; the desktop shows the empty state with **Open a scene** and the binder.
+4. Unsaved state is never per-window: saving stays the project's, so closing a window loses nothing.
+5. The same document in two tabs or windows is **not** allowed in v1 (W10).
+
+### 3.4 The model package (W-0)
+
+`packages/windows` exports the types above, `reduceLayout(layout, action, { desktop })`, the geometry helpers and the saved form:
+
+- **Actions**: `open` (any kind but `document`; a second open focuses), `openDocument` (rule 1, `newWindow` for Ctrl+Enter), `activateTab`, `closeTab`, `moveTab`, `detachTab` (with a drop rect, or offset 32 px from its source for the keyboard path; a window's only tab moves the window instead), `attachTab`, `removeNodes` (deleted scenes), `focus`, `cycle`, `close`, `minimise`, `restore`, `maximise`, `toggleMaximise`, `snap`, `move`, `resize`, `alwaysOnTop` (agent windows only), `preset` and `viewport` (refit after the desktop changed size). An action that changes nothing returns the identical layout, so the app skips the save.
+- **Order**: `windows` stays in open order (the DOM order); `z` is renumbered 1..n after every action, always-on-top windows above the rest. Focus after a close or minimise goes to the topmost visible window, or to nothing (the taskbar).
+- **Zones** are logical: `start-half`, `end-half`, `start-third`, `middle-third`, `end-third`, the four quarters `top-start` … `bottom-end`, and `start-main` / `end-side` (65 % / 35 %, used by *Write + agent* and *Write + reference*). Rects are whole pixels and adjacent zones share their edge exactly. `toPhysical` mirrors a logical rect for a right-to-left desktop; `zoneAt` maps a physical pointer position to the zone it offers; `snapToEdges` snaps a dragged rect within 12 px.
+- **Presets** pick documents first, most recently raised first, topped up with other windows; minimised windows they pick are restored. *Three columns* falls back to *Side by side* below 1,280 px or with fewer than three windows. A preset on a desktop it cannot arrange changes nothing.
+- **Mounted editors**: `mountedDocuments(layout)` returns the document windows that keep their editor (rule W9).
+- **Saved form**: `serialiseLayout` / `parseLayout` / `migrateLayout`. Parsing refuses (returns `null`) bad JSON, an unknown version, a malformed window, a repeated id or a document in two tabs, and drops an unknown focus, preset or pinned kind.
+- **Lifecycle**: the per-window table `windows.window` (§9), registered in `state-machines.md`.
+
+## 4. Taskbar
+
+- Position: bottom edge by default (W2), full width, thick glass, 48 px. Replaces Modern's bottom ornament when windowing is on; Write/Board/Timeline/Codex/Pictures become **Start** entries that open or focus those windows.
+- Contents, inline-start to end: **Start** (opens the launcher: views, recent documents, Projects, Settings, Agent; search field = palette), one **button per window** grouped by kind (documents grouped under a counter when more than 6), then the tray: save state, today's target ring, findings dot, the agent's busy indicator, clock off by default.
+- A window button shows the kind icon and the title; `aria-pressed` = the window is focused and not minimised. Click: focus; click on the focused one: minimise; middle-click or its menu: close. Context menu: Restore, Minimise, Maximise, Snap left/right, Close, Close others.
+- Hover (or focus) shows a live title tooltip; no live thumbnails in v1 (cost).
+- ARIA: `role="toolbar"` named "Windows" (UI SDK `toolbar`, roving focus with arrows); Start is a UI SDK `menu` trigger.
+
+## 5. Window frame and interactions
+
+### 5.1 Frame
+Title bar (kind icon, title, document status dot, controls **Minimise**, **Maximise/Restore**, **Close**), body, 8 resize handles (edges 6 px, corners 12 px, outside the visible border so text is not covered). Focused window: stronger material and shadow; others dim slightly (not below 3:1 for controls). The title bar is the drag handle; double-click toggles maximise.
+
+### 5.2 Move and resize
+- Pointer: pointer events with capture; position via CSS custom properties written through the CSSOM (CSP forbids `style` attributes in markup, modern-interface §11); `transform` during drag, commit to `rect` on drop (one layout write per gesture, not per frame).
+- Snapping while dragging: to desktop edges and to other windows' edges within 12 px; to **zones** when the pointer reaches an edge: left/right half, top = maximise, corners = quarters. A translucent preview shows the target before release. **Shift** while dragging disables snapping.
+- Snapped neighbours share an edge: dragging the shared edge resizes both (UI SDK `resizable` handle semantics for the shared divider).
+- Right-to-left: zones mirror (inline-start half is on the right).
+- Reduced motion: no animated snap or minimise; windows jump.
+
+### 5.3 Minimise, restore, maximise, close
+- Minimise animates into its taskbar button (unless reduced motion), the window is removed from the tab order (`inert`, `hidden`), and focus goes to the next window in z-order (or the taskbar if none).
+- Restore returns to the previous state and rect and brings it to the top.
+- Maximise fills the desktop minus the taskbar; it is also **focus mode**'s base (Ctrl+Shift+F maximises the focused document and hides the taskbar).
+- Close unmounts the body; its chunk stays cached.
+
+### 5.4 Focus and z-order
+- Pointer-down anywhere in a window raises and focuses it (z = max + 1; z values renormalised to 1..n on save).
+- The **focused window** is the target of window commands and chords; the focused **document** window is the target of document commands (undo goes through the bus as today; the inspector follows it).
+- DOM order = z-order is **not** used; DOM order is stable (by open order) so screen readers do not see content jump. Visual stacking uses `z-index`.
+- **Always on top** only for the agent window (optional, W7).
+
+### 5.5 Presets (side by side)
+| Preset | Arrangement |
+|---|---|
+| **Side by side** | two most recent documents, halves |
+| **Three columns** | three documents, thirds |
+| **Grid** | up to four windows, 2×2 |
+| **Write + agent** | focused document ~65 %, agent ~35 % |
+| **Write + reference** | document 60 %, codex or second document 40 %, inspector docked |
+| **Cascade** | all normal windows offset 32 px |
+| **Single** | maximise focused, minimise the rest |
+
+Presets reachable from Start › Arrange, the palette, and chords. A preset assigns `snapped` rects; any manual move leaves the preset (`preset` cleared). Presets compute from available width: below 1,280 px Three columns falls back to Side by side.
+
+## 6. Keyboard and accessibility
+
+### 6.1 Chords (proposal; browser-safe, see modern-interface §7.7)
+| Action | Chord |
+|---|---|
+| Next / previous window (z-order MRU, with an overlay list) | **Ctrl+`** / **Ctrl+Shift+`** (Alt+Tab belongs to the OS) — W6 |
+| Focus the taskbar | **F6** reaches it as a region; a dedicated chord only if one is free in `keymap.ts` |
+| Cycle regions (taskbar → focused window → next window) | **F6** / **Shift+F6** |
+| Window menu (move, size, snap, minimise, maximise, close) | **Alt+Space** in Electron; **Ctrl+Alt+Space** in the browser |
+| Snap focused window left/right/maximise/restore | **Ctrl+Alt+←/→/↑/↓** |
+| Minimise focused | **Ctrl+Alt+M** |
+| Close focused window | **Ctrl+Alt+W** (Ctrl+W closes the browser tab, never intercepted) |
+| Apply preset | palette, or **Ctrl+Alt+1..4** |
+| Open the document under the binder cursor | **Enter** opens it as a tab in the focused document window; **Ctrl+Enter** in a new document window (W3) |
+| Next / previous tab in the focused document window | **Ctrl+Alt+PageDown / PageUp** (Ctrl+PageDown belongs to the browser) |
+| Move the active tab to its own window (keyboard path for drag-out) | tab context menu › *Move to new window*, or **Ctrl+Alt+N** |
+
+Every chord lives in `keymap.ts` and the guide's Keyboard table (EN/DE), and the palette lists every window action by name.
+
+### 6.2 Keyboard move/resize
+Window menu › **Move** or **Size** enters a mode: arrows move/resize by 16 px (Shift: 1 px), Enter commits, Escape reverts. A visually hidden live text reports position and size ("Chapter 3, 640 by 480, left half").
+
+### 6.3 Semantics
+- Each window: `role="region"` (not `dialog`: windows are non-modal and many) named by its title via `aria-labelledby`; `aria-roledescription="window"`. Minimised windows are `hidden`.
+- The taskbar: `toolbar` "Windows"; Start: `menu`.
+- One polite live region on the desktop announces: opened, closed, minimised, restored, maximised, snapped ("Chapter 3 snapped to the left half"), preset applied ("Side by side: Chapter 3 and Chapter 4"). Debounced so a preset announces once.
+- Focus is never lost: closing or minimising moves focus to the next window's last focused element (each window remembers its own last focus).
+- Forced colours: frame borders use `CanvasText`; focus indicated with a 2 px `Highlight` outline.
+- Behaviour comes from `@ui-sdk/core` (focus scope, roving focus, dismissal, drag primitives). The frame and taskbar are a new composed component built per the ui-sdk skill path 2, with its agent tools (`window.list`, `window.focus`, `window.arrange`) through `createAgent` so the in-app agent and tests can drive layout by name.
+
+## 7. The agent without a project (D3)
+
+- On first run and whenever no project is open, the desktop shows the **agent window** (`agent:home`) and the **Projects** window side by side (Home becomes a window, not a page).
+- Without a project the agent has: chat with the configured provider, the app's help/guide knowledge (the user guide bundled as retrieval text), and **setup tools** that go through existing app commands, each with an approval card: open provider settings, test a provider, create a project (title, template, location), open/import a file (runs the existing import preview). It has **no project tools**, no codex, no bus access, no file reads outside what the writer picks.
+- If no provider is configured, the agent window shows the existing `ProviderSetup` inline and the demo provider (`demo`) answers from canned help, so the window is never empty or broken.
+- When a project opens, the home session becomes read-only history; a new project session starts in that project. Whether the home conversation carries over is W8.
+- Its history persists in the app DB (`app-db.ts`), not in any project; the "clear" control deletes it. Keys never enter it.
+- Spec home: `agent-harness.md` gains §"Home session" with the tool list and the boundary; a decision fragment records that the agent runs outside a project.
+
+## 8. Persistence
+
+- **Per project**: the layout (§3.2) is saved in the app DB keyed by project id (W4 recommendation), debounced 500 ms after a change and on `pagehide`. Not in the project folder: layout is a view preference and must not churn git diffs or bundles; it never reaches an export.
+- **No project**: one layout under key `home`.
+- **Restore**: on open, windows referencing missing nodes are dropped with one toast ("2 windows referred to scenes that no longer exist"); rects are clamped to the current viewport (scaled proportionally if the viewport shrank); a layout that fails to parse falls back to the default (binder + the last scene maximised-less, agent closed).
+- **Migration**: `version` field; `packages/windows` has `migrateLayout` with a test per version. Existing prefs (`binderPinned`, `sceneInfoDocked`) seed the first default layout so a Modern writer's arrangement carries over.
+- Per device, not synced: the hosted instance does not sync layouts in v1.
+
+## 9. State model, and XState
+
+The window lifecycle is `closed → opening (chunk loading) → normal ↔ minimised ↔ maximised ↔ snapped → closed`, plus transient `dragging`/`resizing`/`keyboard-move`. It meets the org criterion on paper (four or more states; `opening` is async with cancellation if closed while loading). **Recommendation: no XState.**
+- The org rule says project frameworks stay unless XState clearly wins, and caotang already has `packages/machine` with typed transition tables and exhaustive checks (`state-machines.md`). The window lifecycle is a per-window table there (`windows.window`), registered and documented like `editor.session`.
+- XState v6 is still beta and caotang is not a project that runs it.
+- The layout itself (many windows, z-order, presets) is a pure reducer over `Layout`, which is data, not control flow; XState would model it worse.
+- The async `opening` step is a lazy `import()` whose cancellation is "ignore the result if the window was closed", handled by the window id check in the reducer.
+Revisit only if the window manager gains cross-window workflows with approval or retry (none in scope).
+
+## 10. Browser versus desktop (Electron)
+
+| | Browser | Electron |
+|---|---|---|
+| Desktop size | the browser viewport | the native window's content area; native window state (maximised, position) saved by the host as today |
+| Reserved chords | Ctrl+W, Ctrl+T, Ctrl+Tab, Ctrl+1–9, Alt+Tab never taken | Alt+Space window menu available; native menu **Window** lists open in-app windows and presets |
+| Pop-out to a native window | no (popups are blocked and lose IndexedDB locks) | possible later (W5): one in-app window detaches into a `BrowserWindow` sharing the session |
+| Several projects | one project per browser tab, as today | one project per native window, as today |
+| Fullscreen | Fullscreen API on the desktop element (optional) | native fullscreen |
+
+## 11. Performance
+
+- **First load** (Classic or Modern with windowing off): unchanged. The `windows` package core (reducer, snapping, presets; estimated 4–6 kB gzip) and the frame/taskbar (estimated 8–12 kB gzip) load in a `window-manager` chunk only when windowing is on, alongside `modern-shell`. The gate gains a "windowed first load" line: first load + `modern-shell` + `window-manager` must stay under **1,127,000 B gzip**.
+- **Window bodies are lazy**: each kind maps to an existing or new lazy chunk; a window shows a skeleton frame at its rect immediately (no layout shift) and fills when the chunk resolves. Restoring a project with eight windows loads only visible (non-minimised) bodies; minimised bodies load on restore.
+- **Editors**: each document window is one editor instance. Cap at **6 mounted editors** (W9); beyond that the least recently focused minimised document unmounts its editor (keeps the scroll and selection in its record) and remounts on restore.
+- **Drag/resize**: transform-only during the gesture, `content-visibility: auto` on window bodies, `contain: layout paint` on each frame; resize commits a new width only on pointer-up for documents (live width during drag uses a scaled snapshot) — measured INP target < 100 ms on a 4×-throttled CPU.
+- Glass: backdrop-filter on up to ~10 overlapping windows is expensive; only the focused window and the taskbar get real blur, the others a flat tinted material (also the reduced-transparency look).
+
+## 12. Migration in phases (no big-bang)
+
+Windowing is a **toggle inside Modern** (W1): Settings › Appearance › *Windows*, a switch shown only when the interface is Modern, stored as the app-level pref `caotang.modern.windows`, off by default. Off is exactly today's Modern; Classic is untouched and never reads the pref. Each phase ships behind the toggle and is usable on its own.
+
+| Phase | Scope | Done when |
+|---|---|---|
+| **W-0 Model** | `packages/windows`: types, reducer, snapping, presets, clamp, serialise/migrate; `windows.window` table in `packages/machine`; spec `docs/architecture/window-manager.md` + decision fragment | Unit tests cover every reducer action, snap zone, preset at 3 widths, clamp, RTL mirroring, migration; exhaustive machine check green; `pnpm verify` green |
+| **W-1 Desktop + frame + taskbar** | The Modern *Windows* toggle; `WindowedShell` in the lazy `window-manager` chunk renders today's Modern regions as windows (one document window = the current editor, binder, inspector, agent companion); frame, move/resize/snap, minimise/restore/maximise, taskbar, live region | e2e: open, move, resize, snap, minimise to taskbar, restore, close by pointer and by keyboard; axe clean; first-load gate line added and under cap |
+| **W-2 Persistence** | Layout per project in the app DB; home layout; restore with clamp and missing-node toast; seeding from Modern prefs | e2e: reload restores rects/z/state; deleting a scene drops its window with the toast; viewport shrink clamps |
+| **W-3 Tabbed document windows + side by side** | Tab strip in document windows (UI SDK `tabs`); binder opens into tabs; drag a tab out into its own window or onto another strip; keyboard equivalents; several document windows (the active tab mounts the editor); presets, chords, mounted-editor cap | e2e: open three scenes → three tabs in one window; drag one out → second window; side-by-side preset; typing in each saves to the right file; Ctrl+Alt+N detaches by keyboard; dropping on another strip joins it; the cap unmounts and restores without losing selection |
+| **W-4 Remaining kinds** | codex entries, board, timeline, pictures, findings/activity/trace, settings, projects as windows; Start launcher | Modern's reachability test (`MODERN_HOMES`) gets a windowed column and passes |
+| **W-5 Agent without a project** | `agent:home` session, setup tools with approval, help retrieval, Home as a window, first-run flow | e2e with the mock provider: no project → ask a question → create a project through the agent with approval; demo provider answers without a key; no project tool is callable |
+| **W-6 Polish and default** | Electron window menu and native **Window** menu, animations, reduced-motion/transparency, visual baselines, guide + changelog; decide the toggle's default | Visual baselines committed through `visual-baselines.yml`; three-browser e2e green; guide EN/DE updated |
+
+W-5 depends only on W-1 (it needs the desktop), so it can run in parallel with W-3/W-4.
+
+## 13. Test strategy
+
+- **Unit (Vitest)**: `packages/windows` pure functions (snap geometry tables, presets × widths × RTL, clamp, migrations; tabs: open-into-focused, one tab per node, detach/attach/reorder, last tab closes the window), the `windows.window` table's exhaustive check, the home-agent tool boundary (no project tool reachable).
+- **E2E (Playwright)**: `e2e/windows/*.spec.ts` (one case asserts toggle off = Modern unchanged), one spec per phase's done criteria; pointer and keyboard paths for every action; screen-reader announcements asserted on the live region text; agent home with the mock and demo providers only (never a real key).
+- **A11y**: `e2e/a11y-surfaces.spec.ts` gains the windowed desktop with 3 windows and a minimised one.
+- **Visual baselines** via `visual-baselines.yml`: desktop empty (home agent + projects), one document, side by side, three columns, grid, minimised to taskbar, snap preview, focus mode; light/dark; LTR/RTL for side by side. Chromium baselines gate, Firefox/WebKit informative as today.
+- **Performance**: bundle gate line (§11); an e2e that opens 8 windows and asserts long tasks under 200 ms during a drag (trace-based, Chromium only).
+- **Electron**: `desktop-smoke.yml` opens the windowed desktop and invokes the native Window menu once.
