@@ -348,8 +348,7 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
   if (!directory.ok) return directory;
   const records = directory.value;
   const candidates = records.map((r, archiveIndex) => ({ raw: r.name, size: r.size, compressedSize: r.compressedSize, isDirectory: r.name.endsWith('/') || r.name.endsWith('\\'), archiveIndex }));
-  // A format may include only members it reads (Scrivener keeps external PDFs and media out). Omitted members count against neither
-  // the entry cap nor the total cap, and their bytes are never inflated; unsafe paths stay in the list so they are still refused.
+  // A format may include only members it reads (Scrivener keeps external PDFs and media out). Omitted members do not count against the total-content cap, and their bytes are never inflated. The raw central-directory count is still capped before filtering, so a hostile directory cannot make the parser walk unbounded records; unsafe paths stay in the list so they are still refused.
   const scoped = include === undefined ? candidates : candidates.filter((candidate) => {
     const normal = normaliseArchivePath(candidate.raw);
     return 'problem' in normal || candidate.isDirectory || include(normal.path, candidate.size);

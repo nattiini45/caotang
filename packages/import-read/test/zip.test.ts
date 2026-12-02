@@ -51,7 +51,7 @@ describe('openZip — the manifest first, the rest on demand', () => {
     expect(await archive.read('missing.txt')).toMatchObject({ ok: false, error: { code: 'not-found' } });
   });
 
-  it('omits entries the caller will never read before counting the caps', async () => {
+  it('omits entries the caller will never read before counting the content cap', async () => {
     const zip = textZip({ 'Book.scriv/Book.scrivx': '<x/>', 'Book.scriv/media/big.pdf': 'x'.repeat(100), 'Book.scriv/QuickLook/Thumbnail.jpg': 'x'.repeat(100) });
     expect((await refused(zip, { maxTotalBytes: 50 })).code).toBe('total-too-large');
     const result = await openZip(zip, { maxTotalBytes: 50 }, (path) => !/\.(pdf|jpg)$/i.test(path));
