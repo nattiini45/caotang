@@ -66,6 +66,18 @@ describe('opening and focus', () => {
     expect(win(two, 'codex:b').rect.x - win(two, 'binder:a').rect.x).toBe(32);
   });
 
+  it('a repeated maximise keeps the snap zone a restore returns to', () => {
+    const l = run([
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'snap', id: 'binder:a', zone: 'start-half' },
+      { type: 'maximise', id: 'binder:a' },
+      { type: 'maximise', id: 'binder:a' },
+      { type: 'restore', id: 'binder:a' },
+    ]);
+    expect(win(l, 'binder:a').state).toBe('snapped');
+    expect(win(l, 'binder:a').snap).toBe('start-half');
+  });
+
   it('cycles windows by recency and skips minimised ones', () => {
     let l = run([
       { type: 'open', kind: 'binder', key: 'a' },
@@ -75,10 +87,59 @@ describe('opening and focus', () => {
     l = run([{ type: 'cycle', direction: 1 }], l);
     expect(l.focused).toBe('codex:b');
     l = run([{ type: 'cycle', direction: -1 }], l);
-    expect(l.focused).toBe('binder:a');
+    expect(l.focused).toBe('timeline:c');
     l = run([{ type: 'minimise', id: 'timeline:c' }, { type: 'cycle', direction: 1 }], l);
-    expect(l.focused).toBe('codex:b');
+    expect(l.focused).toBe('binder:a');
     expect(run([{ type: 'cycle', direction: 1 }], emptyLayout())).toEqual(emptyLayout());
+  });
+
+  it('a minimised window ignores move, resize and snap until it is restored', () => {
+    const l = run([
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'minimise', id: 'binder:a' },
+    ]);
+    for (const action of [
+      { type: 'move', id: 'binder:a', x: 200, y: 200 },
+      { type: 'resize', id: 'binder:a', rect: { x: 0, y: 0, w: 500, h: 500 } },
+      { type: 'snap', id: 'binder:a', zone: 'start-half' },
+    ] as WindowAction[]) {
+      expect(run([action], l)).toBe(l);
+    }
+  });
+
+  it('repeated forward cycling reaches every window, and backward undoes it', () => {
+    let l = run([
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'open', kind: 'codex', key: 'b' },
+      { type: 'open', kind: 'timeline', key: 'c' },
+      { type: 'open', kind: 'inspector', key: 'd' },
+    ]);
+    const forward: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      l = run([{ type: 'cycle', direction: 1 }], l);
+      forward.push(l.focused!);
+    }
+    expect(forward).toEqual(['timeline:c', 'codex:b', 'binder:a', 'inspector:d']);
+    const backward: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      l = run([{ type: 'cycle', direction: -1 }], l);
+      backward.push(l.focused!);
+    }
+    expect(backward).toEqual(['binder:a', 'codex:b', 'timeline:c']);
+  });
+
+  it('cycles past an always-on-top window that sits above the focused one', () => {
+    let l = run([
+      { type: 'open', kind: 'agent', key: 'p' },
+      { type: 'alwaysOnTop', id: 'agent:p', on: true },
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'open', kind: 'codex', key: 'b' },
+    ]);
+    expect(l.focused).toBe('codex:b');
+    l = run([{ type: 'cycle', direction: 1 }], l);
+    expect(l.focused).toBe('binder:a');
+    l = run([{ type: 'cycle', direction: -1 }], l);
+    expect(l.focused).toBe('agent:p');
   });
 
   it('returns the identical layout for actions that change nothing', () => {
@@ -493,6 +554,13 @@ describe('serialisation and migration', () => {
     ['a document without tabs', JSON.stringify({ version: 1, windows: [{ id: 'document:1', kind: 'document', key: '1', rect: { x: 0, y: 0, w: 1, h: 1 }, state: 'normal', z: 1 }] })],
   ])('refuses %s', (_label, text) => {
     expect(parseLayout(text)).toBeNull();
+  });
+
+  it('refuses a window with a non-finite or negative z, or a rect without size', () => {
+    const raw = JSON.parse(serialiseLayout(sample()));
+    for (const patch of [{ z: Number.NaN }, { z: -1 }, { rect: { x: 0, y: 0, w: -400, h: 300 } }, { rect: { x: 0, y: 0, w: 300, h: 0 } }]) {
+      expect(migrateLayout({ ...raw, windows: [{ ...raw.windows[0], ...patch }, ...raw.windows.slice(1)] })).toBeNull();
+    }
   });
 
   it('refuses a repeated window id and a document open in two tabs', () => {

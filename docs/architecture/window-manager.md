@@ -156,7 +156,7 @@ Presets reachable from Start › Arrange, the palette, and chords. A preset assi
 ### 6.1 Chords (proposal; browser-safe, see modern-interface §7.7)
 | Action | Chord |
 |---|---|
-| Next / previous window (z-order MRU, with an overlay list) | **Ctrl+`** / **Ctrl+Shift+`** (Alt+Tab belongs to the OS) — W6 |
+| Next / previous window (next sends the front window to the back, so repeated presses reach every window; previous brings the back one forward; with an overlay list) | **Ctrl+`** / **Ctrl+Shift+`** (Alt+Tab belongs to the OS) — W6 |
 | Focus the taskbar | **F6** reaches it as a region; a dedicated chord only if one is free in `keymap.ts` |
 | Cycle regions (taskbar → focused window → next window) | **F6** / **Shift+F6** |
 | Window menu (move, size, snap, minimise, maximise, close) | **Alt+Space** in Electron; **Ctrl+Alt+Space** in the browser |

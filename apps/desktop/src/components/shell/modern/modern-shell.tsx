@@ -129,6 +129,13 @@ export function ModernShell({
     return (
       <DocumentModeProvider>
         <Stage sidebar={false}>
+          {view.focusMode ? (
+            <LazyBoundary label={t`Focus mode`} variant="toast">
+              <Suspense fallback={null}>
+                <FocusMode regions={regions} pageId={PAGE_ID} />
+              </Suspense>
+            </LazyBoundary>
+          ) : null}
           <LazyBoundary label={t`the windows`}>
             <Suspense fallback={null}>
               <WindowedDesktop regions={chrome} view={current} notices={slot(slots.notices)} palette={slot(slots.palette)} />

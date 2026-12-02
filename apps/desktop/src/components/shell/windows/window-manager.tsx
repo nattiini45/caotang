@@ -253,7 +253,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   const agentWindowOpen = layout?.windows.some((w) => w.kind === 'agent') ?? false;
   useEffect(() => {
     if (layout === null) return;
-    if (agentOpen && !agentWindowOpen && sizeRef.current !== null) dispatch(openAction('agent', agentRect(sizeRef.current)));
+    if (agentOpen && !agentWindowOpen && sizeRef.current !== null) dispatch(openAction('agent', agentRect(sizeRef.current)), { focus: true });
     else if (!agentOpen && agentWindowOpen) dispatch({ type: 'close', id: idOf('agent') }, { focus: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentOpen]);
@@ -268,8 +268,12 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
       return;
     }
     const remembered = lastFocus.current.get(id);
-    if (remembered?.isConnected === true) remembered.focus();
-    else document.getElementById(frameId(id))?.focus();
+    if (remembered?.isConnected === true) {
+      remembered.focus();
+      return;
+    }
+    const frame = document.getElementById(frameId(id));
+    (frame?.querySelector<HTMLElement>('.wm-body :is(textarea, input:not([type="hidden"]), [contenteditable="true"])') ?? frame)?.focus();
   }, [layout]);
 
   const close = (id: string): void => {
@@ -348,6 +352,10 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     const dir = direction();
     const w = layoutRef.current?.windows.find((x) => x.id === g.id);
     if (w === undefined) return;
+    if (g.current.x === g.start.x && g.current.y === g.start.y && g.current.w === g.start.w && g.current.h === g.start.h) {
+      placeFrame(g.node, g.start);
+      return;
+    }
     const zone = g.edge === 'move' ? g.zone : null;
     if (zone === 'maximise') {
       dispatch({ type: 'maximise', id: g.id }, { say: (n) => t`${n} maximised` });

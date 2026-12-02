@@ -225,3 +225,50 @@ test.describe('axe', () => {
   expect(violations).toEqual([]);
   });
 });
+
+test('a click on a maximised or snapped title bar keeps the window as it is', { tag: '@modern' }, async ({ page }) => {
+  await windowedProject(page);
+  const binder = win(page, 'binder');
+  await binder.getByRole('button', { name: 'Maximise Binder' }).click();
+  await expect(binder).toHaveAttribute('data-state', 'maximised');
+  await binder.locator('.wm-titlebar .wm-title').click();
+  await expect(binder).toHaveAttribute('data-state', 'maximised');
+  await binder.getByRole('button', { name: 'Restore Binder' }).click();
+  await binder.getByRole('button', { name: 'Minimise Binder' }).focus();
+  await page.keyboard.press('Control+Alt+ArrowRight');
+  await expect(binder).toHaveAttribute('data-state', 'snapped');
+  await binder.locator('.wm-titlebar .wm-title').click();
+  await expect(binder).toHaveAttribute('data-state', 'snapped');
+});
+
+test('opening the agent window moves the keyboard into it', { tag: '@modern' }, async ({ page }) => {
+  await windowedProject(page);
+  const binder = win(page, 'binder');
+  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
+  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
+  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill('The ferry');
+  await page.keyboard.press('Enter');
+  await win(page, 'document').getByRole('textbox', { name: 'Document text' }).click();
+  await page.keyboard.press('Control+j');
+  await expect(win(page, 'agent')).toBeVisible();
+  await expect(page.locator('[data-testid="wm-window-agent"]:focus, [data-testid="wm-window-agent"] :focus')).toHaveCount(1);
+});
+
+test('focus mode keeps its Leave capsule and fades every window but the page', { tag: '@modern' }, async ({ page }) => {
+  await windowedProject(page);
+  const binder = win(page, 'binder');
+  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
+  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
+  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill('The ferry');
+  await page.keyboard.press('Enter');
+  await win(page, 'document').getByRole('textbox', { name: 'Document text' }).click();
+  await page.keyboard.press('Control+Shift+F');
+  await expect(page.getByTestId('modern-focus-leave').getByRole('button', { name: 'Leave focus mode' })).toBeVisible();
+  await page.mouse.move(720, 450);
+  await expect(page.getByTestId('modern-stage')).toHaveAttribute('data-focus', 'hidden');
+  await expect.poll(() => win(page, 'binder').evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+  await expect.poll(() => win(page, 'document').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  await page.getByTestId('modern-focus-leave').getByRole('button', { name: 'Leave focus mode' }).click();
+  await expect(page.getByTestId('modern-focus-leave')).toHaveCount(0);
+  await expect.poll(() => win(page, 'binder').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});
