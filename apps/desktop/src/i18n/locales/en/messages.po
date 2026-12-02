@@ -21196,6 +21196,11 @@ msgstr "Synopsis"
 msgid "Synopsis changed"
 msgstr "Synopsis changed"
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Synopsis of “{title}”"
+msgstr "Synopsis of “{title}”"
+
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
 #: apps/desktop/src/components/context-labels.ts
 msgid "System"

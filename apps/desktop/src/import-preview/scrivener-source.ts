@@ -280,9 +280,11 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const read = current;
       if (read === null) return [];
       const titles: string[] = [];
+      const synopses: ScanExtra[] = [];
       const walk = (nodes: readonly ScrivenerNode[]): void => {
         for (const node of nodes) {
           titles.push(node.title);
+          if (node.synopsis !== undefined) synopses.push({ label: t`Synopsis of “${{ title: node.title }}”`, text: node.synopsis });
           walk(node.children);
         }
       };
@@ -291,6 +293,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       if (settings.options[TRASH_OPTION] === true) walk(read.trashNodes);
       return [
         ...(titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }]),
+        ...synopses,
         ...read.scanExtra.map((part) => ({ label: part.where, text: part.text })),
       ];
     },
