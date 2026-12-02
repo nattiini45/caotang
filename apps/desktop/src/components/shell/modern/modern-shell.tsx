@@ -85,7 +85,12 @@ export function modernReady(): Promise<void> {
 const FocusMode = lazyView(() => import('./focus-mode.js').then((module) => ({ default: module.FocusMode })));
 
 /** The windowed desktop (window-manager.md), a chunk of its own that loads the first time Modern's Windows switch is on in a wide window. */
-const WindowedDesktop = lazyView(() => import('../windows/window-manager.js').then((module) => ({ default: module.WindowedDesktop })));
+const WindowedDesktop = lazyView(async () => {
+  const module = await import('../windows/window-manager.js');
+  // The desktop's own catalogue (i18n.md §3.3) is in place before it draws.
+  await module.windowsCatalogueReady;
+  return { default: module.WindowedDesktop };
+});
 
 /** The page's id: the skip link's target, and what a slot names with `aria-controls`. */
 export const PAGE_ID = 'modern-page';

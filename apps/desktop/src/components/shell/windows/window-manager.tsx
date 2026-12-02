@@ -41,6 +41,7 @@ import { LazyBoundary } from '../../lazy-view.js';
 import type { ShellRegions } from '../regions.js';
 import type { ModernView } from '../modern/layout.js';
 import { PageContent } from '../modern/page-content.js';
+export { windowsCatalogueReady } from './window-catalogue.js';
 
 /** The surfaces the desktop has in this phase, in taskbar order; each is one window (§3.1). */
 const CORE: readonly SurfaceKind[] = ['binder', 'document', 'inspector', 'agent'];

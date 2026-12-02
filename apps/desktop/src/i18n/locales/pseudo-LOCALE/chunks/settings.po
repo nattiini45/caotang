@@ -1,0 +1,3563 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-02 13:46+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: pseudo-LOCALE\n"
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid " (no effect)"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid " (optional)"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid " The model’s window is {window} tokens."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid ", {capWords}"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid ": {answer} for the answer ({capWords}) and {thinking} for the thinking the request is sent with"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "“{profile}” is now the active profile."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "“{profile}” is now the active profile. {note}"
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The browser did not let this page read the model list. Chat may still work."
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The model list could not be checked."
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The provider could not answer the model-list request."
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The provider could not be reached from this page."
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The provider did not answer in time."
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The provider did not list its models."
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The provider is limiting requests. Wait a moment and save it again."
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "“{profile}” is saved but not verified: The provider rejected the key."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+#: apps/desktop/src/components/McpSection.tsx
+msgid "(no description from the server)"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "{acceptedBy} accepted the key."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "{action}: {detail}"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "{added} new, {changed} changed, {unchanged} unchanged, {removed} removed. Every tool stays confirm-only until you approve this list."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "{added} new, {changed} changed, {unchanged} unchanged. Every tool stays confirm-only until you approve this list."
+msgstr ""
+
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+msgid "{budget} for this project"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{checkpointCap, plural, one {# checkpoint} other {# checkpoints}}, kept {checkpointDays, plural, one {# day} other {# days}}"
+msgstr ""
+
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+msgid "{count, plural, one {# picture} other {# pictures}}"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "{count} by default"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{count} models: {models}"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "{count} tokens"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "{count}-token window"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{destination} model"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{destination} thinking level"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "{doneName} is ready"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "{field, select, maxModelCalls {Model calls per turn} maxActiveMinutes {Minutes of work per turn} maxTokens {Tokens per turn} maxSteps {Steps per turn} maxWordsChanged {Words changed per turn} maxDocuments {Documents touched per turn} other {This limit}} is a whole number from {min} to {max}, or empty for the default."
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "{field} (optional)"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{keptCount, plural, one {# checkpoint} other {# checkpoints}} across {keptDocuments, plural, one {# document} other {# documents}}"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "{layerId, select, L2 {Codex entries} L4 {Story so far, from the synopses} L5 {Focus document text} other {The layer}} is a whole number of tokens from {min} to {max}, or empty for the default."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "{model} takes no temperature, so none is sent."
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "{plainCount, plural, one {# resource listed by this server.} other {# resources listed by this server.}}"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "{product} documentation"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "{prompt} in, {completion} out per 1,000 tokens"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "{provider} — Desktop app or hosted only"
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "{provider} accepted the key but lists no models that write text. Check that the key belongs to a plan with model access."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "{provider} could not answer the key check. Try again in a moment."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "{provider} did not accept this key. Check that you copied all of it, then paste it again."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "{provider} did not answer in time. Try again in a moment."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "{provider} did not answer the key check. This usually means the key was not accepted. Check it, then try again."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "{provider} did not list its models."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "{provider} is limiting requests right now. Wait a moment, then try again."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "{requestsTotal, plural, one {# request} other {# requests}}, about {prompt} tokens in and {completion} out."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{role} fallback {slot}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{role} profile"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "{runCount, plural, one {# run log} other {# run logs}}"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "{sessionCount, plural, one {# session} other {# sessions}}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "{step} profile"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "{steps, plural, one {# step} other {# steps}}"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "{summary} {catalog}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "<0>Load every tool on every request</0>"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "<0>Turn Auto mode off</0>"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "A “never” rule wins over an “ask first” rule, and an “ask first” rule wins over an “allow” rule. Asking first keeps approval cards even in Auto. Allow can skip a native tool’s approval card in Ask mode only when you create the rule here in Settings. Each automatic approval is logged with its rule."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "A macro is a sequence of steps you save and run yourself, with some values left to fill in. Running one shows a card with every step written out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent cannot see, run or change your macros. To make one, finish a plan in the agent panel and choose “Save as macro…” under it."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "A macro needs at least one step. To remove the macro, delete it."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "A program on this computer — Claude Desktop, a script, any MCP host — can read this project while the server runs, and nothing leaves the computer."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "A prompt of about {whole} tokens: {l2} tokens for the codex entries, {l4} tokens for the story so far, {l5} tokens for the focus document, and the rest for the instruction and the reply. The plan card shows this split for each request before you approve it."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "A request’s temperature goes out, even on a model that takes none."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "A role can name up to two fallbacks. One answers only when the role’s own profile is rate-limited, overloaded or unreachable, and only before any of the reply has arrived; the request, context included, then goes to that profile."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "A slug is 1 to {MACRO_SLUG_MAX} lower-case letters, digits and hyphens."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "About {cost}"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "About {cost} in recorded costs."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "about {size}"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Accept edits"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Active"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Active profile"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Add a document to this project before testing a hook."
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Add a header"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Add a provider"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Add a server"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Add another provider"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Add hook"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Add MCP hook"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Add model hook"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Add pattern"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Add rule"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Add server"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Added “{name}”. It is not connected yet: connect it to review its tools."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Added {count}: {names}."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/ProjectServer.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Address"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Advanced"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Advanced request parameters"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "After a successful turn, the Background provider receives your check instructions and the turn status, not the conversation, manuscript or tool results. The hook can ask the agent to continue up to twice per turn, within the same call, spending and time limits. New tool calls still follow the usual approval rules."
+msgstr ""
+
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "After the agent tool runs"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Agent"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Agent sessions and run logs"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Agent sessions kept per project"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Allow changes"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Allow never overrides Plan, read-only access, a mode’s restrictions or a turn marked as untrusted. External writes and tools that change agent memory or instructions still need your approval. Rules from projects, imports, MCP servers or the agent cannot grant approval."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Allowed statuses (comma-separated)"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Also while Accept edits or Auto decides"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "An after hook can warn you, but it cannot stop or undo the tool action."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Another program is already using this folder, such as an MCP server you started yourself. Stop it, then start this one."
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "API key"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "API key (optional — only if the endpoint needs one)"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Appearance"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Approve these prompts and templates"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Approve this tool list"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Approved. The prompts and resource templates are pinned as listed."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Approved. The tools are searchable now, and the pins are updated to this list."
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Arguments of {name}"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Ask"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Asks first"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Attempt"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Auto"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Back"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Back to a key from a provider"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Background"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Bearer token"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Bearer token for {name}"
+msgstr ""
+
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Before the agent tool runs"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Block if the check cannot run (before events only)"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Block if the MCP hook cannot run"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Block the action"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Block the tool if the model hook cannot run"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Blocked"
+msgstr ""
+
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Built-in agent tool"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Cache and reasoning counts are already included in the input and output totals."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Cache reads"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Cache writes"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/MacrosPanel.tsx
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Cancel"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Caotang recognises the provider from the key. The key is encrypted in this browser and never written into a project."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Caotang’s default reply cap, since “{name}” sets none"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Changed since review"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Changing the interface language…"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Chat"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Check"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Check again"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Check instructions"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Check key"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Checking the key with {provider}…"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Checking the key…"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Checking this browser’s storage…"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Checking this profile…"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "checking…"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Checkpoints"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Checkpoints kept per project"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "checks, encoding work and plans sent to the background"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Choose a built-in agent tool"
+msgstr ""
+
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Choose a built-in agent tool."
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Choose a read-only MCP tool"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Choose an available read-only MCP tool."
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Choose the models"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Choose the values sent"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Classic"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Classic could not finish loading. Try again."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Classic is the interface Caotang has had so far. Modern shows the page and a few controls, and brings the rest in when you ask for it. New writers start in Modern; if you used Caotang before, it stays Classic until you choose. The choice is kept in this browser and applies at once."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Close"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Closing the window quits Caotang unless you turn this on. If the system tray is available, scheduled tasks can still run there."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: MAX_FINDINGS_CAP, max
+#: apps/desktop/src/components/CoherenceSettings.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Coherence"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Configured"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Connect"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Connect and list models"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Connect and review the tool again in MCP & tools, then edit this hook to select it."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Connected"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Connected. Its tools are waiting for a review."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Connecting"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Connecting contacts this address. Its tools stay confirm-only until you review them."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Connecting to the server and checking its tool list…"
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "Connection guidance:"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/ContextSection.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Context"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Context budgets"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Continuity checks"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Conversations can contain manuscript excerpts and model output. They stay in this browser, not in project bundles. Choose Sessions in the agent to export or delete a conversation; Activity lets you discard individual logs."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Copied. Paste it into the program that should read this project."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Copy the address"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Copy the configuration"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Copy the token"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Cost"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Cost per turn is an amount in dollars above 0, or empty for no cost limit."
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Cost per turn, in dollars"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Costs use recorded call prices or provider-reported amounts. Your provider’s bill is authoritative."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "Could not reach {provider}. Check your connection, then try again."
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Counting sessions and logs…"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Counting the checkpoints…"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Custom endpoint"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Custom URL"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Daily target, in words (0 for none)"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Dark"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Data"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Day"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Days a checkpoint is kept"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Days an agent session is kept"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Default"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/MacrosPanel.tsx
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Delete"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Delete a model hook before adding another."
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Delete an MCP hook before adding another."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Deleted the hook. Undo brings it back."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Deleted the macro “{name}”. Undo brings it back."
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Deleted the MCP hook."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Deleted the model hook."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Deletes this private model hook"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Demo, no key"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Description"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Desktop app or hosted only"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Desktop window"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Disable"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Disabled the model hook."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Disconnect"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Document status"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Documents touched per turn"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Done"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Drafting"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Drafts"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Each kind of call can run on its own profile, model and thinking level. Drafting and background follow the chat choice unless they are pinned; chat with no pin is the active profile."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Each kind of step can run on a profile of its own; one left on follow runs wherever the role runs. A step’s request, context included, goes to the profile you pick here."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Each setting follows what {provider} accepts for the model until you change it."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/MacrosPanel.tsx
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Edit"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Edit “{name}”"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Edit and save this profile to check it again."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Edit hook"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Edit MCP hook"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Edit model hook"
+msgstr ""
+
+#. Interpolated values: model, profile
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Edit provider"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Enable"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Enable {name}"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Enabled"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Enabled model hooks send your check instructions to the provider configured for the Background role. Tool hooks also send the tool name and a limited amount of task text. Hook settings stay in this browser and are not included in project files or bundles."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Enabled the model hook."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Enables a hook that sends check instructions and turn status to the Background provider"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Enables a hook that sends limited task text to the Background provider"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Encoding work"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Endpoint (the base URL, ending in /v1)"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Endpoint type"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Enter a name for this hook."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Enter a name with at most {nameLimit} characters."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Enter check instructions with at most {promptLimit} characters."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Error"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Event"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Every card of the agent’s own tools is approved as shown, inside the turn’s budgets."
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Every model picked here shares this key and appears in the chat window’s picker. The first one is where a new conversation starts."
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Every one of these {doneCount} models is ready to pick from in the chat window: <0>{doneModelList}</0>."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Export usage (CSV)"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "External tool servers are connected by you, one at a time. Caotang does not reach a server until you connect it, and every call an agent makes to a server asks you first."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Extra high"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Extra request headers (optional)"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Failed"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Fallbacks, in order"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Fill both to see the cost of a step. Empty both to remove a saved price."
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Filter models"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Follow {role}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Follow chat"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#. Interpolated values: model, provider, values
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Follow the model"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Follow the system"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Full description of {name}"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Full description of prompt {name}"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Full description of template {name}"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Give the macro a name."
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Header {number} name"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Header {number} value"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Healthy"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Healthy. {count} {tools, plural, one {tool} other {tools}} listed and verified."
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Hide"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Hide the prompt for a scene"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "High"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Hook test"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Hooks"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Hooks check this project at selected events. They can warn or stop an action, but never approve it or change your text."
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "image input"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "Images"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Import"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Import a list"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "In every project"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "In focus mode, hide the binder and the inspector"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "In MCP & tools, connect and review a server, trust it for reads, and enable a read-only tool that takes no required arguments."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Info"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Interface"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Interface language"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Issued by"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "JSON-object replies"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "JSON-schema replies"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Keep agent traces for this tab"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Keep Caotang in the system tray when I close the window"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Keep step"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Kept"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Kept for the reply: {kept} tokens{parts}. The Chat role runs on “{name}”, and the reply is not part of these budgets.{windowNote}"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Label for <0>{key}</0>"
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Leave empty to keep the stored key."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Leave out these request fields"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Leave tools blank to match every tool. Use * for a wildcard. Export events use export.compile; save and turn events have no tool."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Let this hook propose replacement text"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Light"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Limit"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Limits cover the number and age of sessions, not turns or bytes inside one session. The active session stays available. Shared turns remain while a retained session or fork keeps them; other logs use their separate retention. Exported files and folder copies are untouched."
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Limits you set on your own key. A turn is held to them in every mode: it stops on a question before a model call that could pass one, and a turn that works for its minutes is ended mid-call. Leave a field empty for its default, or for no limit. The cost limit needs prices on the active profile (Settings › Providers). In Accept edits and Auto, a turn is also held to {defaultTokens} tokens and {defaultSteps} steps when those are empty."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Loading the interface…"
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Loading the models…"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Looks like a key from <0>{detectedName}</0>."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Low"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Lower-case letters, digits and hyphens. It names the macro in the agent panel’s history and in logs."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Machine-assisted translation; not reviewed by a native speaker"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Macros"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Make folder rules from the binder menu; they stay in the project’s file and travel with it. Your Settings rules below apply to every project."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Mark the changes for review"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Marking keeps the agent’s new text in the scene and underlines or strikes only the words that changed, so you can keep or put back each change. The agent’s text is already saved when the marks appear, so other tools and git see the accepted version, and rejecting a change is what edits the file. It covers prose scenes only, not Ink or Fountain. Closing the tab with changes still marked keeps the agent’s text. A new agent edit accepts any earlier marks first. The choice applies the next time you open a document."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Max"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Max tokens"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Maximum words (optional)"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "MCP & tools"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "MCP servers"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "MCP tool"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Medium"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Message when found"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Minimum finding severity"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Minimum words (optional)"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Minutes of work per turn"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Model"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Model calls per turn"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Model hooks"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Model name the endpoint expects"
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Models"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Models you can use with {provider}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Modern"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Modern could not load. The current interface is still in use. Try again or choose Classic."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Modern interface"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "More providers"
+msgstr ""
+
+#. Interpolated values: MAX_FINDINGS_CAP, max
+#: apps/desktop/src/components/CoherenceSettings.tsx
+msgid "Most findings one model review may add (1–{MAX_FINDINGS_CAP})"
+msgstr ""
+
+#. Interpolated values: model, profile
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#. Private Background model hook settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/MacrosPanel.tsx
+#: apps/desktop/src/components/McpHookSettings.tsx
+#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/ModelHookSettings.tsx
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Name"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Name a tool, such as scene.draft, or * for every tool."
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "native tools"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Never send"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "New hook"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "New MCP hook"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "New model hook"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "New, not reviewed"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "No fallback"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "no limit"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "No model matches that filter."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "No provider is active, so the agent cannot run."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "No recorded cost."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "No request has been sent yet."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "No requests yet. Usage is counted by day, per profile, model and role, and stays in this browser."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "No server was added."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "No servers yet. Add one below, or import a list."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/McpSection.tsx
+msgid "None"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "Not a documented model for this provider — it is called with conservative defaults (no tools, no thinking level)."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Not connected this session. Connect it to list its tools; nothing is searchable until then."
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Not right? Choose a provider"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Not run. The hook is disabled or its matcher does not match this input."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Not running"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Not verified"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Note"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Off"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Off (strict: false)"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Off. A host can read this project and change nothing."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Off. No server is contacted, and no external tool is offered to the agent."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "On"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "On (strict: true)"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "On. A host may change this project: it writes the same files you do, and a write that would replace text you have not saved is refused instead."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "On. The servers below may be connected. Their tools are searchable only once their tool list has been reviewed."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Open a project to manage its hooks."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Open a project to see its checkpoints."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Open a project to see its macros."
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Open a project to see its sessions and log size."
+msgstr ""
+
+#: apps/desktop/src/app/context-preview.ts
+msgid "Open a scene to see the prompt the agent would send for it."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "OpenAI-compatible endpoint"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Optional fields only: what a request needs always goes out, and a left-out max_tokens is sent as max_completion_tokens."
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Optional. Leave empty to keep the stored key."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Outcome"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Passed"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Paste your API key"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Pattern {number}"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Patterns are literal whole words or phrases, not regular expressions."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Patterns use this sample. Word counts use it before an action, but read the document after a tool action. Status and continuity checks read the selected document in its current project state."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Per step"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Permission mode"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Pick every model you want to use with this key. They all share it, and each one appears in the chat window’s picker. The first one you pick is where a new conversation starts."
+msgstr ""
+
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+msgid "Pictures"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Pin"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Plan and confirm cards wait for your decision unless an eligible Settings allow rule approves them."
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Plan only"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Planning"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Preview, partly English"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Price per 1,000 tokens, in dollars (optional)"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Profile"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Profile default"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Project hooks"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Prompt"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Prompt <0><1/></0>"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Prompts"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Prompts and resource templates"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Prompts and resources"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Prompts of this server"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Prompts removed since the last review: {names}."
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "prompts unavailable: {reason}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Provider default"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Provider profiles"
+msgstr ""
+
+#. Interpolated value: profile (the writer's provider profile name)
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+#: apps/desktop/src/components/provider-probe-message.ts
+msgid "Provider reply:"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Providers"
+msgstr ""
+
+#. Interpolated values: MAX_FINDINGS_CAP, max
+#: apps/desktop/src/components/CoherenceSettings.tsx
+msgid "Quick checks the Findings tab’s scan runs"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Read"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Read the user guide"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Read-only MCP hooks"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Reading"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Reads run. Every write is refused and kept as a plan you can run later."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Reasoning"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Recommended"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Reduce motion"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Reduce transparency"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Refresh session and log size"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Refused entries"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: count, number, total
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/ProviderFormParts.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Remove"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Remove {profile}"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Remove header {number}"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Remove pattern"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Remove provider"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Remove provider “{profile}”?"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Remove rule: {text}"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Remove step"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Removed “{profile}” and its stored key."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Removed profile"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Removed since the last review: {names}."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Removed. It applies from the agent’s next call."
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Replace the API key"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Replace the text"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Reply"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Request log"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Requests"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Requests, newest first"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Requests, retries included. Nothing here holds a key or a message."
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Resource template <0><1/></0>"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Resource templates"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Resource templates of this server"
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "Resource templates removed since the last review: {names}."
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "resources unavailable: {reason}"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Review of {name}"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Review the prompts and resource templates"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Review the tool list"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Reviews"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Risk"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Role"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Rule"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Rules"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Rules in every project"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Rules in this project"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Rules that need a look"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Run “{name}”"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Run limits"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Run test"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Run…"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Running"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Save"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Save after typing stops, in milliseconds ({DEBOUNCE_MIN_MS}–{DEBOUNCE_MAX_MS})"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Save budgets"
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "Save changes"
+msgstr ""
+
+#. Interpolated values: MAX_FINDINGS_CAP, max
+#: apps/desktop/src/components/CoherenceSettings.tsx
+msgid "Save coherence settings"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Save hook"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Save limits"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Save MCP hook"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Save model hook"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Save session limits"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Save task roles"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Save the limits"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Save token"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Save writing settings"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Saved “{profile}”."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Saved the macro “{name}”. Undo brings back the old one."
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "Saved the MCP hook."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Saved the model hook."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Saved the task roles."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Saved. It applies from the agent’s next call."
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Saved. It applies from the next card."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Saved. It applies to the agent’s next request."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Saved. It applies to what the agent records next."
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Saved. Session limits apply at the next settled turn or when you reopen the project."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Saved. The agent’s next request uses these budgets."
+msgstr ""
+
+#. Interpolated values: MAX_FINDINGS_CAP, max
+#: apps/desktop/src/components/CoherenceSettings.tsx
+msgid "Saved. The Findings tab uses these from now on."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Saved. The hook applies to the next matching event."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Saved. The limits apply to the projects you open from now on, and to the next trim."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Saved. The save delay applies to the projects you open from now on, and the agent-edit choice to the next document you open."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "Saves private instructions for a model hook"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Say what your endpoint accepts. Left alone, a request carries a temperature only when a feature asks for one, and no strict flag or thinking level."
+msgstr ""
+
+#. Interpolated values: MAX_FINDINGS_CAP, max
+#: apps/desktop/src/components/CoherenceSettings.tsx
+msgid "Scope the Findings tab starts with"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "See the prompt for a scene"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Send a request’s value"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Send a value"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Send none"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Sent as strict: false, so optional tool parameters stay optional."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Sent as: {values}"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Sent with every request, and sealed with the key — they are never shown again."
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Sent with every request, and sealed with the key — they are never shown again. Leave this list untouched to keep the stored set; empty it again to clear it."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Server address (https://…, or http://localhost…)"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Server address (on this computer, ending in /v1)"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Server details"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Server list"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Server list as JSON"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Server list to import"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Setting up…"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Settings"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Settings rules that need a look"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Settings sections"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Short name"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Show"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "Show all {total} models"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Show the card"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Show the key"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Show the list"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Show token detail"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Sign-in"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Sign-in: bearer token."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Sign-in: none needed."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Size"
+msgstr ""
+
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+msgid "Soft budget"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Start"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Starting…"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Status"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Steps"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Steps per turn"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Steps this run would take"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Stop"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Stopped"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Storage"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Storage location: this browser (read-only in the browser app)."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Strict tool schemas"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Structured output accepted"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Structured output not accepted"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Synopses"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Task roles"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Temperature"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Temperature must be a number from 0 to 2."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Test document"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Test hook"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Test issued by"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Test tool"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Test without changing the project"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Tested {event} · {tool} · {issuer} · document: {document}"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "Text only — no documented capabilities beyond it."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Text to test"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "The action did not finish: {reason}"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "The address an MCP host connects to"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The agent calls the active profile. Keys are encrypted in this browser and never written into a project. The built-in demo profile answers only the three demo requests."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The agent calls the active profile. Keys are held by this computer's keychain and never written into a project, and none of them reaches this page. The built-in demo profile answers only the three demo requests."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "The agent is not ready for this project yet. Close Settings, open the agent panel and try again."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "The agent may never use it"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "The agent may skip approval in Ask mode"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "The agent must ask me first"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "The agent now uses <0>{doneModel}</0>."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "the agent panel"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The agent starts each request with a short list of tools and finds the others with a search when a task needs them. Some models search poorly. Turn this on to give such a model every tool on every request, at the cost of a longer prompt each time."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The bearer token is missing. Enter it on this card, save it, then choose Connect again."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "The check found no problem."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The checkpoint limit is a whole number from 1 to {max}."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The checkpoints could not be counted: {error}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The choice is kept in this browser. Until you choose, the page follows the system."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The connection was cancelled. Choose Connect to try again."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The connection’s default"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "The copy was refused here. Select the text and copy it by hand."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The daily target is a whole number of words from 0 to {max}; 0 means no target."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "The demo does not run model hooks. To use them, choose a non-demo provider for Background under Providers. Saving a hook does not send a test request."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The demo profile is named “{DEMO_PROFILE_NAME}”. A bundle export is the copy to keep: browser storage can be cleared."
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "The first time, Chrome and Edge ask whether this site may connect to apps on your device. Choose Allow; if you decline, requests are blocked until you allow them in the site settings. Safari is unverified."
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "the header’s value"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "The hook can only propose a change to the note or synopsis text. You review the original and the replacement on a new approval card, even in Auto mode."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The interface language changes straight away. The manuscript stays in its own language."
+msgstr ""
+
+#. Interpolated value: provider (a provider's name)
+#: apps/desktop/src/app/provider-setup-model.ts
+msgid "The key could not be checked. Try again."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The last {entryCount, plural, one {# request} other {# requests}}, retries included. Nothing here holds a key or a message."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "The leave-out list below names temperature, so none is sent."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "The leave-out list below turns the thinking control off, so no level is sent."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "The list holds names, addresses and enabled tools. It never holds a token, a review or a trust grant."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The MCP connector could not be loaded. Check your internet connection, then choose Connect again."
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "The mode decides who answers the agent’s cards. Ask is the default: cards wait for you unless an eligible Settings allow rule approves them. The agent panel can pick another mode for the project you have open; this is the one a panel starts in. Nothing about it is saved in a project."
+msgstr ""
+
+#. Interpolated values: MAX_FINDINGS_CAP, max
+#: apps/desktop/src/components/CoherenceSettings.tsx
+msgid "The most findings one review may add is a whole number from 1 to {max}."
+msgstr ""
+
+#: apps/desktop/src/app/context-preview.ts
+msgid "The open document is not a scene the agent drafts. Open a scene to see the prompt it would send."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "the prompt pack’s generations"
+msgstr ""
+
+#. Interpolated values: model, profile
+#: apps/desktop/src/components/ProfileEditor.tsx
+msgid "The provider did not list its models just now, so the name stays as it is unless you change it."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "the reply cap of “{name}”"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The retention is a whole number of days from 1 to {max}."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The save delay is a whole number of milliseconds from {min} to {max}."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server also lists {prompts} {prompts, plural, one {prompt} other {prompts}} and {templates} {templates, plural, one {resource template} other {resource templates}}, shown in full below. They are pinned when you approve, and a changed one is shown again."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server asked for more input to connect. Caotang cannot provide it here. Check the server’s sign-in requirements, then choose Connect again."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server did not answer. Check the address above, then choose Connect to try again."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server has no tool list at this address. Check the address above, then choose Connect again."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "The server is not connected."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server rejected the sign-in. Check the token for this server, then choose Connect again."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server returned an error Caotang could not classify. Check the server details, then choose Connect again."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server returned an HTTP error. Check the address above, then choose Connect again."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server sent a tool list Caotang could not read. Ask its administrator to check the tool list, then choose Connect again."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "The server stopped before it was ready. Start it again."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The server took too long to answer. Choose Connect to try again."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "The server’s program is missing from this copy of the app. Install Caotang for desktop again."
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "The session and log size could not be read: {reason}. Try again."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "The steps it will run"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "The token the address takes"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The tools are unchanged and stay as they are."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The tools are unchanged and stay as they are. {catalog}"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The Trace tab shows what each turn sent to the model and got back. It holds your prompts and manuscript text, only in this tab’s memory, and a reload clears it. Turn it off to gather nothing."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "The trim did not finish: {error}"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "The usage file could not be downloaded. Try exporting it again."
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "The value sent for each level. Leave a level empty to not offer it."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "The whole prompt is a whole number of tokens from {min} to {max}, or empty for the profile’s default."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Theme"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "These apply to the Modern interface: glass becomes solid, and nothing slides or grows. Your system’s own settings for transparency and motion are always followed as well."
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "These hooks stay in this browser. They call a tool on a server you trust for reads. They send no manuscript text or tool arguments."
+msgstr ""
+
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+msgid "These pictures take {size}, which is over the {budget} the project is meant to hold. Nothing is refused. Delete pictures you no longer need and sweep unused files, or store 4096 px working copies, on the Pictures board."
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "thinking always streams"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Thinking levels"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "thinking: {levels}"
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "This browser cannot save MCP hooks. Open Caotang in a browser that allows local storage."
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "This browser cannot save model hooks. Open Caotang in a browser that allows local storage."
+msgstr ""
+
+#. Interpolated values: size and budget are formatted sizes; count is a number.
+#: apps/desktop/src/components/PictureStorageMeter.tsx
+msgid "This browser has not promised to keep these pictures. Attach a folder, or export a bundle, for a copy of them that stays yours."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "This event happens after the action. A hook can report a problem, but cannot undo or block it."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "This history stays in this browser. The CSV contains daily accounting, not prompts, replies or keys."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "This macro asks for no values."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "This macro cannot run now: {problem} You can still edit or delete it."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "This project"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "This project has no local checks yet. Add a hook to check a word, a word count, a status or continuity."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "This project has no macros yet."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "This project has no rules. Right-click a folder or document in the binder and choose “Agent: may read only” or “Agent: may not read”."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "This project has reached its hook limit. Delete a hook before adding another."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "This project is not in a folder yet. Save it to a folder to serve it."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "This project’s instructions and memory index send {sent} of the {allowed} the layer allows."
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "This project’s server"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "This provider documents no model list, so these are the models Caotang knows for it."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "This removes the provider profile and its stored key."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "This server does not allow connections from a browser. Ask its administrator to allow this app, then choose Connect again."
+msgstr ""
+
+#. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/McpCatalog.tsx
+msgid "This server lists more than Caotang keeps. Only the first part of each list is shown."
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "This server uses an MCP version Caotang cannot use. Ask its maker for an update, then choose Connect again."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "This tests the form above, including unsaved changes. It reads only local project state and the text below. No action runs, no file is written and no provider is called."
+msgstr ""
+
+#. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/McpHookSettings.tsx
+msgid "This tool is no longer available for hooks. Review it in MCP & tools, then choose it again."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Time"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "Token"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Token entered in this browser."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Token missing. Enter it again."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Token saved. Check the connection again to confirm it."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Tokens in"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Tokens out"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Tokens per turn"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Tool"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "Tools"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Tools (optional, comma-separated)"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Tools of {name}"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "top_p, stop"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Trim to the limits now"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Trimmed to the limits. The count below is what is left."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Trusted for reads: {name}"
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Trusted for reads. Lets read-only tools run without asking, and only tools the server marks read-only."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Trusted for reads. Lets read-only tools run without asking, and only tools the server marks read-only. Review the tool list first; the switch opens after the review."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Try again"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Unchanged"
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "Until the server says more: {window}-token window, no native tools, no image input."
+msgstr ""
+
+#. Interpolated values: completion, count, levels, prompt, window
+#: apps/desktop/src/app/provider-details.ts
+msgid "Until the server says more: a small window, no native tools, no image input."
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Usage by day, profile, model and role"
+msgstr ""
+
+#. Interpolated values: cost, prompt, completion, requestsTotal
+#: apps/desktop/src/components/UsagePanel.tsx
+msgid "Usage on this device"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Use a different key"
+msgstr ""
+
+#. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
+#: apps/desktop/src/components/AgentSessionData.tsx
+msgid "Use a whole session count from 1 to {count} and days from 1 to {days}."
+msgstr ""
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/McpSection.tsx
+msgid "Use external tool servers"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Use these {pickedCount} models"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Use this model"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Use this profile"
+msgstr ""
+
+#. Interpolated values: model, provider, values
+#: apps/desktop/src/components/RequestParamsFields.tsx
+msgid "Value, from 0 to 2"
+msgstr ""
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "Verified"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Warn and continue"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Warning"
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "What step {step} should do"
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "What the agent may send the model in one request, in tokens. An empty field keeps the default of the profile and the spec. A change applies from the agent’s next request."
+msgstr ""
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "What the macro asks for"
+msgstr ""
+
+#. Private Background model hook settings.
+#: apps/desktop/src/components/ModelHookSettings.tsx
+msgid "When the agent finishes a turn"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "When the check fails"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "When you apply an agent edit"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Which provider is this key from?"
+msgstr ""
+
+#: apps/desktop/src/components/ProjectServer.tsx
+msgid "While Caotang saves, the server is paused and refuses writes, so a save and a host’s change never replace each other."
+msgstr ""
+
+#. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
+#: apps/desktop/src/components/ContextSection.tsx
+msgid "Whole prompt"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Windows"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Windows puts the binder, the page, Scene info and the agent in windows you can move, resize, minimise to the taskbar and snap side by side. It needs a window at least 960 pixels wide."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Word count"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Word or phrase"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Words changed per turn"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Words or phrases"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Writer"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Writer or agent"
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Writing"
+msgstr ""
+
+#. Interpolated values: count, number, total
+#: apps/desktop/src/components/ProviderFormParts.tsx
+msgid "x-my-header"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "You have no rules of your own."
+msgstr ""
+
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/Settings.tsx
+msgid "Your text stays on this computer"
+msgstr ""
+
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/ProviderSetup.tsx
+msgid "Your text stays on this computer."
+msgstr ""

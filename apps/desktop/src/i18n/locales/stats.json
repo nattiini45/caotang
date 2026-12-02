@@ -2,13 +2,48 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 5841,
-      "translated": 5841,
+      "total": 5842,
+      "translated": 5842,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
       "sameAsEnglish": 128,
       "completion": 100
+    }
+  },
+  "catalogues": {
+    "chunks/settings": {
+      "de": {
+        "total": 680,
+        "translated": 680,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 24,
+        "completion": 100
+      }
+    },
+    "chunks/window-manager": {
+      "de": {
+        "total": 34,
+        "translated": 34,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 2,
+        "completion": 100
+      }
+    },
+    "messages": {
+      "de": {
+        "total": 5224,
+        "translated": 5224,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 113,
+        "completion": 100
+      }
     }
   }
 }
