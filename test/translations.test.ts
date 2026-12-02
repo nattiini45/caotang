@@ -18,10 +18,12 @@ import {
   checkTranslatorHygiene,
   compareCatalogues,
   computeStats,
+  computeStatsForSets,
   extractToTemp,
   findConcatenations,
   findModelFacingImports,
   normalisePo,
+  readCatalogueSets,
   readCatalogues,
   readStats,
   renderStats,
@@ -45,9 +47,14 @@ describe('catalogue drift', () => {
     const first = extractToTemp(repoRoot);
     const second = extractToTemp(repoRoot);
     expect(Object.keys(first).sort()).toEqual(Object.keys(second).sort());
-    for (const locale of Object.keys(first)) {
-      // The second run is the determinism control: same source, same catalogue bytes.
-      expect(compareCatalogues(first[locale] ?? '', second[locale] ?? '')).toEqual([]);
+    // The entry catalogue and every lazy chunk's catalogue (i18n.md §3.3) are extracted and compared.
+    expect(Object.keys(first)).toContain('messages');
+    expect(Object.keys(first)).toContain('chunks/settings');
+    for (const name of Object.keys(first)) {
+      for (const locale of Object.keys(first[name] ?? {})) {
+        // The second run is the determinism control: same source, same catalogue bytes.
+        expect(compareCatalogues(first[name]?.[locale] ?? '', second[name]?.[locale] ?? '')).toEqual([]);
+      }
     }
     expect(checkDrift(repoRoot, first)).toEqual([]);
   }, 120_000);
@@ -91,10 +98,12 @@ describe('whole-sentence ICU', () => {
 
 describe('compilation and placeholder parity', () => {
   it('compiles the real catalogues and a missing translation does not fail', () => {
-    const real = readCatalogues(resolve(repoRoot, 'apps/desktop/src/i18n/locales'));
-    expect(checkCompile(real)).toEqual([]);
-    expect(checkPlaceholderParity(real)).toEqual([]);
-    expect(checkTranslatorHygiene(real)).toEqual([]);
+    for (const real of Object.values(readCatalogueSets(resolve(repoRoot, 'apps/desktop/src/i18n/locales')))) {
+      expect(checkCompile(real)).toEqual([]);
+      expect(checkPlaceholderParity(real)).toEqual([]);
+      expect(checkTranslatorHygiene(real)).toEqual([]);
+      expect(checkNoShippedFuzzy(real)).toEqual([]);
+    }
     // The fixture has one missing German string; it is reported, never a failure.
     const good = readCatalogues(resolve(fixtures, 'translations/good'));
     expect(checkCompile(good)).toEqual([]);
@@ -209,11 +218,19 @@ describe('statistics', () => {
     expect(Object.keys(JSON.parse(first).locales)).toEqual(['de']); // `en` and the pseudo catalogues are not picker entries
   });
 
-  it('matches the committed stats file', () => {
-    const real = readCatalogues(resolve(repoRoot, 'apps/desktop/src/i18n/locales'));
+  it('matches the committed stats file, which covers every catalogue', () => {
+    const sets = readCatalogueSets(resolve(repoRoot, 'apps/desktop/src/i18n/locales'));
     const committed = readStats(resolve(repoRoot, STATS_FILE));
     expect(committed).toBeDefined();
-    expect(renderStats(committed ?? { sourceLocale: 'en', locales: {} })).toBe(renderStats(computeStats(real)));
+    expect(renderStats(committed ?? { sourceLocale: 'en', locales: {} })).toBe(renderStats(computeStatsForSets(sets)));
+    expect(Object.keys(committed?.catalogues ?? {}).sort()).toEqual(Object.keys(sets).sort());
+  });
+
+  it('counts a message a chunk shares with the entry once in the language total', () => {
+    const good = readCatalogues(resolve(fixtures, 'translations/good'));
+    const stats = computeStatsForSets({ messages: good, 'chunks/copy': good });
+    expect(stats.locales).toEqual(computeStats(good).locales);
+    expect(stats.catalogues?.['chunks/copy']).toEqual(computeStats(good).locales);
   });
 
   it('fails a stale stats document, so a changed catalogue cannot leave the percentage behind', () => {

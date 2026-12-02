@@ -12,14 +12,33 @@
  *   build contains neither the catalogue nor its strings. Their ids are not language tags: the runtime
  *   maps them to `en-XA` (padded Latin) and `ar-XB` (right to left) before anything reaches `Intl`.
  *
+ * - **Lazy chunks have their own catalogues** (§3.3). `apps/desktop/src/i18n/chunk-catalogues.json` names each one and
+ *   the source files only that chunk loads. Each becomes one more catalog at
+ *   `locales/<locale>/chunks/<name>.po`, and the main catalog excludes those files, so a message used only inside
+ *   a chunk never reaches the entry catalogue. A message a chunk shares with entry code is extracted into both.
+ *
  * The extractor scans only the app source: package-produced text is I7's, and model-facing text stays
  * English outside the catalogue (§3.4).
  */
+import { readFileSync } from 'node:fs';
+
 import { defineConfig } from '@lingui/conf';
 import { formatter } from '@lingui/format-po';
 import { createBabelExtractor } from '@lingui/cli/api/extractors/babel';
 
 import { packageRefsExtractor } from './tools/package-refs-extractor.js';
+
+/** One lazy chunk's catalogue: its name and the repository-relative files only that chunk loads. */
+interface ChunkCatalogue {
+  readonly name: string;
+  readonly include: readonly string[];
+}
+
+const chunkCatalogues = JSON.parse(
+  readFileSync(new URL('./apps/desktop/src/i18n/chunk-catalogues.json', import.meta.url), 'utf8'),
+) as readonly ChunkCatalogue[];
+
+const chunkFiles = chunkCatalogues.flatMap((chunk) => chunk.include.map((file) => `<rootDir>/${file}`));
 
 export default defineConfig({
   locales: ['en', 'de', 'pseudo-LOCALE', 'pseudo-RTL'],
@@ -38,8 +57,12 @@ export default defineConfig({
         '<rootDir>/packages/dialogue/src',
         '<rootDir>/packages/gateway/src',
       ],
-      exclude: ['<rootDir>/apps/desktop/src/i18n/locales'],
+      exclude: ['<rootDir>/apps/desktop/src/i18n/locales', ...chunkFiles],
     },
+    ...chunkCatalogues.map((chunk) => ({
+      path: `<rootDir>/apps/desktop/src/i18n/locales/{locale}/chunks/${chunk.name}`,
+      include: chunk.include.map((file) => `<rootDir>/${file}`),
+    })),
   ],
   extractors: [packageRefsExtractor, createBabelExtractor({ parserOptions: {} })],
   // Line numbers move on every edit and are not evidence a translation is stale; the origin (file) stays.

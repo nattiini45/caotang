@@ -23,6 +23,11 @@
  * 6. **Model-facing marker.** A file whose top says `// i18n: model-facing` may not import
  *    `@lingui/*`.
  *
+ * **Every catalogue is checked.** Besides the entry catalogue (`<locale>/messages.po`), each lazy chunk named
+ * in `apps/desktop/src/i18n/chunk-catalogues.json` has its own (`<locale>/chunks/<name>.po`, i18n.md §3.3). Each
+ * catalogue is one set of locales, checked on its own; the statistics add the sets up per locale for the
+ * picker and keep each catalogue's own counts beside them.
+ *
  * The human-readable report is the CLI's; tests import the functions and feed fixtures.
  */
 import { spawnSync } from 'node:child_process';
@@ -92,16 +97,33 @@ export function compareCatalogueIds(committed, generated) {
   return problems;
 }
 
-/** Reads every committed `messages.po`, keyed by locale. */
-export function readCatalogues(cataloguesRoot) {
+/** The entry catalogue's name; a lazy chunk's catalogue is `chunks/<name>`. */
+export const ENTRY_CATALOGUE = 'messages';
+
+/** Reads every committed `<locale>/<name>.po` of one catalogue, keyed by locale. */
+export function readCatalogues(cataloguesRoot, name = ENTRY_CATALOGUE) {
   const catalogues = {};
   for (const entry of readdirSync(cataloguesRoot, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    const path = join(cataloguesRoot, entry.name, 'messages.po');
+    const path = join(cataloguesRoot, entry.name, `${name}.po`);
     if (!existsSync(path)) continue;
     catalogues[entry.name] = { path, catalog: parsePoFile(readFileSync(path, 'utf8')) };
   }
   return catalogues;
+}
+
+/** The catalogue names under a locales root: the entry catalogue, then every chunk catalogue the source locale has. */
+export function catalogueNames(cataloguesRoot) {
+  const chunks = join(cataloguesRoot, SOURCE_LOCALE, 'chunks');
+  const names = existsSync(chunks)
+    ? readdirSync(chunks).filter((file) => file.endsWith('.po')).map((file) => `chunks/${file.slice(0, -3)}`).sort()
+    : [];
+  return [ENTRY_CATALOGUE, ...names];
+}
+
+/** Every catalogue under a locales root, keyed by catalogue name, then by locale. */
+export function readCatalogueSets(cataloguesRoot) {
+  return Object.fromEntries(catalogueNames(cataloguesRoot).map((name) => [name, readCatalogues(cataloguesRoot, name)]));
 }
 
 /** The non-obsolete items of a parsed catalogue. */
@@ -493,14 +515,45 @@ export function computeStats(catalogues) {
   return { sourceLocale: SOURCE_LOCALE, locales };
 }
 
-/** The canonical stats serialisation: locale keys sorted, fixed field order, two spaces, one newline. */
-export function renderStats(stats) {
-  const locales = {};
-  for (const locale of Object.keys(stats.locales).sort()) {
-    const entry = stats.locales[locale];
-    locales[locale] = Object.fromEntries(STATS_FIELDS.map((field) => [field, entry[field]]));
+/**
+ * The statistics of every catalogue. `catalogues` keeps each catalogue's own counts; `locales` is what the picker
+ * reads, and counts each message once even when a chunk shares it with the entry, so a language is complete only
+ * when every catalogue is.
+ */
+export function computeStatsForSets(sets) {
+  const catalogues = {};
+  for (const name of Object.keys(sets).sort()) catalogues[name] = computeStats(sets[name]).locales;
+  const merged = {};
+  for (const name of Object.keys(sets).sort()) {
+    for (const [locale, { path, catalog }] of Object.entries(sets[name])) {
+      const into = (merged[locale] ??= { path, catalog: { items: [] }, seen: new Set() });
+      for (const item of activeItems(catalog)) {
+        if (into.seen.has(itemLabel(item))) continue;
+        into.seen.add(itemLabel(item));
+        into.catalog.items.push(item);
+      }
+    }
   }
-  return `${JSON.stringify({ sourceLocale: SOURCE_LOCALE, locales }, null, 2)}\n`;
+  return { ...computeStats(merged), catalogues };
+}
+
+/** The canonical stats serialisation: catalogue and locale keys sorted, fixed field order, two spaces, one newline. */
+export function renderStats(stats) {
+  const ordered = (perLocale) =>
+    Object.fromEntries(
+      Object.keys(perLocale)
+        .sort()
+        .map((locale) => [locale, Object.fromEntries(STATS_FIELDS.map((field) => [field, perLocale[locale][field]]))]),
+    );
+  const document = { sourceLocale: SOURCE_LOCALE, locales: ordered(stats.locales) };
+  if (stats.catalogues !== undefined) {
+    document.catalogues = Object.fromEntries(
+      Object.keys(stats.catalogues)
+        .sort()
+        .map((name) => [name, ordered(stats.catalogues[name])]),
+    );
+  }
+  return `${JSON.stringify(document, null, 2)}\n`;
 }
 
 /** Reads the committed statistics, or `undefined` when the file is absent. */
@@ -509,7 +562,7 @@ export function readStats(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-/** A temporary extraction whose resulting catalogue directory is removed after reading. */
+/** A temporary extraction, keyed by catalogue name and then locale; its directory is removed after reading. */
 export function extractToTemp(repoRoot) {
   const tempRoot = mkdtempSync(join(tmpdir(), 'caotang-lingui-'));
   try {
@@ -517,13 +570,15 @@ export function extractToTemp(repoRoot) {
     const realConfig = pathToFileURL(join(repoRoot, 'lingui.config.ts')).href;
     const config = `import path from 'node:path';
 import config from '${realConfig}';
-if (!Array.isArray(config.catalogs) || config.catalogs.length !== 1) {
-  throw new Error('check-translations expects exactly one catalogue in lingui.config.ts');
-}
+const marker = '/apps/desktop/src/i18n/locales/{locale}/';
 export default {
   ...config,
   rootDir: ${JSON.stringify(repoRoot)},
-  catalogs: [{ ...config.catalogs[0], path: path.join(import.meta.dirname, 'locales', '{locale}', 'messages') }],
+  catalogs: config.catalogs.map((catalog) => {
+    const at = catalog.path.indexOf(marker);
+    if (at === -1) throw new Error(\`check-translations cannot place the catalogue \${catalog.path}\`);
+    return { ...catalog, path: path.join(import.meta.dirname, 'locales', '{locale}', catalog.path.slice(at + marker.length)) };
+  }),
 };
 `;
     writeFileSync(configPath, config);
@@ -536,12 +591,10 @@ export default {
     if (run.status !== 0) {
       throw new Error(`lingui extract failed (status ${String(run.status)}):\n${run.stdout}\n${run.stderr}`);
     }
-    const generated = {};
     const localesDir = join(tempRoot, 'locales');
-    for (const entry of readdirSync(localesDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const path = join(localesDir, entry.name, 'messages.po');
-      if (existsSync(path)) generated[entry.name] = readFileSync(path, 'utf8');
+    const generated = {};
+    for (const name of catalogueNames(localesDir)) {
+      generated[name] = Object.fromEntries(Object.entries(readCatalogues(localesDir, name)).map(([locale, { path }]) => [locale, readFileSync(path, 'utf8')]));
     }
     return generated;
   } finally {
@@ -549,22 +602,30 @@ export default {
   }
 }
 
-/** Compares every committed catalogue with a fresh extraction. */
+/** Compares every committed catalogue, the entry's and each chunk's, with a fresh extraction. */
 export function checkDrift(repoRoot, generated = extractToTemp(repoRoot)) {
   const problems = [];
-  const committed = readCatalogues(join(repoRoot, LOCALES_ROOT));
-  for (const locale of Object.keys(committed).sort()) {
-    if (!(locale in generated)) {
-      problems.push(`${locale}: committed catalogue has no extracted counterpart`);
-      continue;
-    }
-    const committedPo = readFileSync(committed[locale].path, 'utf8');
-    const generatedPo = generated[locale];
-    const differences = locale === SOURCE_LOCALE || PSEUDO_LOCALES.has(locale) ? compareCatalogues(committedPo, generatedPo) : compareCatalogueIds(committedPo, generatedPo);
-    for (const difference of differences) problems.push(`${locale}: ${difference}`);
+  const sets = readCatalogueSets(join(repoRoot, LOCALES_ROOT));
+  for (const name of Object.keys(generated).sort()) {
+    if (!(name in sets)) problems.push(`${name}: extraction produced a catalogue that is not committed`);
   }
-  for (const locale of Object.keys(generated).sort()) {
-    if (!(locale in committed)) problems.push(`${locale}: extraction produced a catalogue that is not committed`);
+  for (const name of Object.keys(sets).sort()) {
+    const committed = sets[name];
+    const extracted = generated[name] ?? {};
+    const prefix = name === ENTRY_CATALOGUE ? '' : `${name} `;
+    for (const locale of Object.keys(committed).sort()) {
+      if (!(locale in extracted)) {
+        problems.push(`${prefix}${locale}: committed catalogue has no extracted counterpart`);
+        continue;
+      }
+      const committedPo = readFileSync(committed[locale].path, 'utf8');
+      const generatedPo = extracted[locale];
+      const differences = locale === SOURCE_LOCALE || PSEUDO_LOCALES.has(locale) ? compareCatalogues(committedPo, generatedPo) : compareCatalogueIds(committedPo, generatedPo);
+      for (const difference of differences) problems.push(`${prefix}${locale}: ${difference}`);
+    }
+    for (const locale of Object.keys(extracted).sort()) {
+      if (!(locale in committed)) problems.push(`${prefix}${locale}: extraction produced a catalogue that is not committed`);
+    }
   }
   return problems;
 }
@@ -572,19 +633,23 @@ export function checkDrift(repoRoot, generated = extractToTemp(repoRoot)) {
 function main() {
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const cataloguesRoot = join(repoRoot, LOCALES_ROOT);
-  const catalogues = readCatalogues(cataloguesRoot);
+  const sets = readCatalogueSets(cataloguesRoot);
   const statsPath = join(repoRoot, STATS_FILE);
-  const problems = [
-    ...checkDrift(repoRoot),
-    ...checkCompile(catalogues),
-    ...checkPlaceholderParity(catalogues),
-    ...checkTranslatorHygiene(catalogues),
-    ...checkNoShippedFuzzy(catalogues),
-    ...findConcatenations(repositorySourceRoots(repoRoot)),
-    ...findModelFacingImports(repositorySourceRoots(repoRoot)),
-  ];
+  const problems = [...checkDrift(repoRoot)];
+  for (const [name, catalogues] of Object.entries(sets)) {
+    const prefix = name === ENTRY_CATALOGUE ? '' : `${name} `;
+    for (const problem of [
+      ...checkCompile(catalogues),
+      ...checkPlaceholderParity(catalogues),
+      ...checkTranslatorHygiene(catalogues),
+      ...checkNoShippedFuzzy(catalogues),
+    ]) {
+      problems.push(`${prefix}${problem}`);
+    }
+  }
+  problems.push(...findConcatenations(repositorySourceRoots(repoRoot)), ...findModelFacingImports(repositorySourceRoots(repoRoot)));
 
-  const stats = computeStats(catalogues);
+  const stats = computeStatsForSets(sets);
   const rendered = renderStats(stats);
   if (process.argv.includes('--write-stats')) {
     writeFileSync(statsPath, rendered);
@@ -599,7 +664,7 @@ function main() {
   }
 
   console.log(
-    `${Object.keys(catalogues).length} catalogues; ${Object.keys(stats.locales).length} target locale(s); ${problems.length} problem(s)`,
+    `${Object.values(sets).reduce((sum, catalogues) => sum + Object.keys(catalogues).length, 0)} catalogues; ${Object.keys(stats.locales).length} target locale(s); ${problems.length} problem(s)`,
   );
   if (problems.length > 0) {
     console.error(problems.join('\n'));
