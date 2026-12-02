@@ -286,6 +286,18 @@ describe('the CSV/TSV preview', () => {
     expect(source.codexRows?.()).toEqual([]);
   });
 
+
+  it('lets duplicate codex names through the batch preflight because collision defaults skip them', async () => {
+    const rows = Array.from({ length: 5001 }, () => 'Ada').join('\n');
+    const source = await open(bytesOf(`Name\n${rows}\n`));
+    const settings = initialSettings(source.chips(), source.options());
+    await source.prepare?.(settings, new AbortController().signal);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree).not.toEqual([]);
+    expect(source.codexRows?.()).toHaveLength(5001);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).not.toContain("above one import's limit");
+  });
+
   it('counts folders in the timeline node cap instead of only source rows', async () => {
     const rows = Array.from({ length: 5000 }, (_, index) => `Scene ${index},0,Folder`).join('\n');
     const source = await open(bytesOf(`Title,Start,Folder\n${rows}\n`));

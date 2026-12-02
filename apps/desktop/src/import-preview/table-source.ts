@@ -502,7 +502,8 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     if (shape === undefined) return undefined;
     const format = (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso';
     if (shape.mode === 'codex') {
-      const entries = mapCodexRows(shape.columns, shape.data, shape.roles).rows.length;
+      const rows = mapCodexRows(shape.columns, shape.data, shape.roles).rows;
+      const entries = new Set(rows.map((row) => row.name.trim().toLowerCase())).size;
       if (entries > codexImportCommands.CODEX_IMPORT_BATCH_MAX) return t`This table makes ${{ count: formatCount(entries) }} codex entries, above one import's limit of ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_BATCH_MAX) }}. Import at most ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_BATCH_MAX) }} rows at a time.`;
       return undefined;
     }
