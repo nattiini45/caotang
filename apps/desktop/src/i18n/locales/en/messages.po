@@ -12878,6 +12878,30 @@ msgstr "Imported {count, plural, one {# skill} other {# skills}}. Read each one 
 msgid "Imported {documents, plural, one {# document} other {# documents}} in {folders, plural, one {# folder} other {# folders}} from {fileName}."
 msgstr "Imported {documents, plural, one {# document} other {# documents}} in {folders, plural, one {# folder} other {# folders}} from {fileName}."
 
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummary"
+msgstr "imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}"
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryCodex"
+msgstr "imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {entries, plural, one {# codex entry} other {# codex entries}}"
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryCodexPictures"
+msgstr "imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {entries, plural, one {# codex entry} other {# codex entries}}, {pictures, plural, one {# picture} other {# pictures}}"
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryPictures"
+msgstr "imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {pictures, plural, one {# picture} other {# pictures}}"
+
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "Imported {file} as one dialogue container: {passages, plural, one {# knot} other {# knots}}, {choices, plural, one {# choice} other {# choices}}, {stripped, plural, one {# logic block} other {# logic blocks}} stripped."
