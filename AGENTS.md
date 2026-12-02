@@ -104,6 +104,7 @@ packages/store/          the project store and the manifest
 packages/storyboard/     shot cards and animatics
 packages/tasks/          recurring agent tasks: tasks.json, when a task is due, what a task may do (pure; the run and the history are the app's)
 packages/video-prompt-pack/
+packages/windows/        the windowed desktop's pure layout model: windows, tabs, z-order, snapping, presets, saved form (no DOM)
 vendor/noto-sans-cjk/    @caotang/font-noto-cjk
 vendor/noto-emoji/       @caotang/font-noto-emoji
 vendor/noto-color-emoji/ @caotang/font-noto-color-emoji (the colour emoji, compiled offline to PDF operators)

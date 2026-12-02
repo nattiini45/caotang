@@ -1664,6 +1664,12 @@ importers:
         specifier: workspace:*
         version: link:../store
 
+  packages/windows:
+    dependencies:
+      '@caotang/machine':
+        specifier: workspace:*
+        version: link:../machine
+
   site:
     devDependencies:
       '@types/react':
