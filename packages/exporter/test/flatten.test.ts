@@ -94,6 +94,17 @@ describe('flatten — the whole manuscript', () => {
     expect(result.notes).toContain('skipped: Chapter One → The Landing (excluded from compile)');
   });
 
+  it('skips the whole subtree of a folder excluded from compile and says so', () => {
+    const state = makeProject();
+    const chapter = state.manifest.tree.find((node) => node.id === IDS.chapterOne);
+    if (chapter !== undefined) chapter.excludeFromCompile = true;
+    const result = flatten(state, { includeRootIds: ['manuscript'] }, { titlePage: false });
+
+    expect(result.blocks.some((block) => block.kind === 'scene' && (block.docId === IDS.landing || block.docId === IDS.storm))).toBe(false);
+    expect(result.blocks.some((block) => block.kind === 'chapter' && block.title === 'Chapter One')).toBe(false);
+    expect(result.notes).toContain('skipped: Chapter One (excluded from compile)');
+  });
+
   it('does not compile research unless it is named', () => {
     const result = flatten(makeProject(), { includeRootIds: ['manuscript'] }, { titlePage: true });
     expect(result.blocks.some((block) => block.kind === 'scene' && block.docId === IDS.timetable)).toBe(false);
