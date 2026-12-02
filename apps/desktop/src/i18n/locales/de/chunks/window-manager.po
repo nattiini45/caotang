@@ -91,7 +91,7 @@ msgstr "{title} schließen"
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Dismiss"
-msgstr "Zurückweisen"
+msgstr "Schließen"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx

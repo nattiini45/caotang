@@ -77,16 +77,18 @@ function direction(): Direction {
 function initialLayout(desktop: Size, agentOpen: boolean, sceneInfoDocked: boolean): Layout {
   const binder = { x: GAP, y: GAP, w: 300, h: desktop.h - 2 * GAP };
   const pageX = binder.x + binder.w + GAP;
-  const agentW = agentOpen ? AGENT_W : 0;
-  const page = { x: pageX, y: GAP, w: Math.max(360, desktop.w - pageX - GAP - (agentOpen ? agentW + GAP : 0)), h: desktop.h - 2 * GAP };
+  const agentW = agentOpen ? AGENT_W + GAP : 0;
+  const infoW = sceneInfoDocked ? INFO_W + GAP : 0;
+  const page = { x: pageX, y: GAP, w: Math.max(360, desktop.w - pageX - GAP - agentW - infoW), h: desktop.h - 2 * GAP };
   const actions: WindowAction[] = [openAction('binder', binder)];
   if (agentOpen) actions.push(openAction('agent', agentRect(desktop)));
   actions.push(openAction('document', page));
-  if (sceneInfoDocked) actions.push(openAction('inspector', { x: page.x + page.w - 360, y: GAP, w: 360, h: Math.round(desktop.h / 2) }));
+  if (sceneInfoDocked) actions.push(openAction('inspector', { x: page.x + page.w + GAP, y: GAP, w: INFO_W, h: Math.round(desktop.h / 2) }));
   return actions.reduce((layout, action) => reduceLayout(layout, action, { desktop }), emptyLayout());
 }
 
 const AGENT_W = 380;
+const INFO_W = 360;
 
 /** The agent opens at the inline end, as Modern's companion window does. */
 function agentRect(desktop: Size): Rect {
@@ -187,10 +189,18 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
 
   // The saved arrangement for this project, scaled to this desktop, without windows or scenes that are gone (§8); the first
   // arrangement when nothing is saved or the record cannot be read.
+  // A restore that lands after the desktop has gone (Windows turned off, a narrow window) changes nothing.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const restore = (size: Size): void => {
     const state = regions.search.state;
     void loadLayout(projectId).then((stored) => {
-      if (layoutRef.current !== null) return;
+      if (!mounted.current || layoutRef.current !== null) return;
       const desktop = sizeRef.current ?? size;
       let next: Layout;
       if (stored === null) {
@@ -582,7 +592,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
           </div>
         )}
       </div>
-      <Toolbar className="wm-taskbar mat-thick" aria-label={t`Windows`} data-wm-taskbar="" data-testid="wm-taskbar">
+      <Toolbar className="wm-taskbar mat-thick" aria-label={t`Windows`} data-wm-taskbar="" data-testid="wm-taskbar" disabled={layout === null}>
         {CORE.map((kind) => {
           const w = layout?.windows.find((x) => x.id === idOf(kind));
           const active = w !== undefined && w.state !== 'minimised' && layout?.focused === w.id;
