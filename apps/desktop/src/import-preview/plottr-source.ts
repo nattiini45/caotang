@@ -28,8 +28,8 @@ export interface PlottrImportOpening {
 }
 
 const failure = (fileName: string, kind: string): Error => {
-  if (kind === 'too-large') return new Error(t`${{ file: fileName }} is larger than one Plottr import reads: at most 25 MB.`);
-  if (kind === 'too-many-items') return new Error(t`${{ file: fileName }} has more cards and research records than one Plottr import reads: at most 20,000.`);
+  if (kind === 'too-large') return new Error(t`${{ file: fileName }} is larger than one import reads: at most 25 MB.`);
+  if (kind === 'too-many-items') return new Error(t`${{ file: fileName }} has over 20,000 cards and research records. Split it first.`);
   if (kind === 'not-json') return new Error(t`${{ file: fileName }} is not readable JSON.`);
   return new Error(t`${{ file: fileName }} is not a Plottr file Caotang can read.`);
 };
@@ -204,18 +204,18 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
       }
       scene.sceneMeta = { ...(scene.sceneMeta ?? {}), threads: names.map((name) => ({ id: name, payoff: `pending-node:${payoff.id}`, note: t`Imported Plottr plotline` })) };
     }
-    for (const name of dropped) losses.push({ message: t`The plotline ${{ value: name }} had no other scene to use as its payoff.` });
-    if (data.books.length > 1 && unresolvedCards.length > 0) losses.push({ count: unresolvedCards.length, message: t`Series-level cards with no book were not imported rather than copied into every book.` });
-    if (caseFoldedOut.length > 0) losses.push({ message: t`Plotlines differing only by letter case or surrounding whitespace cannot stay distinct in Caotang; these were not imported as threads: ${{ value: caseFoldedOut.join(', ') }}` });
-    if (data.lines.some((line) => line.series && data.books.length > 1)) losses.push({ message: t`Series-level plotlines outside the chosen book were not imported.` });
+    for (const name of dropped) losses.push({ message: t`The plotline ${{ value: name }} had no other payoff scene.` });
+    if (data.books.length > 1 && unresolvedCards.length > 0) losses.push({ count: unresolvedCards.length, message: t`Series-level cards with no book were left out.` });
+    if (caseFoldedOut.length > 0) losses.push({ message: t`Plotlines differing only by case or edge whitespace became one thread: ${{ value: caseFoldedOut.join(', ') }}` });
+    if (data.lines.some((line) => line.series && data.books.length > 1)) losses.push({ message: t`Series-level plotlines outside this book were not imported.` });
     if (data.unknownKeys.length > 0) losses.push({ message: t`Unknown Plottr fields were left out: ${{ value: data.unknownKeys.join(', ') }}` });
-    if (data.images.some((item) => !supported(item))) losses.push({ message: t`Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP.` });
+    if (data.images.some((item) => !supported(item))) losses.push({ message: t`Unsupported images were left out; only PNG, JPEG and WebP import.` });
     const supportedImages = data.images.filter(supported);
     const invalidRefCount = new Set(supportedImages.filter((item) => !IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))).map((item) => item.id)).size;
-    if (invalidRefCount > 0) losses.push({ count: invalidRefCount, message: t`Some picture ids were too long to become Caotang picture references, so those pictures were left out.` });
+    if (invalidRefCount > 0) losses.push({ count: invalidRefCount, message: t`Some picture ids were too long for references; pictures were left out.` });
     const supportedCount = new Set(supportedImages.filter((item) => IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))).map((item) => item.id)).size;
-    if (supportedCount > IMPORT_TREE_PICTURES_MAX) losses.push({ message: t`Only the first ${{ count: IMPORT_TREE_PICTURES_MAX }} pictures can go in one import batch; later pictures were left out.` });
-    if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded Plottr images were left out because they exceed the image limits.` });
+    if (supportedCount > IMPORT_TREE_PICTURES_MAX) losses.push({ message: t`Only ${{ count: IMPORT_TREE_PICTURES_MAX }} pictures fit; the rest were left out.` });
+    if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded images were left out because they exceed the image limits.` });
     return { tree: roots, blocks, losses, scenes: scenes.length, words };
   };
 
@@ -233,7 +233,7 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
     };
     const projected = walk(shaped.tree, () => 1);
     if (projected > IMPORT_TREE_NODES_MAX) {
-      const refusal = t`This Plottr selection makes ${{ projected: formatCount(projected) }} binder nodes, above one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Choose a smaller file or split it in Plottr first; nothing was offered for import.`;
+      const refusal = t`This selection makes ${{ count: formatCount(projected) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
       return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [...shaped.losses, { message: refusal }], flags: [], refusal };
     }
     return { blocks: shaped.blocks, markers: [], tree: shaped.tree, counts: { words: shaped.words, parts: 0, chapters: walk(shaped.tree, (node) => (node.role === 'chapter' ? 1 : 0)), scenes: shaped.scenes, images: read?.images.length ?? 0, comments: 0, footnotes: 0 }, losses: shaped.losses, flags: [] };
@@ -248,7 +248,7 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const source: ImportPreviewSource = {
     fileName,
     title: t`Import “${fileName}”`,
-    intro: t`Plottr outlines contain scene cards, not prose. Scenes import empty except for overflow text and pictures; card descriptions become synopses.`,
+    intro: t`Plottr cards have no prose. Scenes import empty except overflow text and pictures; descriptions become synopses.`,
     readOnly: true,
     picturesOption: PICTURES,
     async load(progress, signal) {

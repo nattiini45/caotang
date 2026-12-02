@@ -35,7 +35,7 @@ test('a Plottr outline imports as synopsis scenes, codex rows, research notes an
 
   const dialog = page.getByRole('dialog').last();
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('Plottr outlines contain scene cards');
+  await expect(dialog).toContainText('Plottr cards have no prose');
   await expect(dialog).toContainText('Opening');
   await expect(dialog.getByRole('button', { name: /Import .*scenes/ })).toBeVisible();
   await dialog.getByRole('button', { name: /Import .*scenes/ }).click();

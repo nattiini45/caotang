@@ -116,7 +116,7 @@ describe('plottrPreviewSource', () => {
     const source = await openBytes('gif.pltr', new TextEncoder().encode(JSON.stringify(raw)));
     const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
     expect(source.pictures?.()).toEqual([]);
-    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('Unsupported embedded images were left out');
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('Unsupported images were left out');
     expect(source.codexRows?.().find((row) => row.name === 'Ada')?.visualRefs).toBeUndefined();
     raw['images'] = { 1: { id: 1, name: 'Vector', data: 'data:image/svg+xml;base64,PHN2Zy8+' } };
     const svgSource = await openBytes('svg.pltr', new TextEncoder().encode(JSON.stringify(raw)));
@@ -179,7 +179,7 @@ describe('plottrPreviewSource', () => {
     const source = await openBytes('orphan-series.pltr', new TextEncoder().encode(JSON.stringify(file)));
     const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
     expect(plan.tree.map((node) => node.title)).toEqual(['First act']);
-    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('Series-level cards with no book were not imported');
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('Series-level cards with no book were left out');
   });
 
   it('keeps picture refs unique when raw Plottr image ids differ only outside the ref alphabet', async () => {

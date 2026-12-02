@@ -1967,11 +1967,6 @@ msgstr "{file} could not be read: {problem}."
 msgid "{file} has {tokens} tokens; the first {sent} were sent."
 msgstr "{file} has {tokens} tokens; the first {sent} were sent."
 
-#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
-#: apps/desktop/src/import-preview/plottr-source.ts
-msgid "{file} has more cards and research records than one Plottr import reads: at most 20,000."
-msgstr "{file} has more cards and research records than one Plottr import reads: at most 20,000."
-
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "{file} has more cells than one workbook import reads: at most {limit}."
@@ -2022,6 +2017,11 @@ msgstr "{file} has no passage to import. A Twee story makes one knot for each pa
 msgid "{file} has no worksheet named {value}."
 msgstr "{file} has no worksheet named {value}."
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "{file} has over 20,000 cards and research records. Split it first."
+msgstr "{file} has over 20,000 cards and research records. Split it first."
+
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -2040,9 +2040,11 @@ msgid "{file} holds no timed cue, so there is nothing to import. A captions file
 msgstr "{file} holds no timed cue, so there is nothing to import. A captions file needs lines like \"00:00:01,000 --> 00:00:04,000\"."
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "{file} is larger than one Plottr import reads: at most 25 MB."
-msgstr "{file} is larger than one Plottr import reads: at most 25 MB."
+msgid "{file} is larger than one import reads: at most 25 MB."
+msgstr "{file} is larger than one import reads: at most 25 MB."
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
@@ -17168,6 +17170,11 @@ msgstr "One step to confirm"
 msgid "Only “{title}”"
 msgstr "Only “{title}”"
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Only {count} pictures fit; the rest were left out."
+msgstr "Only {count} pictures fit; the rest were left out."
+
 #. Interpolated values: bytes, folder, max, name, path, problem, size, taken
 #: apps/desktop/src/app/skills-model.ts
 msgid "Only {max} skills can be taken at once; the rest were left out."
@@ -17201,11 +17208,6 @@ msgstr "Only the current document"
 #: apps/desktop/src/app/findings-model.ts
 msgid "Only the dialogue has this speaker"
 msgstr "Only the dialogue has this speaker"
-
-#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
-#: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Only the first {count} pictures can go in one import batch; later pictures were left out."
-msgstr "Only the first {count} pictures can go in one import batch; later pictures were left out."
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
@@ -18344,8 +18346,13 @@ msgstr "Planning"
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Plotlines differing only by letter case or surrounding whitespace cannot stay distinct in Caotang; these were not imported as threads: {value}"
-msgstr "Plotlines differing only by letter case or surrounding whitespace cannot stay distinct in Caotang; these were not imported as threads: {value}"
+msgid "Plotlines differing only by case or edge whitespace became one thread: {value}"
+msgstr "Plotlines differing only by case or edge whitespace became one thread: {value}"
+
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Plottr cards have no prose. Scenes import empty except overflow text and pictures; descriptions become synopses."
+msgstr "Plottr cards have no prose. Scenes import empty except overflow text and pictures; descriptions become synopses."
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
@@ -18356,11 +18363,6 @@ msgstr "Plottr file"
 #: apps/desktop/src/import-preview/plottr-source.ts
 msgid "Plottr notes: {count}."
 msgstr "Plottr notes: {count}."
-
-#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
-#: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Plottr outlines contain scene cards, not prose. Scenes import empty except for overflow text and pictures; card descriptions become synopses."
-msgstr "Plottr outlines contain scene cards, not prose. Scenes import empty except for overflow text and pictures; card descriptions become synopses."
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -22088,13 +22090,13 @@ msgstr "Series and stats"
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Series-level cards with no book were not imported rather than copied into every book."
-msgstr "Series-level cards with no book were not imported rather than copied into every book."
+msgid "Series-level cards with no book were left out."
+msgstr "Series-level cards with no book were left out."
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Series-level plotlines outside the chosen book were not imported."
-msgstr "Series-level plotlines outside the chosen book were not imported."
+msgid "Series-level plotlines outside this book were not imported."
+msgstr "Series-level plotlines outside this book were not imported."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
@@ -22774,8 +22776,8 @@ msgstr "Some documents in this folder changed since Caotang last saved them"
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Some embedded Plottr images were left out because they exceed the image limits."
-msgstr "Some embedded Plottr images were left out because they exceed the image limits."
+msgid "Some embedded images were left out because they exceed the image limits."
+msgstr "Some embedded images were left out because they exceed the image limits."
 
 #. Interpolated values: error
 #: apps/desktop/src/app/services.ts
@@ -22808,8 +22810,8 @@ msgstr "Some pages already point to an approved transcription document. This run
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Some picture ids were too long to become Caotang picture references, so those pictures were left out."
-msgstr "Some picture ids were too long to become Caotang picture references, so those pictures were left out."
+msgid "Some picture ids were too long for references; pictures were left out."
+msgstr "Some picture ids were too long for references; pictures were left out."
 
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
@@ -25977,13 +25979,8 @@ msgstr "The pictures were left out, as chosen."
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "The plotline {value} had no other scene to use as its payoff."
-msgstr "The plotline {value} had no other scene to use as its payoff."
-
-#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
-msgid "The Plottr file is larger than one import reads: at most 25 MB."
-msgstr "The Plottr file is larger than one import reads: at most 25 MB."
+msgid "The plotline {value} had no other payoff scene."
+msgstr "The plotline {value} had no other payoff scene."
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -27967,11 +27964,6 @@ msgstr "This plan needs {calls} {calls, plural, one {model call} other {model ca
 msgid "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
 msgstr "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
 
-#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
-#: apps/desktop/src/import-preview/plottr-source.ts
-msgid "This Plottr selection makes {projected} binder nodes, above one import's limit of {limit}. Choose a smaller file or split it in Plottr first; nothing was offered for import."
-msgstr "This Plottr selection makes {projected} binder nodes, above one import's limit of {limit}. Choose a smaller file or split it in Plottr first; nothing was offered for import."
-
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "This project"
@@ -28266,6 +28258,13 @@ msgstr "This scope is over the 20-document guard. Queueing the review approves r
 msgid "This scope is over the document guard, so approve it only if you mean the whole of it."
 msgstr "This scope is over the document guard, so approve it only if you mean the whole of it."
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/plottr-source.ts
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This selection makes {count} binder nodes, over one import's limit of {limit}. Use a smaller file."
+msgstr "This selection makes {count} binder nodes, over one import's limit of {limit}. Use a smaller file."
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "This server does not allow connections from a browser. Ask its administrator to allow this app, then choose Connect again."
@@ -28362,11 +28361,6 @@ msgstr "This tab no longer owns the project. Copy unsaved text before reloading.
 #: apps/desktop/src/app/folder-diff.ts
 msgid "This tab version could not be read as text; it is not known to be missing."
 msgstr "This tab version could not be read as text; it is not known to be missing."
-
-#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
-msgid "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
-msgstr "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
@@ -29300,8 +29294,8 @@ msgstr "Unsorted cards"
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP."
-msgstr "Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP."
+msgid "Unsupported images were left out; only PNG, JPEG and WebP import."
+msgstr "Unsupported images were left out; only PNG, JPEG and WebP import."
 
 #. Interpolated values: completion, count, levels, prompt, window
 #: apps/desktop/src/app/provider-details.ts
