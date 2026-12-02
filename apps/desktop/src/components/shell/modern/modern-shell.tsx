@@ -131,7 +131,7 @@ export function ModernShell({
         <Stage sidebar={false}>
           <LazyBoundary label={t`the windows`}>
             <Suspense fallback={null}>
-              <WindowedDesktop key={chrome.search.state.manifest.project.id} regions={chrome} view={current} notices={slot(slots.notices)} palette={slot(slots.palette)} />
+              <WindowedDesktop regions={chrome} view={current} notices={slot(slots.notices)} palette={slot(slots.palette)} />
             </Suspense>
           </LazyBoundary>
         </Stage>

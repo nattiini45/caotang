@@ -110,7 +110,14 @@ interface KeyboardMode {
   rect: Rect;
 }
 
-export function WindowedDesktop({ regions, view, notices, palette }: { regions: ShellRegions; view: ModernView; notices: ReactNode; palette: ReactNode }): ReactNode {
+type DesktopProps = { regions: ShellRegions; view: ModernView; notices: ReactNode; palette: ReactNode };
+
+/** One desktop per project: opening another project in place mounts a fresh one, so a layout is only ever saved under its own project (§8). */
+export function WindowedDesktop(props: DesktopProps): ReactNode {
+  return <ProjectDesktop key={props.regions.search.state.manifest.project.id} {...props} />;
+}
+
+function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): ReactNode {
   const desktopRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef<Size | null>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
