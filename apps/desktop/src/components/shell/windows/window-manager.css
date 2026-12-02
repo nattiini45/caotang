@@ -140,7 +140,6 @@
   position: relative;
   min-block-size: 0;
   overflow: auto;
-  content-visibility: auto;
 }
 
 :root[data-shell='modern'] .wm-handle {
