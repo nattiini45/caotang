@@ -14,6 +14,7 @@ import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar';
 import {
   clampRect,
   emptyLayout,
+  pruneLayout,
   reduceLayout,
   snapToEdges,
   toLogical,
@@ -31,7 +32,7 @@ import {
   windowId,
 } from '@caotang/windows';
 import { nodeById } from '@caotang/store';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import './window-manager.css';
 
@@ -42,6 +43,8 @@ import type { ShellRegions } from '../regions.js';
 import type { ModernView } from '../modern/layout.js';
 import { PageContent } from '../modern/page-content.js';
 import { PageShown } from '../../page-shown.js';
+import { sceneInfoState } from '../modern/scene-info-store.js';
+import { layoutSaver, loadLayout } from './layout-store.js';
 export { windowsCatalogueReady } from './window-catalogue.js';
 
 /** The surfaces the desktop has in this phase, in taskbar order; each is one window (§3.1). */
@@ -67,19 +70,25 @@ function direction(): Direction {
   return document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
 }
 
-/** The first arrangement (§8, until W-2 restores a saved one): the binder at the inline start, the page beside it, the agent if open. */
-function initialLayout(desktop: Size, agentOpen: boolean): Layout {
+/**
+ * The first arrangement, when nothing is saved for the project (§8): the binder at the inline start, the page beside it, the agent at the
+ * end if it is open, and Scene info beside the page when Modern had it docked, so a Modern writer's arrangement carries over.
+ */
+function initialLayout(desktop: Size, agentOpen: boolean, sceneInfoDocked: boolean): Layout {
   const binder = { x: GAP, y: GAP, w: 300, h: desktop.h - 2 * GAP };
   const pageX = binder.x + binder.w + GAP;
-  const agentW = agentOpen ? AGENT_W : 0;
-  const page = { x: pageX, y: GAP, w: Math.max(360, desktop.w - pageX - GAP - (agentOpen ? agentW + GAP : 0)), h: desktop.h - 2 * GAP };
+  const agentW = agentOpen ? AGENT_W + GAP : 0;
+  const infoW = sceneInfoDocked ? INFO_W + GAP : 0;
+  const page = { x: pageX, y: GAP, w: Math.max(360, desktop.w - pageX - GAP - agentW - infoW), h: desktop.h - 2 * GAP };
   const actions: WindowAction[] = [openAction('binder', binder)];
   if (agentOpen) actions.push(openAction('agent', agentRect(desktop)));
   actions.push(openAction('document', page));
+  if (sceneInfoDocked) actions.push(openAction('inspector', { x: page.x + page.w + GAP, y: GAP, w: INFO_W, h: Math.round(desktop.h / 2) }));
   return actions.reduce((layout, action) => reduceLayout(layout, action, { desktop }), emptyLayout());
 }
 
 const AGENT_W = 380;
+const INFO_W = 360;
 
 /** The agent opens at the inline end, as Modern's companion window does. */
 function agentRect(desktop: Size): Rect {
@@ -105,7 +114,14 @@ interface KeyboardMode {
   rect: Rect;
 }
 
-export function WindowedDesktop({ regions, view, notices, palette }: { regions: ShellRegions; view: ModernView; notices: ReactNode; palette: ReactNode }): ReactNode {
+type DesktopProps = { regions: ShellRegions; view: ModernView; notices: ReactNode; palette: ReactNode };
+
+/** One desktop per project: opening another project in place mounts a fresh one, so a layout is only ever saved under its own project (§8). */
+export function WindowedDesktop(props: DesktopProps): ReactNode {
+  return <ProjectDesktop key={props.regions.search.state.manifest.project.id} {...props} />;
+}
+
+function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): ReactNode {
   const desktopRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef<Size | null>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
@@ -167,6 +183,59 @@ export function WindowedDesktop({ regions, view, notices, palette }: { regions: 
     [title],
   );
 
+  const projectId = regions.search.state.manifest.project.id;
+  // The desktop's data-layout-save is 'pending' from a change until its debounced write lands, then 'saved' (§8).
+  const [savedLayout, setSavedLayout] = useState<Layout | null>(null);
+  const saver = useMemo(() => layoutSaver(projectId, undefined, (stored) => setSavedLayout(stored.layout)), [projectId]);
+  const [dropped, setDropped] = useState(0);
+
+  // The saved arrangement for this project, scaled to this desktop, without windows or scenes that are gone (§8); the first
+  // arrangement when nothing is saved or the record cannot be read.
+  // A restore that lands after the desktop has gone (Windows turned off, a narrow window) changes nothing.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const restore = (size: Size): void => {
+    const state = regions.search.state;
+    void loadLayout(projectId).then((stored) => {
+      if (!mounted.current || layoutRef.current !== null) return;
+      const desktop = sizeRef.current ?? size;
+      let next: Layout;
+      if (stored === null) {
+        const info = sceneInfoState();
+        next = initialLayout(desktop, agentOpenRef.current, info.open && info.docked);
+      } else {
+        const pruned = pruneLayout(
+          stored.layout,
+          (w) => CORE.includes(w.kind) && w.id === idOf(w.kind),
+          (node) => node === PAGE_TAB || nodeById(state, node) !== undefined,
+        );
+        next = reduceLayout(pruned.layout, { type: 'viewport', from: stored.desktop }, { desktop });
+        if (pruned.dropped > 0) setDropped(pruned.dropped);
+      }
+      layoutRef.current = next;
+      setLayout(next);
+      const agentWindow = next.windows.some((w) => w.kind === 'agent');
+      if (agentWindow && !agentOpenRef.current) setAgentOpen(true);
+      else if (!agentWindow && agentOpenRef.current) dispatch(openAction('agent', agentRect(desktop)));
+    });
+  };
+
+  useEffect(() => {
+    if (layout !== null && size !== null) saver.schedule({ layout, desktop: size });
+  }, [layout, size, saver]);
+  useEffect(() => {
+    window.addEventListener('pagehide', saver.flush);
+    return () => {
+      window.removeEventListener('pagehide', saver.flush);
+      saver.flush();
+    };
+  }, [saver]);
+
   useLayoutEffect(() => {
     const node = desktopRef.current;
     if (node === null) return;
@@ -176,10 +245,10 @@ export function WindowedDesktop({ regions, view, notices, palette }: { regions: 
       const from = sizeRef.current;
       sizeRef.current = size;
       setSize(size);
-      if (layoutRef.current === null) {
-        const first = initialLayout(size, regions.view.agentOpen);
-        layoutRef.current = first;
-        setLayout(first);
+      if (from === null) {
+        restore(size);
+      } else if (layoutRef.current === null) {
+        return;
       } else if (from !== null && (from.w !== size.w || from.h !== size.h)) {
         const next = reduceLayout(layoutRef.current, { type: 'viewport', from }, { desktop: size });
         layoutRef.current = next;
@@ -422,7 +491,7 @@ export function WindowedDesktop({ regions, view, notices, palette }: { regions: 
         setKeyboardMode({ id: w.id, mode: value, origin: w.rect, rect: w.rect });
         {
           const name = title(w);
-          setAnnouncement(value === 'move' ? t`Move ${name} with the arrow keys, then press Enter` : t`Size ${name} with the arrow keys, then press Enter`);
+          setAnnouncement(t`${name}: use the arrow keys, then press Enter`);
         }
         requestAnimationFrame(() => document.getElementById(frameId(w.id))?.focus());
         break;
@@ -471,7 +540,7 @@ export function WindowedDesktop({ regions, view, notices, palette }: { regions: 
   );
 
   return (
-    <div className="wm-root" data-testid="windowed-desktop">
+    <div className="wm-root" data-testid="windowed-desktop" data-layout-save={layout === null ? undefined : savedLayout === layout ? 'saved' : 'pending'}>
       {notices}
       <div className="wm-desktop" ref={desktopRef} data-testid="wm-desktop">
         {layout !== null && size !== null
@@ -516,8 +585,16 @@ export function WindowedDesktop({ regions, view, notices, palette }: { regions: 
           </>
         )}
         {preview === null ? null : <SnapPreview rect={preview} />}
+        {dropped === 0 ? null : (
+          <div className="wm-notice mat-thick" role="status" data-testid="wm-dropped">
+            <p>{t`Windows for things that no longer exist were not reopened.`}</p>
+            <button type="button" className="button" onClick={() => setDropped(0)}>
+              {t`Dismiss`}
+            </button>
+          </div>
+        )}
       </div>
-      <Toolbar className="wm-taskbar mat-thick" aria-label={t`Windows`} data-wm-taskbar="" data-testid="wm-taskbar">
+      <Toolbar className="wm-taskbar mat-thick" aria-label={t`Windows`} data-wm-taskbar="" data-testid="wm-taskbar" disabled={layout === null}>
         {CORE.map((kind) => {
           const w = layout?.windows.find((x) => x.id === idOf(kind));
           const active = w !== undefined && w.state !== 'minimised' && layout?.focused === w.id;

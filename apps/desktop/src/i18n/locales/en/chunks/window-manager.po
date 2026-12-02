@@ -65,6 +65,11 @@ msgstr "{name}, {width} by {height}, at {x}, {y}"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name}: use the arrow keys, then press Enter"
+msgstr "{name}: use the arrow keys, then press Enter"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Agent"
 msgstr "Agent"
 
@@ -82,6 +87,11 @@ msgstr "Close"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Close {title}"
 msgstr "Close {title}"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Dismiss"
+msgstr "Dismiss"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -110,11 +120,6 @@ msgstr "Move"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Move {name} with the arrow keys, then press Enter"
-msgstr "Move {name} with the arrow keys, then press Enter"
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Open the page"
 msgstr "Open the page"
 
@@ -138,11 +143,6 @@ msgstr "Scene info"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Size"
 msgstr "Size"
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Size {name} with the arrow keys, then press Enter"
-msgstr "Size {name} with the arrow keys, then press Enter"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -183,3 +183,8 @@ msgstr "Window menu for {title}"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Windows"
 msgstr "Windows"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Windows for things that no longer exist were not reopened."
+msgstr "Windows for things that no longer exist were not reopened."

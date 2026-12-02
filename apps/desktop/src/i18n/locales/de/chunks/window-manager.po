@@ -65,6 +65,11 @@ msgstr "{name}, {width} mal {height}, bei {x}, {y}"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name}: use the arrow keys, then press Enter"
+msgstr "{name}: Pfeiltasten verwenden, dann die Eingabetaste drücken"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Agent"
 msgstr "Agent"
 
@@ -82,6 +87,11 @@ msgstr "Schließen"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Close {title}"
 msgstr "{title} schließen"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Dismiss"
+msgstr "Schließen"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -110,11 +120,6 @@ msgstr "Verschieben"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Move {name} with the arrow keys, then press Enter"
-msgstr "{name} mit den Pfeiltasten verschieben, dann die Eingabetaste drücken"
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Open the page"
 msgstr "Seite öffnen"
 
@@ -138,11 +143,6 @@ msgstr "Szeneninfo"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Size"
 msgstr "Größe"
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Size {name} with the arrow keys, then press Enter"
-msgstr "Größe von {name} mit den Pfeiltasten ändern, dann die Eingabetaste drücken"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -183,3 +183,8 @@ msgstr "Fenstermenü für {title}"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Windows"
 msgstr "Fenster"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Windows for things that no longer exist were not reopened."
+msgstr "Fenster für Dinge, die es nicht mehr gibt, wurden nicht wieder geöffnet."

@@ -10,6 +10,7 @@ import {
   migrateLayout,
   mountedDocuments,
   parseLayout,
+  pruneLayout,
   reduceLayout,
   scaleRect,
   serialiseLayout,
@@ -580,6 +581,26 @@ describe('serialisation and migration', () => {
     expect(l.focused).toBeUndefined();
     expect(l.preset).toBeUndefined();
     expect(l.taskbar.pinned).toEqual(['binder']);
+  });
+});
+
+describe('pruning a restored layout', () => {
+  it('drops refused windows and deleted documents, counts them, and refocuses', () => {
+    const l = run([
+      { type: 'openDocument', node: 's1' },
+      { type: 'openDocument', node: 's2' },
+      { type: 'openDocument', node: 's3', newWindow: true },
+      { type: 'open', kind: 'board', key: 'root' },
+    ]);
+    const { layout, dropped } = pruneLayout(l, (w) => w.kind !== 'board', (n) => n !== 's2' && n !== 's3');
+    expect(dropped).toBe(3);
+    expect(tabsOf(layout)).toEqual([['document:1', ['s1'], 's1']]);
+    expect(layout.focused).toBe('document:1');
+  });
+
+  it('returns the layout untouched when everything is kept', () => {
+    const l = run([{ type: 'openDocument', node: 's1' }]);
+    expect(pruneLayout(l, () => true, () => true)).toEqual({ layout: l, dropped: 0 });
   });
 });
 

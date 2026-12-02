@@ -242,3 +242,22 @@
 :root[data-shell='modern'][data-motion='reduced'] .wm-snap-preview {
   transition: none;
 }
+
+:root[data-shell='modern'] .wm-notice {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  box-shadow: var(--elev-3);
+}
+
+:root[dir='rtl'][data-shell='modern'] .wm-notice {
+  translate: 50% 0;
+}

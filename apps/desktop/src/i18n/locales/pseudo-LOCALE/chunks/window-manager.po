@@ -65,6 +65,11 @@ msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name}: use the arrow keys, then press Enter"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Agent"
 msgstr ""
 
@@ -81,6 +86,11 @@ msgstr ""
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Close {title}"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Dismiss"
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
@@ -110,11 +120,6 @@ msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Move {name} with the arrow keys, then press Enter"
-msgstr ""
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Open the page"
 msgstr ""
 
@@ -137,11 +142,6 @@ msgstr ""
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Size"
-msgstr ""
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Size {name} with the arrow keys, then press Enter"
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
@@ -182,4 +182,9 @@ msgstr ""
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Windows"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Windows for things that no longer exist were not reopened."
 msgstr ""
