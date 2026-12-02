@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pinFormatLocale } from '../src/i18n/locale.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
-import { IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
+import { codexImportCommands, IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, importedSentence, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
@@ -120,6 +120,19 @@ describe('the Scapple preview', () => {
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
     expect((plan.tree[0]?.body ?? '').length).toBeLessThanOrEqual(IMPORT_TREE_TEXT_MAX);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('20,000,000');
+  });
+
+
+  it('fits long codex pages inside their aggregate budget and reports the omission', async () => {
+    const long = 'x'.repeat(50_000);
+    const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
+    const notes = Array.from({ length: 401 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100">${red}<String>${long}</String></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes><NoteStyles><Style Name="Red Text" ID="red" AffectTextColor="Yes" AffectNoteBody="No" AffectFontStyle="No"><TextColor>0.985948 0.0 0.026947</TextColor></Style></NoteStyles></ScappleDocument>`));
+    const settings = chips(initialSettings(source.chips(), source.options()), { 'scapple-mode': 'codex', 'scapple-style': 'Red Text' });
+    const rows = source.codexRows?.(settings) ?? [];
+    expect(rows.reduce((sum, row) => sum + (row.page?.body.length ?? 0), 0)).toBeLessThanOrEqual(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX);
+    const plan = source.plan(settings, NO_OVERRIDES);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('20,000,000');
   });
 

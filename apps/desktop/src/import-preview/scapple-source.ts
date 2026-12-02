@@ -8,7 +8,7 @@
 
 import { plural, t } from '@lingui/core/macro';
 import type { ScappleBoard, ScappleError, ScappleLoss, ScappleNote } from '@caotang/import-scapple';
-import { CODEX_RELATION_MAX, IMPORT_TREE_PICTURES_MAX, IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
+import { codexImportCommands, CODEX_RELATION_MAX, IMPORT_TREE_PICTURES_MAX, IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
 import { escapePlainMarkdown } from '@caotang/import-read/text';
 
 import { formatCount } from '../i18n/locale.js';
@@ -114,7 +114,7 @@ interface TextBudget {
   omitted: number;
 }
 
-const freshTextBudget = (): TextBudget => ({ remaining: IMPORT_TREE_TEXT_MAX, truncated: 0, omitted: 0 });
+const freshTextBudget = (limit = IMPORT_TREE_TEXT_MAX): TextBudget => ({ remaining: limit, truncated: 0, omitted: 0 });
 
 function fitBody(body: string, budget: TextBudget): string {
   if (body.length <= budget.remaining) {
@@ -126,7 +126,9 @@ function fitBody(body: string, budget: TextBudget): string {
     return '';
   }
   budget.truncated += 1;
-  const kept = body.slice(0, budget.remaining);
+  let end = budget.remaining;
+  if (end > 0 && end < body.length && body.charCodeAt(end - 1) >= 0xd800 && body.charCodeAt(end - 1) <= 0xdbff && body.charCodeAt(end) >= 0xdc00 && body.charCodeAt(end) <= 0xdfff) end -= 1;
+  const kept = body.slice(0, end);
   budget.remaining = 0;
   return kept;
 }
@@ -241,8 +243,8 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
     }
     if (mode === 'cards') return { blocks, textBudget: budget, tree: cardNodes(current, current.notes, blocks, includeImage, budget) };
     const selected = codexSelection(current, settings).notes;
-    const selectedIds = new Set(selected.map((note) => note.id));
-    return { blocks, textBudget: budget, tree: cardNodes(current, current.notes.filter((note) => !selectedIds.has(note.id)), blocks, includeImage, budget) };
+    const selectedNotes = new Set(selected);
+    return { blocks, textBudget: budget, tree: cardNodes(current, current.notes.filter((note) => !selectedNotes.has(note)), blocks, includeImage, budget) };
   };
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
@@ -260,7 +262,12 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
         losses.push({ message: t`Only the first ${relationCap} arrows from one note become typed codex relations; the rest stay as text.` });
       }
     }
-    if (textBudget.truncated + textBudget.omitted > 0) {
+    let pageBudget: TextBudget | undefined;
+    if (board !== null && (settings.chips[MODE] ?? 'board') === 'codex') {
+      pageBudget = freshTextBudget(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX);
+      for (const note of codexSelection(board, settings).notes) fitBody(notePage(board, note, includeImage(note)), pageBudget);
+    }
+    if (textBudget.truncated + textBudget.omitted + (pageBudget?.truncated ?? 0) + (pageBudget?.omitted ?? 0) > 0) {
       const textCap = formatCount(IMPORT_TREE_TEXT_MAX);
       losses.push({ message: t`Only the first ${textCap} characters of this board's imported text fit in one batch; the rest are left out.` });
     }
@@ -326,6 +333,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
     codexRows: (settings): readonly PreviewCodexRow[] => {
       if (board === null || settings === undefined || (settings.chips[MODE] ?? 'board') !== 'codex') return [];
       const selection = codexSelection(board, settings);
+      const pageBudget = freshTextBudget(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX);
       return selection.notes.map((note) => {
         const arrows = note.pointsTo.flatMap((target) => {
           const targetNote = board?.notes.find((candidate) => candidate.id === target);
@@ -333,7 +341,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
           const rowId = selection.notes.includes(targetNote) ? `scapple-codex-${board?.notes.indexOf(targetNote) ?? 0}` : undefined;
           return [{ target: noteTitle(targetNote), ...(rowId === undefined ? {} : { targetRowId: rowId }) }];
         }).slice(0, CODEX_RELATION_MAX);
-        const body = notePage(board!, note, includeImage(note));
+        const body = fitBody(notePage(board!, note, includeImage(note)), pageBudget);
         return {
           id: `scapple-codex-${board?.notes.indexOf(note) ?? 0}`,
           name: noteTitle(note),
