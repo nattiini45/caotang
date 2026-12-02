@@ -80,6 +80,20 @@ describe('opening and focus', () => {
     expect(run([{ type: 'cycle', direction: 1 }], emptyLayout())).toEqual(emptyLayout());
   });
 
+  it('a minimised window ignores move, resize and snap until it is restored', () => {
+    const l = run([
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'minimise', id: 'binder:a' },
+    ]);
+    for (const action of [
+      { type: 'move', id: 'binder:a', x: 200, y: 200 },
+      { type: 'resize', id: 'binder:a', rect: { x: 0, y: 0, w: 500, h: 500 } },
+      { type: 'snap', id: 'binder:a', zone: 'start-half' },
+    ] as WindowAction[]) {
+      expect(run([action], l)).toBe(l);
+    }
+  });
+
   it('repeated forward cycling reaches every window, and backward undoes it', () => {
     let l = run([
       { type: 'open', kind: 'binder', key: 'a' },
@@ -524,6 +538,13 @@ describe('serialisation and migration', () => {
     ['a document without tabs', JSON.stringify({ version: 1, windows: [{ id: 'document:1', kind: 'document', key: '1', rect: { x: 0, y: 0, w: 1, h: 1 }, state: 'normal', z: 1 }] })],
   ])('refuses %s', (_label, text) => {
     expect(parseLayout(text)).toBeNull();
+  });
+
+  it('refuses a window with a non-finite or negative z, or a rect without size', () => {
+    const raw = JSON.parse(serialiseLayout(sample()));
+    for (const patch of [{ z: Number.NaN }, { z: -1 }, { rect: { x: 0, y: 0, w: -400, h: 300 } }, { rect: { x: 0, y: 0, w: 300, h: 0 } }]) {
+      expect(migrateLayout({ ...raw, windows: [{ ...raw.windows[0], ...patch }, ...raw.windows.slice(1)] })).toBeNull();
+    }
   });
 
   it('refuses a repeated window id and a document open in two tabs', () => {
