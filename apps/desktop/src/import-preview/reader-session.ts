@@ -66,7 +66,9 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       ? await openZip(req.bytes, SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded)
       : req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'novelcrafter-zip' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip'
         ? await openZip(req.bytes)
-        : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
+        : req.reader === 'scrivener-folder'
+          ? openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })), SCRIVENER_ZIP_LIMITS)
+          : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
     if (!archive.ok) throw new Error(archive.error.message);
     if (req.reader === 'html-zip') state = { reader: 'html-archive', archive: archive.value };
     else if (req.reader === 'epub') state = { reader: 'epub', archive: archive.value };

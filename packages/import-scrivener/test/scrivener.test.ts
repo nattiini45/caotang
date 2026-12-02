@@ -128,6 +128,17 @@ describe('readScrivener', () => {
     if (chosen.ok) expect(chosen.value.manuscript[0]?.title).toBe('Volume 1');
   });
 
+  it('counts Trash documents rather than their folders', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="T" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="TrashFolder"><Title>Trash</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Trashed folder</Title><Children><BinderItem UUID="X" Type="Text"><Title>Trashed scene</Title></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const file = { path: 'Book.scrivx', size: xml.length, read: async () => new TextEncoder().encode(xml) };
+    const opened = openFolder([file]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.trash).toBe(1);
+  });
+
   it('refuses a project version it does not read instead of guessing', async () => {
     const files = diskFiles(fixture).map((file) => !/\.scrivx$/i.test(file.path) ? file : {
       ...file,

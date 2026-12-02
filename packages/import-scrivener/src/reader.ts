@@ -161,6 +161,10 @@ function nodesDepth(children: readonly ScrivenerNode[]): number {
   return children.reduce((sum, node) => sum + 1 + nodesDepth(node.children), 0);
 }
 
+function trashItemCount(children: readonly ScrivenerNode[]): number {
+  return children.reduce((sum, node) => sum + (node.type !== 'folder' || node.body !== undefined ? 1 : 0) + trashItemCount(node.children), 0);
+}
+
 /** A folder or text item with both text and children becomes a folder plus a first child document, Scrivener's export rule. */
 function normaliseNode(node: ScrivenerNode): ScrivenerNode {
   const children = node.children.map(normaliseNode);
@@ -295,7 +299,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     const title = directText(firstChild(item, 'Title'));
     if (type === 'TrashFolder') {
       const skipped = await readNode(item);
-      trash = nodesDepth(skipped.children);
+      trash = trashItemCount(skipped.children);
       trashNodes.push(...skipped.children);
       continue;
     }

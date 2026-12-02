@@ -666,8 +666,14 @@ export function ManuscriptImportActions(): ReactNode {
       return;
     }
     try {
-      const picked = await pickedFolderFiles();
-      if (picked !== null) await openScrivenerFiles(picked.name, picked.files);
+      const { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
+      const picked = await pickedFolderFiles(scrivenerMemberNeeded, { maxEntries: SCRIVENER_ZIP_LIMITS.maxEntries });
+      if (picked === null) return;
+      if (picked.overLimit) {
+        report({ text: t`The Scrivener project folder is too large to import.`, tone: 'error' });
+        return;
+      }
+      await openScrivenerFiles(picked.name, picked.files);
     } catch (failure) {
       report({ text: t`The Scrivener project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
     }

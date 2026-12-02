@@ -160,7 +160,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       });
       const endBlock = Math.max(start, blocks.length - 1);
       const folder = node.type === 'folder' || children.length > 0;
-      const nestedFolder = children.some((child) => child.children !== undefined);
+      const nestedFolder = (node.children ?? []).some((child) => child.type === 'folder');
       if (folder) {
         if (nestedFolder) parts += 1;
         else chapters += 1;
@@ -268,6 +268,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       };
       walk(current?.manuscript ?? []);
       walk(current?.research ?? []);
+      walk(current?.trashNodes ?? []);
       const statuses = rows.flatMap((node) => node.status === undefined ? [] : [node.status]);
       const labels = rows.flatMap((node) => node.label === undefined ? [] : [node.label]);
       return [

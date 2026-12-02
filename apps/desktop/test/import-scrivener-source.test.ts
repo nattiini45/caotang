@@ -125,6 +125,17 @@ describe('the Scrivener preview', () => {
     expect(titles).not.toContain('One');
   });
 
+  it('offers Trash metadata and keeps an empty child folder structural', async () => {
+    const xml = `<ScrivenerProject Version="2.0"><LabelSettings><Labels><Label ID="1" Color="1 0 0">Red</Label></Labels></LabelSettings><StatusSettings><StatusItems><Status ID="2">Done</Status></StatusItems></StatusSettings><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="O" Type="Folder"><Title>Outer</Title><Children><BinderItem UUID="E" Type="Folder"><Title>Empty child</Title></BinderItem></Children></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="TrashFolder"><Title>Trash</Title><Children><BinderItem UUID="X" Type="Text"><Title>Trashed scene</Title><MetaData><LabelID>1</LabelID><StatusID>2</StatusID></MetaData></BinderItem></Children></BinderItem></Binder></ScrivenerProject>`;
+    const file = { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: new TextEncoder().encode(xml) };
+    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files: [file] });
+    await source.load?.(() => {}, new AbortController().signal);
+    const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
+    expect(flatten(plan.tree).find((node) => node.title === 'Outer')?.role).toBe('part');
+    expect(source.fields?.().find((field) => field.key === 'Status')?.samples).toContain('Done');
+    expect(source.fields?.().find((field) => field.key === 'Label')?.samples).toContain('Red');
+  });
+
   it('keeps media stubs by default and Trash only after the explicit choice', async () => {
     const source = scrivenerPreviewSource('ScrivenerTesting.scriv', fixtureReq());
     await source.load?.(() => {}, new AbortController().signal);
