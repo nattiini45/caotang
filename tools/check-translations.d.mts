@@ -40,11 +40,17 @@ export interface LocaleStats {
 export interface Stats {
   readonly sourceLocale: string;
   readonly locales: Readonly<Record<string, LocaleStats>>;
+  /** Each catalogue's own counts, keyed by catalogue name and then locale; written by `computeStatsForSets`. */
+  readonly catalogues?: Readonly<Record<string, Readonly<Record<string, LocaleStats>>>>;
 }
 
 export function normalisePo(content: string): string;
 export function compareCatalogues(committed: string, generated: string): readonly string[];
-export function readCatalogues(cataloguesRoot: string): Readonly<Record<string, Catalogue>>;
+export const ENTRY_CATALOGUE: string;
+export function readCatalogues(cataloguesRoot: string, name?: string): Readonly<Record<string, Catalogue>>;
+export function catalogueNames(cataloguesRoot: string): readonly string[];
+export function readCatalogueSets(cataloguesRoot: string): Readonly<Record<string, Readonly<Record<string, Catalogue>>>>;
+export function computeStatsForSets(sets: Readonly<Record<string, Readonly<Record<string, Catalogue>>>>): Stats;
 export function activeItems(catalog: PoCatalog): readonly PoItem[];
 export function icuArguments(message: string): readonly string[];
 export function positionalPlaceholders(message: string): readonly string[];
@@ -59,5 +65,6 @@ export function localeStats(catalog: PoCatalog): LocaleStats;
 export function computeStats(catalogues: Readonly<Record<string, Catalogue>>): Stats;
 export function renderStats(stats: Stats): string;
 export function readStats(path: string): Stats | undefined;
-export function extractToTemp(repoRoot: string): Readonly<Record<string, string>>;
-export function checkDrift(repoRoot: string, generated?: Readonly<Record<string, string>>): readonly string[];
+/** Extracted catalogue text, keyed by catalogue name (`messages`, `chunks/<name>`) and then locale. */
+export function extractToTemp(repoRoot: string): Readonly<Record<string, Readonly<Record<string, string>>>>;
+export function checkDrift(repoRoot: string, generated?: Readonly<Record<string, Readonly<Record<string, string>>>>): readonly string[];

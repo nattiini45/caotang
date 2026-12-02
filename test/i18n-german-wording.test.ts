@@ -6,20 +6,26 @@
  * the writer sees instead of searching the file for a word. "Turn actions" names what the writer can do with one request, so
  * the labels say "Anfrage", not "Durchgang".
  *
- * The catalogue is the committed one; nothing here extracts or compiles the repository.
+ * The catalogues are the committed ones, the entry's and every lazy chunk's (i18n.md §3.3); nothing here extracts or compiles
+ * the repository.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { i18n } from '@lingui/core';
 import { parsePoFile } from '@lingui/format-po';
 import { describe, expect, it } from 'vitest';
 
-const catalog = parsePoFile(readFileSync(resolve(__dirname, '../apps/desktop/src/i18n/locales/de/messages.po'), 'utf8'));
+const germanRoot = resolve(__dirname, '../apps/desktop/src/i18n/locales/de');
+const chunkRoot = resolve(germanRoot, 'chunks');
+const catalogs = [
+  resolve(germanRoot, 'messages.po'),
+  ...(existsSync(chunkRoot) ? readdirSync(chunkRoot).filter((file) => file.endsWith('.po')).map((file) => resolve(chunkRoot, file)) : []),
+].map((path) => parsePoFile(readFileSync(path, 'utf8')));
 
 /** Every translated message by its id, which is the English sentence the app wrote. */
 const german: Record<string, string> = Object.fromEntries(
-  catalog.items.flatMap((item) => {
+  catalogs.flatMap((catalog) => catalog.items).flatMap((item) => {
     const form = Array.isArray(item.msgstr) ? item.msgstr[0] : item.msgstr;
     return form === undefined || form === null || form.trim() === '' ? [] : [[item.msgid, form]];
   }),
