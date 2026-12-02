@@ -245,4 +245,15 @@ describe('plottrPreviewSource', () => {
     expect(new Set(threads.map((id) => id.toLowerCase())).size).toBe(threads.length);
   });
 
+
+  it('leaves out a supported picture whose encoded reference cannot fit the shared ref limit', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const id = `image-${'x'.repeat(200)}`;
+    const file = { series: { name: 'Series' }, beats: [], cards: [], images: { 1: { id, name: 'Long', data: `data:image/png;base64,${png}` } } };
+    const source = await openBytes('long-image-id.pltr', new TextEncoder().encode(JSON.stringify(file)));
+    const plan = source.plan(settings(source), { noSplit: [], sceneAt: [], chapterAt: [] });
+    expect(source.pictures?.()).toEqual([]);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('references');
+  });
+
 });

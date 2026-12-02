@@ -22781,6 +22781,11 @@ msgstr "Some pages already have searchable transcription text. The previous valu
 msgid "Some pages already point to an approved transcription document. This run is a new ghost and will not rewrite that document."
 msgstr "Some pages already point to an approved transcription document. This run is a new ghost and will not rewrite that document."
 
+#. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
+#: apps/desktop/src/import-preview/plottr-source.ts
+msgid "Some picture ids were too long to become Caotang picture references, so those pictures were left out."
+msgstr "Some picture ids were too long to become Caotang picture references, so those pictures were left out."
+
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Some review work did not finish. See the findings report before deciding whether to start a new review."

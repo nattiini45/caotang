@@ -5,7 +5,7 @@
 
 import { t } from '@lingui/core/macro';
 
-import { IMPORT_TREE_NODES_MAX, IMPORT_TREE_PICTURES_MAX } from '@caotang/bus';
+import { IMPORT_TREE_NODES_MAX, IMPORT_TREE_PICTURES_MAX, IMPORT_TREE_REF_PATTERN } from '@caotang/bus';
 import type { PlottrCard, PlottrRead } from '@caotang/import-plottr';
 
 /* lingui-set comment="Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts." */
@@ -58,15 +58,19 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const image = (id: string | undefined) => read?.images.find((item) => item.id === id);
   const supported = (item: { mime: string }): boolean => item.mime === 'image/png' || item.mime === 'image/jpeg' || item.mime === 'image/webp';
   const picturesOn = () => currentSettings?.options[PICTURES] !== false;
-  const keptImages = (): NonNullable<PlottrRead['images']> => {
+  let keptCache: { readonly source: PlottrRead; readonly images: readonly PlottrRead['images'][number][] } | undefined;
+  const keptImages = (): readonly PlottrRead['images'][number][] => {
+    if (read === null) return [];
+    if (keptCache?.source === read) return keptCache.images;
     const seen = new Set<string>();
-    const kept = [];
-    for (const item of read?.images ?? []) {
-      if (!supported(item) || seen.has(item.id)) continue;
+    const kept: PlottrRead['images'][number][] = [];
+    for (const item of read.images) {
+      if (!supported(item) || seen.has(item.id) || !IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))) continue;
       seen.add(item.id);
       kept.push(item);
       if (kept.length === IMPORT_TREE_PICTURES_MAX) break;
     }
+    keptCache = { source: read, images: kept };
     return kept;
   };
   const imageIsKept = (item: { mime: string } | undefined): boolean => item !== undefined && keptImages().includes(item as PlottrRead['images'][number]);
@@ -197,12 +201,15 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
       scene.sceneMeta = { ...(scene.sceneMeta ?? {}), threads: names.map((name) => ({ id: name, payoff: `pending-node:${payoff.id}`, note: t`Imported Plottr plotline` })) };
     }
     for (const name of dropped) losses.push({ message: t`The plotline ${{ value: name }} had no other scene to use as its payoff.` });
-    if (data.books.length > 1 && unresolvedCards.length > 0) losses.push({ message: t`Series-level cards with no book were not imported rather than copied into every book.` });
+    if (data.books.length > 1 && unresolvedCards.length > 0) losses.push({ count: unresolvedCards.length, message: t`Series-level cards with no book were not imported rather than copied into every book.` });
     if (caseFoldedOut.length > 0) losses.push({ message: t`Plotlines differing only by letter case cannot stay distinct in Caotang; these were not imported as threads: ${{ value: caseFoldedOut.join(', ') }}` });
     if (data.lines.some((line) => line.series && data.books.length > 1)) losses.push({ message: t`Series-level plotlines outside the chosen book were not imported.` });
     if (data.unknownKeys.length > 0) losses.push({ message: t`Unknown Plottr fields were left out: ${{ value: data.unknownKeys.join(', ') }}` });
     if (data.images.some((item) => !supported(item))) losses.push({ message: t`Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP.` });
-    const supportedCount = new Set(data.images.filter(supported).map((item) => item.id)).size;
+    const supportedImages = data.images.filter(supported);
+    const invalidRefCount = new Set(supportedImages.filter((item) => !IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))).map((item) => item.id)).size;
+    if (invalidRefCount > 0) losses.push({ count: invalidRefCount, message: t`Some picture ids were too long to become Caotang picture references, so those pictures were left out.` });
+    const supportedCount = new Set(supportedImages.map((item) => item.id)).size;
     if (supportedCount > IMPORT_TREE_PICTURES_MAX) losses.push({ message: t`Only the first ${{ count: IMPORT_TREE_PICTURES_MAX }} pictures can go in one import batch; later pictures were left out.` });
     if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded Plottr images were left out because they exceed the image limits.` });
     return { tree: roots, blocks, losses, scenes: scenes.length, words };
