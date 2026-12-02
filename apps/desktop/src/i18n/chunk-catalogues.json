@@ -1,0 +1,31 @@
+[
+  {
+    "name": "settings",
+    "include": [
+      "apps/desktop/src/app/context-preview.ts",
+      "apps/desktop/src/app/mcp-model.ts",
+      "apps/desktop/src/app/provider-details.ts",
+      "apps/desktop/src/app/provider-setup-model.ts",
+      "apps/desktop/src/components/AgentModeSettings.tsx",
+      "apps/desktop/src/components/AgentRulesSettings.tsx",
+      "apps/desktop/src/components/AgentSessionData.tsx",
+      "apps/desktop/src/components/CoherenceSettings.tsx",
+      "apps/desktop/src/components/ContextSection.tsx",
+      "apps/desktop/src/components/HookSettings.tsx",
+      "apps/desktop/src/components/MacrosPanel.tsx",
+      "apps/desktop/src/components/McpCatalog.tsx",
+      "apps/desktop/src/components/McpHookSettings.tsx",
+      "apps/desktop/src/components/McpSection.tsx",
+      "apps/desktop/src/components/ModelHookSettings.tsx",
+      "apps/desktop/src/components/PictureStorageMeter.tsx",
+      "apps/desktop/src/components/ProfileEditor.tsx",
+      "apps/desktop/src/components/ProjectServer.tsx",
+      "apps/desktop/src/components/ProviderFormParts.tsx",
+      "apps/desktop/src/components/ProviderSetup.tsx",
+      "apps/desktop/src/components/RequestParamsFields.tsx",
+      "apps/desktop/src/components/Settings.tsx",
+      "apps/desktop/src/components/UsagePanel.tsx",
+      "apps/desktop/src/components/provider-probe-message.ts"
+    ]
+  }
+]

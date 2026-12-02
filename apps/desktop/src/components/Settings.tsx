@@ -78,6 +78,7 @@ import { formatCount, useComposingEnter } from './shared.js';
 import { Modal, useModalDialog } from './modal.js';
 import { UsagePanel } from './UsagePanel.js';
 import { probeFailureMessage } from './provider-probe-message.js';
+export { settingsCatalogueReady } from './settings-catalogue.js';
 
 /** A message beside a form: inline, next to what it is about, and never a toast alone. */
 interface FormFeedback {

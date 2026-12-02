@@ -10,5 +10,29 @@
       "sameAsEnglish": 128,
       "completion": 100
     }
+  },
+  "catalogues": {
+    "chunks/settings": {
+      "de": {
+        "total": 678,
+        "translated": 678,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 24,
+        "completion": 100
+      }
+    },
+    "messages": {
+      "de": {
+        "total": 5227,
+        "translated": 5227,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 113,
+        "completion": 100
+      }
+    }
   }
 }

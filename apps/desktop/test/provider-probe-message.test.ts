@@ -4,6 +4,8 @@ import { ProviderError } from '@caotang/gateway';
 import { probeFailureOf, type ProbeFailure } from '../src/app/provider-probe.js';
 import { probeFailureMessage } from '../src/components/provider-probe-message.js';
 import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+// The probe message renders inside the lazy Settings chunk, which registers its own catalogue first (i18n.md §3.3).
+import '../src/components/settings-catalogue.js';
 
 afterEach(() => { activateEnglish(); });
 

@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { McpApp } from '../src/app/mcp.js';
 import { McpSection } from '../src/components/McpSection.js';
 import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+// McpSection runs inside the lazy Settings chunk, which registers its own catalogue first (i18n.md §3.3).
+import '../src/components/settings-catalogue.js';
 
 const GERMAN: Record<HealthFailureReason, string> = {
   network: 'Der Server hat nicht geantwortet. Prüfen Sie die Adresse oben und wählen Sie dann Verbinden, um es erneut zu versuchen.',
