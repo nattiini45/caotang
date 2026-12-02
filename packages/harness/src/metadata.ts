@@ -49,10 +49,12 @@ import { BRIEF_REPLY_MAX_CHARS } from './tools/ports.js';
  * for the turn (agent-harness §3). Each module declares its own rows' class, as it declares their risk, and
  * `test/spec-parity.test.ts` reads the core rows back out of §3.
  *
- * **`externalOnly` rows are the MCP server's.** The host-model rows (`scene.brief`, `scene.apply`, `dialogue.brief`, `dialogue.apply`, `shots.brief` and `shots.apply`) are
- * registry rows so that their schema, risk, caps and description are declared once and held to the same parity tests, but the in-app agent
- * never sees them: the planner does not declare them, `tool.search` does not offer them and the app wires no port. `mirrors` names the
- * in-app row each stands for, so a rule written for that row holds for the pair (agent-harness §3, "External-only rows").
+ * **`externalOnly` rows are the MCP server's.** The first-load host-model rows (`scene.brief`, `scene.apply`, `dialogue.brief`, `dialogue.apply`,
+ * `shots.brief` and `shots.apply`) are registry rows so that their schema, risk, caps and description are declared once and held to the same
+ * parity tests, but the in-app agent never sees them: the planner does not declare them, `tool.search` does not offer them and the app wires
+ * no port. The synopsis pair's rows are declared with its host-only implementation instead, keeping the newest external contract out of the app's
+ * first-load registry. `mirrors` names the in-app row each stands for, so a rule written for that row holds for the pair (agent-harness §3,
+ * "External-only rows").
  *
  * **`response_token_cap` values.** agent-harness.md states three caps: ~8k for
  * `binder.read_tree`, 25k for `doc.read` and 8k for `codex.read`. The rest are
@@ -105,6 +107,8 @@ export const TOOL_NAMES = [
   // The host-model pairs, served to the MCP server only (agent-harness §3, "External-only rows").
   'scene.brief',
   'scene.apply',
+  'synopsis.brief',
+  'synopsis.apply',
   'shots.brief',
   'shots.apply',
   'dialogue.brief',
@@ -114,6 +118,9 @@ export const TOOL_NAMES = [
 ] as const;
 
 export type ToolName = (typeof TOOL_NAMES)[number];
+
+/** The rows the app's first-load registry declares. The synopsis host-model pair joins only where a host exposes it. */
+export type CoreToolName = Exclude<ToolName, 'synopsis.brief' | 'synopsis.apply'>;
 
 /**
  * §3's `risk` column, plus `meta` for the one row that is protocol.
@@ -157,6 +164,11 @@ export interface ToolMetadata {
    * mirrored tool's prompt stays out of this row's, so an outside host cannot reach through a brief or an apply what the agent cannot.
    */
   readonly mirrors?: ToolName;
+  /**
+   * The decoded prose this row writes, when it sits inside an encoded parameter rather than in a prose field. Host-only rows declare
+   * this in their own module, so the decoder loads only where the row is served; hooks call it inside the runner's failure handling.
+   */
+  readonly hookProse?: (params: Readonly<Record<string, unknown>>) => string;
   /** Extra search terms for a deferred row (its module, synonyms). Matched by `tool.search`, never shown to the model. */
   readonly keywords?: readonly string[];
   /**
@@ -548,7 +560,7 @@ const ROWS: readonly ToolRow[] = [
 ];
 
 /** The table, each row joined to its `targets` (targets.ts). */
-export const TOOL_METADATA: readonly ToolMetadata[] = ROWS.map((row) => ({ ...row, targets: TOOL_TARGETS[row.name] }));
+export const TOOL_METADATA: readonly ToolMetadata[] = ROWS.map((row) => ({ ...row, targets: TOOL_TARGETS[row.name as CoreToolName] }));
 
 /** Looks a name up in the metadata table. Undefined for a name that is not a tool. */
 export function metadataFor(name: string): ToolMetadata | undefined {
@@ -561,7 +573,7 @@ export function metadataFor(name: string): ToolMetadata | undefined {
  * Throws for a name the table does not hold: a missing row is a defect in this
  * module, and a silent default would cap a response at a number nobody chose.
  */
-export function capOf(name: ToolName): number {
+export function capOf(name: CoreToolName): number {
   const meta = metadataFor(name);
   if (meta === undefined) throw new Error(`no metadata row for tool "${name}"`);
   return meta.response_token_cap;

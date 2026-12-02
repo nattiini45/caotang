@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { synopsisToolEntries } from '../../src/tools/synopsis-external.js';
 import { makeHarness } from '../fixtures.js';
 
 const PATH = resolve(__dirname, 'input-schemas.json');
@@ -15,7 +16,7 @@ const PATH = resolve(__dirname, 'input-schemas.json');
 describe('the input schemas', () => {
   it('are byte-identical to the stored schemas of every row', () => {
     const current: Record<string, unknown> = {};
-    for (const tool of makeHarness().tools()) current[tool.name] = tool.schema;
+    for (const tool of makeHarness({ additionalEntries: synopsisToolEntries() }).tools()) current[tool.name] = tool.schema;
     const text = `${JSON.stringify(current, null, 2)}\n`;
     if (process.env['CAOTANG_UPDATE_GOLDEN'] === '1') writeFileSync(PATH, text);
     const stored = readFileSync(PATH, 'utf8').replace(/\r\n/g, '\n');

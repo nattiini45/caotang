@@ -23,7 +23,7 @@ import type { ProjectState } from '@caotang/store';
 import { failure } from './errors.js';
 import { resolveNode, CONTAINER, DOCUMENT, TARGET, type NodeFilter } from './resolve.js';
 import type { CallTargets } from './rules.js';
-import type { ToolName } from './metadata.js';
+import type { CoreToolName } from './metadata.js';
 import type { CallParams } from './types.js';
 
 export type TargetsFn = (params: CallParams, state: ProjectState) => Result<CallTargets, CommandError>;
@@ -68,7 +68,7 @@ function oneContainer(access: 'reads' | 'both'): TargetsFn {
 }
 
 /** Documents named in a list param, read and/or written. */
-function docList(key: string, access: 'reads' | 'writes' | 'both'): TargetsFn {
+export function docList(key: string, access: 'reads' | 'writes' | 'both'): TargetsFn {
   return (params, state) => {
     const ids = resolveAll(state, strings(params[key]), DOCUMENT, 'document', key);
     if (!ids.ok) return ids;
@@ -225,7 +225,7 @@ function comicBook(access: 'writes' | 'both'): TargetsFn {
   };
 }
 
-export const TOOL_TARGETS: Readonly<Record<ToolName, ToolTargets>> = {
+export const TOOL_TARGETS: Readonly<Record<CoreToolName, ToolTargets>> = {
   'project.overview': 'project',
   'binder.read_tree': readTree,
   'doc.read': oneDoc('reads'),

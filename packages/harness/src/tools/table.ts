@@ -17,8 +17,8 @@ import { PROMPT_PACK_TOOL_ENTRIES } from '@caotang/video-prompt-pack';
 import { toResultSchema } from '@caotang/bus';
 
 import { invalidParams } from '../errors.js';
-import { metadataFor, TOOL_METADATA, type ToolMetadata, type ToolName } from '../metadata.js';
-import { RESULT_CLOSED, RESULT_SPECS, type CallableToolName } from '../results.js';
+import { metadataFor, TOOL_METADATA, type CoreToolName, type ToolMetadata, type ToolName } from '../metadata.js';
+import { RESULT_CLOSED, RESULT_SPECS, type CallableToolName, type CoreCallableToolName } from '../results.js';
 import { toJsonSchema, type JsonSchema, type ObjectSpec } from '../schema.js';
 import type { NativeEntry, PortEntry, PortToolName, PrepareFn, ProtocolEntry, ToolEntry } from '../types.js';
 import { planParams } from '../plan.js';
@@ -77,7 +77,7 @@ function portDefinition(port: PortToolName, params: ObjectSpec, refine?: Refine)
   return { kind: 'port', port, params, ...(refine === undefined ? {} : { refine }) };
 }
 
-const DEFINITIONS: Readonly<Record<ToolName, Definition>> = {
+const DEFINITIONS: Readonly<Record<CoreToolName, Definition>> = {
   'project.overview': { kind: 'native', params: projectOverviewParams, prepare: prepareProjectOverview },
   'binder.read_tree': { kind: 'native', params: readTreeParams, prepare: prepareReadTree },
   'doc.read': { kind: 'native', params: docReadParams, prepare: prepareDocRead, refine: refineDocRead },
@@ -199,7 +199,7 @@ function coherenceDefinition(name: CoherenceToolName): Definition {
   };
 }
 
-function requireMetadata(name: ToolName): ToolMetadata {
+function requireMetadata(name: CoreToolName): ToolMetadata {
   const meta = metadataFor(name);
   if (meta === undefined) throw new Error(`tool "${name}" has a definition but no metadata row`);
   return meta;
@@ -211,12 +211,12 @@ export function buildEntries(): ReadonlyMap<ToolName, ToolEntry> {
   for (const meta of TOOL_METADATA) {
     if (!(meta.name in DEFINITIONS)) throw new Error(`tool "${meta.name}" has a metadata row but no definition`);
   }
-  for (const name of Object.keys(DEFINITIONS) as ToolName[]) {
+  for (const name of Object.keys(DEFINITIONS) as CoreToolName[]) {
     const definition = DEFINITIONS[name];
     const meta = requireMetadata(name);
     const base = { meta, params: definition.params, schema: toJsonSchema(definition.params) };
     const declare = (): { readonly result: ObjectSpec; readonly resultSchema: JsonSchema; readonly resultClosed: boolean } => {
-      const result = RESULT_SPECS[name as CallableToolName];
+      const result = RESULT_SPECS[name as CoreCallableToolName];
       const resultClosed = RESULT_CLOSED.has(name as CallableToolName);
       return { result, resultSchema: toResultSchema(result, resultClosed), resultClosed };
     };
