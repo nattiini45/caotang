@@ -51,7 +51,7 @@ export type {
 } from './handlers.js';
 export type { DialectCause, DialectNotice } from './dialect.js';
 export { sniffDialect } from './dialect.js';
-export { insertionOf, parse, parseFragment, parseWithDiagnostics, serialize } from './pipeline.js';
+export { canonicalizeBody, canonicalizeBodyWithWarnings, insertionOf, parse, parseFragment, parseWithDiagnostics, serialize } from './pipeline.js';
 export {
   canonicalizeFootnoteTree,
   footnoteKey,

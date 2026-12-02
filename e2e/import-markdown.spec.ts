@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved, chooseInterfaceLanguage } from './support.js';
+import { binderTitle, bodyOf, chooseInterfaceLanguage, createProject, freezeClock, traceNames, treeOf, waitForSaved } from './support.js';
 
 const MARKDOWN = [
   '---',
@@ -128,6 +128,36 @@ test('a stored import activity row renders in German after the interface languag
   const newest = page.getByRole('list', { name: 'Aktivität' }).getByRole('listitem').first();
   await expect(newest).toContainText('3 Dokumente, 2 Ordner importiert');
   await expect(newest.getByRole('button', { name: 'Rückgängig: 3 Dokumente, 2 Ordner importiert' })).toBeVisible();
+});
+
+
+test('foreign Markdown spelling is normalized inside the import’s one undo step (#950)', async ({ page }) => {
+  await page.clock.install();
+  await createProject(page, 'Markdown Canonical Import');
+  await chooseFile(page, '# Chapter One\n\nSee *door* now.\n\n* one\n* two\n\n# Chapter Two\n\nLater.\n');
+
+  const dialog = page.getByRole('dialog', { name: 'Import “novel.md”' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  const tree = await treeOf(page);
+  const chapter = tree.find((node) => node.title === 'Chapter One');
+  const scene = tree.find((node) => node.parentId === chapter?.id && node.type === 'document');
+  expect(scene).toBeDefined();
+  expect(await bodyOf(page, scene?.id ?? '')).toBe('See _door_ now.\n\n- one\n- two\n');
+
+  await freezeClock(page);
+  await binderTitle(page, scene?.title ?? '').click();
+  await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
+  await page.clock.runFor(1_000);
+  expect((await traceNames(page)).filter((name) => name === 'doc.write')).toEqual([]);
+  await page.clock.resume();
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await waitForSaved(page);
+  expect((await treeOf(page)).some((node) => node.title === 'Chapter One')).toBe(false);
 });
 
 test('a Markdown folder orders files naturally, imports relative pictures and writes one undo step', async ({ page }, testInfo) => {
