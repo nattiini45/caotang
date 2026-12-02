@@ -59,6 +59,28 @@ describe('readScrivener', () => {
   });
 
 
+  it('reads compile-inclusion omission rules without dropping ambiguous items', async () => {
+    const scrivxPath = 'ScrivenerTesting.scrivx';
+    const original = new TextDecoder().decode(await diskArchive(fixture).read(scrivxPath).then((read) => {
+      if (!read.ok) throw read.error;
+      return read.value;
+    }));
+    const openingUuid = 'A9C97B44-46C8-4CA8-8F28-B8C0606A58EF';
+    const withoutYes = original.replace(new RegExp(`(UUID="${openingUuid}"[\\s\\S]*?)<IncludeInCompile>Yes</IncludeInCompile>`), '$1');
+    const ambiguousEmpty = withoutYes.replace(/(UUID="29C9D389-1CBD-495F-B53E-D318FE1FD2E7"[\s\S]*?)<MetaData><IncludeInCompile>No<\/IncludeInCompile><\/MetaData>/, '$1<MetaData/>');
+    expect(ambiguousEmpty).not.toBe(withoutYes);
+    const files = diskFiles(fixture).map((file) => file.path !== scrivxPath ? file : { ...file, read: async () => new TextEncoder().encode(ambiguousEmpty) });
+    const opened = openFolder(files);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const all = flatten(result.value.manuscript);
+    expect(all.find((node) => node.id === openingUuid)?.includeInCompile).toBe(false);
+    expect(all.find((node) => node.title === "Scene that's excluded")?.includeInCompile).toBe(true);
+  });
+
   it('never reads external media bytes while reading the binder', async () => {
     const base = diskArchive(fixture);
     const reads: string[] = [];

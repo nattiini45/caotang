@@ -204,7 +204,7 @@
                                         </BinderItem>
                                         <BinderItem UUID="29C9D389-1CBD-495F-B53E-D318FE1FD2E7" Type="Text" Created="2026-05-08 15:59:51 -0700" Modified="2026-05-08 16:00:28 -0700">
                                             <Title>Scene that's excluded</Title>
-                                            <MetaData/>
+                                            <MetaData><IncludeInCompile>No</IncludeInCompile></MetaData>
                                             <TextSettings>
                                                 <TextSelection>392,0</TextSelection>
                                             </TextSettings>

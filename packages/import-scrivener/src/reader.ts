@@ -214,7 +214,13 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     const binderType = element.attributes.find((attribute) => attribute.local === 'Type')?.value ?? 'Text';
     const declaredTitle = directText(firstChild(element, 'Title'));
     const meta = firstChild(element, 'MetaData');
-    const include = directText(firstChild(meta ?? EMPTY_ELEMENT, 'IncludeInCompile')) === 'Yes';
+    const includeElement = firstChild(meta ?? EMPTY_ELEMENT, 'IncludeInCompile');
+    const includeValue = directText(includeElement);
+    // Windows can omit IncludeInCompile instead of writing No when the box is cleared; in that serialization the rest of
+    // MetaData stays behind. An absent or empty MetaData block is ambiguous, so it keeps the safer default: included.
+    const include = includeElement !== undefined
+      ? includeValue !== 'No'
+      : meta === undefined || !meta.children.some((child) => child.type === 'element');
     const label = labelOf.get(directText(firstChild(meta ?? EMPTY_ELEMENT, 'LabelID')));
     const status = statusOf.get(directText(firstChild(meta ?? EMPTY_ELEMENT, 'StatusID')));
     const keywords = childElements(firstChild(element, 'Keywords') ?? EMPTY_ELEMENT, 'KeywordID')
