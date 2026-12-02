@@ -1610,13 +1610,7 @@
 }
 
 .scrivener-drop {
-  border: 1px dashed var(--border-strong, currentColor);
-  border-radius: 8px;
-  display: grid;
-  gap: 0.35rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
   padding: 0.7rem;
-}
-
-.scrivener-drop p {
-  margin: 0;
 }
