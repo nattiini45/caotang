@@ -11,6 +11,8 @@ import type { KankaError, KankaImport } from '@caotang/import-kanka';
 import { codexTypeOf, isHeicBytes } from '@caotang/import-kanka';
 import { checkHeic, isPictureRefusal, type PictureDecoder } from '@caotang/pictures';
 
+import { browserPictureDecoder } from '../app/picture-decoder.js';
+
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
@@ -87,7 +89,7 @@ function jpegSize(bytes: Uint8Array): { width: number; height: number } | undefi
  * The committing browser's HEIC answer, after the pure Worker read. Safari converts a HEIC to JPEG before the strict picture
  * pipeline sees it; elsewhere that one picture leaves the batch as a named loss instead of refusing the campaign.
  */
-export async function prepareKankaHeicPictures(read: KankaImport, decoder?: PictureDecoder | null): Promise<void> {
+export async function prepareKankaHeicPictures(read: KankaImport, decoder: PictureDecoder | null | undefined = browserPictureDecoder()): Promise<void> {
   const hostDecoder = decoder ?? undefined;
   for (const asset of [...read.assets]) {
     const data = read.assetData.get(asset.ref);
@@ -126,7 +128,7 @@ function stripImages(md: string): string {
 }
 
 /** A Kanka campaign export in the preview, read in the Worker. */
-export function kankaPreviewSource(fileName: string, bytes: Uint8Array, decoder?: PictureDecoder | null): ImportPreviewSource {
+export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
   const host = new ReaderHost();
   const openReq: ReaderOpen = { kind: 'open', reader: 'kanka', bytes };
   let current: KankaImport | null = null;
@@ -154,7 +156,7 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array, decoder?
     if (reply.kind !== 'kanka') throw new Error(t`It is not a Kanka import.`);
     if (!reply.result.ok) throw new Error(kankaErrorText(reply.result.error));
     current = reply.result.value;
-    await prepareKankaHeicPictures(current, decoder);
+    await prepareKankaHeicPictures(current);
     return current;
   };
 

@@ -599,7 +599,7 @@ export function Binder(props: BinderProps): ReactNode {
         </button>
       </div>
       <ScriptImportActions session={session}>
-        <ManuscriptImportActions decoder={session.pictureDecoder} />
+        <ManuscriptImportActions />
       </ScriptImportActions>
       <BinderFilterBar session={session} />
       {filtered !== null && filtered.matchCount === 0 ? (
