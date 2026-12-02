@@ -1,0 +1,244 @@
+/* The windowed desktop (window-manager.md §4, §5): Glass 2 materials from tokens/modern.css, positions from CSS custom properties. */
+
+:root[data-shell='modern'] .wm-root {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 48px;
+  grid-template-columns: minmax(0, 1fr);
+  z-index: 1;
+}
+
+/* Notices take their own row above the desktop, so a banner never covers a title bar. */
+:root[data-shell='modern'] .wm-root > .modern-notices {
+  grid-row: 1;
+  position: relative;
+  inset: auto;
+  justify-self: center;
+  transform: none;
+  margin-block: 8px;
+}
+
+:root[data-shell='modern'] .wm-desktop {
+  position: relative;
+  grid-row: 2;
+  min-block-size: 0;
+  /* clip, not hidden: a hidden box still scrolls when focus lands on a window that hangs off its edge. */
+  overflow: clip;
+  contain: layout paint;
+}
+
+:root[data-shell='modern'] .wm-window {
+  position: absolute;
+  inset-block-start: 0;
+  left: 0;
+  transform: translate(var(--wm-x, 0), var(--wm-y, 0));
+  inline-size: var(--wm-w, 480px);
+  block-size: var(--wm-h, 320px);
+  z-index: var(--wm-z, 1);
+  display: grid;
+  grid-template-rows: 36px 1fr;
+  border-radius: var(--radius-lg);
+  background: var(--surface-page);
+  color: var(--ink);
+  box-shadow: var(--elev-3);
+  outline: 1px solid var(--line);
+  contain: layout style;
+  transition: none;
+}
+
+:root[data-shell='modern'] .wm-window[data-focused] {
+  outline-color: var(--line-strong);
+  box-shadow: var(--elev-glass), var(--elev-3);
+}
+
+:root[data-shell='modern'] .wm-window[data-state='maximised'],
+:root[data-shell='modern'] .wm-window[data-state='snapped'] {
+  border-radius: 0;
+}
+
+:root[data-shell='modern'] .wm-window[data-keyboard-mode] {
+  outline: var(--focus-width) dashed var(--focus);
+}
+
+:root[data-shell='modern'] .wm-window:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+:root[data-shell='modern'] .wm-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px;
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: var(--mat-thick-bg);
+  border-block-end: 1px solid var(--line);
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+
+:root[data-shell='modern'] .wm-window:not([data-focused]) .wm-titlebar {
+  color: var(--ink-soft);
+}
+
+:root[data-shell='modern'] .wm-title {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+:root[data-shell='modern'] .wm-controls {
+  display: flex;
+  gap: 2px;
+}
+
+:root[data-shell='modern'] .wm-control {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+}
+
+:root[data-shell='modern'] .wm-control:hover {
+  background: var(--accent-soft);
+}
+
+:root[data-shell='modern'] .wm-control:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 1px;
+}
+
+:root[data-shell='modern'] .wm-glyph {
+  inline-size: 10px;
+  block-size: 10px;
+  border-color: currentColor;
+  border-style: solid;
+  border-width: 0;
+}
+
+:root[data-shell='modern'] .wm-glyph-minimise { border-block-end-width: 1.5px; }
+:root[data-shell='modern'] .wm-glyph-maximise { border-width: 1.5px; }
+:root[data-shell='modern'] .wm-glyph-restore { border-width: 1.5px; box-shadow: 2px -2px 0 -0.5px currentColor; inline-size: 8px; block-size: 8px; }
+:root[data-shell='modern'] .wm-glyph-menu { border-width: 1.5px 0; block-size: 7px; }
+:root[data-shell='modern'] .wm-glyph-close {
+  background: linear-gradient(45deg, transparent 45%, currentColor 45% 55%, transparent 55%),
+    linear-gradient(-45deg, transparent 45%, currentColor 45% 55%, transparent 55%);
+}
+
+:root[data-shell='modern'] .wm-body {
+  position: relative;
+  min-block-size: 0;
+  overflow: auto;
+}
+
+:root[data-shell='modern'] .wm-handle {
+  position: absolute;
+  touch-action: none;
+}
+
+:root[data-shell='modern'] .wm-handle[data-edge='n'] { inset: -6px 12px auto; block-size: 6px; cursor: ns-resize; }
+:root[data-shell='modern'] .wm-handle[data-edge='s'] { inset: auto 12px -6px; block-size: 6px; cursor: ns-resize; }
+:root[data-shell='modern'] .wm-handle[data-edge='e'] { top: 12px; bottom: 12px; right: -6px; inline-size: 6px; cursor: ew-resize; }
+:root[data-shell='modern'] .wm-handle[data-edge='w'] { top: 12px; bottom: 12px; left: -6px; inline-size: 6px; cursor: ew-resize; }
+:root[data-shell='modern'] .wm-handle[data-edge='ne'] { top: -6px; right: -6px; inline-size: 12px; block-size: 12px; cursor: nesw-resize; }
+:root[data-shell='modern'] .wm-handle[data-edge='sw'] { bottom: -6px; left: -6px; inline-size: 12px; block-size: 12px; cursor: nesw-resize; }
+:root[data-shell='modern'] .wm-handle[data-edge='nw'] { top: -6px; left: -6px; inline-size: 12px; block-size: 12px; cursor: nwse-resize; }
+:root[data-shell='modern'] .wm-handle[data-edge='se'] { bottom: -6px; right: -6px; inline-size: 12px; block-size: 12px; cursor: nwse-resize; }
+
+:root[data-shell='modern'] .wm-snap-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(var(--wm-x), var(--wm-y));
+  inline-size: var(--wm-w);
+  block-size: var(--wm-h);
+  z-index: 9999;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent);
+  pointer-events: none;
+  transition: transform var(--dur-1) var(--ease-standard), inline-size var(--dur-1) var(--ease-standard);
+}
+
+:root[data-shell='modern'] .wm-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--on-glass);
+}
+
+:root[data-shell='modern'] .wm-taskbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  grid-row: 3;
+  grid-column: 1;
+  inline-size: 100%;
+  box-sizing: border-box;
+  padding-inline: 12px;
+  border-block-start: 1px solid var(--line);
+}
+
+:root[data-shell='modern'] .wm-tray {
+  grid-row: 3;
+  grid-column: 1;
+  justify-self: end;
+  align-self: center;
+  padding-inline: 12px;
+}
+
+:root[data-shell='modern'] .wm-task {
+  min-block-size: 36px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+:root[data-shell='modern'] .wm-task[data-state='closed'] {
+  color: var(--ink-soft);
+}
+
+:root[data-shell='modern'] .wm-task[data-state='open'] {
+  box-shadow: inset 0 -2px 0 var(--line-strong);
+}
+
+:root[data-shell='modern'] .wm-task[aria-pressed='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-shell='modern'] .wm-task:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  :root[data-shell='modern'] .wm-window { outline: 1px solid CanvasText; }
+  :root[data-shell='modern'] .wm-window[data-focused] { outline: 2px solid Highlight; }
+  :root[data-shell='modern'] .wm-task[aria-pressed='true'] { outline: 2px solid Highlight; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell='modern'] .wm-snap-preview { transition: none; }
+}
+
+:root[data-shell='modern'][data-motion='reduced'] .wm-snap-preview {
+  transition: none;
+}

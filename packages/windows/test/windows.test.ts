@@ -65,6 +65,18 @@ describe('opening and focus', () => {
     expect(win(two, 'codex:b').rect.x - win(two, 'binder:a').rect.x).toBe(32);
   });
 
+  it('a repeated maximise keeps the snap zone a restore returns to', () => {
+    const l = run([
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'snap', id: 'binder:a', zone: 'start-half' },
+      { type: 'maximise', id: 'binder:a' },
+      { type: 'maximise', id: 'binder:a' },
+      { type: 'restore', id: 'binder:a' },
+    ]);
+    expect(win(l, 'binder:a').state).toBe('snapped');
+    expect(win(l, 'binder:a').snap).toBe('start-half');
+  });
+
   it('cycles windows by recency and skips minimised ones', () => {
     let l = run([
       { type: 'open', kind: 'binder', key: 'a' },
@@ -199,13 +211,16 @@ describe('minimise, restore, maximise, close', () => {
     expect(run([{ type: 'restore', id: 'binder:a' }], l).focused).toBe('binder:a');
   });
 
-  it('keeps the original restore rect through snap then maximise', () => {
-    const l = run([
+  it('restores a maximised snapped window to its zone, then to the rect it had before the snap', () => {
+    let l = run([
       { type: 'snap', id: 'binder:a', zone: 'start-half' },
       { type: 'maximise', id: 'binder:a' },
-      { type: 'restore', id: 'binder:a' },
     ], base());
-    expect(win(l, 'binder:a').rect).toEqual({ x: 100, y: 100, w: 400, h: 300 });
+    expect(win(l, 'binder:a')).toMatchObject({ state: 'maximised', snap: 'start-half' });
+    l = run([{ type: 'restore', id: 'binder:a' }], l);
+    expect(win(l, 'binder:a')).toMatchObject({ state: 'snapped', snap: 'start-half', rect: zoneRect('start-half', DESKTOP) });
+    l = run([{ type: 'restore', id: 'binder:a' }], l);
+    expect(win(l, 'binder:a')).toMatchObject({ state: 'normal', rect: { x: 100, y: 100, w: 400, h: 300 } });
   });
 
   it('closes a window, clears the preset and focuses the next one', () => {

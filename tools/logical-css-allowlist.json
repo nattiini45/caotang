@@ -66,6 +66,54 @@
       "context": ".av-mode-indicator",
       "property": "left",
       "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-window",
+      "property": "left",
+      "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-handle[data-edge='e']",
+      "property": "right",
+      "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-handle[data-edge='w']",
+      "property": "left",
+      "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-handle[data-edge='ne']",
+      "property": "right",
+      "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-handle[data-edge='sw']",
+      "property": "left",
+      "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-handle[data-edge='nw']",
+      "property": "left",
+      "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-handle[data-edge='se']",
+      "property": "right",
+      "count": 1
+    },
+    {
+      "file": "components/shell/windows/window-manager.css",
+      "context": ":root[data-shell='modern'] .wm-snap-preview",
+      "property": "left",
+      "count": 1
     }
   ]
 }

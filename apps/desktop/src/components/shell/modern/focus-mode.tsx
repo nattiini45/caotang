@@ -19,7 +19,7 @@ import type { ShellRegions } from '../regions.js';
 import './focus-modern.css';
 
 /** What fades in focus mode, with the menus it opens: the pointer over any of them, or keyboard focus in one, keeps them shown. */
-export const FOCUS_CHROME = ['.modern-ornament', '.modern-binder', '.scene-info', '.modern-companion', '.modern-menu-popover', '.modern-popover'].join();
+export const FOCUS_CHROME = ['.modern-ornament', '.modern-binder', '.scene-info', '.modern-companion', '.modern-menu-popover', '.modern-popover', ".wm-window:not([data-kind='document'])", '.wm-taskbar'].join();
 /** How near an edge of the window the pointer brings them back, in CSS px. */
 export const EDGE_PX = 56;
 /** How long they stay after nothing holds them any more, in ms. */

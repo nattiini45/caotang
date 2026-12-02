@@ -6036,7 +6036,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "Back to the editor"
 msgstr ""
 
@@ -10568,6 +10568,7 @@ msgstr ""
 msgid "Focus document text"
 msgstr ""
 
+#. Modern interface: the stage and the page.
 #. Modern interface: the stage and the page.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
@@ -21647,7 +21648,7 @@ msgstr ""
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the agent"
 msgstr ""
 
@@ -22085,7 +22086,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the codex"
 msgstr ""
 
@@ -22184,7 +22185,7 @@ msgstr ""
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/narrow-model.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the corkboard"
 msgstr ""
 
@@ -23243,7 +23244,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the pictures"
 msgstr ""
 
@@ -24238,7 +24239,7 @@ msgstr ""
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the timeline"
 msgstr ""
 
@@ -24369,6 +24370,11 @@ msgstr ""
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "The whole turn"
+msgstr ""
+
+#. Modern interface: the stage and the page.
+#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+msgid "the windows"
 msgstr ""
 
 #. Interpolated values: count, stamp, titles
