@@ -849,3 +849,31 @@ Initial: `empty`. Final: none.
 | `empty` | `open` | `open` |
 | `open` | `close` | `empty`, `open` |
 | `open` | `open` | `open` |
+
+## windows.window
+
+Initial: `opening`. Final: `closed`.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `closed` | — | — |
+| `maximised` | `close` | `closed` |
+| `maximised` | `minimise` | `minimised` |
+| `maximised` | `move` | `normal` |
+| `maximised` | `restore` | `normal` |
+| `maximised` | `snap` | `snapped` |
+| `minimised` | `close` | `closed` |
+| `minimised` | `restore` | `maximised`, `normal`, `snapped` |
+| `normal` | `close` | `closed` |
+| `normal` | `maximise` | `maximised` |
+| `normal` | `minimise` | `minimised` |
+| `normal` | `move` | `normal` |
+| `normal` | `snap` | `snapped` |
+| `opening` | `close` | `closed` |
+| `opening` | `loaded` | `maximised`, `normal`, `snapped` |
+| `snapped` | `close` | `closed` |
+| `snapped` | `maximise` | `maximised` |
+| `snapped` | `minimise` | `minimised` |
+| `snapped` | `move` | `normal` |
+| `snapped` | `restore` | `normal` |
+| `snapped` | `snap` | `snapped` |
