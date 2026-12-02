@@ -261,10 +261,15 @@ const parseWithDiagnosticsSync = (body: string, withDialect = true): ParseResult
 export const parseWithDiagnostics = async (body: string): Promise<ParseResult> => parseWithDiagnosticsSync(body);
 
 /**
- * The body exactly as this editor's first save would write it. Import commits use it so opening an imported scene does not
- * create a second, normalization-only write outside the import's one undo step.
+ * The body exactly as this editor's first save would write it, with the losses that spelling carries. Import commits use it so
+ * opening an imported scene does not create a second, normalization-only write outside the import's one undo step.
  */
-export const canonicalizeBody = (body: string): string => serialize(parseWithDiagnosticsSync(body, false).doc);
+export const canonicalizeBodyWithWarnings = (body: string): { readonly body: string; readonly warnings: LossWarning[] } => {
+  const parsed = parseWithDiagnosticsSync(body, false);
+  return { body: serialize(parsed.doc), warnings: parsed.warnings };
+};
+
+export const canonicalizeBody = (body: string): string => canonicalizeBodyWithWarnings(body).body;
 
 /**
  * §5 step 2 for callers with nowhere to put a warning — the exact-class suite

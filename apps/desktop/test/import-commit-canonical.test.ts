@@ -36,6 +36,19 @@ describe('the shared import commit and Markdown normalization (#950)', () => {
     expect(commit.params.nodes[1]).toMatchObject({ type: 'document', body: 'See _door_ now.\n' });
   });
 
+  it('refuses a commit whose canonicalization loses a construct instead of hiding the loss', () => {
+    const commit = buildCommit(inputFor('| a |\n| - |\n| b |\n'), PREVIEW_HELPERS);
+    expect(commit.unkept).toEqual(['A scene']);
+  });
+
+  it('refuses a codex page whose canonicalization loses a construct', () => {
+    const input = inputFor('A scene.\n');
+    input.codexRows = [{ id: 'row', name: 'Mara', type: 'character', page: { title: 'Mara', body: '| a |\n| - |\n| b |\n' } }];
+    input.codexAnswers = { row: { action: 'page' } };
+    const commit = buildCommit(input, PREVIEW_HELPERS);
+    expect(commit.unkept).toEqual(['Mara']);
+  });
+
   it('normalizes list spelling and looseness before the one import write', () => {
     const commit = buildCommit(inputFor('* one\n* two\n'), PREVIEW_HELPERS);
     expect(commit.params.nodes[1]).toMatchObject({ body: '- one\n- two\n' });

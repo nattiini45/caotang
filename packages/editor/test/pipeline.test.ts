@@ -53,6 +53,7 @@ import {
   SPEC_STRINGIFY_OPTIONS,
   createParseHandlers,
   canonicalizeBody,
+  canonicalizeBodyWithWarnings,
   createSerializeHandlers,
   insertionOf,
   parse,
@@ -196,6 +197,12 @@ describe('canonicalizeBody (#950)', () => {
     expect(canonicalizeBody('See *door* now.\n')).toBe('See _door_ now.\n');
     expect(canonicalizeBody('* one\n* two\n')).toBe('- one\n- two\n');
     expect(canonicalizeBody('one\\\ntwo\n')).toBe('one  \ntwo\n');
+  });
+
+  it('returns the loss warnings a silent string projection would hide', () => {
+    const canonical = canonicalizeBodyWithWarnings('| a |\n| - |\n| b |\n');
+    expect(canonical.warnings.length).toBeGreaterThan(0);
+    expect(canonical.body).not.toContain('| a |');
   });
 
   it('keeps import picture refs and footnotes in the stored spelling', () => {

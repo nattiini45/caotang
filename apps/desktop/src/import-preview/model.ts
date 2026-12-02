@@ -16,7 +16,7 @@
 import { plural, t } from '@lingui/core/macro';
 
 import type { ImportTreeCodexEntry, ImportTreeNode, ImportTreeParams } from '@caotang/bus';
-import type { canonicalizeBody } from '@caotang/editor';
+import type { canonicalizeBody, canonicalizeBodyWithWarnings } from '@caotang/editor';
 import type { importScanSentence, scanImport } from '@caotang/harness';
 import type { keepsImportedBody } from '@caotang/store';
 
@@ -32,6 +32,7 @@ export interface PreviewHelpers {
   readonly importScanSentence: typeof importScanSentence;
   readonly keepsImportedBody: typeof keepsImportedBody;
   readonly canonicalizeBody: typeof canonicalizeBody;
+  readonly canonicalizeBodyWithWarnings: typeof canonicalizeBodyWithWarnings;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -733,10 +734,16 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     addDocument(node, parent, place);
   };
 
+  const canonicalProse = (importedBody: string, title: string): string => {
+    const canonical = helpers.canonicalizeBodyWithWarnings(importedBody);
+    if (canonical.warnings.length > 0 || !helpers.keepsImportedBody(canonical.body, title)) unkept.push(title);
+    return canonical.body;
+  };
+
   function addDocument(node: PreviewNode, parent: number | undefined, place: 'research' | undefined): void {
     const importedBody = node.body ?? '';
-    const body = node.kind === undefined ? helpers.canonicalizeBody(importedBody) : importedBody;
-    if (!helpers.keepsImportedBody(body, node.title)) unkept.push(node.title);
+    const body = node.kind === undefined ? canonicalProse(importedBody, node.title) : importedBody;
+    if (node.kind !== undefined && !helpers.keepsImportedBody(body, node.title)) unkept.push(node.title);
     nodes.push({ type: 'document', title: node.title, body, ...(node.sceneMeta === undefined ? {} : { sceneMeta: node.sceneMeta }), ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...metaOf(node) });
     indexOf.set(node.id, nodes.length - 1);
     documents += 1;
@@ -780,7 +787,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     const answer = input.codexAnswers[row.id] ?? { action: 'import' };
     if (answer.action === 'skip') continue;
     if (answer.action === 'page') {
-      if (row.page !== undefined) pages.push({ title: row.page.title, body: helpers.canonicalizeBody(row.page.body) });
+      if (row.page !== undefined) pages.push({ title: row.page.title, body: canonicalProse(row.page.body, row.page.title) });
       else { const rowName = row.name; notices.push(t`“${rowName}” has no text of its own, so it was not imported as a page.`); }
       continue;
     }
@@ -806,7 +813,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       continue;
     }
     const citeQuote = row.cite?.quote ?? row.name;
-    const pageBody = row.page === undefined ? undefined : helpers.canonicalizeBody(row.page.body);
+    const pageBody = row.page === undefined ? undefined : canonicalProse(row.page.body, row.page.title);
     const canonicalQuote = pageBody === undefined ? '' : canonicalCitation(citeQuote, helpers);
     const pageQuote = pageBody !== undefined && pageBody.includes(citeQuote) ? citeQuote : pageBody !== undefined && canonicalQuote !== '' && pageBody.includes(canonicalQuote) ? canonicalQuote : undefined;
     if (row.page !== undefined && pageBody !== undefined && pageQuote !== undefined) {
