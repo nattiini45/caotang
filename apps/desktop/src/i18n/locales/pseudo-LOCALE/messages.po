@@ -444,6 +444,11 @@ msgstr ""
 msgid "“{title}” is {words} words long. Check that no chapter heading was missed."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "“{title}” is a PDF, image or other media file; its bytes stay out."
+msgstr ""
+
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "“{title}” is a yWriter {kind} scene. It stays in the manuscript with the {kind} keyword; Caotang has no compile exclusion for it."
@@ -489,6 +494,16 @@ msgstr ""
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "“{title}” is too long; text after {value} characters is left out."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "“{title}” is too long; text after one million characters is left out."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "“{title}” names no readable document file, so it is empty."
 msgstr ""
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
@@ -1149,6 +1164,11 @@ msgstr ""
 msgid "{count, plural, one {# run of empty lines may mark a scene break: Scenes at offers it.} other {# runs of empty lines may mark scene breaks: Scenes at offers them.}}"
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{count, plural, one {# Scrivener text document} other {# Scrivener text documents}}"
+msgstr ""
+
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "{count, plural, one {# segment is untimed and is left out of the total.} other {# segments are untimed and are left out of the total.}}"
@@ -1234,8 +1254,10 @@ msgstr ""
 msgid "{count, plural, one {footnote reference with no matching footnote comment was left out} other {footnote references with no matching footnote comment were left out}}"
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "{count, plural, one {Import # document} other {Import # documents}}"
 msgstr ""
 
@@ -2195,6 +2217,11 @@ msgstr ""
 msgid "{media, plural, one {# audio or video player was removed} other {# audio or video players were removed}}"
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{mediaCount, plural, one {Keep a Research stub for # media file} other {Keep Research stubs for # media files}}"
+msgstr ""
+
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "{megabytes} MB"
@@ -2582,6 +2609,11 @@ msgstr ""
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "{pictureCount, plural, one {# picture is in its page’s text, not attached to the codex entry} other {# pictures are in their pages’ text, not attached to the codex entries}}"
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{pictureCount, plural, one {Import # picture} other {Import # pictures}}"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
@@ -3157,6 +3189,11 @@ msgstr ""
 msgid "{targets} is on the internet and is not downloaded; the words beside the picture are kept."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{templateCount, plural, one {# Template Sheet stays out} other {# Template Sheets stay out}}"
+msgstr ""
+
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -3317,6 +3354,16 @@ msgstr ""
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "{totalWords, plural, one {# word} other {# words}} in the project"
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{trashCount, plural, one {# Trash document stays out unless the option is chosen} other {# Trash documents stay out unless the option is chosen}}"
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{trashCount, plural, one {Import Trash (# document)} other {Import Trash (# documents)}}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -4588,6 +4635,7 @@ msgstr ""
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -4601,6 +4649,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "About {size} MB."
 msgstr ""
@@ -7396,6 +7445,16 @@ msgid "Choose PNG, JPEG or WebP pictures, drop them here, or paste them. They st
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Choose Scrivener folder…"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Choose Scrivener zip…"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "Choose the NovelCrafter codex zip. A manuscript file beside it is imported with it."
 msgstr ""
@@ -9303,6 +9362,11 @@ msgstr ""
 msgid "Drop"
 msgstr ""
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Drop a .zip or .scriv folder here."
+msgstr ""
+
 #. Interpolated values: refusal
 #: apps/desktop/src/app/binder-model.ts
 msgid "Drop it inside a section, not beside it."
@@ -9937,6 +10001,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Excluded context"
+msgstr ""
+
+#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
+#: apps/desktop/src/components/Binder.tsx
+msgid "Excluded from compile"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
@@ -11248,6 +11317,7 @@ msgstr ""
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The Twine/Twee import. Interpolated values: knot is a passage name.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -11256,6 +11326,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import"
@@ -11265,6 +11336,7 @@ msgstr ""
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -11273,6 +11345,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/splitter-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import “{file}”"
@@ -11342,6 +11415,11 @@ msgstr ""
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "Import a script, an Ink story, a Twee story or a Highland script"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import a Scrivener project"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
@@ -11492,6 +11570,11 @@ msgstr ""
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "Import script"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Import Scrivener project…"
 msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
@@ -12123,6 +12206,11 @@ msgstr ""
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "It is not a Scapple import."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "It is not a Scrivener import."
 msgstr ""
 
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -15368,6 +15456,11 @@ msgstr ""
 msgid "On"
 msgstr ""
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "On a Mac: Control-click the project → Compress, then drop the .zip here"
+msgstr ""
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "One feed file for the selection: an entry per published document, with the article as its content. Needs the recipe's Site address (https)."
@@ -16742,11 +16835,13 @@ msgstr ""
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. Modern interface: Scene info, the inspector as a popover from the title capsule.
 #. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/app/integrity-model.ts
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/ProjectPanel.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
+#: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "Project"
 msgstr ""
 
@@ -17331,6 +17426,7 @@ msgstr ""
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
@@ -17354,6 +17450,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
 #: apps/desktop/src/import-preview/textbundle-source.ts
@@ -19511,6 +19608,33 @@ msgstr ""
 msgid "Script to cover from"
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Scrivener"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Scrivener project"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Scrivener project folder"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "Scrivener project zip"
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Scrivener structure comes from its binder. Trash stays out unless you choose it below; PDFs and media are named in the losses."
+msgstr ""
+
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "Scrolled"
@@ -19590,6 +19714,11 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Section prints this scene’s title as a heading above it in Word, EPUB, Markdown and plain-text files."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Section types, compile formats and compile settings stay out."
 msgstr ""
 
 #. Interpolated values: refusal
@@ -20335,6 +20464,11 @@ msgstr ""
 #: apps/desktop/src/import-preview/plottr-source.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "Some embedded images were left out because they exceed the image limits."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Some highlighting, colours and screenplay layout in “{title}” stay out."
 msgstr ""
 
 #. Interpolated values: error
@@ -23040,6 +23174,11 @@ msgstr ""
 msgid "The note was kept: it was changed or is no longer there."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "The notes of “{title}” are longer than Caotang keeps; their end is left out."
+msgstr ""
+
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "The notes of “{title}” are too long; text after {value} characters is left out."
@@ -23915,6 +24054,22 @@ msgstr ""
 msgid "The script’s lines, one row each"
 msgstr ""
 
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Scrivener project could not be read: {problem}"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Scrivener project folder could not be read: {problem}"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "The Scrivener project folder is too large to import."
+msgstr ""
+
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "The second read says {second}"
@@ -24121,6 +24276,11 @@ msgstr ""
 msgid "The sweep stopped early ({detail}). {removed, plural, one {# file was removed} other {# files were removed}}, and {remaining, plural, one {# file is still there} other {# files are still there}}."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "The synopsis of “{title}” is longer than Caotang keeps; its end is left out."
+msgstr ""
+
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "The synopsis of “{title}” is too long; text after {value} characters is left out."
@@ -24205,6 +24365,11 @@ msgstr ""
 #: apps/desktop/src/media/ScreenplayView.tsx
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "The text could not be brought up to date: {reason}"
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "The text of “{title}” could not be read, so it is empty."
 msgstr ""
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
@@ -24586,6 +24751,11 @@ msgstr ""
 msgid "This archive holds more than one nwProject.nwx file, so no project was chosen."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "This archive holds more than one Scrivener project. Zip one project and import it on its own."
+msgstr ""
+
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #: apps/desktop/src/import-preview/ao3-source.ts
 msgid "This book is protected by DRM ({file}), so Caotang cannot read it."
@@ -24824,6 +24994,11 @@ msgstr ""
 msgid "This folder or zip does not hold a novelWriter project. Choose the project folder, or a zip of it."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it."
+msgstr ""
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "This folder’s caotang.json was removed"
@@ -24855,6 +25030,11 @@ msgstr ""
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #: apps/desktop/src/import-preview/inklewriter-source.ts
 msgid "This Inklewriter story becomes one dialogue container for each knot-cluster. Read what the import does not keep first."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "This is a Scrivener 1 project. Open it once in Scrivener 3, then import the saved project."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
@@ -25078,6 +25258,11 @@ msgstr ""
 msgid "This project has no tasks file to save to."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "This project is not in Scrivener 3 format. Open it once in Scrivener 3, then import the saved project."
+msgstr ""
+
 #: apps/desktop/src/components/StaleTabNotice.tsx
 msgid "This project is open in another tab"
 msgstr ""
@@ -25288,6 +25473,26 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "This scope is over the document guard, so approve it only if you mean the whole of it."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "This Scrivener project carries no manuscript or research documents."
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "This Scrivener project could not be read: {message}"
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "This Scrivener project file could not be read: {message}"
+msgstr ""
+
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
+msgid "This Scrivener zip is too large to import."
 msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
@@ -25678,12 +25883,14 @@ msgstr ""
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/markdown-source.ts
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Titles"
 msgstr ""
@@ -26811,9 +27018,11 @@ msgstr ""
 msgid "What the payoff is for"
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "What the project carried"
 msgstr ""

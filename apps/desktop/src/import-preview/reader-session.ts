@@ -14,6 +14,7 @@ import type { ImportArchive } from '@caotang/import-read/zip';
 import type { RtfReadResult, RtfdReadResult } from '@caotang/import-rtf';
 
 import type { ReaderOpen, ReaderRead, ReaderResult, SerializableRtfResult } from './reader-protocol.js';
+import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members.js';
 
 type State =
   | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland' | 'scapple'; readonly bytes: Uint8Array }
@@ -61,8 +62,9 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       return;
     }
     const { openFolder, openZip } = await import('@caotang/import-read/zip');
-    const archive =
-      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'novelcrafter-zip' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip' || req.reader === 'scrivener-zip'
+    const archive = req.reader === 'scrivener-zip'
+      ? await openZip(req.bytes, SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded)
+      : req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'novelcrafter-zip' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip'
         ? await openZip(req.bytes)
         : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
     if (!archive.ok) throw new Error(archive.error.message);

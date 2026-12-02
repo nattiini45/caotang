@@ -13,6 +13,7 @@ import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
+import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members.js';
 
 const TRASH_OPTION = 'include-trash';
 const MEDIA_STUBS_OPTION = 'media-stubs';
@@ -69,6 +70,13 @@ export function scrivenerLossText(loss: ScrivenerLoss): string {
   return loss.value ?? loss.code;
 }
 
+
+function dedupeLosses(losses: readonly { readonly message: string; readonly count?: number }[]): readonly { readonly message: string; readonly count?: number }[] {
+  const byMessage = new Map<string, number>();
+  for (const loss of losses) byMessage.set(loss.message, (byMessage.get(loss.message) ?? 0) + (loss.count ?? 1));
+  return [...byMessage].map(([message, count]) => ({ message, ...(count === 1 ? {} : { count }) }));
+}
+
 function pushBodyBlocks(body: string, blocks: PreviewBlock[]): void {
   for (const line of body.split('\n')) {
     if (line.trim() === '') continue;
@@ -97,7 +105,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
   const projectPaths = async (): Promise<readonly string[]> => {
     if (openReq.reader === 'scrivener-folder') return openReq.files.filter((file) => /\.scrivx$/i.test(file.path)).map((file) => file.path);
     if (openReq.reader === 'scrivener-zip') {
-      const opened = await openZip(openReq.bytes);
+      const opened = await openZip(openReq.bytes, SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded);
       return opened.ok ? opened.value.entries.filter((entry) => /\.scrivx$/i.test(entry.path)).map((entry) => entry.path) : [];
     }
     return [];
@@ -143,13 +151,13 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         });
         return undefined;
       }
+      const start = blocks.length;
+      if (node.body !== undefined) pushBodyBlocks(node.body, blocks);
+      const endBlock = blocks.length - 1;
       const children = (node.children ?? []).flatMap((child) => {
         const made = make(child, false);
         return made === undefined ? [] : [made];
       });
-      const start = blocks.length;
-      if (node.body !== undefined) pushBodyBlocks(node.body, blocks);
-      const endBlock = Math.max(start, blocks.length - 1);
       const folder = node.type === 'folder' || children.length > 0;
       const nestedFolder = children.some((child) => child.children !== undefined);
       if (folder) {
@@ -204,7 +212,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         comments,
         footnotes,
       },
-      losses: read.losses.map((loss) => ({ message: scrivenerLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) })),
+      losses: dedupeLosses(read.losses.map((loss) => ({ message: scrivenerLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }))),
       flags: [],
     };
   };
@@ -239,10 +247,12 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const mediaCount = plan({ chips: {}, options: { [TRASH_OPTION]: true, [MEDIA_STUBS_OPTION]: true } }).tree.filter((node) => node.id.startsWith('scrivener-media-')).length;
       const shown = pictures();
       const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
+      const trashCount = read.trash;
+      const pictureCount = shown.length;
       return [
-        ...(read.trash === 0 ? [] : [{ id: TRASH_OPTION, label: plural(read.trash, { one: 'Import Trash (# document)', other: 'Import Trash (# documents)' }), checked: false }]),
+        ...(trashCount === 0 ? [] : [{ id: TRASH_OPTION, label: plural(trashCount, { one: 'Import Trash (# document)', other: 'Import Trash (# documents)' }), checked: false }]),
         ...(mediaCount === 0 ? [] : [{ id: MEDIA_STUBS_OPTION, label: plural(mediaCount, { one: 'Keep a Research stub for # media file', other: 'Keep Research stubs for # media files' }), checked: true }]),
-        ...(shown.length === 0 ? [] : [{ id: PICTURES_OPTION, label: plural(shown.length, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }]),
+        ...(pictureCount === 0 ? [] : [{ id: PICTURES_OPTION, label: plural(pictureCount, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }]),
       ];
     },
     plan,
@@ -297,8 +307,8 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const lines: string[] = [];
       const count = preview.counts.scenes;
       if (count > 0) lines.push(plural(count, { one: '# Scrivener text document', other: '# Scrivener text documents' }));
-      if (read.templateSheets > 0) lines.push(plural(read.templateSheets, { one: '# Template Sheet stays out', other: '# Template Sheets stay out' }));
-      if (read.trash > 0) lines.push(plural(read.trash, { one: '# Trash document stays out unless the option is chosen', other: '# Trash documents stay out unless the option is chosen' }));
+      if (read.templateSheets > 0) { const templateCount = read.templateSheets; lines.push(plural(templateCount, { one: '# Template Sheet stays out', other: '# Template Sheets stay out' })); }
+      if (read.trash > 0) { const trashCount = read.trash; lines.push(plural(trashCount, { one: '# Trash document stays out unless the option is chosen', other: '# Trash documents stay out unless the option is chosen' })); }
       return [{ heading: t`Scrivener`, label: t`What the project carried`, lines }];
     },
     importLabel: (preview) => {

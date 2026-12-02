@@ -113,6 +113,7 @@ async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: st
   const markdown = markdownOf(parsed.value.document);
   const scan = parsed.value.scanExtra.map((extra) => ({ where: extra.where, text: extra.text }));
   const losses: ScrivenerLoss[] = markdown.length > BODY_CHARS ? [{ code: 'truncated', subject: 'body' }] : [];
+  if ((parsed.value.document.losses ?? []).length > 0) losses.push({ code: 'formatting', count: parsed.value.document.losses?.length });
   return { markdown: cap(markdown, BODY_CHARS).text, comments: commentsOf(parsed.value.document), losses, scan, assets: parsed.value.document.assets ?? [], assetData: parsed.value.assetData };
 }
 
@@ -230,6 +231,12 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     const notesRead = await readRtfFile(archive, `${data}/notes.rtf`, `import:scrivener-${id}-notes-`);
     const notesCap = cap(notesRead?.markdown ?? '', NOTE_CHARS);
     if (notesCap.truncated) losses.push({ code: 'truncated', subject: 'notes', title: declaredTitle });
+    if (notesRead !== undefined) {
+      losses.push(...notesRead.losses.map((loss) => ({ ...loss, subject: loss.subject === 'body' ? 'notes' as const : loss.subject, title: declaredTitle })));
+      scanExtra.push(...notesRead.scan.map((extra) => ({ where: `${declaredTitle}: notes: ${extra.where}`, text: extra.text })));
+      assets.push(...notesRead.assets);
+      for (const [ref, bytes] of notesRead.assetData) assetData.set(ref, bytes);
+    }
     const typeLower = binderType.toLowerCase();
     const media = typeLower === 'image' || typeLower === 'pdf' || firstChild(meta ?? EMPTY_ELEMENT, 'FileExtension') !== undefined;
     let body = '';

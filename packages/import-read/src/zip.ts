@@ -338,7 +338,7 @@ async function loadUnzipSync(): Promise<typeof UnzipSync> {
  * Opens a zip: reads its directory, applies the caps, and returns the archive without inflating anything. `read` and
  * `readMany` inflate only the entries they are asked for.
  */
-export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimits>): Promise<ArchiveResult<ImportArchive>> {
+export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimits>, omit?: (path: string, size: number) => boolean): Promise<ArchiveResult<ImportArchive>> {
   const limits = limitsOf(overrides);
   if (bytes.length > limits.maxArchiveBytes) {
     return { ok: false, error: new ImportArchiveError('archive-too-large', `The zip is ${bytes.length} bytes, more than the ${limits.maxArchiveBytes} this import takes`) };
@@ -346,11 +346,14 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
   const directory = readCentralDirectory(bytes, limits.maxEntries);
   if (!directory.ok) return directory;
   const records = directory.value;
-  const admitted = admit(
-    records.map((r) => ({ raw: r.name, size: r.size, compressedSize: r.compressedSize, isDirectory: r.name.endsWith('/') || r.name.endsWith('\\') })),
-    limits,
-    true,
-  );
+  const candidates = records.map((r) => ({ raw: r.name, size: r.size, compressedSize: r.compressedSize, isDirectory: r.name.endsWith('/') || r.name.endsWith('\\') }));
+  // A format may omit members it never reads (Scrivener's external PDFs and media). They count against neither the entry
+  // cap nor the total cap, and their bytes are never inflated; unsafe paths stay in the list so they are still refused.
+  const scoped = omit === undefined ? candidates : candidates.filter((candidate) => {
+    const normal = normaliseArchivePath(candidate.raw);
+    return 'problem' in normal || candidate.isDirectory || !omit(normal.path, candidate.size);
+  });
+  const admitted = admit(scoped, limits, true);
   if (!admitted.ok) return admitted;
   let unzipSync: typeof UnzipSync;
   try {

@@ -43,17 +43,6 @@ interface DropDirectoryEntryLike {
 
 type DropEntryLike = DropFileEntryLike | DropDirectoryEntryLike;
 
-const SCRIVENER_MEDIA = /\.(pdf|png|jpe?g|gif|webp|tiff?|heic|heif|mp3|m4a|wav|ogg|mp4|mov|webm|webarchive)$/i;
-
-/** Whether a Scrivener project member is needed for the import preview. PDFs and media are named losses, so their bytes are never read. */
-export function scrivenerMemberNeeded(path: string): boolean {
-  const clean = path.replaceAll('\\', '/');
-  const base = clean.slice(clean.lastIndexOf('/') + 1);
-  if (/(^|\/)QuickLook\//i.test(clean)) return false;
-  if (base === 'search.indexes' || /^binder\./i.test(base)) return false;
-  return !SCRIVENER_MEDIA.test(base);
-}
-
 function entryPath(path: string): string {
   return path.replace(/^\/+/, '');
 }
@@ -640,6 +629,7 @@ export function ManuscriptImportActions(): ReactNode {
   };
 
   const openScrivenerFiles = async (top: string, list: readonly ScrivenerPickedFile[]): Promise<void> => {
+    const { scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
     const needed = list.filter((file) => scrivenerMemberNeeded(file.path));
     if (needed.length === 0) return;
     try {

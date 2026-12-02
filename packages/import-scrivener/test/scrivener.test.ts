@@ -6,18 +6,22 @@ import { openFolder, type ImportArchive } from '@caotang/import-read/zip';
 
 import { readScrivener, type ScrivenerNode } from '../src/index.js';
 
-function diskArchive(root: string): ImportArchive {
+function diskFiles(root: string, rootPrefix = ''): { path: string; size: number; read(): Promise<Uint8Array> }[] {
   const files: { path: string; size: number; read(): Promise<Uint8Array> }[] = [];
   const walk = (dir: string, prefix: string): void => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       const rel = prefix === '' ? name : `${prefix}/${name}`;
       if (statSync(path).isDirectory()) walk(path, rel);
-      else files.push({ path: rel, size: statSync(path).size, read: async () => new Uint8Array(readFileSync(path)) });
+      else files.push({ path: rootPrefix === '' ? rel : `${rootPrefix}/${rel}`, size: statSync(path).size, read: async () => new Uint8Array(readFileSync(path)) });
     }
   };
   walk(root, '');
-  const opened = openFolder(files);
+  return files;
+}
+
+function diskArchive(root: string): ImportArchive {
+  const opened = openFolder(diskFiles(root));
   if (!opened.ok) throw opened.error;
   return opened.value;
 }
@@ -52,5 +56,53 @@ describe('readScrivener', () => {
     expect(project.templateSheets).toBe(2);
     expect(project.trash).toBe(1);
     expect(project.losses.some((loss) => loss.subject === 'media' && loss.title === 'Standard Manuscript')).toBe(true);
+  });
+
+
+  it('never reads external media bytes while reading the binder', async () => {
+    const base = diskArchive(fixture);
+    const reads: string[] = [];
+    const tracked: ImportArchive = {
+      ...base,
+      entry: (path) => base.entry(path),
+      read: async (path) => {
+        reads.push(path);
+        return base.read(path);
+      },
+      readMany: async (paths) => {
+        reads.push(...paths);
+        return base.readMany(paths);
+      },
+    };
+    const result = await readScrivener(tracked);
+    expect(result.ok).toBe(true);
+    expect(reads.some((path) => /\.(pdf|png|jpe?g|webp|webarchive|mp3|mp4)$/i.test(path))).toBe(false);
+  });
+
+  it('reports several projects and reads the one the writer chooses', async () => {
+    const files = [...diskFiles(fixture, 'One/One.scriv'), ...diskFiles(fixture, 'Two/Two.scriv')];
+    const opened = openFolder(files);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const ambiguous = await readScrivener(opened.value);
+    expect(ambiguous.ok).toBe(false);
+    if (ambiguous.ok) return;
+    expect(ambiguous.error).toMatchObject({ kind: 'ambiguous-project' });
+    const chosen = await readScrivener(opened.value, 'Two/Two.scriv/ScrivenerTesting.scrivx');
+    expect(chosen.ok).toBe(true);
+    if (chosen.ok) expect(chosen.value.manuscript[0]?.title).toBe('Volume 1');
+  });
+
+  it('refuses a project version it does not read instead of guessing', async () => {
+    const files = diskFiles(fixture).map((file) => !/\.scrivx$/i.test(file.path) ? file : {
+      ...file,
+      read: async () => new TextEncoder().encode(new TextDecoder().decode(await file.read()).replace('Version="2.0"', 'Version="1.0"')),
+    });
+    const opened = openFolder(files);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatchObject({ kind: 'unsupported-version', version: '1.0' });
   });
 });
