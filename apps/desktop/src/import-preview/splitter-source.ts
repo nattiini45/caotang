@@ -11,7 +11,7 @@
  *
  * This module is part of each reader's lazy chunk (text-source.ts, rtf-source.ts), never of the first load.
  */
-/* lingui-set comment="The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number" */
+/* lingui-set comment="The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest" */
 
 import { plural, t } from '@lingui/core/macro';
 import {

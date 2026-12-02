@@ -220,6 +220,16 @@ describe('the HTML reader (#299)', () => {
     expect(loss?.detail).toEqual({ kind: 'picture-targets', reason: 'format', names: [null], total: 1 });
   });
 
+  it('counts distinct embedded pictures even when every data: target folds to the same writer-facing words', () => {
+    const gif89 = 'data:image/gif;base64,' + Buffer.from('GIF89a').toString('base64');
+    const gif87 = 'data:image/gif;base64,' + Buffer.from('GIF87a').toString('base64');
+    const read = readHtmlFile(enc(`<html><body><p><img src="${gif89}" alt="one"/> <img src="${gif87}" alt="two"/></p></body></html>`), 'page.html');
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const loss = read.value.document.losses?.find((held) => held.code === 'image-unreadable');
+    expect(loss).toMatchObject({ count: 2, detail: { kind: 'picture-targets', reason: 'format', names: [null], total: 2 } });
+  });
+
   it('offers no picture the store would refuse: a GIF in the zip and a picture over the pixel budget', async () => {
     const read = await readHtmlArchive(archiveOf({
       'page.html': '<html><body><img src="anim.gif" alt="the animation"/><img src="huge.png" alt="the map"/><img src="ok.png" alt="the lamp"/></body></html>',

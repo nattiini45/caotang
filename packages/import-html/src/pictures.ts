@@ -181,7 +181,7 @@ export function dropUnresolvedPictures(
   };
   const detailOf = (names: readonly string[], reason: 'missing' | 'remote' | 'format' | 'size'): LossWarning['detail'] => {
     const shown = shownNames(names);
-    return { kind: 'picture-targets', reason, names: shown.slice(0, NAMED_LIMIT), total: shown.length };
+    return { kind: 'picture-targets', reason, names: shown.slice(0, NAMED_LIMIT), total: names.length };
   };
   const losses: LossWarning[] = [];
   if (missing.size > 0) {
