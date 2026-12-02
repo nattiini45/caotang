@@ -182,52 +182,47 @@ function leftOutPaths(archive: ImportArchive): readonly string[] {
 
 /** Rewrite footnote references outside inline and fenced code; literal `[^n]` in code is not a reference. */
 function rewriteFootnoteReferences(md: string, labelOf: ReadonlyMap<string, string>): string {
-  const lines = md.split('\n');
-  let fenceMarker = '';
-  let fenceLength = 0;
-  const rewriteLine = (line: string): string => {
+  const rewriteText = (text: string): string => {
     let out = '';
     let index = 0;
-    while (index < line.length) {
-      if (line[index] === '\\') {
-        out += line.slice(index, Math.min(index + 2, line.length));
+    while (index < text.length) {
+      if (text[index] === '\\') {
+        out += text.slice(index, Math.min(index + 2, text.length));
         index += 2;
         continue;
       }
-      if (line[index] === '`') {
+      if (text[index] === '`') {
         let end = index;
-        while (end < line.length && line[end] === '`') end += 1;
+        while (end < text.length && text[end] === '`') end += 1;
         const tickCount = end - index;
-        let closeStart = -1;
         let closeEnd = -1;
         let scan = end;
-        while (scan < line.length) {
-          if (line[scan] !== '`') {
+        while (scan < text.length) {
+          if (text[scan] !== '`') {
             scan += 1;
             continue;
           }
           let runEnd = scan;
-          while (runEnd < line.length && line[runEnd] === '`') runEnd += 1;
+          while (runEnd < text.length && text[runEnd] === '`') runEnd += 1;
           if (runEnd - scan === tickCount) {
-            closeStart = scan;
             closeEnd = runEnd;
             break;
           }
           scan = runEnd;
         }
-        if (closeStart === -1) {
-          out += line.slice(index, end);
+        if (closeEnd === -1) {
+          out += text.slice(index, end);
           index = end;
         } else {
-          out += line.slice(index, closeEnd);
+          out += text.slice(index, closeEnd);
           index = closeEnd;
         }
         continue;
       }
-      if (line.startsWith('[^', index)) {
-        const close = line.indexOf(']', index + 2);
+      if (text.startsWith('[^', index)) {
+        const close = text.indexOf(']', index + 2);
         if (close !== -1) {
-          const label = line.slice(index + 2, close);
+          const label = text.slice(index + 2, close);
           const namespaced = labelOf.get(label);
           if (namespaced !== undefined) {
             out += `[^${namespaced}]`;
@@ -236,14 +231,26 @@ function rewriteFootnoteReferences(md: string, labelOf: ReadonlyMap<string, stri
           }
         }
       }
-      out += line[index] as string;
+      out += text[index] as string;
       index += 1;
     }
     return out;
   };
-  return lines.map((line) => {
+
+  const lines = md.split('\n');
+  const rewritten: string[] = [];
+  let fenceMarker = '';
+  let fenceLength = 0;
+  let paragraph: string[] = [];
+  const flushParagraph = (): void => {
+    if (paragraph.length === 0) return;
+    rewritten.push(rewriteText(paragraph.join('\n')));
+    paragraph = [];
+  };
+  for (const line of lines) {
     const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence !== null) {
+      flushParagraph();
       const marker = ((fence[1] as string)[0] as string);
       const length = (fence[1] as string).length;
       if (fenceMarker === '') {
@@ -253,10 +260,22 @@ function rewriteFootnoteReferences(md: string, labelOf: ReadonlyMap<string, stri
         fenceMarker = '';
         fenceLength = 0;
       }
-      return line;
+      rewritten.push(line);
+      continue;
     }
-    return fenceMarker === '' ? rewriteLine(line) : line;
-  }).join('\n');
+    if (fenceMarker !== '') {
+      rewritten.push(line);
+      continue;
+    }
+    if (line.trim() === '') {
+      flushParagraph();
+      rewritten.push(line);
+      continue;
+    }
+    paragraph.push(line);
+  }
+  flushParagraph();
+  return rewritten.join('\n');
 }
 
 /**

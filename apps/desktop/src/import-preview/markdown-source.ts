@@ -176,7 +176,7 @@ export function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImp
     if (parts.length === 0) {
       const root = folders.get('');
       if (root !== undefined) return root;
-      const created: MutableFolder = { folder: true, id: 'markdown-folder-root', title: read.title, children: [] };
+      const created: MutableFolder = { folder: true, id: 'markdown-folder-', title: read.title, children: [] };
       folders.set('', created);
       siblings.push(created);
       return created;

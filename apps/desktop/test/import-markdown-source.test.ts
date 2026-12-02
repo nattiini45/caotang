@@ -50,4 +50,12 @@ describe('Markdown archive tree', () => {
     expect(shaped).toHaveLength(1);
     expect(shaped[0]?.children?.map((node) => node.title)).toEqual(['intro', 'Part', 'outro']);
   });
+
+  it('keeps the synthetic archive root apart from a real root directory', () => {
+    const units = ['top.md', 'root/child.md'];
+    const shaped = shapeArchiveTree([wrapper(0, 0), wrapper(1, 1)], readFor(units));
+    const ids = shaped.map((node) => node.id);
+    expect(shaped.map((node) => node.title).sort()).toEqual(['Archive', 'root']);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
 });
