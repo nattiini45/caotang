@@ -11832,6 +11832,7 @@ msgid "Focus document text"
 msgstr ""
 
 #. Modern interface: the stage and the page.
+#. Modern interface: the stage and the page.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/native-os.ts
@@ -12945,6 +12946,30 @@ msgstr ""
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "Imported {documents, plural, one {# document} other {# documents}} in {folders, plural, one {# folder} other {# folders}} from {fileName}."
+msgstr ""
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummary"
+msgstr ""
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryCodex"
+msgstr ""
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryCodexPictures"
+msgstr ""
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryPictures"
 msgstr ""
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
@@ -24764,6 +24789,21 @@ msgstr ""
 msgid "The choice is kept in this browser. Until you choose, the page follows the system."
 msgstr ""
 
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
+msgstr ""
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
+msgstr ""
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
+msgstr ""
+
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "The chosen folder is no longer empty. Choose another folder."
@@ -25044,6 +25084,11 @@ msgstr ""
 #. A root of the picture sweep's inventory, named in the sentence that says why a sweep was refused. key is a document's journal key; root is the name of another root; reason is a sentence.
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "the editor history journals"
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The end day in row {line} is before its start, so no duration was guessed."
 msgstr ""
 
 #. Interpolated values: error, name
@@ -25947,6 +25992,11 @@ msgstr ""
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "The param “{param}” would hold two different values or kinds. Give them different names."
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The part marker {value} in row {line} is not prologue, epilogue or main, so it was left out."
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
@@ -28420,6 +28470,16 @@ msgstr ""
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #: apps/desktop/src/app/folder-diff.ts
 msgid "This tab version could not be read as text; it is not known to be missing."
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This table makes {count} codex entries, above one import's limit of {limit}. Split the table or import fewer rows at a time."
 msgstr ""
 
 #: apps/desktop/src/app/recurring-tasks.ts

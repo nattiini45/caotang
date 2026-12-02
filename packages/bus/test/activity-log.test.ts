@@ -266,6 +266,22 @@ describe('§8 — one report per dispatch', () => {
     expect(log.entries()[0]?.summary).toBe('the first report');
   });
 
+  it('keeps the report’s summaryRef in the activity row (#951)', () => {
+    const ref = { id: 'test.summary', message: 'count {count}', values: { count: 3 } };
+    const { bus, log } = harness();
+    const registry = registryWith(
+      selfReporting({ undo: 'none' }, (_s, _p, context) => {
+        context.report({ affected: [], summary: 'count 3', summaryRef: ref });
+        return null;
+      }),
+    );
+
+    const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
+
+    expect(result.ok).toBe(true);
+    expect(log.entries()[0]?.summaryRef).toBe(ref);
+  });
+
   it('copies the affected list, so an apply that keeps editing it cannot rewrite the row', () => {
     // **The escape this pins.** `createActivityScope.report()` copies the array for
     // the reason its own comment gives, and with the copy removed **the whole suite

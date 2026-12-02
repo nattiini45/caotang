@@ -127,6 +127,7 @@ interface ActivityEntry {
   affected: { nodeId: string; title: string }[];   // human titles, not bare ids
   tokensSpent?: number;      // agent turns only (gateway ledger feeds it)
   summary: string;           // digest: "moved 3 scenes into Chapter 4"
+  summaryRef?: MessageRef;   // the same digest for interface-language rendering; old rows without it stay as written (i18n.md §6.3)
   defect?: 'late-undo-capture';  // a defect row: the command named was NOT executed again
 }
 ```

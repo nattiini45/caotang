@@ -127,6 +127,10 @@ describe('binder.importTree — the apply', () => {
     expect(h.state.documents.get(first?.id ?? '')?.body).toBe('The ferry came at noon.');
     expect(h.undo.groups()).toHaveLength(1);
     expect(h.bus.log.entries().at(-1)?.summary).toBe('imported 3 documents, 2 folders');
+    expect(h.bus.log.entries().at(-1)?.summaryRef).toMatchObject({
+      id: 'store.binder.importSummary',
+      values: { documents: 3, folders: 2, entries: 0, pictures: 0 },
+    });
 
     undoLast(h);
     expect(snapshotOf(h.state)).toEqual(before);
@@ -226,6 +230,10 @@ describe('binder.importTree — the apply', () => {
     expect(h.state.manifest.vocabulary.statuses.find((term) => term.id === scene?.status)?.name).toBe('Beta read');
     expect(h.state.manifest.vocabulary.labels.find((term) => term.id === scene?.label)?.name).toBe('Harbour');
     expect(h.undo.groups()).toHaveLength(1);
+    expect(h.bus.log.entries().at(-1)?.summaryRef).toMatchObject({
+      id: 'store.binder.importSummaryCodexPictures',
+      values: { documents: 1, folders: 1, entries: 1, pictures: 1 },
+    });
 
     undoLast(h);
     // One Undo takes back the nodes, the terms, the codex entry and the picture record: the manifest is byte-identical.
@@ -267,6 +275,10 @@ describe('binder.importTree — the apply', () => {
     expect(h.state.manifest.tree.find((node) => node.id === pageId)?.parentId).toBe('research');
     expect(h.state.documents.get(pageId)?.body).toBe(body);
     expect(h.undo.groups()).toHaveLength(1);
+    expect(h.bus.log.entries().at(-1)?.summaryRef).toMatchObject({
+      id: 'store.binder.importSummaryCodex',
+      values: { documents: 0, folders: 0, entries: 1, pictures: 0 },
+    });
 
     undoLast(h);
     expect(snapshotOf(h.state)).toEqual(before);

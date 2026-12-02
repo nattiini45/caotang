@@ -15,10 +15,6 @@
           "hash": "d320c708",
           "anchor": "projekte"
         },
-        "the-binder": {
-          "hash": "8d38b68f",
-          "anchor": "der-binder"
-        },
         "filter-the-binder": {
           "hash": "6cf0e455",
           "anchor": "den-binder-filtern"
@@ -94,10 +90,6 @@
         "speakers-in-a-screenplay-and-its-dialogue": {
           "hash": "0ec2dd7e",
           "anchor": "sprecher-in-einem-drehbuch-und-seinem-dialog"
-        },
-        "the-agent": {
-          "hash": "6e5f3ced",
-          "anchor": "der-agent"
         },
         "agent-instructions-and-memory": {
           "hash": "f71db44f",
