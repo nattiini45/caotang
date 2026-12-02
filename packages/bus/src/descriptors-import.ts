@@ -89,6 +89,8 @@ export type ImportTreeParams = {
   parentId?: string;
   nodes: ImportTreeNode[];
   vocabulary?: { statuses?: string[]; labels?: string[] };
+  /** Hex colours for terms `vocabulary` adds, by kind and term name. Only `#rrggbb`; absent terms use the import's neutral grey. */
+  termColors?: { statuses?: Record<string, string>; labels?: Record<string, string> };
   codex?: { entries: ImportTreeCodexEntry[]; pages?: CodexImportPage[] };
   pictures?: ImportTreePicture[];
 };
@@ -170,6 +172,24 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
     if (!newStatuses.ok) return newStatuses;
     const newLabels = termNames(isRecord(vocabulary) ? vocabulary['labels'] : undefined, 'vocabulary.labels');
     if (!newLabels.ok) return newLabels;
+    const rawColors = p.value['termColors'];
+    if (rawColors !== undefined && (!isRecord(rawColors) || Object.keys(rawColors).some((key) => !(VOCABULARY_KEYS as readonly string[]).includes(key)))) {
+      return invalid('params.termColors must be {statuses?, labels?}, records of term names to #rrggbb colours', undefined, 'termColors');
+    }
+    const colorRecords: { statuses?: Record<string, string>; labels?: Record<string, string> } = {};
+    for (const kind of VOCABULARY_KEYS) {
+      const record = isRecord(rawColors) ? rawColors[kind] : undefined;
+      if (record === undefined) continue;
+      if (!isRecord(record)) return invalid(`params.termColors.${kind} must be a record of term names to #rrggbb colours`, undefined, `termColors.${kind}`);
+      const clean: Record<string, string> = {};
+      for (const [name, color] of Object.entries(record)) {
+        const added = kind === 'statuses' ? newStatuses.value : newLabels.value;
+        if (!added.includes(name)) return invalid(`termColors.${kind} names "${name}", which vocabulary.${kind} does not add`, 'pass colours only for terms the import adds', `termColors.${kind}`);
+        if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return invalid(`termColors.${kind}["${name}"] must be a #rrggbb colour`, undefined, `termColors.${kind}`);
+        clean[name] = color.toLowerCase();
+      }
+      if (Object.keys(clean).length > 0) colorRecords[kind] = clean;
+    }
     const known = (terms: readonly { readonly id: string; readonly name?: string }[], added: readonly string[]): Set<string> =>
       new Set([...terms.map((term) => term.id), ...added]);
     const statuses = known(snapshot.manifest.vocabulary.statuses, newStatuses.value);
@@ -487,6 +507,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       parentId: destination.value.id,
       nodes,
       ...(vocabularyOut === undefined ? {} : { vocabulary: vocabularyOut }),
+      ...(Object.keys(colorRecords).length === 0 ? {} : { termColors: colorRecords }),
       ...(codex === undefined ? {} : { codex }),
       ...(pictures.length === 0 ? {} : { pictures }),
     });

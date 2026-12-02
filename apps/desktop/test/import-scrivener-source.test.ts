@@ -72,6 +72,7 @@ describe('the Scrivener preview', () => {
     expect(nodes.find((node) => node.title === "Scene that's excluded")?.excludeFromCompile).toBe(true);
     expect(nodes.find((node) => node.title === 'Research')?.place).toBe('research');
     expect(plan.losses.map((loss) => loss.message).some((message) => message.includes('compile formats'))).toBe(true);
+    expect(source.termColors?.().labels?.Red).toBe('#fdb3bb');
   });
 
   it('keeps media stubs by default and Trash only after the explicit choice', async () => {

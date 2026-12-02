@@ -19,6 +19,22 @@ const MEDIA_STUBS_OPTION = 'media-stubs';
 const PICTURES_OPTION = 'pictures';
 const PROJECT_CHIP = 'scrivener-project';
 
+
+function hexOfScrivenerColor(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  if (/^#[0-9a-f]{6}$/i.test(raw)) return raw.toLowerCase();
+  const parts = raw.trim().split(/\s+/).map((part) => Number.parseFloat(part));
+  if (parts.length < 3 || parts.some((part) => !Number.isFinite(part) || part < 0 || part > 1)) return undefined;
+  return `#${parts.slice(0, 3).map((part) => Math.round(part * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function colorMap(entries: readonly { readonly name: string; readonly color?: string }[]): Record<string, string> {
+  return Object.fromEntries(entries.flatMap((entry) => {
+    const color = hexOfScrivenerColor(entry.color);
+    return color === undefined ? [] : [[entry.name, color]];
+  }));
+}
+
 const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
 
 export function scrivenerErrorText(error: ScrivenerError): string {
@@ -267,6 +283,13 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         ...(titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }]),
         ...read.scanExtra.map((part) => ({ label: part.where, text: part.text })),
       ];
+    },
+    termColors: () => {
+      const read = current;
+      if (read === null) return {};
+      const labels = colorMap(read.labels);
+      const statuses = colorMap(read.statuses);
+      return { ...(Object.keys(statuses).length === 0 ? {} : { statuses }), ...(Object.keys(labels).length === 0 ? {} : { labels }) };
     },
     report: (preview) => {
       const read = current;

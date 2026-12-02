@@ -142,7 +142,7 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
     for (const kind of ['statuses', 'labels'] as const) {
       for (const name of params.vocabulary?.[kind] ?? []) {
         const terms = state.manifest.vocabulary[kind];
-        const term: VocabularyTerm = { id: mintTermId(name, terms), name, color: IMPORTED_TERM_COLOR };
+        const term: VocabularyTerm = { id: mintTermId(name, terms), name, color: params.termColors?.[kind]?.[name] ?? IMPORTED_TERM_COLOR };
         terms.push(term);
         addedTerms.push({ kind, term });
       }

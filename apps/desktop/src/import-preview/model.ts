@@ -253,6 +253,8 @@ export interface ImportPreviewSource {
   scanExtra?(settings: PreviewSettings): readonly ScanExtra[];
   /** Title, author and language from the file's metadata. */
   metadata?(): { readonly title?: string; readonly author?: string; readonly language?: string };
+  /** Hex colours the source knows for vocabulary values it may add (Scrivener label colours). */
+  termColors?(): { readonly statuses?: Readonly<Record<string, string>>; readonly labels?: Readonly<Record<string, string>> };
   report?(plan: PreviewPlan): readonly PreviewReportList[];
   importLabel?(plan: PreviewPlan, settings?: PreviewSettings): string;
   /** Writes the import itself, as one undo step. Absent: the dialog commits through `binder.importTree`. */
@@ -647,6 +649,8 @@ export interface CommitInput {
   readonly labels: readonly VocabularyTermLike[];
   readonly statusAnswers: Readonly<Record<string, ValueAnswer>>;
   readonly labelAnswers: Readonly<Record<string, ValueAnswer>>;
+  /** Hex colours a source knows for vocabulary terms it adds, by kind and source value. */
+  readonly termColors?: { readonly statuses?: Readonly<Record<string, string>>; readonly labels?: Readonly<Record<string, string>> };
   readonly codexRows: readonly PreviewCodexRow[];
   readonly codexAnswers: Readonly<Record<string, CodexAnswer>>;
   readonly codexHeld: readonly string[];
@@ -903,10 +907,22 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     ...(addedStatuses.size === 0 ? {} : { statuses: [...addedStatuses] }),
     ...(addedLabels.size === 0 ? {} : { labels: [...addedLabels] }),
   };
+  const termColors = {
+    ...(addedStatuses.size === 0 ? {} : { statuses: Object.fromEntries([...addedStatuses].flatMap((name) => {
+      const color = input.termColors?.statuses?.[name];
+      return color === undefined ? [] : [[name, color]];
+    })) }),
+    ...(addedLabels.size === 0 ? {} : { labels: Object.fromEntries([...addedLabels].flatMap((name) => {
+      const color = input.termColors?.labels?.[name];
+      return color === undefined ? [] : [[name, color]];
+    })) }),
+  };
+  for (const kind of ['statuses', 'labels'] as const) if (Object.keys(termColors[kind] ?? {}).length === 0) delete termColors[kind];
   const params: Omit<ImportTreeParams, 'pictures'> = {
     parentId: destination,
     nodes,
     ...(Object.keys(vocabulary).length === 0 ? {} : { vocabulary }),
+    ...(Object.keys(termColors).length === 0 ? {} : { termColors }),
     ...(entries.length + pages.length === 0 ? {} : { codex: { entries, ...(pages.length === 0 ? {} : { pages }) } }),
   };
   return {
