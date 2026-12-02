@@ -16,7 +16,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function rect(value: unknown): Rect | null {
   if (!isObject(value)) return null;
   const { x, y, w, h } = value;
-  if (![x, y, w, h].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  if (![x, y, w, h].every((n) => typeof n === 'number' && Number.isFinite(n)) || (w as number) <= 0 || (h as number) <= 0) return null;
   return { x: x as number, y: y as number, w: w as number, h: h as number };
 }
 
@@ -24,7 +24,7 @@ function windowRecord(value: unknown): WindowRecord | null {
   if (!isObject(value)) return null;
   const { id, kind, key, state, z, snap, minimisedFrom, alwaysOnTop, doc } = value;
   const r = rect(value['rect']);
-  if (typeof id !== 'string' || typeof key !== 'string' || typeof z !== 'number' || !r) return null;
+  if (typeof id !== 'string' || typeof key !== 'string' || typeof z !== 'number' || !Number.isFinite(z) || z < 0 || !r) return null;
   if (!SURFACE_KINDS.includes(kind as never) || !STATES.has(state as string)) return null;
   const record: WindowRecord = { id, kind: kind as WindowRecord['kind'], key, rect: r, state: state as WindowRecord['state'], z };
   if (value['restoreRect'] !== undefined) {

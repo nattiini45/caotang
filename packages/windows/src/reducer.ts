@@ -133,8 +133,11 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
     case 'cycle': {
       const order = byZ(layout.windows.filter((w) => w.state !== 'minimised'));
       if (order.length < 2) return layout;
-      const next = action.direction === 1 ? order[1]! : order[order.length - 1]!;
-      return raise(layout, next.id);
+      const at = Math.max(0, order.findIndex((w) => w.id === layout.focused));
+      const next = order[(at + action.direction + order.length) % order.length]!;
+      const current = order[at]!;
+      const lowered = action.direction === 1 && current.id === layout.focused ? renormalise(update(layout, current.id, { z: 0 })) : layout;
+      return raise(lowered, next.id);
     }
     case 'close': {
       if (!find(action.id)) return layout;
@@ -178,19 +181,19 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
     }
     case 'snap': {
       const w = find(action.id);
-      if (!w) return layout;
+      if (!w || w.state === 'minimised') return layout;
       return raise({ ...snapWindow(layout, w, action.zone, desktop), preset: undefined }, w.id);
     }
     case 'move': {
       const w = find(action.id);
-      if (!w) return layout;
-      const base = w.state === 'normal' || w.state === 'minimised' ? w.rect : (w.restoreRect ?? w.rect);
+      if (!w || w.state === 'minimised') return layout;
+      const base = w.state === 'normal' ? w.rect : (w.restoreRect ?? w.rect);
       const rect = clampRect({ ...base, x: action.x, y: action.y }, w.kind, desktop);
       return raise({ ...update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect }), preset: undefined }, w.id);
     }
     case 'resize': {
       const w = find(action.id);
-      if (!w) return layout;
+      if (!w || w.state === 'minimised') return layout;
       const rect = clampRect(action.rect, w.kind, desktop);
       return raise({ ...update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect }), preset: undefined }, w.id);
     }
