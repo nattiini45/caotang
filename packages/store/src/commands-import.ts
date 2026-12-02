@@ -166,6 +166,7 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
         folder.keywords = [...(node.keywords ?? [])];
         folder.status = status;
         folder.label = label;
+        if (node.excludeFromCompile === true) folder.excludeFromCompile = true;
         ids.push(folder.id);
         created.push(folder.id);
         folders += 1;
@@ -186,6 +187,7 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
         ...(label === null ? {} : { label }),
         now: at,
       });
+      if (node.excludeFromCompile === true) doc.excludeFromCompile = true;
       ids.push(doc.id);
       created.push(doc.id);
       documents += 1;

@@ -136,6 +136,30 @@ describe('binder.importTree — the apply', () => {
     expect(snapshotOf(h.state)).toEqual(before);
   });
 
+  it('stores a document\'s compile exclusion in the same undo group', async () => {
+    const h = harness();
+    const before = snapshotOf(h.state);
+    const result = await executeAsync(
+      command({
+        nodes: [
+          { type: 'folder', title: 'Chapter' },
+          { type: 'document', title: 'Excluded scene', parent: 0, body: 'This stays out of compiles.', excludeFromCompile: true },
+        ],
+      }),
+      h.bus,
+      h.registry,
+    );
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    if (!result.ok) return;
+    const value = result.value.result as { nodeIds: string[] };
+    const scene = h.state.manifest.tree.find((node) => node.id === value.nodeIds[1]);
+    expect(scene?.excludeFromCompile).toBe(true);
+    expect(h.undo.groups()).toHaveLength(1);
+
+    undoLast(h);
+    expect(snapshotOf(h.state)).toEqual(before);
+  });
+
   it('makes a screenplay document when a node carries kind, and a prose one when it does not, in the same undo group', async () => {
     const h = harness();
     const before = snapshotOf(h.state);

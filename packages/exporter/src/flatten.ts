@@ -110,6 +110,11 @@ export function flatten(state: ProjectState, selection: ExportSelection, options
 
   const scene = (node: TreeNode, chapter: ChapterContext | undefined): void => {
     const label = documentLabel(chapter?.node.title, node.title);
+    if (node.excludeFromCompile === true) {
+      skippedDocs.push(label);
+      notes.push(`skipped: ${label} (excluded from compile)`);
+      return;
+    }
     const body = state.documents.get(node.id)?.body;
     if (body === undefined) {
       skippedDocs.push(label);

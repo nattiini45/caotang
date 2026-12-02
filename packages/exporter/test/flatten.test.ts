@@ -84,6 +84,16 @@ describe('flatten — the whole manuscript', () => {
     expect(result.blocks[0]?.kind).toBe('scene');
   });
 
+  it('skips a document excluded from compile and says so', () => {
+    const state = makeProject();
+    const landing = state.manifest.tree.find((node) => node.id === IDS.landing);
+    if (landing !== undefined) landing.excludeFromCompile = true;
+    const result = flatten(state, { includeRootIds: ['manuscript'] }, { titlePage: false });
+
+    expect(result.blocks.some((block) => block.kind === 'scene' && block.docId === IDS.landing)).toBe(false);
+    expect(result.notes).toContain('skipped: Chapter One → The Landing (excluded from compile)');
+  });
+
   it('does not compile research unless it is named', () => {
     const result = flatten(makeProject(), { includeRootIds: ['manuscript'] }, { titlePage: true });
     expect(result.blocks.some((block) => block.kind === 'scene' && block.docId === IDS.timetable)).toBe(false);

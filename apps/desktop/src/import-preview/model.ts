@@ -56,6 +56,8 @@ export interface PreviewNode {
   readonly keywords?: readonly string[];
   /** The node's kind: a document is a screenplay, an AV script or a comic script; a folder is a show or a storyboard. Absent: prose, or a plain folder. */
   readonly kind?: 'screenplay' | 'av-script' | 'comic-script' | 'show' | 'storyboard';
+  /** Kept in the binder but left out of compiles (a Scrivener non-compile item). */
+  readonly excludeFromCompile?: boolean;
   /** Timeline declarations a scene starts with (CSV/TSV timeline import). */
   readonly sceneMeta?: ImportTreeNode['sceneMeta'];
   /** Where a top-level node goes. Front and back matter offer `skip` (kept out, and the report says so); a source whose import belongs in Research (a Bear backup) sets `research` on its top-level nodes. */
@@ -718,6 +720,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       ...(status === undefined ? {} : { status }),
       ...(label === undefined ? {} : { label }),
       ...(notes.length === 0 ? {} : { notes: [...notes.join('\n\n')].slice(0, 50_000).join('') }),
+      ...(node.excludeFromCompile === true ? { excludeFromCompile: true } : {}),
     };
   };
 

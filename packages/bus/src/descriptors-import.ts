@@ -68,6 +68,8 @@ export type ImportTreeNode = {
    * show or a storyboard. Absent: a prose document, or a plain folder.
    */
   kind?: 'screenplay' | 'av-script' | 'comic-script' | 'show' | 'storyboard';
+  /** Kept in the binder but left out of every compile (a Scrivener IncludeInCompile = No item). */
+  excludeFromCompile?: boolean;
   /** Timeline declarations a document starts with (CSV/TSV scene imports). POV and participants may name a codex entry; validate rewrites them to entry ids or pending imported-entry refs. A thread payoff may name a pending imported document. */
   sceneMeta?: ImportTreeSceneMeta;
 };
@@ -91,7 +93,7 @@ export type ImportTreeParams = {
   pictures?: ImportTreePicture[];
 };
 
-const NODE_KEYS = ['type', 'title', 'parent', 'place', 'body', 'synopsis', 'keywords', 'status', 'label', 'notes', 'kind', 'sceneMeta'] as const;
+const NODE_KEYS = ['type', 'title', 'parent', 'place', 'body', 'synopsis', 'keywords', 'status', 'label', 'notes', 'kind', 'excludeFromCompile', 'sceneMeta'] as const;
 const SCENE_META_KEYS = ['pov', 'dayOffset', 'durationDays', 'expectedPresent', 'threads', 'storyPart', 'mainStory', 'locations'] as const;
 const PICTURE_KEYS = ['ref', 'stagingId', 'alt', 'caption'] as const;
 const CODEX_KEYS = ['entries', 'pages'] as const;
@@ -251,6 +253,9 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
         }
       }
 
+      const excludeFromCompile = raw['excludeFromCompile'];
+      if (excludeFromCompile !== undefined && excludeFromCompile !== true) fail('excludeFromCompile can only be true', 'excludeFromCompile');
+
       const sceneMeta = raw['sceneMeta'];
       if (sceneMeta !== undefined) {
         if (type !== 'document') fail('a folder holds no scene declarations', 'sceneMeta');
@@ -289,6 +294,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
         ...(typeof label === 'string' ? { label } : {}),
         ...(typeof notes === 'string' ? { notes } : {}),
         ...(kind === 'screenplay' || kind === 'av-script' || kind === 'comic-script' || kind === 'show' || kind === 'storyboard' ? { kind } : {}),
+        ...(excludeFromCompile === true ? { excludeFromCompile: true } : {}),
         ...(isRecord(sceneMeta) ? { sceneMeta: sceneMeta as ImportTreeNode['sceneMeta'] } : {}),
       });
     }
