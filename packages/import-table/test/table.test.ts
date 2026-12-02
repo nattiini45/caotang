@@ -170,6 +170,28 @@ describe('buildTimelineRows', () => {
     expect(mapped.losses).toEqual([expect.objectContaining({ code: 'bad-date', row: 2 })]);
   });
 
+  it('accepts a year-zero leap date at its true epoch day', () => {
+    const mapped = buildTimelineRows(['Title', 'Start'], [{ line: 2, cells: ['A', '0000-02-29'] }], ['title', 'start']);
+    expect(mapped.losses).toEqual([]);
+    expect(mapped.rows[0]?.start).toBe(-719469);
+  });
+
+  it('names an end before its start when no explicit duration exists', () => {
+    const rows = [
+      { line: 2, cells: ['A', '10', '4', ''] },
+      { line: 3, cells: ['B', '10', '4', '2'] },
+    ];
+    const mapped = buildTimelineRows(['Title', 'Start', 'End', 'Duration'], rows, ['title', 'start', 'end', 'duration']);
+    expect(mapped.rows[0]?.duration).toBeUndefined();
+    expect(mapped.rows[1]?.duration).toBe(2);
+    expect(mapped.losses).toEqual([expect.objectContaining({ code: 'reversed-range', row: 2 })]);
+  });
+
+  it('names an unsupported part marker instead of dropping it silently', () => {
+    const mapped = buildTimelineRows(['Title', 'Part'], [{ line: 2, cells: ['A', 'interlude'] }], ['title', 'part']);
+    expect(mapped.losses).toEqual([expect.objectContaining({ code: 'unknown-part', row: 2, value: 'interlude' })]);
+  });
+
   it('keeps one case-insensitive spelling of a plotline handle', () => {
     const mapped = buildTimelineRows(['Title', 'Arc'], [{ line: 2, cells: ['A', 'Quest;QUEST;Home'] }], ['title', 'arc']);
     expect(mapped.rows[0]?.arcs).toEqual(['Quest', 'Home']);

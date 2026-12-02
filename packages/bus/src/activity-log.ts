@@ -228,7 +228,7 @@ export function createActivityScope(name: CommandName): ActivityScope {
       }
       // Copied, so an apply that keeps the array and mutates it afterwards cannot
       // rewrite a row that was already appended.
-      report = { affected: [...next.affected], summary: next.summary };
+      report = { affected: [...next.affected], summary: next.summary, ...(next.summaryRef === undefined ? {} : { summaryRef: next.summaryRef }) };
     },
     reported: () => report,
   };
