@@ -54,7 +54,7 @@ describe('openZip — the manifest first, the rest on demand', () => {
   it('omits entries the caller will never read before counting the caps', async () => {
     const zip = textZip({ 'Book.scriv/Book.scrivx': '<x/>', 'Book.scriv/media/big.pdf': 'x'.repeat(100), 'Book.scriv/QuickLook/Thumbnail.jpg': 'x'.repeat(100) });
     expect((await refused(zip, { maxTotalBytes: 50 })).code).toBe('total-too-large');
-    const result = await openZip(zip, { maxTotalBytes: 50 }, (path) => /\.(pdf|jpg)$/i.test(path));
+    const result = await openZip(zip, { maxTotalBytes: 50 }, (path) => !/\.(pdf|jpg)$/i.test(path));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.entries.map((entry) => entry.path)).toEqual(['Book.scriv/Book.scrivx']);
   });
