@@ -45,6 +45,8 @@ describe('readScrivener', () => {
     expect(opening?.type).toBe('text');
     expect(opening?.body).toContain('Ullamco laboris nisi ut aliquid');
     expect(opening?.synopsis).toContain('Nec dubitamus');
+    const bodyWords = (opening?.body ?? '').split(/\s+/).filter((word) => word !== '').length;
+    expect(opening?.words).toBe(bodyWords);
     expect(opening?.label).toBe('Red');
     expect(opening?.status).toBe('First Draft');
     expect(opening?.keywords).toContain('POV: Alice');
@@ -79,6 +81,17 @@ describe('readScrivener', () => {
     const all = flatten(result.value.manuscript);
     expect(all.find((node) => node.id === openingUuid)?.includeInCompile).toBe(false);
     expect(all.find((node) => node.title === "Scene that's excluded")?.includeInCompile).toBe(true);
+  });
+
+  it('names a text document whose content file is missing', async () => {
+    const missing = 'Files/Data/A9C97B44-46C8-4CA8-8F28-B8C0606A58EF/content.rtf';
+    const opened = openFolder(diskFiles(fixture).filter((file) => file.path !== missing));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.losses.some((loss) => loss.code === 'missing-document' && loss.title === '01 - Opening')).toBe(true);
   });
 
   it('never reads external media bytes while reading the binder', async () => {

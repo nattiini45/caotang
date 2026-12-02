@@ -257,6 +257,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
         assets.push(...content.assets);
         for (const [ref, bytes] of content.assetData) assetData.set(ref, bytes);
       } else if (archive.entry(`${data}/content.rtf`) !== undefined) losses.push({ code: 'unreadable-document', subject: 'body', title: declaredTitle });
+      else if (binderType === 'Text') losses.push({ code: 'missing-document', subject: 'body', title: declaredTitle });
     }
     const children = await Promise.all(childElements(firstChild(element, 'Children') ?? EMPTY_ELEMENT, 'BinderItem').map(readNode));
     const title = declaredTitle !== '' ? declaredTitle : (synopsisCap.text.split('\n')[0]?.trim() || body.split(/\s+/).slice(0, 8).join(' ') || 'Untitled');
@@ -272,7 +273,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
         return notes === '' ? {} : { notes };
       })(),
       ...(body === '' ? {} : { body }),
-      words: wordsIn(`${synopsisCap.text} ${body}`),
+      words: wordsIn(body),
       ...(label === undefined ? {} : { label }),
       ...(status === undefined ? {} : { status }),
       keywords,
