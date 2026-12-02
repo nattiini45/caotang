@@ -5,6 +5,16 @@ import { prepareKankaHeicPictures } from '../src/import-preview/kanka-source.js'
 import { lossOf } from '../src/import-preview/splitter-source.js';
 
 const HEIC = new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0, 0, 0, 0, 0x6d, 0x69, 0x66, 0x31]);
+
+function heic(width = 100, height = 80): Uint8Array {
+  const bytes = new Uint8Array(HEIC);
+  const sized = new Uint8Array(40);
+  sized.set(bytes);
+  sized.set([0, 0, 0, 20, 0x69, 0x73, 0x70, 0x65, 0, 0, 0, 0, width >>> 24, (width >>> 16) & 0xff, (width >>> 8) & 0xff, width & 0xff, height >>> 24, (height >>> 16) & 0xff, (height >>> 8) & 0xff, height & 0xff], 20);
+  return sized;
+}
+
+const VALID_HEIC = heic();
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 
 function fixture(): KankaImport {
@@ -18,7 +28,7 @@ function fixture(): KankaImport {
     history: null,
     gallery: { title: 'Campaign gallery', body: '![Dawn](import:kanka-image-1)\n\nDawn' },
     assets: [{ ref: 'import:kanka-image-1', name: 'elena.heic', bytes: HEIC.length }],
-    assetData: new Map([['import:kanka-image-1', HEIC]]),
+    assetData: new Map([['import:kanka-image-1', VALID_HEIC]]),
     remoteImages: [],
     dropped: { scripts: 0, styles: 0, iframes: 0, forms: 0, eventAttrs: 0, unsafeLinks: 0, media: 0 },
     losses: [],
@@ -54,6 +64,18 @@ describe('Kanka HEIC pictures', () => {
     expect(lossOf(read.losses[0]!).message).toContain('elena.heic');
   });
 
+
+
+  it('refuses an oversized HEIC before asking the browser to decode it', async () => {
+    const read = fixture();
+    const oversized = heic(10_000, 5_001);
+    read.assetData.set('import:kanka-image-1', oversized);
+    let decoded = false;
+    await prepareKankaHeicPictures(read, { heicToJpeg: async () => { decoded = true; return JPEG; } });
+    expect(decoded).toBe(false);
+    expect(read.assetData.has('import:kanka-image-1')).toBe(false);
+    expect(read.losses[0]?.detail).toMatchObject({ reason: 'size' });
+  });
 
   it('skips a converted JPEG over the byte cap as a named size loss', async () => {
     const read = fixture();

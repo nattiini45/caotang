@@ -9,7 +9,7 @@
 import { plural, t } from '@lingui/core/macro';
 import type { KankaError, KankaImport } from '@caotang/import-kanka';
 import { codexTypeOf, isHeicBytes } from '@caotang/import-kanka';
-import type { PictureDecoder } from '@caotang/pictures';
+import { checkHeic, isPictureRefusal, type PictureDecoder } from '@caotang/pictures';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
@@ -92,7 +92,15 @@ export async function prepareKankaHeicPictures(read: KankaImport, decoder?: Pict
   for (const asset of [...read.assets]) {
     const data = read.assetData.get(asset.ref);
     if (data === undefined || !isHeicBytes(data)) continue;
-    const converted = hostDecoder?.heicToJpeg === undefined ? undefined : await hostDecoder.heicToJpeg(data).catch(() => undefined);
+    let sourceOversized = false;
+    let sourceUnreadable = false;
+    try {
+      checkHeic(data);
+    } catch (failure) {
+      sourceOversized = isPictureRefusal(failure) && failure.code === 'too-many-pixels';
+      sourceUnreadable = !sourceOversized;
+    }
+    const converted = sourceOversized || sourceUnreadable || hostDecoder?.heicToJpeg === undefined ? undefined : await hostDecoder.heicToJpeg(data).catch(() => undefined);
     const validJpeg = converted !== undefined && startsWith(converted, [0xff, 0xd8, 0xff]);
     const size = validJpeg ? jpegSize(converted) : undefined;
     const oversized = validJpeg && (converted.length > HEIC_JPEG_MAX_BYTES || (size !== undefined && size.width * size.height > HEIC_JPEG_MAX_PIXELS));
@@ -108,7 +116,7 @@ export async function prepareKankaHeicPictures(read: KankaImport, decoder?: Pict
     for (const page of read.pages) page.body = withoutImageRef(page.body, asset.ref);
     if (read.gallery !== null) read.gallery.body = withoutImageRef(read.gallery.body, asset.ref);
     const name = asset.name ?? asset.ref;
-    read.losses.push({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: oversized ? 'size' : 'heic', names: [name], total: 1 } });
+    read.losses.push({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: oversized || sourceOversized ? 'size' : 'heic', names: [name], total: 1 } });
   }
 }
 
