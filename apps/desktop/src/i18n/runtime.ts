@@ -20,6 +20,13 @@
  * replaces with `false` in a production build, so the production graph contains neither the catalogue
  * nor its strings. The production branch refuses a pseudo tag before importing anything.
  *
+ * **Lazy chunks bring their own catalogues** (§3.3). A chunk named in `chunk-catalogues.json` has its own
+ * catalogue per locale, and its entry module calls {@link registerChunkCatalogue} with its English messages (a
+ * static import, so English travels inside the chunk) and one loader per other catalogue id. Registration lays
+ * the English messages into the fallback base and, when another language is active, loads that language's
+ * chunk catalogue; the returned promise gates the chunk's first render. Every later activation loads every
+ * registered chunk's catalogue before it activates, so a failed chunk load leaves the locale untouched too.
+ *
  * **One witness.** I3 converts exactly one rendered string, the Home screen's Settings button
  * (`components/Home.tsx`), to prove the transform and exercise the catalogue. I5 converts the rest.
  */
@@ -63,6 +70,26 @@ export class PseudoCatalogueUnavailableError extends Error {
   }
 }
 
+/* lingui-set comment="Interpolated values: name is a lazy chunk's catalogue name, id is a catalogue id" */
+
+/** A lazy chunk's catalogue, as its entry module registers it (§3.3). */
+export interface ChunkCatalogue {
+  /** The name in `chunk-catalogues.json`. */
+  readonly name: string;
+  /** The chunk's compiled English messages, statically imported by the chunk. */
+  readonly en: Messages;
+  /** One loader per non-source catalogue id; the pseudo ones only behind `import.meta.env.DEV`. */
+  readonly load: Readonly<Record<string, () => Promise<Messages>>>;
+}
+
+/** A chunk with no catalogue for the id being activated. */
+export class MissingChunkCatalogueError extends Error {
+  constructor(name: string, id: string) {
+    super(t`The ${{ name }} part of the interface has no ${{ id }} catalogue.`);
+    this.name = 'MissingChunkCatalogueError';
+  }
+}
+
 /** The table row for a tag, or a refusal. `dev` is injectable so a test can pin the production branch. */
 export function catalogueForTag(tag: string, dev: boolean = import.meta.env.DEV): Catalogue {
   const identity = interfaceCatalogueForTag(tag);
@@ -77,6 +104,12 @@ export function tagForCatalogueId(id: string): string {
   if (entry === undefined) throw new UnknownCatalogueError(id);
   return entry.tag;
 }
+
+/** Every chunk catalogue registered so far, by name. */
+const chunkCatalogues = new Map<string, { readonly catalogue: ChunkCatalogue; readonly ready: Promise<void> }>();
+
+/** The English fallback base: the entry catalogue and every registered chunk's English messages. */
+let englishMessages: Messages = enMessages;
 
 /** Failed German downloads so far; the count only makes each retry's URL new. */
 let germanFailures = 0;
@@ -125,11 +158,50 @@ export async function loadNonSourceCatalogue(id: string): Promise<Messages> {
  * while a translation still wins because it is spread last.
  */
 export function withEnglishFallback(messages: Messages): Messages {
-  return { ...enMessages, ...messages };
+  return { ...englishMessages, ...messages };
 }
 
+/** One chunk's messages for a catalogue id, over its English ones. */
+async function chunkMessagesFor(catalogue: ChunkCatalogue, id: string): Promise<Messages> {
+  if (id === SOURCE_LOCALE_TAG) return catalogue.en;
+  const load = catalogue.load[id];
+  if (load === undefined) throw new MissingChunkCatalogueError(catalogue.name, id);
+  return { ...catalogue.en, ...(await load()) };
+}
+
+/** The entry catalogue and every registered chunk's catalogue for an id; rejects when any of them fails. */
 async function messagesFor(id: string): Promise<Messages> {
-  return id === SOURCE_LOCALE_TAG ? enMessages : withEnglishFallback(await loadNonSourceCatalogue(id));
+  if (id === SOURCE_LOCALE_TAG) return englishMessages;
+  const [entry, ...chunks] = await Promise.all([
+    loadNonSourceCatalogue(id),
+    ...[...chunkCatalogues.values()].map(({ catalogue }) => chunkMessagesFor(catalogue, id)),
+  ]);
+  return withEnglishFallback(Object.assign({}, ...chunks, entry) as Messages);
+}
+
+/**
+ * Registers a lazy chunk's catalogue (§3.3), once per name. The English messages join the fallback base and the
+ * English catalogue at once. When another language is active its chunk catalogue is loaded and laid over the
+ * active one; a failed load keeps the English messages, so the chunk still renders. The promise settles when the
+ * chunk's messages are in place, and never rejects, so the chunk's importer can await it before its first render.
+ */
+export function registerChunkCatalogue(catalogue: ChunkCatalogue): Promise<void> {
+  const known = chunkCatalogues.get(catalogue.name);
+  if (known !== undefined) return known.ready;
+  englishMessages = { ...englishMessages, ...catalogue.en };
+  // Lingui keeps the first object it is given for a locale and assigns later loads into it, so it gets a copy.
+  i18n.load(SOURCE_LOCALE_TAG, { ...catalogue.en });
+  const locale = i18n.locale;
+  const id = locale === undefined ? undefined : interfaceCatalogueForTag(locale)?.id;
+  const ready =
+    locale === undefined || id === undefined || id === SOURCE_LOCALE_TAG
+      ? Promise.resolve()
+      : chunkMessagesFor(catalogue, id).then(
+          (messages) => i18n.load(locale, messages),
+          () => i18n.load(locale, { ...catalogue.en }),
+        );
+  chunkCatalogues.set(catalogue.name, { catalogue, ready });
+  return ready;
 }
 
 /**
@@ -154,7 +226,7 @@ export async function activateCatalogue(tag: string, dev?: boolean): Promise<Cat
 
 /** Load and activate English before the first render. Called once, from the app entry. */
 export function activateEnglish(): void {
-  i18n.loadAndActivate({ locale: SOURCE_LOCALE_TAG, messages: enMessages });
+  i18n.loadAndActivate({ locale: SOURCE_LOCALE_TAG, messages: englishMessages });
 }
 
 /** The tag that is active now. The switcher publishes this to `<html lang>`; nothing here writes to the document. */
