@@ -505,7 +505,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     const mapped = buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: format });
     const built = timelineTree(mapped.rows, settings);
     const nodes = countNodes(built.tree);
-    if (nodes > IMPORT_TREE_NODES_MAX) return t`This table makes ${{ count: formatCount(nodes) }} binder nodes, above one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Split the table or import fewer rows at a time.`;
+    if (nodes > IMPORT_TREE_NODES_MAX) return t`This selection makes ${{ count: formatCount(nodes) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
     const entities = new Set<string>();
     for (const row of mapped.rows) {
       if (row.pov !== undefined && row.pov !== '') entities.add(row.pov);
