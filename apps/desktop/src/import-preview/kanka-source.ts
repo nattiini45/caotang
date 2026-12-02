@@ -17,6 +17,7 @@ import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
+import { lossOf } from './splitter-source.js';
 
 const KANKA_OPTIONS = { pictures: 'pictures' } as const;
 
@@ -183,7 +184,7 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
       markers: [],
       tree,
       counts: { words, parts: 0, chapters: 0, scenes: tree.length, images: picturesOn ? (read?.assets.length ?? 0) : 0, comments: 0, footnotes: 0 },
-      losses: (read?.losses ?? []).map((loss) => ({ message: loss.message ?? loss.code, ...(loss.count === undefined ? {} : { count: loss.count }) })),
+      losses: (read?.losses ?? []).map(lossOf),
       flags: [],
     };
   };
