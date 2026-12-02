@@ -219,12 +219,12 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       if (pageCount <= 1) return [chip];
       return [chip, {
         id: DAY_ZERO_PAGE,
-        label: t`Dated scenes`,
+        label: t`Pages`,
         value: String(page),
         options: Array.from({ length: pageCount }, (_, index) => {
           const start = index * DAY_ZERO_PAGE_SIZE + 1;
           const end = Math.min(dated.length, (index + 1) * DAY_ZERO_PAGE_SIZE);
-          return { value: String(index), label: t`Scenes ${{ first: start }}–${{ last: end }}` };
+          return { value: String(index), label: `${start}–${end}` };
         }),
       }];
     },

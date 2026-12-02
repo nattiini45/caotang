@@ -531,7 +531,7 @@ msgstr ""
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
-msgid "“{title}” is inactive in novelWriter; it imports because Caotang has no inactive flag."
+msgid "“{title}” is inactive; it still imports."
 msgstr ""
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -1809,7 +1809,7 @@ msgstr ""
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
-msgid "{droppedRelations, plural, one {# relation to a skipped row was not imported.} other {# relations to skipped rows were not imported.}}"
+msgid "{dropped, plural, one {# relation left out.} other {# relations left out.}}"
 msgstr ""
 
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
@@ -9327,11 +9327,6 @@ msgstr ""
 #. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "dated inside the main story"
-msgstr ""
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
-msgid "Dated scenes"
 msgstr ""
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
@@ -17731,7 +17726,9 @@ msgstr ""
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/components/timeline/TimelineMedia.tsx
+#: apps/desktop/src/import-preview/yw7-source.ts
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Pages"
 msgstr ""
@@ -21682,11 +21679,6 @@ msgstr ""
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Scene status"
-msgstr ""
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
-msgid "Scenes {first}–{last}"
 msgstr ""
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.

@@ -818,7 +818,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     const name = answer.action === 'rename' ? answer.name.trim() : row.name;
     if (name !== '') rowOutcomes.set(row.id, name);
   }
-  let droppedRelations = 0;
+  let dropped = 0;
   const entries: ImportTreeCodexEntry[] = [];
   const pages: { title: string; body: string }[] = [];
   for (const row of input.codexRows) {
@@ -842,7 +842,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       ...(row.relations === undefined || row.relations.length === 0 ? {} : { relations: row.relations.flatMap((relation) => {
         const target = relation.targetRowId === undefined ? codexRef(relation.target) : rowOutcomes.get(relation.targetRowId);
         if (target === undefined) {
-          droppedRelations += 1;
+          dropped += 1;
           return [];
         }
         return [{ target }];
@@ -876,13 +876,13 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   for (const [index, entry] of entries.entries()) {
     if (entry.relations === undefined) continue;
     const kept = entry.relations.filter((relation) => entryTerms.has(relation.target.trim().toLowerCase()));
-    droppedRelations += entry.relations.length - kept.length;
+    dropped += entry.relations.length - kept.length;
     entries[index] = { ...entry, ...(kept.length === 0 ? {} : { relations: kept }) };
     if (kept.length === 0) delete entries[index]!.relations;
   }
 
-  if (droppedRelations > 0) {
-    notices.push(plural(droppedRelations, { one: '# relation to a skipped row was not imported.', other: '# relations to skipped rows were not imported.' }));
+  if (dropped > 0) {
+    notices.push(plural(dropped, { one: '# relation left out.', other: '# relations left out.' }));
   }
 
   // The pictures the kept bodies use, and only those — codex pages' bodies count too, since an entity page carries
@@ -890,7 +890,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   const bodies = [...nodes.map((node) => node.body ?? ''), ...pages.map((page) => page.body)].join('\n');
   const visualRefs = new Set(entries.flatMap((entry) => entry.visualRefs ?? []));
   const pictures = input.pictures.filter((picture) => bodies.includes(`](${picture.ref}`) || visualRefs.has(picture.ref));
-  const dropped = input.pictures.length - pictures.length;
+  dropped = input.pictures.length - pictures.length;
   if (dropped > 0) {
     const count = plural(dropped, { one: '# picture', other: '# pictures' });
     notices.push(dropped === 1 ? t`${count} in left-out text was not imported.` : t`${count} in left-out text were not imported.`);
