@@ -186,7 +186,7 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
     case 'move': {
       const w = find(action.id);
       if (!w || w.state === 'minimised') return layout;
-      const base = w.state === 'normal' || w.state === 'minimised' ? w.rect : (w.restoreRect ?? w.rect);
+      const base = w.state === 'normal' ? w.rect : (w.restoreRect ?? w.rect);
       const rect = clampRect({ ...base, x: action.x, y: action.y }, w.kind, desktop);
       return raise({ ...update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect }), preset: undefined }, w.id);
     }
