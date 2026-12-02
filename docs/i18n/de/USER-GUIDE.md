@@ -6,7 +6,7 @@ Wenn ein Dialog geöffnet wird, während ein anderer geöffnet ist, bleibt Ihre 
 Dieses Handbuch ist für Autorinnen und Autoren. Es beschreibt, was Sie in Caotang sehen und was jedes Steuerelement bewirkt. Zur Einrichtung und zur technischen Seite siehe [README](../README.md). Wenn Sie Caotang für Desktop installiert haben, sagt [Caotang für Desktop](#caotang-für-desktop), was dort anders ist. Der letzte Abschnitt listet auf, was in diesem Build noch fehlt.
 
 ## Ihre Arbeit und wo sie lebt
-<!-- source: 9aad7b2f -->
+<!-- source: fb2ee41b -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Caotang verwahrt jedes Projekt in Ihrem Browser, und dort schreiben Sie; das Desktop-Programm verwahrt es stattdessen in einem Ordner auf Ihrem Computer (siehe [Caotang für Desktop](#caotang-für-desktop)). Ein Browser kann seinen Speicher leeren, legen Sie deshalb auch Kopien an:
@@ -45,7 +45,7 @@ Die festen Abschnittsnamen des Binders folgen der Oberflächensprache: **Manuskr
 - **Ein Projekt, das sich nicht öffnet.** Lässt sich die Projektdatei eines Ordners oder eines Bundles nicht laden, bietet Caotang an, das Projekt aus seinen Dokumenten neu aufzubauen. Es fragt zuerst und sagt, was der Neuaufbau kosten würde. Eine Projektdatei, die eine andere App nennt, oder ein Format, das neuer ist, als diese Version von Caotang lesen kann, wird stattdessen abgelehnt: Caotang sagt das, schreibt nichts und bietet keinen Neuaufbau an.
 
 ## Der Binder
-<!-- source: dc935607 -->
+<!-- source: 8d38b68f -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Der Binder ist die Liste auf der linken Seite, unter der Registerkarte **Binder**. Er hat zwei Abschnitte:
@@ -179,7 +179,7 @@ Jede Änderung fügt der Ablage **Vorgeschlagene Änderungen** unter der Ansicht
 **Apply N changes** schreibt alle gewöhnlichen Zeilen und die von Ihnen angehakten Vorschläge als einen einzigen Befehl; **Apply selected (N)** schreibt nur die angehakten Zeilen; **Alle verwerfen** verwirft die Zeilen. Ein **Rückgängig** in der Kopfzeile nimmt einen angewendeten Stapel komplett zurück. Das Verlassen der Zeitachse mit wartenden Zeilen fragt zuerst: **Abbrechen** behält sie, das Verlassen verwirft sie.
 
 ## Der Inspektor
-<!-- source: bcdec977 -->
+<!-- source: 5d6f2364 -->
 
 Die Kodex-Verknüpfungen, Szenendeklarationen und Exportstil-Steuerelemente folgen der Oberflächensprache, ebenso wie die Steuerelemente der Feststellungen, die Ablehnungsgründe und die Beschriftungen im Prüfungsverlauf. Namen, zitierte Passagen und aufgezeichnete Notizen bleiben, wie sie geschrieben sind. Dieser Build wird auf Englisch und Deutsch ausgeliefert. Deutsch ist maschinell erstellt und nicht muttersprachlich geprüft; Entwicklungs-Builds können diese Steuerelemente außerdem in einer Testsprache ausprobieren.
 
@@ -197,7 +197,7 @@ Das Panel rechts zeigt das ausgewählte Element:
 - **Container-Einstellungen**: für einen Dialog-Container, beschrieben in [Dialoge schreiben](#dialoge-schreiben).
 
 ## Der Editor
-<!-- source: be05ace1 -->
+<!-- source: 1b775a5e -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Wählen Sie eine Szene im Binder, um in ihr zu schreiben.
@@ -236,7 +236,7 @@ Wenn Caotang eine Szene speichert, schreibt es Fountain im Standardlayout: Eine 
 Kompilieren Sie ein Drehbuch über **Kompilieren…** in der Gruppe „Medien“ als Fountain, als Final Draft (`.fdx`) oder als PDF. Final-Draft-Dateien wurden noch nicht mit Final Draft selbst abgeglichen; siehe [Was in diesem Build noch fehlt](#was-in-diesem-build-noch-fehlt).
 
 ### Das Drehbuch-PDF
-<!-- source: 3adbece3 -->
+<!-- source: ec85bb08 -->
 
 **Drehbuch-PDF (`.pdf`)** setzt das Drehbuch auf Seiten im Format US Letter im Standard-Drehbuchlayout:
 
@@ -402,7 +402,7 @@ Feststellungen sind in **Fehler**, **Warnungen** und **Hinweise** gruppiert. **A
 - **Zurückweisen…** fragt Sie warum, und seine Auswahl erhält den Fokus. Abbrechen gibt den Fokus an die Schaltfläche **Zurückweisen…** zurück. Ob Sie zurückweisen, ist Ihre Entscheidung.
 
 ### Prologe und Epiloge
-<!-- source: 0b686038 -->
+<!-- source: b5f20e88 -->
 
 Dieser Abschnitt ist noch nicht übersetzt. Die englische Fassung im [englischen Benutzerhandbuch](../../USER-GUIDE.md) ist maßgeblich; der Hilfe-Link in Caotang öffnet sie.
 
@@ -421,7 +421,7 @@ Sie legen auf der Szene fest, wer einen Fakt erfährt und wer ihn kennt, in ihre
 Der Scan sucht nicht in den Zeilen einer Figur oder im Prosatext nach dem Fakt. Weisen Sie eine Feststellung mit einem Grund zurück, wenn das frühe Wissen beabsichtigt ist, zum Beispiel bei einer Figur, die geraten hat.
 
 ### Sprecher in einem Drehbuch und seinem Dialog
-<!-- source: 5865ab47 -->
+<!-- source: 0ec2dd7e -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Eine Drehbuch-Szene und ein verzweigter Dialog können dieselben Personen auf unterschiedliche Weise nennen, etwa "Marisol" im einen und "Marisol Vega" im anderen. Nichts koppelt eine Szene mit einem Dialog, bis Sie es tun: Wählen Sie in den **Szenendeklarationen** der Szene einen **Dialog-Container**. Ein vollständiger Scan vergleicht dann die Figuren, die die Cues der Szene nennen, mit den Sprechern dieses Containers und vermerkt, wo beide voneinander abweichen:
@@ -436,7 +436,7 @@ Ein Scan prüft außerdem jede AV-Episode in seinem Umfang. Ein Segment ohne Zei
 Der **Ausführungsverlauf** listet jeden Lauf auf. **Erneut ausführen** wiederholt einen Lauf mit demselben Umfang und den Prüfungen, die Sie jetzt eingeschaltet haben. **Lauf verwerfen** entfernt einen Lauf, und Rückgängig stellt ihn wieder her. Die Prüfungsgruppe im Export-Dialog schreibt die Feststellungen und Läufe als Kohärenzbericht, in Markdown oder JSON.
 
 ## Der Agent
-<!-- source: 7b626856 -->
+<!-- source: 6e5f3ced -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Wählen Sie unten im Fenster **Agent**, um das Panel zu öffnen. Die Zeile oben im Panel nennt den Provider, auf dem der Agent läuft, oder sagt **Kein Provider**. Daneben nennt die Modellauswahl das Modell, auf dem der Chat läuft: Öffnen Sie sie, um ein beliebiges Modell Ihrer Provider zu wählen, nach Provider gruppiert, und die Denkstufe, wo das Modell Stufen hat. Eine Wahl gilt ab der nächsten Anfrage und ist dieselbe, die Einstellungen › Anbieter › Rollen anzeigt; wählen Sie den Standard Ihres aktiven Providers, folgt der Chat weiterhin dem aktiven Provider — es sei denn, für die Rolle Chat sind Ausweichziele oder Modelle je Schritt gesetzt; die bleiben erhalten, und der Chat bleibt dann bei diesem Anbieter. Ein bereits laufender Zug endet mit dem Modell, mit dem er begonnen hat. **Den Agenten ausblenden** schließt es.
@@ -479,11 +479,12 @@ Die Arbeit des Agenten lesen:
 - **Aktivität.** Die Registerkarte **Aktivität** listet jede Änderung auf, markiert mit **Sie** oder **Agent**, und ein Aufruf eines externen Werkzeugs trägt ein **MCP**-Badge. **Rückgängig** macht eines davon rückgängig. Neue Importzusammenfassungen folgen der Oberflächensprache; eine Zeile, die geschrieben wurde, bevor ihr Satz eine Übersetzung hatte, bleibt in der Sprache, in der sie verfasst wurde.
 
 ## Anweisungen und Gedächtnis des Agenten
+<!-- source: f71db44f -->
 
 Dieser Abschnitt ist noch nicht übersetzt. Die englische Fassung im [englischen Benutzerhandbuch](../../USER-GUIDE.md) ist maßgeblich; der Hilfe-Link in Caotang öffnet sie.
 
 ## Wiederkehrende Aufgaben
-<!-- source: 428ce9ad -->
+<!-- source: aa8bb7c7 -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Dieser Abschnitt ist noch nicht übersetzt. Die englische Fassung im [englischen Benutzerhandbuch](../../USER-GUIDE.md) ist maßgeblich; der Hilfe-Link in Caotang öffnet sie.
@@ -513,13 +514,13 @@ Skills werden im Projekt im Ordner `.agents/skills/` aufbewahrt, daher tragen ei
 Dieser Abschnitt ist noch nicht übersetzt. Die englische Fassung im [englischen Benutzerhandbuch](../../USER-GUIDE.md) ist maßgeblich; der Hilfe-Link in Caotang öffnet sie.
 
 ## Hooks
-<!-- source: aec2ad42 -->
+<!-- source: d8496692 -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Dieser Abschnitt ist noch nicht übersetzt. Die englische Fassung im [englischen Benutzerhandbuch](../../USER-GUIDE.md) ist maßgeblich; der Hilfe-Link in Caotang öffnet sie.
 
 ## Export
-<!-- source: 8803ecec -->
+<!-- source: 8057088e -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Wählen Sie in der Symbolleiste **Kompilieren…**. Wählen Sie danach ein Exportprofil, ein Format und was exportiert werden soll.
@@ -567,7 +568,7 @@ Bei **Prompt-Paket (Video)** wählen Sie die **Anbieter-Vorlage**, für die das 
 **Export-Bundle** ist keine Kompilierung. Es ist eine vollständige Kopie des Projekts, für Sicherungen. Lassen sich ungenutzte Bilddateien sicher entfernen, bietet es zuerst die unter [Die Bildtafel](#die-bildtafel) beschriebene Bereinigung an; Sie können immer exportieren, ohne etwas zu entfernen. **Als Markdown exportieren** im Tab **Aktivität** schreibt das Aktivitätsprotokoll als Datei.
 
 ## Caotang für Desktop
-<!-- source: 465ed80d -->
+<!-- source: 2aec5522 -->
 
 Caotang für Desktop ist dasselbe Studio in einem eigenen Fenster. Das Programm bringt die Browser-Version selbst mit, für die Caotang gebaut ist; daher sieht das Studio auf jedem Computer, auf dem Sie es installieren, gleich aus und verhält sich gleich, und es kann einiges, was ein Browser-Tab nicht kann. [docs/INSTALL.md](INSTALL.md) ist die Installationsanleitung; dieser Abschnitt sagt, was drinnen anders ist.
 
@@ -594,7 +595,7 @@ Das Programm aktualisiert sich nicht selbst, und die Pakete sind vorerst unsigni
 Dieser Abschnitt ist noch nicht übersetzt. Die englische Fassung im [englischen Benutzerhandbuch](../../USER-GUIDE.md) ist maßgeblich; der Hilfe-Link in Caotang öffnet sie.
 
 ## Die moderne Oberfläche
-<!-- source: 981dd95b -->
+<!-- source: ab23bd62 -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 Caotang hat zwei Oberflächen, **Klassisch** und **Modern**, und beide können dasselbe. Wer neu beginnt, startet in Modern. Haben Sie Caotang in diesem Browser schon genutzt, bleibt es bei Klassisch, bis Sie wechseln; Ihre Projekte und Einstellungen sind in beiden dieselben. Gewählt wird unter **Einstellungen › Erscheinungsbild › Oberfläche**, und der Wechsel geschieht sofort; eine ungespeicherte Szene und ein laufender Durchlauf des Agenten bleiben erhalten.
@@ -617,6 +618,7 @@ Der Titel beginnt mit dem Symbol des geöffneten Dokumenttyps. Daneben stehen be
 - **Fokusmodus.** Der Fokusmodus blendet alles außer der Seite aus. Bewegen Sie den Mauszeiger an einen Fensterrand oder drücken Sie die Tabulatortaste, um die Bedienelemente zurückzuholen; **Fokusmodus verlassen** oben oder Strg+Umschalt+F beendet ihn.
 - **Dialoge und Meldungen.** Dialoge und Menüs sind aus Glas: Was dahinter liegt, scheint verschwommen durch. Ein Dialog wächst aus der Schaltfläche, die Sie gedrückt haben, und schrumpft beim Schließen in sie zurück. Meldungen erscheinen als Kapsel oben im Fenster und bleiben, bis Sie sie schließen. Bedienelemente sind mindestens 44 px groß. Schalten Sie unter Einstellungen › Erscheinungsbild **Transparenz reduzieren** oder **Bewegung reduzieren** ein, wenn Sie feste, ruhige Flächen bevorzugen; Modern folgt dafür auch den Einstellungen Ihres Systems, ebenso mehr Kontrast und erzwungenen Farben.
 - **Auf einem Telefon oder in einem schmalen Fenster.** Unter 960 px Breite passt sich Modern dem Bildschirm an. Titel, **+** (Neu) und **⋯** stehen oben; **Schreiben**, **Binder**, **Ansichten**, **Fragen** und **Suchen** bilden unten eine Tab-Leiste. **Ansichten** nennt die Ansicht, in der Sie sind, wenn es nicht Schreiben ist, und öffnet eine Liste mit **Pinnwand** (am Desktop), **Zeitachse**, **Kodex** und **Bilder**. **Binder** öffnet den Binder als Schublade vom Rand, mit den Reitern Binder, Feststellungen, Aktivität und Ablauf; wer eine Szene wählt, schließt sie. Der Titel öffnet die Szeneninfo als Blatt von unten, **Fragen** öffnet den Agenten über den ganzen Bildschirm. Es ist immer nur eines davon offen: Schließen, ein Tippen daneben oder Esc schließt es. **Offen lassen** in der Szeneninfo hält das Blatt unter der Seite, ohne etwas abzudunkeln, sodass Sie mit den Angaben zur Szene im Blick schreiben können; ein zweites Tippen gibt es wieder frei. Solange Sie mit der Bildschirmtastatur tippen, auch in iOS Safari, tritt die Tab-Leiste zurück. Sie kommt wieder, wenn sich die Tastatur schließt oder Sie das Feld verlassen. Was ein Telefon einem Desktop überlässt, sagt **Open on desktop**, wie in der klassischen Oberfläche. Auf einem Touchscreen ist jedes Bedienelement in jeder Breite mindestens 44 px groß, und auf einem Tablet im Querformat macht ein offener Binder neben der Seite Platz.
+- **Fenster.** Schalten Sie **Fenster** unter Einstellungen › Erscheinungsbild › Moderne Oberfläche ein, um den Binder, die Seite, die Szeneninfo und den Agenten in Fenster auf dem Hintergrundbild zu legen, mit einer Taskleiste am unteren Rand. Ziehen Sie eine Titelleiste, um ein Fenster zu verschieben, und seine Ränder, um die Größe zu ändern; ziehen Sie es an den linken oder rechten Rand, um diese Hälfte zu füllen, oder an den oberen Rand, um den Bildschirm zu füllen. Die Schaltflächen in der Titelleiste minimieren, maximieren und schließen das Fenster, und sein Menü (die Schaltfläche am Anfang der Leiste oder Strg+Alt+Leertaste) verschiebt es oder ändert seine Größe mit den Pfeiltasten. Die Taskleiste hat für jedes Fenster eine Schaltfläche: Sie öffnet ein geschlossenes Fenster, holt eines nach vorn und minimiert das vorderste. Wenn Sie das Seitenfenster schließen, bleiben Ihre Szene und ihr Rückgängig-Verlauf erhalten; **Seite öffnen** holt es zurück. Fenster braucht ein Browserfenster von mindestens 960 px Breite; darunter bleibt Modern, wie es ist. Schalten Sie den Schalter aus, und Modern ist genau wie zuvor.
 - **Zurück zu Klassisch.** **Klassische Oberfläche verwenden** unter **⋯ › Darstellung**, **Zur klassischen Oberfläche wechseln** in der Suche oder **Klassisch** unter Einstellungen › Erscheinungsbild › Oberfläche wechselt sofort zurück, und Caotang merkt sich die Wahl in diesem Browser. Der Code von Modern wird nur geladen, solange Modern an ist; Klassisch lädt nichts zusätzlich.
 
 ## Einstellungen
@@ -652,7 +654,7 @@ Zahlen, Daten und Uhrzeiten folgen der Sprache der Oberfläche (siehe **Erschein
 - **Daten.** Der Speicherort — das ist dieser Browser —, was der Browser über seinen Speicher sagt, und die Sicherungspunkt-Limits: **Pro Projekt behaltene Sicherungspunkte** (standardmäßig 100) und **Tage, die ein Sicherungspunkt behalten wird** (standardmäßig 30). Wählen Sie **Limits speichern**, um Ihre Änderung zu übernehmen. Ist ein Projekt geöffnet, wendet **Jetzt auf die Limits kürzen** sie sofort an.
 
 ## Tastatur
-<!-- source: 3a28ac9d -->
+<!-- source: d4e62e54 -->
 
 In Modern führt **Suchen** (Strg+K, auf einem Mac Cmd+K) auch zu jeder Ansicht und jedem Bereich der Seitenleiste. Tippen Sie **Schreiben**, **Pinnwand**, **Zeitachse**, **Kodex** oder **Bilder** und wählen Sie das Ergebnis mit **Ansicht**. Tippen Sie **Binder**, **Feststellungen** oder **Agent** und wählen Sie **Seitenleiste**; Agent kehrt zum zuletzt benutzten Reiter Aktivität oder Ablauf zurück. **Den Agenten fragen** öffnet stattdessen den Schreibbegleiter. Strg/Cmd+1–5 gehören den Browsertabs, Strg/Cmd+Umschalt+1–3 überschneiden sich mit Drehbuchelementen oder macOS-Bildschirmfotos; Caotang verwendet sie deshalb nicht zur Navigation.
 
@@ -667,6 +669,11 @@ Ein Tastenkürzel folgt dem Buchstaben, den Ihr Tastaturlayout ausgibt, und fäl
 | Ctrl+N | Neues Dokument. |
 | Strg+K (Modern) | Suche und Befehle öffnen; eine Ansicht, einen Bereich der Seitenleiste oder etwas unter Neu eingeben und auswählen. |
 | Strg+J (Modern) | Das Agentenfenster öffnen oder schließen. |
+| Strg+` und Strg+Shift+` (Modern mit Fenstern) | Das nächste oder vorige Fenster nach vorn holen. |
+| Strg+Alt+Links oder Rechts (Modern mit Fenstern) | Die linke oder rechte Hälfte mit dem vordersten Fenster füllen. |
+| Strg+Alt+Hoch und Strg+Alt+Runter (Modern mit Fenstern) | Das vorderste Fenster maximieren und wiederherstellen. |
+| Strg+Alt+M und Strg+Alt+W (Modern mit Fenstern) | Das vorderste Fenster minimieren oder schließen. |
+| Strg+Alt+Leertaste (Modern mit Fenstern) | Das Fenstermenü öffnen: verschieben, Größe ändern, andocken, minimieren, maximieren oder schließen. |
 | Strg+Umschalt+N (Modern, wo der Browser es zulässt) | Das Menü Neu öffnen. Chrome und Edge öffnen damit ein privates Fenster; verwenden Sie dort die Suche mit ihren Neu-Einträgen. |
 | Ctrl+Z | Macht das Tippen im Editor rückgängig. Andernorts macht es die letzte Änderung von Caotang rückgängig. |
 | Ctrl+Shift+F | Fokusmodus, der den Binder und den Inspektor ausblendet. |
@@ -759,7 +766,7 @@ Ein Entwickler kann den Agenten mit dem Paket `@caotang/sdk` von einem Node-Skri
 Eine aufgezeichnete Runde lässt sich gegen ein anderes Modell wiederholen, ohne das Manuskript anzufassen. Öffnen Sie die Spurenansicht, lassen Sie die Agentenspuren eingeschaltet, öffnen Sie die Runde, die Sie vergleichen wollen, und wählen Sie **Wiederholen…**: Wählen Sie, was wiederholt wird (ein Modellaufruf, die ganze Runde oder die Aufzeichnung selbst ohne Kosten), wählen Sie den Anbieter und wählen Sie **Was es kosten würde**, um die Aufrufe, die Token und den Preis zu sehen, bevor etwas gesendet wird. Das Wiederholen läuft auf einer Kopie des Projekts, wie die Runde es vorgefunden hat, sodass Ihr Manuskript nie angefasst wird, und das Ergebnis zeigt, was jedes Modell geschrieben hat, nebeneinander und Wort für Wort. `caotang replay <trace.jsonl>` druckt dann, was das Wiederholen kostet — die aufgezeichneten Prompt-Token gegen das Modell, das Sie nennen — und wartet auf Ihre Zustimmung, bevor es etwas sendet. Mit `--yes` entfällt die Rückfrage in einem Skript, `--mode turn` wiederholt die ganze aufgezeichnete Runde gegen Ihren Anbieter (die aufgezeichneten Genehmigungen gelten wieder, und eine Karte, die die Aufzeichnung nicht hat, hält die Wiederholung für Ihre Antwort an), `--mode cassette` wiederholt sie aus den aufgezeichneten Antworten ohne Schlüssel und ohne Kosten, so wird eine Fehlermeldung nachvollzogen. Aus einem Skript leisten `project.replayEstimate(...)` und `project.replay(...)` dasselbe. Der Projektordner wird nur gelesen und der Vergleich gedruckt: Es wird nichts geschrieben, und eine neue Fassung erreicht das Manuskript nur, wenn Sie den Agenten selbst darum bitten.
 
 ## Wenn etwas nicht stimmt
-<!-- source: 0028e42a -->
+<!-- source: 202e1e52 -->
 > **Translation stale:** This section no longer matches the English source. The in-app help link opens the current English section.
 
 - **Der Agent sagt, dass er das nicht kann.** Der eingebaute Demo-Anbieter beantwortet nur drei Anfragen. Fügen Sie unter Einstellungen › Anbieter einen Anbieter hinzu.
@@ -781,7 +788,7 @@ Eine aufgezeichnete Runde lässt sich gegen ein anderes Modell wiederholen, ohne
 - **Eine Karte ist unter dem Agenten-Panel verborgen.** Schließen Sie das Panel, um sie zu erreichen.
 
 ## Was in diesem Build noch fehlt
-<!-- source: 1a61643e -->
+<!-- source: 3c7a4ef4 -->
 - **Zu sehen, was sich in einem Ordner geändert hat.** Wenn ein anderes Programm ein Dokument in Ihrem Projektordner geändert hat, nennt die Frage das Dokument und zeigt den Unterschied nicht, und es gibt kein Zusammenführen. Speichern Sie darüber und vergleichen Sie die Version des Ordners in `.caotang-backup` von Hand.
 - **Exporte.** Das Drehbuch-PDF ist nur US Letter; es gibt keine A4-Seite und keine Wahl der Schriftart.
 - **Zeichen des Kontaktbogens.** Zeichen, die keine seiner Schriften hat, etwa Glagolitisch, werden als `?` gedruckt. Das Kompilierungsprotokoll nennt sie. Emoji werden in Schwarz-Weiß gedruckt, und Hauttöne als die einfache Figur. Chinesischer, japanischer und koreanischer Text hat keine Fettschrift.

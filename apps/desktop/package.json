@@ -79,6 +79,7 @@
     "@caotang/tasks": "workspace:*",
     "@caotang/timeline": "workspace:*",
     "@caotang/video-prompt-pack": "workspace:*",
+    "@caotang/windows": "workspace:*",
     "@lingui/core": "6.10.1",
     "@lingui/message-utils": "6.10.1",
     "@lingui/react": "6.10.1",

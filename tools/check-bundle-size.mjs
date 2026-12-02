@@ -438,13 +438,19 @@ export const BUDGET = {
   // ScriptView chunk, its ui-sdk control, the Obsidian reader, preview source, Worker protocol and catalogue strings, all on-use
   // chunks. No dependency was added. The ceiling is the measurement plus about 1%, as CONTRIBUTING's rule sets.
   // [bundle-raise rule 2026-11-30]
-  totalJs: 9_481_000,
+  // The windowed desktop (window-manager.md, #986), measured at 9,481,5xx bytes: the new on-use `window-manager` chunk (59.7 kB raw,
+  // 18.7 kB gzip: the frame, the taskbar, the layout model and the ui-sdk menu and toolbar it is the first to use) and its catalogue
+  // strings. Optimisations checked: the chunk loads only while Modern's Windows switch is on; its chords moved out of keymap.ts so the
+  // first load carries none of them (1,126.9 kB gzip, under its ceiling, which does not move); no dependency was added. The ceiling is
+  // the measurement plus about 1%, as CONTRIBUTING's rule sets. [bundle-raise rule 2026-12-02]
+  totalJs: 9_577_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
    * 70 kB. 4.5 kB raw, 1.8 kB gzip measured at #305.
    */
-  lazy: { 'modern-shell': 70_000 },
+  // `window-manager` is the windowed desktop (window-manager.md §11): 59.7 kB raw measured at #986, capped at that plus about 10%.
+  lazy: { 'modern-shell': 70_000, 'window-manager': 66_000 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

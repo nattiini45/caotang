@@ -6085,7 +6085,7 @@ msgstr "Zurück zum Posteingang"
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "Back to the editor"
 msgstr "Zurück zum Editor"
 
@@ -10637,6 +10637,7 @@ msgstr "Fokussieren Sie eine Szene auf der Zeitachse, um sie zu ändern."
 msgid "Focus document text"
 msgstr "Dokumenttext fokussieren"
 
+#. Modern interface: the stage and the page.
 #. Modern interface: the stage and the page.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
@@ -21786,7 +21787,7 @@ msgstr "Das Adresssegment"
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the agent"
 msgstr "Der Agent"
 
@@ -22224,7 +22225,7 @@ msgstr "Die Uhrzeit von „{title}“ steht in seinen Notizen: die Zeitachse zä
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the codex"
 msgstr "der Kodex"
 
@@ -22323,7 +22324,7 @@ msgstr "Das Gespräch konnte nicht gespeichert werden: {reason}. Das Laufprotoko
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/narrow-model.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the corkboard"
 msgstr "die Pinnwand"
 
@@ -23387,7 +23388,7 @@ msgstr "Die Datei des Bildes konnte nicht gelesen werden"
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the pictures"
 msgstr "Die Bilderansicht"
 
@@ -24408,7 +24409,7 @@ msgstr "Das TextBundle ist zu groß, um importiert zu werden."
 #. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the timeline"
 msgstr "Die Zeitachse"
 
@@ -24540,6 +24541,11 @@ msgstr "Das ganze Manuskript"
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "The whole turn"
 msgstr "Der ganze Zug"
+
+#. Modern interface: the stage and the page.
+#: apps/desktop/src/components/shell/modern/modern-shell.tsx
+msgid "the windows"
+msgstr "die Fenster"
 
 #. Interpolated values: count, stamp, titles
 #: apps/desktop/src/components/UnsentWords.tsx

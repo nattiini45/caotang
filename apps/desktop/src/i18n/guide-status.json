@@ -7,6 +7,10 @@
           "hash": "7918f0af",
           "anchor": "caotang-benutzerhandbuch"
         },
+        "your-work-and-where-it-lives": {
+          "hash": "fb2ee41b",
+          "anchor": "ihre-arbeit-und-wo-sie-lebt"
+        },
         "projects": {
           "hash": "d320c708",
           "anchor": "projekte"
@@ -35,9 +39,21 @@
           "hash": "b4789a8c",
           "anchor": "änderungen-auf-der-zeitachse-vorschlagen"
         },
+        "the-inspector": {
+          "hash": "5d6f2364",
+          "anchor": "der-inspektor"
+        },
+        "the-editor": {
+          "hash": "1b775a5e",
+          "anchor": "der-editor"
+        },
         "writing-a-screenplay": {
           "hash": "952ebb2f",
           "anchor": "ein-drehbuch-schreiben"
+        },
+        "the-screenplay-pdf": {
+          "hash": "ec85bb08",
+          "anchor": "das-drehbuch-pdf"
         },
         "writing-an-audio-or-video-script": {
           "hash": "d21609a5",
@@ -63,9 +79,25 @@
           "hash": "345b9ee5",
           "anchor": "feststellungen"
         },
+        "prologues-and-epilogues": {
+          "hash": "b5f20e88",
+          "anchor": "prologe-und-epiloge"
+        },
         "knowledge": {
           "hash": "6e10c440",
           "anchor": "wissen"
+        },
+        "speakers-in-a-screenplay-and-its-dialogue": {
+          "hash": "0ec2dd7e",
+          "anchor": "sprecher-in-einem-drehbuch-und-seinem-dialog"
+        },
+        "agent-instructions-and-memory": {
+          "hash": "f71db44f",
+          "anchor": "anweisungen-und-gedächtnis-des-agenten"
+        },
+        "recurring-tasks": {
+          "hash": "aa8bb7c7",
+          "anchor": "wiederkehrende-aufgaben"
         },
         "skills": {
           "hash": "c8df6afe",
@@ -75,16 +107,32 @@
           "hash": "ab9a11a2",
           "anchor": "makros"
         },
+        "hooks": {
+          "hash": "d8496692",
+          "anchor": "hooks"
+        },
+        "export": {
+          "hash": "8057088e",
+          "anchor": "export"
+        },
+        "caotang-for-desktop": {
+          "hash": "2aec5522",
+          "anchor": "caotang-für-desktop"
+        },
         "using-caotang-on-a-phone-or-tablet": {
           "hash": "34b31ae7",
           "anchor": "caotang-auf-einem-telefon-oder-tablet-verwenden"
+        },
+        "the-modern-interface": {
+          "hash": "ab23bd62",
+          "anchor": "die-moderne-oberfläche"
         },
         "settings": {
           "hash": "eabf628a",
           "anchor": "einstellungen"
         },
         "keyboard": {
-          "hash": "3a28ac9d",
+          "hash": "d4e62e54",
           "anchor": "tastatur"
         },
         "attaching-your-writing-in-an-ai-tool": {
@@ -102,6 +150,14 @@
         "scripting-caotang": {
           "hash": "170443fb",
           "anchor": "caotang-per-skript-steuern"
+        },
+        "when-something-seems-wrong": {
+          "hash": "202e1e52",
+          "anchor": "wenn-etwas-nicht-stimmt"
+        },
+        "what-is-not-in-this-build-yet": {
+          "hash": "3c7a4ef4",
+          "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }
     }

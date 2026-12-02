@@ -28,7 +28,7 @@
 import { isolate } from '@caotang/i18n';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { t } from '@lingui/core/macro';
 import { isModern } from '../app/interface.js';
 import { documentSaveState, saveConflictWords } from '../app/save-conflict.js';
@@ -69,6 +69,7 @@ import { EmptyState, useReport, useSession, wordsLabel } from './shared.js';
 import { TargetQuickSet } from './TargetQuickSet.js';
 import { editorLabels } from './editor-labels.js';
 import { useNarrow } from './narrow.js';
+import { PageShown } from './page-shown.js';
 import { useStoreRebase } from './use-store-rebase.js';
 
 /** The review bar and the hold on the marks are fetched only by an editor in review mode (Settings > Writing), so the default path does not carry them. */
@@ -122,12 +123,14 @@ export function EditorPane({
   onFocusHandled,
   reveal = null,
   onRevealHandled = noop,
-  visible,
+  visible: centre,
   agent,
   target,
   onSetTarget,
   agentEditMode = 'ghost',
 }: EditorPaneProps): ReactNode {
+  const shown = useContext(PageShown);
+  const visible = centre && shown;
   useLingui();
   useSession(session);
   const keyboardLayout = useSyncExternalStore(keyboardLayoutStore.subscribe, keyboardLayoutStore.snapshot);
