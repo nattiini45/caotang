@@ -16,6 +16,7 @@ export type {
   ImportMetadata,
   InjectionHit,
   LossCode,
+  LossDetail,
   LossWarning,
   OtherBlock,
   PageBreakBlock,

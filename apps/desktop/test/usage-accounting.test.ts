@@ -45,6 +45,33 @@ describe('the usage readers', () => {
     expect(markdown).toContain('- Includes estimated token counts.');
     expect(markdown).toContain('- 1 request has no recorded cost.');
   });
+  it('renders a stored activity summary ref in the interface language in the Markdown export (#951)', async () => {
+    await activateCatalogue('de');
+    try {
+      const markdown = activityMarkdown({
+        title: 'Usage',
+        entries: [{
+          at: 0,
+          command: 'binder.importTree',
+          issuedBy: 'user',
+          source: 'native',
+          affected: [],
+          summary: 'imported 3 documents, 2 folders',
+          summaryRef: {
+            id: 'store.binder.importSummary',
+            message: 'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}',
+            values: { documents: 3, folders: 2 },
+          },
+        }],
+        turns: [],
+        now: 0,
+      });
+      expect(markdown).toContain('3 Dokumente, 2 Ordner importiert');
+      expect(markdown).not.toContain('imported 3 documents, 2 folders');
+    } finally {
+      activateEnglish();
+    }
+  });
   it('keeps the old whole-turn Chat-profile price path out of the display readers', () => {
     for (const file of ['../src/app/agent.ts', '../src/app/agent-model.ts', '../src/app/plan-preview.ts', '../src/components/AgentPanel.tsx']) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');

@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
-import { binderTitle, bodyOf, createProject, freezeClock, traceNames, treeOf, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, chooseInterfaceLanguage, createProject, freezeClock, traceNames, treeOf, waitForSaved } from './support.js';
 
 const MARKDOWN = [
   '---',
@@ -107,6 +107,29 @@ test('a Markdown file opens split at its headings, keeps front matter, and Impor
   await waitForSaved(page);
   expect((await treeOf(page)).some((node) => node.title === 'Chapter One')).toBe(false);
 });
+
+test('a stored import activity row renders in German after the interface language switches (#951)', async ({ page }) => {
+  await createProject(page, 'Markdown Activity German');
+  await chooseFile(page);
+  const dialog = page.getByRole('dialog', { name: 'Import “novel.md”' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  await page.getByTestId('open-settings').click();
+  const settings = page.getByTestId('settings');
+  await settings.locator('[data-section="appearance"]').click();
+  await chooseInterfaceLanguage(page, settings, 'de');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('tab', { name: 'Aktivität' }).click();
+  const newest = page.getByRole('list', { name: 'Aktivität' }).getByRole('listitem').first();
+  await expect(newest).toContainText('3 Dokumente, 2 Ordner importiert');
+  await expect(newest.getByRole('button', { name: 'Rückgängig: 3 Dokumente, 2 Ordner importiert' })).toBeVisible();
+});
+
 
 test('foreign Markdown spelling is normalized inside the import’s one undo step (#950)', async ({ page }) => {
   await page.clock.install();

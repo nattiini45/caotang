@@ -28,7 +28,7 @@ The body is normalised to the Caotang dialect (CommonMark plus GFM strike and im
 - A **setext underline** (`===` level 1, `---` level 2) under a paragraph line is a heading, not a thematic break.
 - Thematic breaks (`***`, `---`, `* * *`, `___`) become break blocks with their marker.
 - **Tables degrade to prose** (cells joined by ` — `) with a `table` loss; **task lists degrade** to `[todo]`/`[done]` prose with a
-  `formatting` loss. Nothing is dropped silently.
+  `formatting` loss. Both carry structured data so the preview composes their count in the interface language. Nothing is dropped silently.
 - Footnote definitions are collected into the side table; `[^n]` references stay inline. Fenced code blocks are kept whole.
 - Every block carries `src.sourceUnit` = the file it came from, so a change of file is a boundary the splitter can use.
 
