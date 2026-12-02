@@ -22,9 +22,11 @@ The walker turns the page into the import block list (`import-core`) with the si
   `<em>`/`<i>`) and inline code render as Markdown. **Literal prose stays literal**: a text node's `\`, backtick, `*`, `_`, `[`, `]`
   and `<` are escaped, and a paragraph that would begin with `#`, `>`, `-`, `+` or a list number has that marker escaped, so
   `Use *literal* syntax` and `[link](https://example.test)` are the writer's words and not markup. Each block carries the unescaped
-  words as its `text` beside the Markdown.
-- A table degrades to prose with a loss: a space between cells and a line between rows, so two names never run into one word. A
-  dropped element inside a table or a `<pre>` contributes no text at all.
+  words as its `text` beside the Markdown. A blockquote or list item with several paragraphs keeps those paragraph boundaries in its
+  Markdown continuation rather than concatenating them.
+- A table degrades to prose with a loss: a space between cells and a line between rows, so two names never run into one word, and the
+  flattened words are escaped for Markdown so literal cell text cannot become emphasis or a link. A dropped element inside a table or a
+  `<pre>` contributes no text at all.
 - Centred text is a signal: `text-align` from the inline style and from the resolved `<style>` class rules; `font-weight: bold` over
   a whole paragraph is `allBold`; `page-break-before` / `break-before: page` is `pageBreakBefore`. A wrapper carries its own signals
   down to the blocks inside it, a descendant's own style winning over the inherited one; a wrapper's page break belongs to the first

@@ -184,7 +184,7 @@ test('a Markdown folder orders files naturally, imports relative pictures and wr
 
   const dialog = page.getByRole('dialog', { name: 'Import “Book”' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
+  await expect(dialog.locator('.import-preview-detected')).toContainText('3 chapters');
   await expect(dialog.locator('.import-preview-textpane')).toContainText('The pier stood ahead. The pier');
   await expect(dialog.locator('.import-preview-textpane')).not.toContainText('import:');
   await dialog.getByRole('button', { name: /Import/ }).last().click();
@@ -193,7 +193,11 @@ test('a Markdown folder orders files naturally, imports relative pictures and wr
 
   expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
   const tree = await treeOf(page);
+  const book = tree.find((node) => node.title === 'Book');
   const opening = tree.find((node) => node.title === 'Opening');
+  const closing = tree.find((node) => node.title === 'Closing');
+  expect(opening?.parentId).toBe(book?.id);
+  expect(closing?.parentId).toBe(book?.id);
   const scenes = tree.filter((node) => node.parentId === opening?.id).map((node) => node.title);
   expect(scenes).toEqual(['First', 'Middle', 'Last']);
   expect(await picturesOf(page)).toHaveLength(1);

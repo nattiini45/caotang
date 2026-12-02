@@ -30,7 +30,7 @@ type State =
   | { readonly reader: 'yw7'; readonly bytes: Uint8Array }
   | { readonly reader: 'novelwriter'; readonly archive: ImportArchive }
   | { readonly reader: 'novelcrafter'; readonly archive: ImportArchive; readonly manuscript?: { readonly path: string; readonly bytes: Uint8Array } }
-  | { readonly reader: 'textbundle'; readonly archive: ImportArchive }
+  | { readonly reader: 'textbundle'; readonly archive: ImportArchive; readonly bearBackup: boolean }
   | { readonly reader: 'obsidian'; readonly archive: ImportArchive };
 
 /** Flattens an RTF or archive refusal to a code and a message, so it survives the structured clone (an Error's own `code` does not). */
@@ -77,7 +77,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
           : { reader: 'novelcrafter', archive: archive.value };
     }
     else if (req.reader === 'markdown-zip' || req.reader === 'markdown-folder') state = { reader: 'markdown-archive', archive: archive.value };
-    else if (req.reader === 'textbundle-zip' || req.reader === 'textbundle-folder') state = { reader: 'textbundle', archive: archive.value };
+    else if (req.reader === 'textbundle-zip' || req.reader === 'textbundle-folder') state = { reader: 'textbundle', archive: archive.value, bearBackup: req.reader === 'textbundle-zip' && /\.bear2bk$/i.test(req.fileName ?? '') };
     else if (req.reader === 'obsidian-folder' || req.reader === 'obsidian-zip') state = { reader: 'obsidian', archive: archive.value };
     else state = { reader: 'rtfd', archive: archive.value };
   };
@@ -212,7 +212,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     if (req.reader === 'textbundle') {
       if (state.reader !== 'textbundle') throw new Error('The import reader is not a TextBundle reader.');
       const { readTextBundle } = await import('@caotang/import-textbundle');
-      return { kind: 'textbundle', result: await readTextBundle(state.archive) };
+      return { kind: 'textbundle', result: await readTextBundle(state.archive, { bearBackup: state.bearBackup }) };
     }
     if (req.reader === 'textbundle-inspect') {
       if (state.reader !== 'textbundle') throw new Error('The import reader is not a TextBundle reader.');
