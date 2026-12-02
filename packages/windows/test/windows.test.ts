@@ -74,10 +74,31 @@ describe('opening and focus', () => {
     l = run([{ type: 'cycle', direction: 1 }], l);
     expect(l.focused).toBe('codex:b');
     l = run([{ type: 'cycle', direction: -1 }], l);
-    expect(l.focused).toBe('binder:a');
+    expect(l.focused).toBe('timeline:c');
     l = run([{ type: 'minimise', id: 'timeline:c' }, { type: 'cycle', direction: 1 }], l);
-    expect(l.focused).toBe('codex:b');
+    expect(l.focused).toBe('binder:a');
     expect(run([{ type: 'cycle', direction: 1 }], emptyLayout())).toEqual(emptyLayout());
+  });
+
+  it('repeated forward cycling reaches every window, and backward undoes it', () => {
+    let l = run([
+      { type: 'open', kind: 'binder', key: 'a' },
+      { type: 'open', kind: 'codex', key: 'b' },
+      { type: 'open', kind: 'timeline', key: 'c' },
+      { type: 'open', kind: 'inspector', key: 'd' },
+    ]);
+    const forward: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      l = run([{ type: 'cycle', direction: 1 }], l);
+      forward.push(l.focused!);
+    }
+    expect(forward).toEqual(['timeline:c', 'codex:b', 'binder:a', 'inspector:d']);
+    const backward: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      l = run([{ type: 'cycle', direction: -1 }], l);
+      backward.push(l.focused!);
+    }
+    expect(backward).toEqual(['binder:a', 'codex:b', 'timeline:c']);
   });
 
   it('cycles past an always-on-top window that sits above the focused one', () => {

@@ -135,7 +135,9 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
       if (order.length < 2) return layout;
       const at = Math.max(0, order.findIndex((w) => w.id === layout.focused));
       const next = order[(at + action.direction + order.length) % order.length]!;
-      return raise(layout, next.id);
+      const current = order[at]!;
+      const lowered = action.direction === 1 && current.id === layout.focused ? renormalise(update(layout, current.id, { z: 0 })) : layout;
+      return raise(lowered, next.id);
     }
     case 'close': {
       if (!find(action.id)) return layout;
