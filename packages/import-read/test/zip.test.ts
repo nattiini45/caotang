@@ -56,7 +56,10 @@ describe('openZip — the manifest first, the rest on demand', () => {
     expect((await refused(zip, { maxTotalBytes: 50 })).code).toBe('total-too-large');
     const result = await openZip(zip, { maxTotalBytes: 50 }, (path) => !/\.(pdf|jpg)$/i.test(path));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.entries.map((entry) => entry.path)).toEqual(['Book.scriv/Book.scrivx']);
+    if (result.ok) {
+      expect(result.value.entries.map((entry) => entry.path)).toEqual(['Book.scriv/Book.scrivx']);
+      expect(dec.decode(value(await result.value.read('Book.scriv/Book.scrivx')))).toBe('<x/>');
+    }
   });
 
   it('ignores __MACOSX, AppleDouble ._ files and .DS_Store', async () => {

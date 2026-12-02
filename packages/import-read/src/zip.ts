@@ -263,6 +263,7 @@ function readCentralDirectory(d: Uint8Array, maxEntries: number): ArchiveResult<
 
 interface Candidate {
   readonly raw: string;
+  readonly archiveIndex?: number;
   readonly size: number;
   readonly compressedSize: number;
   readonly isDirectory: boolean;
@@ -297,7 +298,7 @@ function admit(candidates: readonly Candidate[], limits: ArchiveLimits, checkRat
     }
     total += c.size;
     if (total > limits.maxTotalBytes) return fail('total-too-large', `Its files add up to more than ${limits.maxTotalBytes} bytes`, path);
-    kept.push({ entry: { path, size: c.size, compressedSize: c.compressedSize }, index });
+    kept.push({ entry: { path, size: c.size, compressedSize: c.compressedSize }, index: c.archiveIndex ?? index });
   }
   return { ok: true, value: { kept, ignored } };
 }
@@ -346,7 +347,7 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
   const directory = readCentralDirectory(bytes, limits.maxEntries);
   if (!directory.ok) return directory;
   const records = directory.value;
-  const candidates = records.map((r) => ({ raw: r.name, size: r.size, compressedSize: r.compressedSize, isDirectory: r.name.endsWith('/') || r.name.endsWith('\\') }));
+  const candidates = records.map((r, archiveIndex) => ({ raw: r.name, size: r.size, compressedSize: r.compressedSize, isDirectory: r.name.endsWith('/') || r.name.endsWith('\\'), archiveIndex }));
   // A format may include only members it reads (Scrivener keeps external PDFs and media out). Omitted members count against neither
   // the entry cap nor the total cap, and their bytes are never inflated; unsafe paths stay in the list so they are still refused.
   const scoped = include === undefined ? candidates : candidates.filter((candidate) => {
