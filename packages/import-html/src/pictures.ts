@@ -24,6 +24,13 @@ export type PictureRefusal = 'format' | 'size';
 const startsWith = (bytes: Uint8Array, signature: readonly number[], offset = 0): boolean =>
   signature.every((byte, index) => bytes[offset + index] === byte);
 
+/** HEIC/HEIF bytes by their ISO BMFF brand. A pure import reader can carry these; only the host knows whether it can decode them. */
+export function isHeicBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || !startsWith(bytes, [0x66, 0x74, 0x79, 0x70], 4)) return false;
+  const brand = String.fromCharCode(...bytes.subarray(8, 12)).toLowerCase();
+  return ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'heif'].includes(brand);
+}
+
 const u16be = (bytes: Uint8Array, at: number): number => ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
 const u32be = (bytes: Uint8Array, at: number): number =>
   (((bytes[at] ?? 0) << 24) >>> 0) + ((bytes[at + 1] ?? 0) << 16) + ((bytes[at + 2] ?? 0) << 8) + (bytes[at + 3] ?? 0);

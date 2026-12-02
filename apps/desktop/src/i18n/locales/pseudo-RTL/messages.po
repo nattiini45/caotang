@@ -3372,6 +3372,7 @@ msgid "{targets} are larger than a picture may be (16 MB and 50 megapixels), so 
 msgstr ""
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
+#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{targets} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept."
 msgstr ""
@@ -3396,6 +3397,7 @@ msgstr ""
 msgid "{targets} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept."
 msgstr ""
 
+#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{targets} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept."
@@ -27460,7 +27462,9 @@ msgstr ""
 msgid "This book is protected by DRM ({file}), so Caotang cannot read it. Remove the protection with the tool you bought it from, then import it again."
 msgstr ""
 
+#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/app/picture-transcoder.ts
+#: apps/desktop/src/import-preview/splitter-source.ts
 msgid "This browser cannot open HEIC photos."
 msgstr ""
 

@@ -8,7 +8,10 @@
 
 import { plural, t } from '@lingui/core/macro';
 import type { KankaError, KankaImport } from '@caotang/import-kanka';
-import { codexTypeOf } from '@caotang/import-kanka';
+import { codexTypeOf, isHeicBytes } from '@caotang/import-kanka';
+import type { PictureDecoder } from '@caotang/pictures';
+
+import { browserPictureDecoder } from '../app/picture-decoder.js';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
@@ -35,6 +38,37 @@ export function kankaErrorText(error: KankaError): string {
 
 function wordsIn(text: string): number {
   return text.split(/\s+/).filter((word) => word !== '').length;
+}
+
+/** Remove one Markdown image ref; its alt text may hold escaped brackets. */
+function withoutImageRef(body: string, imageRef: string): string {
+  const ref = imageRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return body.replace(new RegExp(`!\\[(?:\\\\.|[^\\]\\\\])*\\]\\(${ref}\\)`, 'g'), '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * The committing browser's HEIC answer, after the pure Worker read. Safari converts a HEIC to JPEG before the strict picture
+ * pipeline sees it; elsewhere that one picture leaves the batch as a named loss instead of refusing the campaign.
+ */
+export async function prepareKankaHeicPictures(read: KankaImport, decoder: PictureDecoder | undefined = browserPictureDecoder()): Promise<void> {
+  for (const asset of [...read.assets]) {
+    const data = read.assetData.get(asset.ref);
+    if (data === undefined || !isHeicBytes(data)) continue;
+    const converted = decoder?.heicToJpeg === undefined ? undefined : await decoder.heicToJpeg(data).catch(() => undefined);
+    if (converted !== undefined) {
+      read.assetData.set(asset.ref, converted);
+      asset.bytes = converted.length;
+      asset.mime = 'image/jpeg';
+      asset.name = (asset.name ?? asset.ref).replace(/\.heic$|\.heif$/i, '.jpg');
+      continue;
+    }
+    read.assetData.delete(asset.ref);
+    read.assets = read.assets.filter((held) => held.ref !== asset.ref);
+    for (const page of read.pages) page.body = withoutImageRef(page.body, asset.ref);
+    if (read.gallery !== null) read.gallery.body = withoutImageRef(read.gallery.body, asset.ref);
+    const name = asset.name ?? asset.ref;
+    read.losses.push({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'heic', names: [name], total: 1 } });
+  }
 }
 
 /** With the pictures option off the references leave the bodies, as the other imports do: the words stay. */
@@ -71,7 +105,8 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
     if (reply.kind !== 'kanka') throw new Error(t`It is not a Kanka import.`);
     if (!reply.result.ok) throw new Error(kankaErrorText(reply.result.error));
     current = reply.result.value;
-    return reply.result.value;
+    await prepareKankaHeicPictures(current);
+    return current;
   };
 
   const pictures = (): PreviewPicture[] => {
