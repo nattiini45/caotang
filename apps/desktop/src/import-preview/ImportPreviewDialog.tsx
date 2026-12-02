@@ -29,6 +29,7 @@ import {
   addSplit,
   applyEdits,
   buildCommit,
+  codexBatchRefusal,
   collisions,
   defaultCodexAnswer,
   editCount,
@@ -215,6 +216,8 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
   const colliding = useMemo(() => collisions(codexRows, held), [codexRows, held]);
   // What each codex row will do, the same answers Import sends: a row that starts skipped is not imported text.
   const codexDecided = useMemo(() => Object.fromEntries(codexRows.map((row) => [row.id, codexAnswers[row.id] ?? defaultCodexAnswer(row.id, colliding)])), [codexRows, codexAnswers, colliding]);
+  const answerRefusal = useMemo(() => codexBatchRefusal(codexRows, codexDecided), [codexRows, codexDecided]);
+  const commitRefusal = plan?.refusal ?? answerRefusal;
   // A codex description and page are imported text too, so they are scanned beside the tree's bodies, notes and synopses (#54).
   const scan = useMemo(() => scanTree(shown, helpers, [...extraScan, ...codexScanExtra(codexRows, codexDecided)]), [shown, helpers, extraScan, codexRows, codexDecided]);
   const fields = ready ? (source.fields?.() ?? []) : [];
@@ -261,7 +264,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
   };
 
   const commit = async (): Promise<void> => {
-    if (plan === null || plan.refusal !== undefined || !send({ type: 'commit' })) return;
+    if (plan === null || commitRefusal !== undefined || !send({ type: 'commit' })) return;
     try {
       if (source.commit !== undefined) {
         const done = await source.commit(plan);
@@ -650,13 +653,13 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
               {phase.message}
             </p>
           )}
-          {plan?.refusal === undefined ? null : (
+          {commitRefusal === undefined ? null : (
             <p className="import-preview-error" role="alert" style={{ flexBasis: '100%', margin: 0 }}>
-              {plan.refusal}
+              {commitRefusal}
             </p>
           )}
           {plan === null ? null : (
-            <button type="button" className="button is-primary" disabled={committing || pendingRule !== null || plan.refusal !== undefined} onClick={() => void commit()}>
+            <button type="button" className="button is-primary" disabled={committing || pendingRule !== null || commitRefusal !== undefined} onClick={() => void commit()}>
               {importLabel}
             </button>
           )}

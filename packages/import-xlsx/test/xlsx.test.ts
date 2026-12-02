@@ -142,6 +142,20 @@ describe('readXlsx', () => {
     }
   });
 
+  it('reads a date-typed ISO timestamp as its calendar date and counts only a real time component', async () => {
+    const book = xlsx([{ name: 'Dates', rows: [[
+      cell('A1', '2026-01-04T00:00:00Z', 'd'),
+      cell('B1', '2026-01-05T12:30:00Z', 'd'),
+      cell('C1', '2026-01-06', 'd'),
+    ]] }]);
+    const read = await readXlsx(book);
+    expect(read.ok).toBe(true);
+    if (read.ok) {
+      expect(read.value.rows[0]?.cells).toEqual(['2026-01-04', '2026-01-05', '2026-01-06']);
+      expect(read.value.times).toBe(1);
+    }
+  });
+
   it('keeps an out-of-range date serial as its number instead of throwing', async () => {
     const book = xlsx([{ name: 'Dates', rows: [[cell('A1', '1e300', undefined, 1), cell('B1', '-1', undefined, 1), cell('C1', '2958465', undefined, 1)]] }], { styles: DATE_STYLES });
     const read = await readXlsx(book);

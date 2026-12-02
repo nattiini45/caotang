@@ -125,7 +125,15 @@ export function sheetGrid(bytes: Uint8Array, workbook: XlsxWorkbook, path: strin
         if (raw !== '') errors += 1;
         text = raw;
       } else if (type === 'str') text = xlsxString(raw);
-      else if (raw === '') text = '';
+      else if (type === 'd') {
+        const stamp = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+        if (stamp === null) text = xlsxString(raw);
+        else {
+          const time = stamp[2];
+          if (time !== undefined && !/^00:00(?::00(?:\.0+)?)?$/.test(time)) times += 1;
+          text = stamp[1] ?? '';
+        }
+      } else if (raw === '') text = '';
       else {
         const style = Number(attr(cell, 's') ?? '0');
         const serial = Number(raw);

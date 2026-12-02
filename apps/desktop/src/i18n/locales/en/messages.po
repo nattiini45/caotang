@@ -24685,6 +24685,21 @@ msgstr "The checks list says which."
 msgid "The choice is kept in this browser. Until you choose, the page follows the system."
 msgstr "The choice is kept in this browser. Until you choose, the page follows the system."
 
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
+
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "The chosen folder is no longer empty. Choose another folder."
@@ -24966,6 +24981,11 @@ msgstr "The editor could not open this document"
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "the editor history journals"
 msgstr "the editor history journals"
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The end day in row {line} is before its start, so no duration was guessed."
+msgstr "The end day in row {line} is before its start, so no duration was guessed."
 
 #. Interpolated values: error, name
 #: apps/desktop/src/app/providers.ts
@@ -25864,6 +25884,11 @@ msgstr "The paragraph these pictures were attached to is gone. They stay here un
 #: apps/desktop/src/app/macro-model.ts
 msgid "The param “{param}” would hold two different values or kinds. Give them different names."
 msgstr "The param “{param}” would hold two different values or kinds. Give them different names."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The part marker {value} in row {line} is not prologue, epilogue or main, so it was left out."
+msgstr "The part marker {value} in row {line} is not prologue, epilogue or main, so it was left out."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
@@ -28337,6 +28362,16 @@ msgstr "This tab no longer owns the project. Copy unsaved text before reloading.
 #: apps/desktop/src/app/folder-diff.ts
 msgid "This tab version could not be read as text; it is not known to be missing."
 msgstr "This tab version could not be read as text; it is not known to be missing."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
+msgstr "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This table makes {count} codex entries, above one import's limit of {limit}. Split the table or import fewer rows at a time."
+msgstr "This table makes {count} codex entries, above one import's limit of {limit}. Split the table or import fewer rows at a time."
 
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "This task changed since you allowed it to start by itself, so it is offered until you allow it again."

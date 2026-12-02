@@ -9,7 +9,7 @@ export type ColumnRole = CodexColumnRole | TimelineColumnRole;
 export const TABLE_COLUMN_ROLES: readonly ColumnRole[] = ['name', 'aliases', 'type', 'description', 'long-text', 'tags', 'include-policy', 'image-file', 'relation', 'detail', 'scope', 'title', 'start', 'end', 'duration', 'order', 'part', 'folder', 'pov', 'participants', 'location', 'arc', 'summary', 'body', 'ignore'];
 
 export interface MappingLoss {
-  readonly code: 'missing-required' | 'bad-date' | 'bad-number' | 'unknown-type' | 'kept-for-later' | 'image-file' | 'long-description' | 'aliases-truncated';
+  readonly code: 'missing-required' | 'bad-date' | 'bad-number' | 'unknown-type' | 'kept-for-later' | 'image-file' | 'long-description' | 'aliases-truncated' | 'unknown-part' | 'reversed-range';
   readonly row?: number;
   readonly column?: string;
   readonly value?: string;
@@ -210,11 +210,12 @@ const intValue = (value: string): number | undefined => {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 };
 const epochDay = (year: number, month: number, day: number): number | undefined => {
-  if (month < 1 || month > 12 || day < 1 || day > 31) return undefined;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  date.setUTCFullYear(year);
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
-  return Math.floor(date.getTime() / 86_400_000);
+  if (month < 1 || month > 12 || day < 1) return undefined;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day > (lengths[month - 1] ?? 0)) return undefined;
+  // Date.UTC maps years 0–99 into the 1900s. Four hundred years is an exact Gregorian cycle, so shift out of that range and back.
+  return Math.floor((Date.UTC(year + 400, month - 1, day) - 146_097 * 86_400_000) / 86_400_000);
 };
 
 /** Parse ISO, explicit day/month/year or month/day/year, `Day N`, or a signed integer. Dates are never silently guessed. */
@@ -289,7 +290,12 @@ export function buildTimelineRows(_columns: readonly string[], rows: readonly Ta
       if (parsed === undefined) losses.push({ code: 'bad-number', row: row.line, column: 'duration', value: text });
       return parsed;
     })();
-    if (duration === undefined && start !== undefined && end !== undefined && end >= start && startDate.absolute === endDate.absolute) duration = end - start;
+    if (duration === undefined && start !== undefined && end !== undefined && startDate.absolute === endDate.absolute) {
+      if (end >= start) duration = end - start;
+      else losses.push({ code: 'reversed-range', row: row.line, column: 'end', value: rowValues(row, roles, 'end')[0] });
+    }
+    const part = rowValues(row, roles, 'part')[0];
+    if (part !== undefined && !['prologue', 'epilogue', 'main'].includes(part.trim().toLowerCase())) losses.push({ code: 'unknown-part', row: row.line, column: 'part', value: part });
     out.push({
       row: row.line,
       title,

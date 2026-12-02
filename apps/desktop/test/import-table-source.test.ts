@@ -9,7 +9,7 @@ import { createEmptyManifest, createProjectState } from '@caotang/store';
 import { pinFormatLocale } from '../src/i18n/locale.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_EDITS, NO_OVERRIDES, buildCommit, codexBatchRefusal, initialSettings, type CommitInput, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
 import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
 import { tablePreviewSource } from '../src/import-preview/table-source.js';
@@ -274,6 +274,52 @@ describe('the CSV/TSV preview', () => {
     expect(row?.description.endsWith('…')).toBe(true);
     expect(row?.page?.body).toContain(long);
   });
+
+  it('refuses a codex import whose entries exceed one commit batch before Import', async () => {
+    const rows = Array.from({ length: 5001 }, (_, index) => `Entry ${index}`).join('\n');
+    const source = await open(bytesOf(`Name\n${rows}\n`));
+    const settings = initialSettings(source.chips(), source.options());
+    await source.prepare?.(settings, new AbortController().signal);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree).not.toEqual([]);
+    expect(source.codexRows?.()).toHaveLength(5001);
+    expect(codexBatchRefusal(source.codexRows?.() ?? [], {})).toContain('codex entries');
+  });
+
+
+  it('lets duplicate codex names through the batch preflight because collision defaults skip them', async () => {
+    const rows = Array.from({ length: 5001 }, () => 'Ada').join('\n');
+    const source = await open(bytesOf(`Name\n${rows}\n`));
+    const settings = initialSettings(source.chips(), source.options());
+    await source.prepare?.(settings, new AbortController().signal);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree).not.toEqual([]);
+    expect(source.codexRows?.()).toHaveLength(5001);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).not.toContain("above one import's limit");
+  });
+
+
+  it('counts the codex batch only after collision answers are applied', () => {
+    const rows = Array.from({ length: 5001 }, (_, index) => ({ id: `row-${index}`, name: 'Ada', type: 'character', page: { title: 'Ada', body: 'Ada' } }));
+    const skipped = Object.fromEntries(rows.map((row, index) => [row.id, index === 0 ? { action: 'import' as const } : { action: 'skip' as const }]));
+    expect(codexBatchRefusal(rows, skipped)).toBeUndefined();
+    const pagesOnly = Object.fromEntries(rows.map((row) => [row.id, { action: 'page' as const }]));
+    expect(codexBatchRefusal(rows, pagesOnly)).toContain('Research pages');
+    const unique = rows.map((row, index) => ({ ...row, name: `Ada ${index}`, page: { title: `Ada ${index}`, body: 'Ada' } }));
+    expect(codexBatchRefusal(unique, {})).toContain('codex entries');
+  });
+
+  it('counts folders in the timeline node cap instead of only source rows', async () => {
+    const rows = Array.from({ length: 5000 }, (_, index) => `Scene ${index},0,Folder`).join('\n');
+    const source = await open(bytesOf(`Title,Start,Folder\n${rows}\n`));
+    const initial = initialSettings(source.chips(), source.options());
+    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
+    await source.prepare?.(settings, new AbortController().signal);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree).toEqual([]);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('5,001');
+  });
+
 });
 
 describe('the Excel workbook preview', () => {
