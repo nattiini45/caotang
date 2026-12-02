@@ -325,6 +325,28 @@ describe('notes, comments and pictures (#279)', () => {
     expect(heading?.kind === 'heading' ? heading.md : '').toBe('# \\*door\\* \\[name\\](target)');
   });
 
+  it('keeps a backslash before a generated hyperlink out of the link markup in plain text', async () => {
+    const body = '<w:p><w:r><w:t>\\</w:t></w:r><w:hyperlink r:id="rId1"><w:r><w:t>label</w:t></w:r></w:hyperlink></w:p>';
+    const rels = '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/>';
+    const read = await readDocx(docx({ body, rels }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const para = read.value.document.blocks[0];
+    expect(para?.kind === 'para' ? para.md : '').toBe('\\\\[label](https://example.com/)');
+    expect(para?.kind === 'para' ? para.text : '').toBe('\\label');
+  });
+
+  it('keeps a balanced parenthesis inside a safe link target out of plain text', async () => {
+    const body = '<w:p><w:hyperlink r:id="rId1"><w:r><w:t>label</w:t></w:r></w:hyperlink></w:p>';
+    const rels = '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/a(b)" TargetMode="External"/>';
+    const read = await readDocx(docx({ body, rels }));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const para = read.value.document.blocks[0];
+    expect(para?.kind === 'para' ? para.md : '').toBe('[label](https://example.com/a(b))');
+    expect(para?.kind === 'para' ? para.text : '').toBe('label');
+  });
+
   it('keeps entity-looking source text literal across Word text fragments', async () => {
     const fragmented = '<w:p><w:r><w:t>&amp;amp</w:t><w:t>;</w:t></w:r></w:p>';
     const read = await readDocx(docx({ body: fragmented }));
