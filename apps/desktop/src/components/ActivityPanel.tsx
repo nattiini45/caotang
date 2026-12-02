@@ -20,9 +20,8 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
 import type { ProjectSession } from '../app/session.js';
-import { issuerLabel, sourceBadge, timeLabel } from '../app/activity-model.js';
+import { activitySummary, issuerLabel, sourceBadge, timeLabel } from '../app/activity-model.js';
 import { accessibleText } from '../i18n/accessible-text.js';
-import { renderRef, titleValues } from '../i18n/render-ref.js';
 import { activityWindow, ACTIVITY_PANEL_WINDOW, showOlderWindow } from './activity-window.js';
 import { EmptyState, useReport, useSession } from './shared.js';
 import { PanelGlyph as Icon } from './panel-glyph.js';
@@ -102,10 +101,7 @@ export function ActivityPanel({ session, onExport, onResumeRun = () => undefined
         <ol className="activity-list" aria-label={t`Activity`}>
           {rows.map(({ index, entry, title, undo }) => {
             // A row saved before I7 has no ref and reads exactly as written; a new row follows the UI language.
-            const summary =
-              entry.summaryRef === undefined
-                ? entry.summary
-                : renderRef(entry.summaryRef, { userValues: titleValues(entry.summaryRef) });
+            const summary = activitySummary(entry);
             return (
               <li key={index} className={`activity-row is-${entry.issuedBy}`} data-command={entry.command}>
                 <div className="activity-head">

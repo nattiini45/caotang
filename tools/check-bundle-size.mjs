@@ -253,6 +253,9 @@ export const BUDGET = {
   // main's 1,125,848. Named: the compiled English catalogue's structured-loss sentences, which must precede first paint (i18n.md §3.3);
   // the readers' added fields are types or data, and the preview composer stays in the lazy splitter source. The ceiling is the measurement
   // rounded up to the thousand. [delegated 2026-12-01]
+  // Import activity summaries in the interface language (#951) measure 1,126,150 bytes gzip on main 6de650b5 (#921/#927/#928), +302 over that
+  // main's 1,125,848. Named: the compiled English catalogue's four plural import digests, which must precede first paint (i18n.md §3.3);
+  // the bus keeps only a reference object, and the panel and export render it through the existing ref path. [delegated 2026-12-01]
   initialGzip: 1_127_000,
   /** All JS, raw. */
   // 5,168.5 kB measured with upstream fontkit 2.0.4 (browser-module, 356 kB, loaded on use for Devanagari text) and the Indic shaper, which is

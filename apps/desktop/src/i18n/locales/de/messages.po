@@ -953,7 +953,7 @@ msgstr "{codexCount, plural, one {# markierte Notiz wird als Kodex-Eintrag mit e
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "{codexRows, plural, one {# codex row} other {# codex rows}}"
-msgstr "{codexRows, plural, one {# Kodex-Eintrag} other {# Kodex-Einträge}}"
+msgstr "{codexRows, plural, one {# Codex-Eintrag} other {# Codex-Einträge}}"
 
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -12585,7 +12585,7 @@ msgstr "{chapters, plural, one {# Kapitel} other {# Kapitel}} importieren"
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.codexImport.content"
-msgstr "{count, plural, one {# Kodex-Eintrag} other {# Kodex-Einträge}} importieren"
+msgstr "{count, plural, one {# Codex-Eintrag} other {# Codex-Einträge}} importieren"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
@@ -12873,6 +12873,30 @@ msgstr "{count, plural, one {# Skill} other {# Skills}} importiert. Lesen Sie je
 msgid "Imported {documents, plural, one {# document} other {# documents}} in {folders, plural, one {# folder} other {# folders}} from {fileName}."
 msgstr "{documents, plural, one {# Dokument} other {# Dokumente}} in {folders, plural, one {# Ordner} other {# Ordnern}} aus {fileName} importiert."
 
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummary"
+msgstr "{documents, plural, one {# Dokument} other {# Dokumente}}, {folders, plural, one {# Ordner} other {# Ordner}} importiert"
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryCodex"
+msgstr "{documents, plural, one {# Dokument} other {# Dokumente}}, {folders, plural, one {# Ordner} other {# Ordner}}, {entries, plural, one {# Codex-Eintrag} other {# Codex-Einträge}} importiert"
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryCodexPictures"
+msgstr "{documents, plural, one {# Dokument} other {# Dokumente}}, {folders, plural, one {# Ordner} other {# Ordner}}, {entries, plural, one {# Codex-Eintrag} other {# Codex-Einträge}}, {pictures, plural, one {# Bild} other {# Bilder}} importiert"
+
+#. Interpolated values: documents, folders, entries, pictures
+#. js-lingui-explicit-id
+#: packages/store/src/commands-import.ts
+msgid "store.binder.importSummaryPictures"
+msgstr "{documents, plural, one {# Dokument} other {# Dokumente}}, {folders, plural, one {# Ordner} other {# Ordner}}, {pictures, plural, one {# Bild} other {# Bilder}} importiert"
+
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "Imported {file} as one dialogue container: {passages, plural, one {# knot} other {# knots}}, {choices, plural, one {# choice} other {# choices}}, {stripped, plural, one {# logic block} other {# logic blocks}} stripped."
@@ -12941,7 +12965,7 @@ msgstr "„{title}“ wird importiert"
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.codexImport.active"
-msgstr "{count, plural, one {# Kodex-Eintrag} other {# Kodex-Einträge}} werden importiert"
+msgstr "{count, plural, one {# Codex-Eintrag} other {# Codex-Einträge}} werden importiert"
 
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
