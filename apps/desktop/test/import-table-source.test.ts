@@ -274,6 +274,29 @@ describe('the CSV/TSV preview', () => {
     expect(row?.description.endsWith('…')).toBe(true);
     expect(row?.page?.body).toContain(long);
   });
+
+  it('refuses a codex import whose entries exceed one commit batch before Import', async () => {
+    const rows = Array.from({ length: 5001 }, (_, index) => `Entry ${index}`).join('\n');
+    const source = await open(bytesOf(`Name\n${rows}\n`));
+    const settings = initialSettings(source.chips(), source.options());
+    await source.prepare?.(settings, new AbortController().signal);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree).toEqual([]);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('5,000');
+    expect(source.codexRows?.()).toEqual([]);
+  });
+
+  it('counts folders in the timeline node cap instead of only source rows', async () => {
+    const rows = Array.from({ length: 5000 }, (_, index) => `Scene ${index},0,Folder`).join('\n');
+    const source = await open(bytesOf(`Title,Start,Folder\n${rows}\n`));
+    const initial = initialSettings(source.chips(), source.options());
+    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
+    await source.prepare?.(settings, new AbortController().signal);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.tree).toEqual([]);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('5,001');
+  });
+
 });
 
 describe('the Excel workbook preview', () => {

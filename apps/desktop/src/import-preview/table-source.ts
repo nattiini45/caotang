@@ -22,6 +22,7 @@ import {
   type TableParse,
   type TableCellRow,
 } from '@caotang/import-table';
+import { codexImportCommands, IMPORT_TREE_NODES_MAX } from '@caotang/bus';
 import { MAX_TEXT_BYTES, MAX_TEXT_LINES } from '@caotang/import-read/text';
 import { ARCHIVE_LIMITS } from '@caotang/import-read/zip';
 import type { DecodableEncoding } from '@caotang/store/encoding';
@@ -176,6 +177,8 @@ function saveType(value: string, mapped: string): void {
 function mappingLossSentence(code: string, row: number | undefined, column: string | undefined, value: string | undefined): string {
   const line = row ?? 0;
   if (code === 'bad-date') return t`A date could not be read in row ${{ line }}: ${{ value: value ?? '' }}. Choose the date format it uses.`;
+  if (code === 'unknown-part') return t`The part marker ${{ value: value ?? '' }} in row ${{ line }} is not prologue, epilogue or main, so it was left out.`;
+  if (code === 'reversed-range') return t`The end day in row ${{ line }} is before its start, so no duration was guessed.`;
   if (code === 'bad-number') return t`A number could not be read in row ${{ line }}: ${{ value: value ?? '' }}.`;
   if (code === 'unknown-type') return t`The type ${{ value: value ?? '' }} in row ${{ line }} is kept as a keyword. Choose what type the entry becomes above.`;
   if (code === 'kept-for-later') return t`${{ column: column ?? t`A column` }} in row ${{ line }} is kept in the entry's research page; this import does not map it further.`;
@@ -355,7 +358,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
 
   const codexRows = (settings: PreviewSettings): PreviewCodexRow[] => {
     const shape = shapeFor(settings);
-    if (shape === undefined) return [];
+    if (shape === undefined || commitRefusal(settings) !== undefined) return [];
     if (shape.mode === 'timeline') {
       const mapped = buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso' });
       const people = new Map<string, string>();
@@ -484,6 +487,39 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     return { tree: roots, losses, scenes: scenes.length, words };
   };
 
+  const countNodes = (nodes: readonly PreviewNode[]): number => {
+    let total = 0;
+    const stack = [...nodes];
+    for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+      total += 1;
+      stack.push(...(node.children ?? []));
+    }
+    return total;
+  };
+
+  const commitRefusal = (settings: PreviewSettings): string | undefined => {
+    const shape = shapeFor(settings);
+    if (shape === undefined) return undefined;
+    const format = (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso';
+    if (shape.mode === 'codex') {
+      const entries = mapCodexRows(shape.columns, shape.data, shape.roles).rows.length;
+      if (entries > codexImportCommands.CODEX_IMPORT_BATCH_MAX) return t`This table makes ${{ count: formatCount(entries) }} codex entries, above one import's limit of ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_BATCH_MAX) }}. Import at most ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_BATCH_MAX) }} rows at a time.`;
+      return undefined;
+    }
+    const mapped = buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: format });
+    const built = timelineTree(mapped.rows, settings);
+    const nodes = countNodes(built.tree);
+    if (nodes > IMPORT_TREE_NODES_MAX) return t`This table makes ${{ count: formatCount(nodes) }} binder nodes, above one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Split the table or import fewer rows at a time.`;
+    const entities = new Set<string>();
+    for (const row of mapped.rows) {
+      if (row.pov !== undefined && row.pov !== '') entities.add(row.pov);
+      for (const name of row.participants) entities.add(name);
+      for (const name of row.locations) entities.add(name);
+    }
+    if (entities.size > codexImportCommands.CODEX_IMPORT_BATCH_MAX) return t`This table makes ${{ count: formatCount(entities.size) }} codex entries, above one import's limit of ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_BATCH_MAX) }}. Split the table or import fewer rows at a time.`;
+    return undefined;
+  };
+
   const plan = (settings: PreviewSettings): PreviewPlan => {
     currentSettings = settings;
     const shape = shapeFor(settings);
@@ -494,6 +530,8 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
       for (const [index, value] of typeValuesOf(settings).entries()) saveType(value, settings.chips[typeId(index)] ?? storedType(value) ?? typeWord(value) ?? 'other');
     }
     const tableLosses = shape.cached.kind === 'csv' ? parseLosses(shape.cached.parse) : workbookLosses(shape.cached);
+    const refusal = commitRefusal(settings);
+    if (refusal !== undefined) return { blocks: [], markers: [], tree: [], counts: empty, losses: [{ message: refusal }], flags: [] };
     if (shape.mode === 'codex') {
       const mapped = mapCodexRows(shape.columns, shape.data, shape.roles);
       const rows = codexRows(settings);

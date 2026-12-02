@@ -24853,6 +24853,11 @@ msgstr ""
 msgid "the editor history journals"
 msgstr ""
 
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The end day in row {line} is before its start, so no duration was guessed."
+msgstr ""
+
 #. Interpolated values: error, name
 #: apps/desktop/src/app/providers.ts
 msgid "The endpoint did not answer the format check, so the agent asks for JSON in the prompt: {error}"
@@ -25749,6 +25754,11 @@ msgstr ""
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "The param “{param}” would hold two different values or kinds. Give them different names."
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "The part marker {value} in row {line} is not prologue, epilogue or main, so it was left out."
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
@@ -28217,6 +28227,21 @@ msgstr ""
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #: apps/desktop/src/app/folder-diff.ts
 msgid "This tab version could not be read as text; it is not known to be missing."
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This table makes {count} codex entries, above one import's limit of {limit}. Import at most {limit} rows at a time."
+msgstr ""
+
+#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#: apps/desktop/src/import-preview/table-source.ts
+msgid "This table makes {count} codex entries, above one import's limit of {limit}. Split the table or import fewer rows at a time."
 msgstr ""
 
 #: apps/desktop/src/app/recurring-tasks.ts
