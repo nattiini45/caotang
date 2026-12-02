@@ -13,7 +13,7 @@ import { HOOKS_MAX, HOOK_PATTERNS_MAX, HOOK_TEXT_MAX, type HookCheck, type HookE
 import { DETERMINISTIC_CHECK_IDS, SCAN_DOC_GUARD, scanTool, type DeterministicCheckId } from '@caotang/coherence';
 import { countBody, getBody, nodeById, type ProjectState, type TreeNode } from '@caotang/store';
 
-import { TOOL_NAMES, metadataFor } from './metadata.js';
+import { TOOL_NAMES, metadataFor, type ToolMetadata } from './metadata.js';
 import { ANY_NODE, descendantsOf, resolveNode } from './resolve.js';
 import { globMatches } from './rules.js';
 import { projectScanInput } from './scan-worker.js';
@@ -72,6 +72,8 @@ export interface HookDeps {
   readonly state: ProjectState;
   /** The clock `ms` is read from. Default: `performance.now`. */
   readonly now?: () => number;
+  /** Metadata beyond the first-load table, for a host-only row the harness joined. */
+  readonly metadata?: (tool: string) => ToolMetadata | undefined;
   /** The binder nodes a read-deny keeps from `tool`: a check reads no text of theirs. */
   readonly withheld?: (tool: string) => ReadonlySet<string>;
 }
@@ -129,6 +131,7 @@ export const WRITTEN_TEXT: Readonly<Record<string, WrittenText>> = {
   'prompt.draft': { read: [], skip: ['shots[]', 'vendor', 'instruction'] },
   'dialogue.draft': { read: [], skip: ['doc', 'instruction', 'fromBeats[]'] },
   'scene.apply': { read: ['text'], skip: ['doc', 'selection.exact', 'selection.prefix', 'selection.suffix', 'briefId'] },
+  'synopsis.apply': { read: [], skip: ['reply', 'docs[]', 'briefId'] },
   'dialogue.apply': { read: ['ink'], skip: ['doc', 'fromBeats[]', 'briefId'] },
   'notes.replace': { read: ['notes'], skip: ['doc'] },
   'synopsis.set': { read: ['synopsis'], skip: ['doc'] },
@@ -220,6 +223,7 @@ function promptProseOf(ref: unknown, out: string[]): void {
 export function proseOf(tool: string, params: CallParams, proposal?: unknown): string {
   const parts: string[] = [];
   if (tool.startsWith('mcp__')) leavesOf(params, parts);
+  else if (tool === 'synopsis.apply') throw new Error('the hook cannot read the text synopsis.apply writes');
   else if (Object.hasOwn(WRITTEN_TEXT, tool)) for (const path of (WRITTEN_TEXT[tool] as WrittenText).read) valuesAt(params, path.split('.'), parts);
   else {
     unreadText(tool, params);
@@ -346,7 +350,10 @@ function readable(state: ProjectState, input: HookInput, deps: HookDeps): TreeNo
 
 function checkedText(input: HookInput, deps: HookDeps): string {
   if (input.text !== undefined) return input.text;
-  if (input.event.startsWith('tool.')) return proseOf(input.tool, input.params, input.proposal);
+  if (input.event.startsWith('tool.')) {
+    const reader = (deps.metadata ?? metadataFor)(input.tool)?.hookProse;
+    return reader === undefined ? proseOf(input.tool, input.params, input.proposal) : reader(input.params);
+  }
   const bodies: string[] = [];
   let size = 0;
   for (const node of readable(deps.state, input, deps)) {
@@ -492,14 +499,14 @@ export function hookWarnings(hooks: readonly HookSpec[], toolNames: readonly str
   return out;
 }
 
-function isWriteCall(input: HookInput): boolean {
+function isWriteCall(input: HookInput, lookup: (tool: string) => ToolMetadata | undefined): boolean {
   if (input.write !== undefined) return input.write;
   // An external tool whose caller did not say counts as a write: it is not in the tool table, and a hook must not pass what it cannot place.
   if (input.tool.startsWith('mcp__')) return true;
-  return (metadataFor(input.tool)?.risk ?? '').startsWith('write');
+  return (lookup(input.tool)?.risk ?? '').startsWith('write');
 }
 
-function matches(spec: HookSpec, input: HookInput): boolean {
+function matches(spec: HookSpec, input: HookInput, lookup: (tool: string) => ToolMetadata | undefined): boolean {
   if (!spec.enabled || spec.event !== input.event) return false;
   const issuer = spec.matcher?.issuedBy ?? (input.event.startsWith('tool.') || input.event.startsWith('turn.') ? 'agent' : 'any');
   if (issuer !== 'any' && issuer !== (input.issuedBy ?? 'agent')) return false;
@@ -507,10 +514,10 @@ function matches(spec: HookSpec, input: HookInput): boolean {
   if (tools === undefined) return true;
   // A hook whose names match no tool never fires on its own account. Before a call it speaks on every write instead, so it is not
   // taken for a hook that found nothing to object to (see `evaluate`).
-  if (deadNames(spec).length > 0) return input.event === 'tool.before' && isWriteCall(input);
+  if (deadNames(spec).length > 0) return input.event === 'tool.before' && isWriteCall(input, lookup);
   if (tools.some((name) => globMatches(name, input.tool))) return true;
   // A row that stands for an in-app tool is held by the hooks written for that tool, as it is by its rules (metadata `mirrors`).
-  const mirrored = metadataFor(input.tool)?.mirrors;
+  const mirrored = lookup(input.tool)?.mirrors;
   return mirrored !== undefined && tools.some((name) => globMatches(name, mirrored));
 }
 
@@ -530,12 +537,13 @@ function now(): number {
 /** Runs the hooks that match an input, in declaration order. The first block ends the run: the hooks after it are not asked. */
 export function createHookRunner(source: HookSource, deps: HookDeps): HookRunner {
   const clock = deps.now ?? now;
+  const lookup = deps.metadata ?? metadataFor;
   const specsNow = (): readonly HookSpec[] => (typeof source === 'function' ? (source() ?? []) : source).slice(0, HOOKS_MAX);
 
   const evaluate = (input: HookInput): readonly HookRun[] => {
     const runs: HookRun[] = [];
     for (const spec of specsNow()) {
-      if (!matches(spec, input)) continue;
+      if (!matches(spec, input, lookup)) continue;
       const started = clock();
       let decision: HookDecision;
       let failed: string | undefined;

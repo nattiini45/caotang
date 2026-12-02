@@ -113,6 +113,14 @@ describe('confirmationSummary', () => {
     expect(codexEntryNameOf(state, 'c_UNKNOWN001')).toBeUndefined();
   });
 
+  it('names the documents a synopsis batch changes, by title and only the first few', () => {
+    const titles: Record<string, string> = { n_ONE0000001: 'One', n_TWO0000001: 'Two', n_THREE00001: 'Three', n_FOUR000001: 'Four' };
+    const docs = Object.keys(titles);
+    const reply = JSON.stringify({ items: docs.map((docId) => ({ docId, synopsis: 'A synopsis.' })) });
+    expect(confirmationSummary('synopsis.apply', { docs, reply }, (id) => titles[id])).toBe('write 4 synopses for "One", "Two", "Three", and 1 more');
+    expect(confirmationSummary('synopsis.apply', { docs: ['The Landing'], reply: JSON.stringify({ items: [{ docId: 'n_BEACH00001', synopsis: 'A synopsis.' }] }) })).toBe('write 1 synopsis for "The Landing"');
+  });
+
   it('names an export by its selection and its format, and by the recipe it takes', () => {
     expect(confirmationSummary('export.compile', { format: 'epub', selection: { root: 'manuscript' } })).toBe('compile the manuscript to epub');
     expect(confirmationSummary('export.compile', { format: 'md', selection: { root: 'manuscript' }, recipeName: 'Beta read' })).toBe(

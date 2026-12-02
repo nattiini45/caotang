@@ -199,6 +199,8 @@ export type PortToolName =
   | 'codex.read'
   | 'scene.draft'
   | 'synopsis.fill'
+  | 'synopsis.brief'
+  | 'synopsis.apply'
   | 'continuity.scan'
   | 'coherence.scan'
   | 'coherence.review'

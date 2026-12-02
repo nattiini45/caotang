@@ -2369,6 +2369,93 @@
     ],
     "additionalProperties": false
   },
+  "synopsis.brief": {
+    "type": "object",
+    "description": "The documents to draft synopses for, and how.",
+    "properties": {
+      "docs": {
+        "type": "array",
+        "description": "Documents to draft a synopsis for: a title or an id each, at most 20 per call.",
+        "items": {
+          "type": "string",
+          "description": "One document: a title, or an id.",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "maxItems": 20
+      },
+      "source": {
+        "type": "string",
+        "enum": [
+          "text",
+          "notes",
+          "both"
+        ],
+        "description": "What to draft from: the text, the notes, or both.",
+        "default": "both"
+      },
+      "max_words": {
+        "type": "integer",
+        "description": "The longest synopsis to draft, in words.",
+        "minimum": 1,
+        "default": 50
+      }
+    },
+    "required": [
+      "docs"
+    ],
+    "additionalProperties": false
+  },
+  "synopsis.apply": {
+    "type": "object",
+    "description": "The synopsis batch, its documents and its brief.",
+    "properties": {
+      "docs": {
+        "type": "array",
+        "description": "Documents to draft a synopsis for: a title or an id each, at most 20 per call.",
+        "items": {
+          "type": "string",
+          "description": "One document: a title, or an id.",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "maxItems": 20
+      },
+      "reply": {
+        "type": "string",
+        "description": "The exact JSON object requested: an \"items\" list, at most 16384 characters.",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "source": {
+        "type": "string",
+        "enum": [
+          "text",
+          "notes",
+          "both"
+        ],
+        "description": "The brief source.",
+        "default": "both"
+      },
+      "max_words": {
+        "type": "integer",
+        "description": "The brief word limit.",
+        "minimum": 1,
+        "default": 50
+      },
+      "briefId": {
+        "type": "string",
+        "description": "The briefId the brief returned; it expires after 30 minutes or when its source text changes.",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "docs",
+      "reply",
+      "briefId"
+    ],
+    "additionalProperties": false
+  },
   "shots.brief": {
     "type": "object",
     "description": "The screenplay scene to plan shots from, and how.",

@@ -7,12 +7,14 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { param } from '../src/index.js';
-import { RESULT_SPECS, type ResultAgreement, type ResultData, type SpecAgrees, type ToolResults } from '../src/results.js';
+import { RESULT_SPECS, type CoreResultTypeName, type ResultAgreement, type ResultData, type SpecAgrees, type ToolResults } from '../src/results.js';
+import type { SynopsisResultAgreement } from '../src/tools/synopsis-external.js';
 
 describe('the typed result map', () => {
   it('agrees with the spec of every callable row, on the keys it has and the keys it requires', () => {
     // A row whose spec and type disagree makes its entry `false`, and `true` is not assignable from it.
-    expectTypeOf<ResultAgreement>().toEqualTypeOf<{ readonly [N in keyof ToolResults]: true }>();
+    expectTypeOf<ResultAgreement>().toEqualTypeOf<{ readonly [N in CoreResultTypeName]: true }>();
+    expectTypeOf<SynopsisResultAgreement>().toEqualTypeOf<{ readonly 'synopsis.brief': true; readonly 'synopsis.apply': true }>();
     expect(Object.keys(RESULT_SPECS).sort()).toEqual(expect.arrayContaining(['project.overview', 'tool.search', 'dialogue.apply']));
   });
 

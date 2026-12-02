@@ -8,10 +8,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { TOOL_METADATA, TOOL_NAMES, createHarness } from '../src/index.js';
+import { synopsisToolEntries } from '../src/tools/synopsis-external.js';
+import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { makeHarness, makeState } from './fixtures.js';
 
 describe('the registry joins every tool to its metadata', () => {
-  const harness = makeHarness();
+  // The full outward registry: the first-load rows plus the host-only rows the MCP server joins.
+  const harness = makeHarness({ additionalEntries: synopsisToolEntries() });
   const listing = harness.tools();
 
   it('returns the same listing for repeated reads, so a plan with many steps does not rebuild it per step', () => {
@@ -26,10 +29,10 @@ describe('the registry joins every tool to its metadata', () => {
   // the dialogue module's two (dialogue-narrative.md §7), which register because the module imports the bus and
   // not the harness. The spec's media-track count is twenty-three (14 + coherence 3 + storyboard 2 + prompt-pack 2 +
   // dialogue 2, agent-harness.md §10). The registry also carries doc.import, codex.import and tool.search, which that
-  // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the six external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `shots.brief`, `shots.apply`, `dialogue.brief` and `dialogue.apply`, agent-harness §3), so it holds fifty-seven.
-  it('lists all fifty-seven rows, in the metadata table’s order', () => {
+  // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the eight external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `synopsis.brief`, `synopsis.apply`, `shots.brief`, `shots.apply`, `dialogue.brief` and `dialogue.apply`, agent-harness §3), so it holds fifty-nine.
+  it('lists all fifty-nine rows, in the metadata table’s order', () => {
     expect(listing.map((item) => item.name)).toEqual([...TOOL_NAMES]);
-    expect(listing).toHaveLength(57);
+    expect(listing).toHaveLength(59);
   });
 
   // Two of the coherence tools are wired to the engine by default (coherence.scan and
@@ -65,6 +68,8 @@ describe('the registry joins every tool to its metadata', () => {
         'shots.derive',
         'skill.load',
         'skill.read',
+        'synopsis.apply',
+        'synopsis.brief',
         'synopsis.fill',
       ].sort(),
     );
@@ -91,7 +96,7 @@ describe('the registry joins every tool to its metadata', () => {
       'agent.plan',
       'tool.search',
     ]);
-    expect(TOOL_METADATA.filter((meta) => meta.load === 'deferred').map((meta) => meta.name)).toEqual([
+    expect(ALL_TOOL_METADATA.filter((meta) => meta.load === 'deferred').map((meta) => meta.name)).toEqual([
       'doc.import',
       'codex.import',
       'coherence.scan',
@@ -122,6 +127,8 @@ describe('the registry joins every tool to its metadata', () => {
       'comic.scriptFromPages',
       'scene.brief',
       'scene.apply',
+      'synopsis.brief',
+      'synopsis.apply',
       'shots.brief',
       'shots.apply',
       'dialogue.brief',
@@ -136,7 +143,7 @@ describe('the registry joins every tool to its metadata', () => {
       'timeline.edit',
     ]);
     // A deferred row is found by name, description or keyword, so each carries a module word to be found by.
-    for (const meta of TOOL_METADATA.filter((row) => row.load === 'deferred')) expect(meta.keywords?.length, meta.name).toBeGreaterThan(0);
+    for (const meta of ALL_TOOL_METADATA.filter((row) => row.load === 'deferred')) expect(meta.keywords?.length, meta.name).toBeGreaterThan(0);
   });
 
   it('gives every tool a closed, object-rooted JSON Schema derived from its params', () => {
@@ -158,7 +165,7 @@ describe('the registry joins every tool to its metadata', () => {
   });
 
   it('agrees with the metadata table on every field of every row', () => {
-    for (const meta of TOOL_METADATA) {
+    for (const meta of ALL_TOOL_METADATA) {
       const item = listing.find((candidate) => candidate.name === meta.name);
       expect(item).toMatchObject({
         risk: meta.risk,
@@ -168,6 +175,14 @@ describe('the registry joins every tool to its metadata', () => {
         surface: meta.surface,
       });
     }
+  });
+
+
+  it('keeps the synopsis host-model rows out of the first-load registry until a host joins them', () => {
+    const firstLoad = makeHarness().tools().map((item) => item.name);
+    expect(firstLoad).not.toContain('synopsis.brief');
+    expect(firstLoad).not.toContain('synopsis.apply');
+    expect(firstLoad).toHaveLength(57);
   });
 
   it('exposes no tool for the writer’s batch codex import: the agent imports through codex.import, capped at 20 (codex.md §7.1)', () => {

@@ -20,7 +20,8 @@ import { DERIVE_SCHEMA_HINT, deriveRole } from '../../src/agent/storyboard-model
 import { continuityRole, dialogueRole, sceneRole, synopsisRole } from '../../src/agent/drafting.js';
 import { compactionSystem } from '../../src/agent/protocol.js';
 import { assembleGoalVerifierCall } from '../../src/agent/goal-verifier.js';
-import { MORE_TOOLS_LINE, TOOL_METADATA, SUBAGENT_SPECS, UNTRUSTED_RULE, createContextPort, createProductHarness, plannerSystem, plannerSystemNative, plannerToolDefs } from '../../src/index.js';
+import { MORE_TOOLS_LINE, SUBAGENT_SPECS, UNTRUSTED_RULE, createContextPort, createProductHarness, plannerSystem, plannerSystemNative, plannerToolDefs } from '../../src/index.js';
+import { ALL_TOOL_METADATA } from '../all-tool-metadata.js';
 import { makeState } from '../fixtures.js';
 
 const DIR = __dirname;
@@ -99,7 +100,7 @@ function sources(): readonly Source[] {
     { id: 'review.goal.system', text: textOf(goalVerification.messages[0]?.content ?? '') },
     { id: 'review.goal.task', text: textOf(goalVerification.messages[1]?.content ?? '') },
     ...Object.values(SUBAGENT_SPECS).map((spec): Source => ({ id: `subagent.${spec.name}`, text: spec.system, descriptionVersion: spec.descriptionVersion })),
-    ...TOOL_METADATA.map((meta): Source => ({ id: `tool.${meta.name}`, text: meta.description, descriptionVersion: meta.descriptionVersion })),
+    ...ALL_TOOL_METADATA.map((meta): Source => ({ id: `tool.${meta.name}`, text: meta.description, descriptionVersion: meta.descriptionVersion })),
   ];
   return out;
 }
@@ -161,7 +162,7 @@ describe('the prompt manifest golden', () => {
   }
 
   it('covers every registered tool, each with a descriptionVersion', () => {
-    for (const meta of TOOL_METADATA) {
+    for (const meta of ALL_TOOL_METADATA) {
       const entry = WAS.find((candidate) => candidate.id === `tool.${meta.name}`);
       expect(entry, `${meta.name} is missing from prompt-manifest.json: rewrite it with CAOTANG_UPDATE_GOLDEN=1`).toBeDefined();
       expect(entry?.descriptionVersion).toBe(meta.descriptionVersion);

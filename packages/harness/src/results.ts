@@ -445,19 +445,21 @@ export const agentDelegateResult = param.object(
   ['notice', 'summary'],
 );
 
-const briefParts = {
+export const briefMessage = param.object('One message.', { role: param.string('system or user.'), content: param.string('Its text.') }, ['role', 'content']);
+
+export const briefBaseParts = {
   briefId: param.string('The brief to name when applying.'),
-  revision: param.integer('The revision the brief was made against.'),
   expiresAt: param.string('When the brief stops being accepted, as an ISO time.'),
   framing: param.string('What the host is told about the messages.'),
-  messages: param.list(
-    'The messages for the host\'s model.',
-    param.object('One message.', { role: param.string('system or user.'), content: param.string('Its text.') }, ['role', 'content']),
-  ),
   reply: param.string('What to do with the reply.'),
   applyWith: param.freeObject('The params to pass to the apply tool, less the reply.'),
   applyTool: param.choice('The tool that applies the reply.', ['scene.apply', 'dialogue.apply', 'shots.apply']),
   droppedContext: strings('What the context assembly left out.'),
+};
+const briefParts = {
+  ...briefBaseParts,
+  revision: param.integer('The revision the brief was made against.'),
+  messages: param.list('The messages for the host\'s model.', briefMessage),
 };
 const briefRequired = ['briefId', 'revision', 'expiresAt', 'framing', 'messages', 'reply', 'applyWith', 'applyTool', 'droppedContext'] as const;
 
@@ -555,6 +557,8 @@ export const comicScriptFromPagesResult = openResult('The script written from th
 
 /** A tool that can be called: every registry row but the plan protocol. */
 export type CallableToolName = Exclude<ToolName, 'agent.plan'>;
+/** The rows the first-load registry declares. Host-only rows join through `HarnessOptions.additionalEntries`. */
+export type CoreCallableToolName = Exclude<CallableToolName, 'synopsis.brief' | 'synopsis.apply'>;
 
 /** Each callable row's result spec, keyed by tool name. A row left out is a compile error. */
 export const RESULT_SPECS = {
@@ -614,7 +618,7 @@ export const RESULT_SPECS = {
   'comic.derive': comicDeriveResult,
   'comic.letter': comicLetterResult,
   'comic.scriptFromPages': comicScriptFromPagesResult,
-} satisfies Record<CallableToolName, ObjectSpec>;
+} satisfies Record<CoreCallableToolName, ObjectSpec>;
 
 /** The rows whose result spec is complete, so a key it does not list is refused. The checklist of open rows is every name not here. */
 export const RESULT_CLOSED: ReadonlySet<CallableToolName> = new Set<CallableToolName>([
@@ -627,6 +631,7 @@ export const RESULT_CLOSED: ReadonlySet<CallableToolName> = new Set<CallableTool
   'meta.set',
   'notes.append',
   'synopsis.fill',
+  'synopsis.apply',
   'scene.draft',
   'binder.restructure',
   'continuity.scan',
@@ -657,16 +662,30 @@ type DelegateHelperData = {
   readonly usage: { readonly modelCalls: number; readonly promptTokens: number; readonly completionTokens: number };
 };
 
-type Brief = {
+type BriefBase = {
   readonly briefId: string;
-  readonly revision: number;
   readonly expiresAt: string;
   readonly framing: string;
-  readonly messages: readonly { readonly role: string; readonly content: string }[];
   readonly reply: string;
   readonly applyWith: Readonly<Record<string, unknown>>;
-  readonly applyTool: 'scene.apply' | 'dialogue.apply';
+  readonly applyTool: 'scene.apply' | 'dialogue.apply' | 'shots.apply';
   readonly droppedContext: Names;
+};
+
+type Brief = BriefBase & {
+  readonly revision: number;
+  readonly messages: readonly { readonly role: string; readonly content: string }[];
+};
+
+type SynopsisBrief = Omit<BriefBase, 'applyTool'> & {
+  readonly applyTool: 'synopsis.apply';
+  readonly docs: readonly Ref[];
+  readonly revisions: Readonly<Record<string, number>>;
+  readonly calls: readonly {
+    readonly doc: Ref;
+    readonly messages: readonly { readonly role: string; readonly content: string }[];
+    readonly droppedContext: Names;
+  }[];
 };
 
 type DialogueDraft = {
@@ -908,8 +927,12 @@ export interface ToolResults {
   };
   'scene.brief': Brief & { readonly doc: Ref; readonly mode: 'draft' | 'continue' | 'rewrite_selection' };
   'scene.apply': SceneDraft;
+  'synopsis.brief': SynopsisBrief;
+  'synopsis.apply': ToolResults['synopsis.fill'];
   'dialogue.brief': Brief & { readonly container: Ref };
   'dialogue.apply': DialogueDraft;
+  'shots.brief': Brief & { readonly doc: Ref; readonly granularity: 'key-shots' | 'full-coverage' };
+  'shots.apply': ToolResults['shots.derive'];
   'notes.replace': { readonly doc: Ref; readonly characters: number };
   'synopsis.set': { readonly doc: Ref; readonly characters: number };
   'vocabulary.upsert': {
@@ -955,5 +978,7 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 export type SpecAgrees<S extends { readonly properties: object; readonly required: readonly string[] }, T> =
   Same<keyof S['properties'], keyof T> extends true ? Same<S['required'][number], RequiredKeys<T>> : false;
 
-/** Every entry of `ToolResults` against its spec: a `false` here is a compile error where `RESULT_AGREEMENT` is declared. */
-export type ResultAgreement = { readonly [N in keyof ToolResults]: SpecAgrees<(typeof RESULT_SPECS)[N], ToolResults[N]> };
+/** The rows of `ToolResults` the first-load registry declares. */
+export type CoreResultTypeName = Exclude<keyof ToolResults, 'synopsis.brief' | 'synopsis.apply'>;
+/** Every first-load entry of `ToolResults` against its spec: a `false` here is a compile error where `RESULT_AGREEMENT` is declared. */
+export type ResultAgreement = { readonly [N in CoreResultTypeName]: SpecAgrees<(typeof RESULT_SPECS)[N], ToolResults[N]> };

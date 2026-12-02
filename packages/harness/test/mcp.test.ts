@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { IDEMPOTENCY_KEY_META, TOOL_METADATA, annotationsFor, mcpExposure, type ExposureInput } from '../src/index.js';
+import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 
 describe('the §7 table, row by row', () => {
   it('maps read to readOnlyHint true and destructiveHint false, with no idempotency claim', () => {
@@ -29,7 +30,7 @@ describe('the §7 table, row by row', () => {
 });
 
 describe('every tool, through the mapping', () => {
-  for (const meta of TOOL_METADATA) {
+  for (const meta of ALL_TOOL_METADATA) {
     it(`maps ${meta.name}`, () => {
       const exposure = mcpExposure(meta);
       if (meta.name === 'agent.plan') {
@@ -53,7 +54,7 @@ describe('every tool, through the mapping', () => {
   }
 
   it('makes idempotentHint true for meta.set alone among the exposed tools', () => {
-    const idempotent = TOOL_METADATA.filter((meta) => meta.name !== 'agent.plan')
+    const idempotent = ALL_TOOL_METADATA.filter((meta) => meta.name !== 'agent.plan')
       .map((meta) => mcpExposure(meta))
       .filter((exposure) => exposure.exposed && exposure.annotations.idempotentHint === true)
       .map((exposure) => (exposure.exposed ? exposure.description : ''));
@@ -76,7 +77,7 @@ describe('every tool, through the mapping', () => {
 
   it('starts every exposed write-confirm description with the confirmation sentence, and says it once', () => {
     // Position, not a count: a count passes a description that carries the sentence somewhere else.
-    const confirms = TOOL_METADATA.filter((meta) => meta.risk === 'write-confirm');
+    const confirms = ALL_TOOL_METADATA.filter((meta) => meta.risk === 'write-confirm');
     expect(confirms.length).toBeGreaterThan(0);
     for (const meta of confirms) {
       const exposure = mcpExposure(meta);
@@ -141,7 +142,7 @@ describe('every tool, through the mapping', () => {
     if (!notesAppend.exposed) throw new Error('notes.append should be exposed');
     expect(notesAppend.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
     // A read and a confirmed write are not told of the key: a read has nothing to repeat, and a confirmation carries its own pair.
-    for (const meta of TOOL_METADATA.filter((entry) => entry.risk === 'read' || entry.risk === 'write-confirm')) {
+    for (const meta of ALL_TOOL_METADATA.filter((entry) => entry.risk === 'read' || entry.risk === 'write-confirm')) {
       const exposure = mcpExposure(meta);
       if (exposure.exposed) expect(exposure.description, meta.name).not.toContain(IDEMPOTENCY_KEY_META);
     }
