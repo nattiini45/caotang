@@ -64,4 +64,13 @@ describe('the shared import commit and Markdown normalization (#950)', () => {
     expect(body).toBe('\\[todo] Check.\n\nMara waits.\n');
     expect(commit.params.codex?.entries?.[0]).toMatchObject({ page: 0, cite: { from: body?.indexOf('Mara'), quote: 'Mara' } });
   });
+
+  it('finds a cite quote after Markdown spelling canonicalizes', () => {
+    const input = inputFor('A scene.\n');
+    input.codexRows = [{ id: 'row', name: '*light*', type: 'character', page: { title: 'Light', body: 'See *light* now.\n\n*light* waits.\n' } }];
+    const commit = buildCommit(input, PREVIEW_HELPERS);
+    const body = commit.params.codex?.pages?.[0]?.body;
+    expect(body).toBe('See _light_ now.\n\n_light_ waits.\n');
+    expect(commit.params.codex?.entries?.[0]).toMatchObject({ page: 0, cite: { from: body?.indexOf('_light_'), quote: '_light_' } });
+  });
 });

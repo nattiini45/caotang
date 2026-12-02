@@ -807,10 +807,12 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     }
     const citeQuote = row.cite?.quote ?? row.name;
     const pageBody = row.page === undefined ? undefined : helpers.canonicalizeBody(row.page.body);
-    if (row.page !== undefined && pageBody !== undefined && pageBody.includes(citeQuote)) {
+    const canonicalQuote = pageBody === undefined ? '' : helpers.canonicalizeBody(citeQuote).replace(/\n$/, '');
+    const pageQuote = pageBody !== undefined && pageBody.includes(citeQuote) ? citeQuote : pageBody !== undefined && canonicalQuote !== '' && pageBody.includes(canonicalQuote) ? canonicalQuote : undefined;
+    if (row.page !== undefined && pageBody !== undefined && pageQuote !== undefined) {
       pages.push({ title: row.page.title, body: pageBody });
-      const from = pageBody.indexOf(citeQuote);
-      entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + citeQuote.length, quote: citeQuote } });
+      const from = pageBody.indexOf(pageQuote);
+      entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + pageQuote.length, quote: pageQuote } });
       continue;
     }
     const rowName = row.name;
