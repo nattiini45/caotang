@@ -42,6 +42,7 @@ import { LazyBoundary } from '../../lazy-view.js';
 import type { ShellRegions } from '../regions.js';
 import type { ModernView } from '../modern/layout.js';
 import { PageContent } from '../modern/page-content.js';
+import { PageShown } from '../../page-shown.js';
 import { sceneInfoState } from '../modern/scene-info-store.js';
 import { layoutSaver, loadLayout } from './layout-store.js';
 export { windowsCatalogueReady } from './window-catalogue.js';
@@ -519,7 +520,12 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   };
 
   const documentOpen = layout?.windows.some((w) => w.id === DOCUMENT) ?? false;
-  const pageContent = <PageContent regions={regions} view={view} agentOnPage={false} />;
+  const pageWindow = layout?.windows.find((w) => w.id === DOCUMENT);
+  const pageContent = (
+    <PageShown.Provider value={pageWindow !== undefined && pageWindow.state !== 'minimised'}>
+      <PageContent regions={regions} view={view} agentOnPage={false} />
+    </PageShown.Provider>
+  );
 
   return (
     <div className="wm-root" data-testid="windowed-desktop">
