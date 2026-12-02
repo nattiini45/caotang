@@ -1,6 +1,6 @@
 /** The Scrivener import on the shared preview (#275): nested binder structure, metadata, compile exclusions, media stubs and Trash. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { activateEnglish } from '../src/i18n/runtime.js';
@@ -36,11 +36,14 @@ function fixtureReq(): ReaderOpen {
   const root = 'packages/import-scrivener/test/fixtures/ScrivenerTesting.scriv';
   const files: { path: string; size: number; bytes: Uint8Array }[] = [];
   const walk = (dir: string, prefix: string): void => {
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name);
-      const rel = prefix === '' ? name : `${prefix}/${name}`;
-      if (statSync(path).isDirectory()) walk(path, rel);
-      else files.push({ path: rel, size: statSync(path).size, bytes: new Uint8Array(readFileSync(path)) });
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) walk(path, rel);
+      else {
+        const bytes = new Uint8Array(readFileSync(path));
+        files.push({ path: rel, size: bytes.length, bytes });
+      }
     }
   };
   walk(root, 'ScrivenerTesting.scriv');
