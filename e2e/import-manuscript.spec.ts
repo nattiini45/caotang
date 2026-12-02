@@ -113,5 +113,5 @@ test('an RTF file opens split at its headings, and Import brings its documents a
   expect(body).toMatch(/!\[[^\]]*\]\(\.\.\/assets\/a_[0-9A-Z]{10}\.png\)/);
   const salt = tree.find((node) => node.title === 'Salt' && node.type === 'folder');
   const saltScene = tree.find((node) => node.parentId === salt?.id && node.type === 'document');
-  expect(await bodyOf(page, saltScene?.id ?? '')).toContain('*light*');
+  expect(await bodyOf(page, saltScene?.id ?? '')).toContain('_light_');
 });

@@ -120,7 +120,6 @@ export { continuityTask, sceneTask } from './agent/scene-task.js';
 export { fitToWindow, type ClearedToolResult, type WindowBudget } from './agent/window.js';
 export {
   createAgentSession,
-  synopsisInstruction,
   type AgentSession,
   type AgentSessionOptions,
   type CompactionPolicy,
@@ -587,6 +586,7 @@ export {
   type Spend,
   type SynopsisProposal,
 } from './agent/drafting.js';
+export { synopsisInstruction, synopsisSourceView } from './agent/synopsis.js';
 export { param, toJsonSchema, type JsonSchema, type ParamSpec } from './schema.js';
 export { RESULT_CLOSED, RESULT_SPECS, isResultOf, type CallableToolName, type ResultData, type ResultOf, type ToolResults } from './results.js';
 export { checkParams, checkValue } from './validate.js';

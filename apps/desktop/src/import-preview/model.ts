@@ -16,6 +16,7 @@
 import { plural, t } from '@lingui/core/macro';
 
 import type { ImportTreeCodexEntry, ImportTreeNode, ImportTreeParams } from '@caotang/bus';
+import type { canonicalizeBody, canonicalizeBodyWithWarnings } from '@caotang/editor';
 import type { importScanSentence, scanImport } from '@caotang/harness';
 import type { keepsImportedBody } from '@caotang/store';
 
@@ -30,6 +31,8 @@ export interface PreviewHelpers {
   readonly scanImport: typeof scanImport;
   readonly importScanSentence: typeof importScanSentence;
   readonly keepsImportedBody: typeof keepsImportedBody;
+  readonly canonicalizeBody: typeof canonicalizeBody;
+  readonly canonicalizeBodyWithWarnings: typeof canonicalizeBodyWithWarnings;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -731,9 +734,16 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     addDocument(node, parent, place);
   };
 
+  const canonicalProse = (importedBody: string, title: string): string => {
+    const canonical = helpers.canonicalizeBodyWithWarnings(importedBody);
+    if (canonical.warnings.length > 0 || !helpers.keepsImportedBody(canonical.body, title)) unkept.push(title);
+    return canonical.body;
+  };
+
   function addDocument(node: PreviewNode, parent: number | undefined, place: 'research' | undefined): void {
-    const body = node.body ?? '';
-    if (!helpers.keepsImportedBody(body, node.title)) unkept.push(node.title);
+    const importedBody = node.body ?? '';
+    const body = node.kind === undefined ? canonicalProse(importedBody, node.title) : importedBody;
+    if (node.kind !== undefined && !helpers.keepsImportedBody(body, node.title)) unkept.push(node.title);
     nodes.push({ type: 'document', title: node.title, body, ...(node.sceneMeta === undefined ? {} : { sceneMeta: node.sceneMeta }), ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...metaOf(node) });
     indexOf.set(node.id, nodes.length - 1);
     documents += 1;
@@ -777,7 +787,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     const answer = input.codexAnswers[row.id] ?? { action: 'import' };
     if (answer.action === 'skip') continue;
     if (answer.action === 'page') {
-      if (row.page !== undefined) pages.push({ title: row.page.title, body: row.page.body });
+      if (row.page !== undefined) pages.push({ title: row.page.title, body: canonicalProse(row.page.body, row.page.title) });
       else { const rowName = row.name; notices.push(t`“${rowName}” has no text of its own, so it was not imported as a page.`); }
       continue;
     }
@@ -797,16 +807,19 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       const at = indexOf.get(id);
       return at === undefined ? [] : [at];
     });
-    const cite = row.preferPage === true ? undefined : citeOf(row, nodes, indexOf);
+    const cite = row.preferPage === true ? undefined : citeOf(row, nodes, indexOf, helpers);
     if (cite !== undefined) {
       entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), node: cite.node, cite: { from: cite.from, to: cite.to, quote: cite.quote } });
       continue;
     }
     const citeQuote = row.cite?.quote ?? row.name;
-    if (row.page !== undefined && row.page.body.includes(citeQuote)) {
-      pages.push({ title: row.page.title, body: row.page.body });
-      const from = row.page.body.indexOf(citeQuote);
-      entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + citeQuote.length, quote: citeQuote } });
+    const pageBody = row.page === undefined ? undefined : canonicalProse(row.page.body, row.page.title);
+    const canonicalQuote = pageBody === undefined ? '' : canonicalCitation(citeQuote, helpers);
+    const pageQuote = pageBody !== undefined && pageBody.includes(citeQuote) ? citeQuote : pageBody !== undefined && canonicalQuote !== '' && pageBody.includes(canonicalQuote) ? canonicalQuote : undefined;
+    if (row.page !== undefined && pageBody !== undefined && pageQuote !== undefined) {
+      pages.push({ title: row.page.title, body: pageBody });
+      const from = pageBody.indexOf(pageQuote);
+      entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + pageQuote.length, quote: pageQuote } });
       continue;
     }
     const rowName = row.name;
@@ -853,17 +866,26 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   };
 }
 
+/** The quote as the canonical body spells it, without the document-ending newline the canonicalizer adds. */
+function canonicalCitation(quote: string, helpers: PreviewHelpers): string {
+  return helpers.canonicalizeBody(quote).replace(/\n$/, '');
+}
+
 /** Where a codex row's quote is in the imported documents: its own node first, then the first document that holds it. */
-function citeOf(row: PreviewCodexRow, nodes: readonly ImportTreeNode[], indexOf: ReadonlyMap<string, number>): { node: number; from: number; to: number; quote: string } | undefined {
+function citeOf(row: PreviewCodexRow, nodes: readonly ImportTreeNode[], indexOf: ReadonlyMap<string, number>, helpers: PreviewHelpers): { node: number; from: number; to: number; quote: string } | undefined {
   const quote = (row.cite?.quote ?? row.name).slice(0, 300);
   if (quote === '') return undefined;
+  const canonical = canonicalCitation(quote, helpers);
+  const quotes = canonical === quote || canonical === '' ? [quote] : [quote, canonical];
   const own = row.cite?.nodeId === undefined ? undefined : indexOf.get(row.cite.nodeId);
   const order = own === undefined ? nodes.keys() : [own, ...nodes.keys()];
   for (const index of order) {
     const node = nodes[index];
     if (node?.type !== 'document' || node.place === 'research') continue;
-    const from = (node.body ?? '').indexOf(quote);
-    if (from >= 0) return { node: index, from, to: from + quote.length, quote };
+    for (const candidate of quotes) {
+      const from = (node.body ?? '').indexOf(candidate);
+      if (from >= 0) return { node: index, from, to: from + candidate.length, quote: candidate };
+    }
   }
   return undefined;
 }

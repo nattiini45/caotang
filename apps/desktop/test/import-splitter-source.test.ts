@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
+import { isolate } from '@caotang/i18n';
 import { splitImport, type ImportDocument, type SplitResult } from '@caotang/import-core';
 import { addFolder, createEmptyManifest, createProjectState } from '@caotang/store';
 
@@ -284,6 +285,11 @@ describe('SplitResult → plan', () => {
     await activateCatalogue('de');
     expect(reasonText({ source: 'manual' })).not.toBe('your split');
     expect(splitLabels().manuscript).not.toBe('Manuscript');
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'format', names: ['map.gif'], total: 1 } }).message).toBe(`${isolate('map.gif')} ist kein PNG-, JPEG- oder WebP-Bild und wird daher nicht importiert; die Wörter neben dem Bild bleiben erhalten.`);
+    expect(lossOf({ code: 'table', detail: { kind: 'tables-as-prose' }, count: 2 }).message).toBe('2 Tabellen wurden als Fließtext übernommen.');
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'missing', names: [null], total: 1 } }).message).toBe('Ein eingebettetes Bild konnte aus der Datei nicht gelesen werden; die Wörter neben dem Bild bleiben erhalten.');
+    pinFormatLocale('de-DE');
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'missing', names: ['vorn.png', 'hinten.png'], total: 2 } }).message).toBe(`${isolate('vorn.png')} und ${isolate('hinten.png')} konnten aus der Datei nicht gelesen werden; die Wörter neben den Bildern bleiben erhalten.`);
   });
 });
 
@@ -617,6 +623,14 @@ describe('the sources', () => {
     expect(reads).toBe(1);
     expect(source.report?.(source.plan(settings, NO_OVERRIDES))[0]?.label).toBe('What the splitter noticed');
     expect(lossOf({ code: 'comment' })).toEqual({ message: 'A comment was not kept.' });
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'format', names: ['map.gif'], total: 1 }, count: 1 })).toEqual({ message: `${isolate('map.gif')} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept.` });
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'format', names: [null], total: 1 }, count: 1 }).message).toBe('An embedded picture is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept.');
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'missing', names: ['front.png', 'back.png'], total: 2 } }).message).toBe(`${isolate('front.png')} and ${isolate('back.png')} could not be read from the file; the words beside each picture are kept.`);
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'format', names: [null], total: 2 } }).message).toBe('An embedded picture and one other picture are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept.');
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'remote', names: ['a.png', 'b.png', 'c.png'], total: 4 } }).message).toContain('one other picture are on the internet');
+    expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'size', names: ['huge.png'], total: 1 } }).message).toContain('is larger than a picture may be');
+    expect(lossOf({ code: 'table', detail: { kind: 'tables-as-prose' }, count: 2 })).toEqual({ message: '2 tables were kept as prose.' });
+    expect(lossOf({ code: 'formatting', detail: { kind: 'task-items-as-prose' }, count: 1 })).toEqual({ message: '1 task-list item was kept as prose.' });
   });
 
   it('words every reason, flag and notice, and offers a join for a short chapter a split starts', () => {

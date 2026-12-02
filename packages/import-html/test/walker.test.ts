@@ -111,6 +111,7 @@ describe('the XHTML walker (#299)', () => {
     const { blocks, losses } = walk('<table><tr><td>a</td><td>b</td></tr></table>');
     expect(blocks[0]?.kind === 'para' && blocks[0].text).toContain('a');
     expect(losses.some((loss) => loss.code === 'table')).toBe(true);
+    expect(losses.find((loss) => loss.code === 'table')).toMatchObject({ detail: { kind: 'tables-as-prose' }, count: 1 });
   });
 
   it('refuses markup that is not well-formed XML', () => {

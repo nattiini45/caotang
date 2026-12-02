@@ -483,7 +483,7 @@ function walkNode(node: XmlNode, state: WalkState, context: InlineContext, inher
     const text = tableText(node);
     if (text !== '') {
       emit(text, text, own);
-      state.losses.push({ code: 'table', message: 'A table was kept as prose.' });
+      state.losses.push({ code: 'table', message: 'A table was kept as prose.', detail: { kind: 'tables-as-prose' }, count: 1 });
     }
     return;
   }

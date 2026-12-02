@@ -14,6 +14,7 @@ import * as mcpClient from '@caotang/mcp-client';
 import { createAgentPorts, createHarness, TOOL_NAMES, type ToolPort } from '../src/index.js';
 import { framedResult, type SubagentResult } from '../src/agent/subagent.js';
 import { RESULT_CLOSED, RESULT_SPECS } from '../src/results.js';
+import { SYNOPSIS_RESULT_SPECS, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { assertResult, resultFailures, withResultChecks } from '../src/testing.js';
 import { LANDING, clock, makeHarness, makeState, run, valueOf } from './fixtures.js';
 
@@ -23,23 +24,24 @@ vi.mock('@caotang/mcp-client', async (importOriginal) => {
 });
 
 const CALLABLE = TOOL_NAMES.filter((name) => name !== 'agent.plan');
+const ALL_RESULT_SPECS = { ...RESULT_SPECS, ...SYNOPSIS_RESULT_SPECS };
 
 describe('the registry declares a result for every callable row', () => {
-  const listing = makeHarness().tools();
+  const listing = makeHarness({ additionalEntries: synopsisToolEntries() }).tools();
 
   it('gives each callable row a result spec and the schema derived from it, and the plan protocol none', () => {
-    expect(Object.keys(RESULT_SPECS).sort()).toEqual([...CALLABLE].sort());
+    expect(Object.keys(ALL_RESULT_SPECS).sort()).toEqual([...CALLABLE].sort());
     for (const tool of listing.filter((item) => item.callable)) {
-      const spec = RESULT_SPECS[tool.name as keyof typeof RESULT_SPECS];
+      const spec = ALL_RESULT_SPECS[tool.name as keyof typeof ALL_RESULT_SPECS];
       expect(tool.resultSchema, tool.name).toEqual(toResultSchema(spec, RESULT_CLOSED.has(tool.name as keyof typeof RESULT_SPECS)));
     }
     expect(listing.find((item) => item.name === 'agent.plan')?.resultSchema).toBeUndefined();
   });
 
-  it('closes the thirteen callable v0.1 rows and tool.search, and leaves the rest open', () => {
+  it('closes the rows whose result contracts are complete, and leaves the rest open', () => {
     const v01 = listing.filter((item) => item.surface === 'v0.1' && item.callable).map((item) => item.name);
     expect(v01).toHaveLength(13);
-    expect([...RESULT_CLOSED].sort()).toEqual([...v01, 'tool.search', 'session.history', 'text.search'].sort());
+    expect([...RESULT_CLOSED].sort()).toEqual([...v01, 'tool.search', 'session.history', 'text.search', 'synopsis.apply'].sort());
     for (const tool of listing.filter((item) => item.callable)) {
       expect((tool.resultSchema as { additionalProperties: boolean }).additionalProperties, tool.name).toBe(!RESULT_CLOSED.has(tool.name as keyof typeof RESULT_SPECS));
     }
@@ -84,6 +86,7 @@ describe('the registry declares a result for every callable row', () => {
       'shots.derive',
       'skill.load',
       'skill.read',
+      'synopsis.brief',
       'synopsis.set',
       'timeline.edit',
       'timeline.read',

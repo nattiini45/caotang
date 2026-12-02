@@ -9,7 +9,8 @@ import { loadInkCompiler } from '@caotang/dialogue';
 import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpServerConfig, type MockMcpScript, type WireTool } from '@caotang/mcp-client';
 import { addDocument, createProjectCommandRegistry } from '@caotang/store';
 
-import { TOOL_METADATA, TOOL_NAMES, TOOL_TARGETS, createAgentPorts, dialogueFactsOf, type RuleSet, type SourcedRule } from '../src/index.js';
+import { TOOL_NAMES, TOOL_TARGETS, createAgentPorts, dialogueFactsOf, type RuleSet, type SourcedRule } from '../src/index.js';
+import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { CHAPTER_ONE, CHAPTER_TWO, ENTRY, ENTRY_TWO, FRIEND, LANDING, STORM, callId, makeHarness, makeState, refusalOf, registryWithFakeExports, run, snapshotOf, valueOf } from './fixtures.js';
 
 const TAVERN = 'n_TAVERN0001';
@@ -413,9 +414,9 @@ describe('an external tool', () => {
 
 describe('targets', () => {
   it('every registry row declares its targets, or says it names no node', () => {
-    expect(TOOL_METADATA.map((meta) => meta.name)).toEqual([...TOOL_NAMES]);
-    expect(Object.keys(TOOL_TARGETS).sort()).toEqual([...TOOL_NAMES].sort());
-    for (const meta of TOOL_METADATA) expect(['project'].includes(meta.targets as string) || typeof meta.targets === 'function', meta.name).toBe(true);
+    expect(ALL_TOOL_METADATA.map((meta) => meta.name)).toEqual([...TOOL_NAMES]);
+    expect(Object.keys(TOOL_TARGETS).sort()).toEqual([...TOOL_NAMES].filter((name) => name !== 'synopsis.brief' && name !== 'synopsis.apply').sort());
+    for (const meta of ALL_TOOL_METADATA) expect(['project'].includes(meta.targets as string) || typeof meta.targets === 'function', meta.name).toBe(true);
   });
 
   it('resolves a title the way the tool does, and names every node a compound call touches', () => {

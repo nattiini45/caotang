@@ -50,7 +50,7 @@ The walker turns the page into the import block list (`import-core`) with the si
   asset it must be a PNG, JPEG or WebP of at most 16 MB and 50 megapixels, the size read from its header exactly as the pipeline reads
   it; a size the header does not state is not held against it. Everything else — a GIF, an SVG, an oversized photo — takes the same
   path as an unreadable target: its alt text stays and a loss names it, saying whether the format or the size was the reason. An
-  embedded `data:` picture is named as "an embedded picture", never as its URI. A remote image — any scheme but `data:`, and a
+  embedded `data:` picture is folded to a language-neutral marker the preview renders as "an embedded picture" in the interface language, never as its URI. A remote image — any scheme but `data:`, and a
   protocol-relative `//host/path` — is **listed and never downloaded**: this source offers no network option, so the import makes no
   request at all. Decision 10's opt-in is the preview's seam (`PreviewOption.network`); wiring a download for HTML is not built.
 

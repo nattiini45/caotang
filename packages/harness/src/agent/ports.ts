@@ -30,6 +30,7 @@ import { failure, refusal } from '../errors.js';
 import { DOCUMENT, descendantsOf, resolveNode } from '../resolve.js';
 import type { CallParams, PortContext, PortToolName, ToolPort, ToolValue } from '../types.js';
 import { batchRefusal } from '../tools/common.js';
+import { codePointLength } from '../util.js';
 import { delegatePort } from '../tools/delegate.js';
 import { transcriptionPreview, type PictureTranscriptionPlan } from '../tools/transcription.js';
 import { asFindingsProposal, asSceneProposal, asSynopsisProposal, wordsOf } from './drafting.js';
@@ -334,7 +335,7 @@ export const synopsisFillPort: ToolPort = (params, context) => {
   if (missing.length > 0) {
     return failure(refusal('invalid-params', `no synopsis was drafted for ${missing.map((node) => `"${node.title}"`).join(', ')}, so nothing was written`, { correctiveHint: 'draft a synopsis for every listed document', target: 'docs' }));
   }
-  const tooLong = nodes.filter((node) => (byId.get(node.id) ?? '').length > SYNOPSIS_MAX);
+  const tooLong = nodes.filter((node) => codePointLength(byId.get(node.id) ?? '') > SYNOPSIS_MAX);
   if (tooLong.length > 0) {
     return failure(refusal('limit-exceeded', `a synopsis is over ${SYNOPSIS_MAX} characters, so nothing was written`, { correctiveHint: 'ask for shorter synopses', target: 'max_words' }));
   }
