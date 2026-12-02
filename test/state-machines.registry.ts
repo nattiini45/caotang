@@ -38,6 +38,7 @@ import { storeRebaseTable } from '../apps/desktop/src/app/store-rebase.js';
 import { sessionTable } from '../apps/desktop/src/app/session-handle.js';
 import { bootTable } from '../apps/desktop/src/app/boot-phase.js';
 import { demoStartTable } from '../apps/desktop/src/app/demo-start.js';
+import { windowLifecycle } from '../packages/windows/src/lifecycle.js';
 import { homeOpenTable } from '../apps/desktop/src/app/home-open-flow.js';
 import { providerVerificationTable } from '../packages/gateway/src/verification.js';
 
@@ -56,4 +57,5 @@ export const machineTables = [
   storeRebaseTable,
   sessionTable, bootTable, demoStartTable, homeOpenTable,
   providerVerificationTable,
+  windowLifecycle.table,
 ] as const;
