@@ -806,9 +806,10 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       continue;
     }
     const citeQuote = row.cite?.quote ?? row.name;
-    if (row.page !== undefined && row.page.body.includes(citeQuote)) {
-      pages.push({ title: row.page.title, body: row.page.body });
-      const from = row.page.body.indexOf(citeQuote);
+    const pageBody = row.page === undefined ? undefined : helpers.canonicalizeBody(row.page.body);
+    if (row.page !== undefined && pageBody !== undefined && pageBody.includes(citeQuote)) {
+      pages.push({ title: row.page.title, body: pageBody });
+      const from = pageBody.indexOf(citeQuote);
       entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + citeQuote.length, quote: citeQuote } });
       continue;
     }
