@@ -31,6 +31,7 @@ import type { MarkdownResult } from '@caotang/import-markdown';
 import type { NovelCrafterResult } from '@caotang/import-novelcrafter';
 import type { TextBundleInspection, TextBundleResult } from '@caotang/import-textbundle';
 import type { ObsidianOptions, ObsidianResult } from '@caotang/import-obsidian';
+import type { ScrivenerResult } from '@caotang/import-scrivener';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
@@ -70,7 +71,9 @@ export type ReaderOpen =
   | { readonly kind: 'open'; readonly reader: 'textbundle-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
   | { readonly kind: 'open'; readonly reader: 'textbundle-zip'; readonly bytes: Uint8Array; readonly fileName?: string }
   | { readonly kind: 'open'; readonly reader: 'obsidian-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'obsidian-zip'; readonly bytes: Uint8Array };
+  | { readonly kind: 'open'; readonly reader: 'obsidian-zip'; readonly bytes: Uint8Array }
+  | { readonly kind: 'open'; readonly reader: 'scrivener-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
+  | { readonly kind: 'open'; readonly reader: 'scrivener-zip'; readonly bytes: Uint8Array };
 
 /** Reads the cached input again with these options. A text read decodes and builds blocks; an RTF read parses. */
 export type ReaderRead =
@@ -95,7 +98,8 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'novelcrafter' }
   | { readonly kind: 'read'; readonly reader: 'textbundle' }
   | { readonly kind: 'read'; readonly reader: 'textbundle-inspect' }
-  | { readonly kind: 'read'; readonly reader: 'obsidian'; readonly options?: ObsidianOptions };
+  | { readonly kind: 'read'; readonly reader: 'obsidian'; readonly options?: ObsidianOptions }
+  | { readonly kind: 'read'; readonly reader: 'scrivener'; readonly projectPath?: string };
 
 /** An RTF or `.rtfd` read's result, with its error flattened to a code and a message so it survives the clone. */
 export type SerializableRtfResult =
@@ -125,7 +129,8 @@ export type ReaderResult =
   | { readonly kind: 'novelcrafter'; readonly result: NovelCrafterResult }
   | { readonly kind: 'textbundle'; readonly result: TextBundleResult }
   | { readonly kind: 'textbundle-inspect'; readonly result: TextBundleInspection }
-  | { readonly kind: 'obsidian'; readonly result: ObsidianResult };
+  | { readonly kind: 'obsidian'; readonly result: ObsidianResult }
+  | { readonly kind: 'scrivener'; readonly result: ScrivenerResult };
 
 /**
  * A captions read: the decode's own answer and the parse of its text, or the decode's refusal unchanged (the encoding ask, the size

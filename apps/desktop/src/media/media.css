@@ -1608,3 +1608,15 @@
     grid-row: 2;
   }
 }
+
+.scrivener-drop {
+  border: 1px dashed var(--border-strong, currentColor);
+  border-radius: 8px;
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.7rem;
+}
+
+.scrivener-drop p {
+  margin: 0;
+}

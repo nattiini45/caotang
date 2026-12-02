@@ -3,7 +3,7 @@
  * file format only. The shared zip/folder reader owns archive caps; the shared XML and RTF readers own those formats.
  */
 
-import type { ImportDocument } from '@caotang/import-core';
+import type { ImportAsset, ImportDocument } from '@caotang/import-core';
 import { childElements, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read/xml';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { readRtf } from '@caotang/import-rtf';
@@ -52,6 +52,9 @@ export interface ScrivenerImport {
   readonly statuses: readonly ScrivenerVocabularyEntry[];
   readonly templateSheets: number;
   readonly trash: number;
+  readonly trashNodes: readonly ScrivenerNode[];
+  readonly assets: readonly ImportAsset[];
+  readonly assetData: ReadonlyMap<string, Uint8Array>;
   readonly losses: readonly ScrivenerLoss[];
   readonly scanExtra: readonly { readonly where: string; readonly text: string }[];
 }
@@ -101,7 +104,7 @@ async function readUtf8(archive: ImportArchive, path: string): Promise<string | 
   return read.ok ? decodeText(read.value) : undefined;
 }
 
-async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: string): Promise<{ markdown: string; comments: string; losses: readonly ScrivenerLoss[]; scan: readonly { where: string; text: string }[] } | undefined> {
+async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: string): Promise<{ markdown: string; comments: string; losses: readonly ScrivenerLoss[]; scan: readonly { where: string; text: string }[]; assets: readonly ImportAsset[]; assetData: ReadonlyMap<string, Uint8Array> } | undefined> {
   if (archive.entry(path) === undefined) return undefined;
   const read = await archive.read(path);
   if (!read.ok) return undefined;
@@ -110,7 +113,7 @@ async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: st
   const markdown = markdownOf(parsed.value.document);
   const scan = parsed.value.scanExtra.map((extra) => ({ where: extra.where, text: extra.text }));
   const losses: ScrivenerLoss[] = markdown.length > BODY_CHARS ? [{ code: 'truncated', subject: 'body' }] : [];
-  return { markdown: cap(markdown, BODY_CHARS).text, comments: commentsOf(parsed.value.document), losses, scan };
+  return { markdown: cap(markdown, BODY_CHARS).text, comments: commentsOf(parsed.value.document), losses, scan, assets: parsed.value.document.assets ?? [], assetData: parsed.value.assetData };
 }
 
 function directText(element: XmlElement | undefined): string {
@@ -157,16 +160,34 @@ function nodesDepth(children: readonly ScrivenerNode[]): number {
   return children.reduce((sum, node) => sum + 1 + nodesDepth(node.children), 0);
 }
 
+/** A folder or text item with both text and children becomes a folder plus a first child document, Scrivener's export rule. */
+function normaliseNode(node: ScrivenerNode): ScrivenerNode {
+  const children = node.children.map(normaliseNode);
+  if ((node.body ?? '') === '' || children.length === 0) return { ...node, children };
+  const child: ScrivenerNode = {
+    ...node,
+    id: `${node.id}-text`,
+    type: 'text',
+    title: node.synopsis?.split('\n')[0]?.trim() || node.body?.split(/\s+/).slice(0, 8).join(' ') || node.title,
+    children: [],
+  };
+  return { ...node, type: 'folder', body: undefined, children: [child, ...children] };
+}
+
+function normaliseTree(nodes: readonly ScrivenerNode[]): ScrivenerNode[] {
+  return nodes.map(normaliseNode);
+}
+
 /** Read a Scrivener 3 project from an opened folder or zip. */
-export async function readScrivener(archive: ImportArchive): Promise<ScrivenerResult> {
+export async function readScrivener(archive: ImportArchive, chosenProject?: string): Promise<ScrivenerResult> {
   const projects = archive.entries.filter((entry) => /\.scrivx$/i.test(entry.path)).map((entry) => entry.path);
   if (projects.length === 0) {
     return archive.entries.some((entry) => /\.scrivproj$/i.test(entry.path))
       ? { ok: false, error: { kind: 'unsupported-version', version: '1' } }
       : { ok: false, error: { kind: 'not-scrivener' } };
   }
-  if (projects.length > 1) return { ok: false, error: { kind: 'ambiguous-project', paths: projects } };
-  const scrivx = projects[0] as string;
+  if (projects.length > 1 && chosenProject === undefined) return { ok: false, error: { kind: 'ambiguous-project', paths: projects } };
+  const scrivx = chosenProject !== undefined && projects.includes(chosenProject) ? chosenProject : projects[0] as string;
   const xmlBytes = await archive.read(scrivx);
   if (!xmlBytes.ok) return { ok: false, error: { kind: 'archive', message: xmlBytes.error.message } };
   const xml = readXml(xmlBytes.value);
@@ -184,6 +205,8 @@ export async function readScrivener(archive: ImportArchive): Promise<ScrivenerRe
   const keywordsOf = keywordNames(root);
   const losses: ScrivenerLoss[] = [];
   const scanExtra: { where: string; text: string }[] = [];
+  const assets: ImportAsset[] = [];
+  const assetData = new Map<string, Uint8Array>();
 
   const readNode = async (element: XmlElement): Promise<ScrivenerNode> => {
     const id = element.attributes.find((attribute) => attribute.local === 'UUID')?.value ?? '';
@@ -204,7 +227,7 @@ export async function readScrivener(archive: ImportArchive): Promise<ScrivenerRe
     const rawSynopsis = await readUtf8(archive, `${data}/synopsis.txt`);
     const synopsisCap = cap((rawSynopsis ?? '').trim(), SYNOPSIS_CHARS);
     if (synopsisCap.truncated) losses.push({ code: 'truncated', subject: 'synopsis', title: declaredTitle });
-    const notesRead = await readRtfFile(archive, `${data}/notes.rtf`, `scrivener-${id}-notes`);
+    const notesRead = await readRtfFile(archive, `${data}/notes.rtf`, `import:scrivener-${id}-notes-`);
     const notesCap = cap(notesRead?.markdown ?? '', NOTE_CHARS);
     if (notesCap.truncated) losses.push({ code: 'truncated', subject: 'notes', title: declaredTitle });
     const typeLower = binderType.toLowerCase();
@@ -212,12 +235,14 @@ export async function readScrivener(archive: ImportArchive): Promise<ScrivenerRe
     let body = '';
     let rtfComments = '';
     if (!media && binderType !== 'DraftFolder' && binderType !== 'ResearchFolder' && binderType !== 'TrashFolder') {
-      const content = await readRtfFile(archive, `${data}/content.rtf`, `scrivener-${id}`);
+      const content = await readRtfFile(archive, `${data}/content.rtf`, `import:scrivener-${id}-`);
       if (content !== undefined) {
         body = content.markdown;
         rtfComments = content.comments;
         losses.push(...content.losses.map((loss) => ({ ...loss, title: declaredTitle })));
         scanExtra.push(...content.scan.map((extra) => ({ where: `${declaredTitle}: ${extra.where}`, text: extra.text })));
+        assets.push(...content.assets);
+        for (const [ref, bytes] of content.assetData) assetData.set(ref, bytes);
       } else if (archive.entry(`${data}/content.rtf`) !== undefined) losses.push({ code: 'unreadable-document', subject: 'body', title: declaredTitle });
     }
     const children = await Promise.all(childElements(firstChild(element, 'Children') ?? EMPTY_ELEMENT, 'BinderItem').map(readNode));
@@ -250,11 +275,14 @@ export async function readScrivener(archive: ImportArchive): Promise<ScrivenerRe
   const research: ScrivenerNode[] = [];
   let templateSheets = 0;
   let trash = 0;
+  const trashNodes: ScrivenerNode[] = [];
   for (const item of childElements(binder, 'BinderItem')) {
     const type = item.attributes.find((attribute) => attribute.local === 'Type')?.value ?? '';
     const title = directText(firstChild(item, 'Title'));
     if (type === 'TrashFolder') {
-      trash = nodesDepth((await readNode(item)).children);
+      const skipped = await readNode(item);
+      trash = nodesDepth(skipped.children);
+      trashNodes.push(...skipped.children);
       continue;
     }
     const node = await readNode(item);
@@ -268,5 +296,5 @@ export async function readScrivener(archive: ImportArchive): Promise<ScrivenerRe
   losses.push({ code: 'compile-metadata', count: 1 });
   if (manuscript.length === 0 && research.length === 0) return { ok: false, error: { kind: 'empty' } };
   const base = scrivx.slice(scrivx.lastIndexOf('/') + 1).replace(/\.scrivx$/i, '');
-  return { ok: true, value: { version, ...(creator === undefined ? {} : { creator }), title: base, manuscript, research, labels, statuses, templateSheets, trash, losses, scanExtra } };
+  return { ok: true, value: { version, ...(creator === undefined ? {} : { creator }), title: base, manuscript: normaliseTree(manuscript), research: normaliseTree(research), labels, statuses, templateSheets, trash, trashNodes: normaliseTree(trashNodes), assets, assetData, losses, scanExtra } };
 }
