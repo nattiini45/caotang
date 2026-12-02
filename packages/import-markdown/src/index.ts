@@ -241,6 +241,7 @@ function rewriteFootnoteReferences(md: string, labelOf: ReadonlyMap<string, stri
   const rewritten: string[] = [];
   let fenceMarker = '';
   let fenceLength = 0;
+  let indentedCode = false;
   let paragraph: string[] = [];
   const flushParagraph = (): void => {
     if (paragraph.length === 0) return;
@@ -267,8 +268,21 @@ function rewriteFootnoteReferences(md: string, labelOf: ReadonlyMap<string, stri
       rewritten.push(line);
       continue;
     }
+    const indented = line.startsWith('    ') || line.startsWith('\t');
+    if (indentedCode) {
+      if (indented || line.trim() === '') {
+        rewritten.push(line);
+        continue;
+      }
+      indentedCode = false;
+    }
     if (line.trim() === '') {
       flushParagraph();
+      rewritten.push(line);
+      continue;
+    }
+    if (indented && paragraph.length === 0) {
+      indentedCode = true;
       rewritten.push(line);
       continue;
     }

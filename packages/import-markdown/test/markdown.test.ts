@@ -397,6 +397,28 @@ describe('archive read', () => {
     expect(md).toContain('A claim[^1-1].');
   });
 
+  it('does not namespace literal footnote syntax inside indented code', async () => {
+    const zip = textZip({ 'one.md': `Before.
+
+    const marker = "[^1]";
+    const other = "[^1]";
+
+A claim[^1].
+
+[^1]: The note.` });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const md = result.value.document.blocks.map((block) => ('md' in block ? block.md : '')).join('\n');
+    expect(md).toContain('const marker = "[^1]";');
+    expect(md).toContain('const other = "[^1]";');
+    expect(md).not.toContain('const marker = "[^1-1]";');
+    expect(md).toContain('A claim[^1-1].');
+  });
+
   it('still namespaces a footnote after an unmatched backtick', async () => {
     const zip = textZip({ 'one.md': 'An unmatched ` backtick before a claim[^1].\n\n[^1]: The note.' });
     const opened = await openZip(zip);
