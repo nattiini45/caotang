@@ -25,7 +25,7 @@ describe('guardMessage', () => {
   });
 
   it('refuses a write tool on a read-only server, naming the flag that turns writes on', () => {
-    for (const name of ['meta.set', 'doc.import', 'binder.restructure']) {
+    for (const name of ['meta.set', 'doc.import', 'binder.restructure', 'synopsis.apply']) {
       const refusal = guardMessage(call(name), { allowWrites: false });
       expect(refusal?.result.structuredContent.error.code).toBe('permission-denied');
       expect(refusal?.result.structuredContent.error.message).toContain('--allow-writes');
@@ -34,6 +34,7 @@ describe('guardMessage', () => {
 
   it('lets a write tool through when writes are allowed, and a read tool through always', () => {
     expect(guardMessage(call('meta.set'), { allowWrites: true })).toBeUndefined();
+    expect(guardMessage(call('synopsis.apply'), { allowWrites: true })).toBeUndefined();
     expect(guardMessage(call('project.overview'), { allowWrites: false })).toBeUndefined();
   });
 
@@ -47,6 +48,7 @@ describe('guardMessage', () => {
   it('refuses while paused a read whose answer the server saves into the folder, on a server that may write', () => {
     const paused = { allowWrites: true, paused: () => true };
     const refused = guardMessage(call('coherence.scan'), paused);
+    expect(guardMessage(call('synopsis.apply'), paused)?.result.structuredContent.error.code).toBe('permission-denied');
     expect(refused?.result.structuredContent.error.code).toBe('permission-denied');
     expect(refused?.result.structuredContent.error.message).toContain('Caotang for desktop is saving to this folder');
     // A read that writes nothing is never refused by the pause, on either server.

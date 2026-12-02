@@ -11,7 +11,8 @@
     ".": "./src/index.ts",
     "./text-search": "./src/tools/text-search.ts",
     "./worker": "./src/worker.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./synopsis-external": "./src/tools/synopsis-external.ts"
   },
   "dependencies": {
     "@caotang/bus": "workspace:*",

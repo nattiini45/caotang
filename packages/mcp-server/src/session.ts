@@ -17,6 +17,7 @@ import type { CommandError } from '@caotang/bus';
 import type { ExportDispatch, ExporterService } from '@caotang/exporter';
 import { withheldState } from '@caotang/context';
 import { briefRefusal, createBriefLedger, createBriefPorts, createProductHarness, metadataFor, type Harness, type TimelineProposal, type ToolOutcome } from '@caotang/harness';
+import { createSynopsisBriefPorts, synopsisBriefRefusal, synopsisMetadataFor, synopsisToolEntries } from '@caotang/harness/synopsis-external';
 import {
   MCP_VOICE,
   isCodexFileName,
@@ -243,7 +244,7 @@ const COHERENCE_TOOLS: ReadonlySet<string> = new Set(['coherence.scan', 'coheren
 
 /** Whether a tool changes the project when it runs. A read never does, so a folder that changed does not stop one. */
 function changesProject(name: string): boolean {
-  const risk = metadataFor(name)?.risk;
+  const risk = (metadataFor(name) ?? synopsisMetadataFor(name))?.risk;
   return risk === 'write-auto' || risk === 'write-confirm';
 }
 
@@ -295,7 +296,8 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
     // the ledger holds the briefs it was handed, in memory only (agent-harness §3, "External-only rows").
     const briefs = createBriefLedger({ now: () => now().getTime() });
     const harness = createProductHarness({
-      externalPorts: createBriefPorts({ ledger: briefs }),
+      externalPorts: { ...createBriefPorts({ ledger: briefs }), ...createSynopsisBriefPorts({ ledger: briefs }) },
+      additionalEntries: synopsisToolEntries(),
       state,
       registry: folder.registry,
       externalWrites: options.allowWrites,
@@ -447,7 +449,10 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
         }
         // An apply whose brief is gone, expired or stale is refused before the host is asked to confirm a text that could not be written, and
         // before the placement checks, so the refusal says the brief is stale and not that the text no longer fits.
-        const stale = typeof params === 'object' && params !== null ? briefRefusal(briefs, name, params as Record<string, unknown>, state, harness.withheld(name)) : undefined;
+        const stale = typeof params === 'object' && params !== null
+          ? briefRefusal(briefs, name, params as Record<string, unknown>, state, harness.withheld(name))
+            ?? (name === 'synopsis.apply' ? synopsisBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
+          : undefined;
         if (stale !== undefined) return stale;
         if (name === 'timeline.edit') {
           // A check with no round stages nothing: there is no confirmation to hold a proposal for.

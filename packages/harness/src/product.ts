@@ -47,6 +47,8 @@ export interface ProductHarnessOptions {
    * (`createBriefPorts`, tools/briefs.ts). Passed in, not built here, so the app, which has none, does not carry their code.
    */
   readonly externalPorts?: HarnessOptions['ports'];
+  /** Host-only registry rows, passed through to the harness (the MCP server's external pairs). */
+  readonly additionalEntries?: HarnessOptions['additionalEntries'];
 }
 
 export function createProductHarness(options: ProductHarnessOptions): Harness {
@@ -57,6 +59,7 @@ export function createProductHarness(options: ProductHarnessOptions): Harness {
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ports: agent ? createAgentPorts() : { 'codex.read': codexReadPort, ...options.externalPorts },
     ...(options.externalWrites === undefined ? {} : { externalWrites: options.externalWrites }),
+    ...(options.additionalEntries === undefined ? {} : { additionalEntries: options.additionalEntries }),
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
     ...(options.skills === undefined ? {} : { skills: options.skills }),
     ...(options.presentAssets === undefined ? {} : { presentAssets: options.presentAssets }),
