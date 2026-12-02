@@ -124,6 +124,14 @@ describe('the Scapple preview', () => {
   });
 
 
+  it('keeps generated note Markdown within one serialized newline of its preview length', async () => {
+    const tricky = '\\backslash `code` *star* _low_ [bracket] &lt;angle&gt; ~tilde~ &amp;amp;\n# heading\n> quote\n- list\n1. ordered\n---';
+    const input = `<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes><Note ID="1" Position="0,0" Width="100"><String>${tricky}</String></Note></Notes></ScappleDocument>`;
+    const source = await open(new TextEncoder().encode(input));
+    const body = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree[0]?.body ?? '';
+    expect(PREVIEW_HELPERS.canonicalizeBody(body).length).toBeLessThanOrEqual(body.length + 1);
+  });
+
   it('reserves canonical serialization room for long codex pages inside their aggregate budget', async () => {
     const long = 'x'.repeat(50_000);
     const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
