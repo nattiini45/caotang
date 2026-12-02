@@ -136,6 +136,27 @@ describe('binder.importTree — the apply', () => {
     expect(snapshotOf(h.state)).toEqual(before);
   });
 
+  it('adds an import’s project goals inside the same undo group', async () => {
+    const h = harness();
+    const before = snapshotOf(h.state);
+    const result = await executeAsync(
+      command({
+        nodes: [{ type: 'folder', title: 'Chapter' }, { type: 'document', title: 'Scene', parent: 0, body: 'The ferry came.' }],
+        goals: [{ target: 50_000, deadline: '2026-05-05' }],
+      }),
+      h.bus,
+      h.registry,
+    );
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    const goals = h.state.manifest.goals ?? [];
+    expect(goals).toHaveLength(1);
+    expect(goals[0]).toMatchObject({ nodeId: 'manuscript', metric: 'words', comparator: 'at-least', target: 50_000, deadline: '2026-05-05' });
+    expect(h.undo.groups()).toHaveLength(1);
+
+    undoLast(h);
+    expect(snapshotOf(h.state)).toEqual(before);
+  });
+
   it('stores a document\'s compile exclusion in the same undo group', async () => {
     const h = harness();
     const before = snapshotOf(h.state);

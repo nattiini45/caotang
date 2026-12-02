@@ -115,8 +115,8 @@ required whenever any node carries metadata. A node may carry `excludeFromCompil
 - **What the apply does.** The pictures first (the only await): through the picture pipeline (dedup by hash, the GPS strip), each
   `](import:…` target becoming the picture's `../assets/` path (pictures.md D5), a codex citation in that body moved with it. Then,
   synchronously: the terms, the folders and documents, the codex pages and entries (`origin: 'import'`, their pending picture refs resolved to the stored asset ids, their `alsoAttach` documents added to the citation attachment, and their relations resolved after the new entries exist; a source-supplied target-row identity is resolved after the writer's skip, rename and page-only answers, with impossible relations omitted and reported), scene metadata in the
-coherence file, and location-entry attachments the metadata names.
-- **One undo.** One compensation takes back the scene metadata and entry attachments it added, the codex entries, the pages, the nodes (last first), the terms and the picture records
+coherence file, location-entry attachments the metadata names, and any source-declared manuscript word goals.
+- **One undo.** One compensation takes back the scene metadata and entry attachments it added, the goals, the codex entries, the pages, the nodes (last first), the terms and the picture records
   (the files stay, as every picture undo leaves them). Undo returns the manifest to its bytes and every body to what it was.
 - **Who may run it.** The writer: `agentRisk: 'never'`. An agent imports one document at a time through `doc.import`. The command is
   registered only with the asset port (its apply awaits), as `asset.importBatch` is: a host without the port (Node, the MCP server)
@@ -127,7 +127,8 @@ coherence file, and location-entry attachments the metadata names.
 
 The dialog, its model and its styles are a lazy chunk, loaded the first time an import opens a preview (`ImportPreviewHost`, mounted
 in the workspace, through `openImportPreview`). The first load carries only the host and the request store. A reader's own code is
-its own lazy chunk (#268).
+its own lazy chunk (#268). The `binder.importTree` apply is fetched on the first import
+commit, so the first load carries no part of the batch writer.
 
 The plain-text and RTF readers run in a `'self'` module Worker (`reader-host.ts` owns it, `reader.worker.ts` is its entry,
 `reader-session.ts` is the DOM-free dispatch), so a large file never blocks typing or scrolling while it parses (#390). The Worker is
