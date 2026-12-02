@@ -54,9 +54,27 @@ describe('Kanka HEIC pictures', () => {
     expect(lossOf(read.losses[0]!).message).toContain('elena.heic');
   });
 
+
+  it('skips a converted JPEG over the byte cap as a named size loss', async () => {
+    const read = fixture();
+    const large = new Uint8Array(16 * 1024 * 1024 + 1);
+    large.set([0xff, 0xd8, 0xff]);
+    await prepareKankaHeicPictures(read, { heicToJpeg: async () => large });
+    expect(read.assetData.has('import:kanka-image-1')).toBe(false);
+    expect(read.losses[0]?.detail).toMatchObject({ reason: 'size' });
+  });
+
+  it('skips a converted JPEG over the pixel cap as a named size loss', async () => {
+    const read = fixture();
+    const wide = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 5001 >> 8, 5001 & 0xff, 10000 >> 8, 10000 & 0xff]);
+    await prepareKankaHeicPictures(read, { heicToJpeg: async () => wide });
+    expect(read.assetData.has('import:kanka-image-1')).toBe(false);
+    expect(read.losses[0]?.detail).toMatchObject({ reason: 'size' });
+  });
+
   it('skips HEIC as a named loss where the host cannot decode it', async () => {
     const read = fixture();
-    await prepareKankaHeicPictures(read, undefined);
+    await prepareKankaHeicPictures(read, null);
     expect(read.assetData.has('import:kanka-image-1')).toBe(false);
     expect(read.assets).toHaveLength(0);
     expect(read.pages[0]?.body).not.toContain('import:kanka-image-1');

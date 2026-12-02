@@ -13,6 +13,7 @@ import { useContext, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
+import type { PictureDecoder } from '@caotang/pictures';
 
 import { folderAccessSupported } from '../app/fs-access.js';
 import { pickedFolderFiles } from './import-folder-files.js';
@@ -20,7 +21,7 @@ import { openImportPreview } from '../import-preview/requests.js';
 import { useReport } from './shared.js';
 import { ScriptImportBridgeContext } from './ScriptImport.js';
 
-export function ManuscriptImportActions(): ReactNode {
+export function ManuscriptImportActions({ decoder }: { readonly decoder?: PictureDecoder }): ReactNode {
   const report = useReport();
   const scriptBridge = useContext(ScriptImportBridgeContext);
   const textFile = useRef<HTMLInputElement>(null);
@@ -179,7 +180,7 @@ export function ManuscriptImportActions(): ReactNode {
     try {
       const { kankaPreviewSource } = await import('../import-preview/kanka-source.js');
       const bytes = new Uint8Array(await file.arrayBuffer());
-      openImportPreview({ source: kankaPreviewSource(file.name, bytes) });
+      openImportPreview({ source: kankaPreviewSource(file.name, bytes, decoder) });
     } catch (failure) {
       failed(file, failure);
     }

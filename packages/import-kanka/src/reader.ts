@@ -5,12 +5,13 @@
  */
 
 import type { ImportAsset, LossWarning } from '@caotang/import-core';
-import { isHeicBytes, pictureRefusal, type HtmlDropped, type PictureRefusal } from '@caotang/import-html';
+import { pictureRefusal, type HtmlDropped, type PictureRefusal } from '@caotang/import-html';
 import { decodePlainText } from '@caotang/import-read/text';
 import { openZip, type ImportArchive } from '@caotang/import-read/zip';
 
 import { campaignName, moduleLabels, parseInfo, versionAtLeast, type KankaInfo } from './campaign.js';
 import { codexTypeOf, moduleOfPath, parseEntityFile, type KankaEntity } from './entity.js';
+import { isHeicBytes } from './heic.js';
 import { entityPage, reminderDate, DEFAULT_KANKA_LABELS, type KankaLabels, type KankaPage } from './pages.js';
 
 export interface KankaImport {

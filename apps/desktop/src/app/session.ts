@@ -391,7 +391,7 @@ export class ProjectSession {
   /** The retention roots other parts of the app register for what they hold: an agent card's drafts and held task drafts. */
   private readonly retentionRoots = new Set<RetentionRoot>();
   /** The browser's picture decoder (picture-decoder.ts), or none in a headless run. */
-  private readonly pictureDecoder: PictureDecoder | undefined = browserPictureDecoder();
+  readonly pictureDecoder: PictureDecoder | undefined = browserPictureDecoder();
   /** Whether the open's backfill of the picture registry has run (pictures.md §6.2). Once per session, after the image check. */
   private picturesBackfilled = false;
   /** The backfill in flight, so two calls that find the listing authoritative run it once. */

@@ -6,7 +6,7 @@
  */
 
 export { readKanka, readKankaArchive, type KankaImport, type KankaError, type KankaResult, type KankaReadOptions } from './reader.js';
-export { isHeicBytes } from '@caotang/import-html';
+export { isHeicBytes } from './heic.js';
 export { codexTypeOf, moduleOfPath, parseEntityFile, type KankaEntity, type KankaAttribute, type KankaRelation, type KankaPost, type KankaReminder, type KankaCodexType } from './entity.js';
 export { campaignName, moduleLabels, parseInfo, versionAtLeast, type KankaInfo } from './campaign.js';
 export { rewriteMentions, type MentionResult } from './mentions.js';

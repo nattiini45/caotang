@@ -9,9 +9,7 @@
 import { plural, t } from '@lingui/core/macro';
 import type { KankaError, KankaImport } from '@caotang/import-kanka';
 import { codexTypeOf, isHeicBytes } from '@caotang/import-kanka';
-import { PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, pixelSize, sniffImage, type PictureDecoder } from '@caotang/pictures';
-
-import { browserPictureDecoder } from '../app/picture-decoder.js';
+import type { PictureDecoder } from '@caotang/pictures';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
@@ -47,18 +45,57 @@ function withoutImageRef(body: string, imageRef: string): string {
   return body.replace(new RegExp(`!\\[(?:\\\\.|[^\\]\\\\])*\\]\\(${ref}\\)`, 'g'), '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// The store pipeline's caps (pictures.md §6.4). These copies stay in this on-use chunk: importing the shared picture module here
+// pulls that module into the first load's dependency metadata.
+const HEIC_JPEG_MAX_BYTES = 16 * 1024 * 1024;
+const HEIC_JPEG_MAX_PIXELS = 50_000_000;
+
+const startsWith = (bytes: Uint8Array, signature: readonly number[], offset = 0): boolean =>
+  signature.every((byte, index) => bytes[offset + index] === byte);
+
+const u16be = (bytes: Uint8Array, at: number): number => ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
+const isStartOfFrame = (marker: number): boolean =>
+  marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+
+/** The JPEG frame's encoded size, read without decoding it; the same frame scan the picture pipeline uses. */
+function jpegSize(bytes: Uint8Array): { width: number; height: number } | undefined {
+  let at = 2;
+  while (at + 4 <= bytes.length) {
+    if (bytes[at] !== 0xff) return undefined;
+    const marker = bytes[at + 1] ?? 0;
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      at += 2;
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) return undefined;
+    const length = u16be(bytes, at + 2);
+    if (length < 2) return undefined;
+    if (isStartOfFrame(marker)) {
+      if (at + 9 > bytes.length) return undefined;
+      return { height: u16be(bytes, at + 5), width: u16be(bytes, at + 7) };
+    }
+    at += 2 + length;
+  }
+  return undefined;
+}
+
 /**
  * The committing browser's HEIC answer, after the pure Worker read. Safari converts a HEIC to JPEG before the strict picture
  * pipeline sees it; elsewhere that one picture leaves the batch as a named loss instead of refusing the campaign.
  */
-export async function prepareKankaHeicPictures(read: KankaImport, decoder: PictureDecoder | undefined = browserPictureDecoder()): Promise<void> {
+export async function prepareKankaHeicPictures(read: KankaImport, decoder?: PictureDecoder | null): Promise<void> {
+  const hostDecoder = decoder ?? undefined;
   for (const asset of [...read.assets]) {
     const data = read.assetData.get(asset.ref);
     if (data === undefined || !isHeicBytes(data)) continue;
-    const converted = decoder?.heicToJpeg === undefined ? undefined : await decoder.heicToJpeg(data).catch(() => undefined);
-    const validJpeg = converted !== undefined && sniffImage(converted) === 'jpeg';
-    const size = validJpeg ? pixelSize(converted) : undefined;
-    const oversized = validJpeg && (converted.length > PICTURE_MAX_BYTES || (size !== undefined && size.width * size.height > PICTURE_MAX_PIXELS));
+    const converted = hostDecoder?.heicToJpeg === undefined ? undefined : await hostDecoder.heicToJpeg(data).catch(() => undefined);
+    const validJpeg = converted !== undefined && startsWith(converted, [0xff, 0xd8, 0xff]);
+    const size = validJpeg ? jpegSize(converted) : undefined;
+    const oversized = validJpeg && (converted.length > HEIC_JPEG_MAX_BYTES || (size !== undefined && size.width * size.height > HEIC_JPEG_MAX_PIXELS));
     if (validJpeg && !oversized) {
       read.assetData.set(asset.ref, converted);
       asset.bytes = converted.length;
@@ -81,7 +118,7 @@ function stripImages(md: string): string {
 }
 
 /** A Kanka campaign export in the preview, read in the Worker. */
-export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
+export function kankaPreviewSource(fileName: string, bytes: Uint8Array, decoder?: PictureDecoder | null): ImportPreviewSource {
   const host = new ReaderHost();
   const openReq: ReaderOpen = { kind: 'open', reader: 'kanka', bytes };
   let current: KankaImport | null = null;
@@ -109,7 +146,7 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
     if (reply.kind !== 'kanka') throw new Error(t`It is not a Kanka import.`);
     if (!reply.result.ok) throw new Error(kankaErrorText(reply.result.error));
     current = reply.result.value;
-    await prepareKankaHeicPictures(current);
+    await prepareKankaHeicPictures(current, decoder);
     return current;
   };
 
