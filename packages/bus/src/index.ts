@@ -163,7 +163,7 @@ export * as codexImportCommands from './descriptors-codex-import.js';
 // The commit of the shared import preview (import-preview.md §5): the descriptor for the store's registration, the shape and limits
 // for the desktop's preview, which builds the params and pre-checks them.
 export * as importTreeCommands from './descriptors-import.js';
-export type { ImportTreeCodexEntry, ImportTreeNode, ImportTreeParams, ImportTreePicture } from './descriptors-import.js';
+export type { ImportTreeCodexEntry, ImportTreeGoal, ImportTreeNode, ImportTreeParams, ImportTreePicture } from './descriptors-import.js';
 export {
   IMPORT_TREE_NODES_MAX,
   IMPORT_TREE_PICTURES_MAX,

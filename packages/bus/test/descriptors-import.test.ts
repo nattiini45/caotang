@@ -142,6 +142,14 @@ describe('binder.importTree — the descriptor', () => {
     expect(badNotes[0]?.target).toBe('nodes[1].sceneMeta.threads');
   });
 
+  it('validates imported manuscript goals as positive word counts with real dates', () => {
+    const result = binderImportTree.validate({ nodes: BOOK, goals: [{ target: 50_000, deadline: '2026-05-05' }] }, makeSnapshot());
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    if (result.ok) expect(result.value.goals).toEqual([{ target: 50_000, deadline: '2026-05-05' }]);
+    const failures = failuresOf(binderImportTree.validate({ nodes: BOOK, goals: [{ target: 0, deadline: '2026-02-30' }] }, makeSnapshot()));
+    expect(failures.map((failure) => failure.target)).toEqual(['goals[0].target', 'goals[0].deadline']);
+  });
+
   it('takes pictures with unique import: refs and staging ids, and refuses a path as a ref', () => {
     const nodes = [{ type: 'folder', title: 'C' }, { type: 'document', title: 'S', parent: 0, body: '![Map](import:media/image1.png)' }];
     expect(binderImportTree.validate({ nodes, pictures: [{ ref: 'import:media/image1.png', stagingId: 'stg_1', alt: 'Map' }] }, makeSnapshot()).ok).toBe(true);

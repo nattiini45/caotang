@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { activateEnglish } from '../src/i18n/runtime.js';
-import { NO_OVERRIDES, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
+import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
+import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
 import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
 import { scrivenerPreviewSource } from '../src/import-preview/scrivener-source.js';
@@ -51,6 +52,7 @@ function fixtureReq(): ReaderOpen {
 }
 
 const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
+const nodesKeywordSecond = (source: ReturnType<typeof scrivenerPreviewSource>, settings: ReturnType<typeof initialSettings>): readonly string[] => flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Second')?.keywords ?? [];
 
 describe('the Scrivener preview', () => {
   it('shows the binder tree with synopsis, notes, status, label, keywords and compile exclusion', async () => {
@@ -137,6 +139,84 @@ describe('the Scrivener preview', () => {
     expect(flatten(plan.tree).find((node) => node.title === 'Outer')?.role).toBe('part');
     expect(source.fields?.().find((field) => field.key === 'Status')?.samples).toContain('Done');
     expect(source.fields?.().find((field) => field.key === 'Label')?.samples).toContain('Red');
+  });
+
+  it('pre-maps Characters and Places folders as codex, and Research keeps the folder in the tree', async () => {
+    const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="S" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="ResearchFolder"><Title>Research</Title><Children><BinderItem UUID="C" Type="Folder"><Title>Characters</Title><Children><BinderItem UUID="A" Type="Text"><Title>Alice</Title></BinderItem></Children></BinderItem><BinderItem UUID="P" Type="Folder"><Title>Places</Title><Children><BinderItem UUID="L" Type="Text"><Title>Harbour</Title></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const longText = `Alice ${'lorem ipsum '.repeat(180)}end`;
+    const longRtf = `{\\rtf1\\ansi ${longText}\\par}`;
+    const aliceBytes = new Uint8Array(new TextEncoder().encode(longRtf));
+    const harbourBytes = new Uint8Array(readFileSync('packages/import-scrivener/test/fixtures/ScrivenerTesting.scriv/Files/Data/BE948F87-BDA3-4551-8E08-AC248FE89301/content.rtf'));
+    const files = [
+      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
+      { path: 'Book.scriv/Files/Data/A/content.rtf', size: aliceBytes.length, bytes: aliceBytes },
+      { path: 'Book.scriv/Files/Data/L/content.rtf', size: harbourBytes.length, bytes: harbourBytes },
+    ];
+    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = initialSettings(source.chips(), source.options());
+    const chips = source.chips();
+    const characters = chips.find((chip) => chip.label.includes('Characters'));
+    const places = chips.find((chip) => chip.label.includes('Places'));
+    expect(characters?.value).toBe('character');
+    expect(places?.value).toBe('place');
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(flatten(plan.tree).some((node) => node.title === 'Characters')).toBe(false);
+    expect(flatten(plan.tree).some((node) => node.title === 'Places')).toBe(false);
+    const rows = source.codexRows?.(settings) ?? [];
+    expect(rows.find((row) => row.name === 'Alice')?.type).toBe('character');
+    expect(rows.find((row) => row.name === 'Harbour')?.type).toBe('place');
+    const alice = rows.find((row) => row.name === 'Alice');
+    expect(alice?.page?.body).toContain('Alice lorem');
+    expect([...(alice?.description ?? '')].length).toBe(2_000);
+    expect(alice?.description).toMatch(/…$/);
+    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    expect(commit.params.codex?.pages).toHaveLength(2);
+    expect(commit.params.codex?.entries.map((entry) => [entry.name, entry.type])).toEqual([['Alice', 'character'], ['Harbour', 'place']]);
+    const asResearch = { ...settings, chips: { ...settings.chips, [characters?.id ?? '']: 'research' } };
+    expect(flatten(source.plan(asResearch, NO_OVERRIDES).tree).some((node) => node.title === 'Characters')).toBe(true);
+    expect((source.codexRows?.(asResearch) ?? []).some((row) => row.name === 'Alice')).toBe(false);
+  });
+
+  it('maps custom metadata, collections, references and project targets into the proposal', async () => {
+    const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" ID="77" Type="Text"><Title>First</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>pov</FieldID><Value>Alice</Value></MetaDataItem><MetaDataItem><FieldID>when</FieldID><Value>2026-05-07 10:00:00 +0000</Value></MetaDataItem><MetaDataItem><FieldID>mode</FieldID><Value>2</Value></MetaDataItem></CustomMetaData></MetaData><TextSettings><Target Type="Words">500</Target></TextSettings><References><Reference Destination="https://example.com/map">Map</Reference><Reference BinderID="77" Destination="[Internal Link]">First scene</Reference><Reference Destination="javascript:alert(1)">Bad link</Reference></References></BinderItem><BinderItem UUID="B" Type="Text"><Title>Second</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>when</FieldID><Value>2026-05-09 10:00:00 +0000</Value></MetaDataItem></CustomMetaData></MetaData></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="ResearchFolder"><Title>Research</Title><Children><BinderItem UUID="Q" Type="Text"><Title>Research note</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>pov</FieldID><Value>Alice</Value></MetaDataItem><MetaDataItem><FieldID>when</FieldID><Value>2026-05-10 10:00:00 +0000</Value></MetaDataItem></CustomMetaData></MetaData></BinderItem></Children></BinderItem></Binder><Collections><Collection Type="Arbitrary" ID="C"><Title>To Do</Title><BinderIDs><BinderID>77</BinderID></BinderIDs></Collection><Collection Type="Arbitrary" ID="C2"><Title>Rewrite</Title><BinderUUIDs>B,A</BinderUUIDs></Collection><Collection Type="RecentSearch" ID="S"><Title>Search Results</Title></Collection></Collections><CustomMetaDataSettings><MetaDataField Type="Text" ID="pov"><Title>POV</Title></MetaDataField><MetaDataField Type="Date" ID="when"><Title>Scene date</Title></MetaDataField><MetaDataField Type="List" ID="mode"><Title>POV mode</Title><ListOptions><Option ID="1">First</Option><Option ID="2">Third limited</Option></ListOptions></MetaDataField></CustomMetaDataSettings><ProjectBookmarks><Bookmark BinderUUID="A"/></ProjectBookmarks><ProjectTargets><DraftTarget Type="Words" Deadline="2026-05-05 00:00:00 +0000" IgnoreDeadline="No">50000</DraftTarget><SessionTarget Type="Words">800</SessionTarget></ProjectTargets></ScrivenerProject>`;
+    const file = { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: new TextEncoder().encode(xml) };
+    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files: [file] });
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = initialSettings(source.chips(), source.options());
+    const first = flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'First');
+    expect(first?.sceneMeta?.pov).toBe('Alice');
+    expect(first?.sceneMeta?.dayOffset).toBeUndefined();
+    expect(first?.notes).toContain('Scene date: 2026-05-07');
+    expect(first?.notes).toContain('POV mode: Third limited');
+    expect(first?.notes).toContain('Scrivener bookmark');
+    expect(first?.notes).toContain('Map <https://example.com/map>');
+    expect(first?.notes).toContain('- First scene');
+    expect(first?.notes).not.toContain('[Internal Link]');
+    expect(first?.notes).toContain('- Bad link (javascript:alert(1))');
+    expect(first?.notes).not.toContain('<javascript:alert(1)>');
+    expect(first?.keywords).toContain('collection:To Do');
+    expect(first?.keywords).toContain('collection:Rewrite');
+    expect(source.scanExtra?.(settings).some((part) => part.label === 'Scrivener collections' && part.text.includes('Rewrite'))).toBe(true);
+    expect(nodesKeywordSecond(source, settings)).toContain('collection:Rewrite');
+    const withDays = { ...settings, options: { ...settings.options, 'date-fields-as-story-days': true } };
+    const nodes = flatten(source.plan(withDays, NO_OVERRIDES).tree);
+    expect(nodes.find((node) => node.title === 'First')?.sceneMeta?.dayOffset).toBe(0);
+    expect(nodes.find((node) => node.title === 'Second')?.sceneMeta?.dayOffset).toBe(2);
+    expect(nodes.find((node) => node.title === 'First')?.notes).not.toContain('Scene date:');
+    const researchNote = nodes.find((node) => node.title === 'Research note');
+    expect(researchNote?.sceneMeta).toBeUndefined();
+    expect(researchNote?.notes).toContain('POV: Alice');
+    expect(researchNote?.notes).toContain('Scene date: 2026-05-10');
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.goals).toEqual([{ target: 50_000, deadline: '2026-05-05' }]);
+    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: [], codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    expect(commit.params.goals).toEqual([{ target: 50_000, deadline: '2026-05-05' }]);
+    const report = source.report?.(plan).flatMap((list) => list.lines).join('\n') ?? '';
+    expect(report).toContain('saved search');
+    expect(report).toContain('session target');
+    expect(report).toContain('document word target');
   });
 
   it('keeps media stubs by default and Trash only after the explicit choice', async () => {

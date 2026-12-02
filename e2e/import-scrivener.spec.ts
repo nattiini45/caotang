@@ -38,6 +38,9 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   await expect(dialog).toContainText('Chapter 1: Departure');
   await expect(dialog).toContainText('compile formats');
   await expect(dialog).toContainText('Standard Manuscript');
+  await expect(dialog.getByLabel('“Characters” folder')).toHaveValue('character');
+  await expect(dialog.getByLabel('“Places” folder')).toHaveValue('place');
+  await expect(dialog).toContainText('writing history stays out');
 
   await dialog.getByRole('button', { name: /^Import \d/ }).click();
   await expect(dialog).toBeHidden();

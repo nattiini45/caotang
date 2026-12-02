@@ -109,6 +109,8 @@ export interface PreviewPlan {
   readonly counts: PreviewCounts;
   readonly losses: readonly PreviewLoss[];
   readonly flags: readonly PreviewFlag[];
+  /** Manuscript-root word goals the source proposes (Scrivener's project target). */
+  readonly goals?: readonly { readonly target: number; readonly deadline?: string }[];
   /** A writer-facing reason this proposal cannot be committed at all; the dialog keeps Import disabled while it is present. */
   readonly refusal?: string;
 }
@@ -924,6 +926,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     ...(Object.keys(vocabulary).length === 0 ? {} : { vocabulary }),
     ...(Object.keys(termColors).length === 0 ? {} : { termColors }),
     ...(entries.length + pages.length === 0 ? {} : { codex: { entries, ...(pages.length === 0 ? {} : { pages }) } }),
+    ...(plan.goals === undefined || plan.goals.length === 0 ? {} : { goals: [...plan.goals] }),
   };
   return {
     params,
