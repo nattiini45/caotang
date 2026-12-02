@@ -74,7 +74,7 @@ export interface PlottrRead {
   readonly unknownKeys: readonly string[];
   readonly imageBytesDropped: number;
 }
-export type PlottrResult = { readonly ok: true; readonly value: PlottrRead } | { readonly ok: false; readonly error: { readonly kind: 'too-large' | 'not-json' | 'not-plottr'; readonly message: string } };
+export type PlottrResult = { readonly ok: true; readonly value: PlottrRead } | { readonly ok: false; readonly error: { readonly kind: 'too-large' | 'too-many-items' | 'not-json' | 'not-plottr'; readonly message: string } };
 
 type Json = Record<string, unknown>;
 const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -145,7 +145,7 @@ function sniff(bytes: Uint8Array, declared: string): { mime: string; mislabeled:
   const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
   const webp = bytes.length > 11 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
   const gif = bytes.length > 5 && String.fromCharCode(...bytes.slice(0, 3)) === 'GIF';
-  const mime = png ? 'image/png' : jpeg ? 'image/jpeg' : webp ? 'image/webp' : gif ? 'image/gif' : declared;
+  const mime = png ? 'image/png' : jpeg ? 'image/jpeg' : webp ? 'image/webp' : gif ? 'image/gif' : 'application/octet-stream';
   return { mime, mislabeled: mime !== declared && (png || jpeg || webp || gif) };
 }
 
@@ -198,7 +198,7 @@ export function readPlottr(bytes: Uint8Array): PlottrResult {
   }
   if (!isRecord(raw) || (!Array.isArray(raw['cards']) && !isRecord(raw['beats']))) return { ok: false, error: { kind: 'not-plottr', message: 'The JSON holds no Plottr cards or beats.' } };
   if (list(raw['cards']).length + list(raw['characters']).length + list(raw['places']).length + list(raw['notes']).length > MAX_ITEMS) {
-    return { ok: false, error: { kind: 'too-large', message: 'A Plottr file holds at most 20,000 cards and research records.' } };
+    return { ok: false, error: { kind: 'too-many-items', message: 'A Plottr file holds at most 20,000 cards and research records.' } };
   }
 
   const series = isRecord(raw['series']) ? raw['series'] : {};
