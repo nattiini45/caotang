@@ -18,7 +18,7 @@ than rejecting the whole project.
 §2 Manuscript structure. In `NOVEL` documents with the DOCUMENT layout, Markdown headings carry the structure: `#` a part, `##` a chapter and
 `###` a scene; `####` stays in the scene text as a section heading. The current part and chapter continue across consecutive document files until another part or chapter heading opens one; a document with no headings at all starts its own item-named chapter. Text directly under a part or chapter heading is
 imported as a scene because Caotang folders hold no text, and that approximation is named in the losses. `%Synopsis:`
-and `%Short:` comments become synopsis text (the two prefixes are interchangeable); other `%` comments become scene notes,
+and `%Short:` comments become synopsis text; the same `[b]`/`[i]` shortcode conversion as scene text applies there, with unsupported paired shortcodes keeping their words and counted (the two prefixes are interchangeable); other `%` comments become scene notes,
 or a Comments section on a note's Research or codex page, rather than story text. `%~` ignored text stays out and is counted.
 
 §3 Tags, references and declarations. Every heading section's `@tag: Tag | Display` names a codex row by its display name
@@ -37,7 +37,7 @@ reference is left out and reported. `[br]` becomes a hard line break, while vert
 codes are left out and reported. Alignment and indentation markers keep their text but not their placement, counted in the losses. The project file's status labels map document status keys to the preview's **Status** field and its importance
 labels to **Importance**; when a document omits either key, novelWriter's first label of that kind is the value, as the format defines, so the shared vocabulary mapping decides whether unfamiliar terms are added, mapped or
 ignored. A document inactive in novelWriter still imports because Caotang has no inactive document flag; the loss
-list says so.
+list says so once for each inactive manuscript document, whether it makes scenes or only a synopsis-bearing chapter.
 
 §5 Archive, Trash, losses and refusals. ARCHIVE and TRASH documents stay out by default and are counted in the
 report. The explicit **Import Archive and Trash** choice brings them in as Research documents, with the same shortcode, comment and reference cleanup as other notes. A folder or zip with

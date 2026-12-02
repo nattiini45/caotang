@@ -130,6 +130,20 @@ describe('readYw7', () => {
     expect(truncated).toHaveLength(2);
   });
 
+
+  it('normalizes over-limit chapter and scene titles and reports the loss', () => {
+    const longScene = `${'s'.repeat(201)}`;
+    const longChapter = `${'c'.repeat(205)}`;
+    const xml = `<?xml version="1.0"?><YWRITER7><SCENES><SCENE><ID>1</ID><Title>${longScene}</Title><SceneContent>Body.</SceneContent></SCENE></SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>${longChapter}</Title><Scenes><ScID>1</ScID></Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
+    const result = readYw7(new TextEncoder().encode(xml));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const chapter = result.value.parts[0]?.chapters[0];
+    expect([...chapter?.title ?? '']).toHaveLength(200);
+    expect([...chapter?.scenes[0]?.title ?? '']).toHaveLength(200);
+    expect(result.value.losses.filter((loss) => loss.subject === 'truncated-title')).toHaveLength(2);
+  });
+
   it('reads UTF-16', () => {
     const utf16Read = readYw7(utf16(FIXTURE));
     expect(utf16Read.ok).toBe(true);

@@ -46,7 +46,7 @@ export function novelWriterLossText(loss: NovelWriterLoss): string {
   if (loss.subject === 'unresolved-reference') return t`“${title}” references “${value}”, which no note tag defines.`;
   if (loss.subject === 'missing-document') return t`“${title}” names no readable UTF-8 document file, so it is empty.`;
   if (loss.subject === 'chapter-text') return t`Text under “${title}” is imported as a scene because Caotang folders hold no text.`;
-  if (loss.subject === 'inactive') return t`“${title}” is inactive in novelWriter; it imports with its text because Caotang has no inactive scene flag.`;
+  if (loss.subject === 'inactive') return t`“${title}” is inactive; it still imports.`;
   if (loss.subject === 'unclassified-note') return t`“${title}” has no usable @tag, so it is a Research document instead of a codex entry.`;
   return loss.message ?? loss.code;
 }

@@ -401,7 +401,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
     const type = typeOf(className);
     const piece = (segment: Segment, withHeading = true, withSummary = true): string => {
       const heading = withHeading && segment.level > 0 ? `${'#'.repeat(segment.level)} ${segment.title}` : '';
-      const summaryText = segment.synopsis;
+      const summaryText = withSummary ? convertShortcodes(segment.synopsis, shortcodes) : segment.synopsis;
       const summary = withSummary && summaryText !== '' ? `## Synopsis\n\n${summaryText}` : '';
       const prose = cleanBody(segment.bodyLines, shortcodes, segment.footnotes);
       const comments = segment.notes.length === 0 ? '' : `## Comments\n\n${segment.notes.join('\n\n')}`;
@@ -425,7 +425,8 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
         const tag = segment.tag;
         if (tag === undefined) return;
         const display = tag.display ?? tag.key;
-        if (segment.synopsis.length > DESCRIPTION_CHARS) losses.push({ code: 'field', subject: 'truncated', title: display, detail: 'description', value: String(DESCRIPTION_CHARS), message: `The short description of "${display}" is too long; text after ${DESCRIPTION_CHARS} characters is left out.` });
+        const description = convertShortcodes(segment.synopsis, shortcodes);
+        if (description.length > DESCRIPTION_CHARS) losses.push({ code: 'field', subject: 'truncated', title: display, detail: 'description', value: String(DESCRIPTION_CHARS), message: `The short description of "${display}" is too long; text after ${DESCRIPTION_CHARS} characters is left out.` });
         tagRows.push({
           key: tag.key,
           display,
@@ -434,7 +435,7 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
           item,
           aliases: tag.key.toLowerCase() === display.toLowerCase() ? [] : [tag.key],
           page: { title: tagged.length === 1 ? item.name : `${item.name} — ${display}`, body: noteCut(`# ${display}\n\n${piece(segment, false, false)}`, tagged.length === 1 ? item.name : display) },
-          ...(segment.synopsis === '' ? {} : { description: cut(segment.synopsis, DESCRIPTION_CHARS) }),
+          ...(description === '' ? {} : { description: cut(description, DESCRIPTION_CHARS) }),
         });
       });
       const untagged = segments.filter((segment) => segment.tag === undefined).map((segment) => piece(segment)).filter((partText) => partText !== '').join('\n\n');
@@ -501,12 +502,13 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
       losses.push({ code: 'field', subject: 'reference-notes', title, value: key, count: values.length, message: `The ${key} references of "${title}" stay in its notes; Caotang has no matching declaration.` });
     }
     if (segment.ignored > 0) losses.push({ code: 'field', subject: 'ignored-text', title, count: segment.ignored, message: `${segment.ignored} ignored line${segment.ignored === 1 ? '' : 's'} of "${title}" stayed out.` });
-    if (synopsisOverride === undefined && segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${title}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
+    const synopsis = synopsisOverride ?? convertShortcodes(segment.synopsis, shortcodes);
+    if (synopsisOverride === undefined && synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${title}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
     if (cleaned.truncated) losses.push({ code: 'field', subject: 'truncated', title, detail: 'body', value: String(BODY_CHARS), message: `The body of "${title}" is too long; text after ${BODY_CHARS} characters is left out.` });
     const scene: NovelWriterScene = {
       id: `scene-${sceneCount}`,
       title,
-      synopsis: cut(synopsisOverride ?? (segment.synopsis), SYNOPSIS_CHARS),
+      synopsis: cut(synopsis, SYNOPSIS_CHARS),
       body,
       notes,
       ...((item.status ?? defaultStatus) === undefined ? {} : { status: statuses.get(item.status ?? defaultStatus ?? '') }),
@@ -514,16 +516,17 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
       ...refsOf(segment, resolve, losses, title),
     };
     owningChapter.scenes.push(scene);
-    if (!item.active) losses.push({ code: 'field', subject: 'inactive', title, message: `"${title}" is inactive in novelWriter; it imports with its text because Caotang has no inactive scene flag.` });
   };
 
   for (const item of documents.filter((entry) => effectiveClass(entry) === 'NOVEL' && entry.layout !== 'NOTE')) {
+    if (!item.active) losses.push({ code: 'field', subject: 'inactive', title: item.name, message: `"${item.name}" is inactive in novelWriter; it imports with its text because Caotang has no inactive document flag.` });
     const segments = parseDocument(documentText(item));
     if (!segments.some((segment) => segment.level > 0)) chapter = undefined;
     for (const segment of segments) {
       if (segment.level === 1) {
-        if (segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
-        part = { title: segment.title || item.name, ...(segment.synopsis ? { synopsis: cut(segment.synopsis, SYNOPSIS_CHARS) } : {}), chapters: [] };
+        const synopsis = convertShortcodes(segment.synopsis, shortcodes);
+        if (synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
+        part = { title: segment.title || item.name, ...(synopsis ? { synopsis: cut(synopsis, SYNOPSIS_CHARS) } : {}), chapters: [] };
         parts.push(part);
         chapter = undefined;
         if (segment.bodyLines.some((line) => line.trim() !== '') || segment.notes.length > 0 || segment.ignored > 0) {
@@ -531,9 +534,10 @@ export async function readNovelWriter(archive: ImportArchive): Promise<NovelWrit
           addScene(segment, item, segment.title || item.name, '');
         }
       } else if (segment.level === 2) {
-        if (segment.synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
+        const synopsis = convertShortcodes(segment.synopsis, shortcodes);
+        if (synopsis.length > SYNOPSIS_CHARS) losses.push({ code: 'field', subject: 'truncated', title: segment.title || item.name, detail: 'synopsis', value: String(SYNOPSIS_CHARS), message: `The synopsis of "${segment.title || item.name}" is too long; text after ${SYNOPSIS_CHARS} characters is left out.` });
         chapterCount += 1;
-        chapter = { id: `chapter-${chapterCount}`, title: segment.title || item.name, synopsis: cut(segment.synopsis, SYNOPSIS_CHARS), scenes: [] };
+        chapter = { id: `chapter-${chapterCount}`, title: segment.title || item.name, synopsis: cut(synopsis, SYNOPSIS_CHARS), scenes: [] };
         ensurePart().chapters.push(chapter);
         if (segment.bodyLines.some((line) => line.trim() !== '') || segment.notes.length > 0 || segment.ignored > 0) {
           losses.push({ code: 'field', subject: 'chapter-text', title: segment.title, message: `Text under the chapter heading "${segment.title}" is imported as a scene because Caotang folders hold no text.` });
