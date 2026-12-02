@@ -209,7 +209,7 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
     const supportedImages = data.images.filter(supported);
     const invalidRefCount = new Set(supportedImages.filter((item) => !IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))).map((item) => item.id)).size;
     if (invalidRefCount > 0) losses.push({ count: invalidRefCount, message: t`Some picture ids were too long to become Caotang picture references, so those pictures were left out.` });
-    const supportedCount = new Set(supportedImages.map((item) => item.id)).size;
+    const supportedCount = new Set(supportedImages.filter((item) => IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))).map((item) => item.id)).size;
     if (supportedCount > IMPORT_TREE_PICTURES_MAX) losses.push({ message: t`Only the first ${{ count: IMPORT_TREE_PICTURES_MAX }} pictures can go in one import batch; later pictures were left out.` });
     if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded Plottr images were left out because they exceed the image limits.` });
     return { tree: roots, blocks, losses, scenes: scenes.length, words };
@@ -218,13 +218,20 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const plan = (settings: PreviewSettings): PreviewPlan => {
     currentSettings = settings;
     const shaped = build(settings);
-    const countNodes = (nodes: readonly PreviewNode[]): number => nodes.reduce((total, node) => total + 1 + countNodes(node.children ?? []), 0);
-    const chaptersIn = (nodes: readonly PreviewNode[]): number => nodes.reduce((total, node) => total + (node.role === 'chapter' ? 1 : 0) + chaptersIn(node.children ?? []), 0);
-    const projected = countNodes(shaped.tree);
+    const walk = (nodes: readonly PreviewNode[], count: (node: PreviewNode) => number): number => {
+      let total = 0;
+      const stack = [...nodes];
+      for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+        total += count(node);
+        stack.push(...(node.children ?? []));
+      }
+      return total;
+    };
+    const projected = walk(shaped.tree, () => 1);
     if (projected > IMPORT_TREE_NODES_MAX) {
       return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [...shaped.losses, { message: t`This Plottr selection makes ${{ projected: formatCount(projected) }} binder nodes, above one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Choose a smaller file or split it in Plottr first; nothing was offered for import.` }], flags: [] };
     }
-    return { blocks: shaped.blocks, markers: [], tree: shaped.tree, counts: { words: shaped.words, parts: 0, chapters: chaptersIn(shaped.tree), scenes: shaped.scenes, images: read?.images.length ?? 0, comments: 0, footnotes: 0 }, losses: shaped.losses, flags: [] };
+    return { blocks: shaped.blocks, markers: [], tree: shaped.tree, counts: { words: shaped.words, parts: 0, chapters: walk(shaped.tree, (node) => (node.role === 'chapter' ? 1 : 0)), scenes: shaped.scenes, images: read?.images.length ?? 0, comments: 0, footnotes: 0 }, losses: shaped.losses, flags: [] };
   };
 
   const entityBody = (entity: PlottrRead['characters'][number]): string => {
