@@ -2614,6 +2614,11 @@ msgstr ""
 msgid "{name}: not sent, because {reason}"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name}: use the arrow keys, then press Enter"
+msgstr ""
+
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
 #: apps/desktop/src/import-preview/epub-source.ts
 msgid "{named, plural, one {# chapter title came from the book’s contents} other {# chapter titles came from the book’s contents}}"
@@ -10008,12 +10013,14 @@ msgstr ""
 #. Interpolated values: storageSentence.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/BackgroundTasks.tsx
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
 #: apps/desktop/src/components/EditorPane.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 #: apps/desktop/src/components/Workspace.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
@@ -15337,11 +15344,6 @@ msgstr ""
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Move"
-msgstr ""
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Move {name} with the arrow keys, then press Enter"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
@@ -22694,11 +22696,6 @@ msgstr ""
 #: apps/desktop/src/components/Settings.tsx
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Size"
-msgstr ""
-
-#. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/window-manager.tsx
-msgid "Size {name} with the arrow keys, then press Enter"
 msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
@@ -30325,9 +30322,14 @@ msgstr ""
 msgid "Windows"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Windows for things that no longer exist were not reopened."
+msgstr ""
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
-msgid "Windows puts the binder, the page, Scene info and the agent in windows you can move, resize, minimise to the taskbar and snap side by side. It needs a window at least 960 pixels wide."
+msgid "Windows puts the studio in windows with a taskbar. It needs a window at least 960 pixels wide."
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.

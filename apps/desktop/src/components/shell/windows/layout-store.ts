@@ -1,0 +1,73 @@
+/**
+ * Where the windowed desktop keeps its layout (window-manager.md §8, decision W4): the app database on this device, one record per
+ * project, never the project folder, so a layout never reaches a bundle, an export or another computer. A save waits 500 ms after the
+ * last change and is flushed when the page is hidden.
+ */
+
+import { parseLayout, serialiseLayout, type Layout, type Size } from '@caotang/windows';
+
+import { activeAppDb, type AppDb } from '../../../app/app-db.js';
+
+export const LAYOUT_KEY_PREFIX = 'windows.layout:';
+export const SAVE_DELAY_MS = 500;
+
+/** The saved record: the layout and the desktop size it was arranged on, so a restore can scale it to the desktop it meets. */
+export interface StoredLayout {
+  readonly layout: Layout;
+  readonly desktop: Size;
+}
+
+export function layoutKey(projectId: string): string {
+  return LAYOUT_KEY_PREFIX + projectId;
+}
+
+function isSize(value: unknown): value is Size {
+  if (typeof value !== 'object' || value === null) return false;
+  const { w, h } = value as Record<string, unknown>;
+  return typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h);
+}
+
+/** The stored layout, or `null` when there is none, the database is missing, or the record cannot be trusted. Never rejects. */
+export async function loadLayout(projectId: string, db: AppDb | null = activeAppDb()): Promise<StoredLayout | null> {
+  if (db === null) return null;
+  try {
+    const row = await db.get<{ layout?: unknown; desktop?: unknown }>(layoutKey(projectId));
+    if (row === undefined || !isSize(row.desktop) || typeof row.layout !== 'string') return null;
+    const layout = parseLayout(row.layout);
+    return layout === null ? null : { layout, desktop: row.desktop };
+  } catch {
+    return null;
+  }
+}
+
+/** Saves now. A failed write only loses the memory of the arrangement, so it is swallowed. */
+export async function saveLayout(projectId: string, stored: StoredLayout, db: AppDb | null = activeAppDb()): Promise<void> {
+  if (db === null) return;
+  try {
+    await db.put(layoutKey(projectId), { layout: serialiseLayout(stored.layout), desktop: stored.desktop });
+  } catch {
+    // Not kept: the arrangement holds for this visit.
+  }
+}
+
+/** A debounced saver for one project: `schedule` after each change, `flush` on `pagehide` and when the desktop goes. */
+export function layoutSaver(projectId: string, db: () => AppDb | null = activeAppDb): { schedule: (stored: StoredLayout) => void; flush: () => void } {
+  let pending: StoredLayout | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (pending === null) return;
+    const stored = pending;
+    pending = null;
+    void saveLayout(projectId, stored, db());
+  };
+  return {
+    schedule(stored) {
+      pending = stored;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    flush,
+  };
+}

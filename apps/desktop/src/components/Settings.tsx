@@ -1234,7 +1234,7 @@ function AppearanceSection({ services }: { readonly services: AppServices }): Re
             {t`These apply to the Modern interface: glass becomes solid, and nothing slides or grows. Your system’s own settings for transparency and motion are always followed as well.`}
           </p>
           <p className="muted">
-            {t`Windows puts the binder, the page, Scene info and the agent in windows you can move, resize, minimise to the taskbar and snap side by side. It needs a window at least 960 pixels wide.`}
+            {t`Windows puts the studio in windows with a taskbar. It needs a window at least 960 pixels wide.`}
           </p>
         </fieldset>
       ) : null}

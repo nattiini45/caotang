@@ -446,3 +446,27 @@ export function mountedDocuments(layout: Layout, cap: number = EDITOR_CAP): Set<
   const minimised = docs.filter((w) => w.state === 'minimised');
   return new Set([...visible, ...minimised.slice(0, Math.max(0, cap - visible.length))].map((w) => w.id));
 }
+
+/**
+ * Drops what a restored layout can no longer show (§8): windows whose surface `keepWindow` refuses, and document tabs whose node
+ * `keepNode` refuses (a scene deleted since). Returns how many windows and tabs went, for the one notice the desktop shows.
+ */
+export function pruneLayout(
+  layout: Layout,
+  keepWindow: (w: WindowRecord) => boolean,
+  keepNode: (node: NodeId) => boolean,
+): { layout: Layout; dropped: number } {
+  let dropped = 0;
+  let next: Layout = layout;
+  for (const w of layout.windows) {
+    if (keepWindow(w)) continue;
+    next = refocus({ ...next, windows: next.windows.filter((x) => x.id !== w.id) });
+    dropped += 1;
+  }
+  const gone = next.windows.flatMap((w) => (w.doc?.tabs ?? []).filter((n) => !keepNode(n)));
+  if (gone.length > 0) {
+    next = reduceLayout(next, { type: 'removeNodes', nodes: gone }, { desktop: { w: 1, h: 1 } });
+    dropped += gone.length;
+  }
+  return { layout: next, dropped };
+}
