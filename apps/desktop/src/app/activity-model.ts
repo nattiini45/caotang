@@ -18,6 +18,7 @@ import { dateTimeFormat } from '@caotang/i18n';
 import { sumUsage } from '@caotang/gateway';
 
 import { formatterLocale } from '../i18n/format-locale.js';
+import { renderRef, titleValues } from '../i18n/render-ref.js';
 import { phaseLabel, promptCacheLines, type TurnView } from './agent-model.js';
 import { formatUsd } from './plan-preview.js';
 
@@ -144,6 +145,11 @@ export function sourceBadge(source: ActivityEntry['source']): string {
 
 export function issuerLabel(issuedBy: ActivityEntry['issuedBy']): string {
   return issuedBy === 'agent' ? t`Agent` : t`You`;
+}
+
+/** The digest a writer reads for a row: a stored ref in the interface language when there is one, else the stored text. */
+export function activitySummary(entry: ActivityEntry): string {
+  return entry.summaryRef === undefined ? entry.summary : renderRef(entry.summaryRef, { userValues: titleValues(entry.summaryRef) });
 }
 
 /** The row's time, as a clock time in the formatter locale (i18n.md §4.2), never the system locale by accident. */
@@ -292,7 +298,7 @@ export function activityMarkdown(input: ActivityMarkdownInput): string {
         new Date(entry.at).toISOString(),
         titleOf(entry.command),
         // Backslash first: a summary ending in `\` would otherwise escape the pipe that closes its cell.
-        oneLine(entry.summary).replace(/\\/g, '\\\\').replace(/\|/g, '\\|'),
+        oneLine(activitySummary(entry)).replace(/\\/g, '\\\\').replace(/\|/g, '\\|'),
         issuerLabel(entry.issuedBy),
         sourceBadge(entry.source),
         entry.undoGroupId ?? '',
