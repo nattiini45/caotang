@@ -88,4 +88,15 @@ describe('the chunk catalogue registry', () => {
     expect(i18n.locale).toBe('en');
     expect(i18n._('chunk-failure')).toBe('Kept');
   });
+  it('includes a chunk that registers while a German switch is loading', async () => {
+    activateEnglish();
+    const entryWait = deferred();
+    await registerChunkCatalogue({ name: 'test-gate', en: { 'chunk-gate': ['Gate'] }, load: { de: () => entryWait.promise } });
+    const switching = activateCatalogue('de');
+    await registerChunkCatalogue({ name: 'test-late', en: { 'chunk-late': ['Late'] }, load: { de: async () => ({ 'chunk-late': ['Spät'] }) } });
+    entryWait.resolve({ 'chunk-gate': ['Tor'] });
+    await switching;
+    expect(i18n.locale).toBe('de');
+    expect(i18n._('chunk-late')).toBe('Spät');
+  });
 });
