@@ -180,6 +180,85 @@ function leftOutPaths(archive: ImportArchive): readonly string[] {
     .sort(naturalCompare);
 }
 
+/** Rewrite footnote references outside inline and fenced code; literal `[^n]` in code is not a reference. */
+function rewriteFootnoteReferences(md: string, labelOf: ReadonlyMap<string, string>): string {
+  const lines = md.split('\n');
+  let fenceMarker = '';
+  let fenceLength = 0;
+  const rewriteLine = (line: string): string => {
+    let out = '';
+    let index = 0;
+    while (index < line.length) {
+      if (line[index] === '\\') {
+        out += line.slice(index, Math.min(index + 2, line.length));
+        index += 2;
+        continue;
+      }
+      if (line[index] === '`') {
+        let end = index;
+        while (end < line.length && line[end] === '`') end += 1;
+        const tickCount = end - index;
+        let closeStart = -1;
+        let closeEnd = -1;
+        let scan = end;
+        while (scan < line.length) {
+          if (line[scan] !== '`') {
+            scan += 1;
+            continue;
+          }
+          let runEnd = scan;
+          while (runEnd < line.length && line[runEnd] === '`') runEnd += 1;
+          if (runEnd - scan === tickCount) {
+            closeStart = scan;
+            closeEnd = runEnd;
+            break;
+          }
+          scan = runEnd;
+        }
+        if (closeStart === -1) {
+          out += line.slice(index, end);
+          index = end;
+        } else {
+          out += line.slice(index, closeEnd);
+          index = closeEnd;
+        }
+        continue;
+      }
+      if (line.startsWith('[^', index)) {
+        const close = line.indexOf(']', index + 2);
+        if (close !== -1) {
+          const label = line.slice(index + 2, close);
+          const namespaced = labelOf.get(label);
+          if (namespaced !== undefined) {
+            out += `[^${namespaced}]`;
+            index = close + 1;
+            continue;
+          }
+        }
+      }
+      out += line[index] as string;
+      index += 1;
+    }
+    return out;
+  };
+  return lines.map((line) => {
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence !== null) {
+      const marker = ((fence[1] as string)[0] as string);
+      const length = (fence[1] as string).length;
+      if (fenceMarker === '') {
+        fenceMarker = marker;
+        fenceLength = length;
+      } else if (marker === fenceMarker && length >= fenceLength && (fence[2] as string).trim() === '') {
+        fenceMarker = '';
+        fenceLength = 0;
+      }
+      return line;
+    }
+    return fenceMarker === '' ? rewriteLine(line) : line;
+  }).join('\n');
+}
+
 /**
  * Read a folder or zip of Markdown files. Each file is a scene (`sourceUnit`);
  * the preview groups the files back under the directory chapters the archive declares.
@@ -221,11 +300,9 @@ export async function readMarkdownArchive(archive: ImportArchive, options: Markd
     for (const fn of parsed.footnotes) labelOf.set(fn.label, `${index + 1}-${fn.label}`);
     const unitBlocks = parsed.blocks.map((block) => {
       if (block.kind !== 'heading' && block.kind !== 'para' && block.kind !== 'other') return block;
-      let md = block.md;
-      for (const [label, namespaced] of labelOf) md = md.split(`[^${label}]`).join(`[^${namespaced}]`);
+      const md = rewriteFootnoteReferences(block.md, labelOf);
       if (block.kind === 'other') return { ...block, md };
-      let text = block.text;
-      for (const [label, namespaced] of labelOf) text = text.split(`[^${label}]`).join(`[^${namespaced}]`);
+      const text = rewriteFootnoteReferences(block.text, labelOf);
       return { ...block, md, text };
     });
     const offset = blocks.length;

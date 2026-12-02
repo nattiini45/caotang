@@ -153,10 +153,28 @@ describe('front matter split and mapping', () => {
     expect(mapped.notes).not.toContain('POV');
   });
 
+  it('keeps a valid dotted YAML key in notes instead of refusing the file', () => {
+    const mapped = mapFrontMatter('title: The Landing\ncustom.field: keep', 'yaml');
+    expect(mapped.metadata.title).toBe('The Landing');
+    expect(mapped.notes).toContain('custom.field: keep');
+  });
+
   it('reads TOML title and tags', () => {
     const mapped = mapFrontMatter('title = "The Landing"\ntags = ["sea", "grief"]', 'toml');
     expect(mapped.metadata.title).toBe('The Landing');
     expect(mapped.scene.keywords).toEqual(['sea', 'grief']);
+  });
+
+  it('decodes TOML basic-string escapes while preserving literal strings', () => {
+    const mapped = mapFrontMatter(`title = "The \\"Landing\\""\ncustom = "line\\nnext"\nliteral = 'line\\nnext'`, 'toml');
+    expect(mapped.metadata.title).toBe('The "Landing"');
+    expect(mapped.notes).toContain('custom: line\nnext');
+    expect(mapped.notes).toContain('literal: line\\nnext');
+  });
+
+  it('keeps an out-of-range TOML unicode escape literal instead of throwing', () => {
+    const mapped = mapFrontMatter('custom = "bad\\U00110000"', 'toml');
+    expect(mapped.notes).toContain('custom: bad\\U00110000');
   });
 
   it('reads TOML quoted commas and strips quoted trailing comments', () => {
@@ -348,6 +366,47 @@ describe('archive read', () => {
       ['1-1', 1, 'First note.'],
       ['2-1', 2, 'Second note.'],
     ]);
+  });
+
+  it('does not namespace literal footnote syntax inside inline or fenced code', async () => {
+    const zip = textZip({
+      'one.md': 'Inline `[^1]` code.\n\n```\nconst marker = "[^1]";\n```\n\nA claim[^1].\n\n[^1]: The note.',
+    });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const md = result.value.document.blocks.map((block) => ('md' in block ? block.md : '')).join('\n');
+    expect(md).toContain('Inline `[^1]` code.');
+    expect(md).toContain('const marker = "[^1]";');
+    expect(md).toContain('A claim[^1-1].');
+  });
+
+  it('still namespaces a footnote after an unmatched backtick', async () => {
+    const zip = textZip({ 'one.md': 'An unmatched ` backtick before a claim[^1].\n\n[^1]: The note.' });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect((result.value.document.blocks[0] as { md: string }).md).toContain('claim[^1-1].');
+  });
+
+  it('does not namespace an escaped footnote reference or one inside a still-open fence', async () => {
+    const zip = textZip({ 'one.md': 'Escaped \\[^1\\] stays literal.\n\n```txt info\n```not-a-close\n[^1] inside the fence.\n```\n\nA claim[^1].\n\n[^1]: The note.' });
+    const opened = await openZip(zip);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const md = result.value.document.blocks.map((block) => ('md' in block ? block.md : '')).join('\n');
+    expect(md).toContain('\\[^1\\] stays literal');
+    expect(md).toContain('[^1] inside the fence');
+    expect(md).toContain('A claim[^1-1].');
   });
 
   it('drops an unresolved footnote picture to its alt text instead of leaving an import token', async () => {

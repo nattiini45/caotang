@@ -130,8 +130,8 @@ function markdownReport(read: MarkdownImport | null, archive: boolean): PreviewR
 const withoutNumber = (name: string): string => name.replace(/^\d+[ \t._-]+/, '').trim() || name;
 const fileTitle = (unit: string): string => withoutNumber((unit.split('/').pop() ?? unit).replace(/\.(md|markdown|mdown|mkd)$/i, ''));
 
-/** Group the splitter's file chapters under the folder chapters the archive itself declares. */
-function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImport): readonly PreviewNode[] {
+/** Group the splitter's file chapters under the nested folder chapters the archive itself declares. */
+export function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImport): readonly PreviewNode[] {
   const unitOf = (node: PreviewNode): string | undefined => {
     const block = read.document.blocks[node.startBlock];
     return block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
@@ -161,27 +161,60 @@ function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImport): r
   };
   collect(tree);
 
-  const groups = new Map<string, { title: string; nodes: PreviewNode[]; startBlock: number; endBlock: number }>();
+  interface MutableFolder {
+    readonly folder: true;
+    readonly id: string;
+    readonly title: string;
+    readonly children: Array<MutableFolder | PreviewNode>;
+  }
+  const folders = new Map<string, MutableFolder>();
+  const topChildren: Array<MutableFolder | PreviewNode> = [];
+  const top = { children: topChildren };
+  const folderFor = (parts: readonly string[]): MutableFolder => {
+    let path = '';
+    let siblings = top.children;
+    if (parts.length === 0) {
+      const root = folders.get('');
+      if (root !== undefined) return root;
+      const created: MutableFolder = { folder: true, id: 'markdown-folder-root', title: read.title, children: [] };
+      folders.set('', created);
+      siblings.push(created);
+      return created;
+    }
+    let folder: MutableFolder | undefined;
+    for (const part of parts) {
+      path = path === '' ? part : `${path}/${part}`;
+      folder = folders.get(path);
+      if (folder === undefined) {
+        folder = { folder: true, id: `markdown-folder-${path}`, title: withoutNumber(part), children: [] };
+        folders.set(path, folder);
+        siblings.push(folder);
+      }
+      siblings = folder.children;
+    }
+    return folder as MutableFolder;
+  };
+
   for (const node of wrappers) {
     const unit = unitOf(node) ?? '';
-    const parts = unit.split('/');
-    const directory = parts.slice(0, -1).join('/');
-    const title = directory === '' ? read.title : withoutNumber(parts[parts.length - 2] ?? read.title);
-    const group = groups.get(directory) ?? { title, nodes: [], startBlock: node.startBlock, endBlock: node.endBlock };
-    group.nodes.push(...scenesOf(node, unit));
-    group.startBlock = Math.min(group.startBlock, node.startBlock);
-    group.endBlock = Math.max(group.endBlock, node.endBlock);
-    groups.set(directory, group);
+    const parts = unit.split('/').slice(0, -1);
+    const folder = folderFor(parts);
+    folder.children.push(...scenesOf(node, unit));
   }
-  const shaped = [...groups.entries()].flatMap(([directory, group]) => group.nodes.length === 0 ? [] : [{
-    id: `markdown-folder-${directory === '' ? 'root' : directory}`,
-    role: 'chapter' as const,
-    title: group.title,
-    startBlock: group.startBlock,
-    endBlock: group.endBlock,
-    words: group.nodes.reduce((sum, node) => sum + node.words, 0),
-    children: group.nodes,
-  }]);
+
+  const finalize = (folder: MutableFolder): PreviewNode => {
+    const children = folder.children.map((child) => ('folder' in child ? finalize(child) : child));
+    return {
+      id: folder.id,
+      role: 'chapter',
+      title: folder.title,
+      startBlock: Math.min(...children.map((node) => node.startBlock)),
+      endBlock: Math.max(...children.map((node) => node.endBlock)),
+      words: children.reduce((sum, node) => sum + node.words, 0),
+      children,
+    };
+  };
+  const shaped = topChildren.flatMap((child) => 'folder' in child && child.children.length > 0 ? [finalize(child)] : []);
   return [...passthrough, ...shaped].sort((a, b) => a.startBlock - b.startBlock);
 }
 
@@ -256,7 +289,8 @@ function makeMarkdownSource(fileName: string, openReq: ReaderOpen): ImportPrevie
       if (openReq.reader === 'markdown') return { ...plan, tree };
       const shaped = shapeArchiveTree(tree, read);
       const countScenes = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.children === undefined ? (node.role === 'scene' || node.role === 'text' ? 1 : 0) : countScenes(node.children)), 0);
-      return { ...plan, tree: shaped, counts: { ...plan.counts, chapters: shaped.filter((node) => node.role === 'chapter').length, scenes: countScenes(shaped) } };
+      const countChapters = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.role === 'chapter' ? 1 : 0) + (node.children === undefined ? 0 : countChapters(node.children)), 0);
+      return { ...plan, tree: shaped, counts: { ...plan.counts, chapters: countChapters(shaped), scenes: countScenes(shaped) } };
     },
   };
 }
