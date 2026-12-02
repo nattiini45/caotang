@@ -32,3 +32,16 @@
 :root[data-shell='modern'] .modern-stage[data-focus] > .modern-page-area {
   transform: none;
 }
+
+/* The windowed desktop (window-manager.md §6): every window but the page's, and the taskbar, fade the same way. */
+:root[data-shell='modern'] .modern-stage[data-focus] :is(.wm-window:not([data-kind='document']), .wm-taskbar) {
+  transition: opacity var(--dur-2) var(--ease-standard);
+}
+
+:root[data-shell='modern'] .modern-stage[data-focus='hidden'] :is(.wm-window:not([data-kind='document']), .wm-taskbar) {
+  opacity: 0;
+}
+
+:root[data-shell='modern'] .modern-stage[data-focus='hidden'] .wm-window:not([data-kind='document']) {
+  pointer-events: none;
+}
