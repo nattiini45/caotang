@@ -168,7 +168,7 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
     if (data.lines.some((line) => line.series && data.books.length > 1)) losses.push({ message: t`Series-level plotlines outside the chosen book were not imported.` });
     if (data.unknownKeys.length > 0) losses.push({ message: t`Unknown Plottr fields were left out: ${{ value: data.unknownKeys.join(', ') }}` });
     if (data.images.some((item) => !supported(item))) losses.push({ message: t`Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP.` });
-    if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded Plottr images were left out because they exceed the image limits.` });
+    if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded images were left out because they exceed the image limits.` });
     return { tree: roots, blocks, losses, scenes: scenes.length, words };
   };
 

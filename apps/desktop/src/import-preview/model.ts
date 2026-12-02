@@ -882,8 +882,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   }
 
   if (droppedRelations > 0) {
-    const count = plural(droppedRelations, { one: '# relation', other: '# relations' });
-    notices.push(droppedRelations === 1 ? t`${count} to a left-out codex row was not imported.` : t`${count} to left-out codex rows were not imported.`);
+    notices.push(plural(droppedRelations, { one: '# relation to a skipped row was not imported.', other: '# relations to skipped rows were not imported.' }));
   }
 
   // The pictures the kept bodies use, and only those — codex pages' bodies count too, since an entity page carries

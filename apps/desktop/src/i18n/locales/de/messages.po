@@ -531,8 +531,8 @@ msgstr "„{title}“ ist vor dem Agenten verborgen{tools}"
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
-msgid "“{title}” is inactive in novelWriter; it imports with its text because Caotang has no inactive document flag."
-msgstr "„{title}“ ist in novelWriter inaktiv; es wird mit seinem Text importiert, weil Caotang kein Kennzeichen für inaktive Dokumente hat."
+msgid "“{title}” is inactive in novelWriter; it imports because Caotang has no inactive flag."
+msgstr "„{title}“ ist in novelWriter inaktiv; es wird importiert, weil Caotang kein Kennzeichen für inaktive Dokumente hat."
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
@@ -560,7 +560,9 @@ msgid "“{title}” is short: {words} words."
 msgstr "„{title}“ ist kurz: {words} Wörter."
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
+#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "“{title}” is too long; text after {value} characters is left out."
 msgstr "„{title}“ ist zu lang; Text nach {value} Zeichen wird weggelassen."
 
@@ -1599,16 +1601,6 @@ msgstr "{count} Einstellungen haben ihre Bilder verloren, weil die Dateien nicht
 msgid "{count} tasks are due: {names}."
 msgstr "{count} Aufgaben sind fällig: {names}."
 
-#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
-msgid "{count} to a left-out codex row was not imported."
-msgstr "{count} zu einem ausgelassenen Kodex-Eintrag wurde nicht importiert."
-
-#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
-msgid "{count} to left-out codex rows were not imported."
-msgstr "{count} zu ausgelassenen Kodex-Einträgen wurden nicht importiert."
-
 #. Interpolated values: completion, count, levels, prompt, window
 #. Interpolated values: completion, count, levels, prompt, window
 #: apps/desktop/src/app/provider-details.ts
@@ -1817,8 +1809,8 @@ msgstr "{dropped, plural, one {# Bild} other {# Bilder}}"
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
-msgid "{droppedRelations, plural, one {# relation} other {# relations}}"
-msgstr "{droppedRelations, plural, one {# Beziehung} other {# Beziehungen}}"
+msgid "{droppedRelations, plural, one {# relation to a skipped row was not imported.} other {# relations to skipped rows were not imported.}}"
+msgstr "{droppedRelations, plural, one {# Beziehung zu einem ausgelassenen Eintrag wurde nicht importiert.} other {# Beziehungen zu ausgelassenen Einträgen wurden nicht importiert.}}"
 
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
 #: apps/desktop/src/media/ink-model.ts
@@ -17219,18 +17211,8 @@ msgstr "Nur der Dialog hat diesen Sprecher"
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
-msgid "Only the first {pictureCap} pictures of this board can import in one batch; the rest are left out."
-msgstr "Nur die ersten {pictureCap} Bilder dieser Tafel können in einem Stapel importiert werden; die übrigen werden ausgelassen."
-
-#. The Scapple import. Interpolated values: file, title, value and count.
-#: apps/desktop/src/import-preview/scapple-source.ts
 msgid "Only the first {relationCap} arrows from one note become typed codex relations; the rest stay as text."
 msgstr "Nur die ersten {relationCap} Pfeile einer Notiz werden typisierte Kodex-Beziehungen; die übrigen bleiben Text."
-
-#. The Scapple import. Interpolated values: file, title, value and count.
-#: apps/desktop/src/import-preview/scapple-source.ts
-msgid "Only the first {textCap} characters of this board's imported text fit in one batch; the rest are left out."
-msgstr "Nur die ersten {textCap} Zeichen des importierten Texts dieser Tafel passen in einen Stapel; der Rest wird ausgelassen."
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Only the named binder items"
@@ -22788,9 +22770,11 @@ msgid "Some documents in this folder changed since Caotang last saved them"
 msgstr "Einige Dokumente in diesem Ordner haben sich geändert, seit Caotang sie zuletzt gespeichert hat"
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts.
+#. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/plottr-source.ts
-msgid "Some embedded Plottr images were left out because they exceed the image limits."
-msgstr "Einige eingebettete Plottr-Bilder wurden weggelassen, weil sie die Bildgrenzen überschreiten."
+#: apps/desktop/src/import-preview/scapple-source.ts
+msgid "Some embedded images were left out because they exceed the image limits."
+msgstr "Einige eingebettete Bilder wurden weggelassen, weil sie die Bildgrenzen überschreiten."
 
 #. Interpolated values: error
 #: apps/desktop/src/app/services.ts
@@ -27044,6 +27028,7 @@ msgid "The text of {kind, select, document {the document “{name}”} codex {th
 msgstr "Der Text von {kind, select, document {dem Dokument „{name}“} codex {dem Kodexeintrag „{name}“} other {der Datei „{name}“}} wurde aus {from} konvertiert und öffnet sich mit dem Projekt. Seine ursprünglichen Bytes bleiben unter „{backup}“ erhalten."
 
 #. The Scapple import. Interpolated values: file, title, value and count.
+#. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "The text of {title} is too long; text after {value} characters is left out."
 msgstr "Der Text von {title} ist zu lang; Text nach {value} Zeichen bleibt ausgeschlossen."
@@ -27086,11 +27071,6 @@ msgstr "Die Zeitachse benennt Tage nach"
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "The timeline on landscape pages you can print, one part per fresh page, with the day scale and a footer on every page."
 msgstr "Die Zeitachse auf Querformatseiten, die Sie drucken können, ein Teil pro neuer Seite, mit der Tag-Skala und einer Fußzeile auf jeder Seite."
-
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/yw7-source.ts
-msgid "The title of “{title}” is too long; text after {value} characters is left out."
-msgstr "Der Titel von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. Interpolated values: key
 #: apps/desktop/src/app/mcp.ts

@@ -272,13 +272,12 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
       for (const note of codexSelection(board, settings).notes) fitBody(notePage(board, note, includeImage(note)), pageBudget);
     }
     if (textBudget.truncated + textBudget.omitted + (pageBudget?.truncated ?? 0) + (pageBudget?.omitted ?? 0) > 0) {
-      const textCap = formatCount(IMPORT_TREE_TEXT_MAX);
-      losses.push({ message: t`Only the first ${textCap} characters of this board's imported text fit in one batch; the rest are left out.` });
+      const title = fileName;
+      const value = formatCount(IMPORT_TREE_TEXT_MAX);
+      losses.push({ message: t`The text of ${title} is too long; text after ${value} characters is left out.` });
     }
-    if ((board !== null) && imageRows().length > IMPORT_TREE_PICTURES_MAX) {
-      const pictureCap = IMPORT_TREE_PICTURES_MAX;
-      losses.push({ message: t`Only the first ${pictureCap} pictures of this board can import in one batch; the rest are left out.` });
-    }
+    const omittedImages = board === null ? 0 : imageRows().length - IMPORT_TREE_PICTURES_MAX;
+    if (omittedImages > 0) losses.push({ message: t`Some embedded images were left out because they exceed the image limits.`, count: omittedImages });
     return {
       blocks,
       markers: [],

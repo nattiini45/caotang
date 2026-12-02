@@ -143,7 +143,7 @@ describe('the Scapple preview', () => {
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(source.pictures?.()).toHaveLength(500);
     expect(plan.counts.images).toBe(500);
-    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('500');
+    expect(plan.losses.find((loss) => loss.message.includes('embedded images'))?.count).toBe(1);
   });
 
   it('resolves a duplicate-title arrow by the target note, not by its colliding title', async () => {

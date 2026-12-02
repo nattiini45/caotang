@@ -46,7 +46,7 @@ export function yw7LossText(loss: Yw7Loss): string {
   }
   if (loss.subject === 'invalid-date') return t`The date “${value}” of “${title}” could not be read as a calendar date.`;
   if (loss.subject === 'research-chapter') return t`“${title}” is not a manuscript chapter; its scenes went to Research with it.`;
-  if (loss.subject === 'truncated-title') return t`The title of “${title}” is too long; text after ${value} characters is left out.`;
+  if (loss.subject === 'truncated-title') return t`“${title}” is too long; text after ${value} characters is left out.`;
   if (loss.subject === 'truncated-body') return t`“${title}” is longer than one scene can hold; the text after one million characters is left out.`;
   if (loss.subject === 'truncated-notes') {
     const detail = loss.detail ?? 'notes';
@@ -114,6 +114,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
   const datedScenes = (): { scene: Yw7Scene; chapter: string }[] => allScenes().filter(({ scene }) => scene.absoluteDay !== undefined);
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
+    currentSettings = settings;
     const blocks: PreviewBlock[] = [];
     const tree: PreviewNode[] = [];
     const read = current;
