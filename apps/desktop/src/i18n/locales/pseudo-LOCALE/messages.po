@@ -25006,6 +25006,8 @@ msgid "This folder or zip does not hold a novelWriter project. Choose the projec
 msgstr ""
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/ManuscriptImport.tsx
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it."
 msgstr ""
