@@ -332,8 +332,8 @@ export function ManuscriptImportActions(): ReactNode {
 
   const openNovelWriterZip = async (file: File): Promise<void> => {
     try {
-      const ARCHIVE_LIMITS = await archiveLimits();
-      if (file.size > ARCHIVE_LIMITS.maxArchiveBytes) {
+      const { SCRIVENER_ZIP_LIMITS } = await import('../import-preview/scrivener-members.js');
+      if (file.size > SCRIVENER_ZIP_LIMITS.maxArchiveBytes) {
         report({ text: t`This novelWriter zip is too large to import.`, tone: 'error' });
         return;
       }
@@ -629,14 +629,14 @@ export function ManuscriptImportActions(): ReactNode {
   };
 
   const openScrivenerFiles = async (top: string, list: readonly ScrivenerPickedFile[]): Promise<void> => {
-    const { scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
+    const { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
     const needed = list.filter((file) => scrivenerMemberNeeded(file.path));
     if (needed.length === 0) return;
     try {
       const { scrivenerFolderPreviewSource } = await import('../import-preview/scrivener-source.js');
       const ARCHIVE_LIMITS = await archiveLimits();
       const total = needed.reduce((sum, file) => sum + file.size, 0);
-      if (needed.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+      if (needed.length > SCRIVENER_ZIP_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The Scrivener project folder is too large to import.`, tone: 'error' });
         return;
       }
