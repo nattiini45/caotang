@@ -331,7 +331,6 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
     ];
     const entries = madeEntries.length;
     const pictureCount = paths.size;
-    const values = { documents, folders, entries, pictures: pictureCount };
     context.report({
       affected: top.map((id) => ({ nodeId: id, title: nodeById(state, id)?.title ?? id })),
       summary: `imported ${parts.join(', ')}`,
@@ -340,27 +339,27 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
           ? {
               id: 'store.binder.importSummary',
               message: 'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}',
-              values,
+              values: { documents, folders, entries, pictures: pictureCount },
             }
           : entries > 0 && pictureCount === 0
             ? {
                 id: 'store.binder.importSummaryCodex',
                 message:
                   'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {entries, plural, one {# codex entry} other {# codex entries}}',
-                values,
+                values: { documents, folders, entries, pictures: pictureCount },
               }
             : entries === 0
               ? {
                   id: 'store.binder.importSummaryPictures',
                   message:
                     'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {pictures, plural, one {# picture} other {# pictures}}',
-                  values,
+                  values: { documents, folders, entries, pictures: pictureCount },
                 }
               : {
                   id: 'store.binder.importSummaryCodexPictures',
                   message:
                     'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}, {entries, plural, one {# codex entry} other {# codex entries}}, {pictures, plural, one {# picture} other {# pictures}}',
-                  values,
+                  values: { documents, folders, entries, pictures: pictureCount },
                 },
     });
     return {

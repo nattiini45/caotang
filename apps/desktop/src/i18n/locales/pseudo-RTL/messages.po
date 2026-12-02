@@ -12873,21 +12873,25 @@ msgstr ""
 msgid "Imported {documents, plural, one {# document} other {# documents}} in {folders, plural, one {# folder} other {# folders}} from {fileName}."
 msgstr ""
 
+#. Interpolated values: documents, folders, entries, pictures
 #. js-lingui-explicit-id
 #: packages/store/src/commands-import.ts
 msgid "store.binder.importSummary"
 msgstr ""
 
+#. Interpolated values: documents, folders, entries, pictures
 #. js-lingui-explicit-id
 #: packages/store/src/commands-import.ts
 msgid "store.binder.importSummaryCodex"
 msgstr ""
 
+#. Interpolated values: documents, folders, entries, pictures
 #. js-lingui-explicit-id
 #: packages/store/src/commands-import.ts
 msgid "store.binder.importSummaryCodexPictures"
 msgstr ""
 
+#. Interpolated values: documents, folders, entries, pictures
 #. js-lingui-explicit-id
 #: packages/store/src/commands-import.ts
 msgid "store.binder.importSummaryPictures"
