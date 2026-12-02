@@ -800,14 +800,14 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       const at = indexOf.get(id);
       return at === undefined ? [] : [at];
     });
-    const cite = row.preferPage === true ? undefined : citeOf(row, nodes, indexOf);
+    const cite = row.preferPage === true ? undefined : citeOf(row, nodes, indexOf, helpers);
     if (cite !== undefined) {
       entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), node: cite.node, cite: { from: cite.from, to: cite.to, quote: cite.quote } });
       continue;
     }
     const citeQuote = row.cite?.quote ?? row.name;
     const pageBody = row.page === undefined ? undefined : helpers.canonicalizeBody(row.page.body);
-    const canonicalQuote = pageBody === undefined ? '' : helpers.canonicalizeBody(citeQuote).replace(/\n$/, '');
+    const canonicalQuote = pageBody === undefined ? '' : canonicalCitation(citeQuote, helpers);
     const pageQuote = pageBody !== undefined && pageBody.includes(citeQuote) ? citeQuote : pageBody !== undefined && canonicalQuote !== '' && pageBody.includes(canonicalQuote) ? canonicalQuote : undefined;
     if (row.page !== undefined && pageBody !== undefined && pageQuote !== undefined) {
       pages.push({ title: row.page.title, body: pageBody });
@@ -859,17 +859,26 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   };
 }
 
+/** The quote as the canonical body spells it, without the document-ending newline the canonicalizer adds. */
+function canonicalCitation(quote: string, helpers: PreviewHelpers): string {
+  return helpers.canonicalizeBody(quote).replace(/\n$/, '');
+}
+
 /** Where a codex row's quote is in the imported documents: its own node first, then the first document that holds it. */
-function citeOf(row: PreviewCodexRow, nodes: readonly ImportTreeNode[], indexOf: ReadonlyMap<string, number>): { node: number; from: number; to: number; quote: string } | undefined {
+function citeOf(row: PreviewCodexRow, nodes: readonly ImportTreeNode[], indexOf: ReadonlyMap<string, number>, helpers: PreviewHelpers): { node: number; from: number; to: number; quote: string } | undefined {
   const quote = (row.cite?.quote ?? row.name).slice(0, 300);
   if (quote === '') return undefined;
+  const canonical = canonicalCitation(quote, helpers);
+  const quotes = canonical === quote || canonical === '' ? [quote] : [quote, canonical];
   const own = row.cite?.nodeId === undefined ? undefined : indexOf.get(row.cite.nodeId);
   const order = own === undefined ? nodes.keys() : [own, ...nodes.keys()];
   for (const index of order) {
     const node = nodes[index];
     if (node?.type !== 'document' || node.place === 'research') continue;
-    const from = (node.body ?? '').indexOf(quote);
-    if (from >= 0) return { node: index, from, to: from + quote.length, quote };
+    for (const candidate of quotes) {
+      const from = (node.body ?? '').indexOf(candidate);
+      if (from >= 0) return { node: index, from, to: from + candidate.length, quote: candidate };
+    }
   }
   return undefined;
 }
