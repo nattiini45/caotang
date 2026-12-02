@@ -129,7 +129,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     });
   };
 
-  const convert = (nodes: readonly ScrivenerNode[], blocks: PreviewBlock[], researchTop: boolean): Converted => {
+  const convert = (nodes: readonly ScrivenerNode[], blocks: PreviewBlock[], researchTop: boolean, withPictures: boolean): Converted => {
     const media: PreviewNode[] = [];
     let scenes = 0;
     let chapters = 0;
@@ -152,7 +152,8 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         return undefined;
       }
       const start = blocks.length;
-      if (node.body !== undefined) pushBodyBlocks(node.body, blocks);
+      const body = node.body !== undefined && !withPictures ? node.body.replace(/!\[([^\]]*)\]\(import:[^)]+\)/g, (_match, alt: string) => alt) : node.body;
+      if (body !== undefined) pushBodyBlocks(body, blocks);
       const endBlock = blocks.length - 1;
       const children = (node.children ?? []).flatMap((child) => {
         const made = make(child, false);
@@ -164,16 +165,16 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         if (nestedFolder) parts += 1;
         else chapters += 1;
       } else scenes += 1;
-      picturesCount += (node.body?.match(/!\[[^\]]*\]\(import:/g) ?? []).length;
+      if (withPictures) picturesCount += (node.body?.match(/!\[[^\]]*\]\(import:/g) ?? []).length;
       return {
         id: `scrivener-${node.id}`,
         role: folder ? (nestedFolder ? 'part' : 'chapter') : 'scene',
         title: node.title,
         startBlock: start,
         endBlock,
-        words: wordsIn(`${node.synopsis ?? ''} ${node.body ?? ''}`),
+        words: wordsIn(body ?? ''),
         ...(children.length === 0 ? {} : { children }),
-        ...(node.body === undefined ? {} : { body: node.body }),
+        ...(body === undefined ? {} : { body }),
         ...(node.notes === undefined ? {} : { notes: node.notes }),
         ...(node.synopsis === undefined ? {} : { synopsis: node.synopsis }),
         ...(node.keywords.length === 0 ? {} : { keywords: node.keywords }),
@@ -192,9 +193,10 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const blocks: PreviewBlock[] = [];
     const read = current;
     if (read === null) return { blocks, markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
-    const manuscript = convert(read.manuscript, blocks, false);
-    const research = convert(read.research, blocks, true);
-    const trash = settings.options[TRASH_OPTION] === true ? convert(read.trashNodes, blocks, true) : { nodes: [], media: [], scenes: 0, chapters: 0, parts: 0, pictures: 0 };
+    const withPictures = settings.options[PICTURES_OPTION] !== false;
+    const manuscript = convert(read.manuscript, blocks, false, withPictures);
+    const research = convert(read.research, blocks, true, withPictures);
+    const trash = settings.options[TRASH_OPTION] === true ? convert(read.trashNodes, blocks, true, withPictures) : { nodes: [], media: [], scenes: 0, chapters: 0, parts: 0, pictures: 0 };
     const media = [...manuscript.media, ...research.media, ...trash.media];
     const tree = [...manuscript.nodes, ...research.nodes, ...trash.nodes, ...(settings.options[MEDIA_STUBS_OPTION] === false ? [] : media)];
     const comments = tree.reduce((sum, node) => sum + ((node.notes?.match(/\n\n/g)?.length ?? 0) + (node.notes === undefined || node.notes === '' ? 0 : 1)), 0);

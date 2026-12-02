@@ -67,6 +67,7 @@ describe('the Scrivener preview', () => {
     expect(opening?.excludeFromCompile).toBeUndefined();
     expect(opening?.synopsis).toContain('Nec dubitamus');
     expect(opening?.body).toContain('Ullamco laboris nisi ut aliquid');
+    expect(opening?.words).toBe((opening?.body ?? '').split(/\s+/).filter((word) => word !== '').length);
     expect(opening?.keywords).toContain('POV: Alice');
     expect(opening?.fields).toEqual({ Status: 'First Draft', Label: 'Red' });
     expect(nodes.find((node) => node.title === "Scene that's excluded")?.excludeFromCompile).toBe(true);
@@ -74,6 +75,27 @@ describe('the Scrivener preview', () => {
     expect(plan.losses.map((loss) => loss.message).some((message) => message.includes('compile formats'))).toBe(true);
     expect(source.termColors?.().labels?.Red).toBe('#fdb3bb');
     expect(source.scanExtra?.(settings).some((part) => part.label.includes('Synopsis') && part.text.includes('Nec dubitamus'))).toBe(true);
+  });
+
+  it('removes image refs when the pictures choice is off', async () => {
+    const png = '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082';
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="A" Type="Text"><Title>Picture scene</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData></BinderItem></Binder></ScrivenerProject>';
+    const rtf = `{\\rtf1\\ansi Before\\par {\\pict\\pngblip\\picw1\\pich1 ${png}}\\par After\\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const files = [
+      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
+      { path: 'Book.scriv/Files/Data/A/content.rtf', size: rtf.length, bytes: encode(rtf) },
+    ];
+    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = initialSettings(source.chips(), source.options());
+    const scene = flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Picture scene');
+    expect(scene?.body).toContain('](import:');
+    const without = { ...settings, options: { ...settings.options, pictures: false } };
+    const stripped = flatten(source.plan(without, NO_OVERRIDES).tree).find((node) => node.title === 'Picture scene');
+    expect(stripped?.body).not.toContain('](import:');
+    expect(stripped?.body).toContain('Before');
+    expect(stripped?.body).toContain('After');
   });
 
   it('keeps media stubs by default and Trash only after the explicit choice', async () => {
