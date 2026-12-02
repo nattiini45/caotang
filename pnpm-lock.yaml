@@ -1207,6 +1207,18 @@ importers:
         specifier: workspace:*
         version: link:../import-read
 
+  packages/import-scrivener:
+    dependencies:
+      '@caotang/import-core':
+        specifier: workspace:*
+        version: link:../import-core
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+      '@caotang/import-rtf':
+        specifier: workspace:*
+        version: link:../import-rtf
+
   packages/import-table: {}
 
   packages/import-textbundle:
