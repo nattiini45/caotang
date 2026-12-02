@@ -31,7 +31,8 @@
   {
     "name": "window-manager",
     "include": [
-      "apps/desktop/src/components/shell/windows/window-manager.tsx"
+      "apps/desktop/src/components/shell/windows/window-manager.tsx",
+      "apps/desktop/src/components/shell/windows/tab-strip.tsx"
     ]
   }
 ]

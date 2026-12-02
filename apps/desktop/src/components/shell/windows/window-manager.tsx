@@ -4,7 +4,7 @@
  * carries any of this (§11). The layout itself is `@caotang/windows`; this file draws it and turns pointer and keys into its actions.
  *
  * As everywhere in a shell (modern-interface.md §4.3), a window never re-implements a feature: its body is the region `Workspace`
- * built. The editor stays mounted while its window is closed, so its undo history and caret survive (rule 4 of §3.3).
+ * built. Each document window holds tabs and mounts its active tab's own editor, which never moves to another parent (§3.3 rule 1a).
  */
 /* lingui-set comment="Windowed desktop: windows and the taskbar." */
 
@@ -14,6 +14,8 @@ import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar';
 import {
   clampRect,
   emptyLayout,
+  mountedDocuments,
+  openInto,
   pruneLayout,
   reduceLayout,
   snapToEdges,
@@ -23,6 +25,8 @@ import {
   zoneRect,
   type Direction,
   type Layout,
+  type NodeId,
+  type PresetId,
   type Rect,
   type Size,
   type SnapZone,
@@ -32,7 +36,7 @@ import {
   windowId,
 } from '@caotang/windows';
 import { nodeById } from '@caotang/store';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import './window-manager.css';
 
@@ -45,12 +49,23 @@ import { PageContent } from '../modern/page-content.js';
 import { PageShown } from '../../page-shown.js';
 import { sceneInfoState } from '../modern/scene-info-store.js';
 import { layoutSaver, loadLayout } from './layout-store.js';
+import type { TabDrop } from './tab-strip.js';
+
+/** The tab strip and its drag, with UI SDK's tabs, load beside the desktop as a chunk of their own (§11). */
+const TabStrip = lazy(async () => ({ default: (await import('./tab-strip.js')).TabStrip }));
 export { windowsCatalogueReady } from './window-catalogue.js';
 
 /** The surfaces the desktop has in this phase, in taskbar order; each is one window (§3.1). */
 const CORE: readonly SurfaceKind[] = ['binder', 'document', 'inspector', 'agent'];
 const DOCUMENT = windowId('document', '1');
+/** The first arrangement's page: a placeholder tab that gives way to the first document opened into its window (W-3). */
 const PAGE_TAB = 'page';
+const PRESET_KEYS = {
+  'preset-side-by-side': 'side-by-side',
+  'preset-three-columns': 'three-columns',
+  'preset-grid': 'grid',
+  'preset-write-agent': 'write-agent',
+} as const satisfies Record<string, PresetId>;
 const GAP = 16;
 const MOVE_STEP = 16;
 
@@ -139,9 +154,15 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   const moveFocus = useRef(false);
   const { agentOpen, setAgentOpen } = regions.view;
   const agentOpenRef = useRef(agentOpen);
+  const { activeDocId } = regions.search;
+  const { binderChoice } = regions.view;
+  const latest = useRef({ activeDocId, binderChoice });
   useLayoutEffect(() => {
     agentOpenRef.current = agentOpen;
+    latest.current = { activeDocId, binderChoice };
   });
+  /** The binder choice and open document the desktop last answered, so only a new one opens a tab (rule 1). */
+  const opened = useRef({ choice: binderChoice, doc: activeDocId });
 
   const title = useCallback(
     (w: WindowRecord): string => {
@@ -153,8 +174,8 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
         case 'agent':
           return t`Agent`;
         case 'document': {
-          const id = regions.search.activeDocId;
-          const node = id === null ? undefined : nodeById(regions.search.state, id);
+          const id = w.doc === undefined ? regions.search.activeDocId : w.doc.active;
+          const node = id === null || id === PAGE_TAB ? undefined : nodeById(regions.search.state, id);
           return node?.title || regions.projectName;
         }
         default:
@@ -166,16 +187,16 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   const titleOf = (kind: SurfaceKind): string => title({ id: idOf(kind), kind, key: 'main', rect: { x: 0, y: 0, w: 0, h: 0 }, state: 'normal', z: 0 });
 
   const dispatch = useCallback(
-    (action: WindowAction, options: { focus?: boolean; say?: (w: string) => string } = {}): void => {
+    (action: WindowAction | ((layout: Layout, desktop: Size) => Layout), options: { focus?: boolean; say?: (w: string) => string } = {}): void => {
       const size = sizeRef.current;
       const prev = layoutRef.current;
       if (size === null || prev === null) return;
-      const next = reduceLayout(prev, action, { desktop: size });
+      const next = typeof action === 'function' ? action(prev, size) : reduceLayout(prev, action, { desktop: size });
       if (next === prev) return;
       layoutRef.current = next;
       setLayout(next);
       if (options.focus === true) moveFocus.current = true;
-      if (options.say !== undefined && 'id' in action) {
+      if (options.say !== undefined && typeof action !== 'function' && 'id' in action) {
         const w = prev.windows.find((x) => x.id === action.id) ?? next.windows.find((x) => x.id === action.id);
         if (w) setAnnouncement(options.say(title(w)));
       }
@@ -208,16 +229,19 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
       if (stored === null) {
         const info = sceneInfoState();
         next = initialLayout(desktop, agentOpenRef.current, info.open && info.docked);
+        const open = latest.current.activeDocId;
+        if (open !== null && nodeById(state, open)?.type === 'document') next = openInto(next, open, { placeholder: PAGE_TAB }, { desktop });
       } else {
         const pruned = pruneLayout(
           stored.layout,
-          (w) => CORE.includes(w.kind) && w.id === idOf(w.kind),
+          (w) => CORE.includes(w.kind) && (w.kind === 'document' || w.id === idOf(w.kind)),
           (node) => node === PAGE_TAB || nodeById(state, node) !== undefined,
         );
         next = reduceLayout(pruned.layout, { type: 'viewport', from: stored.desktop }, { desktop });
         if (pruned.dropped > 0) setDropped(pruned.dropped);
       }
       layoutRef.current = next;
+      opened.current = { choice: latest.current.binderChoice, doc: latest.current.activeDocId };
       setLayout(next);
       const agentWindow = next.windows.some((w) => w.kind === 'agent');
       if (agentWindow && !agentOpenRef.current) setAgentOpen(true);
@@ -272,6 +296,26 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentOpen]);
 
+  // A document chosen anywhere (a binder row, Search, New) opens as a tab (rule 1): in the focused document window, else the most recent
+  // one, else a new one; a document already open brings its tab and window forward instead.
+  useEffect(() => {
+    if (layout === null) return;
+    const prev = opened.current;
+    opened.current = { choice: binderChoice, doc: activeDocId };
+    if (activeDocId === null || (prev.choice === binderChoice && prev.doc === activeDocId)) return;
+    if (nodeById(regions.search.state, activeDocId)?.type !== 'document') return;
+    dispatch((current, desktop) => openInto(current, activeDocId, { placeholder: PAGE_TAB }, { desktop }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDocId, binderChoice, layout === null]);
+
+  // A scene deleted from the project closes its tab, and its window with its last tab (§3.3).
+  useEffect(() => {
+    const current = layoutRef.current;
+    if (current === null) return;
+    const gone = current.windows.flatMap((w) => (w.doc?.tabs ?? []).filter((n) => n !== PAGE_TAB && nodeById(regions.search.state, n) === undefined));
+    if (gone.length > 0) dispatch({ type: 'removeNodes', nodes: gone });
+  }, [regions.search.state, layout, dispatch]);
+
   // After a close, a minimise or a switch, focus goes to the window that now has it, at the element it last had (§6.3).
   useEffect(() => {
     if (!moveFocus.current || layout === null) return;
@@ -300,11 +344,13 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   const snap = (id: string, zone: SnapZone): void =>
     dispatch({ type: 'snap', id, zone }, { say: (n) => (zone === 'start-half' ? t`${n} snapped to the start half` : t`${n} snapped to the end half`) });
 
-  const launch = (kind: SurfaceKind): void => {
+  const launch = (kind: SurfaceKind, id: string = idOf(kind)): void => {
     const current = layoutRef.current;
-    const w = current?.windows.find((x) => x.id === idOf(kind));
+    const w = current?.windows.find((x) => x.id === id);
     if (w === undefined) {
+      const doc = activeDocId !== null && nodeById(regions.search.state, activeDocId)?.type === 'document' ? activeDocId : null;
       if (kind === 'agent') setAgentOpen(true);
+      else if (kind === 'document' && doc !== null) dispatch((l, desktop) => openInto(l, doc, {}, { desktop }), { focus: true });
       else dispatch(openAction(kind), { focus: true });
       const name = titleOf(kind);
       setAnnouncement(t`${name} opened`);
@@ -314,6 +360,89 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     else dispatch({ type: 'focus', id: w.id }, { focus: true, say: (n) => (w.state === 'minimised' ? t`${n} restored` : t`${n} focused`) });
   };
 
+
+  const tabTitle = (node: NodeId): string => {
+    if (node === PAGE_TAB) return t`Page`;
+    return nodeById(regions.search.state, node)?.title || t`Untitled`;
+  };
+  /** Brings a tab forward in its window; a document tab also becomes the open document, so Scene info and the views follow it. */
+  const activate = (node: NodeId): void => {
+    dispatch({ type: 'activateTab', node }, { focus: true });
+    if (node !== PAGE_TAB) regions.search.openNode(node);
+  };
+  const closeTab = (node: NodeId): void => {
+    const name = tabTitle(node);
+    dispatch({ type: 'closeTab', node }, { focus: true });
+    setAnnouncement(t`${name} closed`);
+  };
+  /** The keyboard path for a drag out (§6.1): the tab opens in a window of its own, offset from its source. */
+  const detach = (node: NodeId): void => {
+    const before = layoutRef.current;
+    dispatch({ type: 'detachTab', node }, { focus: true });
+    const name = tabTitle(node);
+    if (layoutRef.current !== before) setAnnouncement(t`${name} moved to a new window`);
+  };
+  const dropTab = (drop: TabDrop): void => {
+    const size = sizeRef.current;
+    const host = desktopRef.current;
+    if (size === null || host === null) return;
+    const name = tabTitle(drop.node);
+    const holder = layoutRef.current?.windows.find((w) => w.doc?.tabs.includes(drop.node));
+    if (holder === undefined) return;
+    if ('target' in drop) {
+      if (holder.id === drop.target) {
+        dispatch({ type: 'moveTab', node: drop.node, index: drop.index });
+        return;
+      }
+      dispatch({ type: 'attachTab', node: drop.node, target: drop.target, index: drop.index }, { focus: true });
+      setAnnouncement(t`${name} moved to another window`);
+      return;
+    }
+    const box = host.getBoundingClientRect();
+    const physical = toPhysical(holder.rect, size, direction());
+    const rect = toLogical({ x: Math.round(drop.at.x - box.left - 24), y: Math.round(drop.at.y - box.top - 12), w: physical.w, h: physical.h }, size, direction());
+    dispatch({ type: 'detachTab', node: drop.node, rect }, { focus: true });
+    if ((holder.doc?.tabs.length ?? 0) > 1) setAnnouncement(t`${name} moved to a new window`);
+  };
+  const arrange = (preset: PresetId): void => {
+    if (preset === 'write-agent' && layoutRef.current?.windows.some((w) => w.kind === 'agent') === false && sizeRef.current !== null) {
+      dispatch(openAction('agent', agentRect(sizeRef.current)));
+      setAgentOpen(true);
+    }
+    const before = layoutRef.current;
+    dispatch({ type: 'preset', preset }, { focus: true });
+    const after = layoutRef.current;
+    if (after === before || after === null) {
+      setAnnouncement(t`Open another window to arrange them.`);
+      return;
+    }
+    const list = after.windows
+      .filter((w) => w.state === 'snapped')
+      .sort((a, b) => b.z - a.z)
+      .map((w) => title(w))
+      .join(', ');
+    switch (after.preset ?? preset) {
+      case 'side-by-side':
+        setAnnouncement(t`Side by side: ${list}`);
+        break;
+      case 'three-columns':
+        setAnnouncement(t`Three columns: ${list}`);
+        break;
+      case 'grid':
+        setAnnouncement(t`Grid: ${list}`);
+        break;
+      default:
+        setAnnouncement(t`Writing beside the agent: ${list}`);
+    }
+  };
+  /** The document window tab keys act on: the focused window when it is one, else the most recently raised. */
+  const documentWindow = (): WindowRecord | undefined => {
+    const current = layoutRef.current;
+    if (current === null) return undefined;
+    const focused = current.windows.find((w) => w.id === current.focused);
+    if (focused?.doc !== undefined) return focused;
+    return [...current.windows].filter((w) => w.doc !== undefined && w.state !== 'minimised').sort((a, b) => b.z - a.z)[0];
+  };
 
   const gesture = useRef<Gesture | null>(null);
   const beginGesture = (event: ReactPointerEvent<HTMLElement>, w: WindowRecord, edge: Gesture['edge']): void => {
@@ -441,9 +570,35 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
         setAgentOpen(!agentOpenRef.current);
         return;
       }
+      // Ctrl+Enter on a binder row opens that document in a new document window (rule 1); the binder's own open still runs after.
+      if (facts.ctrl && !facts.alt && !facts.shift && facts.key === 'Enter' && !isImeEnter(event) && target instanceof Element && target.closest('[data-kind="binder"]') !== null) {
+        const id = target.closest<HTMLElement>('[data-node-id]')?.dataset['nodeId'];
+        if (id !== undefined && nodeById(regions.search.state, id)?.type === 'document') {
+          dispatch((l, desktop) => openInto(l, id, { newWindow: true, placeholder: PAGE_TAB }, { desktop }), { focus: true });
+        }
+        return;
+      }
       const action = resolveWindowKey(facts);
       const current = layoutRef.current;
       if (action === null || current === null) return;
+      if (action === 'tab-next' || action === 'tab-previous' || action === 'tab-detach') {
+        const w = documentWindow();
+        if (w?.doc === undefined) return;
+        event.preventDefault();
+        if (action === 'tab-detach') {
+          detach(w.doc.active);
+          return;
+        }
+        const { tabs, active } = w.doc;
+        const next = tabs[(tabs.indexOf(active) + (action === 'tab-next' ? 1 : -1) + tabs.length) % tabs.length]!;
+        if (next !== active) activate(next);
+        return;
+      }
+      if (action in PRESET_KEYS) {
+        event.preventDefault();
+        arrange(PRESET_KEYS[action as keyof typeof PRESET_KEYS]);
+        return;
+      }
       const focused = current.windows.find((w) => w.id === current.focused);
       if (action === 'window-next' || action === 'window-previous') {
         event.preventDefault();
@@ -510,6 +665,15 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
       case 'close':
         close(w.id);
         break;
+      case 'detach-tab':
+        if (w.doc !== undefined) detach(w.doc.active);
+        break;
+      case 'side-by-side':
+      case 'three-columns':
+      case 'grid':
+      case 'write-agent':
+        arrange(value);
+        break;
     }
   };
 
@@ -531,13 +695,50 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     }
   };
 
-  const documentOpen = layout?.windows.some((w) => w.id === DOCUMENT) ?? false;
-  const pageWindow = layout?.windows.find((w) => w.id === DOCUMENT);
-  const pageContent = (
-    <PageShown.Provider value={pageWindow !== undefined && pageWindow.state !== 'minimised'}>
-      <PageContent regions={regions} view={view} agentOnPage={false} />
-    </PageShown.Provider>
-  );
+  const documentOpen = layout?.windows.some((w) => w.kind === 'document') ?? false;
+  const editors = layout === null ? new Set<string>() : mountedDocuments(layout);
+  // The views (Board, Timeline, Codex, Pictures, a media node's own view) show in the window that holds the open document, else in the
+  // most recent document window, until they become windows of their own (W-4).
+  const viewWindow =
+    layout === null
+      ? undefined
+      : (layout.windows.find((w) => activeDocId !== null && w.doc?.tabs.includes(activeDocId) === true) ??
+        [...layout.windows].filter((w) => w.doc !== undefined).sort((a, b) => b.z - a.z)[0]);
+  /**
+   * One document window's body: its active tab's own editor, which stays under this window for as long as the window lives (hidden, never
+   * moved, while the window is minimised), and the views in the window that shows them. A minimised window past the mounted-editor cap
+   * (W9) mounts nothing and reopens its document from disk when it comes back.
+   */
+  const documentBody = (w: WindowRecord): ReactNode => {
+    const active = w.doc?.active ?? PAGE_TAB;
+    if (!editors.has(w.id)) return <p className="wm-unloaded">{t`This window reopens its document when you bring it back.`}</p>;
+    const views = viewWindow?.id === w.id;
+    const node = active === PAGE_TAB ? undefined : nodeById(regions.search.state, active);
+    const ownMedia = views && regions.media !== null && (active === PAGE_TAB || active === activeDocId);
+    if (node !== undefined && regions.isMedia?.(active) === true && !ownMedia) {
+      const name = tabTitle(active);
+      return (
+        <div className="wm-empty-tab">
+          <button type="button" className="button" onClick={() => activate(active)}>
+            {t`Show ${name}`}
+          </button>
+        </div>
+      );
+    }
+    const center = views ? regions.view.center : 'editor';
+    const editorVisible = center === 'editor' && !ownMedia && !(views && view === 'codex');
+    const pageRegions: ShellRegions = {
+      ...regions,
+      editor: regions.editorFor === undefined ? regions.editor : regions.editorFor(node === undefined ? null : active, editorVisible),
+      media: ownMedia ? regions.media : null,
+      view: views ? regions.view : { ...regions.view, center: 'editor' },
+    };
+    return (
+      <PageShown.Provider value={w.state !== 'minimised'}>
+        <PageContent regions={pageRegions} view={views ? view : 'write'} agentOnPage={false} />
+      </PageShown.Provider>
+    );
+  };
 
   return (
     <div className="wm-root" data-testid="windowed-desktop" data-layout-save={layout === null ? undefined : savedLayout === layout ? 'saved' : 'pending'}>
@@ -552,6 +753,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
                 focused={layout.focused === w.id}
                 desktop={size}
                 keyboardMode={keyboardMode?.id === w.id ? keyboardMode.mode : null}
+                editor={w.doc === undefined ? undefined : editors.has(w.id) ? 'mounted' : 'unloaded'}
                 onMenuAction={(value) => menuAction(w, value)}
                 onFocusWithin={(target) => {
                   lastFocus.current.set(w.id, target);
@@ -567,22 +769,34 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
                 onToggleMaximise={() => toggleMaximise(w)}
                 onClose={() => close(w.id)}
               >
-                {w.kind === 'document' ? pageContent : body(w.kind)}
+                {w.doc === undefined ? (
+                  body(w.kind)
+                ) : (
+                  <Suspense fallback={null}>
+                  <TabStrip
+                    windowId={w.id}
+                    tabs={w.doc.tabs.map((node) => ({ node, title: tabTitle(node) }))}
+                    active={w.doc.active}
+                    dir={direction}
+                    onActivate={activate}
+                    onClose={closeTab}
+                    onDetach={detach}
+                    onDrop={dropTab}
+                  >
+                    {documentBody(w)}
+                  </TabStrip>
+                  </Suspense>
+                )}
               </WindowFrame>
             ))
           : null}
-        {documentOpen ? null : (
-          <>
-            <div className="wm-editor-keep" hidden>
-              {pageContent}
-            </div>
-            <div className="wm-empty">
-              <p>{t`The page is closed. Your work is saved.`}</p>
-              <button type="button" className="button" onClick={() => launch('document')}>
-                {t`Open the page`}
-              </button>
-            </div>
-          </>
+        {documentOpen || layout === null ? null : (
+          <div className="wm-empty">
+            <p>{t`The page is closed. Your work is saved.`}</p>
+            <button type="button" className="button" onClick={() => launch('document')}>
+              {t`Open the page`}
+            </button>
+          </div>
         )}
         {preview === null ? null : <SnapPreview rect={preview} />}
         {dropped === 0 ? null : (
@@ -595,24 +809,28 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
         )}
       </div>
       <Toolbar className="wm-taskbar mat-thick" aria-label={t`Windows`} data-wm-taskbar="" data-testid="wm-taskbar" disabled={layout === null}>
-        {CORE.map((kind) => {
-          const w = layout?.windows.find((x) => x.id === idOf(kind));
-          const active = w !== undefined && w.state !== 'minimised' && layout?.focused === w.id;
-          return (
-            <ToolbarButton
-              key={kind}
-              className="wm-task"
-              aria-pressed={active}
-              data-state={w === undefined ? 'closed' : w.state === 'minimised' ? 'minimised' : 'open'}
-              data-kind={kind}
-              onClick={() => launch(kind)}
-              onAuxClick={(event) => {
-                if (event.button === 1 && w !== undefined) close(w.id);
-              }}
-            >
-              {titleOf(kind)}
-            </ToolbarButton>
-          );
+        {CORE.flatMap((kind) => {
+          const docs = kind === 'document' ? (layout?.windows.filter((x) => x.kind === 'document') ?? []) : [];
+          const entries: { id: string; w: WindowRecord | undefined }[] =
+            kind === 'document' && docs.length > 0 ? docs.map((w) => ({ id: w.id, w })) : [{ id: idOf(kind), w: layout?.windows.find((x) => x.id === idOf(kind)) }];
+          return entries.map(({ id, w }) => {
+            const active = w !== undefined && w.state !== 'minimised' && layout?.focused === w.id;
+            return (
+              <ToolbarButton
+                key={id}
+                className="wm-task"
+                aria-pressed={active}
+                data-state={w === undefined ? 'closed' : w.state === 'minimised' ? 'minimised' : 'open'}
+                data-kind={kind}
+                onClick={() => launch(kind, id)}
+                onAuxClick={(event) => {
+                  if (event.button === 1 && w !== undefined) close(w.id);
+                }}
+              >
+                {w === undefined ? titleOf(kind) : title(w)}
+              </ToolbarButton>
+            );
+          });
         })}
       </Toolbar>
       <div className="wm-tray">{regions.saveState}</div>
@@ -654,6 +872,7 @@ function WindowFrame({
   focused,
   desktop,
   keyboardMode,
+  editor,
   onMenuAction,
   onFocusWithin,
   onPointerDownFrame,
@@ -670,6 +889,8 @@ function WindowFrame({
   focused: boolean;
   desktop: Size;
   keyboardMode: 'move' | 'size' | null;
+  /** A document window's editor: mounted, or unloaded by the mounted-editor cap (W9). */
+  editor?: 'mounted' | 'unloaded' | undefined;
   onMenuAction: (value: string) => void;
   onFocusWithin: (target: HTMLElement) => void;
   onPointerDownFrame: () => void;
@@ -706,6 +927,7 @@ function WindowFrame({
       data-state={record.state}
       data-focused={focused ? '' : undefined}
       data-keyboard-mode={keyboardMode ?? undefined}
+      data-editor={editor}
       data-testid={`wm-window-${record.kind}`}
       onPointerDownCapture={onPointerDownFrame}
       onFocusCapture={(event) => {
@@ -739,6 +961,14 @@ function WindowFrame({
             <MenuItem value="minimise" onSelect={() => onMenuAction('minimise')}>{t`Minimise`}</MenuItem>
             {maximised ? null : <MenuItem value="maximise" onSelect={() => onMenuAction('maximise')}>{t`Maximise`}</MenuItem>}
             <MenuItem value="close" onSelect={() => onMenuAction('close')}>{t`Close`}</MenuItem>
+            {(record.doc?.tabs.length ?? 0) > 1 ? (
+              <MenuItem value="detach-tab" onSelect={() => onMenuAction('detach-tab')}>{t`Move tab to new window`}</MenuItem>
+            ) : null}
+            <MenuSeparator />
+            <MenuItem value="side-by-side" onSelect={() => onMenuAction('side-by-side')}>{t`Arrange side by side`}</MenuItem>
+            <MenuItem value="three-columns" onSelect={() => onMenuAction('three-columns')}>{t`Arrange in three columns`}</MenuItem>
+            <MenuItem value="grid" onSelect={() => onMenuAction('grid')}>{t`Arrange in a grid`}</MenuItem>
+            <MenuItem value="write-agent" onSelect={() => onMenuAction('write-agent')}>{t`Arrange beside the agent`}</MenuItem>
           </MenuContent>
         </Menu>
         <span id={titleId} className="wm-title">

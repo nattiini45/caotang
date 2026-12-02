@@ -136,6 +136,13 @@ export interface ShellRegions {
   readonly inspector: ReactNode;
   /** The editor, kept mounted while another view is shown so its undo history, caret and scroll survive. */
   readonly editor: ReactNode;
+  /**
+   * An editor of its own for one document (`null`: the empty state), for a shell that shows several documents at once: the windowed
+   * desktop's document windows (window-manager.md §3.3 rule 1a). Classic and Modern's page never call it; they show {@link editor}.
+   */
+  readonly editorFor?: (docId: string | null, visible: boolean) => ReactNode;
+  /** Whether a document opens in a media view of its own (a screenplay, an AV script) rather than the editor; read with {@link editorFor}. */
+  readonly isMedia?: (docId: string) => boolean;
   readonly corkboard: ReactNode;
   /** The timeline view (timeline.md), a lazy chunk the shell shows inside a loading boundary. */
   readonly timeline: ReactNode;
