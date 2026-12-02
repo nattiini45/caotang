@@ -450,7 +450,8 @@ export const BUDGET = {
    * 70 kB. 4.5 kB raw, 1.8 kB gzip measured at #305.
    */
   // `window-manager` is the windowed desktop (window-manager.md §11): 59.7 kB raw measured at #986, capped at that plus about 10%.
-  lazy: { 'modern-shell': 70_000, 'window-manager': 66_000 },
+  // W-2 (#987) adds the saved layout and the chunk now carries its own English catalogue (i18n.md §3.3): 66.7 kB raw, capped at that plus about 1%.
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox
