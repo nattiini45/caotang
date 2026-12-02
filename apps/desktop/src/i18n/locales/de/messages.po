@@ -24660,6 +24660,21 @@ msgstr "Die Prüfliste sagt, welche."
 msgid "The choice is kept in this browser. Until you choose, the page follows the system."
 msgstr "Die Auswahl wird in diesem Browser gespeichert. Bis Sie sich entscheiden, folgt die Seite dem System."
 
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "Die gewählten Kodex-Seiten enthalten {count} Zeichen, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "Die gewählten Kodex-Zeilen erzeugen {count} Kodex-Einträge, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "Die gewählten Kodex-Zeilen erzeugen {count} Recherche-Seiten, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
+
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "The chosen folder is no longer empty. Choose another folder."
@@ -28322,11 +28337,6 @@ msgstr "Diese Tab-Version konnte nicht als Text gelesen werden; es ist nicht bek
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
 msgstr "Diese Tabelle erzeugt {count} Binder-Knoten und liegt über dem Grenzwert von {limit} für einen Import. Teilen Sie die Tabelle oder importieren Sie jeweils weniger Zeilen."
-
-#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
-msgid "This table makes {count} codex entries, above one import's limit of {limit}. Import at most {limit} rows at a time."
-msgstr "Diese Tabelle erzeugt {count} Kodex-Einträge und liegt über dem Grenzwert von {limit} für einen Import. Importieren Sie jeweils höchstens {limit} Zeilen."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts

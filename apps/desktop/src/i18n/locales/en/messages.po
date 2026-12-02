@@ -24660,6 +24660,21 @@ msgstr "The checks list says which."
 msgid "The choice is kept in this browser. Until you choose, the page follows the system."
 msgstr "The choice is kept in this browser. Until you choose, the page follows the system."
 
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
+
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
+msgstr "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
+
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "The chosen folder is no longer empty. Choose another folder."
@@ -28322,11 +28337,6 @@ msgstr "This tab version could not be read as text; it is not known to be missin
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
 msgstr "This table makes {count} binder nodes, above one import's limit of {limit}. Split the table or import fewer rows at a time."
-
-#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
-msgid "This table makes {count} codex entries, above one import's limit of {limit}. Import at most {limit} rows at a time."
-msgstr "This table makes {count} codex entries, above one import's limit of {limit}. Import at most {limit} rows at a time."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
