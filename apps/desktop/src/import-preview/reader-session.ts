@@ -14,6 +14,7 @@ import type { ImportArchive } from '@caotang/import-read/zip';
 import type { RtfReadResult, RtfdReadResult } from '@caotang/import-rtf';
 
 import type { ReaderOpen, ReaderRead, ReaderResult, SerializableRtfResult } from './reader-protocol.js';
+import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members.js';
 
 type State =
   | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland' | 'scapple'; readonly bytes: Uint8Array }
@@ -31,7 +32,8 @@ type State =
   | { readonly reader: 'novelwriter'; readonly archive: ImportArchive }
   | { readonly reader: 'novelcrafter'; readonly archive: ImportArchive; readonly manuscript?: { readonly path: string; readonly bytes: Uint8Array } }
   | { readonly reader: 'textbundle'; readonly archive: ImportArchive; readonly bearBackup: boolean }
-  | { readonly reader: 'obsidian'; readonly archive: ImportArchive };
+  | { readonly reader: 'obsidian'; readonly archive: ImportArchive }
+  | { readonly reader: 'scrivener'; readonly archive: ImportArchive };
 
 /** Flattens an RTF or archive refusal to a code and a message, so it survives the structured clone (an Error's own `code` does not). */
 function serialiseRtf(result: RtfReadResult | RtfdReadResult): SerializableRtfResult {
@@ -60,10 +62,13 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       return;
     }
     const { openFolder, openZip } = await import('@caotang/import-read/zip');
-    const archive =
-      req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'novelcrafter-zip' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip'
+    const archive = req.reader === 'scrivener-zip'
+      ? await openZip(req.bytes, SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded)
+      : req.reader === 'rtfd-zip' || req.reader === 'html-zip' || req.reader === 'epub' || req.reader === 'kanka' || req.reader === 'docx' || req.reader === 'novelwriter' || req.reader === 'novelcrafter-zip' || req.reader === 'markdown-zip' || req.reader === 'textbundle-zip' || req.reader === 'obsidian-zip'
         ? await openZip(req.bytes)
-        : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
+        : req.reader === 'scrivener-folder'
+          ? openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })), SCRIVENER_ZIP_LIMITS)
+          : openFolder(req.files.map((file) => ({ path: file.path, size: file.size, read: async () => file.bytes })));
     if (!archive.ok) throw new Error(archive.error.message);
     if (req.reader === 'html-zip') state = { reader: 'html-archive', archive: archive.value };
     else if (req.reader === 'epub') state = { reader: 'epub', archive: archive.value };
@@ -79,6 +84,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     else if (req.reader === 'markdown-zip' || req.reader === 'markdown-folder') state = { reader: 'markdown-archive', archive: archive.value };
     else if (req.reader === 'textbundle-zip' || req.reader === 'textbundle-folder') state = { reader: 'textbundle', archive: archive.value, bearBackup: req.reader === 'textbundle-zip' && /\.bear2bk$/i.test(req.fileName ?? '') };
     else if (req.reader === 'obsidian-folder' || req.reader === 'obsidian-zip') state = { reader: 'obsidian', archive: archive.value };
+    else if (req.reader === 'scrivener-folder' || req.reader === 'scrivener-zip') state = { reader: 'scrivener', archive: archive.value };
     else state = { reader: 'rtfd', archive: archive.value };
   };
 
@@ -142,6 +148,11 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       if (state.reader === 'markdown') return { kind: 'markdown', result: readMarkdownFile(state.bytes, state.fileName ?? 'Markdown.md', { dropUnresolved: true }) };
       if (state.reader === 'markdown-archive') return { kind: 'markdown', result: await readMarkdownArchive(state.archive) };
       throw new Error('The import reader is not a Markdown reader.');
+    }
+    if (req.reader === 'scrivener') {
+      if (state.reader !== 'scrivener') throw new Error('The import reader is not a Scrivener reader.');
+      const { readScrivener } = await import('@caotang/import-scrivener');
+      return { kind: 'scrivener', result: await readScrivener(state.archive, req.projectPath) };
     }
     if (req.reader === 'obsidian') {
       if (state.reader !== 'obsidian') throw new Error('The import reader is not an Obsidian reader.');

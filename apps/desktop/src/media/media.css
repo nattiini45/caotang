@@ -1608,3 +1608,9 @@
     grid-row: 2;
   }
 }
+
+.scrivener-drop {
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  padding: 0.7rem;
+}

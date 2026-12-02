@@ -287,6 +287,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
         labels: vocabulary.labels,
         statusAnswers,
         labelAnswers,
+        termColors: source.termColors?.(),
         codexRows: codexRows.map((row) => ({ ...row, type: codexTypes[row.id] ?? row.type })),
         codexAnswers: codexDecided,
         codexHeld: held,

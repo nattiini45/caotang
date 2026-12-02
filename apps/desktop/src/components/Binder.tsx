@@ -917,6 +917,7 @@ function BinderRowView(props: RowViewProps): ReactNode {
         )}
         {/* A part's role is in words, inside the row's name, so a screen reader hears "Part One, Part" and not only its level. */}
         {row.role === 'part' ? <span className="row-role"><Trans>Part</Trans></span> : null}
+        {node.excludeFromCompile === true ? <span className="row-role"><Trans>Excluded from compile</Trans></span> : null}
         {node.type === 'document' ? <span className="row-count">{wordsLabel(wordCountOf(state, node.id))}</span> : null}
         {container ? <span className="row-count">{itemsLabel(count)}</span> : null}
       </span>

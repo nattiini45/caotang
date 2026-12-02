@@ -147,6 +147,8 @@ export function installTestHook(current: () => ProjectSession | null): void {
         status: node.status,
         label: node.label,
         synopsis: node.synopsis,
+        keywords: [...node.keywords],
+        excludeFromCompile: node.excludeFromCompile === true,
         kind: node.kind ?? null,
       }));
     },

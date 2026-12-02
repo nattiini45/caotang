@@ -417,6 +417,7 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
       { type: 'document', title: 'Chapter 1 · 1', parent: 0, body: 'The ferry came at noon. ![](import:image1.png)', status: 'Imported' },
     ],
     vocabulary: { statuses: ['Imported'] },
+    termColors: { statuses: { Imported: '#a1b2c3' } },
     codex: { entries: [{ name: 'The Ferry', node: 1, cite: { from: 4, to: 9, quote: 'ferry' } }] },
     pictures: [{ ref: 'import:image1.png', stagingId: 'stg_ABCDEF0123' }],
   },

@@ -136,6 +136,30 @@ describe('binder.importTree — the apply', () => {
     expect(snapshotOf(h.state)).toEqual(before);
   });
 
+  it('stores a document\'s compile exclusion in the same undo group', async () => {
+    const h = harness();
+    const before = snapshotOf(h.state);
+    const result = await executeAsync(
+      command({
+        nodes: [
+          { type: 'folder', title: 'Chapter' },
+          { type: 'document', title: 'Excluded scene', parent: 0, body: 'This stays out of compiles.', excludeFromCompile: true },
+        ],
+      }),
+      h.bus,
+      h.registry,
+    );
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    if (!result.ok) return;
+    const value = result.value.result as { nodeIds: string[] };
+    const scene = h.state.manifest.tree.find((node) => node.id === value.nodeIds[1]);
+    expect(scene?.excludeFromCompile).toBe(true);
+    expect(h.undo.groups()).toHaveLength(1);
+
+    undoLast(h);
+    expect(snapshotOf(h.state)).toEqual(before);
+  });
+
   it('makes a screenplay document when a node carries kind, and a prose one when it does not, in the same undo group', async () => {
     const h = harness();
     const before = snapshotOf(h.state);
@@ -203,6 +227,7 @@ describe('binder.importTree — the apply', () => {
           { type: 'document', title: 'Chapter 2 · 1', parent: 0, body: SCENE, status: 'Beta read', label: 'Harbour' },
         ],
         vocabulary: { statuses: ['Beta read'], labels: ['Harbour'] },
+        termColors: { statuses: { 'Beta read': '#336699' }, labels: { Harbour: '#cc3322' } },
         codex: { entries: [{ name: 'Mara', type: 'character', node: 1, cite: { from, to: from + 4, quote: 'Mara' } }] },
         pictures: [{ ref: 'import:media/image1.png', stagingId, alt: 'The harbour' }],
       }),
@@ -227,8 +252,10 @@ describe('binder.importTree — the apply', () => {
     expect(body.slice(source?.from, source?.to)).toBe('Mara');
     // The terms the import added, and the scene holding them.
     const scene = h.state.manifest.tree.find((node) => node.id === sceneId);
-    expect(h.state.manifest.vocabulary.statuses.find((term) => term.id === scene?.status)?.name).toBe('Beta read');
-    expect(h.state.manifest.vocabulary.labels.find((term) => term.id === scene?.label)?.name).toBe('Harbour');
+    const statusTerm = h.state.manifest.vocabulary.statuses.find((term) => term.id === scene?.status);
+    const labelTerm = h.state.manifest.vocabulary.labels.find((term) => term.id === scene?.label);
+    expect(statusTerm).toMatchObject({ name: 'Beta read', color: '#336699' });
+    expect(labelTerm).toMatchObject({ name: 'Harbour', color: '#cc3322' });
     expect(h.undo.groups()).toHaveLength(1);
     expect(h.bus.log.entries().at(-1)?.summaryRef).toMatchObject({
       id: 'store.binder.importSummaryCodexPictures',

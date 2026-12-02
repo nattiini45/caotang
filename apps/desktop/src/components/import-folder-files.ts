@@ -1,4 +1,5 @@
 import { pickDirectory, type DirectoryHandleLike, type FileLike } from '../app/fs-access.js';
+import type { ArchiveLimits } from '@caotang/import-read/zip';
 
 export interface PickedFolderFile {
   path: string;
@@ -7,8 +8,9 @@ export interface PickedFolderFile {
 }
 
 /** Read a picked folder's file handles, stopping before the archive caps are exceeded. */
-export async function pickedFolderFiles(): Promise<{ name: string; files: PickedFolderFile[] } | null> {
+export async function pickedFolderFiles(include?: (path: string, size: number) => boolean, overrides?: Partial<ArchiveLimits>): Promise<{ name: string; files: PickedFolderFile[]; overLimit: boolean } | null> {
   const { ARCHIVE_LIMITS } = await import('@caotang/import-read/zip');
+  const limits = { ...ARCHIVE_LIMITS, ...overrides };
   const root = await pickDirectory('read');
   if (root === null) return null;
   const files: PickedFolderFile[] = [];
@@ -21,12 +23,14 @@ export async function pickedFolderFiles(): Promise<{ name: string; files: Picked
       if (handle.kind === 'directory') await walk(handle as DirectoryHandleLike, path);
       else {
         const file = await (handle as unknown as { getFile(): Promise<FileLike & { readonly size?: number }> }).getFile();
-        total += file.size ?? 0;
-        files.push({ path, size: file.size ?? 0, read: async () => new Uint8Array(await file.arrayBuffer()) });
-        if (files.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) over = true;
+        const size = file.size ?? 0;
+        if (include !== undefined && !include(path, size)) continue;
+        total += size;
+        files.push({ path, size, read: async () => new Uint8Array(await file.arrayBuffer()) });
+        if (files.length > limits.maxEntries || total > limits.maxTotalBytes) over = true;
       }
     }
   };
   await walk(root, '');
-  return { name: root.name, files };
+  return { name: root.name, files, overLimit: over };
 }

@@ -175,6 +175,8 @@ export interface TreeNode {
   shot?: Record<string, unknown>;
   /** A dialogue container's metadata (dialogue-narrative.md §2.1): speaker, locBaseline, engineTarget, autoLineIds. */
   dialogue?: Record<string, unknown>;
+  /** Kept in the binder but left out of every compile (import-scrivener.md, decision: Scrivener IncludeInCompile = No). Additive in format v1; absent means included. */
+  excludeFromCompile?: boolean;
   /**
    * A comic folder's book settings (comics.md §2). The store carries it as an object and does not read its fields:
    * `@caotang/comic` owns the vocabulary, loads it tolerantly and validates it on a write.
