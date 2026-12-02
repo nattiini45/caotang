@@ -8,9 +8,10 @@
 
 import { plural, t } from '@lingui/core/macro';
 import type { ScappleBoard, ScappleError, ScappleLoss, ScappleNote } from '@caotang/import-scapple';
-import { CODEX_RELATION_MAX, IMPORT_TREE_PICTURES_MAX } from '@caotang/bus';
+import { CODEX_RELATION_MAX, IMPORT_TREE_PICTURES_MAX, IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
 import { escapePlainMarkdown } from '@caotang/import-read/text';
 
+import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
 
@@ -107,6 +108,29 @@ function pushBlocks(body: string, blocks: PreviewBlock[]): void {
   }
 }
 
+interface TextBudget {
+  remaining: number;
+  truncated: number;
+  omitted: number;
+}
+
+const freshTextBudget = (): TextBudget => ({ remaining: IMPORT_TREE_TEXT_MAX, truncated: 0, omitted: 0 });
+
+function fitBody(body: string, budget: TextBudget): string {
+  if (body.length <= budget.remaining) {
+    budget.remaining -= body.length;
+    return body;
+  }
+  if (budget.remaining === 0) {
+    budget.omitted += 1;
+    return '';
+  }
+  budget.truncated += 1;
+  const kept = body.slice(0, budget.remaining);
+  budget.remaining = 0;
+  return kept;
+}
+
 function shapeOf(board: ScappleBoard, note: ScappleNote): number | undefined {
   const x = note.x + note.width / 2;
   const y = note.y + note.height / 2;
@@ -120,7 +144,7 @@ function codexSelection(board: ScappleBoard, settings: PreviewSettings): { reado
   return { style, type, notes: sorted(board.notes.filter((note) => note.styles.includes(style))) };
 }
 
-function cardNodes(board: ScappleBoard, notes: readonly ScappleNote[], blocks: PreviewBlock[], includeImage: (note: ScappleNote) => boolean): readonly PreviewNode[] {
+function cardNodes(board: ScappleBoard, notes: readonly ScappleNote[], blocks: PreviewBlock[], includeImage: (note: ScappleNote) => boolean, budget: TextBudget): readonly PreviewNode[] {
   const groups = new Map<number | undefined, ScappleNote[]>();
   for (const note of notes) {
     const shape = shapeOf(board, note);
@@ -129,7 +153,7 @@ function cardNodes(board: ScappleBoard, notes: readonly ScappleNote[], blocks: P
   const tree: PreviewNode[] = [];
   for (const [shape, grouped] of groups.entries()) {
     const children = sorted(grouped).map((note) => {
-      const body = notePage(board, note, includeImage(note));
+      const body = fitBody(notePage(board, note, includeImage(note)), budget);
       const start = blocks.length;
       pushBlocks(body, blocks);
       return {
@@ -182,11 +206,12 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
     return current.notes.filter((candidate) => candidate.image?.supported === true).slice(0, IMPORT_TREE_PICTURES_MAX).includes(note);
   };
 
-  const build = (settings: PreviewSettings): { readonly tree: readonly PreviewNode[]; readonly blocks: readonly PreviewBlock[] } => {
-    if (board === null) return { tree: [], blocks: [] };
+  const build = (settings: PreviewSettings): { readonly tree: readonly PreviewNode[]; readonly blocks: readonly PreviewBlock[]; readonly textBudget: TextBudget } => {
+    if (board === null) return { tree: [], blocks: [], textBudget: freshTextBudget() };
     const current = board;
     const blocks: PreviewBlock[] = [];
     const mode = settings.chips[MODE] ?? 'board';
+    const budget = freshTextBudget();
     if (mode === 'board') {
       const notes = sorted(current.notes);
       const bodies = notes.map((note) => noteMarkdown(current, note, includeImage(note)));
@@ -195,11 +220,13 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
         return lines.length === 0 ? [] : [`- ${escapePlainMarkdown(noteTitle(note))}`, ...lines.map((line) => `  ${line}`)];
       });
       const heading = t`Connections`;
-      const body = `${bodies.join('\n\n')}${connections.length === 0 ? '' : `\n\n## ${heading}\n\n${connections.join('\n')}`}`;
+      const joined = `${bodies.join('\n\n')}${connections.length === 0 ? '' : `\n\n## ${heading}\n\n${connections.join('\n')}`}`;
+      const body = fitBody(joined, budget);
       const start = blocks.length;
       pushBlocks(body, blocks);
       return {
         blocks,
+        textBudget: budget,
         tree: [{
           id: 'scapple-board',
           role: 'back',
@@ -212,14 +239,14 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
         }],
       };
     }
-    if (mode === 'cards') return { blocks, tree: cardNodes(current, current.notes, blocks, includeImage) };
+    if (mode === 'cards') return { blocks, textBudget: budget, tree: cardNodes(current, current.notes, blocks, includeImage, budget) };
     const selected = codexSelection(current, settings).notes;
     const selectedIds = new Set(selected.map((note) => note.id));
-    return { blocks, tree: cardNodes(current, current.notes.filter((note) => !selectedIds.has(note.id)), blocks, includeImage) };
+    return { blocks, textBudget: budget, tree: cardNodes(current, current.notes.filter((note) => !selectedIds.has(note.id)), blocks, includeImage, budget) };
   };
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
-    const { tree, blocks } = build(settings);
+    const { tree, blocks, textBudget } = build(settings);
     const losses = (board?.losses ?? []).map((loss) => ({ message: scappleLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }));
     if (board !== null && board.notes.some((note) => note.connected.length > 0)) {
       losses.push((settings.chips[MODE] ?? 'board') === 'codex'
@@ -232,6 +259,10 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
         const relationCap = CODEX_RELATION_MAX;
         losses.push({ message: t`Only the first ${relationCap} arrows from one note become typed codex relations; the rest stay as text.` });
       }
+    }
+    if (textBudget.truncated + textBudget.omitted > 0) {
+      const textCap = formatCount(IMPORT_TREE_TEXT_MAX);
+      losses.push({ message: t`Only the first ${textCap} characters of this board's imported text fit in one batch; the rest are left out.` });
     }
     if ((board !== null) && imageRows().length > IMPORT_TREE_PICTURES_MAX) {
       const pictureCap = IMPORT_TREE_PICTURES_MAX;

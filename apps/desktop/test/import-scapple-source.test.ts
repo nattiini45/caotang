@@ -1,7 +1,9 @@
 /** The Scapple import on the shared preview (#295): its three modes, spatial groups, pictures, codex rows and relations. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pinFormatLocale } from '../src/i18n/locale.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
+import { IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, importedSentence, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
@@ -24,10 +26,12 @@ class InProcessWorker {
 
 beforeEach(() => {
   activateEnglish();
+  pinFormatLocale('en-US');
   vi.stubGlobal('Worker', InProcessWorker);
 });
 afterEach(() => {
   activateEnglish();
+  pinFormatLocale(undefined);
   vi.unstubAllGlobals();
 });
 
@@ -107,6 +111,17 @@ describe('the Scapple preview', () => {
     expect(plan.tree[0]?.body).toContain('\\# Literal');
   });
 
+
+
+  it('fits a board of long notes inside the shared aggregate body budget and reports the omission', async () => {
+    const long = 'x'.repeat(50_000);
+    const notes = Array.from({ length: 401 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><String>${long}</String></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes></ScappleDocument>`));
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect((plan.tree[0]?.body ?? '').length).toBeLessThanOrEqual(IMPORT_TREE_TEXT_MAX);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('20,000,000');
+  });
 
   it('keeps only the shared batch of embedded images and reports the rest before Import', async () => {
     const notes = Array.from({ length: 501 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><ImageData Type="PNG" Name="p${index}.png">${PNG}</ImageData></Note>`).join('');
