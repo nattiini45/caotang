@@ -202,10 +202,14 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
     });
   };
   const images = () => imageRows().slice(0, IMPORT_TREE_PICTURES_MAX);
+  let keptImageCache: { readonly source: ScappleBoard; readonly notes: ReadonlySet<ScappleNote> } | undefined;
   const includeImage = (note: ScappleNote) => {
     const current = board;
     if (current === null || note.image?.supported !== true) return false;
-    return current.notes.filter((candidate) => candidate.image?.supported === true).slice(0, IMPORT_TREE_PICTURES_MAX).includes(note);
+    if (keptImageCache?.source !== current) {
+      keptImageCache = { source: current, notes: new Set(current.notes.filter((candidate) => candidate.image?.supported === true).slice(0, IMPORT_TREE_PICTURES_MAX)) };
+    }
+    return keptImageCache.notes.has(note);
   };
 
   const build = (settings: PreviewSettings): { readonly tree: readonly PreviewNode[]; readonly blocks: readonly PreviewBlock[]; readonly textBudget: TextBudget } => {
