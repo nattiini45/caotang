@@ -5,9 +5,12 @@
 
 import { t } from '@lingui/core/macro';
 
+import { IMPORT_TREE_NODES_MAX, IMPORT_TREE_PICTURES_MAX, IMPORT_TREE_REF_PATTERN } from '@caotang/bus';
 import type { PlottrCard, PlottrRead } from '@caotang/import-plottr';
 
-/* lingui-set comment="Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts." */
+/* lingui-set comment="Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts." */
+
+import { formatCount } from '../i18n/locale.js';
 
 import { ReaderHost } from './reader-host.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewLoss, PreviewNode, PreviewOption, PreviewPlan, PreviewSettings } from './model.js';
@@ -25,12 +28,18 @@ export interface PlottrImportOpening {
 }
 
 const failure = (fileName: string, kind: string): Error => {
-  if (kind === 'too-large') return new Error(t`${{ file: fileName }} is larger than one Plottr import reads: at most 25 MB.`);
+  if (kind === 'too-large') return new Error(t`${{ file: fileName }} is larger than one import reads: at most 25 MB.`);
+  if (kind === 'too-many-items') return new Error(t`${{ file: fileName }} has over 20,000 cards and research records. Split it first.`);
   if (kind === 'not-json') return new Error(t`${{ file: fileName }} is not readable JSON.`);
   return new Error(t`${{ file: fileName }} is not a Plottr file Caotang can read.`);
 };
 
-const imageRef = (id: string): string => `import:plottr-image-${id.replaceAll(/[^a-zA-Z0-9_-]/g, '-')}`;
+const encodeRefId = (id: string): string => [...id].map((char) => {
+  if (/[a-zA-Z0-9._/]/.test(char)) return char;
+  if (char === '-') return '--';
+  return `-u${char.codePointAt(0)?.toString(16) ?? '0'}-`;
+}).join('');
+const imageRef = (id: string): string => `import:plottr-image-${encodeRefId(id)}`;
 
 function compareCards(a: PlottrCard, b: PlottrCard): number {
   return (a.positionWithinLine - b.positionWithinLine) || (a.positionInChapter - b.positionInChapter) || (a.position - b.position) || (Number(a.id) || 0) - (Number(b.id) || 0);
@@ -49,9 +58,29 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const image = (id: string | undefined) => read?.images.find((item) => item.id === id);
   const supported = (item: { mime: string }): boolean => item.mime === 'image/png' || item.mime === 'image/jpeg' || item.mime === 'image/webp';
   const picturesOn = () => currentSettings?.options[PICTURES] !== false;
+  let keptCache: { readonly source: PlottrRead; readonly images: readonly PlottrRead['images'][number][]; readonly set: ReadonlySet<PlottrRead['images'][number]> } | undefined;
+  const keptImages = (): readonly PlottrRead['images'][number][] => {
+    if (read === null) return [];
+    if (keptCache?.source === read) return keptCache.images;
+    const seen = new Set<string>();
+    const kept: PlottrRead['images'][number][] = [];
+    for (const item of read.images) {
+      if (!supported(item) || seen.has(item.id) || !IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))) continue;
+      seen.add(item.id);
+      kept.push(item);
+      if (kept.length === IMPORT_TREE_PICTURES_MAX) break;
+    }
+    keptCache = { source: read, images: kept, set: new Set(kept) };
+    return kept;
+  };
+  const imageIsKept = (item: { mime: string } | undefined): boolean => {
+    if (item === undefined) return false;
+    keptImages();
+    return keptCache?.set.has(item as PlottrRead['images'][number]) === true;
+  };
   const imageMarkdown = (id: string | undefined, alt: string): string => {
     const item = image(id);
-    return item === undefined || id === undefined || !supported(item) || !picturesOn() ? '' : `![${alt}](${imageRef(id)})`;
+    return item === undefined || id === undefined || !imageIsKept(item) || !picturesOn() ? '' : `![${alt}](${imageRef(id)})`;
   };
 
   const build = (settings: PreviewSettings): { tree: PreviewNode[]; blocks: PreviewPlan['blocks']; losses: PreviewPlan['losses']; scenes: number; words: number } => {
@@ -63,7 +92,8 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
     const beatBooks = new Map(read.beats.map((beat) => [beat.id, beat.bookId]));
     const lineBooks = new Map(read.lines.map((line) => [line.id, line.series ? undefined : line.bookId]));
     const cardBook = (card: PlottrCard): string | undefined => card.bookId ?? (card.beatId === undefined ? undefined : beatBooks.get(card.beatId)) ?? (card.lineId === undefined ? undefined : lineBooks.get(card.lineId));
-    const cards = read.cards.filter((card) => cardBook(card) === undefined || cardBook(card) === bookId);
+    const unresolvedCards = read.cards.filter((card) => cardBook(card) === undefined);
+    const cards = read.cards.filter((card) => cardBook(card) === bookId || (cardBook(card) === undefined && data.books.length === 1));
     const losses: PreviewLoss[] = [];
     const blocks: PreviewBlock[] = [];
     const scenes: MutablePreviewNode[] = [];
@@ -86,6 +116,16 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
     }
 
     const lines = new Map(data.lines.filter((line) => line.bookId === bookId || (line.bookId === 'series' && data.books.length === 1)).map((line) => [line.id, line.title]));
+    const foldedLines = new Map<string, string>();
+    const caseFoldedOut: string[] = [];
+    for (const [id, title] of lines) {
+      const folded = title.trim().toLowerCase();
+      const first = foldedLines.get(folded);
+      if (first !== undefined && first !== title) {
+        lines.delete(id);
+        caseFoldedOut.push(title);
+      } else foldedLines.set(folded, title);
+    }
     const orphan: MutablePreviewNode = { id: 'unsorted', role: 'chapter', title: t`Unsorted cards`, startBlock: 0, endBlock: -1, words: 0, children: [] };
     let block = 0;
     for (const card of cards.sort(compareCards)) {
@@ -164,18 +204,39 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
       }
       scene.sceneMeta = { ...(scene.sceneMeta ?? {}), threads: names.map((name) => ({ id: name, payoff: `pending-node:${payoff.id}`, note: t`Imported Plottr plotline` })) };
     }
-    for (const name of dropped) losses.push({ message: t`The plotline ${{ value: name }} had no other scene to use as its payoff.` });
-    if (data.lines.some((line) => line.series && data.books.length > 1)) losses.push({ message: t`Series-level plotlines outside the chosen book were not imported.` });
+    for (const name of dropped) losses.push({ message: t`The plotline ${{ value: name }} had no other payoff scene.` });
+    if (data.books.length > 1 && unresolvedCards.length > 0) losses.push({ count: unresolvedCards.length, message: t`Series-level cards with no book were left out.` });
+    if (caseFoldedOut.length > 0) losses.push({ message: t`Plotlines differing only by case or edge whitespace became one thread: ${{ value: caseFoldedOut.join(', ') }}` });
+    if (data.lines.some((line) => line.series && data.books.length > 1)) losses.push({ message: t`Series-level plotlines outside this book were not imported.` });
     if (data.unknownKeys.length > 0) losses.push({ message: t`Unknown Plottr fields were left out: ${{ value: data.unknownKeys.join(', ') }}` });
-    if (data.images.some((item) => !supported(item))) losses.push({ message: t`Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP.` });
-    if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded Plottr images were left out because they exceed the image limits.` });
+    if (data.images.some((item) => !supported(item))) losses.push({ message: t`Unsupported images were left out; only PNG, JPEG and WebP import.` });
+    const supportedImages = data.images.filter(supported);
+    const invalidRefCount = new Set(supportedImages.filter((item) => !IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))).map((item) => item.id)).size;
+    if (invalidRefCount > 0) losses.push({ count: invalidRefCount, message: t`Some picture ids were too long for references; pictures were left out.` });
+    const supportedCount = new Set(supportedImages.filter((item) => IMPORT_TREE_REF_PATTERN.test(imageRef(item.id))).map((item) => item.id)).size;
+    if (supportedCount > IMPORT_TREE_PICTURES_MAX) losses.push({ message: t`Only ${{ count: IMPORT_TREE_PICTURES_MAX }} pictures fit; the rest were left out.` });
+    if (data.imageBytesDropped > 0) losses.push({ message: t`Some embedded images were left out because they exceed the image limits.` });
     return { tree: roots, blocks, losses, scenes: scenes.length, words };
   };
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
     currentSettings = settings;
     const shaped = build(settings);
-    return { blocks: shaped.blocks, markers: [], tree: shaped.tree, counts: { words: shaped.words, parts: 0, chapters: shaped.tree.filter((node) => node.role === 'chapter').length, scenes: shaped.scenes, images: read?.images.length ?? 0, comments: 0, footnotes: 0 }, losses: shaped.losses, flags: [] };
+    const walk = (nodes: readonly PreviewNode[], count: (node: PreviewNode) => number): number => {
+      let total = 0;
+      const stack = [...nodes];
+      for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+        total += count(node);
+        stack.push(...(node.children ?? []));
+      }
+      return total;
+    };
+    const projected = walk(shaped.tree, () => 1);
+    if (projected > IMPORT_TREE_NODES_MAX) {
+      const refusal = t`This selection makes ${{ count: formatCount(projected) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
+      return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [...shaped.losses, { message: refusal }], flags: [], refusal };
+    }
+    return { blocks: shaped.blocks, markers: [], tree: shaped.tree, counts: { words: shaped.words, parts: 0, chapters: walk(shaped.tree, (node) => (node.role === 'chapter' ? 1 : 0)), scenes: shaped.scenes, images: read?.images.length ?? 0, comments: 0, footnotes: 0 }, losses: shaped.losses, flags: [] };
   };
 
   const entityBody = (entity: PlottrRead['characters'][number]): string => {
@@ -187,7 +248,7 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const source: ImportPreviewSource = {
     fileName,
     title: t`Import “${fileName}”`,
-    intro: t`Plottr outlines contain scene cards, not prose. Scenes import empty except for overflow text and pictures; card descriptions become synopses.`,
+    intro: t`Plottr cards have no prose. Scenes import empty except overflow text and pictures; descriptions become synopses.`,
     readOnly: true,
     picturesOption: PICTURES,
     async load(progress, signal) {
@@ -212,14 +273,14 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
         const attachmentNodes = data.notes.filter((note) => note[linked].includes(entity.id)).map((note) => `note-${note.id}`);
         const description = [entity.description, entity.notes].filter((part) => part !== '').join('\n\n').slice(0, 2000);
         const portrait = entity.imageId === undefined ? undefined : image(entity.imageId);
-        return { id: `${type}-${entity.id}`, name: entity.name, type, description, keywords, ...(attachmentNodes.length === 0 ? {} : { attachmentNodes }), ...(entity.imageId === undefined || portrait === undefined || !supported(portrait) || !picturesOn() ? {} : { visualRefs: [imageRef(entity.imageId)] }), page: { title: entity.name, body: entityBody(entity) }, preferPage: true as const };
+        return { id: `${type}-${entity.id}`, name: entity.name, type, description, keywords, ...(attachmentNodes.length === 0 ? {} : { attachmentNodes }), ...(entity.imageId === undefined || portrait === undefined || !imageIsKept(portrait) || !picturesOn() ? {} : { visualRefs: [imageRef(entity.imageId)] }), page: { title: entity.name, body: entityBody(entity) }, preferPage: true as const };
       };
       return [
         ...read.characters.map((entity) => rowOf(entity, 'character', 'characters')),
         ...read.places.map((entity) => rowOf(entity, 'location', 'places')),
       ];
     },
-    pictures: () => (read?.images ?? []).filter(supported).map((item) => ({ ref: imageRef(item.id), name: item.name, bytes: item.bytes.length, alt: item.name, data: () => item.bytes })),
+    pictures: () => keptImages().map((item) => ({ ref: imageRef(item.id), name: item.name, bytes: item.bytes.length, alt: item.name, data: () => item.bytes })),
     metadata: () => ({ ...(read?.title === undefined ? {} : { title: read.title }) }),
     report: (plan) => [{ heading: t`What the import does`, label: t`Import shape`, lines: [t`${{ count: plan.counts.scenes }} scene cards become scenes with synopses and empty prose.`, t`Characters: ${{ characters: read?.characters.length ?? 0 }}; places: ${{ places: read?.places.length ?? 0 }}.`, t`Plottr notes: ${{ count: read?.notes.length ?? 0 }}.`] }],
     importLabel: (plan) => t`Import ${{ count: plan.counts.scenes }} scenes`,
