@@ -117,19 +117,26 @@ interface TextBudget {
 const freshTextBudget = (limit = IMPORT_TREE_TEXT_MAX): TextBudget => ({ remaining: limit, truncated: 0, omitted: 0 });
 
 function fitBody(body: string, budget: TextBudget): string {
-  if (body.length <= budget.remaining) {
-    budget.remaining -= body.length;
+  // Canonical serialization ends a non-empty document in one newline. Charge it here so text that fits the preview still fits the commit.
+  const charge = (text: string): number => text.length + (text === '' ? 0 : 1);
+  if (charge(body) <= budget.remaining) {
+    budget.remaining -= charge(body);
     return body;
   }
-  if (budget.remaining === 0) {
+  const available = budget.remaining - 1;
+  if (available <= 0) {
     budget.omitted += 1;
     return '';
   }
-  budget.truncated += 1;
-  let end = budget.remaining;
-  if (end > 0 && end < body.length && body.charCodeAt(end - 1) >= 0xd800 && body.charCodeAt(end - 1) <= 0xdbff && body.charCodeAt(end) >= 0xdc00 && body.charCodeAt(end) <= 0xdfff) end -= 1;
-  const kept = body.slice(0, end);
-  budget.remaining = 0;
+  let kept = '';
+  for (const block of body.split('\n\n')) {
+    const candidate = kept === '' ? block : `${kept}\n\n${block}`;
+    if (candidate.length > available) break;
+    kept = candidate;
+  }
+  if (kept === '') budget.omitted += 1;
+  else if (kept !== body) budget.truncated += 1;
+  budget.remaining -= charge(kept);
   return kept;
 }
 

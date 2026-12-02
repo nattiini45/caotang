@@ -124,6 +124,26 @@ describe('the Scapple preview', () => {
   });
 
 
+  it('reserves canonical serialization room for long codex pages inside their aggregate budget', async () => {
+    const long = 'x'.repeat(50_000);
+    const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
+    const notes = Array.from({ length: 401 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100">${red}<String>${long}</String></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes><NoteStyles><Style Name="Red Text" ID="red" AffectTextColor="Yes" AffectNoteBody="No" AffectFontStyle="No"><TextColor>0.985948 0.0 0.026947</TextColor></Style></NoteStyles></ScappleDocument>`));
+    const settings = chips(initialSettings(source.chips(), source.options()), { 'scapple-mode': 'codex', 'scapple-style': 'Red Text' });
+    const bodies = (source.codexRows?.(settings) ?? []).map((row) => row.page?.body ?? '').filter((body) => body !== '');
+    expect(PREVIEW_HELPERS.canonicalizeBody(bodies[0] ?? '').length).toBe((bodies[0] ?? '').length + 1);
+    expect(bodies.reduce((sum, body) => sum + body.length + 1, 0)).toBeLessThanOrEqual(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX);
+  });
+
+  it('omits a whole image expression when the aggregate text budget cannot hold it', async () => {
+    const long = 'x'.repeat(50_000);
+    const before = Array.from({ length: 399 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><String>${long}</String></Note>`).join('');
+    const nearlyFull = 'y'.repeat(49_190);
+    const input = `<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${before}<Note ID="400" Position="0,400" Width="100"><String>${nearlyFull}</String><ImageData Type="PNG" Name="portrait.png">${PNG}</ImageData></Note></Notes></ScappleDocument>`;
+    const source = await open(new TextEncoder().encode(input));
+    const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
+    expect(plan.tree[0]?.body ?? '').not.toContain('![portrait');
+  });
   it('fits long codex pages inside their aggregate budget and reports the omission', async () => {
     const long = 'x'.repeat(50_000);
     const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
