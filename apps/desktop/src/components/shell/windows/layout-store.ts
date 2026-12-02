@@ -50,17 +50,28 @@ export async function saveLayout(projectId: string, stored: StoredLayout, db: Ap
   }
 }
 
-/** A debounced saver for one project: `schedule` after each change, `flush` on `pagehide` and when the desktop goes. */
-export function layoutSaver(projectId: string, db: () => AppDb | null = activeAppDb): { schedule: (stored: StoredLayout) => void; flush: () => void } {
+/**
+ * A debounced saver for one project: `schedule` after each change, `flush` on `pagehide` and when the desktop goes. `onSettled` runs
+ * once the newest scheduled layout has been written (or its write failed) and nothing newer waits, so a reader can tell the record is current.
+ */
+export function layoutSaver(
+  projectId: string,
+  db: () => AppDb | null = activeAppDb,
+  onSettled: (stored: StoredLayout) => void = () => undefined,
+): { schedule: (stored: StoredLayout) => void; flush: () => void } {
   let pending: StoredLayout | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let writes = 0;
   const flush = (): void => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (pending === null) return;
     const stored = pending;
     pending = null;
-    void saveLayout(projectId, stored, db());
+    const write = ++writes;
+    void saveLayout(projectId, stored, db()).then(() => {
+      if (write === writes && pending === null) onSettled(stored);
+    });
   };
   return {
     schedule(stored) {

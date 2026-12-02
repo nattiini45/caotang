@@ -184,7 +184,9 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   );
 
   const projectId = regions.search.state.manifest.project.id;
-  const saver = useMemo(() => layoutSaver(projectId), [projectId]);
+  // The desktop's data-layout-save is 'pending' from a change until its debounced write lands, then 'saved' (§8).
+  const [savedLayout, setSavedLayout] = useState<Layout | null>(null);
+  const saver = useMemo(() => layoutSaver(projectId, undefined, (stored) => setSavedLayout(stored.layout)), [projectId]);
   const [dropped, setDropped] = useState(0);
 
   // The saved arrangement for this project, scaled to this desktop, without windows or scenes that are gone (§8); the first
@@ -538,7 +540,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   );
 
   return (
-    <div className="wm-root" data-testid="windowed-desktop">
+    <div className="wm-root" data-testid="windowed-desktop" data-layout-save={layout === null ? undefined : savedLayout === layout ? 'saved' : 'pending'}>
       {notices}
       <div className="wm-desktop" ref={desktopRef} data-testid="wm-desktop">
         {layout !== null && size !== null

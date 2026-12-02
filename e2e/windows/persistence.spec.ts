@@ -38,6 +38,11 @@ async function project(page: Page): Promise<void> {
   await expect(win(page, 'binder')).toBeVisible();
 }
 
+/** The desktop says when its debounced layout write has landed (data-layout-save), so a reload never races the save. */
+async function layoutSaved(page: Page): Promise<void> {
+  await expect(page.getByTestId('windowed-desktop')).toHaveAttribute('data-layout-save', 'saved');
+}
+
 async function reopen(page: Page): Promise<void> {
   await page.reload();
   await page.getByRole('button', { name: 'Open', exact: true }).click();
@@ -57,7 +62,7 @@ test('a reload brings back every window where it was, as it was', { tag: '@moder
   await expect(win(page, 'inspector')).toBeHidden();
   const binderPlace = await place(binder);
   const agentPlace = await place(win(page, 'agent'));
-  await page.waitForTimeout(700);
+  await layoutSaved(page);
 
   await reopen(page);
   await expect(win(page, 'binder')).toHaveAttribute('data-state', 'snapped');
@@ -78,7 +83,7 @@ test('a smaller browser window scales the saved layout and keeps every title bar
   await page.mouse.move(title.x + 900, title.y + 300, { steps: 8 });
   await page.mouse.up();
   const before = await place(binder);
-  await page.waitForTimeout(700);
+  await layoutSaved(page);
 
   await page.setViewportSize({ width: 1000, height: 700 });
   await reopen(page);
@@ -92,7 +97,7 @@ test('a smaller browser window scales the saved layout and keeps every title bar
 
 test('a saved layout that cannot be read falls back to the first arrangement', { tag: '@modern' }, async ({ page }) => {
   await project(page);
-  await page.waitForTimeout(700);
+  await layoutSaved(page);
   await page.evaluate(async () => {
     const names = (await indexedDB.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith('caotang-app'));
     for (const name of names) {

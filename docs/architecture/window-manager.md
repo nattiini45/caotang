@@ -204,7 +204,7 @@ Window menu › **Move** or **Size** enters a mode: arrows move/resize by 16 px 
 
 ## 8. Persistence
 
-- **Per project**: the layout (§3.2) is saved in the app DB keyed by project id (W4 recommendation), debounced 500 ms after a change and on `pagehide`. Not in the project folder: layout is a view preference and must not churn git diffs or bundles; it never reaches an export.
+- **Per project**: the layout (§3.2) is saved in the app DB keyed by project id (W4 recommendation), debounced 500 ms after a change and on `pagehide`. The desktop publishes `data-layout-save`: `pending` from a change until the newest write lands, then `saved`, so a test or an agent can tell the stored record is current. Not in the project folder: layout is a view preference and must not churn git diffs or bundles; it never reaches an export.
 - **No project**: one layout under key `home`.
 - **Restore**: on open, windows referencing missing nodes are dropped with one toast ("2 windows referred to scenes that no longer exist"); rects are clamped to the current viewport (scaled proportionally if the viewport shrank); a layout that fails to parse falls back to the default (binder + the last scene maximised-less, agent closed).
 - **Migration**: `version` field; `packages/windows` has `migrateLayout` with a test per version. Existing prefs (`binderPinned`, `sceneInfoDocked`) seed the first default layout so a Modern writer's arrangement carries over.
