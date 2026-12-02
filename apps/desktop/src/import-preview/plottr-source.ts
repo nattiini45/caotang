@@ -58,7 +58,7 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const image = (id: string | undefined) => read?.images.find((item) => item.id === id);
   const supported = (item: { mime: string }): boolean => item.mime === 'image/png' || item.mime === 'image/jpeg' || item.mime === 'image/webp';
   const picturesOn = () => currentSettings?.options[PICTURES] !== false;
-  let keptCache: { readonly source: PlottrRead; readonly images: readonly PlottrRead['images'][number][] } | undefined;
+  let keptCache: { readonly source: PlottrRead; readonly images: readonly PlottrRead['images'][number][]; readonly set: ReadonlySet<PlottrRead['images'][number]> } | undefined;
   const keptImages = (): readonly PlottrRead['images'][number][] => {
     if (read === null) return [];
     if (keptCache?.source === read) return keptCache.images;
@@ -70,10 +70,14 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
       kept.push(item);
       if (kept.length === IMPORT_TREE_PICTURES_MAX) break;
     }
-    keptCache = { source: read, images: kept };
+    keptCache = { source: read, images: kept, set: new Set(kept) };
     return kept;
   };
-  const imageIsKept = (item: { mime: string } | undefined): boolean => item !== undefined && keptImages().includes(item as PlottrRead['images'][number]);
+  const imageIsKept = (item: { mime: string } | undefined): boolean => {
+    if (item === undefined) return false;
+    keptImages();
+    return keptCache?.set.has(item as PlottrRead['images'][number]) === true;
+  };
   const imageMarkdown = (id: string | undefined, alt: string): string => {
     const item = image(id);
     return item === undefined || id === undefined || !imageIsKept(item) || !picturesOn() ? '' : `![${alt}](${imageRef(id)})`;
@@ -202,7 +206,7 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
     }
     for (const name of dropped) losses.push({ message: t`The plotline ${{ value: name }} had no other scene to use as its payoff.` });
     if (data.books.length > 1 && unresolvedCards.length > 0) losses.push({ count: unresolvedCards.length, message: t`Series-level cards with no book were not imported rather than copied into every book.` });
-    if (caseFoldedOut.length > 0) losses.push({ message: t`Plotlines differing only by letter case cannot stay distinct in Caotang; these were not imported as threads: ${{ value: caseFoldedOut.join(', ') }}` });
+    if (caseFoldedOut.length > 0) losses.push({ message: t`Plotlines differing only by letter case or surrounding whitespace cannot stay distinct in Caotang; these were not imported as threads: ${{ value: caseFoldedOut.join(', ') }}` });
     if (data.lines.some((line) => line.series && data.books.length > 1)) losses.push({ message: t`Series-level plotlines outside the chosen book were not imported.` });
     if (data.unknownKeys.length > 0) losses.push({ message: t`Unknown Plottr fields were left out: ${{ value: data.unknownKeys.join(', ') }}` });
     if (data.images.some((item) => !supported(item))) losses.push({ message: t`Unsupported embedded images were left out because Caotang picture imports keep PNG, JPEG and WebP.` });
