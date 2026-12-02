@@ -86,7 +86,7 @@ test('an over-large Plottr selection cannot commit independent codex rows', asyn
 
   const dialog = page.getByRole('dialog').last();
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("above one import's limit");
+  await expect(dialog).toContainText("over one import's limit");
   await expect(dialog.getByRole('button', { name: /Import/ })).toBeDisabled();
   await expect(dialog).toContainText('Ada');
 });
