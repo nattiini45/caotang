@@ -46,6 +46,7 @@ export function yw7LossText(loss: Yw7Loss): string {
   }
   if (loss.subject === 'invalid-date') return t`The date “${value}” of “${title}” could not be read as a calendar date.`;
   if (loss.subject === 'research-chapter') return t`“${title}” is not a manuscript chapter; its scenes went to Research with it.`;
+  if (loss.subject === 'truncated-title') return t`“${title}” is too long; text after ${value} characters is left out.`;
   if (loss.subject === 'truncated-body') return t`“${title}” is longer than one scene can hold; the text after one million characters is left out.`;
   if (loss.subject === 'truncated-notes') {
     const detail = loss.detail ?? 'notes';
@@ -66,6 +67,8 @@ export function yw7LossText(loss: Yw7Loss): string {
 }
 
 const DAY_ZERO = 'yw7-day-zero';
+const DAY_ZERO_PAGE = 'yw7-day-zero-page';
+const DAY_ZERO_PAGE_SIZE = 30;
 
 const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
 
@@ -111,6 +114,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
   const datedScenes = (): { scene: Yw7Scene; chapter: string }[] => allScenes().filter(({ scene }) => scene.absoluteDay !== undefined);
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
+    currentSettings = settings;
     const blocks: PreviewBlock[] = [];
     const tree: PreviewNode[] = [];
     const read = current;
@@ -199,11 +203,29 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     chips: () => {
       const dated = datedScenes();
       if (dated.length === 0) return [];
-      return [{
+      const pageCount = Math.ceil(dated.length / DAY_ZERO_PAGE_SIZE);
+      const rawPage = Number(currentSettings.chips[DAY_ZERO_PAGE] ?? '0');
+      const page = Number.isSafeInteger(rawPage) ? Math.min(Math.max(rawPage, 0), pageCount - 1) : 0;
+      const shown = dated.slice(page * DAY_ZERO_PAGE_SIZE, (page + 1) * DAY_ZERO_PAGE_SIZE);
+      const chosen = currentSettings.chips[DAY_ZERO];
+      const chosenRow = chosen?.startsWith('scene:') === true ? dated.find(({ scene }) => `scene:${scene.id}` === chosen) : undefined;
+      const rows = chosenRow !== undefined && !shown.includes(chosenRow) ? [...shown, chosenRow] : shown;
+      const chip = {
         id: DAY_ZERO,
         label: t`Day zero`,
         value: currentSettings.chips[DAY_ZERO] ?? 'earliest',
-        options: [{ value: 'earliest', label: t`The earliest dated scene` }, ...dated.slice(0, 30).map(({ scene, chapter }) => ({ value: `scene:${scene.id}`, label: t`${{ scene: scene.title }} — ${{ chapter }}` }))],
+        options: [{ value: 'earliest', label: t`The earliest dated scene` }, ...rows.map(({ scene, chapter }) => ({ value: `scene:${scene.id}`, label: t`${{ scene: scene.title }} — ${{ chapter }}` }))],
+      };
+      if (pageCount <= 1) return [chip];
+      return [chip, {
+        id: DAY_ZERO_PAGE,
+        label: t`Pages`,
+        value: String(page),
+        options: Array.from({ length: pageCount }, (_, index) => {
+          const start = index * DAY_ZERO_PAGE_SIZE + 1;
+          const end = Math.min(dated.length, (index + 1) * DAY_ZERO_PAGE_SIZE);
+          return { value: String(index), label: `${start}–${end}` };
+        }),
       }];
     },
     options: () => [],
