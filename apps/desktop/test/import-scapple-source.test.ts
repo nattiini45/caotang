@@ -1,7 +1,9 @@
 /** The Scapple import on the shared preview (#295): its three modes, spatial groups, pictures, codex rows and relations. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pinFormatLocale } from '../src/i18n/locale.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
+import { codexImportCommands, IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, importedSentence, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { createReaderSession } from '../src/import-preview/reader-session.js';
@@ -24,10 +26,12 @@ class InProcessWorker {
 
 beforeEach(() => {
   activateEnglish();
+  pinFormatLocale('en-US');
   vi.stubGlobal('Worker', InProcessWorker);
 });
 afterEach(() => {
   activateEnglish();
+  pinFormatLocale(undefined);
   vi.unstubAllGlobals();
 });
 
@@ -105,6 +109,83 @@ describe('the Scapple preview', () => {
     const source = await open(new TextEncoder().encode(xml.replace('A smuggler.', 'A smuggler.\n# Literal')));
     const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
     expect(plan.tree[0]?.body).toContain('\\# Literal');
+  });
+
+
+
+  it('fits a board of long notes inside the shared aggregate body budget and reports the omission', async () => {
+    const long = 'x'.repeat(50_000);
+    const notes = Array.from({ length: 401 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><String>${long}</String></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes></ScappleDocument>`));
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect((plan.tree[0]?.body ?? '').length).toBeLessThanOrEqual(IMPORT_TREE_TEXT_MAX);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('20,000,000');
+  });
+
+
+  it('keeps generated note Markdown within one serialized newline of its preview length', async () => {
+    const tricky = '\\backslash `code` *star* _low_ [bracket] &lt;angle&gt; ~tilde~ &amp;amp;\n# heading\n> quote\n- list\n1. ordered\n---';
+    const input = `<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes><Note ID="1" Position="0,0" Width="100"><String>${tricky}</String></Note></Notes></ScappleDocument>`;
+    const source = await open(new TextEncoder().encode(input));
+    const body = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree[0]?.body ?? '';
+    expect(PREVIEW_HELPERS.canonicalizeBody(body).length).toBeLessThanOrEqual(body.length + 1);
+  });
+
+  it('reserves canonical serialization room for long codex pages inside their aggregate budget', async () => {
+    const long = 'x'.repeat(50_000);
+    const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
+    const notes = Array.from({ length: 401 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100">${red}<String>${long}</String></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes><NoteStyles><Style Name="Red Text" ID="red" AffectTextColor="Yes" AffectNoteBody="No" AffectFontStyle="No"><TextColor>0.985948 0.0 0.026947</TextColor></Style></NoteStyles></ScappleDocument>`));
+    const settings = chips(initialSettings(source.chips(), source.options()), { 'scapple-mode': 'codex', 'scapple-style': 'Red Text' });
+    const bodies = (source.codexRows?.(settings) ?? []).map((row) => row.page?.body ?? '').filter((body) => body !== '');
+    expect(PREVIEW_HELPERS.canonicalizeBody(bodies[0] ?? '').length).toBe((bodies[0] ?? '').length + 1);
+    expect(bodies.reduce((sum, body) => sum + body.length + 1, 0)).toBeLessThanOrEqual(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX);
+  });
+
+  it('omits a whole image expression when the aggregate text budget cannot hold it', async () => {
+    const long = 'x'.repeat(50_000);
+    const before = Array.from({ length: 399 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><String>${long}</String></Note>`).join('');
+    const nearlyFull = 'y'.repeat(49_190);
+    const input = `<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${before}<Note ID="400" Position="0,400" Width="100"><String>${nearlyFull}</String><ImageData Type="PNG" Name="portrait.png">${PNG}</ImageData></Note></Notes></ScappleDocument>`;
+    const source = await open(new TextEncoder().encode(input));
+    const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
+    expect(plan.tree[0]?.body ?? '').not.toContain('![portrait');
+  });
+  it('fits long codex pages inside their aggregate budget and reports the omission', async () => {
+    const long = 'x'.repeat(50_000);
+    const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
+    const notes = Array.from({ length: 401 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100">${red}<String>${long}</String></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes><NoteStyles><Style Name="Red Text" ID="red" AffectTextColor="Yes" AffectNoteBody="No" AffectFontStyle="No"><TextColor>0.985948 0.0 0.026947</TextColor></Style></NoteStyles></ScappleDocument>`));
+    const settings = chips(initialSettings(source.chips(), source.options()), { 'scapple-mode': 'codex', 'scapple-style': 'Red Text' });
+    const rows = source.codexRows?.(settings) ?? [];
+    expect(rows.reduce((sum, row) => sum + (row.page?.body.length ?? 0), 0)).toBeLessThanOrEqual(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('20,000,000');
+  });
+
+  it('keeps only the shared batch of embedded images and reports the rest before Import', async () => {
+    const notes = Array.from({ length: 501 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><ImageData Type="PNG" Name="p${index}.png">${PNG}</ImageData></Note>`).join('');
+    const source = await open(new TextEncoder().encode(`<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes>${notes}</Notes></ScappleDocument>`));
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    expect(source.pictures?.()).toHaveLength(500);
+    expect(plan.counts.images).toBe(500);
+    expect(plan.losses.find((loss) => loss.message.includes('embedded images'))?.count).toBe(1);
+  });
+
+  it('resolves a duplicate-title arrow by the target note, not by its colliding title', async () => {
+    const red = '<Appearance><TextColor>0.985948 0.0 0.026947</TextColor></Appearance>';
+    const input = `<?xml version="1.0"?><ScappleDocument Version="1.2"><Notes><Note ID="1" Position="0,0" Width="100">${red}<String>Twin</String><PointsToNoteIDs>2</PointsToNoteIDs></Note><Note ID="2" Position="0,30" Width="100">${red}<String>Twin</String></Note></Notes><NoteStyles><Style Name="Red Text" ID="red" AffectTextColor="Yes"><TextColor>0.985948 0.0 0.026947</TextColor></Style></NoteStyles></ScappleDocument>`;
+    const source = await open(new TextEncoder().encode(input));
+    const settings = chips(initialSettings(source.chips(), source.options()), { 'scapple-mode': 'codex', 'scapple-style': 'Red Text' });
+    const rows = source.codexRows?.(settings) ?? [];
+    expect(rows.map((row) => row.name)).toEqual(['Twin', 'Twin']);
+    const plan = source.plan(settings, NO_OVERRIDES);
+    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: { [rows[1]?.id ?? '']: { action: 'skip' } }, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    expect(commit.params.codex?.entries).toHaveLength(1);
+    expect(commit.params.codex?.entries[0]?.relations).toBeUndefined();
+    expect(commit.notices.join('\n')).toContain('relation');
   });
 
   it('gives images on duplicate-id notes distinct refs', async () => {
