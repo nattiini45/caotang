@@ -15,7 +15,7 @@
 
 import { plural, t } from '@lingui/core/macro';
 
-import type { ImportTreeCodexEntry, ImportTreeNode, ImportTreeParams } from '@caotang/bus';
+import { codexImportCommands, type ImportTreeCodexEntry, type ImportTreeNode, type ImportTreeParams } from '@caotang/bus';
 import type { canonicalizeBody, canonicalizeBodyWithWarnings } from '@caotang/editor';
 import type { importScanSentence, scanImport } from '@caotang/harness';
 import type { keepsImportedBody } from '@caotang/store';
@@ -107,6 +107,8 @@ export interface PreviewPlan {
   readonly counts: PreviewCounts;
   readonly losses: readonly PreviewLoss[];
   readonly flags: readonly PreviewFlag[];
+  /** A writer-facing reason this proposal cannot be committed at all; the dialog keeps Import disabled while it is present. */
+  readonly refusal?: string;
 }
 
 /** Manual splits by block index, applied by the source after its rules (#266's `SplitOverrides`). */
@@ -599,6 +601,34 @@ export function collisions(rows: readonly PreviewCodexRow[], held: readonly stri
 /** The answer a row starts with: Skip when it collides, Import otherwise. Never a merge. */
 export function defaultCodexAnswer(rowId: string, colliding: ReadonlySet<string>): CodexAnswer {
   return colliding.has(rowId) ? { action: 'skip' } : { action: 'import' };
+}
+
+/** The batch shape the chosen codex answers would send, counted before Import so the bus never has to refuse the write. */
+export function codexBatchRefusal(rows: readonly PreviewCodexRow[], answers: Readonly<Record<string, CodexAnswer>>): string | undefined {
+  let entries = 0;
+  let pages = 0;
+  let text = 0;
+  for (const row of rows) {
+    const answer = answers[row.id] ?? { action: 'import' as const };
+    if (answer.action === 'skip') continue;
+    if (answer.action === 'page') {
+      if (row.page !== undefined) {
+        pages += 1;
+        text += row.page.body.length;
+      }
+      continue;
+    }
+    if (answer.action === 'rename' && answer.name.trim() === '') continue;
+    entries += 1;
+    if (row.page !== undefined) {
+      pages += 1;
+      text += row.page.body.length;
+    }
+  }
+  if (entries > codexImportCommands.CODEX_IMPORT_BATCH_MAX) return t`The chosen codex rows make ${{ count: formatCount(entries) }} codex entries, above one import's limit of ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_BATCH_MAX) }}. Skip rows or split the import.`;
+  if (pages > codexImportCommands.CODEX_IMPORT_PAGES_MAX) return t`The chosen codex rows make ${{ count: formatCount(pages) }} Research pages, above one import's limit of ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_PAGES_MAX) }}. Skip rows or split the import.`;
+  if (text > codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX) return t`The chosen codex pages hold ${{ count: formatCount(text) }} characters, above one import's limit of ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX) }}. Skip rows or split the import.`;
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
