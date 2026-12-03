@@ -104,6 +104,26 @@ describe('binder.importTree — the descriptor', () => {
     expect(failuresOf(binderImportTree.validate({ nodes: BOOK, codex: { entries: [{ name: 'Mara', node: 1, cite: { from, to: from + 4, quote: 'Mara' } }] } }, makeSnapshot()))[0]?.target).toBe('codex.entries[0].node');
   });
 
+  it('refuses attachments on an explicitly unattached metadata row', () => {
+    const result = binderImportTree.validate({ nodes: BOOK, codex: { entries: [{ name: 'Mara', type: 'character', unattached: true, alsoAttach: [2] }] } }, makeSnapshot());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(JSON.stringify(result.error)).toContain('an unattached entry names no imported document');
+  });
+
+  it('accepts an explicitly unattached metadata row without inventing a citation, and still validates its fields', () => {
+    const result = binderImportTree.validate({ nodes: BOOK, codex: { entries: [{ name: 'Mara', type: 'character', unattached: true }] } }, makeSnapshot());
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.codex?.entries[0]).toMatchObject({ name: 'Mara', unattached: true });
+    expect(result.value.codex?.entries[0]).not.toHaveProperty('cite');
+    expect(result.value.codex?.entries[0]).not.toHaveProperty('node');
+
+    const badType = binderImportTree.validate({ nodes: BOOK, codex: { entries: [{ name: 'Mara', type: 'person', unattached: true }] } }, makeSnapshot());
+    expect(badType.ok).toBe(false);
+    const cited = failuresOf(binderImportTree.validate({ nodes: BOOK, codex: { entries: [{ name: 'Mara', unattached: true, attachTo: 'x', cite: { from: 0, to: 1, quote: 'T' } }] } }, makeSnapshot()));
+    expect(cited.some((failure) => failure.target === 'entries[0].unattached')).toBe(true);
+  });
+
   it('keeps visualRefs and linked note attachments inside the import and validates them whole', () => {
     const from = SCENE.indexOf('Mara');
     const params = {

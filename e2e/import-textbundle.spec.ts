@@ -132,8 +132,12 @@ test('a Fountain-only TextBundle routes to the screenplay importer without touch
   });
   await page.locator('input[type="file"][aria-label="TextPack file"]').setInputFiles({ name: 'script.textpack', mimeType: 'application/zip', buffer });
 
-  await expect.poll(() => traceNames(page)).toContain('screenplay.import');
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  const dialog = page.getByRole('dialog', { name: 'Import “script.textpack”' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import 1 scene' }).click();
+  await waitForSaved(page);
+  await expect.poll(() => traceNames(page)).toContain('binder.importTree');
+  expect(await traceNames(page)).not.toContain('screenplay.import');
 });
 
 test('a mixed archive imports its Markdown notes and Fountain bundle together, in source order', async ({ page }) => {
@@ -184,9 +188,10 @@ test('a Bear backup imports its notes oldest first into Research, with its dates
   await expect(dialog).toContainText('2 Bear tags kept as keywords.');
   await expect(dialog).toContainText('2 notes kept their Bear dates as note lines');
   await expect(dialog.getByRole('combobox', { name: 'Bear tags', exact: true })).toHaveValue('keywords');
-  const fixedInto = dialog.locator('select[disabled]');
+  const fixedInto = dialog.getByRole('combobox', { name: 'Into' });
   await expect(fixedInto).toHaveValue('research');
   await expect(fixedInto).toContainText('This project, Research');
+  await expect(fixedInto.locator('option', { hasText: 'A new project in this browser' })).toHaveCount(1);
 
   await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
   await expect(dialog).toBeHidden();
@@ -208,7 +213,7 @@ test('sorting a Bear backup by tag puts its notes in tag folders in the manuscri
   const dialog = page.getByRole('dialog', { name: 'Import “notes.bear2bk”' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('combobox', { name: 'Bear tags', exact: true }).selectOption('folders');
-  await expect(dialog.locator('select[disabled]')).toHaveCount(0);
+  await expect(dialog.getByRole('combobox', { name: 'Into' })).toHaveValue('manuscript');
   await expect(dialog.locator('.import-preview-tree')).toContainText('harbour');
   await expect(dialog.locator('.import-preview-tree')).toContainText('night');
 

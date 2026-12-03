@@ -13,11 +13,11 @@
 import { plural, t } from '@lingui/core/macro';
 import type { HighlandAsset, HighlandImport } from '@caotang/import-highland';
 import { ARCHIVE_LIMITS } from '@caotang/import-read/zip';
-import type { ImportedScript } from '@caotang/screenplay';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewBlock, PreviewMarker, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings } from './model.js';
+import type { ImportPreviewSource, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
+import { screenplayScriptPlan } from './screenplay-tree.js';
 
 export const HIGHLAND_OPTIONS = { pictures: 'pictures' } as const;
 
@@ -45,10 +45,6 @@ export function highlandSizeRefusal(fileName: string, size: number): string | un
   return t`${{ file: fileName }} is too large to import as Highland: the import reads files up to ${{ size: formatCount(ARCHIVE_LIMITS.maxArchiveBytes / (1024 * 1024)) }} MB.`;
 }
 
-function wordsIn(text: string): number {
-  return text.split(/\s+/).filter((word) => word !== '').length;
-}
-
 /** How many missing pictures the report names before it counts the rest. */
 const NAMED_LIMIT = 20;
 
@@ -72,132 +68,13 @@ function rewriteAssetRefs(body: string, byPath: ReadonlyMap<string, AssetToken>,
   });
 }
 
-/** A node while the tree is being built; the finished tree is handed over as `PreviewNode`s. */
-interface DraftNode {
-  id: string;
-  role: 'part' | 'chapter' | 'scene';
-  title: string;
-  startBlock: number;
-  endBlock: number;
-  words: number;
-  children: DraftNode[];
-  body?: string;
-  synopsis?: string;
-  kind?: 'screenplay';
-}
-
-/** The Fountain structure as the preview's tree: sections nest by depth, each scene is a screenplay document under its section. */
-function scriptPlan(script: ImportedScript, tokens: readonly AssetToken[], pictures: boolean): {
-  readonly blocks: PreviewBlock[];
-  readonly markers: PreviewMarker[];
-  readonly tree: PreviewNode[];
-  readonly scenes: number;
-  readonly chapters: number;
-  readonly parts: number;
-  readonly words: number;
-  readonly pictureLosses: readonly string[];
-} {
-  const blocks: PreviewBlock[] = [];
-  const markers: PreviewMarker[] = [];
-  const root: DraftNode[] = [];
-  const open: { readonly depth: number; readonly node: DraftNode }[] = [];
-  const byPath = new Map(tokens.map((token) => [token.path, token]));
-  const missing = new Map<string, string>();
-  let loose: DraftNode | null = null;
-  let scenes = 0;
-  let chapters = 0;
-  let parts = 0;
-  let words = 0;
-  let sectionIndex = 0;
-  let sceneIndex = 0;
-  let bodyText = '';
-
-  const siblingsAt = (depth: number): DraftNode[] => {
-    while (open.length > 0 && (open[open.length - 1]?.depth ?? 0) >= depth) open.pop();
-    return open.length > 0 ? (open[open.length - 1] as { node: DraftNode }).node.children : root;
-  };
-
-  for (const node of script.nodes) {
-    if (node.kind === 'section') {
-      const siblings = siblingsAt(node.depth);
-      const startBlock = blocks.length;
-      blocks.push({ kind: 'heading', text: node.title });
-      markers.push({ blockIndex: startBlock, kind: node.depth === 1 ? 'part' : 'chapter', reason: t`the section “${{ name: node.title }}”` });
-      if (node.synopsis !== '') blocks.push({ kind: 'para', text: node.synopsis });
-      const chapter: DraftNode = {
-        id: `section-${sectionIndex++}`,
-        role: node.depth === 1 ? 'part' : 'chapter',
-        title: node.title,
-        startBlock,
-        endBlock: Math.max(startBlock, blocks.length - 1),
-        words: 0,
-        children: [],
-        ...(node.synopsis === '' ? {} : { synopsis: node.synopsis }),
-      };
-      siblings.push(chapter);
-      open.push({ depth: node.depth, node: chapter });
-      chapters += 1;
-      if (node.depth === 1) parts += 1;
-      continue;
-    }
-
-    // A scene: under the innermost open section, or one chapter the import makes for the scenes before the first section.
-    let siblings: DraftNode[];
-    if (open.length > 0) siblings = (open[open.length - 1] as { node: DraftNode }).node.children;
-    else {
-      if (loose === null) {
-        loose = { id: 'loose-scenes', role: 'chapter', title: t`Imported scenes`, startBlock: blocks.length, endBlock: blocks.length, words: 0, children: [] };
-        root.push(loose);
-        chapters += 1;
-      }
-      siblings = loose.children;
-    }
-    const body = rewriteAssetRefs(node.body, byPath, missing, pictures);
-    bodyText += `${body}\n`;
-    const startBlock = blocks.length;
-    const lines = body.split('\n').filter((line) => line.trim() !== '');
-    lines.forEach((line, i) => {
-      blocks.push({ kind: i === 0 && node.heading !== null ? 'heading' : 'para', text: line });
-    });
-    if (node.heading !== null) markers.push({ blockIndex: startBlock, kind: 'scene', reason: t`the scene heading “${{ name: node.heading }}”` });
-    const sceneWords = wordsIn(body);
-    words += sceneWords;
-    const scene: DraftNode = {
-      id: `scene-${sceneIndex++}`,
-      role: 'scene',
-      title: node.nodeTitle ?? node.title,
-      startBlock,
-      endBlock: Math.max(startBlock, blocks.length - 1),
-      words: sceneWords,
-      children: [],
-      body,
-      kind: 'screenplay',
-      ...(node.synopsis === '' ? {} : { synopsis: node.synopsis }),
-    };
-    siblings.push(scene);
-    scenes += 1;
-  }
-
-  // The pictures the script does not place: a chapter of their own, so they ride along too (the keep-everything rule). With the
-  // pictures left out there is nothing to place, so the chapter is not made at all.
-  const unplaced = pictures ? tokens.filter((token) => !bodyText.includes(`](${token.ref})`)) : [];
-  if (unplaced.length > 0) {
-    const startBlock = blocks.length;
-    blocks.push({ kind: 'heading', text: t`Pictures` });
-    for (const token of unplaced) blocks.push({ kind: 'image', text: token.name });
-    const body = unplaced.map((token) => `![${token.name}](${token.ref})`).join('\n\n');
-    const scene: DraftNode = { id: 'pictures-scene', role: 'scene', title: t`Pictures`, startBlock, endBlock: Math.max(startBlock, blocks.length - 1), words: 0, children: [], body, kind: 'screenplay' };
-    root.push({ id: 'pictures', role: 'chapter', title: t`Pictures`, startBlock, endBlock: Math.max(startBlock, blocks.length - 1), words: 0, children: [scene] });
-    chapters += 1;
-    scenes += 1;
-  }
-
+function pictureLossesOf(tokens: readonly AssetToken[], missing: ReadonlyMap<string, string>, pictures: boolean): string[] {
   const named = [...missing.keys()].slice(0, NAMED_LIMIT);
   const rest = missing.size - named.length;
   const total = missing.size;
   const paths = named.join(', ');
   const leftOut = tokens.length;
-  const pictureLosses = [
+  return [
     ...(total === 0
       ? []
       : [
@@ -205,13 +82,10 @@ function scriptPlan(script: ImportedScript, tokens: readonly AssetToken[], pictu
             ? t`${{ paths }} and ${{ count: formatCount(rest) }} more ${plural(total, { one: 'picture is named', other: 'pictures are named' })} in the script but not carried in the package; the words beside each one are kept.`
             : t`${{ paths }} ${plural(total, { one: 'is named', other: 'are named' })} in the script but not carried in the package; the words beside each one are kept.`
         ]),
-    // Leaving the pictures out takes their references out of the bodies too, so no scene keeps a link to a picture that is not there.
     ...(!pictures && leftOut > 0
       ? [t`${{ count: formatCount(leftOut) }} ${plural(leftOut, { one: 'picture is', other: 'pictures are' })} left out, as you chose; the words beside each one are kept.`]
       : []),
   ];
-
-  return { blocks, markers, tree: root, scenes, chapters, parts, words, pictureLosses };
 }
 
 /** The Highland file in the preview, read in the Worker. */
@@ -244,13 +118,21 @@ export function highlandPreviewSource(fileName: string, bytes: Uint8Array): Impo
     if (imported === null) return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
     // The writer's pictures choice changes the tree itself: with the pictures left out, their references leave the bodies too.
     const withPictures = settings.options[HIGHLAND_OPTIONS.pictures] !== false;
-    const built = scriptPlan(imported.script, tokensOf(imported.assets), withPictures);
+    const tokens = tokensOf(imported.assets);
+    const byPath = new Map(tokens.map((token) => [token.path, token]));
+    const missing = new Map<string, string>();
+    const built = screenplayScriptPlan(imported.script, {
+      rewriteBody: (body) => rewriteAssetRefs(body, byPath, missing, withPictures),
+      pictureTokens: tokens,
+      pictures: withPictures,
+    });
+    const pictureLosses = pictureLossesOf(tokens, missing, withPictures);
     return {
       blocks: built.blocks,
       markers: built.markers,
       tree: built.tree,
       counts: { words: built.words, parts: built.parts, chapters: built.chapters, scenes: built.scenes, images: withPictures ? imported.assets.length : 0, comments: 0, footnotes: 0 },
-      losses: [...imported.losses.map((message) => ({ message })), ...built.pictureLosses.map((message) => ({ message }))],
+      losses: [...built.losses.map((message) => ({ message })), ...imported.losses.map((message) => ({ message })), ...pictureLosses.map((message) => ({ message }))],
       flags: [],
     };
   };

@@ -263,10 +263,12 @@ export function App(): ReactNode {
   if (session !== null) {
     return (
       <Workspace
+        key={session.projectId}
         session={session}
         store={store}
         services={services}
         onHome={hostedProject()?.desktopRecovery?.onProjects ?? goHome}
+        onOpenProject={show}
         notice={shownNotice}
         startIntent={startIntent}
         saveToFolder={saveToFolder}

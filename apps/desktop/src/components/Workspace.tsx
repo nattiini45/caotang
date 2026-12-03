@@ -37,6 +37,7 @@ import { childrenOf, enclosingFolders, newDocumentRefusalText, newItemParent, no
 import { newPlan, newTarget, type NewKind } from '../app/new-menu.js';
 import { downloadBytes } from '../app/download.js';
 import { folderAccessSupported, type DirectoryHandleLike } from '../app/fs-access.js';
+import type { Opened } from '../app/lifecycle.js';
 import { MODAL_DIALOG_SELECTOR, isImeEnter, keyFacts, keyboardLayoutStore, resolveKey } from '../app/keymap.js';
 import { shellActions } from '../app/shell-actions.js';
 import { NARROW_QUERY, narrowMediaFeature, type NarrowPanel } from '../app/narrow-model.js';
@@ -161,6 +162,8 @@ export interface WorkspaceProps {
   readonly store: RuntimeStore;
   readonly services: AppServices;
   readonly onHome: () => void;
+  /** Opens a project the import preview has just created and populated. */
+  readonly onOpenProject: (opened: Opened) => void;
   /** Said once when the project opens: a copy was made, or the file carried things Caotang keeps. */
   readonly notice?: string | null;
   /** A demo run the first-run card started: the agent panel submits it once. */
@@ -184,6 +187,7 @@ export function Workspace({
   store,
   services,
   onHome,
+  onOpenProject,
   notice = null,
   startIntent = null,
   saveToFolder: pendingFolder = null,
@@ -1396,7 +1400,7 @@ export function Workspace({
             <VocabularyEditor session={session} />
           </LazyBoundary>
         ) : null}
-        <ImportPreviewHost session={session} />
+        <ImportPreviewHost session={session} store={store} onOpenProject={onOpenProject} />
 
 
         <ConfirmDialog

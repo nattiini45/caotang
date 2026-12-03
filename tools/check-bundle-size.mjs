@@ -91,7 +91,8 @@ export const BUDGET = {
     // (the shorter all-elements query counted non-focusable anchors), so the cap is that measurement plus about 1%, rounded up to the thousand.
     'app-shared': 812_000,
     'package-shared': 535_000,
-    'vendor-store': 710_000,
+    // #389's shared-preview validation adds the explicitly unattached codex row shape: 716.0 kB raw measured, while the whole first load stays under its fixed ceiling. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-03]
+    'vendor-store': 724_000,
   },
   /** The first load, gzip: the entry chunk and the chunks index.html loads with it. */
   // 772.4 kB measured with Colour emoji, against 769.1 kB before it; 779.3 kB with Colour emoji and Agent rules together (Wave 14); 786.4 kB with the agent run log and resume.

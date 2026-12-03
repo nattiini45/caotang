@@ -7,12 +7,9 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: pseudo-RTL\n"
 
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid " — already in the codex, left as it is"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid " — reads like instructions to an AI, so it is added as Manual: sent only in the documents it is attached to"
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid " — Manual: never sent by detection alone"
 msgstr ""
 
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
@@ -138,10 +135,6 @@ msgstr ""
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid ", e.g. {samples}"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid ", from"
 msgstr ""
 
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -502,6 +495,7 @@ msgstr ""
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "“{title}” is too long; text after {value} characters is left out."
 msgstr ""
@@ -1843,6 +1837,12 @@ msgstr ""
 msgid "{file} could not be read as a Highland script."
 msgstr ""
 
+#. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
+#. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
+#: apps/desktop/src/components/ScriptImport.tsx
+msgid "{file} could not be read as a screenplay."
+msgstr ""
+
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "{file} could not be read as an Excel workbook."
@@ -1859,11 +1859,6 @@ msgstr ""
 #: apps/desktop/src/components/ManuscriptImport.tsx
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "{file} could not be read: {problem}"
-msgstr ""
-
-#. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
-#: apps/desktop/src/components/ScriptImport.tsx
-msgid "{file} could not be read: {problem}."
 msgstr ""
 
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
@@ -1963,6 +1958,11 @@ msgstr ""
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
 msgid "{file} is not readable JSON."
+msgstr ""
+
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "{file} is too large to import as {formatName}: the import reads files up to {size} MB."
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -4094,6 +4094,11 @@ msgstr ""
 msgid "A field was kept as its text."
 msgstr ""
 
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "A Final Draft file becomes screenplay scenes under its sections, with its characters and places offered as optional codex entries."
+msgstr ""
+
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "A fixed-layout EPUB with one picture per comic page and the balloon text kept as readable text, for an ebook reader. Made in the app."
@@ -4126,6 +4131,11 @@ msgstr ""
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "A footnote was not kept."
+msgstr ""
+
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "A Fountain file becomes screenplay scenes under its sections."
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
@@ -4275,6 +4285,16 @@ msgstr ""
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "a new file “{unit}”"
+msgstr ""
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "A new project in a folder…"
+msgstr ""
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "A new project in this browser"
 msgstr ""
 
 #: apps/desktop/src/app/run-recovery.ts
@@ -6893,14 +6913,6 @@ msgstr ""
 msgid "Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks."
 msgstr ""
 
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "cast"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "Cast List"
-msgstr ""
-
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #: apps/desktop/src/media/element-menu.ts
 msgid "Centered"
@@ -7131,7 +7143,6 @@ msgid "Chapters hold scenes. Start with one, then add scenes to it from the cork
 msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
-#: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "character"
 msgstr ""
@@ -7151,10 +7162,6 @@ msgstr ""
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/element-menu.ts
 msgid "Character"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "character highlighting"
 msgstr ""
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
@@ -7414,8 +7421,14 @@ msgid "Choose a vendor template to see the Proof of the prompt pack."
 msgstr ""
 
 #. Interpolated values: count, path, reason
+#. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "Choose an empty folder for the new project. Nothing was copied."
+msgstr ""
+
+#. Interpolated values: count, path, reason
+#: apps/desktop/src/app/lifecycle.ts
+msgid "Choose an empty folder for the new project. Nothing was written."
 msgstr ""
 
 #: apps/desktop/src/components/CodexRelations.tsx
@@ -7742,10 +7755,6 @@ msgstr ""
 msgid "Codex entries"
 msgstr ""
 
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "Codex entries (optional)"
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "Codex entries imported"
@@ -7754,10 +7763,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Codex entries this step writes"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "Codex entries to add"
 msgstr ""
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
@@ -10562,10 +10567,6 @@ msgstr ""
 msgid "Final Draft (.fdx)"
 msgstr ""
 
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "Final Draft lists these characters and places. Tick the ones to add to the codex; each attaches to the first scene that names it, in the same undo step as the script."
-msgstr ""
-
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.textSearch.content"
@@ -11419,21 +11420,23 @@ msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/screenplay-source.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import"
 msgstr ""
 
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
@@ -11448,6 +11451,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
+#: apps/desktop/src/import-preview/screenplay-source.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/splitter-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
@@ -11480,6 +11484,11 @@ msgstr ""
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Import {count, plural, one {# row} other {# rows}}"
+msgstr ""
+
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "Import {count, plural, one {# scene} other {# scenes}}"
 msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
@@ -11711,10 +11720,6 @@ msgstr ""
 msgid "harness.progress.picturesImport.content"
 msgstr ""
 
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "Import this Final Draft script?"
-msgstr ""
-
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "Import Twee"
@@ -11792,16 +11797,6 @@ msgstr ""
 msgid "Imported {file} as one dialogue container: {passages, plural, one {# knot} other {# knots}}, {choices, plural, one {# choice} other {# choices}}, {stripped, plural, one {# logic block} other {# logic blocks}} stripped."
 msgstr ""
 
-#. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
-#: apps/desktop/src/components/ScriptImport.tsx
-msgid "Imported {scenes, plural, one {# scene} other {# scenes}} and {sections, plural, one {# section} other {# sections}} from {file}."
-msgstr ""
-
-#. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
-#: apps/desktop/src/components/ScriptImport.tsx
-msgid "Imported {scenes, plural, one {# scene} other {# scenes}} and {sections, plural, one {# section} other {# sections}}, with {entries, plural, one {# codex entry} other {# codex entries}}, from {file}."
-msgstr ""
-
 #. Interpolated values: format, scenes, folders
 #. js-lingui-explicit-id
 #: packages/store/src/commands-script.ts
@@ -11829,8 +11824,7 @@ msgstr ""
 msgid "Imported Plottr plotline"
 msgstr ""
 
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#: apps/desktop/src/import-preview/highland-source.ts
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 msgid "Imported scenes"
 msgstr ""
 
@@ -12153,7 +12147,6 @@ msgstr ""
 msgid "Interrupted agent runs could not be checked: {reason}"
 msgstr ""
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Into"
@@ -14556,6 +14549,12 @@ msgstr ""
 msgid "No finished turn has a checkpoint to restore: nothing the agent did can be put back yet."
 msgstr ""
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "No folder was chosen, so nothing was written."
+msgstr ""
+
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "No goals on {title} yet."
@@ -15445,7 +15444,6 @@ msgid "Nothing was scanned: no document was open to this scan.{why}"
 msgstr ""
 
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "Notices"
 msgstr ""
@@ -16470,9 +16468,6 @@ msgstr ""
 
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #. The Inspector's picture strip. Interpolated values: title is a picture's caption or file name, a writer's own text.
 #. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -16487,6 +16482,7 @@ msgstr ""
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/import-preview/highland-source.ts
 #: apps/desktop/src/import-preview/markdown-source.ts
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Pictures"
 msgstr ""
@@ -16582,10 +16578,6 @@ msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Pixels"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "place"
 msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
@@ -17004,7 +16996,9 @@ msgid "Project macro"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Project name"
 msgstr ""
 
@@ -20590,10 +20584,6 @@ msgstr ""
 msgid "Small thumbnails, pictures only"
 msgstr ""
 
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "SmartType"
-msgstr ""
-
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "Snapshot text carries {snapshotWordText} words."
@@ -22810,6 +22800,11 @@ msgstr ""
 msgid "The file has a field Caotang keeps but does not use: {fields}. It is dropped on the next save."
 msgstr ""
 
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "The file holds no scene headings or sections, so there is nothing to import."
+msgstr ""
+
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #: apps/desktop/src/import-preview/twee-source.ts
@@ -22824,7 +22819,12 @@ msgstr ""
 
 #. The encoding dialog. Interpolated values: path, name and profile are the writer's own file or provider names; encoding names a text encoding; size and count are numbers; reason is a failure message.
 #: apps/desktop/src/components/EncodingDialog.tsx
+#: apps/desktop/src/import-preview/reader-session.ts
 msgid "The file is empty."
+msgstr ""
+
+#: apps/desktop/src/import-preview/reader-session.ts
+msgid "The file is not valid UTF-8."
 msgstr ""
 
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
@@ -22846,10 +22846,6 @@ msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "The file of this picture is missing from the project. Its caption and placements are kept."
-msgstr ""
-
-#: apps/desktop/src/app/xml-file.ts
-msgid "the file reader could not be loaded; reload Caotang and try again"
 msgstr ""
 
 #. The export dialog's Proof. Interpolated values: fileName and files are file names; formatLabel is the format's name in the format list; message and reason are why it failed; shown and total are counts grouped for the formatter locale.
@@ -23362,6 +23358,11 @@ msgstr ""
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
 msgid "The month starts on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}."
+msgstr ""
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "The new project folder could not be opened."
 msgstr ""
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
@@ -24190,8 +24191,8 @@ msgstr ""
 msgid "The scene did not save when its view closed. Your words are in this tab; they will be written again on the next change."
 msgstr ""
 
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#: apps/desktop/src/import-preview/highland-source.ts
+#. Why the import preview split here; the value is the screenplay scene heading.
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 msgid "the scene heading “{name}”"
 msgstr ""
 
@@ -24238,6 +24239,11 @@ msgstr ""
 msgid "the screenplay Pages view"
 msgstr ""
 
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "The screenplay reader returned the wrong answer."
+msgstr ""
+
 #. Interpolated values: sceneTitle, screenplayName
 #. js-lingui-explicit-id
 #: packages/coherence/src/checks/medium.ts
@@ -24262,6 +24268,16 @@ msgstr ""
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "The script for this book is no longer in the project. Choose a script, or work from the pages."
+msgstr ""
+
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "The script has not been read yet."
+msgstr ""
+
+#. Shown when a Fountain or Final Draft import is too long; the value is the character limit.
+#: apps/desktop/src/import-preview/reader-session.ts
+msgid "The script is longer than {limit} characters."
 msgstr ""
 
 #. Interpolated values: speaker, page, panel
@@ -24318,8 +24334,8 @@ msgstr ""
 msgid "The section “{from}” has no letters or digits ink can use in a name, so it is imported as “{to}”."
 msgstr ""
 
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#: apps/desktop/src/import-preview/highland-source.ts
+#. Why the import preview split here; the value is the Fountain or Final Draft section title.
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 msgid "the section “{name}”"
 msgstr ""
 
@@ -24530,6 +24546,7 @@ msgid "The synopsis of “{title}” is longer than Caotang keeps; its end is le
 msgstr ""
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "The synopsis of “{title}” is too long; text after {value} characters is left out."
 msgstr ""
@@ -24673,6 +24690,11 @@ msgstr ""
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "The timeline on landscape pages you can print, one part per fresh page, with the day scale and a footer on every page."
+msgstr ""
+
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#: apps/desktop/src/import-preview/screenplay-source.ts
+msgid "The title page was read but not stored: set the project title and author on the project block."
 msgstr ""
 
 #. Interpolated values: key
@@ -25481,6 +25503,11 @@ msgstr ""
 msgid "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
 msgstr ""
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "This project"
+msgstr ""
+
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "This project could not be read."
 msgstr ""
@@ -25753,7 +25780,9 @@ msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
 #: apps/desktop/src/import-preview/plottr-source.ts
+#: apps/desktop/src/import-preview/screenplay-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "This selection makes {count} binder nodes, over one import's limit of {limit}. Use a smaller file."
 msgstr ""
@@ -25994,10 +26023,6 @@ msgstr ""
 #: apps/desktop/src/app/footer-model.ts
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "Thursday"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "Tick all"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
@@ -26680,14 +26705,17 @@ msgstr ""
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/import-preview/obsidian-source.ts
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 msgid "Untitled"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: count, path, reason
 #. Interpolated values: count, path, reason
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/app/lifecycle.ts
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Untitled project"
 msgstr ""
 
@@ -27234,11 +27262,13 @@ msgid "What the import cannot keep"
 msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
-#: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/import-preview/captions-source.ts
 #: apps/desktop/src/import-preview/plottr-source.ts
+#: apps/desktop/src/import-preview/screenplay-source.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "What the import does"
 msgstr ""
@@ -27493,10 +27523,6 @@ msgstr ""
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Why the task stopped"
-msgstr ""
-
-#: apps/desktop/src/components/FdxImportDialog.tsx
-msgid "will become screenplay scenes. Read what the import keeps first."
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.

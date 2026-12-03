@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
 
 const fixtureUrl = `/@fs/${fileURLToPath(new URL('./import-preview-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
 
@@ -136,6 +136,58 @@ test('Import writes the tree, the codex rows and the picture as one undo step, a
   await expect.poll(async () => (await treeOf(page)).map((node) => node.id).sort()).toEqual(before.map((node) => node.id).sort());
 });
 
+test('Import can create a new project in this browser as one undo step (#391)', async ({ page }) => {
+  await createProject(page, 'Import Source');
+  const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  await openFixture(page, 'lighthouseSource');
+
+  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-browser');
+  await dialog.getByRole('textbox', { name: 'Project name' }).fill('Imported Lighthouse');
+  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  const newId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  expect(newId).not.toBe(originalId);
+  const after = await treeOf(page);
+  expect(after.some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
+  expect(after.find((node) => node.title === 'Chapter 1: The Landing · 1')?.status).toBe('draft');
+  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(false);
+});
+
+test('Import can create a new folder project in Chromium (#391)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File System Access is Chromium-only');
+  await page.addInitScript(() => {
+    const host = globalThis as unknown as { showDirectoryPicker: () => Promise<unknown> };
+    host.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('imported-folder-project', { create: true });
+  });
+  await createProject(page, 'Folder Import Source');
+  const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  await openFixture(page, 'lighthouseSource');
+
+  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-folder');
+  await dialog.getByRole('textbox', { name: 'Project name' }).fill('Folder Lighthouse');
+  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  expect(await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId())).not.toBe(originalId);
+  expect((await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
+  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+  await expect.poll(async () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const project = await root.getDirectoryHandle('imported-folder-project');
+    const manifest = await project.getFileHandle('caotang.json');
+    return (await (await manifest.getFile()).text()).includes('Folder Lighthouse');
+  })).toBe(true);
+});
+
 test('a 200,000-word file opens with a progress line, and the text pane renders only what is in view', async ({ page }) => {
   await createProject(page, 'Long Import');
   await openFixture(page, 'longSource', 200_000);
@@ -169,4 +221,75 @@ test('Cancel while the file is still being read closes the preview and writes no
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   expect(await traceNames(page)).not.toContain('binder.importTree');
+});
+
+
+test('a Fountain file imports through the shared preview as screenplay scenes in one binder tree command (#389)', async ({ page }) => {
+  await createProject(page, 'Fountain Preview');
+  const fountain = [
+    '# Act One',
+    '= The setup.',
+    '## Sequence A',
+    'INT. HOUSE - DAY',
+    '',
+    'Alice waves.',
+    '',
+    'EXT. STREET - NIGHT',
+    '',
+    'Rain falls.',
+  ].join('\n');
+  await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'night.fountain', mimeType: 'text/plain', buffer: Buffer.from(fountain) });
+
+  const dialog = page.getByRole('dialog', { name: 'Import “night.fountain”' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.import-preview-detected')).toContainText('2 scenes');
+  await expect(dialog.getByRole('note', { name: /Split: scene/ })).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Import 2 scenes' }).click();
+  await expect(page.getByText(/Imported 2 documents in 2 folders from night\.fountain\./)).toBeVisible();
+  await waitForSaved(page);
+
+  const names = await traceNames(page);
+  expect(names.filter((name) => name === 'binder.importTree')).toHaveLength(1);
+  expect(names).not.toContain('screenplay.import');
+  const tree = await treeOf(page);
+  const sequence = tree.find((node) => node.title === 'Sequence A');
+  const house = tree.find((node) => node.title === 'INT. HOUSE - DAY');
+  expect(sequence?.type).toBe('folder');
+  expect(house?.parentId).toBe(sequence?.id);
+  expect(house?.kind).toBe('screenplay');
+  await expect.poll(() => bodyOf(page, house?.id ?? '')).toBe('INT. HOUSE - DAY\n\nAlice waves.');
+});
+
+test('an FDX file imports through the shared preview with its report, codex choice and scene-colour label (#389)', async ({ page }) => {
+  await createProject(page, 'FDX Preview');
+  const fdx = [
+    '<FinalDraft DocumentType="Script" Version="6">',
+    '  <Content>',
+    '    <Paragraph Type="Scene Heading" Number="1"><SceneProperties Title="Anna arrives" Color="#FFFF00000000"/><Text>INT. STATION - NIGHT</Text></Paragraph>',
+    '    <Paragraph Type="Action"><Text>ANNA drags a suitcase.</Text></Paragraph>',
+    '  </Content>',
+    '  <SmartType><Characters><Character>ANNA</Character></Characters></SmartType>',
+    '</FinalDraft>',
+  ].join('\n');
+  await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'station.fdx', mimeType: 'application/xml', buffer: Buffer.from(fdx) });
+
+  const dialog = page.getByRole('dialog', { name: 'Import “station.fdx”' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'What the import does' })).toContainText('1 scene title used as binder title');
+  const anna = dialog.getByRole('combobox', { name: 'What to do with ANNA' });
+  await expect(anna).toHaveValue('skip');
+  await anna.selectOption('import');
+  await expect(dialog.getByRole('combobox', { name: 'Field Label becomes' })).toHaveValue('label');
+  await dialog.getByRole('combobox', { name: 'Label “Red”' }).selectOption('add');
+  await dialog.getByRole('button', { name: 'Import 1 scene' }).click();
+  await expect(page.getByText(/Imported 1 document in 1 folder from station\.fdx./)).toBeVisible();
+  await waitForSaved(page);
+
+  const names = await traceNames(page);
+  expect(names.filter((name) => name === 'binder.importTree')).toHaveLength(1);
+  expect(names).not.toContain('screenplay.import');
+  const scene = (await treeOf(page)).find((node) => node.title === 'Anna arrives');
+  expect(scene?.kind).toBe('screenplay');
+  expect(scene?.label).not.toBeNull();
+  await expect.poll(() => bodyOf(page, scene?.id ?? '')).toContain('INT. STATION - NIGHT #1#');
 });

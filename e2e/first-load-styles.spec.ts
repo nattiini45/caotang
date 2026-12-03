@@ -42,6 +42,6 @@ test('a readers chunk that cannot be fetched says so instead of doing nothing', 
   await createProject(page, 'Night Shift');
   // The readers load when a file is chosen; a tab older than the deploy that renamed the chunk cannot fetch it.
   await page.route(/script-import-readers/, (route) => route.abort());
-  await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'old.fdx', mimeType: 'text/xml', buffer: Buffer.from('<FinalDraft/>') });
+  await page.locator('input[type="file"][aria-label="Ink file"]').setInputFiles({ name: 'story.ink', mimeType: 'text/plain', buffer: Buffer.from('== start ==\nHello.\n') });
   await expect(page.getByText('The import readers could not be loaded. Reload the page and try again.')).toBeVisible();
 });
