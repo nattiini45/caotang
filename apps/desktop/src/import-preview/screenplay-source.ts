@@ -8,8 +8,8 @@
 /* lingui-set comment="The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)" */
 
 import { plural, t } from '@lingui/core/macro';
-import { SCREENPLAY_IMPORT_TEXT_MAX } from '@caotang/bus';
-import { colourName, describeFdxImport, type FdxCodexSeed, type FdxImportedScript, type ImportedScript } from '@caotang/screenplay';
+import { IMPORT_TREE_NODES_MAX, SCREENPLAY_IMPORT_TEXT_MAX } from '@caotang/bus';
+import { colourName, describeFdxImport, namingScene, type FdxCodexSeed, type FdxImportedScript, type ImportedScript } from '@caotang/screenplay';
 
 import { seedFlagged } from '../app/import-scan.js';
 import { formatCount } from '../i18n/locale.js';
@@ -34,7 +34,16 @@ function isFdx(_script: ImportedScript, format: ScreenplayPreviewFormat): _scrip
   return format === 'fdx';
 }
 
-function seedRow(seed: FdxCodexSeed): PreviewCodexRow {
+function seedCite(script: FdxImportedScript, seed: FdxCodexSeed): Pick<PreviewCodexRow, 'cite'> {
+  const scenes = script.nodes.flatMap((node) => node.kind === 'scene' ? [node] : []);
+  const naming = namingScene(scenes, seed.name);
+  if (naming === null) return {};
+  const body = scenes[naming.index]?.body ?? '';
+  const quote = body.slice(naming.from, naming.to);
+  return quote === '' ? {} : { cite: { nodeId: `scene-${naming.index}`, quote } };
+}
+
+function seedRow(seed: FdxCodexSeed, script: FdxImportedScript): PreviewCodexRow {
   return {
     id: `${seed.type}:${seed.name.trim().toLowerCase()}`,
     name: seed.name,
@@ -43,6 +52,7 @@ function seedRow(seed: FdxCodexSeed): PreviewCodexRow {
     ...(seedFlagged(seed) ? { includePolicy: 'manual' } : {}),
     initialAction: 'skip',
     allowUnattached: true,
+    ...seedCite(script, seed),
   };
 }
 
@@ -94,11 +104,13 @@ export function screenplayPreviewSource(fileName: string, bytes: Uint8Array, for
         markers: built.markers,
         tree: built.tree,
         counts: { words: built.words, parts: built.parts, chapters: built.chapters, scenes: built.scenes, images: 0, comments: 0, footnotes: 0 },
-        losses: [...imported.notices, ...titlePageNotice].map((message) => ({ message })),
+        losses: [...built.losses, ...imported.notices, ...titlePageNotice].map((message) => ({ message })),
         flags: [],
-        ...(built.tree.length === 0
-          ? { refusal: t`The file holds no scene headings or sections, so there is nothing to import.` }
-          : {}),
+        ...(built.nodes > IMPORT_TREE_NODES_MAX
+          ? { refusal: t`This selection makes ${{ count: formatCount(built.nodes) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.` }
+          : built.tree.length === 0
+            ? { refusal: t`The file holds no scene headings or sections, so there is nothing to import.` }
+            : {}),
       };
     },
     fields: () => {
@@ -109,7 +121,7 @@ export function screenplayPreviewSource(fileName: string, bytes: Uint8Array, for
     },
     codexRows: () => {
       const imported = script();
-      return isFdx(imported, format) ? imported.seeds.map(seedRow) : [];
+      return isFdx(imported, format) ? imported.seeds.map((seed) => seedRow(seed, imported)) : [];
     },
     termColors: () => {
       const labels: Record<string, string> = {};

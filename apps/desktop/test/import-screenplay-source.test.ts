@@ -48,9 +48,10 @@ const FDX = [
   '      <SceneProperties Color="#FFFF00000000" Length="3/8" Page="1" Title="Anna arrives" />',
   '      <Text>INT. STATION - NIGHT</Text>',
   '    </Paragraph>',
+  '    <Paragraph Type="Character"><Text>ANNA</Text></Paragraph>',
   '    <Paragraph Type="Action"><Text>She steps off the train.</Text></Paragraph>',
   '  </Content>',
-  '  <SmartType><Characters><Character>ANNA</Character></Characters><Locations><Location>STATION</Location></Locations></SmartType>',
+  '  <SmartType><Characters><Character>Anna</Character></Characters><Locations><Location>STATION</Location></Locations></SmartType>',
   '</FinalDraft>',
 ].join('\n');
 
@@ -106,7 +107,7 @@ describe('the screenplay preview source', () => {
     const source = await loaded(FDX, 'station.fdx', 'fdx');
     const plan = planOf(source);
     const rows = source.codexRows?.() ?? [];
-    expect(rows.map((row) => [row.name, row.initialAction])).toEqual([['ANNA', 'skip'], ['STATION', 'skip']]);
+    expect(rows.map((row) => [row.name, row.initialAction])).toEqual([['Anna', 'skip'], ['STATION', 'skip']]);
     expect(defaultCodexAnswer(rows[0]?.id ?? '', new Set(), rows[0]?.initialAction)).toEqual({ action: 'skip' });
     expect(source.fields?.()).toEqual([{ key: 'Label', count: 1, samples: ['Red'], suggested: 'label' }]);
     expect(source.termColors?.()).toEqual({ labels: { Red: '#ff0000' } });
@@ -123,10 +124,33 @@ describe('the screenplay preview source', () => {
     expect(commit.params.vocabulary?.labels).toEqual(['Red']);
     expect(commit.params.termColors?.labels?.Red).toBe('#ff0000');
     expect(commit.params.codex?.entries).toHaveLength(1);
-    expect(commit.params.codex?.entries[0]?.name).toBe('ANNA');
+    expect(commit.params.codex?.entries[0]?.name).toBe('Anna');
+    expect(commit.params.codex?.entries[0]?.node).toBeTypeOf('number');
+    expect(commit.params.codex?.entries[0]?.cite?.quote).toBe('ANNA');
     const valid = COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, project() as never);
     expect(valid.ok).toBe(true);
   });
+
+  it('keeps folder selection ranges over their scenes and shortens an overlong title with a named loss', async () => {
+    const long = 'x'.repeat(201);
+    const source = await loaded(`# ${long}
+
+INT. HARBOUR - DAY
+
+Mara watches.`, 'long.fountain', 'fountain');
+    const plan = planOf(source);
+    const folder = plan.tree[0];
+    const scene = folder?.children?.[0];
+    expect(folder?.endBlock).toBeGreaterThanOrEqual(scene?.endBlock ?? 0);
+    expect(folder?.title).toHaveLength(200);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('is too long');
+  });
+
+  it('refuses a tree over the shared node limit before commit', async () => {
+    const text = Array.from({ length: 5001 }, (_, index) => `# Part ${index}\n\nINT. PLACE ${index} - DAY\n\nAction.`).join('\n\n');
+    const source = await loaded(text, 'many.fountain', 'fountain');
+    expect(planOf(source).refusal).toContain('over one import\'s limit');
+  }, 20_000);
 
   it('refuses a file with no sections or scenes before commit', async () => {
     const source = await loaded('Title: Nothing\n', 'notes.fountain', 'fountain');

@@ -132,7 +132,7 @@ export function highlandPreviewSource(fileName: string, bytes: Uint8Array): Impo
       markers: built.markers,
       tree: built.tree,
       counts: { words: built.words, parts: built.parts, chapters: built.chapters, scenes: built.scenes, images: withPictures ? imported.assets.length : 0, comments: 0, footnotes: 0 },
-      losses: [...imported.losses.map((message) => ({ message })), ...pictureLosses.map((message) => ({ message }))],
+      losses: [...built.losses.map((message) => ({ message })), ...imported.losses.map((message) => ({ message })), ...pictureLosses.map((message) => ({ message }))],
       flags: [],
     };
   };

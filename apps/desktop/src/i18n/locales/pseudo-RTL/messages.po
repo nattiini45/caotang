@@ -495,6 +495,7 @@ msgstr ""
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "“{title}” is too long; text after {value} characters is left out."
 msgstr ""
@@ -25742,7 +25743,9 @@ msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
 #: apps/desktop/src/import-preview/plottr-source.ts
+#: apps/desktop/src/import-preview/screenplay-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "This selection makes {count} binder nodes, over one import's limit of {limit}. Use a smaller file."
 msgstr ""

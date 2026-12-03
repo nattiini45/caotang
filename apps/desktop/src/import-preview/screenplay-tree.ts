@@ -4,6 +4,7 @@
  */
 
 import { t } from '@lingui/core/macro';
+import { IMPORT_TREE_TITLE_MAX } from '@caotang/bus';
 import type { ImportedScene, ImportedScript } from '@caotang/screenplay';
 
 import type { PreviewBlock, PreviewMarker, PreviewNode } from './model.js';
@@ -45,6 +46,10 @@ export interface ScreenplayTreePlan {
   readonly chapters: number;
   readonly parts: number;
   readonly words: number;
+  /** Preview nodes before exclusions, for the shared commit-limit preflight. */
+  readonly nodes: number;
+  /** Titles shortened because the binder's title limit cannot hold them. */
+  readonly losses: readonly string[];
 }
 
 function wordsIn(text: string): number {
@@ -65,6 +70,14 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
   let sectionIndex = 0;
   let sceneIndex = 0;
   let bodyText = '';
+  const losses: string[] = [];
+
+  const fitTitle = (title: string): string => {
+    if ([...title].length <= IMPORT_TREE_TITLE_MAX) return title;
+    const value = String(IMPORT_TREE_TITLE_MAX);
+    losses.push(t`“${title}” is too long; text after ${value} characters is left out.`);
+    return [...title].slice(0, IMPORT_TREE_TITLE_MAX).join('');
+  };
 
   const siblingsAt = (depth: number): DraftNode[] => {
     while (open.length > 0 && (open[open.length - 1]?.depth ?? 0) >= depth) open.pop();
@@ -81,7 +94,7 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
       const chapter: DraftNode = {
         id: `section-${sectionIndex++}`,
         role: node.depth === 1 ? 'part' : 'chapter',
-        title: node.title,
+        title: fitTitle(node.title),
         startBlock,
         endBlock: Math.max(startBlock, blocks.length - 1),
         words: 0,
@@ -119,7 +132,7 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
     const scene: DraftNode = {
       id: `scene-${sceneIndex++}`,
       role: 'scene',
-      title: node.nodeTitle ?? node.title,
+      title: fitTitle(node.nodeTitle ?? node.title),
       startBlock,
       endBlock: Math.max(startBlock, blocks.length - 1),
       words: sceneWords,
@@ -147,5 +160,17 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
     scenes += 1;
   }
 
-  return { blocks, markers, tree: root, scenes, chapters, parts, words };
+  // A folder's selection range reaches through every descendant, so clicking a scene inside it selects that scene.
+  const extendRanges = (nodes: DraftNode[]): number => {
+    let end = 0;
+    for (const node of nodes) {
+      node.endBlock = Math.max(node.endBlock, extendRanges(node.children));
+      end = Math.max(end, node.endBlock);
+    }
+    return end;
+  };
+  extendRanges(root);
+  const countNodes = (nodes: readonly DraftNode[]): number => nodes.reduce((sum, node) => sum + 1 + countNodes(node.children), 0);
+
+  return { blocks, markers, tree: root, scenes, chapters, parts, words, nodes: countNodes(root), losses };
 }
