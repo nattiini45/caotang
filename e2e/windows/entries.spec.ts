@@ -77,20 +77,27 @@ test('codex entries and board folders open in windows of their own, once each, a
   await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Crossing');
   await page.keyboard.press('Enter');
   const [first, second] = ['Chapter 1', 'The Crossing'];
-  const row = (title: string): Locator => binder.getByRole('treeitem', { level: 2 }).filter({ hasText: title }).getByText(title, { exact: true }).first();
-  await expect(row(second)).toBeVisible();
+  const folder = (title: string): Locator => binder.getByRole('treeitem', { level: 2 }).filter({ hasText: title }).first();
+  await expect(folder(second)).toBeVisible();
+  /** Chooses a folder. A pinned window may open over the binder; focus inside the binder brings its window forward first. */
+  const choose = async (title: string): Promise<void> => {
+    await folder(title).focus();
+    await expect(binder).toHaveAttribute('data-focused', '');
+    await folder(title).getByText(title, { exact: true }).first().click();
+    await expect(folder(title)).toHaveAttribute('aria-selected', 'true');
+  };
 
   await start(page, 'Board');
-  await row(first).click();
+  await choose(first);
   await pin(page, 'board:main', 'Board');
   await expect(pinned(page, 'board')).toHaveCount(1);
   await expect(live(page)).toHaveText(`${first} opened in a window of its own`);
-  await row(second).click();
+  await choose(second);
   await pin(page, 'board:main', 'Board');
   await expect(pinned(page, 'board').locator('.wm-title')).toHaveText([first, second]);
 
   // A second open of the same folder brings its window forward instead of opening another.
-  await row(first).click();
+  await choose(first);
   await pin(page, 'board:main', 'Board');
   await expect(pinned(page, 'board')).toHaveCount(2);
   await expect(pinned(page, 'board').first()).toHaveAttribute('data-focused', '');
