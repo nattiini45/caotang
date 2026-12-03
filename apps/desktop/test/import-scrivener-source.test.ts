@@ -142,7 +142,7 @@ describe('the Scrivener preview', () => {
   });
 
   it('pre-maps Characters and Places folders as codex, and Research keeps the folder in the tree', async () => {
-    const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="S" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="ResearchFolder"><Title>Research</Title><Children><BinderItem UUID="C" Type="Folder"><Title>Characters</Title><Children><BinderItem UUID="A" Type="Text"><Title>Alice</Title></BinderItem></Children></BinderItem><BinderItem UUID="P" Type="Folder"><Title>Places</Title><Children><BinderItem UUID="L" Type="Text"><Title>Harbour</Title></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>`;
+    const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="S" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="ResearchFolder"><Title>Research</Title><Children><BinderItem UUID="C" Type="Folder"><Title>Characters</Title><Children><BinderItem UUID="A" Type="Text"><Title>Alice</Title></BinderItem></Children></BinderItem><BinderItem UUID="P" Type="Folder"><Title>Places</Title><Children><BinderItem UUID="L" Type="Text"><Title>Harbour</Title></BinderItem></Children></BinderItem><BinderItem UUID="I" Type="Folder"><Title>Items</Title><Children><BinderItem UUID="O" Type="Text"><Title>Compass</Title></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>`;
     const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
     const longText = `Alice ${'lorem ipsum '.repeat(180)}end`;
     const longRtf = `{\\rtf1\\ansi ${longText}\\par}`;
@@ -166,14 +166,15 @@ describe('the Scrivener preview', () => {
     expect(flatten(plan.tree).some((node) => node.title === 'Places')).toBe(false);
     const rows = source.codexRows?.(settings) ?? [];
     expect(rows.find((row) => row.name === 'Alice')?.type).toBe('character');
-    expect(rows.find((row) => row.name === 'Harbour')?.type).toBe('place');
+    expect(rows.find((row) => row.name === 'Harbour')?.type).toBe('location');
+    expect(rows.find((row) => row.name === 'Compass')?.type).toBe('object');
     const alice = rows.find((row) => row.name === 'Alice');
     expect(alice?.page?.body).toContain('Alice lorem');
     expect([...(alice?.description ?? '')].length).toBe(2_000);
     expect(alice?.description).toMatch(/…$/);
     const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
-    expect(commit.params.codex?.pages).toHaveLength(2);
-    expect(commit.params.codex?.entries.map((entry) => [entry.name, entry.type])).toEqual([['Alice', 'character'], ['Harbour', 'place']]);
+    expect(commit.params.codex?.pages).toHaveLength(3);
+    expect(commit.params.codex?.entries.map((entry) => [entry.name, entry.type])).toEqual([['Alice', 'character'], ['Harbour', 'location'], ['Compass', 'object']]);
     const asResearch = { ...settings, chips: { ...settings.chips, [characters?.id ?? '']: 'research' } };
     expect(flatten(source.plan(asResearch, NO_OVERRIDES).tree).some((node) => node.title === 'Characters')).toBe(true);
     expect((source.codexRows?.(asResearch) ?? []).some((row) => row.name === 'Alice')).toBe(false);

@@ -247,7 +247,7 @@ function codexRowsFor(read: ScrivenerImport | null, settings: PreviewSettings): 
       rows.push({
         id: `scrivener-codex-${item.id}`,
         name: item.title,
-        type: action,
+        type: action === 'place' ? 'location' : action === 'item' ? 'object' : action,
         ...(description === '' ? {} : { description: cut ? `${description} …` : description }),
         ...(keywords.length === 0 ? {} : { keywords }),
         ...(visual === undefined ? {} : { visualRefs: [visual] }),
