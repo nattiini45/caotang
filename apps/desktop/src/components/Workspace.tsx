@@ -1150,6 +1150,32 @@ export function Workspace({
         agentEditMode={settingsNow.editor.agentEditMode}
       />
     ),
+    editorFor: (docId, visible) => {
+      const node = docId === null ? undefined : nodeById(state, docId);
+      return (
+        <EditorPane
+          session={session}
+          docId={node?.type === 'document' && mediaKindOf(node) === null ? docId : null}
+          onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
+          onNewChapter={
+            newDocumentRefusalText(newItemParent(state, selected)) === undefined ? undefined : () => createAndEdit('manuscript', 'folder')
+          }
+          focusDocId={focusDocId}
+          onFocusHandled={clearFocus}
+          reveal={reveal}
+          onRevealHandled={clearReveal}
+          visible={visible}
+          agent={agent}
+          target={target}
+          onSetTarget={saveTarget}
+          agentEditMode={settingsNow.editor.agentEditMode}
+        />
+      );
+    },
+    isMedia: (docId) => {
+      const node = nodeById(state, docId);
+      return node !== undefined && mediaKindOf(node) !== null;
+    },
     corkboard: (
       <Corkboard
         session={session}

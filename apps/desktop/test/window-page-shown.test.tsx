@@ -15,7 +15,7 @@ vi.mock('../src/components/shell/modern/page-content.js', () => ({
   PageContent: () => <span data-testid="page-probe" data-shown={String(useContext(PageShown))} />,
 }));
 
-/** The editor counts itself on screen only while the page window is open and not minimised, so a hidden draft is never "read". */
+/** The editor counts itself on screen only while its window is open and not minimised, so a hidden draft is never "read". */
 
 const state = createProjectState(createEmptyManifest('Harbour', new Date('2026-11-11T19:00:00Z'), { locale: 'en-US' }));
 const regions = {
@@ -50,11 +50,13 @@ const button = (name: string) => [...host.querySelectorAll('button')].find((b) =
 
 it('the page counts as shown only while its window is open and not minimised', async () => {
   await act(async () => root.render(<I18nProvider i18n={i18n}><WindowedDesktop regions={regions} view={'write' as never} notices={null} palette={null} /></I18nProvider>));
-  expect(shown()).toBe('true');
+  // The tab strip is a chunk of its own (window-manager.md §5.6), so the page arrives once it has loaded.
+  await vi.waitFor(() => expect(shown()).toBe('true'));
   await act(async () => button('Minimise Harbour').click());
   expect(shown()).toBe('false');
   await act(async () => [...host.querySelectorAll('[data-wm-taskbar] button')].find((b) => b.textContent?.includes('Harbour'))!.click());
   expect(shown()).toBe('true');
+  // Closing a document window unmounts its editor (window-manager.md §5.3, §5.6): nothing is left mounted to count as shown.
   await act(async () => button('Close Harbour').click());
-  expect(shown()).toBe('false');
+  expect(shown()).toBeUndefined();
 });
