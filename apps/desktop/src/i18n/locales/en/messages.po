@@ -4172,6 +4172,11 @@ msgstr "A larger budget does not enlarge this model’s window. Choose a model w
 msgid "coherence.comic.coverageStaleDocument"
 msgstr "A line on page {page} was lettered from a script that is not the one this book uses. Letter the page again from the script this book uses."
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
+msgstr "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "A lock file appeared in this folder while Caotang was saving, so another program, such as the Caotang MCP server, may have read the folder part way through the save. The save was written. Saving again now can overwrite what that program writes. Save again anyway?"

@@ -246,4 +246,80 @@ describe('readScrivener', () => {
     expect(scene?.notes).toContain('> Comment (near "anchor words"): A margin comment.');
   });
 
+
+  it('places a linked footnote after a formatted anchor', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\field{\*\fldinst HYPERLINK "scrivcmt://CID"}{\fldrslt\b anchor words}} after\par}`;
+    const comments = '<Comments Version="1.0"><Comment ID="CID" Footnote="Yes"><![CDATA[{\\rtf1\\ansi Footnote text.}]]></Comment></Comments>';
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+      { path: 'Files/Data/A/content.comments', size: comments.length, read: async () => encode(comments) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.manuscript[0]?.body).toContain('**anchor words**[^1] after');
+    expect(result.value.manuscript[0]?.body).not.toContain(' [^1] after');
+  });
+
+
+  it('reports a linked comment whose sidecar cannot be read', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\field{\*\fldinst HYPERLINK "scrivcmt://CID"}{\fldrslt anchor words}} after\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.losses.some((loss) => loss.code === 'comments' && loss.title === 'Scene')).toBe(true);
+  });
+
+
+  it('uses RTF style names for Scrivener paragraph style markers', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi{\stylesheet{\s1 Heading 1;}{\s2 Block Quote;}}\pard\s1 <$Scr_Ps::1>Heading text<!$Scr_Ps::1>\par\pard\s2 <$Scr_Ps::2>Quoted text<!$Scr_Ps::2>\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const body = result.value.manuscript[0]?.body ?? '';
+    expect(body).toContain('## Heading text');
+    expect(body).toContain('> Quoted text');
+    expect(body).not.toContain('Scr_Ps');
+  });
+
+
+  it('places a linked footnote after an anchor with formatting inside it', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\field{\*\fldinst HYPERLINK "scrivcmt://CID"}{\fldrslt an\b chor\b0  words}} after\par}`;
+    const comments = '<Comments Version="1.0"><Comment ID="CID" Footnote="Yes"><![CDATA[{\\rtf1\\ansi Footnote text.}]]></Comment></Comments>';
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+      { path: 'Files/Data/A/content.comments', size: comments.length, read: async () => encode(comments) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.manuscript[0]?.body).toContain('an**chor** words[^1] after');
+  });
+
 });

@@ -4172,6 +4172,11 @@ msgstr "Ein höheres Budget vergrößert das Kontextfenster dieses Modells nicht
 msgid "coherence.comic.coverageStaleDocument"
 msgstr "Eine Zeile auf Seite {page} wurde anhand eines Skripts lettert, nicht anhand des Skripts, das dieses Buch verwendet. Lettern Sie die Seite noch einmal anhand des Skripts dieses Buches."
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
+msgstr "Ein verknüpfter Kommentar oder eine verknüpfte Fußnote in „{title}“ konnte nicht gelesen werden; der Anker bleibt als Text erhalten."
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "A lock file appeared in this folder while Caotang was saving, so another program, such as the Caotang MCP server, may have read the folder part way through the save. The save was written. Saving again now can overwrite what that program writes. Save again anyway?"

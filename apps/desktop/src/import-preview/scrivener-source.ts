@@ -69,6 +69,7 @@ export function scrivenerLossText(loss: ScrivenerLoss): string {
   }
   if (loss.code === 'unreadable-document') return t`The text of “${title}” could not be read, so it is empty.`;
   if (loss.code === 'missing-document') return t`“${title}” names no readable document file, so it is empty.`;
+  if (loss.code === 'comments') return t`A linked comment or footnote in “${title}” could not be read; its anchor stays as text.`;
   if (loss.code === 'formatting') return t`Some highlighting, colours and screenplay layout in “${title}” stay out.`;
   return loss.value ?? loss.code;
 }

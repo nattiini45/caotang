@@ -13,7 +13,7 @@ const NOTE_CHARS = 50_000;
 const BODY_CHARS = 1_000_000;
 
 export interface ScrivenerLoss {
-  readonly code: 'truncated' | 'media' | 'compile-metadata' | 'formatting' | 'missing-document' | 'unreadable-document' | 'version';
+  readonly code: 'truncated' | 'media' | 'compile-metadata' | 'formatting' | 'missing-document' | 'unreadable-document' | 'comments' | 'version';
   readonly subject?: 'synopsis' | 'notes' | 'body' | 'media';
   readonly title?: string;
   readonly count?: number;
@@ -229,29 +229,57 @@ async function readLinkedComments(archive: ImportArchive, path: string): Promise
   return out;
 }
 
-function applyLinkedComments(markdown: string, links: readonly RtfLink[], comments: readonly LinkedScrivenerComment[], startFootnote: number): { body: string; notes: string[]; nextFootnote: number } {
+
+function anchorEnd(markdown: string, anchor: string): number {
+  if (anchor === '') return -1;
+  const direct = markdown.indexOf(anchor);
+  const extend = (end: number): number => {
+    let at = end;
+    while (at < markdown.length && ['*', '_', '~', '`'].includes(markdown[at] as string)) at += 1;
+    return at;
+  };
+  if (direct >= 0) return extend(direct + anchor.length);
+  const visible: { readonly ch: string; readonly end: number }[] = [];
+  for (let at = 0; at < markdown.length; at += 1) {
+    const ch = markdown[at] as string;
+    if (ch === '\\' && at + 1 < markdown.length) {
+      visible.push({ ch: markdown[at + 1] as string, end: at + 2 });
+      at += 1;
+    } else if (!['*', '_', '~', '`'].includes(ch)) {
+      visible.push({ ch, end: at + 1 });
+    }
+  }
+  const plain = visible.map((part) => part.ch).join('');
+  const found = plain.indexOf(anchor);
+  if (found < 0) return -1;
+  const last = visible[found + anchor.length - 1];
+  return last === undefined ? -1 : extend(last.end);
+}
+
+function applyLinkedComments(markdown: string, links: readonly RtfLink[], comments: readonly LinkedScrivenerComment[], startFootnote: number): { body: string; notes: string[]; nextFootnote: number; missing: number } {
   let body = markdown;
   const notes: string[] = [];
   const definitions: string[] = [];
   let nextFootnote = startFootnote;
+  let missing = 0;
   const byId = new Map(comments.map((comment) => [comment.id.toLowerCase(), comment]));
   for (const link of links) {
     const match = /^scrivcmt:\/\/([^/?#]+)/i.exec(link.target);
     const comment = match === null ? undefined : byId.get((match[1] ?? '').toLowerCase());
-    if (comment === undefined || comment.md === '') continue;
+    if (comment === undefined || comment.md === '') { missing += 1; continue; }
     const anchor = link.text.trim();
     if (comment.footnote) {
       const label = `[^${nextFootnote}]`;
       nextFootnote += 1;
       definitions.push(`${label}: ${comment.md.replace(/\n{2,}/g, '\n')}`);
-      const at = anchor === '' ? -1 : body.indexOf(anchor);
-      body = at < 0 ? `${body}${body.endsWith(' ') || body === '' ? '' : ' '}${label}` : `${body.slice(0, at + anchor.length)}${label}${body.slice(at + anchor.length)}`;
+      const end = anchorEnd(body, anchor);
+      body = end < 0 ? `${body}${body.endsWith(' ') || body === '' ? '' : ' '}${label}` : `${body.slice(0, end)}${label}${body.slice(end)}`;
     } else {
       notes.push(`> Comment${anchor === '' ? '' : ` (near "${anchor.replace(/\n+/g, ' ')}")`}: ${comment.md.replace(/\n+/g, ' ')}`);
     }
   }
   if (definitions.length > 0) body = `${body}${body === '' ? '' : '\n\n'}${definitions.join('\n')}`;
-  return { body, notes, nextFootnote };
+  return { body, notes, nextFootnote, missing };
 }
 
 function directText(element: XmlElement | undefined): string {
@@ -517,6 +545,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
         const linkedComments = await readLinkedComments(archive, `${data}/content.comments`);
         const linked = applyLinkedComments(stripped.body, content.links, linkedComments, stripped.nextFootnote);
         body = linked.body;
+        if (linked.missing > 0) losses.push({ code: 'comments', title: declaredTitle, count: linked.missing });
         rtfComments = [content.comments, ...stripped.notes, ...linked.notes].filter((part) => part !== '').join('\n\n');
         placeholders += content.placeholders;
         losses.push(...content.losses.map((loss) => ({ ...loss, title: declaredTitle })));
