@@ -21,6 +21,7 @@ export interface ScrivenerLoss {
   readonly snapshotKey?: string;
   readonly snapshotOrdinal?: number;
   readonly snapshotCount?: number;
+  readonly snapshotDocumentId?: string;
 }
 
 export interface ScrivenerCustomValue {
@@ -627,7 +628,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
       if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return at - bt;
       return a.index - b.index;
     }).map((entry, ordinal) => [entry.index, ordinal] as const));
-    const keyedLoss = (loss: ScrivenerLoss, scanKey: string, index: number): ScrivenerLoss => ({ ...loss, snapshotKey: scanKey, snapshotOrdinal: ordinalByIndex.get(index), snapshotCount: meta.length });
+    const keyedLoss = (loss: ScrivenerLoss, scanKey: string, index: number): ScrivenerLoss => ({ ...loss, snapshotKey: scanKey, snapshotOrdinal: ordinalByIndex.get(index), snapshotCount: meta.length, snapshotDocumentId: id });
     const out: ScrivenerSnapshot[] = [];
     const indexFallback = (item: { title: string; date: string; text: string }, scanKey: string, index: number): ScrivenerSnapshot | undefined => {
       if (item.text === '') return undefined;
