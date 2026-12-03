@@ -697,10 +697,10 @@ function stripHarlowe(text: string, counts: Counts): string {
       const strings = quotedStrings(args);
       const target = strings[strings.length - 1]?.trim() ?? '';
       if (target !== '') {
-        const label = (strings.length > 1 ? strings[0] : target)?.trim() || target;
-        const clean = (value: string): string => value.replaceAll('[', '').replaceAll(']', '').replaceAll('\n', '');
-        if (hook !== undefined) out += stripHarlowe(hook, counts);
-        out += `[[${clean(label)}->${clean(target)}]]`;
+        const clean = (value: string): string => value.replaceAll('[', '').replaceAll(']', '').replaceAll('\n', ' ').replace(/\s+/g, ' ').trim();
+        const hookLabel = hook === undefined ? '' : clean(stripHarlowe(hook, counts));
+        const label = clean((strings.length > 1 ? strings[0] : target)?.trim() || target);
+        out += `[[${hookLabel || label}->${clean(target)}]]`;
         converted = true;
       }
     } else if (hook !== undefined) out += stripHarlowe(hook, counts);

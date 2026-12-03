@@ -249,7 +249,8 @@ describe('Harlowe, Chapbook and Snowman logic', () => {
   it('keeps the visible hook text of a click-goto choice', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(click-goto: "B")[Open the door]\n\n:: B\nDone.\n');
     expect(plan.container?.body).toContain('Open the door');
-    expect(plan.container?.body).toContain('+ [B] -> B');
+    expect(plan.container?.body).toContain('+ [Open the door] -> B');
+    expect((plan.container?.body.match(/Open the door/g) ?? [])).toHaveLength(1);
     expect(plan.report.choices).toBe(1);
   });
 
