@@ -61,8 +61,91 @@ describe('readScrivener', () => {
     expect(project.writingHistory).toBe(true);
     expect(flatten(project.research).find((node) => node.title === 'Characters')?.templateKind).toBe('character');
     expect(flatten(project.research).find((node) => node.title === 'Places')?.templateKind).toBe('place');
+    expect(opening?.snapshots).toHaveLength(3);
+    expect(opening?.snapshots.map((snapshot) => snapshot.title)).toEqual(['Workshop draft', 'Before agent edits', 'Third snapshot']);
+    expect(opening?.snapshots[0]?.date).toBe('2026-05-08 16:04:16 -0700');
+    expect(opening?.snapshots[0]?.body).toContain('Ullamco laboris nisi ut aliquid');
+    expect(opening?.snapshots[0]?.body).not.toContain('Changes after a snapshot');
+    expect(opening?.snapshots[1]?.body).toContain('Changes after a snapshot');
+    expect(opening?.snapshots[2]?.body).toContain('More changes after a second snapshot');
+    const allSnapshots = [...flatten(project.manuscript), ...flatten(project.research)].flatMap((node) => node.snapshots);
+    expect(allSnapshots).toHaveLength(8);
+    expect(allSnapshots.every((snapshot) => snapshot.title !== '' && snapshot.date !== '' && snapshot.body !== '')).toBe(true);
   });
 
+
+
+  it('reads snapshots from the versioned v3 and v2 member layouts', async () => {
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" ID="42" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const index = '<Snapshots Version="1.0"><Snapshot><Title>Second</Title><Date>2026-01-03 03:04:05 +0000</Date></Snapshot><Snapshot><Title>First</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>';
+    const rtf = (text: string): string => `{\\rtf1\\ansi ${text}\\par}`;
+    const files = [
+      { path: 'Book.scriv/Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Book.scriv/Files/Data/A/snapshots/index.xml', size: index.length, read: async () => encode(index) },
+      { path: 'Book.scriv/Files/Data/A/snapshots/2026-01-02-03-04-05+0000.rtf', size: 40, read: async () => encode(rtf('v3 first words')) },
+      { path: 'Book.scriv/Files/Data/A/snapshots/2026-01-03-03-04-05+0000.rtf', size: 40, read: async () => encode(rtf('v3 second words')) },
+    ];
+    const opened = openFolder(files);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const v3 = await readScrivener(opened.value);
+    expect(v3.ok).toBe(true);
+    if (!v3.ok) return;
+    expect(v3.value.manuscript[0]?.snapshots.map((snapshot) => snapshot.body)).toEqual(['v3 first words', 'v3 second words']);
+
+    const v2Files = files.slice(0, 2).map((file, index) => index === 1 ? { ...file, path: 'Book.scriv/Snapshots/42/index.xml' } : file).concat([
+      { path: 'Book.scriv/Snapshots/42/2026-01-02-03-04-05+0000.rtf', size: 40, read: async () => encode(rtf('v2 first words')) },
+      { path: 'Book.scriv/Snapshots/42/2026-01-03-03-04-05+0000.rtf', size: 40, read: async () => encode(rtf('v2 second words')) },
+    ]);
+    const openedV2 = openFolder(v2Files);
+    expect(openedV2.ok).toBe(true);
+    if (!openedV2.ok) return;
+    const v2 = await readScrivener(openedV2.value);
+    expect(v2.ok).toBe(true);
+    if (!v2.ok) return;
+    expect(v2.value.manuscript[0]?.snapshots.map((snapshot) => snapshot.body)).toEqual(['v2 first words', 'v2 second words']);
+  });
+
+
+  it('falls back to the plain snapshot index text when an RTF member is missing', async () => {
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const index = '<SnapshotIndexes Version="1.0"><Snapshot Date="2026-01-02 03:04:05 +0000"><Title>Indexed</Title><Text>plain indexed words</Text></Snapshot></SnapshotIndexes>';
+    const files = [
+      { path: 'Book.scriv/Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Book.scriv/Snapshots/A.snapshots/index.xml', size: index.length, read: async () => encode('<Snapshots Version="1.0"><Snapshot><Title>Indexed</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>') },
+      { path: 'Book.scriv/Snapshots/A.snapshots/snapshot.indexes', size: index.length, read: async () => encode(index) },
+    ];
+    const opened = openFolder(files);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.manuscript[0]?.snapshots[0]?.body).toBe('plain indexed words');
+    expect(result.value.losses.some((loss) => loss.code === 'snapshot-index' && loss.title === 'Scene / Indexed')).toBe(true);
+  });
+
+
+  it('names an untitled snapshot without losing its date or text', async () => {
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const index = '<Snapshots Version="1.0"><Snapshot><Title></Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>';
+    const rtf = '{\\rtf1\\ansi untitled snapshot words\\par}';
+    const files = [
+      { path: 'Book.scriv/Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Book.scriv/Files/Data/A/snapshots/index.xml', size: index.length, read: async () => encode(index) },
+      { path: 'Book.scriv/Files/Data/A/snapshots/2026-01-02-03-04-05+0000.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ];
+    const opened = openFolder(files);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.manuscript[0]?.snapshots[0]).toMatchObject({ title: 'Untitled snapshot', date: '2026-01-02 03:04:05 +0000', body: 'untitled snapshot words' });
+  });
 
   it('reads compile-inclusion omission rules without dropping ambiguous items', async () => {
     const scrivxPath = 'ScrivenerTesting.scrivx';

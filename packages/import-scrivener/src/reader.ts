@@ -13,11 +13,15 @@ const NOTE_CHARS = 50_000;
 const BODY_CHARS = 1_000_000;
 
 export interface ScrivenerLoss {
-  readonly code: 'truncated' | 'media' | 'compile-metadata' | 'formatting' | 'missing-document' | 'unreadable-document' | 'comments' | 'version';
+  readonly code: 'truncated' | 'media' | 'compile-metadata' | 'formatting' | 'missing-document' | 'unreadable-document' | 'comments' | 'snapshot' | 'snapshot-index' | 'version';
   readonly subject?: 'synopsis' | 'notes' | 'body' | 'media';
   readonly title?: string;
   readonly count?: number;
   readonly value?: string;
+  readonly snapshotKey?: string;
+  readonly snapshotOrdinal?: number;
+  readonly snapshotCount?: number;
+  readonly snapshotDocumentId?: string;
 }
 
 export interface ScrivenerCustomValue {
@@ -46,6 +50,15 @@ export interface ScrivenerTargets {
   readonly sessionWords?: number;
 }
 
+export interface ScrivenerSnapshot {
+  readonly title: string;
+  readonly date: string;
+  readonly body: string;
+  readonly words: number;
+  readonly scanKey: string;
+  readonly notes?: string;
+}
+
 export interface ScrivenerNode {
   readonly id: string;
   readonly type: 'folder' | 'text' | 'media';
@@ -65,6 +78,7 @@ export interface ScrivenerNode {
   /** The kind of the default child template Scrivener names for this folder, when that template is a sketch sheet. */
   readonly templateKind?: 'character' | 'place' | 'item';
   readonly includeInCompile: boolean;
+  readonly snapshots: readonly ScrivenerSnapshot[];
   readonly mediaExtension?: string;
   readonly children: readonly ScrivenerNode[];
 }
@@ -97,7 +111,7 @@ export interface ScrivenerImport {
   readonly assets: readonly ImportAsset[];
   readonly assetData: ReadonlyMap<string, Uint8Array>;
   readonly losses: readonly ScrivenerLoss[];
-  readonly scanExtra: readonly { readonly where: string; readonly text: string }[];
+  readonly scanExtra: readonly { readonly where: string; readonly text: string; readonly snapshotKey?: string }[];
 }
 
 export type ScrivenerError =
@@ -480,6 +494,41 @@ function projectPath(scrivx: string, tail: string): string {
   return root === '' ? tail : `${root}/${tail}`;
 }
 
+
+function snapshotFileName(date: string): string | undefined {
+  const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}):(\d{2}) ([+-]\d{4})$/.exec(date);
+  return match === null ? undefined : `${match[1]}-${match[2]}-${match[3]}-${match[4]}${match[5]}.rtf`;
+}
+
+function snapshotTime(date: string): number {
+  const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ([+-])(\d{2})(\d{2})$/.exec(date);
+  if (match === null) return Number.NaN;
+  return Date.parse(`${match[1]}T${match[2]}${match[3]}${match[4]}:${match[5]}`);
+}
+
+async function snapshotMeta(archive: ImportArchive, base: string): Promise<{ title: string; date: string; text: string }[]> {
+  const parse = async (name: string): Promise<{ title: string; date: string; text: string }[]> => {
+    const path = `${base}/${name}`;
+    if (archive.entry(path) === undefined) return [];
+    const read = await archive.read(path);
+    if (!read.ok) return [];
+    const xml = readXml(read.value);
+    if (!xml.ok) return [];
+    const out: { title: string; date: string; text: string }[] = [];
+    for (const snapshot of childElements(xml.document.root, 'Snapshot')) {
+      const date = directText(firstChild(snapshot, 'Date')) || snapshot.attributes.find((attribute) => attribute.local === 'Date')?.value || '';
+      if (date === '') continue;
+      const title = directText(firstChild(snapshot, 'Title')).trim() || snapshot.attributes.find((attribute) => attribute.local === 'Title')?.value.trim() || 'Untitled snapshot';
+      out.push({ title, date, text: directText(firstChild(snapshot, 'Text')) });
+    }
+    return out;
+  };
+  const index = await parse('index.xml');
+  const indexes = await parse('snapshot.indexes');
+  if (index.length === 0) return indexes;
+  return index.map((item) => ({ ...item, text: indexes.find((candidate) => candidate.date === item.date && candidate.title === item.title)?.text ?? item.text }));
+}
+
 function nodesDepth(children: readonly ScrivenerNode[]): number {
   return children.reduce((sum, node) => sum + 1 + nodesDepth(node.children), 0);
 }
@@ -499,7 +548,7 @@ function normaliseNode(node: ScrivenerNode): ScrivenerNode {
     title: node.synopsis?.split('\n')[0]?.trim() || node.body?.split(/\s+/).slice(0, 8).join(' ') || node.title,
     children: [],
   };
-  return { ...node, type: 'folder', body: undefined, customMetadata: [], references: [], collections: [], bookmarked: false, children: [child, ...children] };
+  return { ...node, type: 'folder', body: undefined, customMetadata: [], references: [], collections: [], bookmarked: false, snapshots: [], children: [child, ...children] };
 }
 
 
@@ -551,10 +600,85 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
   const templateKinds = new Map<string, 'character' | 'place' | 'item'>();
   let documentTargets = 0;
   const losses: ScrivenerLoss[] = [];
-  const scanExtra: { where: string; text: string }[] = [];
+  const scanExtra: { where: string; text: string; snapshotKey?: string }[] = [];
   const assets: ImportAsset[] = [];
   const assetData = new Map<string, Uint8Array>();
   let placeholders = 0;
+  let snapshotSequence = 0;
+
+  const readSnapshots = async (id: string, legacyId: string, data: string, declaredTitle: string): Promise<readonly ScrivenerSnapshot[]> => {
+    const snapshotIds = [...new Set([id, legacyId].filter((part) => part !== ''))];
+    const bases = [
+      `${data}/snapshots`,
+      ...snapshotIds.flatMap((snapshotId) => [projectPath(scrivx, `Snapshots/${snapshotId}.snapshots`), projectPath(scrivx, `Snapshots/${snapshotId}`)]),
+    ];
+    const base = bases.find((candidate) => archive.entries.some((entry) => entry.path.startsWith(`${candidate}/`)));
+    if (base === undefined) return [];
+    const meta = await snapshotMeta(archive, base);
+    if (meta.length === 0) return [];
+    const rtfPaths = archive.entries.map((entry) => entry.path).filter((path) => path.startsWith(`${base}/`) && /\.rtf$/i.test(path)).sort();
+    const usedPaths = new Set<string>();
+    const exactDates = meta.map((item) => snapshotFileName(item.date)).filter((name) => name !== undefined);
+    // Some serialisations do not use date filenames. Only then pair the complete ordered RTF set by index;
+    // when date-named members are partly present, a missing exact name is a loss rather than a guessed mismatch.
+    const exactMatches = exactDates.filter((name) => rtfPaths.some((path) => path.endsWith(`/${name}`))).length;
+    const ordinalByIndex = new Map(meta.map((item, index) => ({ item, index })).sort((a, b) => {
+      const at = snapshotTime(a.item.date);
+      const bt = snapshotTime(b.item.date);
+      if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return at - bt;
+      return a.index - b.index;
+    }).map((entry, ordinal) => [entry.index, ordinal] as const));
+    const keyedLoss = (loss: ScrivenerLoss, scanKey: string, index: number): ScrivenerLoss => ({ ...loss, snapshotKey: scanKey, snapshotOrdinal: ordinalByIndex.get(index), snapshotCount: meta.length, snapshotDocumentId: id });
+    const out: ScrivenerSnapshot[] = [];
+    const indexFallback = (item: { title: string; date: string; text: string }, scanKey: string, index: number): ScrivenerSnapshot | undefined => {
+      if (item.text === '') return undefined;
+      const capped = cap(item.text, BODY_CHARS);
+      const body = capped.text;
+      losses.push(keyedLoss({ code: 'snapshot-index', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
+      if (capped.truncated) losses.push(keyedLoss({ code: 'truncated', subject: 'body', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
+      return { title: item.title, date: item.date, body, words: wordsIn(body), scanKey };
+    };
+    for (const [index, item] of meta.entries()) {
+      const scanKey = `snapshot-${snapshotSequence++}`;
+      const named = snapshotFileName(item.date);
+      const exact = named === undefined ? undefined : rtfPaths.find((candidate) => !usedPaths.has(candidate) && candidate.endsWith(`/${named}`));
+      const path = named === undefined
+        ? rtfPaths.find((candidate) => !usedPaths.has(candidate))
+        : exact ?? (exactMatches === 0 && rtfPaths.length === meta.length ? rtfPaths[index] : undefined);
+      if (path === undefined) {
+        const fallback = indexFallback(item, scanKey, index);
+        if (fallback !== undefined) out.push(fallback);
+        else losses.push(keyedLoss({ code: 'snapshot', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
+        continue;
+      }
+      usedPaths.add(path);
+      const read = await readRtfFile(archive, path, `import:scrivener-${id}-snapshot-${index}-`);
+      if (read === undefined) {
+        const fallback = indexFallback(item, scanKey, index);
+        if (fallback !== undefined) out.push(fallback);
+        else losses.push(keyedLoss({ code: 'snapshot', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
+        continue;
+      }
+      const used = [...read.markdown.matchAll(/\[\^(\d+)\]/g)].reduce((max, match) => Math.max(max, Number(match[1])), 0);
+      const stripped = stripScrivenerMarkers(read.markdown, used + 1);
+      const linked = applyLinkedComments(stripped.body, read.links, read.blockTexts, [], stripped.nextFootnote);
+      const body = linked.body;
+      if (linked.missing > 0) losses.push(keyedLoss({ code: 'comments', title: `${declaredTitle} snapshot “${item.title}”`, count: linked.missing }, scanKey, index));
+      const notes = [read.comments, ...stripped.notes, ...linked.notes].filter((part) => part !== '').join('\n\n');
+      placeholders += read.placeholders;
+      losses.push(...read.losses.map((loss) => keyedLoss({ ...loss, title: `${declaredTitle} snapshot “${item.title}”` }, scanKey, index)));
+      scanExtra.push(...read.scan.map((extra) => ({ where: `${declaredTitle}: snapshot “${item.title}”: ${extra.where}`, text: extra.text, snapshotKey: scanKey })));
+      assets.push(...read.assets);
+      for (const [ref, bytes] of read.assetData) assetData.set(ref, bytes);
+      out.push({ title: item.title, date: item.date, body, words: wordsIn(body), scanKey, ...(notes === '' ? {} : { notes }) });
+    }
+    return out.map((snapshot, index) => ({ snapshot, index })).sort((a, b) => {
+      const at = snapshotTime(a.snapshot.date);
+      const bt = snapshotTime(b.snapshot.date);
+      if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return at - bt;
+      return a.index - b.index;
+    }).map((entry) => entry.snapshot);
+  };
 
   const readNode = async (element: XmlElement): Promise<ScrivenerNode> => {
     const id = element.attributes.find((attribute) => attribute.local === 'UUID')?.value ?? '';
@@ -621,6 +745,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     }
     const children = await Promise.all(childElements(firstChild(element, 'Children') ?? EMPTY_ELEMENT, 'BinderItem').map(readNode));
     const title = declaredTitle !== '' ? declaredTitle : (synopsisCap.text.split('\n')[0]?.trim() || body.split(/\s+/).slice(0, 8).join(' ') || 'Untitled');
+    const snapshots = binderType === 'DraftFolder' || binderType === 'ResearchFolder' || binderType === 'TrashFolder' ? [] : await readSnapshots(id, legacyId, data, title);
     if (media) losses.push({ code: 'media', subject: 'media', title });
     const extension = directText(firstChild(meta ?? EMPTY_ELEMENT, 'FileExtension'));
     const templateKind = templateKinds.get(directText(firstChild(element, 'DefaultChildTemplateUUID')));
@@ -648,6 +773,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
       })(),
       ...(templateKind === undefined ? {} : { templateKind }),
       includeInCompile: include,
+      snapshots,
       ...(extension === '' ? {} : { mediaExtension: extension }),
       children,
     };
