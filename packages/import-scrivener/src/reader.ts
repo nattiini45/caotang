@@ -188,6 +188,25 @@ function stripScrivenerMarkers(markdown: string, startFootnote: number): { body:
   const definitions: string[] = [];
   let nextFootnote = startFootnote;
 
+  body = body.replace(/\\_(?:annot|comm|inl)[\s\S]*?_Scrv_(?:annot|comm|inl)\s?/g, (match, offset: number, whole: string) => {
+    const inner = match.replace(/^\\_(?:annot|comm|inl)/, '').replace(/_Scrv_(?:annot|comm|inl)\s?$/, '');
+    const at = inner.lastIndexOf('=');
+    const text = at < 0 ? inner : inner.slice(at + 1);
+    const before = whole.slice(0, offset).replace(/[*_`\\[\]]/g, '');
+    const anchor = before.trim().split(/\s+/).slice(-8).join(' ');
+    const note = markerText(text);
+    if (note !== '') notes.push(`> Annotation${anchor === '' ? '' : ` (near "${anchor}")`}: ${note}`);
+    return '';
+  });
+
+  body = body.replace(/\\_fn=([\s\S]*?)_Scrv_fn/g, (_match, text: string) => {
+    const label = `[^${nextFootnote}]`;
+    nextFootnote += 1;
+    const note = markerText(text);
+    if (note !== '') definitions.push(`${label}: ${note}`);
+    return label;
+  });
+
   body = body.replace(/\\\\Scrv_(?:annot|comm|inl)[\s\S]*?\\\\end_Scrv_(?:annot|comm|inl)\s?/g, (match, offset: number, whole: string) => {
     const text = /\\\\text=([\s\S]*?)\\\\end_Scrv/.exec(match)?.[1] ?? '';
     const before = whole.slice(0, offset).replace(/[*_`\\[\]]/g, '');

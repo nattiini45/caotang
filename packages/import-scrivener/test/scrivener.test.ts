@@ -322,4 +322,25 @@ describe('readScrivener', () => {
     expect(result.value.manuscript[0]?.body).toContain('an**chor** words[^1] after');
   });
 
+
+  it('strips unescaped Scrivener inline markers after generic RTF decoding', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\Scrv_annot \color={\R=1.000000\G=0.000000\B=0.000000} \text=Remember this\end_Scrv_annot} middle {\Scrv_fn=Footnote text\end_Scrv_fn} after\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const scene = result.value.manuscript[0];
+    expect(scene?.body).toContain('Before middle [^1] after');
+    expect(scene?.body).toContain('[^1]: Footnote text');
+    expect(scene?.body).not.toContain('Scrv');
+    expect(scene?.notes).toContain('> Annotation (near "Before"): Remember this');
+  });
+
 });

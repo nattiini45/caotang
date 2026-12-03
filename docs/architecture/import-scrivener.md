@@ -31,7 +31,7 @@
 
 ## 2.2 Annotations, comments, footnotes and placeholders
 
-- Inline `Scrv_annot`, `Scrv_comm` and `Scrv_inl` ranges never survive into prose. Their text becomes a quote in the item's notes, anchored by up to eight words before the range. Inline `Scrv_fn` ranges become Markdown footnote references with their definitions at the end of the document.
+- Inline `Scrv_annot`, `Scrv_comm` and `Scrv_inl` ranges never survive into prose, whether the file stores them as escaped plain text or as the legacy unescaped spelling generic RTF decoding mangles. Their text becomes a quote in the item's notes, anchored by up to eight words before the range. Inline `Scrv_fn` ranges become Markdown footnote references with their definitions at the end of the document.
 - A `HYPERLINK "scrivcmt://<uuid>"` field keeps its anchor words in prose and resolves the uuid in `content.comments`. A sidecar footnote becomes the same kind of Markdown footnote; any other sidecar comment becomes an anchored note. The comment author and colour are dropped. Missing or unreadable sidecar content leaves the anchor as ordinary text and is reported as a named comment loss.
 - Scrivener's `<$Scr_H::n>` and `<$Scr_Ps::n>` style markers never survive. Where the paragraph's RTF stylesheet name names a heading-like or quote-like style, the marked content becomes heading or quote Markdown; otherwise the markers are removed and the text is kept. Other `<$…>` placeholders, including project and image placeholders, are kept as literal text and counted in the preview report.
 
