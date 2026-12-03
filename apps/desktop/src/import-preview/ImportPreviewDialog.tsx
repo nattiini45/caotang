@@ -565,7 +565,12 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
                       }}
                     />
                     {networkLabel(option)}
-                    {option.detail === undefined ? null : <span className="import-preview-muted">{option.detail}</span>}
+                    {option.detail === undefined ? null : (
+                      <>
+                        {' '}
+                        <span className="import-preview-muted">{option.detail}</span>
+                      </>
+                    )}
                   </label>
                 ))}
               </fieldset>

@@ -93,6 +93,8 @@ export interface RtfLink {
   readonly target: string;
   /** The link's shown text, which stays in the block. */
   readonly text: string;
+  /** UTF-16 offset of the shown text inside its block's plain text. */
+  readonly plainOffset: number;
 }
 
 export interface RtfImport {
@@ -1403,9 +1405,12 @@ class Reader {
     const start = field.start;
     const para = sink.para;
     if (start === undefined || start.para !== para) {
-      if (target.length > 0) this.links.push({ blockIndex: this.blocks.length, target, text: '' });
+      if (target.length > 0) this.links.push({ blockIndex: this.blocks.length, target, text: '', plainOffset: 0 });
       return;
     }
+    const before = plainOf(para.runs.slice(0, start.run));
+    const leading = (/^\s*/.exec(plainOf(para.runs))?.[0] ?? '').length;
+    const plainOffset = Math.max(0, before.length - leading);
     const inner = para.runs.slice(start.run);
     const text = plainOf(inner);
     if (target.length > 0 && !internal && isSafeLinkTarget(target) && /^(https?:|mailto:)/i.test(target) && inner.length > 0) {
@@ -1413,7 +1418,7 @@ class Reader {
       return;
     }
     if (target.length > 0) {
-      this.links.push({ blockIndex: this.blocks.length, target: internal ? `#${target}` : target, text });
+      this.links.push({ blockIndex: this.blocks.length, target: internal ? `#${target}` : target, text, plainOffset });
       if (!/^scrivcmt:/i.test(target)) this.loss('field', internal ? 'Links to a place inside the document are kept as their text.' : 'Links to targets other than web and mail addresses are kept as their text.');
     }
   }

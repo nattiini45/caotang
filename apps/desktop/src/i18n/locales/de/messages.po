@@ -2656,6 +2656,11 @@ msgstr "{placed, plural, one {# Bild platziert.} other {# Bilder platziert.}}"
 msgid "{placedCount, plural, one {# page placed} other {# pages placed}} of {total, plural, one {# photograph} other {# photographs}}."
 msgstr "{placedCount, plural, one {# Seite platziert} other {# Seiten platziert}} von {total, plural, one {# Foto} other {# Fotos}}."
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{placeholderCount, plural, one {# Scrivener placeholder is kept as text} other {# Scrivener placeholders are kept as text}}"
+msgstr "{placeholderCount, plural, one {# Scrivener-Platzhalter bleibt als Text erhalten} other {# Scrivener-Platzhalter bleiben als Text erhalten}}"
+
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "{posts, plural, one {# post became a section of its page} other {# posts became sections of their pages}}"
@@ -3097,6 +3102,26 @@ msgstr "{skippedCount, plural, one {Archiv und Papierkorb importieren (# Dokumen
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{smallCaps, plural, one {# small-caps run lost its capitals} other {# small-caps runs lost their capitals}}"
 msgstr "{smallCaps, plural, one {# Kapitälchen-Lauf verlor seine Großbuchstaben} other {# Kapitälchen-Läufe verloren ihre Großbuchstaben}}"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{snapshotIncluded, plural, one {# Scrivener snapshot becomes a Research document} other {# Scrivener snapshots become Research documents}}"
+msgstr "{snapshotIncluded, plural, one {# Scrivener-Schnappschuss wird ein Recherche-Dokument} other {# Scrivener-Schnappschüsse werden Recherche-Dokumente}}"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{snapshotOptionCount, plural, one {Import # snapshot} other {Import # snapshots}}"
+msgstr "{snapshotOptionCount, plural, one {# Schnappschuss importieren} other {# Schnappschüsse importieren}}"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{snapshotOptionWords} words."
+msgstr "{snapshotOptionWords} Wörter."
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{snapshotSkipped, plural, one {# snapshot stays out by the preview choice} other {# snapshots stay out by the preview choice}}"
+msgstr "{snapshotSkipped, plural, one {# Schnappschuss bleibt durch die Vorschau-Wahl ausgelassen} other {# Schnappschüsse bleiben durch die Vorschau-Wahl ausgelassen}}"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
@@ -4166,6 +4191,11 @@ msgstr "Ein höheres Budget vergrößert das Kontextfenster dieses Modells nicht
 #: packages/coherence/src/checks/comic.ts
 msgid "coherence.comic.coverageStaleDocument"
 msgstr "Eine Zeile auf Seite {page} wurde anhand eines Skripts lettert, nicht anhand des Skripts, das dieses Buch verwendet. Lettern Sie die Seite noch einmal anhand des Skripts dieses Buches."
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
+msgstr "Ein verknüpfter Kommentar oder eine verknüpfte Fußnote in „{title}“ konnte nicht gelesen werden; der Anker bleibt als Text erhalten."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
@@ -5259,7 +5289,9 @@ msgid "Aliases"
 msgstr "Aliase"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "All"
 msgstr "Alle"
 
@@ -14302,6 +14334,31 @@ msgstr "Neu:"
 msgid "Newer text is already saved for this document. Your words are kept in this tab. Copy your unsaved text somewhere safe before reloading."
 msgstr "Für dieses Dokument ist bereits neuerer Text gespeichert. Ihre Wörter bleiben in diesem Tab. Kopieren Sie Ihren ungespeicherten Text vor dem Neuladen an einen sicheren Ort."
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Newest 1"
+msgstr "Neuester 1"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Newest 10"
+msgstr "Neueste 10"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Newest 2"
+msgstr "Neueste 2"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Newest 3"
+msgstr "Neueste 3"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Newest 5"
+msgstr "Neueste 5"
+
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "Next"
@@ -20514,6 +20571,26 @@ msgstr "Kleine Miniaturansichten, nur Bilder"
 msgid "SmartType"
 msgstr "SmartType"
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Snapshot text carries {snapshotWordText} words."
+msgstr "Schnappschuss-Texte enthalten {snapshotWordText} Wörter."
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Snapshot titles"
+msgstr "Schnappschusstitel"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Snapshots"
+msgstr "Schnappschüsse"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "Snapshots per document"
+msgstr "Schnappschüsse je Dokument"
+
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Some call outcomes were not saved before the interruption. Their allowance stays reserved; it is not reported as actual usage."
@@ -23935,6 +24012,11 @@ msgstr "Die Token-Zahlen der Prüfung enthalten Schätzungen."
 msgid "The review’s token counts were reported by the provider."
 msgstr "Die Token-Zahlen der Prüfung wurden vom Anbieter gemeldet."
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "The RTF text of the snapshot “{title}” is missing or unreadable; its plain index text is used instead."
+msgstr "Der RTF-Text des Schnappschusses „{title}“ fehlt oder ist unlesbar; stattdessen wird sein einfacher Indextext verwendet."
+
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The RTFD package could not be read: {problem}"
@@ -24316,6 +24398,11 @@ msgstr "Der Skill konnte nicht gelesen werden: {reason}"
 #: apps/desktop/src/components/Workspace.tsx
 msgid "the Skills panel"
 msgstr "das Skills-Panel"
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "The snapshot “{title}” could not be read and stays out."
+msgstr "Der Schnappschuss „{title}“ konnte nicht gelesen werden und bleibt ausgelassen."
 
 #. Interpolated values: episodeTitle, speaker
 #. js-lingui-explicit-id
