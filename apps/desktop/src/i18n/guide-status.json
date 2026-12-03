@@ -91,6 +91,10 @@
           "hash": "0ec2dd7e",
           "anchor": "sprecher-in-einem-drehbuch-und-seinem-dialog"
         },
+        "the-agent": {
+          "hash": "0185653a",
+          "anchor": "der-agent"
+        },
         "agent-instructions-and-memory": {
           "hash": "f71db44f",
           "anchor": "anweisungen-und-gedächtnis-des-agenten"
@@ -123,9 +127,17 @@
           "hash": "34b31ae7",
           "anchor": "caotang-auf-einem-telefon-oder-tablet-verwenden"
         },
+        "the-modern-interface": {
+          "hash": "3b27270a",
+          "anchor": "die-moderne-oberfläche"
+        },
         "settings": {
           "hash": "eabf628a",
           "anchor": "einstellungen"
+        },
+        "keyboard": {
+          "hash": "df4fccdd",
+          "anchor": "tastatur"
         },
         "attaching-your-writing-in-an-ai-tool": {
           "hash": "469bae76",
@@ -146,6 +158,10 @@
         "when-something-seems-wrong": {
           "hash": "202e1e52",
           "anchor": "wenn-etwas-nicht-stimmt"
+        },
+        "what-is-not-in-this-build-yet": {
+          "hash": "dd387933",
+          "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }
     }

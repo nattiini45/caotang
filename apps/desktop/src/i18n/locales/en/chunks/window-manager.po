@@ -13,10 +13,12 @@ msgid "{n} closed"
 msgstr "{n} closed"
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{n} focused"
 msgstr "{n} focused"
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
@@ -30,6 +32,9 @@ msgstr "{n} maximised"
 msgid "{n} minimised"
 msgstr "{n} minimised"
 
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
@@ -65,6 +70,7 @@ msgid "{name} moved to another window"
 msgstr "{name} moved to another window"
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{name} opened"
 msgstr "{name} opened"
@@ -73,6 +79,11 @@ msgstr "{name} opened"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{name} put back"
 msgstr "{name} put back"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name} window"
+msgstr "{name} window"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -85,25 +96,40 @@ msgid "{name}: use the arrow keys, then press Enter"
 msgstr "{name}: use the arrow keys, then press Enter"
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Activity"
+msgstr "Activity"
+
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Agent"
 msgstr "Agent"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Arrange"
+msgstr "Arrange"
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Arrange beside the agent"
 msgstr "Arrange beside the agent"
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Arrange in a grid"
 msgstr "Arrange in a grid"
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Arrange in three columns"
 msgstr "Arrange in three columns"
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Arrange side by side"
@@ -114,6 +140,12 @@ msgstr "Arrange side by side"
 msgid "Binder"
 msgstr "Binder"
 
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Board"
+msgstr "Board"
+
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Close"
@@ -131,14 +163,36 @@ msgstr "Close tab"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Close the others"
+msgstr "Close the others"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Close the window in front"
+msgstr "Close the window in front"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Codex"
+msgstr "Codex"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Dismiss"
 msgstr "Dismiss"
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Findings"
+msgstr "Findings"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Grid: {list}"
 msgstr "Grid: {list}"
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Maximise"
@@ -151,6 +205,12 @@ msgstr "Maximise {title}"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Maximise the window in front"
+msgstr "Maximise the window in front"
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Minimise"
 msgstr "Minimise"
 
@@ -158,6 +218,11 @@ msgstr "Minimise"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Minimise {title}"
 msgstr "Minimise {title}"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Minimise the window in front"
+msgstr "Minimise the window in front"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -173,6 +238,18 @@ msgstr "Move tab to new window"
 #: apps/desktop/src/components/shell/windows/tab-strip.tsx
 msgid "Move to new window"
 msgstr "Move to new window"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Next window"
+msgstr "Next window"
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Open"
+msgstr "Open"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -196,6 +273,17 @@ msgstr "Page"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Pictures"
+msgstr "Pictures"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Previous window"
+msgstr "Previous window"
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Restore"
 msgstr "Restore"
 
@@ -209,6 +297,11 @@ msgstr "Restore {title}"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Scene info"
 msgstr "Scene info"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Search…"
+msgstr "Search…"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -226,14 +319,22 @@ msgid "Size"
 msgstr "Size"
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Snap to the end half"
 msgstr "Snap to the end half"
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Snap to the start half"
 msgstr "Snap to the start half"
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Start"
+msgstr "Start"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -242,8 +343,28 @@ msgstr "the agent"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "the codex"
+msgstr "the codex"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "the corkboard"
+msgstr "the corkboard"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "The page is closed. Your work is saved."
 msgstr "The page is closed. Your work is saved."
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "the pictures"
+msgstr "the pictures"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "the timeline"
+msgstr "the timeline"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -257,6 +378,17 @@ msgstr "Three columns: {list}"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Timeline"
+msgstr "Timeline"
+
+#. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Trace"
+msgstr "Trace"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Untitled"
 msgstr "Untitled"
 
@@ -265,6 +397,7 @@ msgstr "Untitled"
 msgid "window"
 msgstr "window"
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Window"
@@ -284,6 +417,11 @@ msgstr "Windows"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Windows for things that no longer exist were not reopened."
 msgstr "Windows for things that no longer exist were not reopened."
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Write"
+msgstr "Write"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx

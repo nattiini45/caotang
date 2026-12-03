@@ -68,6 +68,13 @@ export interface SetupOptions {
   readonly scheme?: 'light' | 'dark';
   /** Reduce transparency in Appearance (`caotang.modern.transparency`). */
   readonly solid?: boolean;
+  /** Modern's Windows switch on (`caotang.modern.windows`): the windowed desktop (window-manager.md). */
+  readonly windowed?: boolean;
+}
+
+/** Whether the windowed desktop is showing. */
+async function windowed(page: Page): Promise<boolean> {
+  return (await page.getByTestId('windowed-desktop').count()) > 0;
 }
 
 /**
@@ -183,11 +190,12 @@ export const test = base.extend<{ setup: Setup }, { builtState: (setup: Exclude<
 export async function setUp(page: Page, setup: Setup, options: SetupOptions = {}): Promise<void> {
   await storageKept(page, options.banner !== true);
   await page.addInitScript(
-    ({ scheme, solid }: { scheme: string | null; solid: boolean }) => {
+    ({ scheme, solid, windows }: { scheme: string | null; solid: boolean; windows: boolean }) => {
       if (scheme !== null) localStorage.setItem('caotang.theme', scheme);
       if (solid) localStorage.setItem('caotang.modern.transparency', 'reduced');
+      if (windows) localStorage.setItem('caotang.modern.windows', 'on');
     },
-    { scheme: options.scheme ?? null, solid: options.solid === true },
+    { scheme: options.scheme ?? null, solid: options.solid === true, windows: options.windowed === true },
   );
   if (setup === 'home') {
     await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
@@ -207,6 +215,7 @@ export async function setUp(page: Page, setup: Setup, options: SetupOptions = {}
   if (setup === 'findings') await binderTitle(page, FINDINGS_SCENE).click();
   if (setup === 'draft') await binderTitle(page, DRAFT_SCENE).click();
   await switchToModern(page);
+  if (options.windowed === true) await expect(page.getByTestId('windowed-desktop')).toHaveAttribute('data-layout-save', /saved|pending/);
 }
 
 /**
@@ -214,6 +223,10 @@ export async function setUp(page: Page, setup: Setup, options: SetupOptions = {}
  * to close: the pointer rests on the tab bar first, which keeps it open, and a closed (or closing) one is opened with Manuscript.
  */
 export async function showBinder(page: Page): Promise<void> {
+  if (await windowed(page)) {
+    await expect(page.getByTestId('wm-window-binder').getByRole('tree', { name: 'Binder' })).toBeVisible();
+    return;
+  }
   const tree = page.getByRole('tree', { name: 'Binder' });
   const nav = page.getByTestId('modern-binder');
   await page.getByTestId('modern-binder-bar').hover();
@@ -228,6 +241,7 @@ export async function showBinder(page: Page): Promise<void> {
  * #307 has it, so a writer presses Manuscript again: the walk does the same, up to three times.
  */
 export async function closeBinder(page: Page): Promise<void> {
+  if (await windowed(page)) return;
   const nav = page.getByTestId('modern-binder');
   const manuscript = page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true });
   await expect(async () => {
@@ -310,7 +324,7 @@ async function staleTab(page: Page): Promise<void> {
     [projectId, sceneId] as const,
   );
   await other.close();
-  const text = page.locator('#modern-page').getByRole('textbox', { name: 'Document text' });
+  const text = page.locator(`${(await windowed(page)) ? '[data-testid="wm-window-document"]' : '#modern-page'}`).getByRole('textbox', { name: 'Document text' });
   await text.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' More from here.');
@@ -319,13 +333,16 @@ async function staleTab(page: Page): Promise<void> {
 
 /** Asks the demo agent (no key: the built-in demo provider) for its draft from the agent window: the draft waits in the ghost bar. */
 async function demoDraft(page: Page): Promise<Locator> {
-  await page.getByRole('navigation', { name: 'Views and tools' }).getByRole('button', { name: 'Ask', exact: true }).click();
-  const agent = page.getByRole('complementary', { name: 'Agent' });
+  const desktop = await windowed(page);
+  if (desktop) await page.getByRole('toolbar', { name: 'Windows' }).getByRole('button', { name: 'Agent', exact: true }).click();
+  else await page.getByRole('navigation', { name: 'Views and tools' }).getByRole('button', { name: 'Ask', exact: true }).click();
+  const agent = desktop ? page.getByTestId('wm-window-agent') : page.getByRole('complementary', { name: 'Agent' });
   const field = agent.getByRole('combobox', { name: 'Intent' });
   await expect(field).toBeEnabled();
   await field.fill(DEMO_INTENTS.draftScene);
   await agent.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByTestId('ghost-bar')).toContainText(DRAFT_SCENE);
+  // The demo draft streams in before its bar shows; on a loaded runner that takes longer than the default expect.
+  await expect(page.getByTestId('ghost-bar')).toContainText(DRAFT_SCENE, { timeout: 20_000 });
   return agent;
 }
 
@@ -398,6 +415,11 @@ export async function runStep(page: Page, step: Step): Promise<void> {
     await locate(page, step.click).click(step.right === true ? { button: 'right' } : {});
   } else if ('type' in step) {
     await page.keyboard.type(step.type);
+  } else if ('start' in step) {
+    await page.getByTestId('wm-start').click();
+    const menu = page.getByRole('menu', { name: 'Start' });
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: step.start, exact: true }).click();
   } else if ('binder' in step) {
     await showBinder(page);
   } else if ('provoke' in step) {
@@ -414,10 +436,10 @@ export async function runStep(page: Page, step: Step): Promise<void> {
   }
 }
 
-/** Walks a route from its setup. */
-export async function walk(page: Page, setup: Setup, route: Route): Promise<void> {
+/** Walks a route from its setup; `windowed` walks it on the windowed desktop (MODERN_HOMES' windowed column, W-4). */
+export async function walk(page: Page, setup: Setup, route: Route, options: { windowed?: boolean } = {}): Promise<void> {
   const banner = route.steps.some((step) => 'provoke' in step && step.provoke === 'storage-banner');
-  await setUp(page, route.setup ?? setup, { banner });
+  await setUp(page, route.setup ?? setup, { banner, windowed: options.windowed === true });
   for (const step of route.steps) await runStep(page, step);
 }
 

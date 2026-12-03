@@ -12,6 +12,7 @@ import type { ZoomLevel } from '../../app/corkboard-model.js';
 import type { FindingView } from '../../app/findings-model.js';
 import type { NarrowPanel } from '../../app/narrow-model.js';
 import type { NewKind } from '../../app/new-menu.js';
+import type { PaletteWindowCommand } from '../../app/palette-model.js';
 import type { SaveState } from '../../app/session.js';
 import type { saveStateWords } from '../../app/integrity-model.js';
 import type { TargetProgress } from '../../app/session-progress.js';
@@ -162,4 +163,9 @@ export interface ShellRegions {
   readonly progress: ShellProgress;
   /** What the palette searches and runs (Modern only mounts it). */
   readonly search: ShellSearch;
+  /**
+   * The windowed desktop's window commands, which its palette lists and runs (window-manager.md §6.1). Only the regions the desktop hands
+   * its own palette carry them; `Workspace` never sets them.
+   */
+  readonly windows?: { readonly commands: readonly PaletteWindowCommand[]; readonly run: (id: string) => void };
 }

@@ -9,7 +9,7 @@
 /* lingui-set comment="Windowed desktop: windows and the taskbar." */
 
 import { t } from '@lingui/core/macro';
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu';
+import { Menu, MenuContent, MenuContextTrigger, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu';
 import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar';
 import {
   clampRect,
@@ -30,34 +30,36 @@ import {
   type Rect,
   type Size,
   type SnapZone,
-  type SurfaceKind,
   type WindowAction,
   type WindowRecord,
-  windowId,
 } from '@caotang/windows';
 import { nodeById } from '@caotang/store';
+import { flushSync } from 'react-dom';
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import './window-manager.css';
 
+import { onInspectorRequest } from '../../../app/inspector-request.js';
 import { MODAL_DIALOG_SELECTOR, isImeEnter, keyFacts, resolveKey } from '../../../app/keymap.js';
+import type { PaletteWindowCommand } from '../../../app/palette-model.js';
 import { resolveWindowKey } from '../../../app/window-keys.js';
+import { DocumentModeOutlet } from '../../DocumentModes.js';
 import { LazyBoundary } from '../../lazy-view.js';
 import type { ShellRegions } from '../regions.js';
 import type { ModernView } from '../modern/layout.js';
 import { PageContent } from '../modern/page-content.js';
+import { openPalette } from '../modern/requests.js';
+import type { ModernSlot } from '../modern/slots.js';
 import { PageShown } from '../../page-shown.js';
 import { sceneInfoState } from '../modern/scene-info-store.js';
 import { layoutSaver, loadLayout } from './layout-store.js';
+import { DESKTOP_KINDS, keepsWindow, kindOfCenter, kindOfRail, taskbarOrder, windowOf, type DesktopKind } from './surfaces.js';
 import type { TabDrop } from './tab-strip.js';
 
 /** The tab strip and its drag, with UI SDK's tabs, load beside the desktop as a chunk of their own (§11). */
 const TabStrip = lazy(async () => ({ default: (await import('./tab-strip.js')).TabStrip }));
 export { windowsCatalogueReady } from './window-catalogue.js';
 
-/** The surfaces the desktop has in this phase, in taskbar order; each is one window (§3.1). */
-const CORE: readonly SurfaceKind[] = ['binder', 'document', 'inspector', 'agent'];
-const DOCUMENT = windowId('document', '1');
 /** The first arrangement's page: a placeholder tab that gives way to the first document opened into its window (W-3). */
 const PAGE_TAB = 'page';
 const PRESET_KEYS = {
@@ -72,11 +74,11 @@ const MOVE_STEP = 16;
 type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 const EDGES: readonly Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
-function idOf(kind: SurfaceKind): string {
-  return kind === 'document' ? DOCUMENT : `${kind}:main`;
-}
+/** The arrangements Start, the window menu, the palette and Ctrl+Alt+1..4 offer (§5.5). */
+const ARRANGEMENTS = ['side-by-side', 'three-columns', 'grid', 'write-agent'] as const satisfies readonly PresetId[];
+type Arrangement = (typeof ARRANGEMENTS)[number];
 
-function openAction(kind: SurfaceKind, rect?: Rect): WindowAction {
+function openAction(kind: DesktopKind, rect?: Rect): WindowAction {
   if (kind === 'document') return { type: 'openDocument', node: PAGE_TAB, ...(rect ? { rect } : {}) };
   return { type: 'open', kind, key: 'main', ...(rect ? { rect } : {}) };
 }
@@ -129,14 +131,15 @@ interface KeyboardMode {
   rect: Rect;
 }
 
-type DesktopProps = { regions: ShellRegions; view: ModernView; notices: ReactNode; palette: ReactNode };
+/** `palette` is Modern's palette slot: the desktop draws it with its own window commands (§6.1). */
+type DesktopProps = { regions: ShellRegions; view: ModernView; notices: ReactNode; palette: ModernSlot | null };
 
 /** One desktop per project: opening another project in place mounts a fresh one, so a layout is only ever saved under its own project (§8). */
 export function WindowedDesktop(props: DesktopProps): ReactNode {
   return <ProjectDesktop key={props.regions.search.state.manifest.project.id} {...props} />;
 }
 
-function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): ReactNode {
+function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): ReactNode {
   const desktopRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef<Size | null>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
@@ -151,6 +154,8 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     setKeyboardModeState(next);
   };
   const lastFocus = useRef(new Map<string, HTMLElement>());
+  /** The window whose taskbar button opened the context menu. */
+  const [taskMenuFor, setTaskMenuFor] = useState<string | null>(null);
   const moveFocus = useRef(false);
   const { agentOpen, setAgentOpen } = regions.view;
   const agentOpenRef = useRef(agentOpen);
@@ -173,6 +178,20 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
           return t`Scene info`;
         case 'agent':
           return t`Agent`;
+        case 'board':
+          return t`Board`;
+        case 'timeline':
+          return t`Timeline`;
+        case 'codex':
+          return t`Codex`;
+        case 'pictures':
+          return t`Pictures`;
+        case 'findings':
+          return t`Findings`;
+        case 'activity':
+          return t`Activity`;
+        case 'trace':
+          return t`Trace`;
         case 'document': {
           const id = w.doc === undefined ? regions.search.activeDocId : w.doc.active;
           const node = id === null || id === PAGE_TAB ? undefined : nodeById(regions.search.state, id);
@@ -184,7 +203,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     },
     [regions.search.activeDocId, regions.search.state, regions.projectName],
   );
-  const titleOf = (kind: SurfaceKind): string => title({ id: idOf(kind), kind, key: 'main', rect: { x: 0, y: 0, w: 0, h: 0 }, state: 'normal', z: 0 });
+  const titleOf = (kind: DesktopKind): string => title({ id: windowOf(kind), kind, key: 'main', rect: { x: 0, y: 0, w: 0, h: 0 }, state: 'normal', z: 0 });
 
   const dispatch = useCallback(
     (action: WindowAction | ((layout: Layout, desktop: Size) => Layout), options: { focus?: boolean; say?: (w: string) => string } = {}): void => {
@@ -234,7 +253,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
       } else {
         const pruned = pruneLayout(
           stored.layout,
-          (w) => CORE.includes(w.kind) && (w.kind === 'document' || w.id === idOf(w.kind)),
+          keepsWindow,
           (node) => node === PAGE_TAB || nodeById(state, node) !== undefined,
         );
         next = reduceLayout(pruned.layout, { type: 'viewport', from: stored.desktop }, { desktop });
@@ -292,7 +311,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   useEffect(() => {
     if (layout === null) return;
     if (agentOpen && !agentWindowOpen && sizeRef.current !== null) dispatch(openAction('agent', agentRect(sizeRef.current)), { focus: true });
-    else if (!agentOpen && agentWindowOpen) dispatch({ type: 'close', id: idOf('agent') }, { focus: true });
+    else if (!agentOpen && agentWindowOpen) dispatch({ type: 'close', id: windowOf('agent') }, { focus: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentOpen]);
 
@@ -335,7 +354,9 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   }, [layout]);
 
   const close = (id: string): void => {
-    if (id === idOf('agent')) setAgentOpen(false);
+    if (id === windowOf('agent')) setAgentOpen(false);
+    // Closing the Timeline window leaves the timeline, so the next request for it opens the window again.
+    if (id === windowOf('timeline') && regions.view.center === 'timeline') regions.view.setCenter('editor');
     dispatch({ type: 'close', id }, { focus: true, say: (n) => t`${n} closed` });
   };
   const minimise = (id: string): void => dispatch({ type: 'minimise', id }, { focus: true, say: (n) => t`${n} minimised` });
@@ -344,7 +365,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
   const snap = (id: string, zone: SnapZone): void =>
     dispatch({ type: 'snap', id, zone }, { say: (n) => (zone === 'start-half' ? t`${n} snapped to the start half` : t`${n} snapped to the end half`) });
 
-  const launch = (kind: SurfaceKind, id: string = idOf(kind)): void => {
+  const launch = (kind: DesktopKind, id: string = windowOf(kind)): void => {
     const current = layoutRef.current;
     const w = current?.windows.find((x) => x.id === id);
     if (w === undefined) {
@@ -359,6 +380,70 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     if (current?.focused === w.id && w.state !== 'minimised') minimise(w.id);
     else dispatch({ type: 'focus', id: w.id }, { focus: true, say: (n) => (w.state === 'minimised' ? t`${n} restored` : t`${n} focused`) });
   };
+  /**
+   * Start's and the palette's open (§4): a closed kind opens, an open one comes to the front (restored if minimised), as a second open of
+   * the same id does (§3.3 rule 1). Documents go to the most recently raised document window.
+   */
+  const openKind = (kind: DesktopKind): void => {
+    const current = layoutRef.current;
+    if (current === null) return;
+    const name = titleOf(kind);
+    const existing =
+      kind === 'document'
+        ? [...current.windows].filter((w) => w.kind === 'document').sort((a, b) => b.z - a.z)[0]
+        : current.windows.find((w) => w.id === windowOf(kind));
+    if (existing !== undefined) {
+      if (current.focused === existing.id && existing.state !== 'minimised') {
+        document.getElementById(frameId(existing.id))?.focus();
+        return;
+      }
+      dispatch({ type: 'focus', id: existing.id }, { focus: true, say: (n) => (existing.state === 'minimised' ? t`${n} restored` : t`${n} focused`) });
+      return;
+    }
+    launch(kind);
+    setAnnouncement(t`${name} opened`);
+  };
+
+  // A view or a sidebar tab asked for anywhere (a mention chip shows the codex, Show in Findings, Open in timeline) opens its window
+  // (§3.1), and the workspace's view state goes back to the page, so the next request is a change again. Each request is its own:
+  // a sidebar tab never brings the timeline forward, nor the timeline a tab. The timeline stays chosen while its window is open,
+  // because leaving it can ask about waiting timeline changes; closing its window leaves it (`close` below).
+  const { rail, center, setRail, setCenter } = regions.view;
+  useEffect(() => {
+    if (layout === null) return;
+    const fromRail = kindOfRail(rail);
+    if (fromRail === null) return;
+    openKind(fromRail);
+    setRail('binder');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rail, layout === null]);
+  useEffect(() => {
+    if (layout === null) return;
+    const fromCenter = kindOfCenter(center);
+    if (fromCenter === null) return;
+    // A folder chosen in the binder (or a new chapter) brings an open Board forward on its cards; it never opens one over the page.
+    if (fromCenter !== 'board' || layoutRef.current?.windows.some((w) => w.kind === 'board') === true) openKind(fromCenter);
+    if (center !== 'timeline') setCenter('editor');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center, layout === null]);
+
+  // Scene info's requests (the palette's Scene info, the binder's Edit synopsis, the synopsis chord) open the Scene info window before
+  // the route focuses its field, so they answer here as Modern's popover does (#998).
+  const openKindRef = useRef(openKind);
+  useLayoutEffect(() => {
+    openKindRef.current = openKind;
+  });
+  useEffect(
+    () =>
+      onInspectorRequest((_detail, event) => {
+        if (layoutRef.current === null) return;
+        event.preventDefault();
+        flushSync(() => openKindRef.current('inspector'));
+      }),
+    [],
+  );
+
+
 
 
   const tabTitle = (node: NodeId): string => {
@@ -677,7 +762,7 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
     }
   };
 
-  const body = (kind: SurfaceKind): ReactNode => {
+  const body = (kind: WindowRecord['kind']): ReactNode => {
     switch (kind) {
       case 'binder':
         return (
@@ -690,6 +775,20 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
         return <LazyBoundary label={t`Scene info`}>{regions.inspector}</LazyBoundary>;
       case 'agent':
         return <LazyBoundary label={t`the agent`}>{regions.agentWindow}</LazyBoundary>;
+      case 'board':
+        return <LazyBoundary label={t`the corkboard`}>{regions.corkboard}</LazyBoundary>;
+      case 'timeline':
+        return <LazyBoundary label={t`the timeline`}>{regions.timeline}</LazyBoundary>;
+      case 'pictures':
+        return <LazyBoundary label={t`the pictures`}>{regions.pictures}</LazyBoundary>;
+      case 'codex':
+        return <LazyBoundary label={t`the codex`}>{regions.codex}</LazyBoundary>;
+      case 'findings':
+        return <LazyBoundary label={t`Findings`}>{regions.findings}</LazyBoundary>;
+      case 'activity':
+        return <LazyBoundary label={t`Activity`}>{regions.activity}</LazyBoundary>;
+      case 'trace':
+        return <LazyBoundary label={t`Trace`}>{regions.trace}</LazyBoundary>;
       default:
         return null;
     }
@@ -697,22 +796,22 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
 
   const documentOpen = layout?.windows.some((w) => w.kind === 'document') ?? false;
   const editors = layout === null ? new Set<string>() : mountedDocuments(layout);
-  // The views (Board, Timeline, Codex, Pictures, a media node's own view) show in the window that holds the open document, else in the
-  // most recent document window, until they become windows of their own (W-4).
-  const viewWindow =
+  // A media node's own view (a screenplay, a storyboard, a dialogue) shows in the window that holds the open document, else in the most
+  // recent document window; Board, Timeline, Codex and Pictures are windows of their own (W-4).
+  const mediaWindow =
     layout === null
       ? undefined
       : (layout.windows.find((w) => activeDocId !== null && w.doc?.tabs.includes(activeDocId) === true) ??
         [...layout.windows].filter((w) => w.doc !== undefined).sort((a, b) => b.z - a.z)[0]);
   /**
    * One document window's body: its active tab's own editor, which stays under this window for as long as the window lives (hidden, never
-   * moved, while the window is minimised), and the views in the window that shows them. A minimised window past the mounted-editor cap
-   * (W9) mounts nothing and reopens its document from disk when it comes back.
+   * moved, while the window is minimised), or the open media node's view in the window that shows it. A minimised window past the
+   * mounted-editor cap (W9) mounts nothing and reopens its document from disk when it comes back.
    */
   const documentBody = (w: WindowRecord): ReactNode => {
     const active = w.doc?.active ?? PAGE_TAB;
     if (!editors.has(w.id)) return <p className="wm-unloaded">{t`This window reopens its document when you bring it back.`}</p>;
-    const views = viewWindow?.id === w.id;
+    const views = mediaWindow?.id === w.id;
     const node = active === PAGE_TAB ? undefined : nodeById(regions.search.state, active);
     const ownMedia = views && regions.media !== null && (active === PAGE_TAB || active === activeDocId);
     if (node !== undefined && regions.isMedia?.(active) === true && !ownMedia) {
@@ -725,19 +824,108 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
         </div>
       );
     }
-    const center = views ? regions.view.center : 'editor';
-    const editorVisible = center === 'editor' && !ownMedia && !(views && view === 'codex');
+    const editorVisible = !ownMedia;
     const pageRegions: ShellRegions = {
       ...regions,
       editor: regions.editorFor === undefined ? regions.editor : regions.editorFor(node === undefined ? null : active, editorVisible),
       media: ownMedia ? regions.media : null,
-      view: views ? regions.view : { ...regions.view, center: 'editor' },
+      view: { ...regions.view, center: 'editor' },
     };
     return (
       <PageShown.Provider value={w.state !== 'minimised'}>
-        <PageContent regions={pageRegions} view={views ? view : 'write'} agentOnPage={false} />
+        {/* A media view's mode switch (Script / Source, Graph / Ink), which Modern puts in its top ornament. */}
+        {ownMedia ? <DocumentModeOutlet /> : null}
+        <PageContent regions={pageRegions} view="write" agentOnPage={false} />
       </PageShown.Provider>
     );
+  };
+
+  /** A kind by name, as Start lists it: the document window is **Write**, as Modern's view is. */
+  const kindName = (kind: DesktopKind): string => (kind === 'document' ? t`Write` : titleOf(kind));
+
+  /** The taskbar button's context menu (§4): the window it names, as its state allows; a closed window's button only opens it. */
+  const taskMenuItems = (): ReactNode => {
+    const w = layout?.windows.find((x) => x.id === taskMenuFor);
+    if (w === undefined) return <MenuItem value="open">{t`Open`}</MenuItem>;
+    return (
+      <>
+        {w.state === 'normal' ? null : <MenuItem value="restore">{t`Restore`}</MenuItem>}
+        {w.state === 'minimised' ? null : <MenuItem value="minimise">{t`Minimise`}</MenuItem>}
+        {w.state === 'maximised' ? null : <MenuItem value="maximise">{t`Maximise`}</MenuItem>}
+        <MenuItem value="snap-start">{t`Snap to the start half`}</MenuItem>
+        <MenuItem value="snap-end">{t`Snap to the end half`}</MenuItem>
+        <MenuSeparator />
+        <MenuItem value="close">{t`Close`}</MenuItem>
+        {(layout?.windows.length ?? 0) > 1 ? <MenuItem value="close-others">{t`Close the others`}</MenuItem> : null}
+      </>
+    );
+  };
+  const taskMenuAction = (value: string): void => {
+    const id = taskMenuFor;
+    if (id === null) return;
+    const w = layoutRef.current?.windows.find((x) => x.id === id);
+    if (w === undefined) {
+      const entry = taskbarOrder(layoutRef.current?.windows ?? []).find((e) => e.id === id);
+      if (value === 'open' && entry !== undefined) launch(entry.kind, id);
+      return;
+    }
+    if (value === 'restore') {
+      if (w.state === 'minimised') dispatch({ type: 'focus', id }, { focus: true, say: (n) => t`${n} restored` });
+      else dispatch({ type: 'restore', id }, { say: (n) => t`${n} restored` });
+    } else if (value === 'close-others') {
+      for (const other of layoutRef.current?.windows ?? []) if (other.id !== id) close(other.id);
+      dispatch({ type: 'focus', id }, { focus: true });
+    } else {
+      menuAction(w, value);
+    }
+  };
+
+  const windowCommands: PaletteWindowCommand[] = [
+    ...DESKTOP_KINDS.map((kind) => {
+      const name = kindName(kind);
+      return { id: `open-${kind}`, label: t`${name} window`, words: [t`Open`] };
+    }),
+    ...ARRANGEMENTS.map((preset) => ({ id: `arrange-${preset}`, label: arrangementLabel(preset) })),
+    { id: 'next', label: t`Next window` },
+    { id: 'previous', label: t`Previous window` },
+    { id: 'minimise', label: t`Minimise the window in front` },
+    { id: 'maximise', label: t`Maximise the window in front` },
+    { id: 'close', label: t`Close the window in front` },
+  ];
+  const runWindowCommand = (command: string): void => {
+    const kind = DESKTOP_KINDS.find((k) => command === `open-${k}`);
+    if (kind !== undefined) {
+      openKind(kind);
+      return;
+    }
+    const preset = ARRANGEMENTS.find((p) => command === `arrange-${p}`);
+    if (preset !== undefined) {
+      arrange(preset);
+      return;
+    }
+    if (command === 'next' || command === 'previous') {
+      dispatch({ type: 'cycle', direction: command === 'next' ? 1 : -1 }, { focus: true });
+      return;
+    }
+    const current = layoutRef.current;
+    const focused = current?.windows.find((w) => w.id === current.focused);
+    if (focused === undefined) return;
+    if (command === 'minimise') minimise(focused.id);
+    else if (command === 'maximise') dispatch({ type: 'maximise', id: focused.id }, { say: (n) => t`${n} maximised` });
+    else if (command === 'close') close(focused.id);
+  };
+  /**
+   * The palette on the desktop (§6.1): the window commands, and a view or a sidebar tab chosen in it opens its window instead of changing
+   * the page, so choosing a closed window's view again opens it again.
+   */
+  const paletteRegions: ShellRegions = {
+    ...regions,
+    view: {
+      ...regions.view,
+      setCenter: (mode) => openKind(kindOfCenter(mode) ?? 'document'),
+      setRail: (tab) => openKind(kindOfRail(tab) ?? 'binder'),
+    },
+    windows: { commands: windowCommands, run: runWindowCommand },
   };
 
   return (
@@ -808,38 +996,108 @@ function ProjectDesktop({ regions, view, notices, palette }: DesktopProps): Reac
           </div>
         )}
       </div>
-      <Toolbar className="wm-taskbar mat-thick" aria-label={t`Windows`} data-wm-taskbar="" data-testid="wm-taskbar" disabled={layout === null}>
-        {CORE.flatMap((kind) => {
-          const docs = kind === 'document' ? (layout?.windows.filter((x) => x.kind === 'document') ?? []) : [];
-          const entries: { id: string; w: WindowRecord | undefined }[] =
-            kind === 'document' && docs.length > 0 ? docs.map((w) => ({ id: w.id, w })) : [{ id: idOf(kind), w: layout?.windows.find((x) => x.id === idOf(kind)) }];
-          return entries.map(({ id, w }) => {
-            const active = w !== undefined && w.state !== 'minimised' && layout?.focused === w.id;
-            return (
-              <ToolbarButton
-                key={id}
-                className="wm-task"
-                aria-pressed={active}
-                data-state={w === undefined ? 'closed' : w.state === 'minimised' ? 'minimised' : 'open'}
-                data-kind={kind}
-                onClick={() => launch(kind, id)}
-                onAuxClick={(event) => {
-                  if (event.button === 1 && w !== undefined) close(w.id);
-                }}
-              >
-                {w === undefined ? titleOf(kind) : title(w)}
-              </ToolbarButton>
-            );
-          });
-        })}
-      </Toolbar>
-      <div className="wm-tray">{regions.saveState}</div>
+      <div className="wm-taskbar-host mat-thick">
+        <Menu>
+          <MenuTrigger className="wm-start" disabled={layout === null} data-testid="wm-start">
+            {t`Start`}
+          </MenuTrigger>
+          <MenuContent className="modern-popover mat-thick wm-menu wm-start-menu" aria-label={t`Start`}>
+            <MenuGroup>
+              <MenuGroupLabel>{t`Open`}</MenuGroupLabel>
+              {DESKTOP_KINDS.map((kind) => (
+                <MenuItem key={kind} value={`open-${kind}`} data-kind={kind} onSelect={() => openKind(kind)}>
+                  {kindName(kind)}
+                </MenuItem>
+              ))}
+            </MenuGroup>
+            <MenuSeparator />
+            <MenuGroup>
+              <MenuGroupLabel>{t`Arrange`}</MenuGroupLabel>
+              {ARRANGEMENTS.map((preset) => (
+                <MenuItem key={preset} value={preset} onSelect={() => arrange(preset)}>
+                  {arrangementLabel(preset)}
+                </MenuItem>
+              ))}
+            </MenuGroup>
+            <MenuSeparator />
+            <MenuItem value="search" onSelect={() => openPalette()}>{t`Search…`}</MenuItem>
+            {regions.actions
+              .filter((action) => action.id === 'settings' || action.id === 'projects')
+              .map((action) => (
+                <MenuItem key={action.id} value={action.id} onSelect={() => action.run()}>
+                  {action.label}
+                </MenuItem>
+              ))}
+          </MenuContent>
+        </Menu>
+        <Menu onAction={(value) => taskMenuAction(value)}>
+          <MenuContextTrigger
+            className="wm-taskbar-trigger"
+            onContextMenuCapture={(event) => setTaskMenuFor(taskOf(event.target))}
+            onKeyDownCapture={(event) => {
+              if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+              const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-wm-task]') : null;
+              if (button === null) return;
+              setTaskMenuFor(button.dataset['wmTask'] ?? null);
+              // WebKit sends no contextmenu event for these keys, so the button asks for its menu itself, in every engine alike.
+              event.preventDefault();
+              const box = button.getBoundingClientRect();
+              button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + box.width / 2, clientY: box.top }));
+            }}
+          >
+            <Toolbar className="wm-taskbar" aria-label={t`Windows`} data-wm-taskbar="" data-testid="wm-taskbar" disabled={layout === null}>
+              {taskbarOrder(layout?.windows ?? []).map(({ id, kind }) => {
+                const w = layout?.windows.find((x) => x.id === id);
+                const active = w !== undefined && w.state !== 'minimised' && layout?.focused === w.id;
+                return (
+                  <ToolbarButton
+                    key={id}
+                    className="wm-task"
+                    aria-pressed={active}
+                    data-state={w === undefined ? 'closed' : w.state === 'minimised' ? 'minimised' : 'open'}
+                    data-kind={kind}
+                    data-wm-task={id}
+                    onClick={() => launch(kind, id)}
+                    onAuxClick={(event) => {
+                      if (event.button === 1 && w !== undefined) close(w.id);
+                    }}
+                  >
+                    {w === undefined ? titleOf(kind) : title(w)}
+                  </ToolbarButton>
+                );
+              })}
+            </Toolbar>
+          </MenuContextTrigger>
+          <MenuContent className="modern-popover mat-thick wm-menu" aria-label={t`Window`}>
+            {taskMenuItems()}
+          </MenuContent>
+        </Menu>
+        <div className="wm-tray">{regions.saveState}</div>
+      </div>
       <div className="visually-hidden" aria-live="polite" data-testid="wm-live">
         {announcement}
       </div>
-      {palette}
+      {Palette === null ? null : <Palette regions={paletteRegions} pageId="modern-page" />}
     </div>
   );
+}
+
+/** The taskbar button an event came from, by the window id it names. */
+function taskOf(target: EventTarget): string | null {
+  return target instanceof Element ? (target.closest<HTMLElement>('[data-wm-task]')?.dataset['wmTask'] ?? null) : null;
+}
+
+function arrangementLabel(preset: Arrangement): string {
+  switch (preset) {
+    case 'side-by-side':
+      return t`Arrange side by side`;
+    case 'three-columns':
+      return t`Arrange in three columns`;
+    case 'grid':
+      return t`Arrange in a grid`;
+    case 'write-agent':
+      return t`Arrange beside the agent`;
+  }
 }
 
 function frameId(id: string): string {
