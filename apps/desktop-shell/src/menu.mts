@@ -69,8 +69,8 @@ export function desktopCommandOf(item: { readonly id?: string }): NativeCommand 
 }
 
 /**
- * The windowed desktop's items (window-manager.md §10, W-6): its window menu, the arrangements, then one item per window, the one in front
- * checked. Alt+Space is registered for the window menu off macOS: the page claims only Ctrl+Alt+Space, and Alt+Space is the window menu's
+ * The windowed desktop's items (window-manager.md §10, W-6): its window menu, the arrangements, then one radio item per window, the one in front
+ * checked: choosing the window already in front leaves it checked. Alt+Space is registered for the window menu off macOS: the page claims only Ctrl+Alt+Space, and Alt+Space is the window menu's
  * chord on Windows and Linux.
  */
 function desktopItems(platform: NodeJS.Platform, desktop: NativeDesktop | undefined): MenuItemConstructorOptions[] {
@@ -81,7 +81,7 @@ function desktopItems(platform: NodeJS.Platform, desktop: NativeDesktop | undefi
     { type: 'separator' },
     ...desktop.arrangements.map((a): MenuItemConstructorOptions => ({ id: `${ARRANGE_PREFIX}${a.preset}`, label: a.label, enabled: desktop.windows.length > 1 })),
     { type: 'separator' },
-    ...desktop.windows.map((w): MenuItemConstructorOptions => ({ id: `${WINDOW_PREFIX}${w.id}`, label: w.title, type: 'checkbox', checked: w.focused })),
+    ...desktop.windows.map((w): MenuItemConstructorOptions => ({ id: `${WINDOW_PREFIX}${w.id}`, label: w.title, type: 'radio', checked: w.focused })),
   ];
 }
 

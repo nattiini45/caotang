@@ -150,6 +150,21 @@ test('the caret comes back where it was when a closed page reopens (#998)', { ta
   const reopened = win(page, 'document').getByRole('textbox', { name: 'Document text' });
   await expect(reopened).toHaveText('Lin had the only ticket.');
   await expect.poll(() => selectionOf(page)).toMatchObject({ from: 17, to: 24 });
+  await reopened.focus();
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(() => selectionOf(page)).toMatchObject({ from: 16, to: 24 });
+});
+
+test('a window restored while it is still shrinking into the taskbar stops its motion and shows at once', { tag: '@modern' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await windowedProject(page);
+  const binder = win(page, 'binder');
+  await binder.getByRole('button', { name: 'Minimise Binder' }).click();
+  await task(page, 'Binder').click();
+  await expect(binder).toBeVisible();
+  await expect(binder).not.toHaveAttribute('data-minimising');
+  await expect.poll(() => binder.evaluate((frame) => frame.getAnimations().length)).toBe(0);
+  await expect(binder).toHaveCSS('opacity', '1');
 });
 
 test('every window action works by keyboard, with the window menu for move and size', { tag: '@modern' }, async ({ page }) => {

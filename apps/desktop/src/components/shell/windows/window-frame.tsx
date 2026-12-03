@@ -202,7 +202,8 @@ export function frameId(id: string): string {
 /**
  * Minimise's motion (§5.3, W-6): the window shrinks into its taskbar button and fades. The minimise itself happens at once, so focus and
  * the next chord act on the layout as it now is; `data-minimising` keeps the hidden frame painted until the motion ends. It takes
- * Modern's `--dur-2`, which reduced motion (the system's or the Appearance switch) sets to 0, so the window then hides at once.
+ * Modern's `--dur-2`, which reduced motion (the system's or the Appearance switch) sets to 0, so the window then hides at once. A window
+ * restored before the motion ends cancels it, so it shows at once where it was.
  */
 export function minimiseMotion(id: string): void {
   const frame = document.getElementById(frameId(id));
@@ -221,7 +222,12 @@ export function minimiseMotion(id: string): void {
     duration,
     easing: getComputedStyle(frame).getPropertyValue('--ease-standard').trim() || 'ease-out',
   });
+  const restored = new MutationObserver(() => {
+    if (!frame.hidden) motion.cancel();
+  });
+  restored.observe(frame, { attributes: true, attributeFilter: ['hidden'] });
   void motion.finished.catch(() => undefined).then(() => {
+    restored.disconnect();
     delete frame.dataset['minimising'];
     frame.style.removeProperty('--wm-mx');
     frame.style.removeProperty('--wm-my');

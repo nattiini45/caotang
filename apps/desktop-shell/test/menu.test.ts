@@ -28,7 +28,7 @@ describe('the native Window menu', () => {
   it('lists the window menu, the arrangements and every in-app window, the one in front checked', () => {
     const items = windowMenu('linux', { desktop }).filter((item) => item.type !== 'separator');
     expect(items.map((item) => item.label)).toEqual(['minimize', 'closeWindow', 'Window menu', 'Arrange side by side', 'Arrange in a grid', 'Binder', 'The Landing']);
-    expect(items.find((item) => item.label === 'The Landing')).toMatchObject({ type: 'checkbox', checked: true });
+    expect(items.find((item) => item.label === 'The Landing')).toMatchObject({ type: 'radio', checked: true });
     expect(items.find((item) => item.label === 'Window menu')?.accelerator).toBe('Alt+Space');
   });
 

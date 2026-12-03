@@ -42,6 +42,7 @@ import {
   type LoadResult,
   type PicturesPort,
   type TiptapEditorInstance,
+  type KeptCaret,
 } from '@caotang/editor/tiptap';
 import { countBody, getBody, getRevision } from '@caotang/store';
 
@@ -120,7 +121,7 @@ export interface EditorPaneProps {
 }
 
 /** The last caret of each document whose editor unmounted with `keepsCaret`, for its next mount in this tab only (never saved). */
-const keptCarets = new Map<string, { from: number; to: number }>();
+const keptCarets = new Map<string, KeptCaret>();
 
 export function EditorPane({
   session,
