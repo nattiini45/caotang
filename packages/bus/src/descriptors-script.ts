@@ -14,6 +14,7 @@
  */
 
 import { CODEX_POLICIES } from './codex-enums.js';
+import { KEYWORD_CHARS_MAX, KEYWORDS_MAX } from './descriptors.js';
 import type { CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
 import {
   invalid,
@@ -67,6 +68,12 @@ export type ScreenplayImportParams = {
 export type InkContainerParams = {
   readonly title: string;
   readonly body: string;
+  /** Binder keywords the import carries (Twine story tags). */
+  readonly keywords?: readonly string[];
+  /** A label name the import carries, added to the vocabulary when needed (a coloured Twine tag). */
+  readonly label?: string;
+  /** The hex colour a new `label` vocabulary term takes. */
+  readonly labelColor?: string;
 };
 
 /** `dialogue.importInk`'s params: the containers an Ink plan made, in order, and the folder they land in. */
@@ -284,15 +291,15 @@ export const dialogueImportInk: CommandDescriptor<DialogueImportInkParams> = {
       );
     }
     let totalChars = 0;
-    const containers: { title: string; body: string }[] = [];
+    const containers: { title: string; body: string; keywords?: readonly string[]; label?: string; labelColor?: string }[] = [];
     for (const [i, item] of list.entries()) {
       const at = `containers[${i}]`;
       if (!isRecord(item)) {
         return invalid(`${at} must be an object with a title and a body`, 'each container is { title, body }', at);
       }
       for (const key of Object.keys(item)) {
-        if (key !== 'title' && key !== 'body') {
-          return invalid(`${at}.${key} is not a container field`, `a container carries only title and body`, `${at}.${key}`);
+        if (!['title', 'body', 'keywords', 'label', 'labelColor'].includes(key)) {
+          return invalid(`${at}.${key} is not a container field`, `a container carries title, body, keywords, label and labelColor`, `${at}.${key}`);
         }
       }
       const title = item['title'];
@@ -306,8 +313,31 @@ export const dialogueImportInk: CommandDescriptor<DialogueImportInkParams> = {
       if (typeof body !== 'string' || body.trim() === '') {
         return invalid(`${at}.body must be non-blank Ink text`, 'a container with no Ink has nothing to hold', `${at}.body`);
       }
+      const keywords = item['keywords'];
+      if (keywords !== undefined) {
+        if (!Array.isArray(keywords) || keywords.length > KEYWORDS_MAX || keywords.some((keyword) => typeof keyword !== 'string' || keyword.trim() === '' || [...keyword].length > KEYWORD_CHARS_MAX)) {
+          return invalid(`${at}.keywords must be at most ${KEYWORDS_MAX} non-blank strings of at most ${KEYWORD_CHARS_MAX} characters`, 'pass the story tags as keywords', `${at}.keywords`);
+        }
+      }
+      const label = item['label'];
+      if (label !== undefined && (typeof label !== 'string' || label.trim() === '' || [...label].length > KEYWORD_CHARS_MAX)) {
+        return invalid(`${at}.label must be a non-blank label name of at most ${KEYWORD_CHARS_MAX} characters`, 'pass the coloured tag as the label', `${at}.label`);
+      }
+      const labelColor = item['labelColor'];
+      if (labelColor !== undefined && label === undefined) {
+        return invalid(`${at}.labelColor has no label to colour`, 'pass labelColor only with label', `${at}.labelColor`);
+      }
+      if (labelColor !== undefined && (typeof labelColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(labelColor))) {
+        return invalid(`${at}.labelColor must be a #rrggbb colour`, 'pass the tag colour as #rrggbb', `${at}.labelColor`);
+      }
       totalChars += body.length;
-      containers.push({ title, body });
+      containers.push({
+        title,
+        body,
+        ...(Array.isArray(keywords) ? { keywords: keywords as string[] } : {}),
+        ...(typeof label === 'string' ? { label } : {}),
+        ...(typeof labelColor === 'string' ? { labelColor } : {}),
+      });
     }
     if (totalChars > DIALOGUE_IMPORT_TEXT_MAX) {
       return limitExceeded(

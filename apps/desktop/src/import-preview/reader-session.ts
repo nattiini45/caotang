@@ -10,6 +10,8 @@
  * fflate is reached only through the archive reader's `unzipSync`, never its async blob workers.
  */
 
+import { t } from '@lingui/core/macro';
+
 import type { ImportArchive } from '@caotang/import-read/zip';
 import type { RtfReadResult, RtfdReadResult } from '@caotang/import-rtf';
 
@@ -19,6 +21,7 @@ import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members
 type State =
   | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland' | 'scapple'; readonly bytes: Uint8Array }
   | { readonly reader: 'markdown'; readonly bytes: Uint8Array; readonly fileName: string }
+  | { readonly reader: 'twine'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly reader: 'markdown-archive'; readonly archive: ImportArchive }
   | { readonly reader: 'rtfd'; readonly archive: ImportArchive }
   | { readonly reader: 'html'; readonly bytes: Uint8Array; readonly fileName: string }
@@ -45,6 +48,10 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
   let state: State | null = null;
 
   const open = async (req: ReaderOpen): Promise<void> => {
+    if (req.reader === 'twine') {
+      state = { reader: 'twine', bytes: req.bytes, fileName: req.fileName };
+      return;
+    }
     if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'plottr' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland' || req.reader === 'scapple' || req.reader === 'markdown') {
       state = req.reader === 'markdown' ? { reader: req.reader, bytes: req.bytes, fileName: req.fileName } : { reader: req.reader, bytes: req.bytes };
       return;
@@ -173,6 +180,15 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       if (state.reader !== 'plottr') throw new Error('The import reader is not a Plottr reader.');
       const { readPlottr } = await import('@caotang/import-plottr');
       return { kind: 'plottr', result: readPlottr(state.bytes) };
+    }
+    if (req.reader === 'twine') {
+      if (state.reader !== 'twine') throw new Error('The import reader is not a Twine reader.');
+      const { readTwineImport, TWINE_LIMITS } = await import('@caotang/dialogue');
+      if (state.bytes.byteLength > TWINE_LIMITS.inputChars) {
+        return { kind: 'twine', result: { ok: false, error: { code: 'too-large', message: t`The file is ${{ count: state.bytes.byteLength }} bytes; the limit is ${{ limit: TWINE_LIMITS.inputChars }}.` } } };
+      }
+      const text = new TextDecoder('utf-8').decode(state.bytes);
+      return { kind: 'twine', result: readTwineImport(text, state.fileName) };
     }
     if (req.reader === 'inklewriter') {
       if (state.reader !== 'inklewriter') throw new Error('The import reader is not an Inklewriter reader.');

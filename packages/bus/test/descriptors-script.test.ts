@@ -185,7 +185,7 @@ describe('dialogue.importInk', () => {
     expect(codeOf(validateInk({ containers: many }))).toBe('limit-exceeded');
   });
 
-  it('refuses a container field that is not title or body', () => {
+  it('refuses a container field the import does not carry', () => {
     const result = validateInk({ containers: [{ title: 'Greeting', body: 'x', lineId: 'l_1' }] });
     expect(codeOf(result)).toBe('invalid-params');
     if (!result.ok) expect(result.error.target).toBe('containers[0].lineId');
@@ -199,6 +199,14 @@ describe('dialogue.importInk', () => {
   it('refuses Ink text over the import limit, summed over the containers', () => {
     const half = 'a'.repeat(Math.floor(DIALOGUE_IMPORT_TEXT_MAX / 2) + 1);
     expect(codeOf(validateInk({ containers: [{ title: 'A', body: half }, { title: 'B', body: half }] }))).toBe('limit-exceeded');
+  });
+
+  it('accepts Twine keywords and a coloured label, and refuses a malformed colour', () => {
+    const container = { title: 'Greeting', body: 'x', keywords: ['mystery'], label: 'mystery', labelColor: '#d94f4f' };
+    const result = validateInk({ containers: [container] });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.containers[0]).toEqual(container);
+    expect(codeOf(validateInk({ containers: [{ ...container, labelColor: 'red' }] }))).toBe('invalid-params');
   });
 
   it('refuses a parent that is a storyboard', () => {

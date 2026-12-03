@@ -727,7 +727,7 @@ describe('the import preview (#267)', () => {
     // The commit is one writer-only, compensable command (import-preview.md §5); the Twee import and the manuscript imports open the shared dialog.
     expect(COMMAND_REGISTRY['binder.importTree'].descriptor.agentRisk).toBe('never');
     expect(COMMAND_REGISTRY['binder.importTree'].descriptor.undo).toBe('compensable');
-    expect(read('apps/desktop/src/components/TweeImportDialog.tsx')).toContain('tweePreviewSource(');
+    expect(read('apps/desktop/src/components/ScriptImport.tsx')).toContain('tweePreviewSource(');
     expect(guide).toContain('- **The import preview.** An import that brings in a whole book shows it first as a proposed binder beside its text');
     expect(guide).toContain('one **Undo** takes all of it back, pictures and codex entries included');
     expect(guide).toContain('**Import Twee**, **Import Inklewriter**, **Import Highland**, **Import plain text…**, **Import RTF…**, **Import RTFD…**, **Import captions…**, **Import spreadsheet…**, **Import Plottr…**, **Import yWriter…**, **Import novelWriter zip…**, **Import Scapple…**, **Import novelWriter folder…**, **Import NovelCrafter zip…**, **Import NovelCrafter folder…**, **Import Word…**, **Import OpenDocument…**, **Import HTML…**, **Import EPUB…**, **Import AO3…**, **Import Kanka…**, **Import Obsidian vault…**, **Import Obsidian zip…** and **Import Scrivener project…** open it.');

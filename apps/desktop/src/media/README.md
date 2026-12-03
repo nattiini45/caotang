@@ -41,9 +41,8 @@ binder makes their nodes (`media/create-menu.ts`, through `binder.create`).
   codex seeds as unticked rows (a name the codex holds is disabled); nothing is dispatched until **Import**, and the ticked
   rows ride on the same `screenplay.import` as `codex`, so one undo takes both (issue #265). *Import Ink* reads a `.ink`
   file, and makes one branching container for each knot cluster, in one undo step (`dialogue.importInk`). Text above the
-  first knot is not imported, and the status line says how many lines it was. The box *Add line ids to the imported containers (one time)* beside it starts unticked; when it is ticked, `mintImportIds` writes the ids into every planned body before the one dispatch, so one undo takes the containers and their ids together, and `autoLineIds` stays unset. The status line says how many ids were added and names a line that could not take one with its container and line. *Import Twee* (`.twee`, `.tw`) plans one container
-  with `planTweeImport` and shows its report in `TweeImportDialog` before it writes: passages, choices, stripped macros,
-  skipped special passages, the story format and the warnings. *Import* then runs `dialogue.importInk` once (one undo step), and
+  first knot is not imported, and the status line says how many lines it was. The box *Add line ids to the imported containers (one time)* beside it starts unticked; when it is ticked, `mintImportIds` writes the ids into every planned body before the one dispatch, so one undo takes the containers and their ids together, and `autoLineIds` stays unset. The status line says how many ids were added and names a line that could not take one with its container and line. *Import Twee* (`.twee`, `.tw`, `.html`, `.htm`) reads and plans one chosen story in the import preview's Worker and shows its report before it writes: passages, choices, stripped logic,
+  skipped scripts, styles and special passages, the story format and the warnings. *Import* then runs `dialogue.importInk` once (one undo step), and
   *Cancel* writes nothing. `e2e/import-twee.spec.ts` covers it.
 - **Read a finding's quote.** A quote on a finding opens its passage in place. A screenplay scene switches to its Source tab
   and selects the passage; a dialogue container selects it in its Ink text. The prose editor does the same for prose.

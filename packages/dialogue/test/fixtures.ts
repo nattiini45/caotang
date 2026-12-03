@@ -198,7 +198,7 @@ export const TWEE_SUGARCUBE = [
   '',
 ].join('\n');
 
-/** The same shape in a format the reader does not know. */
+/** A small Harlowe story with its own macro syntax and shared Twee links. */
 export const TWEE_HARLOWE = [
   ':: StoryData',
   '{"ifid": "D674C58C-DEFA-4F70-B7A2-27742230C0FC", "format": "Harlowe", "format-version": "3.3.8"}',

@@ -4,10 +4,10 @@
  * containers an Ink or Twee plan makes. An FDX file is decoded as its byte-order mark and XML declaration say, UTF-16 included, by the
  * shared import reader, loaded on first use (xml-file.ts). The FDX and Twee parsers and the Ink planner are fetched when a file is
  * chosen (script-import-readers.ts), so the menu this file draws does not carry them in the first load. Each import is one undo group,
- * and what it could not bring in is read back on the status line. A Twee story strips logic and a Final Draft file carries notes and dual dialogue, so the report of each is shown first, and
+ * and what it could not bring in is read back on the status line. Twee logic stripping and a Final Draft file's notes and dual dialogue are shown before the write, and
  * nothing is written until the writer confirms it. Each file is scanned
- * for passages that read like instructions to an AI (hidden characters, role markers, "ignore previous instructions"), and the status line
- * says so; the file is imported as it is either way (issue #54).
+ * for passages that read like instructions to an AI (hidden characters, role markers, "ignore previous instructions") — in the shared preview
+ * where the file has one, otherwise on the status line; the file is imported as it is either way (issue #54).
  */
 
 import { createContext, useRef, useState, type ReactNode } from 'react';
@@ -15,7 +15,7 @@ import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
 
-import type { ImportedContainer, TweeImportPlan } from '@caotang/dialogue';
+import type { ImportedContainer, TwineStoryImport } from '@caotang/dialogue';
 import { importScanSentence, scanImport } from '@caotang/harness';
 import type { FdxCodexSeed, FdxImportedScript } from '@caotang/screenplay';
 
@@ -28,7 +28,6 @@ import { importLineIdsSentence } from '../media/ink-model.js';
 import { seedFlagged } from '../app/import-scan.js';
 import { More, useReport, useSession } from './shared.js';
 import { FdxImportDialog } from './FdxImportDialog.js';
-import { TweeImportDialog } from './TweeImportDialog.js';
 
 /** The FDX and Twee parsers and the Ink planner, fetched when a file is chosen (script-import-readers.ts). */
 const loadReaders = () => import('../app/script-import-readers.js');
@@ -84,7 +83,6 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
   const inklewriterFile = useRef<HTMLInputElement>(null);
   const highlandFile = useRef<HTMLInputElement>(null);
   const [addIds, setAddIds] = useState(false);
-  const [pendingTwee, setPendingTwee] = useState<{ readonly fileName: string; readonly plan: TweeImportPlan; readonly scan: string[] } | null>(null);
   const [pendingFdx, setPendingFdx] = useState<{
     readonly fileName: string;
     readonly text: string;
@@ -205,36 +203,40 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     report({ text: [made, ...plan.notes, ...left, ...ids, ...scanSentenceOf(file.name, text)].join(' '), tone: 'info' });
   };
 
-  const planTwee = async (file: File): Promise<void> => {
-    const text = await file.text();
-    const readers = await withReaders();
-    if (readers === null) return;
-    const plan = readers.planTweeImport(text);
-    if (plan.container === null) {
-      report({ text: t`${{ file: isolate(file.name) }} has no passage to import. A Twee story makes one knot for each passage.`, tone: 'error' });
-      return;
-    }
-    setPendingTwee({ fileName: file.name, plan, scan: scanSentenceOf(file.name, text) });
-  };
-
-  const importTwee = async (): Promise<void> => {
-    if (pendingTwee === null) return;
-    const { fileName, plan, scan } = pendingTwee;
-    setPendingTwee(null);
-    const container = plan.container;
-    if (container === null) return;
+  const writeTwee = async (fileName: string, story: TwineStoryImport): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> => {
+    const container = story.plan.container;
+    if (container === null) return { ok: false, message: t`${{ file: isolate(fileName) }} has no passage to import.` };
     await requestInkCompiler();
-    const outcome = session.dispatch('dialogue.importInk', { containers: [{ title: container.title, body: container.body }] });
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    const { report: made } = plan;
+    const colouredTag = Object.keys(story.tagColors).find((tag) => [...tag].length <= 64);
+    const outcome = session.dispatch('dialogue.importInk', {
+      containers: [
+        {
+          title: container.title,
+          body: container.body,
+          ...(story.tags.length > 0 ? { keywords: [...story.tags] } : {}),
+          ...(colouredTag === undefined ? {} : { label: colouredTag, labelColor: story.tagColors[colouredTag] }),
+        },
+      ],
+    });
+    if (!outcome.ok) return { ok: false, message: explain(outcome.error) };
+    const made = story.plan.report;
     const stripped = made.strippedMacros;
     const passages = made.passages;
     const choices = made.choices;
     const text = t`Imported ${{ file: isolate(fileName) }} as one dialogue container: ${plural(passages, { one: '# knot', other: '# knots' })}, ${plural(choices, { one: '# choice', other: '# choices' })}, ${plural(stripped, { one: '# logic block', other: '# logic blocks' })} stripped.`;
-    report({ text: [text, ...scan].join(' '), tone: 'info' });
+    report({ text, tone: 'info' });
+    return { ok: true };
+  };
+
+  const openTwee = async (file: File): Promise<void> => {
+    try {
+      const [{ tweePreviewSource }, { TWINE_LIMITS }] = await Promise.all([import('../import-preview/twee-source.js'), import('@caotang/dialogue')]);
+      if (file.size > TWINE_LIMITS.inputChars) throw new Error(t`The file is ${{ count: file.size }} bytes; the limit is ${{ limit: TWINE_LIMITS.inputChars }}.`);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: tweePreviewSource({ fileName: file.name, bytes, write: (story) => writeTwee(file.name, story) }) });
+    } catch (failure) {
+      report({ text: t`${{ file: isolate(file.name) }} could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
   };
 
   // Inklewriter (issue #286): the JSON is converted to Ink in the preview's Worker, and the shared preview shows the containers
@@ -328,12 +330,12 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
               ref={tweeFile}
               type="file"
               hidden
-              accept=".twee,.tw"
+              accept=".twee,.tw,.html,.htm"
               aria-label={t`Twee file`}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
-                if (file !== undefined) void planTwee(file);
+                if (file !== undefined) void openTwee(file);
               }}
             />
             <input
@@ -370,12 +372,6 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
         existingNames={(session.state.manifest.codex ?? []).flatMap((entry) => [entry.name, ...entry.aliases])}
         onImport={importFdxFile}
         onCancel={() => setPendingFdx(null)}
-      />
-      <TweeImportDialog
-        fileName={pendingTwee?.fileName ?? null}
-        plan={pendingTwee?.plan ?? null}
-        onImport={() => void importTwee()}
-        onCancel={() => setPendingTwee(null)}
       />
     </ScriptImportBridgeContext.Provider>
   );
