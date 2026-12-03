@@ -81,8 +81,60 @@ describe('the Scrivener preview', () => {
     expect(plan.losses.map((loss) => loss.message).some((message) => message.includes('compile formats'))).toBe(true);
     expect(source.termColors?.().labels?.Red).toBe('#fdb3bb');
     expect(source.scanExtra?.(settings).some((part) => part.label.includes('Synopsis') && part.text.includes('Nec dubitamus'))).toBe(true);
-    expect(source.importLabel?.(plan, settings)).toBe('Import 18 documents');
+    expect(source.scanExtra?.(settings).some((part) => part.label.includes('Snapshot titles') && part.text.includes('Workshop draft — 2026-05-08 16:04:16 -0700'))).toBe(true);
+    expect(source.importLabel?.(plan, settings)).toBe('Import 26 documents');
     expect(source.report?.(plan).flatMap((list) => list.lines).join('\n')).toContain('Scrivener placeholders are kept as text');
+  });
+
+
+  it('imports snapshots as Research documents by default, with off and newest-one choices', async () => {
+    const source = scrivenerPreviewSource('ScrivenerTesting.scriv', fixtureReq());
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = initialSettings(source.chips(), source.options());
+    const plan = source.plan(settings, NO_OVERRIDES);
+    const nodes = flatten(plan.tree);
+    const root = nodes.find((node) => node.title === 'Snapshots');
+    const opening = root?.children?.find((node) => node.title === '01 - Opening');
+    expect(root?.place).toBe('research');
+    expect(opening?.children?.map((node) => node.title)).toEqual([
+      'Workshop draft — 2026-05-08 16:04:16 -0700',
+      'Before agent edits — 2026-05-08 16:06:01 -0700',
+      'Third snapshot — 2026-05-08 16:06:22 -0700',
+    ]);
+    expect(opening?.children?.[0]?.body).toContain('Ullamco laboris nisi ut aliquid');
+    expect(opening?.children?.[0]?.body).not.toContain('Changes after a snapshot');
+    expect(opening?.children?.[2]?.body).toContain('More changes after a second snapshot');
+    expect(source.options().find((option) => option.id === 'scrivener-snapshots')?.checked).toBe(true);
+    expect(source.report?.(plan).flatMap((list) => list.lines).join('\n')).toContain('8 Scrivener snapshots');
+    expect(source.importLabel?.(plan, settings)).toBe('Import 26 documents');
+
+    const off = { ...settings, options: { ...settings.options, 'scrivener-snapshots': false } };
+    const offPlan = source.plan(off, NO_OVERRIDES);
+    expect(flatten(offPlan.tree).some((node) => node.title === 'Snapshots')).toBe(false);
+    expect(source.report?.(offPlan).flatMap((list) => list.lines).join('\n')).toContain('8 snapshots stay out');
+
+    const capped = { ...settings, chips: { ...settings.chips, 'scrivener-snapshot-cap': '1' } };
+    const cappedNodes = flatten(source.plan(capped, NO_OVERRIDES).tree);
+    const cappedOpening = cappedNodes.find((node) => node.title === '01 - Opening' && node.children?.some((child) => child.title.includes('snapshot')));
+    expect(cappedOpening?.children?.map((node) => node.title)).toEqual(['Third snapshot — 2026-05-08 16:06:22 -0700']);
+  });
+
+
+  it('keeps snapshots that belong to a folder item', async () => {
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Folder scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const index = '<Snapshots Version="1.0"><Snapshot><Title>Folder draft</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>';
+    const rtf = '{\\rtf1\\ansi folder snapshot words\\par}';
+    const files = [
+      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
+      { path: 'Book.scriv/Snapshots/F.snapshots/index.xml', size: index.length, bytes: encode(index) },
+      { path: 'Book.scriv/Snapshots/F.snapshots/2026-01-02-03-04-05+0000.rtf', size: rtf.length, bytes: encode(rtf) },
+    ];
+    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
+    await source.load?.(() => {}, new AbortController().signal);
+    const nodes = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
+    const snapshot = nodes.find((node) => node.title === 'Folder draft — 2026-01-02 03:04:05 +0000');
+    expect(snapshot?.body).toBe('folder snapshot words');
   });
 
   it('removes image refs when the pictures choice is off', async () => {

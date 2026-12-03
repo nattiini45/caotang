@@ -21,6 +21,8 @@ const PICTURES_OPTION = 'pictures';
 const PROJECT_CHIP = 'scrivener-project';
 const COLLECTIONS_OPTION = 'collections-as-keywords';
 const DATE_DAYS_OPTION = 'date-fields-as-story-days';
+const SNAPSHOTS_OPTION = 'scrivener-snapshots';
+const SNAPSHOT_CAP_CHIP = 'scrivener-snapshot-cap';
 const codexChipId = (id: string): string => `scrivener-codex-${id}`;
 
 
@@ -70,6 +72,8 @@ export function scrivenerLossText(loss: ScrivenerLoss): string {
   if (loss.code === 'unreadable-document') return t`The text of “${title}” could not be read, so it is empty.`;
   if (loss.code === 'missing-document') return t`“${title}” names no readable document file, so it is empty.`;
   if (loss.code === 'comments') return t`A linked comment or footnote in “${title}” could not be read; its anchor stays as text.`;
+  if (loss.code === 'snapshot') return t`The snapshot “${title}” could not be read and stays out.`;
+  if (loss.code === 'snapshot-index') return t`The RTF text of the snapshot “${title}” is missing or unreadable; its plain index text is used instead.`;
   if (loss.code === 'formatting') return t`Some highlighting, colours and screenplay layout in “${title}” stay out.`;
   return loss.value ?? loss.code;
 }
@@ -230,6 +234,49 @@ function firstPictureRef(node: ScrivenerNode): string | undefined {
   return undefined;
 }
 
+
+function snapshotTotals(nodes: readonly ScrivenerNode[]): { count: number; words: number } {
+  let count = 0;
+  let words = 0;
+  for (const node of flattenScrivener(nodes)) {
+    count += node.snapshots.length;
+    words += node.snapshots.reduce((sum, snapshot) => sum + snapshot.words, 0);
+  }
+  return { count, words };
+}
+
+function snapshotCap(settings: PreviewSettings): number | undefined {
+  const value = Number.parseInt(settings.chips[SNAPSHOT_CAP_CHIP] ?? '', 10);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function emptyNode(id: string, type: 'folder' | 'text', title: string): ScrivenerNode {
+  return { id, type, title, words: 0, keywords: [], customMetadata: [], references: [], collections: [], bookmarked: false, includeInCompile: true, snapshots: [], children: [] };
+}
+
+/** Snapshots have no durable per-document history target in Caotang, so they become ordinary Research documents (#278). */
+function snapshotResearch(read: ScrivenerImport, settings: PreviewSettings, includeTrash: boolean): ScrivenerNode[] {
+  if (settings.options[SNAPSHOTS_OPTION] === false) return [];
+  const cap = snapshotCap(settings);
+  const sources = [...read.manuscript, ...read.research, ...(includeTrash ? read.trashNodes : [])];
+  const groups: ScrivenerNode[] = [];
+  for (const node of flattenScrivener(sources)) {
+    if (node.snapshots.length === 0) continue;
+    const kept = cap === undefined ? node.snapshots : node.snapshots.slice(-cap);
+    const children = kept.map((snapshot, index) => ({
+      ...emptyNode(`scrivener-snapshot-${node.id}-${index}`, 'text', `${snapshot.title} — ${snapshot.date}`),
+      body: snapshot.body,
+      words: snapshot.words,
+      ...(snapshot.notes === undefined ? {} : { notes: snapshot.notes }),
+    }));
+    groups.push({ ...emptyNode(`scrivener-snapshots-of-${node.id}`, 'folder', node.title), children });
+  }
+  return groups.length === 0 ? [] : [{ ...emptyNode('scrivener-snapshots', 'folder', t`Snapshots`), children: groups }];
+}
+
+const countSnapshotDocuments = (nodes: readonly PreviewNode[]): number => flattenPreview(nodes).filter((node) => node.id.startsWith('scrivener-scrivener-snapshot-')).length;
+const flattenPreview = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flattenPreview(node.children ?? [])]);
+
 function codexRowsFor(read: ScrivenerImport | null, settings: PreviewSettings): PreviewCodexRow[] {
   if (read === null) return [];
   const rows: PreviewCodexRow[] = [];
@@ -376,7 +423,8 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const trashNodes = withoutMappedCodexFolders(read.trashNodes, candidates, settings);
     const anchor = settings.options[DATE_DAYS_OPTION] === true ? dateAnchor(manuscriptNodes) : undefined;
     const manuscript = convert(manuscriptNodes, blocks, false, withPictures, settings, anchor, true);
-    const research = convert(researchNodes, blocks, true, withPictures, settings, anchor, false);
+    const snapshots = snapshotResearch(read, settings, settings.options[TRASH_OPTION] === true);
+    const research = convert([...researchNodes, ...snapshots], blocks, true, withPictures, settings, anchor, false);
     const trash = settings.options[TRASH_OPTION] === true ? convert(trashNodes, blocks, true, withPictures, settings, anchor, false) : { nodes: [], media: [], scenes: 0, chapters: 0, parts: 0, pictures: 0 };
     const media = [...manuscript.media, ...research.media, ...trash.media];
     const tree = [...manuscript.nodes, ...research.nodes, ...trash.nodes, ...(settings.options[MEDIA_STUBS_OPTION] === false ? [] : media)];
@@ -426,6 +474,19 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         value: loadedProject ?? '',
         options: projects.map((path) => ({ value: path, label: path.replace(/\.scrivx$/i, '') })),
       }]),
+      ...(current !== null && snapshotTotals([...current.manuscript, ...current.research, ...current.trashNodes]).count === 0 ? [] : [{
+        id: SNAPSHOT_CAP_CHIP,
+        label: t`Snapshots per document`,
+        value: 'all',
+        options: [
+          { value: 'all', label: t`All` },
+          { value: '1', label: t`Newest 1` },
+          { value: '2', label: t`Newest 2` },
+          { value: '3', label: t`Newest 3` },
+          { value: '5', label: t`Newest 5` },
+          { value: '10', label: t`Newest 10` },
+        ],
+      }]),
       ...codexCandidates(current).map((candidate) => {
         const title = candidate.node.title;
         return {
@@ -452,7 +513,11 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const pictureCount = shown.length;
       const collectionCount = read.collections.length;
       const dateCount = flattenScrivener(read.manuscript).filter((node) => node.type === 'text').reduce((sum, node) => sum + node.customMetadata.filter((field) => field.type === 'Date').length, 0);
+      const snapshots = snapshotTotals([...read.manuscript, ...read.research, ...read.trashNodes]);
+      const snapshotOptionCount = snapshots.count;
+      const snapshotOptionWords = formatCount(snapshots.words);
       return [
+        ...(snapshots.count === 0 ? [] : [{ id: SNAPSHOTS_OPTION, label: plural(snapshotOptionCount, { one: 'Import # snapshot', other: 'Import # snapshots' }), checked: true, detail: t`${snapshotOptionWords} words.` }]),
         ...(trashCount === 0 ? [] : [{ id: TRASH_OPTION, label: plural(trashCount, { one: 'Import Trash (# document)', other: 'Import Trash (# documents)' }), checked: false }]),
         ...(collectionCount === 0 ? [] : [{ id: COLLECTIONS_OPTION, label: plural(collectionCount, { one: 'Import # collection as keywords', other: 'Import # collections as keywords' }), checked: true }]),
         ...(dateCount === 0 ? [] : [{ id: DATE_DAYS_OPTION, label: plural(dateCount, { one: 'Derive story days from # date field', other: 'Derive story days from # date fields' }), checked: false }]),
@@ -512,12 +577,26 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         customWalk(read.trashNodes);
       }
       const collectionNames = [...new Set(read.collections.map((collection) => collection.title))];
+      const snapshotTitles: string[] = [];
+      const snapshotScanKeys = new Set<string>();
+      if (settings.options[SNAPSHOTS_OPTION] !== false) {
+        const cap = snapshotCap(settings);
+        const snapshotSources = [...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])];
+        for (const node of flattenScrivener(snapshotSources)) {
+          for (const snapshot of cap === undefined ? node.snapshots : node.snapshots.slice(-cap)) {
+            snapshotTitles.push(`${snapshot.title} — ${snapshot.date}`);
+            snapshotScanKeys.add(snapshot.scanKey);
+          }
+        }
+      }
+      const importedScanExtras = read.scanExtra.filter((part) => part.snapshotKey === undefined || snapshotScanKeys.has(part.snapshotKey));
       return [
         ...custom,
         ...(collectionNames.length === 0 ? [] : [{ label: t`Scrivener collections`, text: collectionNames.join('\n') }]),
         ...(titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }]),
+        ...(snapshotTitles.length === 0 ? [] : [{ label: t`Snapshot titles`, text: snapshotTitles.join('\n') }]),
         ...synopses,
-        ...read.scanExtra.map((part) => ({ label: part.where, text: part.text })),
+        ...importedScanExtras.map((part) => ({ label: part.where, text: part.text })),
       ];
     },
     termColors: () => {
@@ -533,6 +612,14 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const lines: string[] = [];
       const count = preview.counts.scenes;
       if (count > 0) lines.push(plural(count, { one: '# Scrivener text document', other: '# Scrivener text documents' }));
+      const snapshotTotal = snapshotTotals([...read.manuscript, ...read.research, ...read.trashNodes]);
+      const snapshotIncluded = countSnapshotDocuments(preview.tree);
+      const snapshotWords = flattenPreview(preview.tree).filter((node) => node.id.startsWith('scrivener-scrivener-snapshot-')).reduce((sum, node) => sum + node.words, 0);
+      if (snapshotIncluded > 0) lines.push(plural(snapshotIncluded, { one: '# Scrivener snapshot becomes a Research document', other: '# Scrivener snapshots become Research documents' }));
+      const snapshotWordText = formatCount(snapshotWords);
+      if (snapshotIncluded > 0) lines.push(t`Snapshot text carries ${snapshotWordText} words.`);
+      const snapshotSkipped = snapshotTotal.count - snapshotIncluded;
+      if (snapshotSkipped > 0) lines.push(plural(snapshotSkipped, { one: '# snapshot stays out by the preview choice', other: '# snapshots stay out by the preview choice' }));
       if (read.templateSheets > 0) { const templateCount = read.templateSheets; lines.push(plural(templateCount, { one: '# Template Sheet stays out', other: '# Template Sheets stay out' })); }
       if (read.trash > 0) { const trashCount = read.trash; lines.push(plural(trashCount, { one: '# Trash document stays out unless the option is chosen', other: '# Trash documents stay out unless the option is chosen' })); }
       if (read.collections.length > 0) { const collectionCount = read.collections.length; lines.push(plural(collectionCount, { one: '# collection becomes collection keywords when the option is on', other: '# collections become collection keywords when the option is on' })); }

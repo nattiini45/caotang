@@ -41,6 +41,8 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   await expect(dialog.getByLabel('“Characters” folder')).toHaveValue('character');
   await expect(dialog.getByLabel('“Places” folder')).toHaveValue('place');
   await expect(dialog).toContainText('writing history stays out');
+  await expect(dialog).toContainText('8 Scrivener snapshots become Research documents');
+  await expect(dialog.getByLabel('Snapshots per document')).toHaveValue('all');
 
   await dialog.getByRole('button', { name: /^Import \d/ }).click();
   await expect(dialog).toBeHidden();
@@ -64,6 +66,16 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   expect(tree.find((node) => node.title === "Scene that's excluded")?.excludeFromCompile).toBe(true);
   expect(tree.find((node) => node.title === 'Research' && node.id !== 'research')?.parentId).toBe('research');
   expect(tree.find((node) => node.title === 'Standard Manuscript')?.parentId).toBe('research');
+  const snapshots = tree.find((node) => node.title === 'Snapshots');
+  expect(snapshots?.parentId).toBe('research');
+  const openingSnapshots = tree.find((node) => node.title === '01 - Opening' && node.parentId === snapshots?.id);
+  const workshop = tree.find((node) => node.title === 'Workshop draft — 2026-05-08 16:04:16 -0700');
+  const third = tree.find((node) => node.title === 'Third snapshot — 2026-05-08 16:06:22 -0700');
+  expect(workshop?.parentId).toBe(openingSnapshots?.id);
+  expect(third?.parentId).toBe(openingSnapshots?.id);
+  expect(await bodyOf(page, workshop?.id ?? '')).toContain('Ullamco laboris nisi ut aliquid');
+  expect(await bodyOf(page, workshop?.id ?? '')).not.toContain('Changes after a snapshot');
+  expect(await bodyOf(page, third?.id ?? '')).toContain('More changes after a second snapshot');
   expect(tree.some((node) => node.title === 'Novel Format')).toBe(false);
   expect(tree.some((node) => node.title === 'Character Sketch')).toBe(false);
 
