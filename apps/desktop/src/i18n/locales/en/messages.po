@@ -2656,6 +2656,11 @@ msgstr "{placed, plural, one {Placed # picture.} other {Placed # pictures.}}"
 msgid "{placedCount, plural, one {# page placed} other {# pages placed}} of {total, plural, one {# photograph} other {# photographs}}."
 msgstr "{placedCount, plural, one {# page placed} other {# pages placed}} of {total, plural, one {# photograph} other {# photographs}}."
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{placeholderCount, plural, one {# Scrivener placeholder is kept as text} other {# Scrivener placeholders are kept as text}}"
+msgstr "{placeholderCount, plural, one {# Scrivener placeholder is kept as text} other {# Scrivener placeholders are kept as text}}"
+
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "{posts, plural, one {# post became a section of its page} other {# posts became sections of their pages}}"

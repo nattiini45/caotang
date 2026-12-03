@@ -192,4 +192,58 @@ describe('readScrivener', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatchObject({ kind: 'unsupported-version', version: '1.0' });
   });
+  it('turns linked Scrivener comments footnotes into Markdown footnotes', async () => {
+    const result = await readScrivener(diskArchive(fixture));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const opening = flatten(result.value.manuscript).find((node) => node.id === 'A9C97B44-46C8-4CA8-8F28-B8C0606A58EF');
+    expect(opening?.body).toContain('dictum.[^1]');
+    expect(opening?.body).toContain('[^1]: This is the first footnote. Yay!');
+    expect(opening?.body).not.toContain('scrivcmt://');
+  });
+
+  it('strips inline Scrivener annotations and footnotes into notes and Markdown footnotes', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\\Scrv_annot \\color=red \\text=Remember this\\end_Scrv_annot} middle {\\Scrv_fn=Footnote text\\end_Scrv_fn} after <$PROJECTTITLE> <$wc100>\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const scene = result.value.manuscript[0];
+    expect(scene?.body).toContain('Before middle [^1] after');
+    expect(scene?.body).toContain('[^1]: Footnote text');
+    expect(scene?.body).not.toContain('Scrv_');
+    expect(scene?.notes).toContain('> Annotation (near "Before"): Remember this');
+    expect(scene?.body).toContain('<$PROJECTTITLE>');
+    expect(result.value.placeholders).toBe(2);
+  });
+
+
+  it('turns linked Scrivener comments into anchored notes', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\field{\*\fldinst HYPERLINK "scrivcmt://CID"}{\fldrslt anchor words}} after\par}`;
+    const comments = '<Comments Version="1.0"><Comment ID="CID" Footnote="No"><![CDATA[{\\rtf1\\ansi A margin comment.}]]></Comment></Comments>';
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+      { path: 'Files/Data/A/content.comments', size: comments.length, read: async () => encode(comments) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const scene = result.value.manuscript[0];
+    expect(scene?.body).toContain('anchor words');
+    expect(scene?.body).not.toContain('scrivcmt://');
+    expect(scene?.notes).toContain('> Comment (near "anchor words"): A margin comment.');
+  });
+
 });

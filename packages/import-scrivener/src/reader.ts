@@ -6,7 +6,7 @@
 import type { ImportAsset, ImportDocument } from '@caotang/import-core';
 import { childElements, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read/xml';
 import type { ImportArchive } from '@caotang/import-read/zip';
-import { readRtf } from '@caotang/import-rtf';
+import { readRtf, type RtfLink } from '@caotang/import-rtf';
 
 const SYNOPSIS_CHARS = 2_000;
 const NOTE_CHARS = 50_000;
@@ -92,6 +92,8 @@ export interface ScrivenerImport {
   /** Documents with their own Scrivener target. Per-document targets are reported and skipped in this version. */
   readonly documentTargets: number;
   readonly writingHistory: boolean;
+  /** Scrivener `<$…>` placeholders kept as text in imported documents. */
+  readonly placeholders: number;
   readonly assets: readonly ImportAsset[];
   readonly assetData: ReadonlyMap<string, Uint8Array>;
   readonly losses: readonly ScrivenerLoss[];
@@ -114,11 +116,24 @@ const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => wor
 const decodeText = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 const cap = (text: string, max: number): { text: string; truncated: boolean } => text.length <= max ? { text, truncated: false } : { text: text.slice(0, max), truncated: true };
 
+
+function markedStyle(text: string, styleName: string | undefined): string {
+  const lower = (styleName ?? '').toLowerCase();
+  const render = (content: string): string => {
+    if (/heading|title|chapter|part/.test(lower)) return `\n\n## ${content.trim()}\n\n`;
+    if (/quote|blockquote|block quote/.test(lower)) return `\n\n> ${content.trim()}\n\n`;
+    return content;
+  };
+  return text
+    .replace(/<\$Scr_H::\d+>([\s\S]*?)\\?<!\$Scr_H::\d+>/g, (_match, content: string) => render(content))
+    .replace(/<\$Scr_Ps::\d+>([\s\S]*?)\\?<!\$Scr_Ps::\d+>/g, (_match, content: string) => render(content));
+}
+
 function markdownOf(document: ImportDocument): string {
   const parts: string[] = [];
   const notes: string[] = [];
   for (const block of document.blocks) {
-    if (block.kind === 'heading' || block.kind === 'para' || block.kind === 'other') parts.push(block.md);
+    if (block.kind === 'heading' || block.kind === 'para' || block.kind === 'other') parts.push(markedStyle(block.md, block.src?.styleName));
     else if (block.kind === 'break') parts.push('***');
     else if (block.kind === 'image') parts.push(`![${block.alt}](${block.assetRef})`);
   }
@@ -143,7 +158,7 @@ async function readUtf8(archive: ImportArchive, path: string): Promise<string | 
   return read.ok ? decodeText(read.value) : undefined;
 }
 
-async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: string): Promise<{ markdown: string; comments: string; losses: readonly ScrivenerLoss[]; scan: readonly { where: string; text: string }[]; assets: readonly ImportAsset[]; assetData: ReadonlyMap<string, Uint8Array> } | undefined> {
+async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: string): Promise<{ markdown: string; comments: string; losses: readonly ScrivenerLoss[]; scan: readonly { where: string; text: string }[]; links: readonly RtfLink[]; placeholders: number; assets: readonly ImportAsset[]; assetData: ReadonlyMap<string, Uint8Array> } | undefined> {
   if (archive.entry(path) === undefined) return undefined;
   const read = await archive.read(path);
   if (!read.ok) return undefined;
@@ -153,7 +168,90 @@ async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: st
   const scan = parsed.value.scanExtra.map((extra) => ({ where: extra.where, text: extra.text }));
   const losses: ScrivenerLoss[] = markdown.length > BODY_CHARS ? [{ code: 'truncated', subject: 'body' }] : [];
   if ((parsed.value.document.losses ?? []).length > 0) losses.push({ code: 'formatting', count: parsed.value.document.losses?.length });
-  return { markdown: cap(markdown, BODY_CHARS).text, comments: commentsOf(parsed.value.document), losses, scan, assets: parsed.value.document.assets ?? [], assetData: parsed.value.assetData };
+  return { markdown: cap(markdown, BODY_CHARS).text, placeholders: (markdown.match(/<\$(?!Scr_)[A-Za-z][^>]*>/g) ?? []).length, comments: commentsOf(parsed.value.document), losses, scan, links: parsed.value.links, assets: parsed.value.document.assets ?? [], assetData: parsed.value.assetData };
+}
+
+
+interface LinkedScrivenerComment {
+  readonly id: string;
+  readonly footnote: boolean;
+  readonly md: string;
+}
+
+function markerText(text: string): string {
+  return text.replace(/\\\\/g, '\\').replace(/\\([[\]`*_~!])/g, '$1').trim();
+}
+
+function stripScrivenerMarkers(markdown: string, startFootnote: number): { body: string; notes: string[]; nextFootnote: number } {
+  let body = markdown;
+  const notes: string[] = [];
+  const definitions: string[] = [];
+  let nextFootnote = startFootnote;
+
+  body = body.replace(/\\\\Scrv_(?:annot|comm|inl)[\s\S]*?\\\\end_Scrv_(?:annot|comm|inl)\s?/g, (match, offset: number, whole: string) => {
+    const text = /\\\\text=([\s\S]*?)\\\\end_Scrv/.exec(match)?.[1] ?? '';
+    const before = whole.slice(0, offset).replace(/[*_`\\[\]]/g, '');
+    const anchor = before.trim().split(/\s+/).slice(-8).join(' ');
+    const note = markerText(text);
+    if (note !== '') notes.push(`> Annotation${anchor === '' ? '' : ` (near "${anchor}")`}: ${note}`);
+    return '';
+  });
+
+  body = body.replace(/\\\\Scrv_fn=([\s\S]*?)\\\\end_Scrv_fn/g, (_match, text: string) => {
+    const label = `[^${nextFootnote}]`;
+    nextFootnote += 1;
+    const note = markerText(text);
+    if (note !== '') definitions.push(`${label}: ${note}`);
+    return label;
+  });
+
+  body = body.replace(/\\?<!\$Scr_[^>]+>/g, '').replace(/<\$Scr_[^>]+>/g, '');
+  body = body.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (definitions.length > 0) body = `${body}${body === '' ? '' : '\n\n'}${definitions.join('\n')}`;
+  return { body, notes, nextFootnote };
+}
+
+async function readLinkedComments(archive: ImportArchive, path: string): Promise<LinkedScrivenerComment[]> {
+  if (archive.entry(path) === undefined) return [];
+  const read = await archive.read(path);
+  if (!read.ok) return [];
+  const xml = readXml(read.value);
+  if (!xml.ok) return [];
+  const out: LinkedScrivenerComment[] = [];
+  for (const element of childElements(xml.document.root, 'Comment')) {
+    const id = element.attributes.find((attribute) => attribute.local === 'ID')?.value ?? '';
+    const rtf = textOf(element).trim();
+    if (id === '' || rtf === '') continue;
+    const parsed = readRtf(new TextEncoder().encode(rtf), { assetPrefix: 'import:scrivener-comment-' });
+    if (!parsed.ok) continue;
+    out.push({ id, footnote: (element.attributes.find((attribute) => attribute.local === 'Footnote')?.value ?? '').toLowerCase() === 'yes', md: markdownOf(parsed.value.document).trim() });
+  }
+  return out;
+}
+
+function applyLinkedComments(markdown: string, links: readonly RtfLink[], comments: readonly LinkedScrivenerComment[], startFootnote: number): { body: string; notes: string[]; nextFootnote: number } {
+  let body = markdown;
+  const notes: string[] = [];
+  const definitions: string[] = [];
+  let nextFootnote = startFootnote;
+  const byId = new Map(comments.map((comment) => [comment.id.toLowerCase(), comment]));
+  for (const link of links) {
+    const match = /^scrivcmt:\/\/([^/?#]+)/i.exec(link.target);
+    const comment = match === null ? undefined : byId.get((match[1] ?? '').toLowerCase());
+    if (comment === undefined || comment.md === '') continue;
+    const anchor = link.text.trim();
+    if (comment.footnote) {
+      const label = `[^${nextFootnote}]`;
+      nextFootnote += 1;
+      definitions.push(`${label}: ${comment.md.replace(/\n{2,}/g, '\n')}`);
+      const at = anchor === '' ? -1 : body.indexOf(anchor);
+      body = at < 0 ? `${body}${body.endsWith(' ') || body === '' ? '' : ' '}${label}` : `${body.slice(0, at + anchor.length)}${label}${body.slice(at + anchor.length)}`;
+    } else {
+      notes.push(`> Comment${anchor === '' ? '' : ` (near "${anchor.replace(/\n+/g, ' ')}")`}: ${comment.md.replace(/\n+/g, ' ')}`);
+    }
+  }
+  if (definitions.length > 0) body = `${body}${body === '' ? '' : '\n\n'}${definitions.join('\n')}`;
+  return { body, notes, nextFootnote };
 }
 
 function directText(element: XmlElement | undefined): string {
@@ -364,6 +462,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
   const scanExtra: { where: string; text: string }[] = [];
   const assets: ImportAsset[] = [];
   const assetData = new Map<string, Uint8Array>();
+  let placeholders = 0;
 
   const readNode = async (element: XmlElement): Promise<ScrivenerNode> => {
     const id = element.attributes.find((attribute) => attribute.local === 'UUID')?.value ?? '';
@@ -401,6 +500,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     if (notesCap.truncated) losses.push({ code: 'truncated', subject: 'notes', title: declaredTitle });
     if (notesRead !== undefined) {
       losses.push(...notesRead.losses.map((loss) => ({ ...loss, subject: loss.subject === 'body' ? 'notes' as const : loss.subject, title: declaredTitle })));
+      placeholders += notesRead.placeholders;
       scanExtra.push(...notesRead.scan.map((extra) => ({ where: `${declaredTitle}: notes: ${extra.where}`, text: extra.text })));
       assets.push(...notesRead.assets);
       for (const [ref, bytes] of notesRead.assetData) assetData.set(ref, bytes);
@@ -412,8 +512,13 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     if (!media && binderType !== 'DraftFolder' && binderType !== 'ResearchFolder' && binderType !== 'TrashFolder') {
       const content = await readRtfFile(archive, `${data}/content.rtf`, `import:scrivener-${id}-`);
       if (content !== undefined) {
-        body = content.markdown;
-        rtfComments = content.comments;
+        const used = [...content.markdown.matchAll(/\[\^(\d+)\]/g)].reduce((max, match) => Math.max(max, Number(match[1])), 0);
+        const stripped = stripScrivenerMarkers(content.markdown, used + 1);
+        const linkedComments = await readLinkedComments(archive, `${data}/content.comments`);
+        const linked = applyLinkedComments(stripped.body, content.links, linkedComments, stripped.nextFootnote);
+        body = linked.body;
+        rtfComments = [content.comments, ...stripped.notes, ...linked.notes].filter((part) => part !== '').join('\n\n');
+        placeholders += content.placeholders;
         losses.push(...content.losses.map((loss) => ({ ...loss, title: declaredTitle })));
         scanExtra.push(...content.scan.map((extra) => ({ where: `${declaredTitle}: ${extra.where}`, text: extra.text })));
         assets.push(...content.assets);
@@ -494,5 +599,5 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
   if (manuscript.length === 0 && research.length === 0) return { ok: false, error: { kind: 'empty' } };
   const base = scrivx.slice(scrivx.lastIndexOf('/') + 1).replace(/\.scrivx$/i, '');
   const writingHistory = archive.entries.some((entry) => /(^|\/)Files\/writing\.history(\.xml)?$/i.test(entry.path));
-  return { ok: true, value: { version, ...(creator === undefined ? {} : { creator }), title: base, manuscript: normaliseTree(manuscript), research: normaliseTree(research), labels, statuses, templateSheets, trash, trashNodes: normaliseTree(trashNodes), collections: collectionInfo.collections, savedSearches: collectionInfo.savedSearches, ...(targets === undefined ? {} : { targets }), documentTargets, writingHistory, assets, assetData, losses, scanExtra } };
+  return { ok: true, value: { version, ...(creator === undefined ? {} : { creator }), title: base, manuscript: normaliseTree(manuscript), research: normaliseTree(research), labels, statuses, templateSheets, trash, trashNodes: normaliseTree(trashNodes), collections: collectionInfo.collections, savedSearches: collectionInfo.savedSearches, ...(targets === undefined ? {} : { targets }), documentTargets, writingHistory, placeholders, assets, assetData, losses, scanExtra } };
 }

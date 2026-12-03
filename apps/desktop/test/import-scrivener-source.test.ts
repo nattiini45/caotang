@@ -82,6 +82,7 @@ describe('the Scrivener preview', () => {
     expect(source.termColors?.().labels?.Red).toBe('#fdb3bb');
     expect(source.scanExtra?.(settings).some((part) => part.label.includes('Synopsis') && part.text.includes('Nec dubitamus'))).toBe(true);
     expect(source.importLabel?.(plan, settings)).toBe('Import 18 documents');
+    expect(source.report?.(plan).flatMap((list) => list.lines).join('\n')).toContain('Scrivener placeholders are kept as text');
   });
 
   it('removes image refs when the pictures choice is off', async () => {
