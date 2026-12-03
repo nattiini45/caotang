@@ -92,7 +92,7 @@ describe('the screenplay preview source', () => {
   it('makes Fountain sections and scenes into screenplay documents in a valid import tree', async () => {
     const source = await loaded(FOUNTAIN, 'landing.fountain', 'fountain');
     const plan = planOf(source);
-    expect(plan.counts).toMatchObject({ parts: 1, chapters: 1, scenes: 2 });
+    expect(plan.counts).toMatchObject({ parts: 1, chapters: 0, scenes: 2 });
     expect(plan.markers.some((marker) => marker.kind === 'scene')).toBe(true);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('title page');
     const commit = commitOf(source, plan);
@@ -144,6 +144,13 @@ Mara watches.`, 'long.fountain', 'fountain');
     expect(folder?.endBlock).toBeGreaterThanOrEqual(scene?.endBlock ?? 0);
     expect(folder?.title).toHaveLength(200);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('is too long');
+  });
+
+  it('counts a top-level section as the part it is and uses a plain Import action without scenes', async () => {
+    const source = await loaded('#\n', 'outline.fountain', 'fountain');
+    const plan = planOf(source);
+    expect(plan.counts).toMatchObject({ parts: 1, chapters: 0, scenes: 0 });
+    expect(source.importLabel?.(plan)).toBe('Import');
   });
 
   it('gives an empty section a binder title and names a shortened synopsis loss', async () => {

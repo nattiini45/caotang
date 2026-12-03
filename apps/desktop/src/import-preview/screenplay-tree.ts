@@ -110,8 +110,8 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
       };
       siblings.push(chapter);
       open.push({ depth: node.depth, node: chapter });
-      chapters += 1;
       if (node.depth === 1) parts += 1;
+      else chapters += 1;
       continue;
     }
 

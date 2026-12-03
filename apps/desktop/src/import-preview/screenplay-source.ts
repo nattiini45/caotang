@@ -143,6 +143,6 @@ export function screenplayPreviewSource(fileName: string, bytes: Uint8Array, for
       const lines = describeFdxImport(imported);
       return lines.length === 0 ? [] : [{ heading: t`What the import does`, label: t`What the import does`, lines } satisfies PreviewReportList];
     },
-    importLabel: (plan) => t`Import ${plural({ count: plan.counts.scenes }, { one: '# scene', other: '# scenes' })}`,
+    importLabel: (plan) => plan.counts.scenes === 0 ? t`Import` : t`Import ${plural({ count: plan.counts.scenes }, { one: '# scene', other: '# scenes' })}`,
   };
 }
