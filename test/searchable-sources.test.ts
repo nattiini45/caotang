@@ -193,9 +193,10 @@ const BINARY_ASSETS: Readonly<Record<string, { readonly magic: string; readonly 
  * admits only `classic-<scheme>-<surface>.png` and Modern's `modern-<scheme>-<glass|solid>-<surface>.png` (e2e/visual/modern.spec.ts,
  * from M4 #305) in that one folder, and the test below checks that every file it admits is a PNG (by its eight-byte signature) and
  * that the set is exactly the surfaces the specs take, so it cannot quietly cover anything else. Modern's are written by CI's visual
- * job the first time it runs them and committed after review, so the set holds either none of them or all of them.
+ * job the first time it runs them and committed after review, so the set holds either none of them or all of them. The windowed
+ * desktop's `windows-<scheme>-<arrangement>.png` (e2e/visual/windows.spec.ts) are admitted the same way, each by name.
  */
-const VISUAL_BASELINE = /^e2e\/visual\/__snapshots__\/(classic-(light|dark)-[a-z-]+|modern-(light|dark)-((glass|solid)-[a-z-]+|settings-scroll-cues|hooks|hook-editor|german-sidebar-(empty|count))|modern-(light|dark)-glass-save-conflict-de-1280|(classic|modern)-picture-start-edge|modern-empty-comic-(en|de)|background-task-cancelling(-de)?|save-(tasks|settings)-(classic|modern)|findings-review-stopped(-de)?|modal-skills-(light|dark)-(desktop|narrow)|(classic|modern)-provider-(checking|failed|failure-message)-de-(1280|390))\.png$/;
+const VISUAL_BASELINE = /^e2e\/visual\/__snapshots__\/(classic-(light|dark)-[a-z-]+|modern-(light|dark)-((glass|solid)-[a-z-]+|settings-scroll-cues|hooks|hook-editor|german-sidebar-(empty|count))|modern-(light|dark)-glass-save-conflict-de-1280|(classic|modern)-picture-start-edge|modern-empty-comic-(en|de)|background-task-cancelling(-de)?|save-(tasks|settings)-(classic|modern)|findings-review-stopped(-de)?|modal-skills-(light|dark)-(desktop|narrow)|(classic|modern)-provider-(checking|failed|failure-message)-de-(1280|390)|windows-(light|dark)-(home|document|solid-document|grid|minimised|side-by-side|rtl-side-by-side|three-columns))\.png$/;
 const VISUAL_SURFACES = ['projects', 'workspace', 'corkboard', 'codex', 'findings', 'activity', 'settings-appearance', 'settings-scroll-cues', 'hooks', 'hook-editor', 'export', 'narrow'];
 const MODERN_VISUAL_SURFACES = ['page', 'companion-beside', 'companion-sheet', 'palette', 'palette-query', 'sidebar-open', 'sidebar-pinned', 'narrow'];
 /** Modern surfaces taken on glass only: #306's Board, Codex and ⋯ menu (modern.spec.ts), #311's dialogs (modern-dialogs.spec.ts), #312's narrow panels (modern-narrow.spec.ts). */
@@ -305,6 +306,8 @@ describe('no source file is invisible to search', () => {
       'classic-light-mcp-connecting-en', 'classic-light-mcp-connecting-de', 'classic-light-mcp-failed-en', 'classic-light-mcp-failed-de',
       'modern-light-glass-mcp-connecting-en', 'modern-light-glass-mcp-connecting-de', 'modern-light-glass-mcp-failed-en', 'modern-light-glass-mcp-failed-de',
       'modal-skills-light-desktop', 'modal-skills-light-narrow', 'modal-skills-dark-desktop', 'modal-skills-dark-narrow',
+      ...['home', 'document', 'grid', 'minimised', 'side-by-side', 'three-columns'].flatMap((surface) => [`windows-light-${surface}`, `windows-dark-${surface}`]),
+      'windows-light-solid-document', 'windows-light-rtl-side-by-side',
     ].map((name) => `e2e/visual/__snapshots__/${name}.png`)].sort();
     expect(baselines).toEqual(expected);
     for (const rel of baselines) expect([...readFileSync(join(repoRoot, rel)).subarray(0, 8)], rel).toEqual(PNG_SIGNATURE);
