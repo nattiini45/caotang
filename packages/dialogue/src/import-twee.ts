@@ -319,6 +319,27 @@ function htmlElements(text: string, tag: string): HtmlElementSlice[] {
   return out;
 }
 
+/** Blanks script and stylesheet bodies without moving offsets, so extraction never reads markup inside them as story structure. */
+function maskRawText(text: string): string {
+  const ranges: { start: number; end: number }[] = [];
+  for (const tag of ['script', 'style']) {
+    for (const element of htmlElements(text, tag)) {
+      if (element.inner === '') continue;
+      const end = element.to - `</${tag}>`.length;
+      ranges.push({ start: end - element.inner.length, end });
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  let out = '';
+  let at = 0;
+  for (const range of ranges) {
+    if (range.start < at) continue;
+    out += text.slice(at, range.start) + ' '.repeat(range.end - range.start);
+    at = range.end;
+  }
+  return out + text.slice(at);
+}
+
 function failTwine(code: TwineReadErrorCode, message: string): TwineReadResult {
   return { ok: false, error: { code, message } };
 }
@@ -337,7 +358,8 @@ function storyOfHtml(story: HtmlElementSlice, index: number): TwineStoryImport |
   const attrs = story.attrs;
   const warnings: string[] = [];
   const passages: Passage[] = [];
-  const passageElements = htmlElements(story.inner, 'tw-passagedata');
+  const structural = maskRawText(story.inner);
+  const passageElements = htmlElements(structural, 'tw-passagedata');
   if (passageElements.length > TWINE_LIMITS.passages) {
     return { error: 'too-many-passages', message: `The story has ${passageElements.length} passages; the limit is ${TWINE_LIMITS.passages}.` };
   }
@@ -384,7 +406,7 @@ function storyOfHtml(story: HtmlElementSlice, index: number): TwineStoryImport |
   };
   for (const tag of (attrs.get('tags') ?? '').split(/\s+/)) addStoryTag(tag);
   // `<tw-tag>` is not a story tag: it gives the colour the editor assigned a passage tag.
-  for (const tagElement of htmlElements(story.inner, 'tw-tag')) {
+  for (const tagElement of htmlElements(structural, 'tw-tag')) {
     const name = (tagElement.attrs.get('name') ?? '').trim();
     if (name === '') continue;
     const color = (tagElement.attrs.get('color') ?? '').trim();
@@ -421,6 +443,7 @@ export function readTwineImport(source: string, fileName: string): TwineReadResu
   const htmlInput = /\.html?$/i.test(fileName) || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(source);
   if (!htmlInput) {
     const plan = planTweeImport(source);
+    if (plan.report.passages > TWINE_LIMITS.passages) return failTwine('too-many-passages', `The story has ${plan.report.passages} passages; the limit is ${TWINE_LIMITS.passages}.`);
     const title = plan.container?.title ?? fileName.replace(/\.[^.]*$/, '');
     return {
       ok: true,
@@ -640,6 +663,11 @@ function stripHarlowe(text: string, counts: Counts): string {
       continue;
     }
     const name = inner.slice(0, colon).trim().toLowerCase();
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) {
+      out += text.slice(i, close + 1);
+      i = close + 1;
+      continue;
+    }
     const args = inner.slice(colon + 1);
     let after = close + 1;
     while (/\s/.test(text[after] ?? '')) after += 1;

@@ -246,6 +246,12 @@ describe('published Twine HTML', () => {
 });
 
 describe('Harlowe, Chapbook and Snowman logic', () => {
+  it('keeps ordinary parenthetical prose that only looks like a macro', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nThe ratio (1:2) is useful.\n');
+    expect(plan.container?.body).toContain('The ratio (1:2) is useful.');
+    expect(plan.report.strippedMacros).toBe(0);
+  });
+
   it('reads Harlowe hooks and literal link macros as choices while stripping logic', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Harlowe","format-version":"3.3.8"}\n\n:: A\n(set: $x to 1)(if: $x)[You see (link-goto: "the door", "B").]\n(click-goto: "Open", "B")\n(goto: "B")\n\n:: B\nDone.\n');
     expect(plan.container?.body).toContain('You see the door.');
