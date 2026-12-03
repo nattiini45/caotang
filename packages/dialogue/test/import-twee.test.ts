@@ -246,9 +246,17 @@ describe('published Twine HTML', () => {
 });
 
 describe('Harlowe, Chapbook and Snowman logic', () => {
+  it('keeps the visible hook text of a click-goto choice', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(click-goto: "B")[Open the door]\n\n:: B\nDone.\n');
+    expect(plan.container?.body).toContain('Open the door');
+    expect(plan.container?.body).toContain('+ [B] -> B');
+    expect(plan.report.choices).toBe(1);
+  });
+
   it('keeps ordinary parenthetical prose that only looks like a macro', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nThe ratio (1:2) is useful.\n');
     expect(plan.container?.body).toContain('The ratio (1:2) is useful.');
+    expect(planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nThe weather (today: rain) stays.\n').container?.body).toContain('(today: rain)');
     expect(plan.report.strippedMacros).toBe(0);
   });
 

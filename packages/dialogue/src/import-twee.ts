@@ -351,7 +351,7 @@ const TWINE_TAG_COLOURS: Record<string, string> = {
 function twineTagColour(value: string): string {
   const trimmed = value.trim().toLowerCase();
   if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed;
-  return TWINE_TAG_COLOURS[trimmed] ?? '#808080';
+  return Object.hasOwn(TWINE_TAG_COLOURS, trimmed) ? TWINE_TAG_COLOURS[trimmed] : '#808080';
 }
 
 function storyOfHtml(story: HtmlElementSlice, index: number): TwineStoryImport | { readonly error: TwineReadErrorCode; readonly message: string } {
@@ -442,6 +442,9 @@ export function readTwineImport(source: string, fileName: string): TwineReadResu
   if (source.length > TWINE_LIMITS.inputChars) return failTwine('too-large', `The file is ${source.length} characters; the limit is ${TWINE_LIMITS.inputChars}.`);
   const htmlInput = /\.html?$/i.test(fileName) || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(source);
   if (!htmlInput) {
+    const headers = source.split(/\r\n|\r|\n/).filter((line) => line.startsWith('::'));
+    const specialHeaders = headers.filter((line) => /^::\s*(?:StoryTitle|StoryData)(?:\s|$)/.test(line)).length;
+    if (headers.length - specialHeaders > TWINE_LIMITS.passages) return failTwine('too-many-passages', `The story has more than ${TWINE_LIMITS.passages} passages; the limit is ${TWINE_LIMITS.passages}.`);
     const plan = planTweeImport(source);
     if (plan.report.passages > TWINE_LIMITS.passages) return failTwine('too-many-passages', `The story has ${plan.report.passages} passages; the limit is ${TWINE_LIMITS.passages}.`);
     const title = plan.container?.title ?? fileName.replace(/\.[^.]*$/, '');
@@ -641,6 +644,15 @@ function quotedStrings(text: string): string[] {
   return out;
 }
 
+/** Harlowe macro names whose removal cannot be confused with ordinary prose such as "(today: rain)". */
+const HARLOWE_MACROS = new Set([
+  'set', 'put', 'move', 'print', 'display', 'if', 'else-if', 'elseif', 'unless', 'else', 'for',
+  'link', 'link-goto', 'link-replace', 'link-reveal', 'link-rerun', 'link-repeat', 'link-undo',
+  'click', 'click-goto', 'click-replace', 'click-append', 'click-prepend', 'click-rerun', 'mouseover', 'mouseout',
+  'goto', 'go-to', 'live', 'stop', 'event', 'transition', 'transition-time', 'verbatim', 'prompt', 'confirm', 'alert',
+  'reload', 'scroll', 'open-url', 'save-game', 'load-game', 'delete-game', 'textstyle', 'align', 'background', 'color', 'colour', 'font', 'hover-style',
+]);
+
 function stripHarlowe(text: string, counts: Counts): string {
   let out = '';
   let i = 0;
@@ -663,7 +675,7 @@ function stripHarlowe(text: string, counts: Counts): string {
       continue;
     }
     const name = inner.slice(0, colon).trim().toLowerCase();
-    if (!/^[a-z][a-z0-9-]*$/.test(name)) {
+    if (!HARLOWE_MACROS.has(name)) {
       out += text.slice(i, close + 1);
       i = close + 1;
       continue;
@@ -680,17 +692,20 @@ function stripHarlowe(text: string, counts: Counts): string {
       }
     }
     const linkMacro = name === 'link-goto' || name === 'click-goto' || name === 'goto';
-    // A link-goto became a choice, so it is not a stripped logic block; click-goto and goto lose their scripted behaviour and count.
-    if (name !== 'link-goto') counts.macros += 1;
+    let converted = false;
     if (linkMacro) {
       const strings = quotedStrings(args);
       const target = strings[strings.length - 1]?.trim() ?? '';
       if (target !== '') {
         const label = (strings.length > 1 ? strings[0] : target)?.trim() || target;
         const clean = (value: string): string => value.replaceAll('[', '').replaceAll(']', '').replaceAll('\n', '');
+        if (hook !== undefined) out += stripHarlowe(hook, counts);
         out += `[[${clean(label)}->${clean(target)}]]`;
+        converted = true;
       }
     } else if (hook !== undefined) out += stripHarlowe(hook, counts);
+    // A converted link-goto is a choice rather than a stripped block; every other macro loses scripted behaviour and counts.
+    if (!converted || name !== 'link-goto') counts.macros += 1;
     i = after;
   }
   return out;
