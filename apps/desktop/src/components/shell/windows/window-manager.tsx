@@ -355,6 +355,8 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
 
   const close = (id: string): void => {
     if (id === windowOf('agent')) setAgentOpen(false);
+    // Closing the Timeline window leaves the timeline, so the next request for it opens the window again.
+    if (id === windowOf('timeline') && regions.view.center === 'timeline') regions.view.setCenter('editor');
     dispatch({ type: 'close', id }, { focus: true, say: (n) => t`${n} closed` });
   };
   const minimise = (id: string): void => dispatch({ type: 'minimise', id }, { focus: true, say: (n) => t`${n} minimised` });
@@ -403,24 +405,27 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
   };
 
   // A view or a sidebar tab asked for anywhere (a mention chip shows the codex, Show in Findings, Open in timeline) opens its window
-  // (§3.1), and the workspace's view state goes back to the page, so the next request is a change again. The timeline stays
-  // chosen: leaving it can ask about waiting timeline changes, and its window is reached directly from Start and the palette.
+  // (§3.1), and the workspace's view state goes back to the page, so the next request is a change again. Each request is its own:
+  // a sidebar tab never brings the timeline forward, nor the timeline a tab. The timeline stays chosen while its window is open,
+  // because leaving it can ask about waiting timeline changes; closing its window leaves it (`close` below).
   const { rail, center, setRail, setCenter } = regions.view;
   useEffect(() => {
     if (layout === null) return;
     const fromRail = kindOfRail(rail);
-    if (fromRail !== null) {
-      openKind(fromRail);
-      setRail('binder');
-    }
-    const fromCenter = kindOfCenter(center);
-    if (fromCenter !== null) {
-      // A folder chosen in the binder (or a new chapter) brings an open Board forward on its cards; it never opens one over the page.
-      if (fromCenter !== 'board' || layoutRef.current?.windows.some((w) => w.kind === 'board') === true) openKind(fromCenter);
-      if (center !== 'timeline') setCenter('editor');
-    }
+    if (fromRail === null) return;
+    openKind(fromRail);
+    setRail('binder');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rail, center, layout === null]);
+  }, [rail, layout === null]);
+  useEffect(() => {
+    if (layout === null) return;
+    const fromCenter = kindOfCenter(center);
+    if (fromCenter === null) return;
+    // A folder chosen in the binder (or a new chapter) brings an open Board forward on its cards; it never opens one over the page.
+    if (fromCenter !== 'board' || layoutRef.current?.windows.some((w) => w.kind === 'board') === true) openKind(fromCenter);
+    if (center !== 'timeline') setCenter('editor');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center, layout === null]);
 
   // Scene info's requests (the palette's Scene info, the binder's Edit synopsis, the synopsis chord) open the Scene info window before
   // the route focuses its field, so they answer here as Modern's popover does (#998).
