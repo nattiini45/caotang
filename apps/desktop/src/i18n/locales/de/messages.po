@@ -22818,6 +22818,7 @@ msgstr "Die Datei enthält keine Geschichte."
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
+#: apps/desktop/src/import-preview/reader-session.ts
 msgid "The file is {count} bytes; the limit is {limit}."
 msgstr "Die Datei ist {count} Bytes groß; das Limit liegt bei {limit}."
 
