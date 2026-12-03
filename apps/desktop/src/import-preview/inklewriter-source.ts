@@ -9,6 +9,8 @@
  *
  * Loaded on first use by the Import Inklewriter action (ScriptImport.tsx), with the reader host, so the first load carries neither.
  */
+
+import type { ProjectSession } from '../app/session.js';
 /* lingui-set comment="The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)" */
 
 import { plural, t } from '@lingui/core/macro';
@@ -67,7 +69,7 @@ export function inklewriterPreviewSource(options: {
   readonly fileName: string;
   readonly bytes: Uint8Array;
   /** Writes the containers (one `dialogue.importInk`), minting line ids first when asked; the caller reports what was made. */
-  readonly write: (containers: InklewriterImport['plan']['containers'], addIds: boolean) => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
+  readonly write: (containers: InklewriterImport['plan']['containers'], addIds: boolean, session: ProjectSession) => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
 }): ImportPreviewSource {
   const { fileName, bytes } = options;
   const host = new ReaderHost();
@@ -140,6 +142,6 @@ export function inklewriterPreviewSource(options: {
       const containers = preview.counts.scenes;
       return plural(containers, { one: 'Import # container', other: 'Import # containers' });
     },
-    commit: () => options.write(read?.plan.containers ?? [], addIds),
+    commit: (_plan, session) => options.write(read?.plan.containers ?? [], addIds, session),
   };
 }

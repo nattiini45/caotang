@@ -267,6 +267,7 @@ export function App(): ReactNode {
         store={store}
         services={services}
         onHome={hostedProject()?.desktopRecovery?.onProjects ?? goHome}
+        onOpenProject={show}
         notice={shownNotice}
         startIntent={startIntent}
         saveToFolder={saveToFolder}

@@ -136,6 +136,51 @@ test('Import writes the tree, the codex rows and the picture as one undo step, a
   await expect.poll(async () => (await treeOf(page)).map((node) => node.id).sort()).toEqual(before.map((node) => node.id).sort());
 });
 
+test('Import can create a new project in this browser as one undo step (#391)', async ({ page }) => {
+  await createProject(page, 'Import Source');
+  const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  await openFixture(page, 'lighthouseSource');
+
+  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-browser');
+  await dialog.getByRole('textbox', { name: 'Project name' }).fill('Imported Lighthouse');
+  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  const newId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  expect(newId).not.toBe(originalId);
+  const after = await treeOf(page);
+  expect(after.some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
+  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(false);
+});
+
+test('Import can create a new folder project in Chromium (#391)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File System Access is Chromium-only');
+  await page.addInitScript(() => {
+    const host = globalThis as unknown as { showDirectoryPicker: () => Promise<unknown> };
+    host.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('imported-folder-project', { create: true });
+  });
+  await createProject(page, 'Folder Import Source');
+  const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  await openFixture(page, 'lighthouseSource');
+
+  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-folder');
+  await dialog.getByRole('textbox', { name: 'Project name' }).fill('Folder Lighthouse');
+  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  expect(await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId())).not.toBe(originalId);
+  expect((await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
+  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+});
+
 test('a 200,000-word file opens with a progress line, and the text pane renders only what is in view', async ({ page }) => {
   await createProject(page, 'Long Import');
   await openFixture(page, 'longSource', 200_000);

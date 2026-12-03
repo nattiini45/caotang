@@ -4287,6 +4287,16 @@ msgstr ""
 msgid "a new file “{unit}”"
 msgstr ""
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "A new project in a folder…"
+msgstr ""
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "A new project in this browser"
+msgstr ""
+
 #: apps/desktop/src/app/run-recovery.ts
 msgid "A newer stored project refused the restore. No restore files were written. This tab’s previous content is kept; copy unsaved text before reloading."
 msgstr ""
@@ -7410,6 +7420,7 @@ msgstr ""
 msgid "Choose a vendor template to see the Proof of the prompt pack."
 msgstr ""
 
+#. Interpolated values: count, path, reason
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "Choose an empty folder for the new project. Nothing was copied."
@@ -12132,7 +12143,6 @@ msgid "Interrupted agent runs could not be checked: {reason}"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Into"
 msgstr ""
@@ -14532,6 +14542,11 @@ msgstr ""
 #. Slash command replies. Interpolated values: id and name are a context layer's key and name, tokens and budget are token counts, budgetNote is the budget phrase, topic is a command name, drop is a dropped layer, number and arg are turn numbers.
 #: apps/desktop/src/app/slash-model.ts
 msgid "No finished turn has a checkpoint to restore: nothing the agent did can be put back yet."
+msgstr ""
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "No folder was chosen, so nothing was written."
 msgstr ""
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
@@ -16975,7 +16990,9 @@ msgid "Project macro"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Project name"
 msgstr ""
 
@@ -23337,6 +23354,11 @@ msgstr ""
 msgid "The month starts on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}."
 msgstr ""
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "The new project folder could not be opened."
+msgstr ""
+
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "The new read matches the approved text."
@@ -26679,8 +26701,10 @@ msgstr ""
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: count, path, reason
 #. Interpolated values: count, path, reason
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/app/lifecycle.ts
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Untitled project"
 msgstr ""
 

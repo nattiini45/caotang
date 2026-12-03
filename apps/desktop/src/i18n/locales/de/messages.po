@@ -4287,6 +4287,16 @@ msgstr "Ein neues Comic-Skript wird aus den Panels und Sprechblasen auf den Seit
 msgid "a new file “{unit}”"
 msgstr "eine neue Datei „{unit}“"
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "A new project in a folder…"
+msgstr "Ein neues Projekt in einem Ordner…"
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "A new project in this browser"
+msgstr "Ein neues Projekt in diesem Browser"
+
 #: apps/desktop/src/app/run-recovery.ts
 msgid "A newer stored project refused the restore. No restore files were written. This tab’s previous content is kept; copy unsaved text before reloading."
 msgstr "Ein neuerer gespeicherter Projektstand hat die Wiederherstellung abgelehnt. Es wurden keine Wiederherstellungsdateien geschrieben. Der bisherige Inhalt dieses Tabs bleibt erhalten. Kopieren Sie ungespeicherten Text, bevor Sie neu laden."
@@ -7410,6 +7420,7 @@ msgstr "Wählen Sie eine Anbieter-Vorlage, um eine Vorschau des Prompt-Packs zu 
 msgid "Choose a vendor template to see the Proof of the prompt pack."
 msgstr "Wählen Sie eine Anbieter-Vorlage, um den Abzug des Prompt-Packs zu sehen."
 
+#. Interpolated values: count, path, reason
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "Choose an empty folder for the new project. Nothing was copied."
@@ -12132,7 +12143,6 @@ msgid "Interrupted agent runs could not be checked: {reason}"
 msgstr "Unterbrochene Agentenläufe konnten nicht geprüft werden: {reason}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Into"
 msgstr "Nach"
@@ -14533,6 +14543,11 @@ msgstr "Noch keine Feststellungen"
 #: apps/desktop/src/app/slash-model.ts
 msgid "No finished turn has a checkpoint to restore: nothing the agent did can be put back yet."
 msgstr "Kein beendeter Zug hat einen Wiederherstellungspunkt: Nichts, was der Agent tat, kann bisher zurückgenommen werden."
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "No folder was chosen, so nothing was written."
+msgstr "Es wurde kein Ordner gewählt, daher wurde nichts geschrieben."
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
@@ -16975,7 +16990,9 @@ msgid "Project macro"
 msgstr "Projektmakro"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Project name"
 msgstr "Projektname"
 
@@ -23337,6 +23354,11 @@ msgstr "Der Monat beginnt an seinem letzten Tag."
 msgid "The month starts on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}."
 msgstr "Der Monat beginnt am {day, selectordinal, one {#.} two {#.} few {#.} other {#.}}."
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "The new project folder could not be opened."
+msgstr "Der neue Projektordner konnte nicht geöffnet werden."
+
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "The new read matches the approved text."
@@ -26679,8 +26701,10 @@ msgstr "Ohne Titel"
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: count, path, reason
 #. Interpolated values: count, path, reason
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/app/lifecycle.ts
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Untitled project"
 msgstr "Projekt ohne Titel"
 

@@ -1092,10 +1092,11 @@ export async function importBundle(store: RuntimeStore, bytes: Uint8Array, name:
   };
 }
 
-export async function createNativeProject(
+/** Creates a project in an empty folder and opens it, or copies a stored project there when `copyFrom` names one. */
+export async function createFolderProject(
   store: RuntimeStore, root: DirectoryHandleLike, name: string, copyFrom?: string,
 ): Promise<OpenOutcome> {
-  if (nativeFolderId(root) === undefined || !await folderIsEmpty(root)) {
+  if (!await folderIsEmpty(root)) {
     throw new Error(t`Choose an empty folder for the new project. Nothing was copied.`);
   }
   const fs = folderArtifactFs(root);
@@ -1116,6 +1117,13 @@ export async function createNativeProject(
     await writeProject(fs, state);
   }
   return openFolder(store, root);
+}
+
+export async function createNativeProject(
+  store: RuntimeStore, root: DirectoryHandleLike, name: string, copyFrom?: string,
+): Promise<OpenOutcome> {
+  if (nativeFolderId(root) === undefined) throw new Error(t`Choose an empty folder for the new project. Nothing was copied.`);
+  return createFolderProject(store, root, name, copyFrom);
 }
 
 /**
