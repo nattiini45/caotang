@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { createAgentPorts, TOOL_NAMES } from '../src/index.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { synopsisToolEntries } from '../src/tools/synopsis-external.js';
+import { promptToolEntries } from '../src/tools/prompt-external.js';
 import { LANDING, LANDING_BODY, makeHarness, makeState, refusalOf, run, runAsync, snapshotOf, valueOf } from './fixtures.js';
 
 describe('the activity source', () => {
@@ -116,6 +117,7 @@ describe('the tool-level permission matrix', () => {
       'pictures.import',
       'pictures.place',
       'pictures.transcribe',
+      'prompt.apply',
       'prompt.draft',
       'scene.apply',
       'scene.draft',
@@ -148,9 +150,11 @@ describe('the tool-level permission matrix', () => {
           'dialogue.apply': implemented,
           'shots.apply': implemented,
           'synopsis.apply': implemented,
+          'prompt.brief': implemented,
+          'prompt.apply': implemented,
         },
         asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
-        additionalEntries: synopsisToolEntries(),
+        additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
       },
       gateState(),
     );
@@ -193,9 +197,11 @@ describe('a delegated agent’s calls (agent-harness §2, "Delegate")', () => {
           'dialogue.apply': implemented,
           'shots.apply': implemented,
           'synopsis.apply': implemented,
+          'prompt.brief': implemented,
+          'prompt.apply': implemented,
         },
         asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
-        additionalEntries: synopsisToolEntries(),
+        additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
       },
       state,
     );
@@ -301,6 +307,8 @@ function minimalParams(name: string): Record<string, unknown> {
       return { doc: LANDING, reply: '{"shots":[]}', briefId: 'b_0000000000' };
     case 'synopsis.apply':
       return { docs: [LANDING], reply: '{"items":[]}', briefId: 'b_0000000000' };
+    case 'prompt.apply':
+      return { shot: 'n_SHOT0000001', vendor: VIDEO_TEMPLATE_IDS[0], reply: '{}', briefId: 'b_0000000000' };
     case 'synopsis.fill':
       return { docs: [LANDING] };
     case 'shots.derive':

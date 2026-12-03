@@ -251,6 +251,123 @@ const REFUSAL_OPTIONS_I2V = [
   'switch the shot to text-to-video',
 ];
 
+/** Everything needed to ask for one shot's prompt and to read its reply, shared by the in-app batch stage and the host-model brief. */
+export interface PreparedPromptDraft {
+  readonly shot: ShotNode;
+  readonly shotNumber: number;
+  readonly template: VideoVendorTemplate;
+  readonly existing: VideoShotRef | undefined;
+  readonly references: readonly ResolvedReference[];
+  readonly provenance: ReferenceProvenance;
+  readonly layers: readonly LayerPreview[];
+  readonly camera: string | undefined;
+  readonly fields: readonly DraftField[];
+  readonly system: string;
+  readonly user: string;
+  readonly jsonSchemaHint: Readonly<Record<string, unknown>>;
+}
+
+export type PromptDraftPreparation = { readonly ok: true; readonly prepared: PreparedPromptDraft } | { readonly ok: false; readonly refusal: ShotRefusal };
+
+/** Prepares the exact prompt one shot's draft call sends. Pure: no model call and no write. */
+export function preparePromptDraftShot(input: {
+  readonly request: PromptDraftRequest;
+  readonly storyboard: StoryboardSnapshot;
+  readonly shot: ShotNode;
+  readonly shotNumber: number;
+  readonly promptOf: (shotId: string) => VideoShotRef | undefined;
+}): PromptDraftPreparation {
+  const { request, storyboard, shot, shotNumber, promptOf } = input;
+  const template = requireTemplate(request.vendor);
+  const existing = vendorRefOf(shot, template.id);
+  const override = existing?.references ?? [];
+  const resolution = resolveReferences({ shot, override, storyboard });
+
+  if (existing?.mode === 'i2v' && resolution.references.length === 0) {
+    return {
+      ok: false,
+      refusal: {
+        shotId: shot.id,
+        shotNumber,
+        code: 'i2v-needs-reference',
+        message: `i2v needs a first-frame asset or a codex visual reference, and shot ${shotNumber} has neither, so there is nothing to draft from.`,
+        options: REFUSAL_OPTIONS_I2V,
+      },
+    };
+  }
+
+  const cameraParameters = cameraPhrase(shot);
+  const context = assembleShotContext({
+    shot,
+    storyboard,
+    vendor: template.id,
+    shotNumbers: shotNumbers(storyboard),
+    storyboardRank: storyboardRank(storyboard),
+    promptOf,
+    override,
+  });
+  const fields = fieldsFor(template, cameraParameters !== undefined);
+  const user = userMessage(shot, shotNumber, request.instruction, cameraParameters, context);
+  const system = systemPrompt(template, fields, cameraParameters !== undefined);
+  return {
+    ok: true,
+    prepared: {
+      shot,
+      shotNumber,
+      template,
+      existing,
+      references: resolution.references,
+      provenance: resolution.provenance,
+      layers: context.layers,
+      camera: cameraParameters,
+      fields,
+      system,
+      user,
+      jsonSchemaHint: {
+        type: 'object',
+        properties: Object.fromEntries(fields.map((field) => [field, { type: 'string' }])),
+        additionalProperties: false,
+      },
+    },
+  };
+}
+
+export type PromptDraftFinish = { readonly ok: true; readonly item: ShotDraft } | { readonly ok: false; readonly refusal: ShotRefusal };
+
+/** Reads one shot's reply with the draft's own parser, builds its vendor record and validates it against the template. */
+export function finishPromptDraftShot(prepared: PreparedPromptDraft, content: string): PromptDraftFinish {
+  let parsed: DraftReply;
+  try {
+    parsed = parseDraftReply(content);
+  } catch (error) {
+    if (!(error instanceof MalformedReplyError)) throw error;
+    return { ok: false, refusal: { shotId: prepared.shot.id, shotNumber: prepared.shotNumber, code: 'reply-malformed', message: error.message, options: REFUSAL_OPTIONS_MALFORMED } };
+  }
+
+  const ref = buildRef({
+    shot: prepared.shot,
+    template: prepared.template,
+    existing: prepared.existing,
+    fields: parsed.fields,
+    camera: prepared.camera ?? parsed.fields.camera,
+  });
+  const issues = prepared.template.accepts(ref, { shotId: prepared.shot.id, references: prepared.references });
+  return {
+    ok: true,
+    item: {
+      shotId: prepared.shot.id,
+      shotNumber: prepared.shotNumber,
+      ref,
+      base: JSON.stringify(prepared.shot.vendorRefs ?? []),
+      references: prepared.references,
+      provenance: prepared.provenance,
+      issues,
+      layers: prepared.layers,
+      ignored: parsed.ignored,
+    },
+  };
+}
+
 /**
  * Stages a draft: one model call per shot, in storyboard order, and no write. A shot whose
  * reply is malformed is refused with its reason, and the rest of the call goes on. A failed
@@ -295,78 +412,30 @@ export async function stagePromptDraft(
 
   for (const shot of targets) {
     const number = numbers.get(shot.id) ?? 0;
-    const existing = vendorRefOf(shot, template.id);
-    const override = existing?.references ?? [];
-    const resolution = resolveReferences({ shot, override, storyboard });
-
-    if (existing?.mode === 'i2v' && resolution.references.length === 0) {
-      refusals.push({
-        shotId: shot.id,
-        shotNumber: number,
-        code: 'i2v-needs-reference',
-        message: `i2v needs a first-frame asset or a codex visual reference, and shot ${number} has neither, so there is nothing to draft from.`,
-        options: REFUSAL_OPTIONS_I2V,
-      });
+    const prepared = preparePromptDraftShot({ request, storyboard, shot, shotNumber: number, promptOf });
+    if (!prepared.ok) {
+      refusals.push(prepared.refusal);
       continue;
     }
 
-    const cameraParameters = cameraPhrase(shot);
-    const context = assembleShotContext({
-      shot,
-      storyboard,
-      vendor: template.id,
-      shotNumbers: numbers,
-      storyboardRank: rank,
-      promptOf,
-      override,
-    });
-    const fields = fieldsFor(template, cameraParameters !== undefined);
-    const user = userMessage(shot, number, request.instruction, cameraParameters, context);
-    const system = systemPrompt(template, fields, cameraParameters !== undefined);
     const modelRequest: PromptModelRequest = {
-      system,
-      user,
-      jsonSchemaHint: {
-        type: 'object',
-        properties: Object.fromEntries(fields.map((field) => [field, { type: 'string' }])),
-        additionalProperties: false,
-      },
+      system: prepared.prepared.system,
+      user: prepared.prepared.user,
+      jsonSchemaHint: prepared.prepared.jsonSchemaHint,
       maxOutputTokens: 800,
       ...(signal === undefined ? {} : { signal }),
     };
     const reply = await model.complete(modelRequest);
-    spend.promptTokens += reply.usage?.promptTokens ?? estimateTokens(system + user);
+    spend.promptTokens += reply.usage?.promptTokens ?? estimateTokens(prepared.prepared.system + prepared.prepared.user);
     spend.completionTokens += reply.usage?.completionTokens ?? estimateTokens(reply.content);
 
-    let parsed: DraftReply;
-    try {
-      parsed = parseDraftReply(reply.content);
-    } catch (error) {
-      if (!(error instanceof MalformedReplyError)) throw error;
-      refusals.push({ shotId: shot.id, shotNumber: number, code: 'reply-malformed', message: error.message, options: REFUSAL_OPTIONS_MALFORMED });
+    const finished = finishPromptDraftShot(prepared.prepared, reply.content);
+    if (!finished.ok) {
+      refusals.push(finished.refusal);
       continue;
     }
-
-    const ref = buildRef({
-      shot,
-      template,
-      existing,
-      fields: parsed.fields,
-      camera: cameraParameters ?? parsed.fields.camera,
-    });
-    const issues = template.accepts(ref, { shotId: shot.id, references: resolution.references });
-    items.push({
-      shotId: shot.id,
-      shotNumber: number,
-      ref,
-      base: JSON.stringify(shot.vendorRefs ?? []),
-      references: resolution.references,
-      provenance: resolution.provenance,
-      issues,
-      layers: context.layers,
-      ignored: parsed.ignored,
-    });
-    pending.set(shot.id, ref);
+    items.push(finished.item);
+    pending.set(shot.id, finished.item.ref);
   }
 
   return {

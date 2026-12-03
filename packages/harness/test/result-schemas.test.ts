@@ -15,6 +15,7 @@ import { createAgentPorts, createHarness, TOOL_NAMES, type ToolPort } from '../s
 import { framedResult, type SubagentResult } from '../src/agent/subagent.js';
 import { RESULT_CLOSED, RESULT_SPECS } from '../src/results.js';
 import { SYNOPSIS_RESULT_SPECS, synopsisToolEntries } from '../src/tools/synopsis-external.js';
+import { PROMPT_RESULT_SPECS, promptToolEntries } from '../src/tools/prompt-external.js';
 import { assertResult, resultFailures, withResultChecks } from '../src/testing.js';
 import { LANDING, clock, makeHarness, makeState, run, valueOf } from './fixtures.js';
 
@@ -24,10 +25,10 @@ vi.mock('@caotang/mcp-client', async (importOriginal) => {
 });
 
 const CALLABLE = TOOL_NAMES.filter((name) => name !== 'agent.plan');
-const ALL_RESULT_SPECS = { ...RESULT_SPECS, ...SYNOPSIS_RESULT_SPECS };
+const ALL_RESULT_SPECS = { ...RESULT_SPECS, ...SYNOPSIS_RESULT_SPECS, ...PROMPT_RESULT_SPECS };
 
 describe('the registry declares a result for every callable row', () => {
-  const listing = makeHarness({ additionalEntries: synopsisToolEntries() }).tools();
+  const listing = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]) }).tools();
 
   it('gives each callable row a result spec and the schema derived from it, and the plan protocol none', () => {
     expect(Object.keys(ALL_RESULT_SPECS).sort()).toEqual([...CALLABLE].sort());
@@ -76,6 +77,8 @@ describe('the registry declares a result for every callable row', () => {
       'pictures.place',
       'pictures.transcribe',
       'pictures.view',
+      'prompt.apply',
+      'prompt.brief',
       'prompt.draft',
       'prompt.variant',
       'scene.apply',

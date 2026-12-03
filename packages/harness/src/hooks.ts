@@ -131,7 +131,6 @@ export const WRITTEN_TEXT: Readonly<Record<string, WrittenText>> = {
   'prompt.draft': { read: [], skip: ['shots[]', 'vendor', 'instruction'] },
   'dialogue.draft': { read: [], skip: ['doc', 'instruction', 'fromBeats[]'] },
   'scene.apply': { read: ['text'], skip: ['doc', 'selection.exact', 'selection.prefix', 'selection.suffix', 'briefId'] },
-  'synopsis.apply': { read: [], skip: ['reply', 'docs[]', 'briefId'] },
   'dialogue.apply': { read: ['ink'], skip: ['doc', 'fromBeats[]', 'briefId'] },
   'notes.replace': { read: ['notes'], skip: ['doc'] },
   'synopsis.set': { read: ['synopsis'], skip: ['doc'] },
@@ -223,7 +222,7 @@ function promptProseOf(ref: unknown, out: string[]): void {
 export function proseOf(tool: string, params: CallParams, proposal?: unknown): string {
   const parts: string[] = [];
   if (tool.startsWith('mcp__')) leavesOf(params, parts);
-  else if (tool === 'synopsis.apply') throw new Error('the hook cannot read the text synopsis.apply writes');
+  else if (tool === 'synopsis.apply' || tool === 'prompt.apply') throw new Error(`the hook cannot read the text ${tool} writes`);
   else if (Object.hasOwn(WRITTEN_TEXT, tool)) for (const path of (WRITTEN_TEXT[tool] as WrittenText).read) valuesAt(params, path.split('.'), parts);
   else {
     unreadText(tool, params);
@@ -352,7 +351,7 @@ function checkedText(input: HookInput, deps: HookDeps): string {
   if (input.text !== undefined) return input.text;
   if (input.event.startsWith('tool.')) {
     const reader = (deps.metadata ?? metadataFor)(input.tool)?.hookProse;
-    return reader === undefined ? proseOf(input.tool, input.params, input.proposal) : reader(input.params);
+    return reader === undefined ? proseOf(input.tool, input.params, input.proposal) : reader(input.params, { state: deps.state, withheld: deps.withheld?.(input.tool) });
   }
   const bodies: string[] = [];
   let size = 0;

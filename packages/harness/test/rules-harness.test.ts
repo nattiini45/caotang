@@ -415,7 +415,7 @@ describe('an external tool', () => {
 describe('targets', () => {
   it('every registry row declares its targets, or says it names no node', () => {
     expect(ALL_TOOL_METADATA.map((meta) => meta.name)).toEqual([...TOOL_NAMES]);
-    expect(Object.keys(TOOL_TARGETS).sort()).toEqual([...TOOL_NAMES].filter((name) => name !== 'synopsis.brief' && name !== 'synopsis.apply').sort());
+    expect(Object.keys(TOOL_TARGETS).sort()).toEqual([...TOOL_NAMES].filter((name) => !['synopsis.brief','synopsis.apply','prompt.brief','prompt.apply'].includes(name)).sort());
     for (const meta of ALL_TOOL_METADATA) expect(['project'].includes(meta.targets as string) || typeof meta.targets === 'function', meta.name).toBe(true);
   });
 
