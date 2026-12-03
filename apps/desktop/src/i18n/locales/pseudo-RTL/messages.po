@@ -11404,6 +11404,7 @@ msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
+#. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
@@ -11413,6 +11414,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/screenplay-source.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import"
@@ -24778,6 +24780,7 @@ msgstr ""
 
 #. Modern interface: the stage and the page.
 #: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/no-project.tsx
 msgid "the windows"
 msgstr ""
 

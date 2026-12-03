@@ -352,13 +352,13 @@
   },
   {
     "id": "tool.prompt.brief",
-    "sha256": "1d5dbdb1c44b85befde79ab809b88f8978cfc49321f39fdd1e0b2f041af4c302",
-    "descriptionVersion": 1
+    "sha256": "7a819248d722a646f6f3354d1aa82acbd2fbac70c287dfb5d47b5859a9b96e22",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.prompt.apply",
-    "sha256": "3254e2a5dffb74353a22cd824a96bf060e375701b7aeb097f130489c5db7de4c",
-    "descriptionVersion": 1
+    "sha256": "ced1530d91b9d4d0f537dba7e0be31be930a4755f6eaaff3dc6f44449be0be49",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.dialogue.brief",

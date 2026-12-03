@@ -54,8 +54,8 @@ import { BRIEF_REPLY_MAX_CHARS } from './tools/ports.js';
  * **`externalOnly` rows are the MCP server's.** The first-load host-model rows (`scene.brief`, `scene.apply`, `dialogue.brief`, `dialogue.apply`,
  * `shots.brief` and `shots.apply`) are registry rows so that their schema, risk, caps and description are declared once and held to the same
  * parity tests, but the in-app agent never sees them: the planner does not declare them, `tool.search` does not offer them and the app wires
- * no port. The synopsis pair's rows are declared with its host-only implementation instead, keeping the newest external contract out of the app's
- * first-load registry. `mirrors` names the in-app row each stands for, so a rule written for that row holds for the pair (agent-harness §3,
+ * no port. The synopsis and prompt pairs' rows are declared with their host-only implementations instead, keeping the newest external contracts out of the app's
+ * first-load registry. `mirrors` names the in-app row or rows each stands for, so a rule written for one holds for the pair (agent-harness §3,
  * "External-only rows").
  *
  * **`response_token_cap` values.** agent-harness.md states three caps: ~8k for
@@ -159,15 +159,15 @@ export interface ToolMetadata {
   /**
    * Served to an external host and never to the in-app agent: the planner does not declare the row, `tool.search` does not offer it and
    * the app wires no port for it. The host-model brief/apply pairs are these (agent-harness §3, "External-only rows"). A row that sets
-   * this must set {@link ToolMetadata.mirrors} too, to an in-app row, because the withheld rule widens by `mirrors` alone;
+   * this must set {@link ToolMetadata.mirrors} too, to at least one in-app row, because the withheld rule widens by `mirrors` alone;
    * `test/briefs.test.ts` ("the registry column") enforces it.
    */
   readonly externalOnly?: true;
   /**
-   * The in-app row this one stands for. A rule that denies the mirrored tool denies this row too, and what a read-deny keeps from the
+   * The in-app rows this one stands for. A rule that denies a mirrored tool denies this row too, and what a read-deny keeps from a
    * mirrored tool's prompt stays out of this row's, so an outside host cannot reach through a brief or an apply what the agent cannot.
    */
-  readonly mirrors?: ToolName;
+  readonly mirrors?: ToolName | readonly ToolName[];
   /**
    * The decoded prose this row writes, when it sits inside an encoded parameter rather than in a prose field. Host-only rows declare
    * this in their own module, so the decoder loads only where the row is served; hooks call it inside the runner's failure handling.
@@ -565,6 +565,13 @@ const ROWS: readonly ToolRow[] = [
 
 /** The table, each row joined to its `targets` (targets.ts). */
 export const TOOL_METADATA: readonly ToolMetadata[] = ROWS.map((row) => ({ ...row, targets: TOOL_TARGETS[row.name as CoreToolName] }));
+
+/** The in-app rows an external-only row stands for, as a list whether the metadata names one or several. */
+export function mirroredToolNames(meta: ToolMetadata): readonly ToolName[] {
+  const mirrors = meta.mirrors;
+  if (mirrors === undefined) return [];
+  return typeof mirrors === 'string' ? [mirrors] : mirrors;
+}
 
 /** Looks a name up in the metadata table. Undefined for a name that is not a tool. */
 export function metadataFor(name: string): ToolMetadata | undefined {

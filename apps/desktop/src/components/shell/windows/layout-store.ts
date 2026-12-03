@@ -17,8 +17,15 @@ export interface StoredLayout {
   readonly desktop: Size;
 }
 
-export function layoutKey(projectId: string): string {
-  return LAYOUT_KEY_PREFIX + projectId;
+/** The no-project desktop's layout (§7, §8): one record on this device under a key no project id can take. */
+export const HOME = { home: true } as const;
+export const HOME_LAYOUT_KEY = 'windows.layout.home';
+
+/** Whose layout a record is: a project, by its id, or the no-project desktop. */
+export type LayoutOwner = string | typeof HOME;
+
+export function layoutKey(owner: LayoutOwner): string {
+  return typeof owner === 'string' ? LAYOUT_KEY_PREFIX + owner : HOME_LAYOUT_KEY;
 }
 
 function isSize(value: unknown): value is Size {
@@ -28,7 +35,7 @@ function isSize(value: unknown): value is Size {
 }
 
 /** The stored layout, or `null` when there is none, the database is missing, or the record cannot be trusted. Never rejects. */
-export async function loadLayout(projectId: string, db: AppDb | null = activeAppDb()): Promise<StoredLayout | null> {
+export async function loadLayout(projectId: LayoutOwner, db: AppDb | null = activeAppDb()): Promise<StoredLayout | null> {
   if (db === null) return null;
   try {
     const row = await db.get<{ layout?: unknown; desktop?: unknown }>(layoutKey(projectId));
@@ -41,7 +48,7 @@ export async function loadLayout(projectId: string, db: AppDb | null = activeApp
 }
 
 /** Saves now. A failed write only loses the memory of the arrangement, so it is swallowed. */
-export async function saveLayout(projectId: string, stored: StoredLayout, db: AppDb | null = activeAppDb()): Promise<void> {
+export async function saveLayout(projectId: LayoutOwner, stored: StoredLayout, db: AppDb | null = activeAppDb()): Promise<void> {
   if (db === null) return;
   try {
     await db.put(layoutKey(projectId), { layout: serialiseLayout(stored.layout), desktop: stored.desktop });
@@ -51,11 +58,11 @@ export async function saveLayout(projectId: string, stored: StoredLayout, db: Ap
 }
 
 /**
- * A debounced saver for one project: `schedule` after each change, `flush` on `pagehide` and when the desktop goes. `onSettled` runs
+ * A debounced saver for one project (or the no-project desktop): `schedule` after each change, `flush` on `pagehide` and when the desktop goes. `onSettled` runs
  * once the newest scheduled layout has been written (or its write failed) and nothing newer waits, so a reader can tell the record is current.
  */
 export function layoutSaver(
-  projectId: string,
+  projectId: LayoutOwner,
   db: () => AppDb | null = activeAppDb,
   onSettled: (stored: StoredLayout) => void = () => undefined,
 ): { schedule: (stored: StoredLayout) => void; flush: () => void } {

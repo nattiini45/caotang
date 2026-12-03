@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 5955,
-      "translated": 5955,
+      "total": 5959,
+      "translated": 5959,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -25,8 +25,8 @@
     },
     "chunks/window-manager": {
       "de": {
-        "total": 78,
-        "translated": 78,
+        "total": 84,
+        "translated": 84,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
