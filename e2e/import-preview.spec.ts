@@ -136,6 +136,36 @@ test('Import writes the tree, the codex rows and the picture as one undo step, a
   await expect.poll(async () => (await treeOf(page)).map((node) => node.id).sort()).toEqual(before.map((node) => node.id).sort());
 });
 
+test('POV and day field mappings validate against the codex and name their losses (#392)', async ({ page }) => {
+  await createProject(page, 'Lighthouse Mapping');
+  await openFixture(page, 'lighthouseSource');
+
+  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  await dialog.getByRole('combobox', { name: 'Field POV character becomes' }).selectOption('pov');
+  await dialog.getByRole('combobox', { name: 'Field Story day becomes' }).selectOption('day');
+  const losses = dialog.getByRole('list', { name: 'What the import cannot keep' });
+  await expect(losses).toContainText('POV “Nobody” is not in the codex, so it stays out of the import.');
+  await expect(losses).toContainText('Day “tomorrow” is not a whole number of days, so it stays out of the import.');
+
+  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  const state = await page.evaluate(() => {
+    const hook = (globalThis as unknown as { __caotang: { tree(): { id: string; title: string }[]; codex(): readonly { id: string; name: string }[]; sceneMeta(): Record<string, { pov?: string; dayOffset?: number }> } }).__caotang;
+    return { tree: hook.tree(), codex: hook.codex(), sceneMeta: hook.sceneMeta() };
+  });
+  const valid = state.tree.find((node) => node.title === 'Chapter 1: The Landing · 1');
+  const invalid = state.tree.find((node) => node.title === 'Chapter 1: The Landing · 2');
+  const mara = state.codex.find((entry) => entry.name === 'Mara');
+  expect(valid).toBeDefined();
+  expect(invalid).toBeDefined();
+  expect(mara).toBeDefined();
+  expect(state.sceneMeta[valid?.id ?? '']).toMatchObject({ pov: mara?.id, dayOffset: 3 });
+  expect(state.sceneMeta[invalid?.id ?? '']?.pov).toBeUndefined();
+  expect(state.sceneMeta[invalid?.id ?? '']?.dayOffset).toBeUndefined();
+});
+
 test('Import can create a new project in this browser as one undo step (#391)', async ({ page }) => {
   await createProject(page, 'Import Source');
   const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());

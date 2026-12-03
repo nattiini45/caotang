@@ -151,8 +151,8 @@ export interface PreviewField {
   readonly suggested?: FieldTarget;
 }
 
-export type FieldTarget = 'synopsis' | 'keywords' | 'status' | 'label' | 'notes' | 'ignore';
-export const FIELD_TARGETS: readonly FieldTarget[] = ['synopsis', 'keywords', 'status', 'label', 'notes', 'ignore'];
+export type FieldTarget = 'synopsis' | 'keywords' | 'status' | 'label' | 'notes' | 'pov' | 'day' | 'ignore';
+export const FIELD_TARGETS: readonly FieldTarget[] = ['synopsis', 'keywords', 'status', 'label', 'notes', 'pov', 'day', 'ignore'];
 
 /** A codex row the source found (a Characters folder, a cast list, a CSV row). */
 export interface PreviewCodexRow {
@@ -694,6 +694,121 @@ function resolveTerm(value: string, terms: readonly VocabularyTermLike[], answer
   return undefined;
 }
 
+const DAY_OFFSET_MIN = -10_000_000;
+const DAY_OFFSET_MAX = 10_000_000;
+
+function dayOffsetOf(value: string): number | undefined {
+  const day = Number(value.trim());
+  return Number.isInteger(day) && day >= DAY_OFFSET_MIN && day <= DAY_OFFSET_MAX ? day : undefined;
+}
+
+function hasMappedSceneValue(node: PreviewNode, mapping: Readonly<Record<string, FieldTarget>>, target: 'pov' | 'day'): boolean {
+  return Object.entries(node.fields ?? {}).some(([key, raw]) => (mapping[key] ?? 'ignore') === target && asList(raw).length > 0);
+}
+
+function mappedSceneValues(node: PreviewNode, mapping: Readonly<Record<string, FieldTarget>>): { readonly pov?: string; readonly dayOffset?: number } {
+  let pov: string | undefined;
+  let dayOffset: number | undefined;
+  let povSeen = false;
+  let daySeen = false;
+  for (const [key, raw] of Object.entries(node.fields ?? {})) {
+    const target = mapping[key] ?? 'ignore';
+    const value = asList(raw)[0]?.trim();
+    if (value === undefined || value === '') continue;
+    if (target === 'pov' && !povSeen) {
+      povSeen = true;
+      pov = value;
+    } else if (target === 'day' && !daySeen) {
+      daySeen = true;
+      dayOffset = dayOffsetOf(value);
+    }
+  }
+  return { ...(pov === undefined ? {} : { pov }), ...(dayOffset === undefined ? {} : { dayOffset }) };
+}
+
+export interface SceneMappingCodexEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly aliases?: readonly string[];
+}
+
+/**
+ * The losses a field mapping to POV or day would cause, in the same report as the reader's own losses. POV is valid when it names
+ * an entry the target project already holds or one this import will add, by id, name or alias; a day must be a whole number inside
+ * the coherence limits. Invalid values are left out rather than making the whole commit fail or disappearing without a trace.
+ */
+export function sceneMappingLosses(
+  tree: readonly PreviewNode[],
+  edits: PreviewEdits,
+  mapping: Readonly<Record<string, FieldTarget>>,
+  entries: readonly SceneMappingCodexEntry[],
+  rows: readonly PreviewCodexRow[],
+  answers: Readonly<Record<string, CodexAnswer>>,
+): PreviewLoss[] {
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  const addName = (value: string | undefined): void => {
+    const key = value?.trim().toLowerCase();
+    if (key !== undefined && key !== '') names.add(key);
+  };
+  for (const entry of entries) {
+    if (entry.id.trim() !== '') ids.add(entry.id);
+    addName(entry.name);
+    for (const alias of entry.aliases ?? []) addName(alias);
+  }
+  for (const row of rows) {
+    const answer = answers[row.id] ?? (row.initialAction === 'skip' ? { action: 'skip' as const } : { action: 'import' as const });
+    if (answer.action === 'skip' || answer.action === 'page') continue;
+    if (answer.action === 'rename' && answer.name.trim() === '') continue;
+    addName(row.name);
+    for (const alias of row.aliases ?? []) addName(alias);
+    if (answer.action === 'rename') addName(answer.name);
+  }
+  const counts = new Map<string, number>();
+  const lose = (message: string): void => {
+    counts.set(message, (counts.get(message) ?? 0) + 1);
+  };
+  const walk = (nodes: readonly PreviewNode[], excluded: boolean): void => {
+    for (const node of nodes) {
+      const out = excluded || edits.excluded.includes(node.id);
+      const document = (node.children?.length ?? 0) === 0 && node.role !== 'part' && node.role !== 'chapter';
+      if (!out && document) {
+        const seen = { pov: false, day: false };
+        let mappedPov = false;
+        for (const [key, raw] of Object.entries(node.fields ?? {})) {
+          if ((mapping[key] ?? 'ignore') === 'pov' && asList(raw).length > 0) mappedPov = true;
+        }
+        const directPov = node.sceneMeta?.pov?.trim();
+        if (!mappedPov && directPov !== undefined && directPov !== '' && !ids.has(directPov) && !names.has(directPov.toLowerCase())) {
+          lose(t`POV “${{ value: directPov }}” is not in the codex, so it stays out of the import.`);
+        }
+        for (const [key, raw] of Object.entries(node.fields ?? {})) {
+          const target = mapping[key] ?? 'ignore';
+          if (target !== 'pov' && target !== 'day') continue;
+          for (const value of asList(raw)) {
+            if (target === 'pov') {
+              if (seen.pov) lose(t`POV “${{ value }}” stays out because a scene keeps one point of view.`);
+              else {
+                seen.pov = true;
+                if (!ids.has(value) && !names.has(value.toLowerCase())) lose(t`POV “${{ value }}” is not in the codex, so it stays out of the import.`);
+              }
+            } else {
+              if (seen.day) lose(t`Day “${{ value }}” stays out because a scene keeps one day.`);
+              else {
+                seen.day = true;
+                if (dayOffsetOf(value) === undefined) lose(t`Day “${{ value }}” is not a whole number of days, so it stays out of the import.`);
+              }
+            }
+          }
+        }
+      }
+      walk(node.children ?? [], out);
+    }
+  };
+  walk(tree, false);
+  return [...counts.entries()].map(([message, count]) => ({ message, ...(count === 1 ? {} : { count }) }));
+}
+
 /** The writer's preview as the one command that commits it. Pure: the session stages the pictures and dispatches. */
 export function buildCommit(input: CommitInput, helpers: PreviewHelpers): CommitPlan {
   const { plan, edits } = input;
@@ -789,7 +904,10 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     const importedBody = node.body ?? '';
     const body = node.kind === undefined ? canonicalProse(importedBody, node.title) : importedBody;
     if (node.kind !== undefined && !helpers.keepsImportedBody(body, node.title)) unkept.push(node.title);
-    nodes.push({ type: 'document', title: node.title, body, ...(node.sceneMeta === undefined ? {} : { sceneMeta: node.sceneMeta }), ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...metaOf(node) });
+    const mappedScene = mappedSceneValues(node, input.mapping);
+    const sceneMeta = { ...node.sceneMeta, ...mappedScene };
+    if (mappedScene.dayOffset === undefined && hasMappedSceneValue(node, input.mapping, 'day')) delete sceneMeta.dayOffset;
+    nodes.push({ type: 'document', title: node.title, body, ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }), ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...metaOf(node) });
     indexOf.set(node.id, nodes.length - 1);
     documents += 1;
   }
