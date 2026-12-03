@@ -18,7 +18,7 @@ import { defaultTitleOf, isolate } from '@caotang/i18n';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CodexEntry, CodexIncludePolicy, ProjectState, TreeNode } from '@caotang/store';
 import { CODEX_INCLUDE_POLICIES, CODEX_TYPES } from '@caotang/store';
 import type { CodexUpsertOp, CommandError, ExecutionOutcome, Result } from '@caotang/bus';
@@ -81,9 +81,11 @@ export interface CodexPanelProps {
    * again even when it is already the one shown.
    */
   readonly focus?: { readonly entryId: string; readonly serial: number } | null;
+  /** Told which entry the panel shows (`null`: the list), so the windowed desktop can open it in a window of its own (window-manager.md §5.10). */
+  readonly onShow?: (entryId: string | null) => void;
 }
 
-export function CodexPanel({ session, onOpenDocument, onAgentIntent, focus = null }: CodexPanelProps): ReactNode {
+export function CodexPanel({ session, onOpenDocument, onAgentIntent, focus = null, onShow }: CodexPanelProps): ReactNode {
   useSession(session);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // The list/graph switch belongs to the panel, not the list, so opening an entry and coming back keeps it.
@@ -97,6 +99,8 @@ export function CodexPanel({ session, onOpenDocument, onAgentIntent, focus = nul
   }
   const entries = session.mentions.entriesOf(session.state);
   const selected = selectedId === null ? undefined : entries.find((entry) => entry.id === selectedId);
+  const shownId = selected?.id ?? null;
+  useEffect(() => onShow?.(shownId), [onShow, shownId]);
 
   if (selected === undefined) {
     return <CodexList session={session} entries={entries} view={view} onView={setView} onOpen={setSelectedId} onAgentIntent={onAgentIntent} />;
@@ -502,6 +506,7 @@ function NameField({ value, onCommit }: { value: string; onCommit: (name: string
   useLingui();
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? value;
+  const id = useId();
   const commit = (): void => {
     const next = shown.trim();
     if (next !== value) onCommit(next);
@@ -509,11 +514,11 @@ function NameField({ value, onCommit }: { value: string; onCommit: (name: string
   };
   return (
     <section className="inspector-section" aria-label={t`Name`}>
-      <label className="field-label" htmlFor="codex-name">
+      <label className="field-label" htmlFor={id}>
         <Trans>Name</Trans>
       </label>
       <input
-        id="codex-name"
+        id={id}
         type="text"
         className="codex-input"
         maxLength={120}
@@ -542,13 +547,14 @@ function DescriptionField({
   useLingui();
   const field = useDebouncedText(entry.description, onCommit);
   const count = [...field.value].length;
+  const id = useId();
   return (
     <section className="inspector-section" aria-label={t`Description`}>
-      <label className="field-label" htmlFor="codex-description">
+      <label className="field-label" htmlFor={id}>
         <Trans>Description</Trans>
       </label>
       <textarea
-        id="codex-description"
+        id={id}
         className="codex-description"
         rows={6}
         maxLength={CODEX_DESCRIPTION_MAX}

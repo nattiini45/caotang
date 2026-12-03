@@ -59,7 +59,7 @@
 import { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mapping } from '@tiptap/pm/transform';
-import { EditorState, Selection, TextSelection } from '@tiptap/pm/state';
+import { EditorState, NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
 import type { Transaction } from '@tiptap/pm/state';
 import type { Autosave, AutosaveState, AutosaveStatus, FlushReport } from '@caotang/store';
 import { countBody } from '@caotang/store';
@@ -297,6 +297,8 @@ export class LoadSupersededError extends Error {
 /** A kept caret: a selection's body offsets, and whether it was made from its end, which `revealRange` restores. */
 export interface KeptCaret extends EditorSelection {
   backward?: boolean;
+  /** The selection was a node, an inline picture: `revealRange` selects that node again rather than text over it (#1019). */
+  node?: boolean;
 }
 
 export interface TiptapEditorInstance extends ReviewableEditorInstance {
@@ -702,6 +704,7 @@ const createInstance = (
     const map = projection();
     const from = bodyOffsetFromPmPos(map, toProjected(selection.from, 1), 'start');
     const to = selection.empty ? from : Math.max(from, bodyOffsetFromPmPos(map, toProjected(selection.to, -1), 'end'));
+    if (selection instanceof NodeSelection) return { from, to, node: true };
     return selection.anchor > selection.head && to > from ? { from, to, backward: true } : { from, to };
   };
 
@@ -1071,6 +1074,14 @@ const createInstance = (
       if (from === null || to === null) return;
       const live = editor.state.doc;
       const [start, end] = from <= to ? [toLive(from, 1), toLive(to, -1)] : [toLive(to, 1), toLive(from, -1)];
+      if (sel.node === true) {
+        const at = textPosition(live, start);
+        const picture = live.resolve(at).nodeAfter;
+        if (picture?.isInline === true && NodeSelection.isSelectable(picture)) {
+          dispatch(editor.state.tr.setSelection(NodeSelection.create(live, at)).scrollIntoView());
+          return;
+        }
+      }
       const [anchor, head] = sel.backward === true ? [end, start] : [start, end];
       dispatch(
         editor.state.tr

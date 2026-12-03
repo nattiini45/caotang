@@ -68,6 +68,8 @@ export interface CorkboardProps {
    * Required, so a board that is rendered without it fails the typecheck rather than silently ignoring Delete.
    */
   readonly onAskDelete: (nodeId: string) => void;
+  /** The folder this board shows; without it the board follows the binder's choice. The windowed desktop's board windows (window-manager.md §5.10). */
+  readonly folderId?: string;
 }
 
 interface Hover {
@@ -80,11 +82,11 @@ interface Hover {
 const CardPictureDialog = lazyView(() => import('./CardPictureDialog.js').then((module) => ({ default: module.CardPictureDialog })));
 
 export function Corkboard(props: CorkboardProps): ReactNode {
-  const { session, zoom, onZoom, renaming, onRename, onAskDelete } = props;
+  const { session, zoom, onZoom, renaming, onRename, onAskDelete, folderId } = props;
   useSession(session);
   const report = useReport();
   const { state, view } = session;
-  const scope = resolveScope(state, view.corkboardScope);
+  const scope = resolveScope(state, folderId ?? view.corkboardScope);
   const cards = cardsOf(state, scope);
   const [dragging, setDragging] = useState<string | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);

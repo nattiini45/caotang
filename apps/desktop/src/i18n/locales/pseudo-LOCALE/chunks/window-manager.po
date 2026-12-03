@@ -17,6 +17,7 @@ msgstr ""
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/home-desktop.tsx
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{n} focused"
@@ -41,6 +42,11 @@ msgstr ""
 #: apps/desktop/src/components/shell/windows/home-desktop.tsx
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{n} minimised"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} opened in a window of its own"
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
@@ -176,6 +182,7 @@ msgid "Binder"
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Board"
 msgstr ""
@@ -207,6 +214,7 @@ msgstr ""
 msgid "Close the window in front"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Codex"
@@ -314,6 +322,11 @@ msgstr ""
 #. Windowed desktop: a document window's tabs. title is a scene's title.
 #: apps/desktop/src/components/shell/windows/tab-strip.tsx
 msgid "Open documents"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-frame.tsx
+msgid "Open in a window of its own"
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
@@ -426,10 +439,12 @@ msgid "The agent works inside a project for now. Create a project or open one, a
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "the codex"
 msgstr ""
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "the corkboard"

@@ -145,6 +145,14 @@ export interface ShellRegions {
   /** Whether a document opens in a media view of its own (a screenplay, an AV script) rather than the editor; read with {@link editorFor}. */
   readonly isMedia?: (docId: string) => boolean;
   readonly corkboard: ReactNode;
+  /**
+   * A codex or a board of its own for one entry or one folder, for the windowed desktop's pinned windows (window-manager.md §5.10). A new
+   * `serial` shows the entry again. Classic and Modern never call them; they show {@link codex} and {@link corkboard}.
+   */
+  readonly codexFor?: (entryId: string, serial: number) => ReactNode;
+  readonly corkboardFor?: (folderId: string) => ReactNode;
+  /** What {@link codex} and {@link corkboard} show now: the entry (`null`: the list) and the board's scope as the session holds it. */
+  readonly following?: { readonly codexEntry: string | null; readonly boardScope: string | null };
   /** The timeline view (timeline.md), a lazy chunk the shell shows inside a loading boundary. */
   readonly timeline: ReactNode;
   /** The picture board (pictures.md §7), a lazy chunk the shell shows inside a loading boundary. */

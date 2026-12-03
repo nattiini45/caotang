@@ -28,10 +28,55 @@ export function windowOf(kind: DesktopKind): string {
   return kind === 'document' ? FIRST_DOCUMENT : windowId(kind, 'main');
 }
 
-/** Whether a saved window comes back on restore (§8): a kind the desktop has, under the id the desktop gives it. */
-export function keepsWindow(w: Pick<WindowRecord, 'id' | 'kind'>): boolean {
+/** The kinds that also open one window per thing (§3.1, #1011): a codex entry, a board folder. */
+export type PinnableKind = 'codex' | 'board';
+
+/** A window pinned to one codex entry or one board folder, beside the `<kind>:main` window that follows the selection. */
+export function pinnedWindow(kind: PinnableKind, key: string): string {
+  return windowId(kind, key);
+}
+
+/** The entry or folder a window is pinned to, or `null` for every other window. */
+export function pinnedOf(w: Pick<WindowRecord, 'id' | 'kind'>): { kind: PinnableKind; key: string } | null {
+  if (w.kind !== 'codex' && w.kind !== 'board') return null;
+  const key = w.id.slice(w.kind.length + 1);
+  if (w.id !== windowId(w.kind, key) || key === 'main' || key === '') return null;
+  return { kind: w.kind, key };
+}
+
+/** Opens a pinned window (at `rect`, else where the desktop puts a new one); a second open of the same entry or folder focuses it and restores it (§3.3 rule 1). */
+export function pinAction(kind: PinnableKind, key: string, rect?: Rect): WindowAction {
+  return { type: 'open', kind, key, ...(rect ? { rect } : {}) };
+}
+
+/** What a pinned window needs to stay: its codex entry, or its board folder. */
+export interface PinnedExists {
+  readonly entry: (id: string) => boolean;
+  readonly folder: (id: string) => boolean;
+}
+const NOTHING: PinnedExists = { entry: () => false, folder: () => false };
+
+function pinnedExists(pin: { kind: PinnableKind; key: string }, exists: PinnedExists): boolean {
+  return pin.kind === 'codex' ? exists.entry(pin.key) : exists.folder(pin.key);
+}
+
+/**
+ * Whether a saved window comes back on restore (§8): a kind the desktop has, under the id the desktop gives it, or a window pinned to a
+ * codex entry or a board folder that still exists.
+ */
+export function keepsWindow(w: Pick<WindowRecord, 'id' | 'kind'>, exists: PinnedExists = NOTHING): boolean {
   if (!isDesktopKind(w.kind)) return false;
-  return w.kind === 'document' || w.id === windowOf(w.kind);
+  if (w.kind === 'document' || w.id === windowOf(w.kind)) return true;
+  const pin = pinnedOf(w);
+  return pin !== null && pinnedExists(pin, exists);
+}
+
+/** The open pinned windows whose entry or folder is gone, which the desktop closes as a deleted scene closes its tab. */
+export function goneWindows(windows: readonly Pick<WindowRecord, 'id' | 'kind'>[], exists: PinnedExists): string[] {
+  return windows.flatMap((w) => {
+    const pin = pinnedOf(w);
+    return pin === null || pinnedExists(pin, exists) ? [] : [w.id];
+  });
 }
 
 /** The window a centre view opens (a folder chosen shows the Board); the editor belongs to the document windows, so none. */
@@ -62,8 +107,11 @@ export function taskbarOrder(windows: readonly Pick<WindowRecord, 'id' | 'kind'>
     const docs = windows.filter((w) => w.kind === 'document');
     return docs.length === 0 ? [{ id: FIRST_DOCUMENT, kind }] : docs.map((w) => ({ id: w.id, kind }));
   });
-  const others = DESKTOP_KINDS.filter((kind) => !(PINNED_KINDS as readonly DesktopKind[]).includes(kind) && windows.some((w) => w.id === windowOf(kind)));
-  return [...pinned, ...others.map((kind) => ({ id: windowOf(kind), kind }))];
+  const others = DESKTOP_KINDS.filter((kind) => !(PINNED_KINDS as readonly DesktopKind[]).includes(kind)).flatMap((kind) => [
+    ...windows.filter((w) => w.id === windowOf(kind)).map(() => ({ id: windowOf(kind), kind })),
+    ...windows.filter((w) => w.kind === kind && w.id !== windowOf(kind)).map((w) => ({ id: w.id, kind })),
+  ]);
+  return [...pinned, ...others];
 }
 
 /** The first arrangement's page: a placeholder tab that gives way to the first document opened into its window (W-3). */
