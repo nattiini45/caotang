@@ -2,14 +2,14 @@
 
 /**
  * Whether a project member carries binder, text or metadata content. Scrivener keeps every research file, snapshot, comment
- * sidecar and index inside the project, but this version reads only the binder project file and each item's own prose/metadata; `writing.history` is kept as a named entry so the report can say it stayed out.
+ * sidecar and index inside the project, but this version reads only the binder project file and each item's own prose/metadata/comment sidecar; `writing.history` is kept as a named entry so the report can say it stayed out.
  */
 export function scrivenerMemberNeeded(path: string): boolean {
   const clean = path.replaceAll('\\', '/');
   const base = clean.slice(clean.lastIndexOf('/') + 1);
   if (/\.(scrivx|scrivproj)$/i.test(base)) return true;
   if (/(^|\/)Files\/writing\.history(\.xml)?$/i.test(clean)) return true;
-  return /(^|\/)Files\/Data\/[^/]+\/(synopsis\.txt|notes\.rtf|content\.rtf)$/i.test(clean);
+  return /(^|\/)Files\/Data\/[^/]+\/(synopsis\.txt|notes\.rtf|content\.rtf|content\.comments)$/i.test(clean);
 }
 
 /** A Scrivener zip may be research-heavy. The archive cap is still finite; media members are omitted before the content caps count. */

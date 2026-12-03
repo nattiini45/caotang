@@ -2656,6 +2656,11 @@ msgstr ""
 msgid "{placedCount, plural, one {# page placed} other {# pages placed}} of {total, plural, one {# photograph} other {# photographs}}."
 msgstr ""
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{placeholderCount, plural, one {# Scrivener placeholder is kept as text} other {# Scrivener placeholders are kept as text}}"
+msgstr ""
+
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "{posts, plural, one {# post became a section of its page} other {# posts became sections of their pages}}"
@@ -4165,6 +4170,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/coherence/src/checks/comic.ts
 msgid "coherence.comic.coverageStaleDocument"
+msgstr ""
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words

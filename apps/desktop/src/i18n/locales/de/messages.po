@@ -2656,6 +2656,11 @@ msgstr "{placed, plural, one {# Bild platziert.} other {# Bilder platziert.}}"
 msgid "{placedCount, plural, one {# page placed} other {# pages placed}} of {total, plural, one {# photograph} other {# photographs}}."
 msgstr "{placedCount, plural, one {# Seite platziert} other {# Seiten platziert}} von {total, plural, one {# Foto} other {# Fotos}}."
 
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "{placeholderCount, plural, one {# Scrivener placeholder is kept as text} other {# Scrivener placeholders are kept as text}}"
+msgstr "{placeholderCount, plural, one {# Scrivener-Platzhalter bleibt als Text erhalten} other {# Scrivener-Platzhalter bleiben als Text erhalten}}"
+
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "{posts, plural, one {# post became a section of its page} other {# posts became sections of their pages}}"
@@ -4166,6 +4171,11 @@ msgstr "Ein höheres Budget vergrößert das Kontextfenster dieses Modells nicht
 #: packages/coherence/src/checks/comic.ts
 msgid "coherence.comic.coverageStaleDocument"
 msgstr "Eine Zeile auf Seite {page} wurde anhand eines Skripts lettert, nicht anhand des Skripts, das dieses Buch verwendet. Lettern Sie die Seite noch einmal anhand des Skripts dieses Buches."
+
+#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#: apps/desktop/src/import-preview/scrivener-source.ts
+msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
+msgstr "Ein verknüpfter Kommentar oder eine verknüpfte Fußnote in „{title}“ konnte nicht gelesen werden; der Anker bleibt als Text erhalten."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx

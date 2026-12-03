@@ -69,6 +69,7 @@ export function scrivenerLossText(loss: ScrivenerLoss): string {
   }
   if (loss.code === 'unreadable-document') return t`The text of “${title}” could not be read, so it is empty.`;
   if (loss.code === 'missing-document') return t`“${title}” names no readable document file, so it is empty.`;
+  if (loss.code === 'comments') return t`A linked comment or footnote in “${title}” could not be read; its anchor stays as text.`;
   if (loss.code === 'formatting') return t`Some highlighting, colours and screenplay layout in “${title}” stay out.`;
   return loss.value ?? loss.code;
 }
@@ -539,6 +540,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       if (read.targets?.draftWords !== undefined) lines.push(read.targets.deadline === undefined ? t`The project word target becomes a manuscript goal.` : t`The project word target becomes a manuscript goal with its deadline.`);
       if (read.targets?.sessionWords !== undefined) lines.push(t`The Scrivener session target stays out; Caotang's daily target is an app setting.`);
       if (read.documentTargets > 0) { const targetCount = read.documentTargets; lines.push(plural(targetCount, { one: '# document word target stays out in this version', other: '# document word targets stay out in this version' })); }
+      if (read.placeholders > 0) { const placeholderCount = read.placeholders; lines.push(plural(placeholderCount, { one: '# Scrivener placeholder is kept as text', other: '# Scrivener placeholders are kept as text' })); }
       if (read.writingHistory) lines.push(t`Scrivener writing history stays out; Caotang keeps its own session history after the import.`);
       return [{ heading: t`Scrivener`, label: t`What the project carried`, lines }];
     },

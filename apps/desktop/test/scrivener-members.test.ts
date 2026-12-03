@@ -10,7 +10,7 @@ describe('scrivenerMemberNeeded', () => {
     expect(scrivenerMemberNeeded('Book.scriv/Files/Data/ABC/notes.rtf')).toBe(true);
     expect(scrivenerMemberNeeded('Book.scriv/Files/Data/ABC/synopsis.txt')).toBe(true);
     expect(scrivenerMemberNeeded('Book.scriv/Files/Data/ABC/content.docx')).toBe(false);
-    expect(scrivenerMemberNeeded('Book.scriv/Files/Data/ABC/content.comments')).toBe(false);
+    expect(scrivenerMemberNeeded('Book.scriv/Files/Data/ABC/content.comments')).toBe(true);
     expect(scrivenerMemberNeeded('Book.scriv/Snapshots/ABC.snapshots/one.rtf')).toBe(false);
     expect(scrivenerMemberNeeded('Book.scriv/Settings/compile.xml')).toBe(false);
     expect(scrivenerMemberNeeded('Book.scriv/QuickLook/Thumbnail.jpg')).toBe(false);

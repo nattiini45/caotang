@@ -270,15 +270,21 @@ describe('fields and links', () => {
     );
     expect(mdOf(imported)).toEqual(['bad inside anchor']);
     expect(imported.links).toEqual([
-      { blockIndex: 0, target: 'javascript:alert(1)', text: 'bad' },
-      { blockIndex: 0, target: '#_Ref1', text: 'inside' },
-      { blockIndex: 0, target: 'scrivcmt://ABC', text: 'anchor' },
+      { blockIndex: 0, target: 'javascript:alert(1)', text: 'bad', plainOffset: 0 },
+      { blockIndex: 0, target: '#_Ref1', text: 'inside', plainOffset: 4 },
+      { blockIndex: 0, target: 'scrivcmt://ABC', text: 'anchor', plainOffset: 11 },
     ]);
     // A scrivcmt:// link is the Scrivener pass's to resolve, so it is not a loss here.
     expect(lossMessages(imported).filter((m) => m.startsWith('field'))).toEqual([
       'field: Links to targets other than web and mail addresses are kept as their text.',
       'field: Links to a place inside the document are kept as their text.',
     ]);
+  });
+
+
+  it('measures a link offset in the trimmed block text', () => {
+    const imported = read(doc('  {\\field{\\*\\fldinst HYPERLINK "scrivcmt://ABC"}{\\fldrslt anchor}}\\par'));
+    expect(imported.links).toEqual([{ blockIndex: 0, target: 'scrivcmt://ABC', text: 'anchor', plainOffset: 0 }]);
   });
 
   it('keeps the shown text of other fields and counts them by name', () => {

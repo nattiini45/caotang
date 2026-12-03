@@ -34,7 +34,7 @@ No library fits (research in #263): rtf.js is 2.1 MB minified and needs the DOM,
 | `\intbl`/`\itap`, `\cell`, `\row` | one `other` block per row (`loss: 'table'`), cells joined by " \| "; each table counted once |
 | `\footnote` | `[^n]` where it stands and a footnote keyed to that block (decision 3); `\chftn` writes nothing |
 | `{\*\annotation}` | a comment on the block, with `\atnauthor` as its author |
-| `HYPERLINK "…"` | a Markdown link when the target is `http`, `https` or `mailto` (the paste rule); any other target, an internal `\l` link and Scrivener's `scrivcmt://` keep their text and are listed in `links` for the scan and the Scrivener pass (#277) |
+| `HYPERLINK "…"` | a Markdown link when the target is `http`, `https` or `mailto` (the paste rule); any other target, an internal `\l` link and Scrivener's `scrivcmt://` keep their text and are listed in `links` with their block and shown-text offset for the scan and the Scrivener pass (#277) |
 | other fields | their shown text, counted by field name |
 | `\pict` PNG, JPEG | an asset (`rtf-image-N.png`, prefix configurable); alone on its line an `image` block, else `![](ref)` inline. `\shppict` wins over `\nonshppict`. EMF, WMF, PICT and bitmaps are skipped and named |
 | `\NeXTGraphic` (`.rtfd`) | the attachment by name through `options.attachment`; Cocoa's attachment character after it is dropped |

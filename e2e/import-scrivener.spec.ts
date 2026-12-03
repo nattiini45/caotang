@@ -59,6 +59,8 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   expect(opening?.synopsis).toContain('Nec dubitamus');
   expect(opening?.keywords).toContain('POV: Alice');
   expect(await bodyOf(page, opening?.id ?? '')).toContain('Ullamco laboris nisi ut aliquid');
+  expect(await bodyOf(page, opening?.id ?? '')).toContain('dictum.[^1]');
+  expect(await bodyOf(page, opening?.id ?? '')).toContain('[^1]: This is the first footnote. Yay!');
   expect(tree.find((node) => node.title === "Scene that's excluded")?.excludeFromCompile).toBe(true);
   expect(tree.find((node) => node.title === 'Research' && node.id !== 'research')?.parentId).toBe('research');
   expect(tree.find((node) => node.title === 'Standard Manuscript')?.parentId).toBe('research');

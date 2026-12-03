@@ -134,7 +134,7 @@ describe('Scrivener 3 for Windows, against Scrivener’s own text (draft-bench)'
 
   it('lists the linked comment for the Scrivener pass and reads the template guide’s lists', () => {
     const comment = read(new Uint8Array(readFileSync(new URL('content/A9C97B44-46C8-4CA8-8F28-B8C0606A58EF.rtf', base))));
-    expect(comment.links).toEqual([{ blockIndex: 3, target: 'scrivcmt://C22DA3B1-5EA9-4FFD-84D8-DDB36384E416', text: 'dictum.' }]);
+    expect(comment.links).toEqual([{ blockIndex: 3, target: 'scrivcmt://C22DA3B1-5EA9-4FFD-84D8-DDB36384E416', text: 'dictum.', plainOffset: 76 }]);
     const guide = mdOf(read(new Uint8Array(readFileSync(new URL('content/F8F9FDEF-FD9F-4A8C-B33D-3434A1220ADC.rtf', base)))));
     expect(guide.filter((line) => /^\s*(-|\d+\.) /.test(line)).length).toBeGreaterThan(20);
   });
