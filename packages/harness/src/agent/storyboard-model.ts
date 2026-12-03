@@ -31,6 +31,7 @@ export function storyboardOf(state: ProjectState): StoryboardSnapshot {
     const covered: CoveredScript[] = (meta.dialogue ?? []).map((coverage) => ({
       label: nodeById(state, coverage.docId)?.title ?? coverage.docId,
       text: coverage.anchor.exact,
+      docId: coverage.docId,
     }));
     return {
       id: node.id,

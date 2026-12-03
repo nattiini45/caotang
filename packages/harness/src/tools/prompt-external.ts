@@ -81,6 +81,7 @@ export const PROMPT_RESULT_SPECS = {
 
 interface Prepared {
   readonly shot: { readonly id: string; readonly number: number; readonly title: string };
+  readonly base: string;
   readonly prepared: PreparedPromptDraft;
   readonly instruction?: string;
   readonly messages: readonly { readonly role: string; readonly content: string }[];
@@ -93,8 +94,16 @@ function errorOf(error: unknown, target: string): CommandError {
 
 /** The one-shot preparation `prompt.draft` makes before its model call, with no batch because the host drafts one shot at a time. */
 function prepareOne(state: ProjectState, params: CallParams, withheld: ReadonlySet<string>): Result<Prepared, CommandError> {
-  const board = storyboardOf(state);
+  const whole = storyboardOf(state);
   const shotId = String(params['shot'] ?? '');
+  const board = {
+    tree: whole.tree.filter((node) => node.id === shotId || !withheld.has(node.id)),
+    shots: whole.shots
+      .filter((candidate) => candidate.id === shotId || !withheld.has(candidate.id))
+      .map((candidate) => ({ ...candidate, covered: candidate.covered.filter((block) => block.docId === undefined || !withheld.has(block.docId)) })),
+    codex: whole.codex.filter((entry) => !withheld.has(entry.id)),
+    assets: whole.assets,
+  };
   const shot = shotById(board, shotId);
   if (shot === undefined) {
     return failure(refusal('invalid-params', `No storyboard shot has the id ${shotId}. Name shots by the ids in their storyboard folder.`, { target: 'params.shot' }));
@@ -118,13 +127,13 @@ function prepareOne(state: ProjectState, params: CallParams, withheld: ReadonlyS
       { role: 'user', content: prepared.prepared.user },
     ];
     const title = state.manifest.tree.find((node) => node.id === shot.id)?.title ?? `shot ${number}`;
-    return ok({ shot: { id: shot.id, number, title }, prepared: prepared.prepared, ...(instruction === undefined ? {} : { instruction }), messages });
+    return ok({ shot: { id: shot.id, number, title }, base: JSON.stringify(shot.vendorRefs ?? []), prepared: prepared.prepared, ...(instruction === undefined ? {} : { instruction }), messages });
   } catch (error) {
     return failure(errorOf(error, 'params.vendor'));
   }
 }
 
-const messagesDigest = (messages: readonly { readonly role: string; readonly content: string }[]): string => textDigest(JSON.stringify(messages));
+const messagesDigest = (prepared: Prepared): string => textDigest(JSON.stringify({ messages: prepared.messages, base: prepared.base }));
 
 function variantOf(params: CallParams, shotId: string): string {
   return JSON.stringify({ shot: shotId, vendor: String(params['vendor'] ?? ''), ...(typeof params['instruction'] === 'string' ? { instruction: params['instruction'] } : {}) });
@@ -143,7 +152,7 @@ function promptBriefPort({ ledger }: BriefPortOptions): ToolPort {
     const prepared = prepareOne(context.state, params, context.withheld ?? NO_NAMES);
     if (!prepared.ok) return failure(prepared.error);
     const { value } = prepared;
-    const digest = messagesDigest(value.messages);
+    const digest = messagesDigest(value);
     const record = ledger.mint({
       kind: 'prompt',
       focus: value.shot.id,
@@ -187,7 +196,7 @@ function promptApplyInput(ledger: BriefLedger, params: CallParams, state: Projec
   if (variantOf(params, prepared.value.shot.id) !== record.variant) {
     return failure(refusal('invalid-params', `briefId "${record.id}" was made for another shot, vendor or creative direction, so nothing was written`, { correctiveHint: 'use the arguments in the brief’s applyWith, or ask for a new brief', target: 'params' }));
   }
-  if (messagesDigest(prepared.value.messages) !== record.digest) {
+  if (messagesDigest(prepared.value) !== record.digest) {
     return failure(refusal('revision-conflict', 'the storyboard context the prompt brief assembled has changed since the brief, so the prompt written for it may no longer fit, and nothing was written', { correctiveHint: 'ask for a new brief with prompt.brief, which is made from the storyboard as it is now, and write from that', target: 'params.briefId' }));
   }
   if (typeof params['reply'] !== 'string') {
