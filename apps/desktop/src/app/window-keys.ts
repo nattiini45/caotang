@@ -15,7 +15,14 @@ export type WindowKeyAction =
   | 'window-restore'
   | 'window-minimise'
   | 'window-close'
-  | 'window-menu';
+  | 'window-menu'
+  | 'tab-next'
+  | 'tab-previous'
+  | 'tab-detach'
+  | 'preset-side-by-side'
+  | 'preset-three-columns'
+  | 'preset-grid'
+  | 'preset-write-agent';
 
 /**
  * The window action a keystroke asks for, or `null`. Browser-safe chords only: Ctrl+W, Ctrl+Tab and Alt+Tab stay the browser's and the
@@ -27,6 +34,20 @@ export function resolveWindowKey(facts: KeyFacts): WindowKeyAction | null {
   if (facts.ctrl && !facts.alt && (facts.code === 'Backquote' || facts.key === '`')) return facts.shift ? 'window-previous' : 'window-next';
   if (!facts.ctrl || !facts.alt || facts.shift) return null;
   switch (chordKey(facts.key, facts.code)) {
+    case '1':
+      return 'preset-side-by-side';
+    case '2':
+      return 'preset-three-columns';
+    case '3':
+      return 'preset-grid';
+    case '4':
+      return 'preset-write-agent';
+    case 'PageDown':
+      return 'tab-next';
+    case 'PageUp':
+      return 'tab-previous';
+    case 'n':
+      return 'tab-detach';
     case 'ArrowLeft':
       return 'window-snap-left';
     case 'ArrowRight':
