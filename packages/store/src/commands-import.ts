@@ -11,10 +11,10 @@
  * **Order.** The pictures first, because they are the only step that awaits and the only one that can fail on the host (a full
  * disk): they are stored through the picture pipeline (`runImport`, dedup by hash, GPS strip), and every body's `](import:…`
  * target becomes the picture's `../assets/` path (pictures.md D5). After the last await, synchronously: the vocabulary terms, the
- * folders and documents in reading order, then the codex pages and entries, each entry attached to the document it cites with
+ * goals, the folders and documents in reading order, then the codex pages and entries, each entry attached to the document it cites with
  * the citation moved by the rewrite.
  *
- * **One restore.** `UndoScope` holds one payload, so the apply registers one `compensate` that takes back the codex entries, the
+ * **One restore.** `UndoScope` holds one payload, so the apply registers one `compensate` that takes back the scene metadata and entry attachments, the goals, the codex entries, the
  * codex pages, the nodes (last first), the terms, and the picture records (the files stay, as every picture undo leaves them).
  */
 
@@ -30,58 +30,14 @@ import {
 
 import type { ApplyClock, ProjectAssetPort } from './commands-project.js';
 import { runImport } from './commands-pictures.js';
-import { parseDocumentFile, serializeDocumentFile } from './document-file.js';
+import { IMPORTED_TERM_COLOR, keepsImportedBody, rewritePictureRefs } from './import-body.js';
 import type { CodexEntry, CodexIncludePolicy, VocabularyTerm } from './manifest.js';
 import { withAssetFileGate } from './picture-retention.js';
 import { addDocument, addNode, nodeById, removeNode, type ProjectState } from './state.js';
 
 type ProjectApply<P> = CommandApply<P, ProjectState>;
 
-/** The colour a term the import adds starts with: a neutral grey the writer recolours in the vocabulary editor. */
-export const IMPORTED_TERM_COLOR = '#8a8f98';
-
-/** The id the round-trip check gives a body's front matter. Never written. */
-const CHECK_ID = 'n_0000000000';
-
-/** Whether the project file keeps a body exactly: the store's own save and parse, as `doc.import` checks it. */
-export function keepsImportedBody(body: string, title = 'Imported'): boolean {
-  try {
-    const file = serializeDocumentFile({ id: CHECK_ID, title, status: null, label: null, keywords: [], synopsis: '' }, body);
-    return parseDocumentFile(file).body === body;
-  } catch {
-    return false;
-  }
-}
-
-/** A body's `import:` image targets replaced by stored paths, and a map from an old offset to the new one. */
-export function rewritePictureRefs(body: string, paths: ReadonlyMap<string, string>): { body: string; map: (offset: number) => number } {
-  if (paths.size === 0 || !body.includes('](import:')) return { body, map: (offset) => offset };
-  const shifts: { at: number; delta: number }[] = [];
-  let out = '';
-  let last = 0;
-  // A Markdown image or link target: `](ref)` or `](ref "title")`. Refs are tokens (`import:` + safe characters), so the match is exact.
-  const pattern = /\]\((import:[A-Za-z0-9._/-]{1,120})(?=[)\s])/g;
-  for (let match = pattern.exec(body); match !== null; match = pattern.exec(body)) {
-    const ref = match[1] as string;
-    const path = paths.get(ref);
-    if (path === undefined) continue;
-    const start = match.index + 2;
-    out += body.slice(last, start) + path;
-    last = start + ref.length;
-    shifts.push({ at: last, delta: path.length - ref.length });
-  }
-  out += body.slice(last);
-  return {
-    body: out,
-    map: (offset) => {
-      let moved = offset;
-      for (const shift of shifts) if (shift.at <= offset) moved += shift.delta;
-      return moved;
-    },
-  };
-}
-
-function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectApply<ImportTreeParams> {
+export function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectApply<ImportTreeParams> {
   return async (state, params, context: ApplyContext) => {
     // 1. What the bus could not check: every body survives the store's save and parse. Nothing is written yet.
     const lost = params.nodes.flatMap((node, index) => (node.type === 'document' && !keepsImportedBody(node.body ?? '', node.title) ? [index] : []));
@@ -146,6 +102,24 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
         terms.push(term);
         addedTerms.push({ kind, term });
       }
+    }
+
+    const addedGoals: string[] = [];
+    for (const goal of params.goals ?? []) {
+      const goals = state.manifest.goals ?? [];
+      const id = newId('g', { taken: new Set(goals.map((candidate) => candidate.id)) });
+      goals.push({
+        id,
+        nodeId: 'manuscript',
+        metric: 'words',
+        comparator: 'at-least',
+        target: goal.target,
+        ...(goal.deadline === undefined ? {} : { deadline: goal.deadline }),
+        createdAt: stamp,
+        updatedAt: stamp,
+      });
+      state.manifest.goals = goals;
+      addedGoals.push(id);
     }
 
     // 4. The nodes, in reading order: each parent is made before its children.
@@ -303,6 +277,11 @@ function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): ProjectAp
       for (const { entryId, docId } of [...addedAttachments].reverse()) {
         const entry = state.manifest.codex?.find((candidate) => candidate.id === entryId);
         if (entry !== undefined) entry.attachments = entry.attachments.filter((id) => id !== docId);
+      }
+      if (addedGoals.length > 0 && state.manifest.goals !== undefined) {
+        const importedGoals = new Set(addedGoals);
+        state.manifest.goals = state.manifest.goals.filter((goal) => !importedGoals.has(goal.id));
+        if (state.manifest.goals.length === 0) delete state.manifest.goals;
       }
       if (gone.size > 0 && state.manifest.codex !== undefined) {
         state.manifest.codex = state.manifest.codex.filter((entry) => !gone.has(entry.id));

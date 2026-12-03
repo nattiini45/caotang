@@ -24,6 +24,7 @@
 import type { CodexImportBatchEntry, CodexImportPage, CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
 import { THREAD_NOTE_LIMIT, type SceneMetaRecord } from './coherence.js';
 import { codexImportBatch } from './descriptors-codex-import.js';
+import { GOALS_MAX, isRealDay } from './descriptors-furniture.js';
 import { CHAPTERLESS_DOCUMENT_REFUSAL, CODEX_VISUAL_REFS_MAX, KEYWORD_CHARS_MAX, KEYWORDS_MAX, NOTES_MAX, SYNOPSIS_MAX } from './descriptors.js';
 import { ok, type CommandError, type PerOpFailure, type Result } from './result.js';
 import { batchRefusal, invalid, isContainer, isRecord, limitExceeded, notFound, requireDeclaredParams, showValue } from './params.js';
@@ -85,6 +86,9 @@ export type ImportTreeCodexEntry = Omit<CodexImportBatchEntry, 'attachTo' | 'pag
 
 export type ImportTreePicture = { ref: string; stagingId: string; alt?: string; caption?: string };
 
+/** A manuscript-root word goal the import carries (Scrivener's project target). */
+export type ImportTreeGoal = { target: number; deadline?: string };
+
 export type ImportTreeParams = {
   parentId?: string;
   nodes: ImportTreeNode[];
@@ -93,11 +97,13 @@ export type ImportTreeParams = {
   termColors?: { statuses?: Record<string, string>; labels?: Record<string, string> };
   codex?: { entries: ImportTreeCodexEntry[]; pages?: CodexImportPage[] };
   pictures?: ImportTreePicture[];
+  goals?: ImportTreeGoal[];
 };
 
 const NODE_KEYS = ['type', 'title', 'parent', 'place', 'body', 'synopsis', 'keywords', 'status', 'label', 'notes', 'kind', 'excludeFromCompile', 'sceneMeta'] as const;
 const SCENE_META_KEYS = ['pov', 'dayOffset', 'durationDays', 'expectedPresent', 'threads', 'storyPart', 'mainStory', 'locations'] as const;
 const PICTURE_KEYS = ['ref', 'stagingId', 'alt', 'caption'] as const;
+const GOAL_KEYS = ['target', 'deadline'] as const;
 const CODEX_KEYS = ['entries', 'pages'] as const;
 const VOCABULARY_KEYS = ['statuses', 'labels'] as const;
 const DEFAULT_PARENT = 'manuscript';
@@ -421,6 +427,29 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       }
     }
 
+    const rawGoals = p.value['goals'];
+    const goals: ImportTreeGoal[] = [];
+    if (rawGoals !== undefined) {
+      const existingGoals = snapshot.manifest.goals?.length ?? 0;
+      if (!Array.isArray(rawGoals) || rawGoals.length > GOALS_MAX || existingGoals + rawGoals.length > GOALS_MAX) {
+        failures.push({ target: 'goals', code: 'invalid-params', message: `goals must be at most ${GOALS_MAX} records, including the goals the project already holds` });
+      } else {
+        for (const [index, goal] of rawGoals.entries()) {
+          const target = `goals[${index}]`;
+          if (!isRecord(goal) || Object.keys(goal).some((key) => !(GOAL_KEYS as readonly string[]).includes(key))) {
+            failures.push({ target, code: 'invalid-params', message: `${target} must be {target, deadline?}` });
+            continue;
+          }
+          const words = goal['target'];
+          const deadline = goal['deadline'];
+          if (typeof words !== 'number' || !Number.isInteger(words) || words <= 0) failures.push({ target: `${target}.target`, code: 'invalid-params', message: `${target}.target must be a positive whole number` });
+          const validDeadline = typeof deadline === 'string' && isRealDay(deadline);
+          if (deadline !== undefined && !validDeadline) failures.push({ target: `${target}.deadline`, code: 'invalid-params', message: `${target}.deadline must be a real ISO date` });
+          if (typeof words === 'number' && Number.isInteger(words) && words > 0) goals.push({ target: words, ...(validDeadline ? { deadline: deadline as string } : {}) });
+        }
+      }
+    }
+
     // Scene declarations name people and payoff scenes as the writer knows them. Rewrite every one to an existing id or a
     // pending ref of this import, after the codex rows have passed their own batch validation, so apply never guesses.
     if (failures.length === 0 && nodes.some((node) => node.sceneMeta !== undefined)) {
@@ -510,6 +539,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       ...(Object.keys(colorRecords).length === 0 ? {} : { termColors: colorRecords }),
       ...(codex === undefined ? {} : { codex }),
       ...(pictures.length === 0 ? {} : { pictures }),
+      ...(goals.length === 0 ? {} : { goals }),
     });
   },
 };

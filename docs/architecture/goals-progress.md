@@ -67,6 +67,10 @@ goalProgress(goal: ProjectGoal, wordsOf(nodeId: string): number): {
 - **Session target:** app settings only (already in the typed schema — ui-modules §5.1). Never in `caotang.json` (it is writer-level, not project-level, and the no-secrets/no-cross-project-leak discipline keeps app state out of artifacts).
 - **History:** `sessions.jsonl` is the only history surface (append-only, the project-format §9 schema). No per-goal progress snapshots in v0.1 — pace is computed live. Assumption A5's resolution is **jsonl reconstruction, zero new artifacts** — "was I on track last month" is a v0.2 UI over `sessions.jsonl` (§9); no snapshot regime is ever needed for goal history.
 
+### 3.1 Imported goals
+
+`binder.importTree` may carry manuscript-root word goals (`{target, deadline?}`) when a source format declares one project target — Scrivener's draft target is the first. They are validated against the same 20-goal project limit and are written inside the import's one undo group; one Undo removes them with the imported tree. Per-document source targets are not project goals and stay out unless a later spec maps them.
+
 ## 4. Commands & UI
 
 **Command-bus §9 registry rows for the goals (two project commands; `project.saveGoal` is also the deferred agent tool `goal.save`, agent-harness §3; `project.deleteGoal` is not an agent tool):**

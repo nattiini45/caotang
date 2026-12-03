@@ -58,6 +58,9 @@ describe('readScrivener', () => {
     expect(project.templateSheets).toBe(2);
     expect(project.trash).toBe(1);
     expect(project.losses.some((loss) => loss.subject === 'media' && loss.title === 'Standard Manuscript')).toBe(true);
+    expect(project.writingHistory).toBe(true);
+    expect(flatten(project.research).find((node) => node.title === 'Characters')?.templateKind).toBe('character');
+    expect(flatten(project.research).find((node) => node.title === 'Places')?.templateKind).toBe('place');
   });
 
 
@@ -129,7 +132,7 @@ describe('readScrivener', () => {
   });
 
   it('keeps an excluded Draft folder exclusion on its descendants', async () => {
-    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><MetaData><IncludeInCompile>No</IncludeInCompile></MetaData><Children><BinderItem UUID="F" Type="Folder"><Title>Chapter</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData><Children><BinderItem UUID="T" Type="Text"><Title>Scene</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><MetaData><IncludeInCompile>No</IncludeInCompile></MetaData><Children><BinderItem UUID="F" Type="Folder"><Title>Chapter</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData><Children><BinderItem UUID="T" ID="77" Type="Text"><Title>Scene</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
     const opened = openFolder([{ path: 'Book.scrivx', size: xml.length, read: async () => new TextEncoder().encode(xml) }]);
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
@@ -140,7 +143,7 @@ describe('readScrivener', () => {
   });
 
   it('counts Trash documents rather than their folders', async () => {
-    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="T" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="TrashFolder"><Title>Trash</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Trashed folder</Title><Children><BinderItem UUID="X" Type="Text"><Title>Trashed scene</Title></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="T" ID="77" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="TrashFolder"><Title>Trash</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Trashed folder</Title><Children><BinderItem UUID="X" Type="Text"><Title>Trashed scene</Title></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
     const file = { path: 'Book.scrivx', size: xml.length, read: async () => new TextEncoder().encode(xml) };
     const opened = openFolder([file]);
     expect(opened.ok).toBe(true);
@@ -148,6 +151,33 @@ describe('readScrivener', () => {
     const result = await readScrivener(opened.value);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.trash).toBe(1);
+  });
+
+  it('reads custom metadata, icons, references, collections and project targets', async () => {
+    const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="T" ID="77" Type="Text"><Title>Scene</Title><MetaData><IconFileName>Characters (Character Sheet)</IconFileName><CustomMetaData><MetaDataItem><FieldID>pov</FieldID><Value>Alice</Value></MetaDataItem><MetaDataItem><FieldID>mode</FieldID><Value>2</Value></MetaDataItem><MetaDataItem><FieldID>when</FieldID><Value>2026-05-07 10:00:00 +0000</Value></MetaDataItem></CustomMetaData></MetaData><References><Reference BinderID="X">Alice notes</Reference><Reference Destination="https://example.com/map">Map</Reference></References></BinderItem></Children></BinderItem></Binder><Collections><Collection Type="Arbitrary" ID="C"><Title>To Do</Title><BinderIDs><BinderID>77</BinderID></BinderIDs></Collection><Collection Type="RecentSearch" ID="S"><Title>Search Results</Title></Collection></Collections><CustomMetaDataSettings><MetaDataField Type="Text" ID="pov"><Title>POV</Title></MetaDataField><MetaDataField Type="List" ID="mode"><Title>POV mode</Title><ListOptions><Option ID="1">First</Option><Option ID="2">Third limited</Option></ListOptions></MetaDataField><MetaDataField Type="Date" ID="when"><Title>Scene date</Title></MetaDataField></CustomMetaDataSettings><ProjectBookmarks><Bookmark BinderUUID="T"/></ProjectBookmarks><ProjectTargets><DraftTarget Type="Words" Deadline="2026-05-05 00:00:00 +0000" IgnoreDeadline="No">50000</DraftTarget><SessionTarget Type="Words">800</SessionTarget></ProjectTargets></ScrivenerProject>`;
+    const opened = openFolder([{ path: 'Book.scrivx', size: xml.length, read: async () => new TextEncoder().encode(xml) }]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const scene = flatten(result.value.manuscript).find((node) => node.id === 'T');
+    expect(scene?.icon).toBe('Characters (Character Sheet)');
+    expect(scene?.customMetadata).toEqual([
+      expect.objectContaining({ id: 'pov', title: 'POV', value: 'Alice' }),
+      expect.objectContaining({ id: 'mode', title: 'POV mode', value: 'Third limited' }),
+      expect.objectContaining({ id: 'when', title: 'Scene date', value: '2026-05-07 10:00:00 +0000', type: 'Date' }),
+    ]);
+    expect(scene?.references).toEqual([
+      expect.objectContaining({ binderId: 'X', title: 'Alice notes' }),
+      expect.objectContaining({ destination: 'https://example.com/map', title: 'Map' }),
+    ]);
+    expect(scene?.collections).toEqual(['To Do']);
+    expect(scene?.bookmarked).toBe(true);
+    expect(result.value.collections).toEqual([expect.objectContaining({ title: 'To Do', type: 'Arbitrary', members: ['77'] })]);
+    expect(result.value.savedSearches).toBe(1);
+    expect(result.value.documentTargets).toBe(0);
+    expect(result.value.targets).toEqual({ draftWords: 50_000, deadline: '2026-05-05', sessionWords: 800 });
   });
 
   it('refuses a project version it does not read instead of guessing', async () => {

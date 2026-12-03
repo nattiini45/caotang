@@ -420,6 +420,7 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
     termColors: { statuses: { Imported: '#a1b2c3' } },
     codex: { entries: [{ name: 'The Ferry', node: 1, cite: { from: 4, to: 9, quote: 'ferry' } }] },
     pictures: [{ ref: 'import:image1.png', stagingId: 'stg_ABCDEF0123' }],
+    goals: [{ target: 50_000, deadline: '2026-05-05' }],
   },
 };
 
