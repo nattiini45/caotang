@@ -1267,7 +1267,7 @@ export function Workspace({
       ),
     // A status region is a div: ARIA does not allow the role on an aside.
     storageBanner: !hosted && (showStorageBanner || pictureFacts.pictureCount > 0) ? (
-      <LazyBoundary label={t`Browser storage`}>
+      <LazyBoundary label={t`Browser storage`} variant="notice">
         <BrowserNotices onExport={exportBundleOffering} {...(showStorageBanner
           ? { narrow, durability, onDismiss: () => { dismissBannerForVisit(); setBannerDismissed(true); } }
           : { projectId: session.projectId, facts: pictureFacts, ...(browserFolderPicker ? { onSaveToFolder: saveToFolder } : {}) })} />
