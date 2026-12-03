@@ -152,6 +152,7 @@ test('Import can create a new project in this browser as one undo step (#391)', 
   expect(newId).not.toBe(originalId);
   const after = await treeOf(page);
   expect(after.some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
+  expect(after.find((node) => node.title === 'Chapter 1: The Landing · 1')?.status).toBe('draft');
   expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
 
   await page.getByRole('tab', { name: 'Activity' }).click();
@@ -179,6 +180,12 @@ test('Import can create a new folder project in Chromium (#391)', async ({ page,
   expect(await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId())).not.toBe(originalId);
   expect((await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
   expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+  await expect.poll(async () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const project = await root.getDirectoryHandle('imported-folder-project');
+    const manifest = await project.getFileHandle('caotang.json');
+    return (await (await manifest.getFile()).text()).includes('Folder Lighthouse');
+  })).toBe(true);
 });
 
 test('a 200,000-word file opens with a progress line, and the text pane renders only what is in view', async ({ page }) => {

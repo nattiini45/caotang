@@ -17,7 +17,7 @@ import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
 
-import type { RuntimeStore } from '@caotang/store';
+import { createEmptyManifest, type RuntimeStore } from '@caotang/store';
 import type { ProjectSession } from '../app/session.js';
 import { createFolderProject, createProject, type Opened } from '../app/lifecycle.js';
 import { folderAccessSupported, pickDirectory } from '../app/fs-access.js';
@@ -99,10 +99,13 @@ function codexTypeName(type: (typeof CODEX_TYPES)[number]): string {
 }
 
 
+const PROJECT_NAME_MAX = 120;
+
 function importProjectName(source: ImportPreviewRequest['source']): string {
-  const named = source.metadata?.().title?.trim();
-  if (named !== undefined && named !== '') return named;
-  const base = source.fileName.replace(/\.[^.]+$/, '').trim();
+  const cap = (name: string): string => [...name.trim()].slice(0, PROJECT_NAME_MAX).join('');
+  const named = cap(source.metadata?.().title ?? '');
+  if (named !== '') return named;
+  const base = cap(source.fileName.replace(/\.[^.]+$/, ''));
   return base === '' ? t`Untitled project` : base;
 }
 
@@ -239,7 +242,8 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
   // A codex description and page are imported text too, so they are scanned beside the tree's bodies, notes and synopses (#54).
   const scan = useMemo(() => scanTree(shown, helpers, [...extraScan, ...codexScanExtra(codexRows, codexDecided)]), [shown, helpers, extraScan, codexRows, codexDecided]);
   const fields = ready ? (source.fields?.() ?? []) : [];
-  const vocabulary = newProject ? { statuses: [], labels: [] } : session.state.manifest.vocabulary;
+  const freshVocabulary = useMemo(() => createEmptyManifest('import').vocabulary, []);
+  const vocabulary = newProject ? freshVocabulary : session.state.manifest.vocabulary;
   const statusValues = useMemo(() => valuesFor(shown, mapping, 'status'), [shown, mapping]);
   const labelValues = useMemo(() => valuesFor(shown, mapping, 'label'), [shown, mapping]);
   const unknownStatuses = unknownValues(statusValues, vocabulary.statuses);
@@ -296,9 +300,14 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
 
   const commit = async (): Promise<void> => {
     if (plan === null || commitRefusal !== undefined || !send({ type: 'commit' })) return;
+    let opened: Opened | null = null;
+    const releaseOpened = async (): Promise<void> => {
+      if (opened === null) return;
+      await opened.session.closeSafely().catch(() => undefined);
+      opened = null;
+    };
     try {
       let target = session;
-      let opened: Opened | null = null;
       if (source.commit !== undefined) {
         if (newProject) {
           opened = await makeProject();
@@ -310,13 +319,21 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         }
         const done = await source.commit(plan, target);
         if (!done.ok) {
+          await releaseOpened();
           failCommit(done.message);
           return;
         }
         const current = currentImportPreview()?.id === request.id;
-        if (done.message !== undefined || !current) report({ text: done.message ?? t`Imported “${{ file: isolate(source.fileName) }}”.`, tone: 'info' });
-        if (current) close(true);
-        if (opened !== null) onOpenProject(opened);
+        const completion = done.message ?? t`Imported “${{ file: isolate(source.fileName) }}”.`;
+        if (opened === null) {
+          if (done.message !== undefined || !current) report({ text: completion, tone: 'info' });
+          if (current) close(true);
+        } else if (current) {
+          close(true);
+          onOpenProject({ ...opened, notices: [...opened.notices, completion] });
+        } else {
+          report({ text: completion, tone: 'info' });
+        }
         return;
       }
       const pictures = source.picturesOption === undefined || settings.options[source.picturesOption] === true ? (source.pictures?.() ?? []) : [];
@@ -345,10 +362,6 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         send({ type: 'commit-failed', message: t`${titles} would not come back unchanged from a save, so nothing was imported. Leave ${leaveOut} out and import again.` });
         return;
       }
-      if (built.params.nodes.some((node) => node.sceneMeta !== undefined) && session.coherenceFile() === undefined) {
-        send({ type: 'commit-failed', message: t`This import carries timeline declarations, but no findings file is open for this project. Reopen the project and import again; nothing was written.` });
-        return;
-      }
       if (newProject) {
         opened = await makeProject();
         if (opened === null) {
@@ -357,16 +370,31 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         }
         target = opened.session;
       }
+      if (built.params.nodes.some((node) => node.sceneMeta !== undefined) && target.coherenceFile() === undefined) {
+        await releaseOpened();
+        send({ type: 'commit-failed', message: t`This import carries timeline declarations, but no findings file is open for this project. Reopen the project and import again; nothing was written.` });
+        return;
+      }
       const result = await target.importTree(built.params, built.pictures);
       if (!result.ok) {
+        await releaseOpened();
         failCommit(explain(result.error));
         return;
       }
       const scanned = scan.sentence(source.fileName);
-      report({ text: [importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned])].join(' '), tone: 'info' });
-      if (currentImportPreview()?.id === request.id) close(true);
-      if (opened !== null) onOpenProject(opened);
+      const completion = [importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned])].join(' ');
+      const current = currentImportPreview()?.id === request.id;
+      if (opened === null) {
+        report({ text: completion, tone: 'info' });
+        if (current) close(true);
+      } else if (current) {
+        close(true);
+        onOpenProject({ ...opened, notices: [...opened.notices, completion] });
+      } else {
+        report({ text: completion, tone: 'info' });
+      }
     } catch (failure: unknown) {
+      await releaseOpened();
       failCommit(failure instanceof Error ? failure.message : String(failure));
     }
   };
@@ -421,7 +449,7 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
               <Trans>Detected: {{ detected: headerLine(plan.counts, codexRows.length) }}</Trans>
             </p>
 
-            <RuleChips source={source} settings={settings} onChange={askRule} destination={destination} folders={folders} onDestination={setDestination} projectName={projectName} onProjectName={setProjectName} fixed={source.fixedDestination?.(settings)} />
+            <RuleChips source={source} settings={settings} onChange={askRule} destination={destination} folders={folders} onDestination={setDestination} projectName={projectName} onProjectName={setProjectName} customCommit={source.commit !== undefined} fixed={source.fixedDestination?.(settings)} />
             {pendingRule === null ? null : (
               <div className="import-preview-ask" role="group" aria-label={t`Keep your manual edits?`}>
                 <p>
@@ -759,6 +787,7 @@ function RuleChips({
   onDestination,
   projectName,
   onProjectName,
+  customCommit,
   fixed,
 }: {
   source: ImportPreviewRequest['source'];
@@ -769,6 +798,7 @@ function RuleChips({
   onDestination: (id: string) => void;
   projectName: string;
   onProjectName: (name: string) => void;
+  customCommit: boolean;
   fixed?: 'research';
 }): ReactNode {
   useLingui();
@@ -791,9 +821,9 @@ function RuleChips({
         <>
           <label>
             <span><Trans>Into</Trans></span>
-            <select value={fixed === 'research' && !createsProject(destination) ? 'research' : destination} onChange={(event) => onDestination(event.currentTarget.value)}>
-              {fixed === 'research' ? <option value="research"><Trans>This project, Research</Trans></option> : <option value="manuscript"><Trans>This project, Manuscript (new folders at the end)</Trans></option>}
-              {fixed === 'research' ? null : folders.map((folder) => (
+            <select value={fixed === 'research' && destination === 'manuscript' ? 'research' : destination} onChange={(event) => onDestination(event.currentTarget.value === 'research' ? 'manuscript' : event.currentTarget.value)}>
+              {customCommit ? <option value="manuscript"><Trans>This project</Trans></option> : fixed === 'research' ? <option value="research"><Trans>This project, Research</Trans></option> : <option value="manuscript"><Trans>This project, Manuscript (new folders at the end)</Trans></option>}
+              {customCommit || fixed === 'research' ? null : folders.map((folder) => (
                 <option key={folder.id} value={folder.id}>
                   <Trans>This project, under “{{ title: folder.title }}”</Trans>
                 </option>
@@ -805,7 +835,7 @@ function RuleChips({
           {createsProject(destination) ? (
             <label>
               <span><Trans>Project name</Trans></span>
-              <input value={projectName} maxLength={120} placeholder={importProjectName(source)} onChange={(event) => onProjectName(event.currentTarget.value)} />
+              <input value={projectName} maxLength={PROJECT_NAME_MAX} placeholder={importProjectName(source)} onChange={(event) => onProjectName(event.currentTarget.value)} />
             </label>
           ) : null}
         </>

@@ -7424,7 +7424,12 @@ msgstr "Wählen Sie eine Anbieter-Vorlage, um den Abzug des Prompt-Packs zu sehe
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "Choose an empty folder for the new project. Nothing was copied."
-msgstr "Wähle einen leeren Ordner für das neue Projekt. Es wurde nichts kopiert."
+msgstr "Wählen Sie einen leeren Ordner für das neue Projekt. Es wurde nichts kopiert."
+
+#. Interpolated values: count, path, reason
+#: apps/desktop/src/app/lifecycle.ts
+msgid "Choose an empty folder for the new project. Nothing was written."
+msgstr "Wählen Sie einen leeren Ordner für das neue Projekt. Es wurde nichts geschrieben."
 
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "Choose an entry"
@@ -25498,6 +25503,11 @@ msgstr "Dieser Plan braucht {calls} {calls, plural, one {Modell-Aufruf} other {M
 msgid "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
 msgstr "Dieser Plan hat Skill-Anweisungen oder fremden Text verwendet. Wechseln Sie zu „Fragen“ und starten Sie den ursprünglichen Befehl oder die Anfrage erneut, damit die Einschränkungen und Warnungen erhalten bleiben."
 
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "This project"
+msgstr "Dieses Projekt"
+
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "This project could not be read."
 msgstr "Dieses Projekt konnte nicht gelesen werden."
@@ -27528,7 +27538,7 @@ msgstr "Fenster"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
 msgid "Windows"
-msgstr ""
+msgstr "Fenster"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx

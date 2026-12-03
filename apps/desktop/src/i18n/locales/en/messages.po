@@ -7426,6 +7426,11 @@ msgstr "Choose a vendor template to see the Proof of the prompt pack."
 msgid "Choose an empty folder for the new project. Nothing was copied."
 msgstr "Choose an empty folder for the new project. Nothing was copied."
 
+#. Interpolated values: count, path, reason
+#: apps/desktop/src/app/lifecycle.ts
+msgid "Choose an empty folder for the new project. Nothing was written."
+msgstr "Choose an empty folder for the new project. Nothing was written."
+
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "Choose an entry"
 msgstr "Choose an entry"
@@ -25497,6 +25502,11 @@ msgstr "This plan needs {calls} {calls, plural, one {model call} other {model ca
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
 msgstr "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "This project"
+msgstr "This project"
 
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "This project could not be read."

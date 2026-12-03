@@ -263,6 +263,7 @@ export function App(): ReactNode {
   if (session !== null) {
     return (
       <Workspace
+        key={session.projectId}
         session={session}
         store={store}
         services={services}

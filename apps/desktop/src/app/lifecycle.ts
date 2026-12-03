@@ -1097,7 +1097,9 @@ export async function createFolderProject(
   store: RuntimeStore, root: DirectoryHandleLike, name: string, copyFrom?: string,
 ): Promise<OpenOutcome> {
   if (!await folderIsEmpty(root)) {
-    throw new Error(t`Choose an empty folder for the new project. Nothing was copied.`);
+    throw new Error(copyFrom === undefined
+      ? t`Choose an empty folder for the new project. Nothing was written.`
+      : t`Choose an empty folder for the new project. Nothing was copied.`);
   }
   const fs = folderArtifactFs(root);
   if (copyFrom === undefined) {

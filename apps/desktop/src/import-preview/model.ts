@@ -12,7 +12,6 @@
  * drops them.
  */
 
-import type { ProjectSession } from '../app/session.js';
 /* lingui-set comment="The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name." */
 
 import { plural, t } from '@lingui/core/macro';
@@ -23,6 +22,7 @@ import type { importScanSentence, scanImport } from '@caotang/harness';
 import type { keepsImportedBody } from '@caotang/store';
 
 import { formatCount } from '../i18n/locale.js';
+import type { ProjectSession } from '../app/session.js';
 
 /**
  * The package functions the model calls, handed in rather than imported (helpers.ts builds the one set the app uses). The dialog and
@@ -209,7 +209,7 @@ export interface PreviewReportList {
 
 /** What the commit hands a source that writes on its own (the Twee import's `dialogue.importInk`). */
 export interface CustomCommit {
-  /** `message` is the status line's; absent when the source reports for itself. */
+  /** `message` is the completion sentence the dialog reports, or carries into the project the import opens. */
   (plan: PreviewPlan, session: ProjectSession): Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }>;
 }
 

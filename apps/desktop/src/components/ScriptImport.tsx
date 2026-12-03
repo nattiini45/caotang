@@ -133,7 +133,7 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     report({ text: [made, ...plan.notes, ...left, ...ids, ...scanSentenceOf(file.name, text)].join(' '), tone: 'info' });
   };
 
-  const writeTwee = async (fileName: string, story: TwineStoryImport, targetSession: ProjectSession = session): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> => {
+  const writeTwee = async (fileName: string, story: TwineStoryImport, targetSession: ProjectSession = session): Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }> => {
     const container = story.plan.container;
     if (container === null) return { ok: false, message: t`${{ file: isolate(fileName) }} has no passage to import.` };
     await requestInkCompiler();
@@ -154,8 +154,7 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     const passages = made.passages;
     const choices = made.choices;
     const text = t`Imported ${{ file: isolate(fileName) }} as one dialogue container: ${plural(passages, { one: '# knot', other: '# knots' })}, ${plural(choices, { one: '# choice', other: '# choices' })}, ${plural(stripped, { one: '# logic block', other: '# logic blocks' })} stripped.`;
-    report({ text, tone: 'info' });
-    return { ok: true };
+    return { ok: true, message: text };
   };
 
   const openTwee = async (file: File): Promise<void> => {
@@ -176,7 +175,7 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     imported: readonly ImportedContainer[],
     addIds: boolean,
     targetSession: ProjectSession = session,
-  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> => {
+  ): Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }> => {
     await requestInkCompiler();
     const readers = await withReaders();
     if (readers === null) return { ok: false, message: t`The import readers could not be loaded. Reload the page and try again.` };
@@ -188,8 +187,7 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     const containers = imported.length;
     const made = t`Imported ${plural(containers, { one: '# dialogue container', other: '# dialogue containers' })} from ${{ file: isolate(fileName) }}.`;
     const ids = minted === null ? [] : [importLineIdsSentence(minted)];
-    report({ text: [made, ...ids].join(' '), tone: 'info' });
-    return { ok: true };
+    return { ok: true, message: [made, ...ids].join(' ') };
   };
 
   const openInklewriter = async (file: File): Promise<void> => {

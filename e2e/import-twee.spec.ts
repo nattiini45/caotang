@@ -87,6 +87,7 @@ test('a Twee story can import into a new browser project (#391)', async ({ page 
   await chooseTwee(page, 'lantern.twee', TWEE);
 
   const dialog = page.getByRole('dialog', { name: /Import “.*”/ });
+  await expect(dialog.getByRole('combobox', { name: 'Into' }).locator('option').first()).toHaveText('This project');
   await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-browser');
   await dialog.getByRole('textbox', { name: 'Project name' }).fill('Imported Lantern');
   await dialog.getByRole('button', { name: /^Import/ }).click();
@@ -94,6 +95,7 @@ test('a Twee story can import into a new browser project (#391)', async ({ page 
   await waitForSaved(page);
 
   expect(await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId())).not.toBe(originalId);
+  await expect(page.getByText(new RegExp(`Imported ${writerText('lantern.twee')} as one dialogue container: 3 knots, 2 choices, 1 logic block stripped\\.`))).toBeVisible();
   await expect(binderTitle(page, 'The Lantern')).toBeVisible();
   expect((await traceNames(page)).filter((name) => name === 'dialogue.importInk')).toHaveLength(1);
 });
