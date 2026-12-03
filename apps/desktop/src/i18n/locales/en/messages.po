@@ -14545,6 +14545,7 @@ msgid "No finished turn has a checkpoint to restore: nothing the agent did can b
 msgstr "No finished turn has a checkpoint to restore: nothing the agent did can be put back yet."
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
+#. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "No folder was chosen, so nothing was written."
 msgstr "No folder was chosen, so nothing was written."
