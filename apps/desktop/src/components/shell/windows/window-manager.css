@@ -52,6 +52,33 @@
   box-shadow: var(--elev-glass), var(--elev-3);
 }
 
+/* A minimised window stays painted while it moves into its taskbar button (§5.3); it is already inert and out of the tab order. */
+:root[data-shell='modern'] .wm-window[hidden][data-minimising] {
+  display: grid;
+  pointer-events: none;
+}
+
+/* Flat material for the windows behind (§11): only the window in front and the taskbar keep real blur. Every other window's glass is the
+   opaque tinted surface reduced transparency uses, with no backdrop at all, so a desktop of many windows paints as cheaply as one. */
+:root[data-shell='modern'] .wm-window:not([data-focused]) {
+  --mat-glass-bg: var(--m-solid);
+  --mat-thick-bg: var(--m-solid);
+  --mat-float-bg: var(--m-solid);
+  --mat-sheet-bg: var(--m-solid);
+  --mat-frost-bg: var(--surface-page);
+  --mat-glass-blur: 0px;
+  --mat-thick-blur: 0px;
+  --mat-frost-blur: 0px;
+  --mat-sheet-blur: 0px;
+  --mat-glass-saturate: 100%;
+  --mat-rim: none;
+  --mat-glow: none;
+}
+
+:root[data-shell='modern'] .wm-window:not([data-focused]) * {
+  backdrop-filter: none;
+}
+
 :root[data-shell='modern'] .wm-window[data-state='maximised'],
 :root[data-shell='modern'] .wm-window[data-state='snapped'] {
   border-radius: 0;
@@ -198,6 +225,9 @@
   box-sizing: border-box;
   padding-inline: 12px;
   border-block-start: 1px solid var(--line);
+  /* Muted text on thick glass over the bright wallpaper falls under 4.5:1, so the taskbar's quieter words use the ink; the closed and
+     open states are told apart by the indicator below instead (§9.3). */
+  --ink-soft: var(--ink);
 }
 
 :root[data-shell='modern'] .wm-taskbar-trigger {
@@ -215,7 +245,7 @@
 
 :root[data-shell='modern'] .wm-start {
   flex: none;
-  min-block-size: 36px;
+  min-block-size: 44px;
   padding-inline: 14px;
   border: 0;
   border-radius: var(--radius-control);
@@ -253,8 +283,11 @@
   padding-inline-start: 12px;
 }
 
+/* A window button (§4): 44 px like every Modern control. An open window carries a short bar under its title, the window in front a
+   longer accent bar on the accent tint; a closed one carries none. Straight bars, so they never bend with the button's corners. */
 :root[data-shell='modern'] .wm-task {
-  min-block-size: 36px;
+  position: relative;
+  min-block-size: 44px;
   padding-inline: 12px;
   border: 0;
   border-radius: var(--radius-control);
@@ -263,28 +296,51 @@
   font: inherit;
 }
 
-:root[data-shell='modern'] .wm-task[data-state='closed'] {
-  color: var(--ink-soft);
+:root[data-shell='modern'] .wm-task::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 5px;
+  inset-inline: calc(50% - 6px);
+  block-size: 3px;
+  border-radius: 2px;
+  background: transparent;
+  transition: inset-inline var(--dur-1) var(--ease-standard), background-color var(--dur-1) var(--ease-standard);
 }
 
-:root[data-shell='modern'] .wm-task[data-state='open'] {
-  box-shadow: inset 0 -2px 0 var(--line-strong);
+:root[data-shell='modern'] .wm-task:hover {
+  background: var(--accent-soft);
+}
+
+:root[data-shell='modern'] .wm-task[data-state='open']::after,
+:root[data-shell='modern'] .wm-task[data-state='minimised']::after {
+  background: currentColor;
+  opacity: 0.55;
 }
 
 :root[data-shell='modern'] .wm-task[aria-pressed='true'] {
   background: var(--accent-soft);
-  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
+:root[data-shell='modern'] .wm-task[aria-pressed='true']::after {
+  inset-inline: calc(50% - 12px);
+  background: var(--accent);
+  opacity: 1;
+}
+
+/* Inside the button: the toolbar scrolls sideways, which would clip a ring drawn outside it. */
 :root[data-shell='modern'] .wm-task:focus-visible {
   outline: var(--focus-width) solid var(--focus);
-  outline-offset: 1px;
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 @media (forced-colors: active) {
   :root[data-shell='modern'] .wm-window { outline: 1px solid CanvasText; }
   :root[data-shell='modern'] .wm-window[data-focused] { outline: 2px solid Highlight; }
   :root[data-shell='modern'] .wm-task[aria-pressed='true'] { outline: 2px solid Highlight; }
+  :root[data-shell='modern'] .wm-task::after { forced-color-adjust: none; }
+  :root[data-shell='modern'] .wm-task[data-state='open']::after,
+  :root[data-shell='modern'] .wm-task[data-state='minimised']::after { background: CanvasText; }
+  :root[data-shell='modern'] .wm-task[aria-pressed='true']::after { background: Highlight; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -355,10 +411,23 @@
   background: var(--accent-soft);
 }
 
+/* The selected tab joins the page below it (no strip border under it) and carries a straight accent bar along its top. */
 :root[data-shell='modern'] .wm-tab[data-selected] {
+  position: relative;
   background: var(--surface-page);
   color: var(--ink);
-  box-shadow: inset 0 2px 0 var(--accent);
+  box-shadow: 0 1px 0 var(--surface-page);
+}
+
+:root[data-shell='modern'] .wm-tab[data-selected]::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 8px;
+  block-size: 2px;
+  border-end-start-radius: 2px;
+  border-end-end-radius: 2px;
+  background: var(--accent);
 }
 
 :root[data-shell='modern'] .wm-tab:focus-visible {
@@ -387,10 +456,23 @@
   border-radius: var(--radius-control);
   background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%) center / 8px 8px no-repeat,
     linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%) center / 8px 8px no-repeat;
+  opacity: 0;
+}
+
+/* The close mark is pointer-only (Delete and the menu close by keyboard), so it shows where a pointer is: on the hovered and the
+   selected tab, and always on a touch screen, where nothing hovers. */
+:root[data-shell='modern'] .wm-tab:hover .wm-tab-close,
+:root[data-shell='modern'] .wm-tab[data-selected] .wm-tab-close {
   opacity: 0.6;
 }
 
-:root[data-shell='modern'] .wm-tab-close:hover {
+@media (hover: none) {
+  :root[data-shell='modern'] .wm-tab-close {
+    opacity: 0.6;
+  }
+}
+
+:root[data-shell='modern'] .wm-tab .wm-tab-close:hover {
   background-color: var(--accent-soft);
   opacity: 1;
 }
@@ -412,6 +494,7 @@
 
 @media (forced-colors: active) {
   :root[data-shell='modern'] .wm-tab[data-selected] { outline: 2px solid Highlight; }
+  :root[data-shell='modern'] .wm-tab[data-selected]::before { forced-color-adjust: none; background: Highlight; }
 }
 
 

@@ -112,7 +112,15 @@ export interface EditorPaneProps {
   readonly onSetTarget: (words: number) => void;
   /** Where an approved agent edit lands (Settings > Writing). Read when a document is opened: a change applies to the next one. */
   readonly agentEditMode?: AgentEditMode;
+  /**
+   * Whether the caret comes back when this document's editor mounts again in this tab: the windowed desktop sets it, because closing a
+   * document window unmounts its editor (window-manager.md §5.6). Classic and Modern's page leave it off and open as they always have.
+   */
+  readonly keepsCaret?: boolean;
 }
+
+/** The last caret of each document whose editor unmounted with `keepsCaret`, for its next mount in this tab only (never saved). */
+const keptCarets = new Map<string, { from: number; to: number }>();
 
 export function EditorPane({
   session,
@@ -128,6 +136,7 @@ export function EditorPane({
   target,
   onSetTarget,
   agentEditMode = 'ghost',
+  keepsCaret = false,
 }: EditorPaneProps): ReactNode {
   const shown = useContext(PageShown);
   const visible = centre && shown;
@@ -181,6 +190,7 @@ export function EditorPane({
       target={target}
       onSetTarget={onSetTarget}
       agentEditMode={agentEditMode}
+      keepsCaret={keepsCaret}
     />
   );
 }
@@ -273,6 +283,7 @@ function DocumentEditor({
   target,
   onSetTarget,
   agentEditMode,
+  keepsCaret,
 }: {
   session: ProjectSession;
   docId: string;
@@ -286,6 +297,7 @@ function DocumentEditor({
   target: TargetProgress;
   onSetTarget: (words: number) => void;
   agentEditMode: AgentEditMode;
+  keepsCaret: boolean;
 }): ReactNode {
   const { i18n } = useLingui();
   useSession(session);
@@ -396,6 +408,7 @@ function DocumentEditor({
     // The undo the writer's last visit left (history-store.ts) is read first, and the body and revision after it, so the editor opens on
     // what the store holds at the moment it mounts. The editor rebuilds the undo only if it replays to that body.
     const saver = createHistorySaver(session.projectId, docId);
+    const caretKey = `${session.projectId}:${docId}`;
     /** Publishes one selection, or `null` while the editor is hidden or gone (a hidden editor publishes nothing). */
     const publishSelection = (instance: TiptapEditorInstance | null, selection: EditorCaret | null): void => {
       if (!alive || !visibleRef.current || instance === null || selection === null) {
@@ -460,6 +473,8 @@ function DocumentEditor({
       );
     return () => {
       alive = false;
+      const caret = keepsCaret ? (mounted?.getCaret() ?? null) : null;
+      if (caret !== null) keptCarets.set(caretKey, caret);
       // Teardown flushes the document's pending edit through the autosave (editor-engine §9).
       mounted?.destroy();
       pictures.dispose();
@@ -468,7 +483,7 @@ function DocumentEditor({
       void saver.dispose();
     };
   // The editor's own words are set when it mounts; a language switch keeps the live editor and its unsaved text.
-  }, [session, docId, modeAtOpen, seedRebase]);
+  }, [session, docId, modeAtOpen, seedRebase, keepsCaret]);
 
   // What an earlier visit left marked is said once, whichever mode this visit opened in: the row is taken on every open, so it cannot
   // outlive the mode and be said later about a scene the writer has since edited another way (editor-engine §15).
@@ -506,6 +521,15 @@ function DocumentEditor({
     editor.focus();
     onFocusHandled();
   }, [editor, editorReady, focusRequested, onFocusHandled]);
+
+  // The caret this document had when its window closed comes back once the editor holds the store's text (window-manager.md §5.6).
+  useEffect(() => {
+    if (editor === null || !editorReady || !keepsCaret) return;
+    const key = `${session.projectId}:${docId}`;
+    const caret = keptCarets.get(key);
+    keptCarets.delete(key);
+    if (caret !== undefined) editor.revealRange(caret);
+  }, [editor, editorReady, keepsCaret, session.projectId, docId]);
 
   // A finding's quoted passage: scroll to it and select it, once this document's editor exists (coherence.md §8).
   useEffect(() => {

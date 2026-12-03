@@ -114,6 +114,8 @@ export interface Layout {
   windows: WindowRecord[];
   focused?: WindowId;
   preset?: PresetId;
+  /** The highest document window number ever minted, so a closed window's id is never handed out again (a stale load can trust it). */
+  documentSeq?: number;
   taskbar: { pinned: SurfaceKind[] };
 }
 

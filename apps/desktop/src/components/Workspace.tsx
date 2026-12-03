@@ -1169,6 +1169,7 @@ export function Workspace({
           target={target}
           onSetTarget={saveTarget}
           agentEditMode={settingsNow.editor.agentEditMode}
+          keepsCaret
         />
       );
     },

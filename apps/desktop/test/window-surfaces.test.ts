@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DESKTOP_KINDS, keepsWindow, kindOfCenter, kindOfRail, taskbarOrder, windowOf } from '../src/components/shell/windows/surfaces.js';
+import { DESKTOP_KINDS, initialLayout, keepsWindow, kindOfCenter, kindOfRail, taskbarOrder, windowOf } from '../src/components/shell/windows/surfaces.js';
 
 /** The windowed desktop's surfaces (window-manager.md §3.1, W-4): its kinds, the restore's keep rule, and the taskbar's order. */
 
@@ -44,5 +44,24 @@ describe('the desktop surfaces', () => {
       { id: 'document:2', kind: 'document' as const },
     ];
     expect(taskbarOrder(open).map((e) => e.id)).toEqual(['binder:main', 'document:1', 'document:2', 'inspector:main', 'agent:main', 'board:main', 'trace:main']);
+  });
+});
+
+describe('the first arrangement (#998)', () => {
+  const rect = (l: ReturnType<typeof initialLayout>, id: string) => l.windows.find((w) => w.id === id)!.rect;
+
+  it('keeps the page beside the agent at the narrowest windowed width, never over it', () => {
+    for (const w of [960, 1024, 1280, 1440]) {
+      const l = initialLayout({ w, h: 700 }, true, false);
+      const page = rect(l, 'document:1');
+      const agent = rect(l, 'agent:main');
+      expect(page.x + page.w, `at ${w} px`).toBeLessThanOrEqual(agent.x);
+      expect(page.w).toBeGreaterThanOrEqual(360);
+    }
+  });
+
+  it('puts the page right after the binder when there is room', () => {
+    const l = initialLayout({ w: 1440, h: 900 }, true, false);
+    expect(rect(l, 'document:1').x).toBe(rect(l, 'binder:main').x + rect(l, 'binder:main').w + 16);
   });
 });

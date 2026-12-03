@@ -352,6 +352,11 @@ export interface TiptapEditorInstance extends ReviewableEditorInstance {
    * accessible names follow at once; the other words are read when their part is next drawn. English fills any left out.
    */
   setLabels(labels: Partial<EditorLabels>): void;
+  /**
+   * The caret or selection as body offsets, a collapsed caret included (`getSelection` answers `null` for one). `revealRange` puts it
+   * back, which is how the windowed desktop returns a reopened document's caret. `null` after teardown.
+   */
+  getCaret(): EditorSelection | null;
   /** Lane 1: the user's own undo. Never reverts an agent apply. */
   undo(): boolean;
   /** Lane 1: the user's own redo. */
@@ -682,6 +687,14 @@ const createInstance = (
     const from = bodyOffsetFromPmPos(map, toProjected(selection.from, 1), 'start');
     const to = bodyOffsetFromPmPos(map, toProjected(selection.to, -1), 'end');
     return from === to ? null : { from, to };
+  };
+
+  const getCaret = (): EditorSelection | null => {
+    if (isDestroyed()) return null;
+    const selection = editor.state.selection;
+    const map = projection();
+    const from = bodyOffsetFromPmPos(map, toProjected(selection.from, 1), 'start');
+    return { from, to: selection.empty ? from : Math.max(from, bodyOffsetFromPmPos(map, toProjected(selection.to, -1), 'end')) };
   };
 
   const announce = (): void => {
@@ -1041,6 +1054,7 @@ const createInstance = (
       };
     },
 
+    getCaret,
     revealRange: (sel: EditorSelection): void => {
       if (isDestroyed()) return;
       const map = projection();

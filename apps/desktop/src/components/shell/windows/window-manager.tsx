@@ -12,7 +12,6 @@ import { t } from '@lingui/core/macro';
 import { Menu, MenuContent, MenuContextTrigger, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu';
 import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar';
 import {
-  emptyLayout,
   mountedDocuments,
   openInto,
   pruneLayout,
@@ -22,7 +21,6 @@ import {
   type Layout,
   type NodeId,
   type PresetId,
-  type Rect,
   type Size,
   type SnapZone,
   type WindowAction,
@@ -35,6 +33,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import './window-manager.css';
 
 import { onInspectorRequest } from '../../../app/inspector-request.js';
+import { onNativeCommand, publishNativeDesktop } from '../../../app/native-os.js';
 import { MODAL_DIALOG_SELECTOR, isImeEnter, keyFacts, resolveKey } from '../../../app/keymap.js';
 import type { PaletteWindowCommand } from '../../../app/palette-model.js';
 import { resolveWindowKey } from '../../../app/window-keys.js';
@@ -48,57 +47,24 @@ import type { ModernSlot } from '../modern/slots.js';
 import { PageShown } from '../../page-shown.js';
 import { sceneInfoState } from '../modern/scene-info-store.js';
 import { layoutSaver, loadLayout } from './layout-store.js';
-import { DESKTOP_KINDS, keepsWindow, kindOfCenter, kindOfRail, taskbarOrder, windowOf, type DesktopKind } from './surfaces.js';
+import { DESKTOP_KINDS, PAGE_TAB, agentRect, initialLayout, keepsWindow, openAction, kindOfCenter, kindOfRail, taskbarOrder, windowOf, type DesktopKind } from './surfaces.js';
 import type { TabDrop } from './tab-strip.js';
-import { direction, frameId, SnapPreview, useFrameInteractions, WindowFrame } from './window-frame.js';
+import { direction, frameId, minimiseMotion, SnapPreview, useFrameInteractions, WindowFrame } from './window-frame.js';
 
 /** The tab strip and its drag, with UI SDK's tabs, load beside the desktop as a chunk of their own (§11). */
 const TabStrip = lazy(async () => ({ default: (await import('./tab-strip.js')).TabStrip }));
 export { windowsCatalogueReady } from './window-catalogue.js';
 
-/** The first arrangement's page: a placeholder tab that gives way to the first document opened into its window (W-3). */
-const PAGE_TAB = 'page';
 const PRESET_KEYS = {
   'preset-side-by-side': 'side-by-side',
   'preset-three-columns': 'three-columns',
   'preset-grid': 'grid',
   'preset-write-agent': 'write-agent',
 } as const satisfies Record<string, PresetId>;
-const GAP = 16;
 
 /** The arrangements Start, the window menu, the palette and Ctrl+Alt+1..4 offer (§5.5). */
 const ARRANGEMENTS = ['side-by-side', 'three-columns', 'grid', 'write-agent'] as const satisfies readonly PresetId[];
 type Arrangement = (typeof ARRANGEMENTS)[number];
-
-function openAction(kind: DesktopKind, rect?: Rect): WindowAction {
-  if (kind === 'document') return { type: 'openDocument', node: PAGE_TAB, ...(rect ? { rect } : {}) };
-  return { type: 'open', kind, key: 'main', ...(rect ? { rect } : {}) };
-}
-
-/**
- * The first arrangement, when nothing is saved for the project (§8): the binder at the inline start, the page beside it, the agent at the
- * end if it is open, and Scene info beside the page when Modern had it docked, so a Modern writer's arrangement carries over.
- */
-function initialLayout(desktop: Size, agentOpen: boolean, sceneInfoDocked: boolean): Layout {
-  const binder = { x: GAP, y: GAP, w: 300, h: desktop.h - 2 * GAP };
-  const pageX = binder.x + binder.w + GAP;
-  const agentW = agentOpen ? AGENT_W + GAP : 0;
-  const infoW = sceneInfoDocked ? INFO_W + GAP : 0;
-  const page = { x: pageX, y: GAP, w: Math.max(360, desktop.w - pageX - GAP - agentW - infoW), h: desktop.h - 2 * GAP };
-  const actions: WindowAction[] = [openAction('binder', binder)];
-  if (agentOpen) actions.push(openAction('agent', agentRect(desktop)));
-  actions.push(openAction('document', page));
-  if (sceneInfoDocked) actions.push(openAction('inspector', { x: page.x + page.w + GAP, y: GAP, w: INFO_W, h: Math.round(desktop.h / 2) }));
-  return actions.reduce((layout, action) => reduceLayout(layout, action, { desktop }), emptyLayout());
-}
-
-const AGENT_W = 380;
-const INFO_W = 360;
-
-/** The agent opens at the inline end, as Modern's companion window does. */
-function agentRect(desktop: Size): Rect {
-  return { x: desktop.w - AGENT_W - GAP, y: GAP, w: AGENT_W, h: desktop.h - 2 * GAP };
-}
 
 /** `palette` is Modern's palette slot: the desktop draws it with its own window commands (§6.1). */
 type DesktopProps = { regions: ShellRegions; view: ModernView; notices: ReactNode; palette: ModernSlot | null };
@@ -321,7 +287,10 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     if (id === windowOf('timeline') && regions.view.center === 'timeline') regions.view.setCenter('editor');
     dispatch({ type: 'close', id }, { focus: true, say: (n) => t`${n} closed` });
   };
-  const minimise = (id: string): void => dispatch({ type: 'minimise', id }, { focus: true, say: (n) => t`${n} minimised` });
+  const minimise = (id: string): void => {
+    minimiseMotion(id);
+    dispatch({ type: 'minimise', id }, { focus: true, say: (n) => t`${n} minimised` });
+  };
   const toggleMaximise = (w: WindowRecord): void =>
     dispatch({ type: 'toggleMaximise', id: w.id }, { say: (n) => (w.state === 'maximised' ? t`${n} restored` : t`${n} maximised`) });
   const snap = (id: string, zone: SnapZone): void =>
@@ -425,9 +394,10 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
   /** The keyboard path for a drag out (§6.1): the tab opens in a window of its own, offset from its source. */
   const detach = (node: NodeId): void => {
     const before = layoutRef.current;
+    const lone = before?.windows.find((w) => w.doc?.tabs.includes(node))?.doc?.tabs.length === 1;
     dispatch({ type: 'detachTab', node }, { focus: true });
     const name = tabTitle(node);
-    if (layoutRef.current !== before) setAnnouncement(t`${name} moved to a new window`);
+    if (layoutRef.current !== before) setAnnouncement(lone ? t`${name} moved` : t`${name} moved to a new window`);
   };
   const dropTab = (drop: TabDrop): void => {
     const size = sizeRef.current;
@@ -582,6 +552,29 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
+
+  // The desktop app's native Window menu (§10, W-6): it lists these windows and the arrangements, and its items come back here.
+  useEffect(() => {
+    if (layout === null) return;
+    const open = taskbarOrder(layout.windows).flatMap(({ id }) => layout.windows.filter((w) => w.id === id));
+    publishNativeDesktop({
+      windows: open.map((w) => ({ id: w.id, title: title(w), focused: w.id === layout.focused && w.state !== 'minimised' })),
+      arrangements: ARRANGEMENTS.map((preset) => ({ preset, label: arrangementLabel(preset) })),
+      windowMenu: t`Window menu`,
+    });
+  }, [layout, title]);
+  useEffect(() => () => publishNativeDesktop(undefined), []);
+  useEffect(() =>
+    onNativeCommand((command) => {
+      const current = layoutRef.current;
+      if (current === null) return;
+      if (command.kind === 'arrange') arrange(command.preset);
+      if (command.kind === 'focus-window' && current.windows.some((w) => w.id === command.id)) dispatch({ type: 'focus', id: command.id }, { focus: true });
+      if (command.kind === 'window-menu' && current.focused !== undefined) {
+        document.getElementById(frameId(current.focused))?.querySelector<HTMLButtonElement>('.wm-menu-trigger')?.click();
+      }
+    }),
+  );
 
   const menuAction = (w: WindowRecord, value: string): void => {
     switch (value) {

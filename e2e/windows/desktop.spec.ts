@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from '../test.js';
 
 import { NO_PIN } from '../classic-pin.js';
-import { waitForSaved } from '../support.js';
+import { selectionOf, waitForSaved } from '../support.js';
 
 /**
  * The windowed desktop (window-manager.md §4–§6, W-1, #986): Modern's Windows switch arranges the binder, the page, Scene info and the
@@ -130,6 +130,26 @@ test('the page keeps the editor through a close, and the empty desktop reopens i
   await expect(win(page, 'document')).toHaveCount(0);
   await page.getByRole('button', { name: 'Open the page' }).click();
   await expect(win(page, 'document').getByRole('textbox', { name: 'Document text' })).toHaveText('Lin had the only ticket.');
+});
+
+test('the caret comes back where it was when a closed page reopens (#998)', { tag: '@modern' }, async ({ page }) => {
+  await windowedProject(page);
+  const binder = win(page, 'binder');
+  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
+  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
+  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill('The ferry');
+  await page.keyboard.press('Enter');
+  const text = win(page, 'document').getByRole('textbox', { name: 'Document text' });
+  await text.fill('Lin had the only ticket.');
+  await expect(text).toHaveText('Lin had the only ticket.');
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(() => selectionOf(page)).toMatchObject({ from: 17, to: 24 });
+  await waitForSaved(page);
+  await win(page, 'document').getByRole('button', { name: 'Close The ferry' }).click();
+  await page.getByRole('button', { name: 'Open the page' }).click();
+  const reopened = win(page, 'document').getByRole('textbox', { name: 'Document text' });
+  await expect(reopened).toHaveText('Lin had the only ticket.');
+  await expect.poll(() => selectionOf(page)).toMatchObject({ from: 17, to: 24 });
 });
 
 test('every window action works by keyboard, with the window menu for move and size', { tag: '@modern' }, async ({ page }) => {

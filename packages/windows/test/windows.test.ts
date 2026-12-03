@@ -165,6 +165,25 @@ describe('opening and focus', () => {
       expect(reduceLayout(l, a, env)).toBe(l);
     }
   });
+
+  it('returns the identical layout when an action repeats the state a window already has', () => {
+    const base = run([
+      { type: 'open', kind: 'binder', key: 'a', rect: { x: 40, y: 40, w: 400, h: 300 } },
+      { type: 'open', kind: 'inspector', key: 'b' },
+    ]);
+    const maximised = run([{ type: 'maximise', id: 'inspector:b' }], base);
+    const snapped = run([{ type: 'snap', id: 'inspector:b', zone: 'end-half' }], base);
+    const moved = run([{ type: 'focus', id: 'binder:a' }], base);
+    for (const [l, a] of [
+      [maximised, { type: 'maximise', id: 'inspector:b' }],
+      [snapped, { type: 'snap', id: 'inspector:b', zone: 'end-half' }],
+      [moved, { type: 'move', id: 'binder:a', x: 40, y: 40 }],
+      [moved, { type: 'resize', id: 'binder:a', rect: { x: 40, y: 40, w: 400, h: 300 } }],
+      [snapped, { type: 'viewport', from: DESKTOP }],
+    ] as [Layout, WindowAction][]) {
+      expect(reduceLayout(l, a, env)).toBe(l);
+    }
+  });
 });
 
 describe('minimise, restore, maximise, close', () => {
@@ -405,7 +424,8 @@ describe('tabs in document windows (W3)', () => {
       { type: 'detachTab', node: 's2' },
     ]);
     expect(win(l, 'document:2').rect).toEqual({ x: 132, y: 132, w: 600, h: 500 });
-    expect(run([{ type: 'detachTab', node: 's2' }], l)).toBe(l);
+    const lone = run([{ type: 'detachTab', node: 's2' }], l);
+    expect(win(lone, 'document:2').rect).toEqual({ x: 164, y: 164, w: 600, h: 500 });
     l = run([{ type: 'detachTab', node: 's2', rect: { x: 10, y: 10, w: 600, h: 500 } }], l);
     expect(win(l, 'document:2').rect).toMatchObject({ x: 10, y: 10 });
   });
@@ -430,6 +450,19 @@ describe('tabs in document windows (W3)', () => {
       { type: 'openDocument', node: 's3', newWindow: true },
     ]);
     expect(l.windows.map((w) => w.id)).toEqual(['document:2', 'document:3']);
+  });
+
+  it('never reuses a document window id, even after the highest one closes or the layout is saved', () => {
+    let l = run([
+      { type: 'openDocument', node: 's1' },
+      { type: 'openDocument', node: 's2', newWindow: true },
+      { type: 'closeTab', node: 's2' },
+      { type: 'openDocument', node: 's3', newWindow: true },
+    ]);
+    expect(l.windows.map((w) => w.id)).toEqual(['document:1', 'document:3']);
+    l = run([{ type: 'closeTab', node: 's3' }], parseLayout(serialiseLayout(l))!);
+    l = run([{ type: 'openDocument', node: 's4', newWindow: true }], l);
+    expect(l.windows.map((w) => w.id)).toEqual(['document:1', 'document:4']);
   });
 
   it('drops tabs of deleted documents', () => {
@@ -525,6 +558,14 @@ describe('mounted editors (W9)', () => {
     expect(mounted.size).toBe(EDITOR_CAP);
     expect([...mounted].sort()).toEqual(['document:3', 'document:4', 'document:5', 'document:6', 'document:7', 'document:8']);
     expect(mountedDocuments(l, 1)).toEqual(new Set(['document:8']));
+  });
+
+  it('always mounts visible documents, even past the cap, and unloads only minimised ones', () => {
+    let l = emptyLayout();
+    for (let i = 1; i <= 8; i++) l = run([{ type: 'openDocument', node: `s${i}`, newWindow: true }], l);
+    expect(mountedDocuments(l).size).toBe(8);
+    l = run([{ type: 'minimise', id: 'document:1' }], l);
+    expect(mountedDocuments(l).has('document:1')).toBe(false);
   });
 });
 

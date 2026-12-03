@@ -14,6 +14,7 @@ import {
   readNativeTimeZone,
   ticksCount,
   deviceTimeZone,
+  publishNativeDesktop,
   publishNativeState,
   nativeShellState,
   studioTicks,
@@ -115,6 +116,19 @@ describe('what outside may ask for', () => {
     await Promise.resolve();
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ project: true });
+  });
+
+  it('sends the windowed desktop with the last facts, once per change, and leaves it out when the desktop goes', async () => {
+    const seen: { desktop?: unknown; project: boolean }[] = [];
+    withBridge({ publish: async (state) => { seen.push(state); } });
+    publishNativeState({ project: 'Harbor Notebook' });
+    const desktop = { windows: [{ id: 'document:1', title: 'The Landing', focused: true }], arrangements: [], windowMenu: 'Window menu' };
+    publishNativeDesktop(desktop);
+    publishNativeDesktop({ ...desktop });
+    publishNativeDesktop(undefined);
+    await Promise.resolve();
+    expect(seen.map((s) => s.desktop)).toEqual([undefined, desktop, undefined]);
+    expect(seen.every((s) => s.project)).toBe(true);
   });
 });
 

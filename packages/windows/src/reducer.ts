@@ -99,10 +99,7 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
       const holder = holderOf(layout, action.node);
       if (!holder) return layout;
       const rect = action.rect ?? { ...holder.rect, x: holder.rect.x + CASCADE, y: holder.rect.y + CASCADE };
-      if (holder.doc!.tabs.length === 1) {
-        if (!action.rect) return layout;
-        return reduceLayout(layout, { type: 'move', id: holder.id, x: rect.x, y: rect.y }, env);
-      }
+      if (holder.doc!.tabs.length === 1) return reduceLayout(layout, { type: 'move', id: holder.id, x: rect.x, y: rect.y }, env);
       return addDocumentWindow(dropTab(layout, holder, action.node), [action.node], rect, desktop);
     }
     case 'attachTab': {
@@ -182,20 +179,20 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
     case 'snap': {
       const w = find(action.id);
       if (!w || w.state === 'minimised') return layout;
-      return raise({ ...snapWindow(layout, w, action.zone, desktop), preset: undefined }, w.id);
+      return raise(leavePreset(snapWindow(layout, w, action.zone, desktop)), w.id);
     }
     case 'move': {
       const w = find(action.id);
       if (!w || w.state === 'minimised') return layout;
       const base = w.state === 'normal' ? w.rect : (w.restoreRect ?? w.rect);
       const rect = clampRect({ ...base, x: action.x, y: action.y }, w.kind, desktop);
-      return raise({ ...update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect }), preset: undefined }, w.id);
+      return raise(leavePreset(update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect })), w.id);
     }
     case 'resize': {
       const w = find(action.id);
       if (!w || w.state === 'minimised') return layout;
       const rect = clampRect(action.rect, w.kind, desktop);
-      return raise({ ...update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect }), preset: undefined }, w.id);
+      return raise(leavePreset(update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect })), w.id);
     }
     case 'alwaysOnTop': {
       const w = find(action.id);
@@ -210,6 +207,8 @@ export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopE
 }
 
 function update(layout: Layout, id: WindowId, patch: Partial<WindowRecord>): Layout {
+  const current = layout.windows.find((w) => w.id === id);
+  if (current && (Object.keys(patch) as (keyof WindowRecord)[]).every((key) => same(current[key], patch[key]))) return layout;
   return {
     ...layout,
     windows: layout.windows.map((w) => {
@@ -219,6 +218,17 @@ function update(layout: Layout, id: WindowId, patch: Partial<WindowRecord>): Lay
       return next;
     }),
   };
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+}
+
+/** Clears the preset a manual change leaves, keeping the identical layout when there was none and nothing else changed. */
+function leavePreset(layout: Layout): Layout {
+  if (layout.preset === undefined) return layout;
+  const { preset: _drop, ...rest } = layout;
+  return rest;
 }
 
 function byZ(windows: readonly WindowRecord[]): WindowRecord[] {
@@ -287,7 +297,7 @@ function withTabs(layout: Layout, id: WindowId, doc: { tabs: NodeId[]; active: N
 }
 
 function nextDocumentId(layout: Layout): WindowId {
-  let n = 0;
+  let n = layout.documentSeq ?? 0;
   for (const w of layout.windows) {
     if (w.kind !== 'document') continue;
     const k = Number(w.key);
@@ -307,7 +317,7 @@ function addDocumentWindow(layout: Layout, tabs: NodeId[], rect: Rect, desktop: 
     z: 0,
     doc: { tabs, active: tabs[tabs.length - 1]! },
   };
-  return raise({ ...layout, windows: [...layout.windows, record] }, id);
+  return raise({ ...layout, documentSeq: Number(record.key), windows: [...layout.windows, record] }, id);
 }
 
 /** Removes a tab; the neighbour after it (else before it) becomes active, and the last tab closing closes its window. */
@@ -423,6 +433,7 @@ function applyPreset(layout: Layout, preset: PresetId, desktop: Size): Layout {
 
 /** Refits every window after the desktop changed size (§8): zones and maximised windows recompute, free windows scale and clamp. */
 function fitToDesktop(layout: Layout, from: Size, desktop: Size): Layout {
+  if (from.w === desktop.w && from.h === desktop.h) return layout;
   return {
     ...layout,
     windows: layout.windows.map((w) => {

@@ -90,6 +90,8 @@ export function migrateLayout(value: unknown): Layout | null {
     layout.taskbar.pinned = taskbar['pinned'].filter((k): k is WindowRecord['kind'] => SURFACE_KINDS.includes(k as never));
   }
   if (typeof value['focused'] === 'string' && ids.has(value['focused'])) layout.focused = value['focused'];
+  const seq = value['documentSeq'];
+  if (typeof seq === 'number' && Number.isInteger(seq) && seq > 0) layout.documentSeq = seq;
   if (PRESETS.includes(value['preset'] as never)) layout.preset = value['preset'] as Layout['preset'];
   return layout;
 }
