@@ -22,6 +22,7 @@ type State =
   | { readonly reader: 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'highland' | 'scapple'; readonly bytes: Uint8Array }
   | { readonly reader: 'markdown'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly reader: 'twine'; readonly bytes: Uint8Array; readonly fileName: string }
+  | { readonly reader: 'screenplay'; readonly bytes: Uint8Array; readonly format: 'fountain' | 'fdx' }
   | { readonly reader: 'markdown-archive'; readonly archive: ImportArchive }
   | { readonly reader: 'rtfd'; readonly archive: ImportArchive }
   | { readonly reader: 'html'; readonly bytes: Uint8Array; readonly fileName: string }
@@ -50,6 +51,10 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
   const open = async (req: ReaderOpen): Promise<void> => {
     if (req.reader === 'twine') {
       state = { reader: 'twine', bytes: req.bytes, fileName: req.fileName };
+      return;
+    }
+    if (req.reader === 'screenplay') {
+      state = { reader: 'screenplay', bytes: req.bytes, format: req.format };
       return;
     }
     if (req.reader === 'text' || req.reader === 'captions' || req.reader === 'table' || req.reader === 'xlsx' || req.reader === 'yw7' || req.reader === 'plottr' || req.reader === 'rtf' || req.reader === 'inklewriter' || req.reader === 'highland' || req.reader === 'scapple' || req.reader === 'markdown') {
@@ -189,6 +194,35 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
       }
       const text = new TextDecoder('utf-8').decode(state.bytes);
       return { kind: 'twine', result: readTwineImport(text, state.fileName) };
+    }
+    if (req.reader === 'screenplay') {
+      if (state.reader !== 'screenplay') throw new Error('The import reader is not a screenplay reader.');
+      const { SCREENPLAY_IMPORT_TEXT_MAX } = await import('@caotang/bus');
+      const maxBytes = SCREENPLAY_IMPORT_TEXT_MAX * 4;
+      if (state.bytes.byteLength > maxBytes) {
+        return { kind: 'screenplay', result: { ok: false, error: { code: 'too-large', message: t`The file is ${{ count: state.bytes.byteLength }} bytes; the limit is ${{ limit: maxBytes }}.` } } };
+      }
+      let text: string;
+      if (state.format === 'fdx') {
+        const { decodeXmlBytes } = await import('@caotang/import-read/xml');
+        const decoded = decodeXmlBytes(state.bytes, { maxInput: maxBytes });
+        if (!decoded.ok) return { kind: 'screenplay', result: { ok: false, error: { code: 'undecoded', message: decoded.error.message } } };
+        text = decoded.text;
+      } else {
+        try {
+          text = new TextDecoder('utf-8', { fatal: true }).decode(state.bytes);
+        } catch {
+          return { kind: 'screenplay', result: { ok: false, error: { code: 'undecoded', message: t`The file is not valid UTF-8.` } } };
+        }
+      }
+      if ([...text].length > SCREENPLAY_IMPORT_TEXT_MAX) {
+        return { kind: 'screenplay', result: { ok: false, error: { code: 'too-large', message: t({ message: `The script is longer than ${{ limit: SCREENPLAY_IMPORT_TEXT_MAX }} characters.`, comment: 'Shown when a Fountain or Final Draft import is too long; the value is the character limit.' }) } } };
+      }
+      if (text.trim() === '') return { kind: 'screenplay', result: { ok: false, error: { code: 'empty', message: t`The file is empty.` } } };
+      const { importFdx, importFountainScript } = await import('./screenplay-parser.js');
+      return state.format === 'fdx'
+        ? { kind: 'screenplay', result: { ok: true, format: 'fdx', script: importFdx(text) } }
+        : { kind: 'screenplay', result: { ok: true, format: 'fountain', script: importFountainScript(text) } };
     }
     if (req.reader === 'inklewriter') {
       if (state.reader !== 'inklewriter') throw new Error('The import reader is not an Inklewriter reader.');

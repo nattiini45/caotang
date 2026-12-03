@@ -152,4 +152,10 @@ describe('codex.importBatch — the descriptor', () => {
     expect(over.ok).toBe(false);
     if (!over.ok) expect(over.error.code).toBe('limit-exceeded');
   });
+
+  it('refuses an unattached entry in the public batch command', () => {
+    const result = codexImportBatch.validate({ entries: [{ name: 'Unattached', unattached: true }] }, makeSnapshot());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(JSON.stringify(result.error)).toContain('unattached entries are not valid');
+  });
 });

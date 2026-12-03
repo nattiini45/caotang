@@ -189,10 +189,11 @@ export function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): Pr
       }
       for (const op of params.codex.entries) {
         const docId = op.node !== undefined ? ids[op.node] : (op.attachTo ?? pageIds[op.page ?? -1]);
-        if (docId === undefined) throw new Error(`binder.importTree reached its apply with a codex row ("${op.name}") that names no document`);
+        if (docId === undefined && op.unattached !== true) throw new Error(`binder.importTree reached its apply with a codex row ("${op.name}") that names no document`);
         const map = op.node === undefined ? (op.page === undefined ? undefined : pageMaps.get(op.page)) : maps.get(op.node);
-        const from = map === undefined ? op.cite.from : map(op.cite.from);
-        const to = map === undefined ? op.cite.to : map(op.cite.to);
+        if (op.unattached !== true && op.cite === undefined) throw new Error(`binder.importTree reached its apply with a codex row ("${op.name}") that has no citation`);
+        const from = op.cite === undefined ? 0 : (map === undefined ? op.cite.from : map(op.cite.from));
+        const to = op.cite === undefined ? 0 : (map === undefined ? op.cite.to : map(op.cite.to));
         const id = newId('c', { taken });
         taken.add(id);
         const entry: CodexEntry = {
@@ -204,11 +205,14 @@ export function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): Pr
           includePolicy: (op.includePolicy as CodexIncludePolicy | undefined) ?? 'detected',
           caseSensitive: op.caseSensitive ?? false,
           exclude: [...(op.exclude ?? [])],
-          attachments: [docId, ...(op.alsoAttach ?? []).flatMap((at) => ids[at] === undefined || ids[at] === docId ? [] : [ids[at] as string])],
+          attachments: [
+            ...(docId === undefined ? [] : [docId]),
+            ...(op.alsoAttach ?? []).flatMap((at) => ids[at] === undefined || ids[at] === docId ? [] : [ids[at] as string]),
+          ],
           keywords: [...(op.keywords ?? [])],
           ...(op.visualRefs === undefined ? {} : { visualRefs: op.visualRefs.map((ref) => assetIds.get(ref) ?? ref).filter((ref) => ref !== '') }),
           origin: 'import',
-          sources: [{ docId, quote: op.cite.quote, from, to, extractedAt: stamp }],
+          sources: docId === undefined || op.cite === undefined ? [] : [{ docId, quote: op.cite.quote, from, to, extractedAt: stamp }],
           createdAt: stamp,
           updatedAt: stamp,
         };

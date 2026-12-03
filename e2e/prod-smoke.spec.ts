@@ -9,7 +9,7 @@ import { createGoalScene } from './goal-scene-flow.js';
 import { searchWhileTyping } from './text-search-flow.js';
 import { scanStartupCancellation } from './harness-worker-flow.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, firstChapter, waitForSaved, writerText, chooseInterfaceLanguage, showInkSource } from './support.js';
+import { binderTitle, createProject, firstChapter, waitForSaved, chooseInterfaceLanguage, showInkSource } from './support.js';
 
 /**
  * The production build, smoke-tested. This spec runs only in the `production-preview` project (playwright.config.ts), against
@@ -468,8 +468,10 @@ test('the shared XML reader is a chunk of its own, fetched when a Final Draft fi
     buffer: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(fdx, 'utf16le')]),
   });
   // The decoded file is shown in the Final Draft report first (#264); nothing is written until Import is chosen.
-  await page.getByRole('dialog', { name: 'Import this Final Draft script?' }).getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Imported 1 scene and .* from ${writerText('night.fdx')}`))).toBeVisible();
+  const preview = page.getByRole('dialog', { name: 'Import “night.fdx”' });
+  await expect(preview).toBeVisible();
+  await preview.getByRole('button', { name: 'Import 1 scene' }).click();
+  await expect(page.getByText(/Imported 1 document in 1 folder from .*night\.fdx/)).toBeVisible();
   expect(chunks()).toContain('xml');
   expect(problems).toEqual([]);
   expect(await violations(page)).toEqual([]);

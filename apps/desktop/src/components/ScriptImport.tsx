@@ -1,13 +1,9 @@
 /**
- * The import actions for a whole script, a whole Ink story and a Twee story (screenplay.md §2.2, dialogue-narrative.md §4). The file
- * is read in the browser and handed to the bus: `screenplay.import` takes a Fountain or FDX file, and `dialogue.importInk` takes the
- * containers an Ink or Twee plan makes. An FDX file is decoded as its byte-order mark and XML declaration say, UTF-16 included, by the
- * shared import reader, loaded on first use (xml-file.ts). The FDX and Twee parsers and the Ink planner are fetched when a file is
- * chosen (script-import-readers.ts), so the menu this file draws does not carry them in the first load. Each import is one undo group,
- * and what it could not bring in is read back on the status line. Twee logic stripping and a Final Draft file's notes and dual dialogue are shown before the write, and
- * nothing is written until the writer confirms it. Each file is scanned
- * for passages that read like instructions to an AI (hidden characters, role markers, "ignore previous instructions") — in the shared preview
- * where the file has one, otherwise on the status line; the file is imported as it is either way (issue #54).
+ * The import actions for a whole script, a whole Ink story and a Twee story (screenplay.md §2.2, dialogue-narrative.md §4). Fountain
+ * and FDX open in the shared import preview and commit as one `binder.importTree`; Ink and Twee still write the containers their
+ * planners make through `dialogue.importInk`. Every file is read locally, its reader is loaded on first use, nothing is written until
+ * the writer confirms it, and instruction-like passages are named in the preview or on the status line while the text is kept as it is
+ * (issue #54).
  */
 
 import { createContext, useRef, useState, type ReactNode } from 'react';
@@ -17,17 +13,13 @@ import { isolate } from '@caotang/i18n';
 
 import type { ImportedContainer, TwineStoryImport } from '@caotang/dialogue';
 import { importScanSentence, scanImport } from '@caotang/harness';
-import type { FdxCodexSeed, FdxImportedScript } from '@caotang/screenplay';
 
 import { explain } from './actions.js';
 import { requestInkCompiler } from '../app/ink-compiler.js';
 import { openImportPreview } from '../import-preview/requests.js';
-import { readXmlFileText } from '../app/xml-file.js';
 import type { ProjectSession } from '../app/session.js';
 import { importLineIdsSentence } from '../media/ink-model.js';
-import { seedFlagged } from '../app/import-scan.js';
 import { More, useReport, useSession } from './shared.js';
-import { FdxImportDialog } from './FdxImportDialog.js';
 
 /** The FDX and Twee parsers and the Ink planner, fetched when a file is chosen (script-import-readers.ts). */
 const loadReaders = () => import('../app/script-import-readers.js');
@@ -35,21 +27,12 @@ const loadReaders = () => import('../app/script-import-readers.js');
 /* lingui-set comment="Interpolated values: choices, count, entries, file, name, scenes, sections, stripped" */
 
 export interface ScriptImportBridge {
-  /** Hand a decoded Fountain body to the existing screenplay importer, as one writer-confirmed file choice. */
+  /** Hand a decoded Fountain body to the shared screenplay preview, as one writer-confirmed file choice. */
   readonly importFountain: (fileName: string, text: string) => void;
 }
 
 /** The script importer a manuscript-format import may route to (a Fountain-only TextBundle, #282). */
 export const ScriptImportBridgeContext = createContext<ScriptImportBridge | null>(null);
-
-/** What `screenplay.import` hands back (screenplay.md §2.2): the counts it made, and the notices it raised. */
-interface ScriptImportResult {
-  readonly scenes: number;
-  readonly folders: number;
-  /** The codex entries made from the ticked rows of a Final Draft import (issue #265). */
-  readonly codexEntries?: number;
-  readonly notices: readonly string[];
-}
 
 /** The status line's sentence about a file's instruction-like passages, or nothing when the scan finds none. */
 function scanSentenceOf(fileName: string, text: string): string[] {
@@ -83,75 +66,22 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
   const inklewriterFile = useRef<HTMLInputElement>(null);
   const highlandFile = useRef<HTMLInputElement>(null);
   const [addIds, setAddIds] = useState(false);
-  const [pendingFdx, setPendingFdx] = useState<{
-    readonly fileName: string;
-    readonly text: string;
-    readonly script: FdxImportedScript;
-    readonly scan: string[];
-  } | null>(null);
-
-  const writeScript = (
-    fileName: string,
-    format: 'fdx' | 'fountain',
-    text: string,
-    scan: readonly string[],
-    seeds: readonly FdxCodexSeed[] = [],
-  ): void => {
-    // The ticked codex rows ride on the one dispatch, so one undo takes the script and its codex entries together.
-    // A row the import scan flags is added as `manual`, as codex.importBatch adds one (issue #54).
-    const codex = seeds.map((seed) => ({
-      name: seed.name,
-      type: seed.type,
-      ...(seed.description === '' ? {} : { description: seed.description }),
-      ...(seedFlagged(seed) ? { includePolicy: 'manual' as const } : {}),
-    }));
-    const outcome = session.dispatch('screenplay.import', codex.length === 0 ? { format, text } : { format, text, codex });
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    const result = outcome.value.result as ScriptImportResult;
-    const scenes = result.scenes;
-    const sections = result.folders;
-    const entries = result.codexEntries ?? 0;
-    const name = isolate(fileName);
-    const made =
-      entries === 0
-        ? t`Imported ${plural(scenes, { one: '# scene', other: '# scenes' })} and ${plural(sections, { one: '# section', other: '# sections' })} from ${{ file: name }}.`
-        : t`Imported ${plural(scenes, { one: '# scene', other: '# scenes' })} and ${plural(sections, { one: '# section', other: '# sections' })}, with ${plural(entries, { one: '# codex entry', other: '# codex entries' })}, from ${{ file: name }}.`;
-    report({ text: [made, ...result.notices, ...scan].join(' '), tone: 'info' });
-  };
-
   const importScript = async (file: File): Promise<void> => {
-    const isFdx = /\.fdx$/i.test(file.name);
-    // An FDX file is XML, so its byte-order mark and declaration say how it is encoded (UTF-16 included); a Fountain file is UTF-8.
-    const read = isFdx ? await readXmlFileText(new Uint8Array(await file.arrayBuffer())) : { text: await file.text() };
-    if ('problem' in read) {
-      report({ text: t`${{ file: isolate(file.name) }} could not be read: ${{ problem: read.problem }}.`, tone: 'error' });
-      return;
+    const format = /\.fdx$/i.test(file.name) ? 'fdx' as const : 'fountain' as const;
+    try {
+      const { screenplayPreviewSource, screenplaySizeRefusal } = await import('../import-preview/screenplay-source.js');
+      const refusal = screenplaySizeRefusal(file.name, file.size, format);
+      if (refusal !== undefined) {
+        report({ text: refusal, tone: 'error' });
+        return;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: screenplayPreviewSource(file.name, bytes, format) });
+    } catch {
+      report({ text: t`${{ file: isolate(file.name) }} could not be read as a screenplay.`, tone: 'error' });
     }
-    const { text } = read;
-    // The scan reads the whole file, so the text of script notes and hidden runs is scanned as well as the script.
-    const scan = scanSentenceOf(file.name, text);
-    if (!isFdx) {
-      writeScript(file.name, 'fountain', text, scan);
-      return;
-    }
-    // A Final Draft file is read first, so the dialog can count the notes and dual dialogue it keeps before anything is written.
-    const readers = await withReaders();
-    if (readers === null) return;
-    setPendingFdx({ fileName: file.name, text, script: readers.importFdx(text), scan });
   };
 
-  const importFdxFile = (seeds: readonly FdxCodexSeed[]): void => {
-    if (pendingFdx === null) return;
-    const { fileName, text, scan } = pendingFdx;
-    setPendingFdx(null);
-    writeScript(fileName, 'fdx', text, scan, seeds);
-  };
-
-  // A Highland package is unzipped and parsed in the preview's Worker, and the shared preview shows the screenplay it makes
-  // before anything is written (issue #284). The source and its reader host load on first use.
   const importHighland = async (file: File): Promise<void> => {
     try {
       const { highlandPreviewSource, highlandSizeRefusal } = await import('../import-preview/highland-source.js');
@@ -274,7 +204,12 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
   };
 
   const bridge: ScriptImportBridge = {
-    importFountain: (fileName, text) => writeScript(fileName, 'fountain', text, scanSentenceOf(fileName, text)),
+    importFountain: (fileName, text) => {
+      const bytes = new TextEncoder().encode(text);
+      void import('../import-preview/screenplay-source.js').then(({ screenplayPreviewSource }) => {
+        openImportPreview({ source: screenplayPreviewSource(fileName, bytes, 'fountain') });
+      }).catch(() => report({ text: t`${{ file: isolate(fileName) }} could not be read as a screenplay.`, tone: 'error' }));
+    },
   };
 
   return (
@@ -365,14 +300,6 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
           </div>
         </div>
       </More>
-      <FdxImportDialog
-        fileName={pendingFdx?.fileName ?? null}
-        script={pendingFdx?.script ?? null}
-        warnings={pendingFdx?.scan ?? []}
-        existingNames={(session.state.manifest.codex ?? []).flatMap((entry) => [entry.name, ...entry.aliases])}
-        onImport={importFdxFile}
-        onCancel={() => setPendingFdx(null)}
-      />
     </ScriptImportBridgeContext.Provider>
   );
 }
