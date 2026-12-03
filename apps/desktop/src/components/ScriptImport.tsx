@@ -133,12 +133,12 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     report({ text: [made, ...plan.notes, ...left, ...ids, ...scanSentenceOf(file.name, text)].join(' '), tone: 'info' });
   };
 
-  const writeTwee = async (fileName: string, story: TwineStoryImport): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> => {
+  const writeTwee = async (fileName: string, story: TwineStoryImport, targetSession: ProjectSession = session): Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }> => {
     const container = story.plan.container;
     if (container === null) return { ok: false, message: t`${{ file: isolate(fileName) }} has no passage to import.` };
     await requestInkCompiler();
     const colouredTag = Object.keys(story.tagColors).find((tag) => [...tag].length <= 64);
-    const outcome = session.dispatch('dialogue.importInk', {
+    const outcome = targetSession.dispatch('dialogue.importInk', {
       containers: [
         {
           title: container.title,
@@ -154,8 +154,7 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     const passages = made.passages;
     const choices = made.choices;
     const text = t`Imported ${{ file: isolate(fileName) }} as one dialogue container: ${plural(passages, { one: '# knot', other: '# knots' })}, ${plural(choices, { one: '# choice', other: '# choices' })}, ${plural(stripped, { one: '# logic block', other: '# logic blocks' })} stripped.`;
-    report({ text, tone: 'info' });
-    return { ok: true };
+    return { ok: true, message: text };
   };
 
   const openTwee = async (file: File): Promise<void> => {
@@ -163,7 +162,7 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
       const [{ tweePreviewSource }, { TWINE_LIMITS }] = await Promise.all([import('../import-preview/twee-source.js'), import('@caotang/dialogue')]);
       if (file.size > TWINE_LIMITS.inputChars) throw new Error(t`The file is ${{ count: file.size }} bytes; the limit is ${{ limit: TWINE_LIMITS.inputChars }}.`);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      openImportPreview({ source: tweePreviewSource({ fileName: file.name, bytes, write: (story) => writeTwee(file.name, story) }) });
+      openImportPreview({ source: tweePreviewSource({ fileName: file.name, bytes, write: (story, target) => writeTwee(file.name, story, target) }) });
     } catch (failure) {
       report({ text: t`${{ file: isolate(file.name) }} could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
     }
@@ -175,20 +174,20 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
     fileName: string,
     imported: readonly ImportedContainer[],
     addIds: boolean,
-  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> => {
+    targetSession: ProjectSession = session,
+  ): Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }> => {
     await requestInkCompiler();
     const readers = await withReaders();
     if (readers === null) return { ok: false, message: t`The import readers could not be loaded. Reload the page and try again.` };
     const minted = addIds ? readers.mintImportIds(imported, { compiles: (body) => readers.compileInk(body).ok }) : null;
-    const outcome = session.dispatch('dialogue.importInk', {
+    const outcome = targetSession.dispatch('dialogue.importInk', {
       containers: (minted?.containers ?? imported).map((container) => ({ title: container.title, body: container.body })),
     });
     if (!outcome.ok) return { ok: false, message: explain(outcome.error) };
     const containers = imported.length;
     const made = t`Imported ${plural(containers, { one: '# dialogue container', other: '# dialogue containers' })} from ${{ file: isolate(fileName) }}.`;
     const ids = minted === null ? [] : [importLineIdsSentence(minted)];
-    report({ text: [made, ...ids].join(' '), tone: 'info' });
-    return { ok: true };
+    return { ok: true, message: [made, ...ids].join(' ') };
   };
 
   const openInklewriter = async (file: File): Promise<void> => {
@@ -196,7 +195,7 @@ export function ScriptImportActions({ session, children }: { session: ProjectSes
       const { inklewriterPreviewSource } = await import('../import-preview/inklewriter-source.js');
       const bytes = new Uint8Array(await file.arrayBuffer());
       openImportPreview({
-        source: inklewriterPreviewSource({ fileName: file.name, bytes, write: (containers, addIds) => writeInklewriter(file.name, containers, addIds) }),
+        source: inklewriterPreviewSource({ fileName: file.name, bytes, write: (containers, addIds, target) => writeInklewriter(file.name, containers, addIds, target) }),
       });
     } catch (failure) {
       report({ text: t`${{ file: isolate(file.name) }} could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });

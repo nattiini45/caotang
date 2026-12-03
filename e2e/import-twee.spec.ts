@@ -81,6 +81,25 @@ test('confirming the report makes one dialogue container in one step', async ({ 
   expect(names.filter((name) => name === 'dialogue.importInk')).toHaveLength(1);
 });
 
+test('a Twee story can import into a new browser project (#391)', async ({ page }) => {
+  await createProject(page, PROJECT);
+  const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  await chooseTwee(page, 'lantern.twee', TWEE);
+
+  const dialog = page.getByRole('dialog', { name: /Import “.*”/ });
+  await expect(dialog.getByRole('combobox', { name: 'Into' }).locator('option').first()).toHaveText('This project');
+  await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-browser');
+  await dialog.getByRole('textbox', { name: 'Project name' }).fill('Imported Lantern');
+  await dialog.getByRole('button', { name: /^Import/ }).click();
+  await expect(dialog).toBeHidden();
+  await waitForSaved(page);
+
+  expect(await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId())).not.toBe(originalId);
+  await expect(page.getByText(new RegExp(`Imported ${writerText('lantern.twee')} as one dialogue container: 3 knots, 2 choices, 1 logic block stripped\\.`))).toBeVisible();
+  await expect(binderTitle(page, 'The Lantern')).toBeVisible();
+  expect((await traceNames(page)).filter((name) => name === 'dialogue.importInk')).toHaveLength(1);
+});
+
 test('a Harlowe story keeps its links as choices', async ({ page }) => {
   await createProject(page, PROJECT);
   await chooseTwee(page, 'cellar.tw', HARLOWE);

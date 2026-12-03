@@ -4,12 +4,14 @@
  * one dialogue container, so the tree is read-only and **Import** writes it with `dialogue.importInk`, one undo step.
  * Nothing is written on Cancel.
  */
+
 /* lingui-set comment="The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count." */
 
 import { plural, t } from '@lingui/core/macro';
 
 import { describeTweeReport, type TwineImport, type TwineStoryImport } from '@caotang/dialogue';
 
+import type { ProjectSession } from '../app/session.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewMarker, PreviewPlan, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
 
@@ -61,8 +63,8 @@ function containerPreview(story: TwineStoryImport): PreviewPlan {
 export function tweePreviewSource(options: {
   readonly fileName: string;
   readonly bytes: Uint8Array;
-  /** Writes the chosen container (one `dialogue.importInk`); the caller reports what was made on the status line. */
-  readonly write: (story: TwineStoryImport) => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
+  /** Writes the chosen container (one `dialogue.importInk`) and returns the completion sentence the dialog reports or carries into the project it opens. */
+  readonly write: (story: TwineStoryImport, session: ProjectSession) => Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }>;
 }): ImportPreviewSource {
   const { fileName, bytes } = options;
   const host = new ReaderHost();
@@ -139,10 +141,10 @@ export function tweePreviewSource(options: {
       return lists;
     },
     importLabel: (preview) => plural({ count: preview.counts.scenes }, { one: 'Import # knot', other: 'Import # knots' }),
-    commit: () => {
+    commit: (_plan, session) => {
       const story = selectedStory();
       if (story === undefined) return Promise.resolve({ ok: false, message: t`The file holds no story.` });
-      return options.write(story);
+      return options.write(story, session);
     },
   };
 }
