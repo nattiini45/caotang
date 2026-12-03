@@ -369,6 +369,9 @@ importers:
       '@caotang/import-scapple':
         specifier: workspace:*
         version: link:../../packages/import-scapple
+      '@caotang/import-scrivener':
+        specifier: workspace:*
+        version: link:../../packages/import-scrivener
       '@caotang/import-table':
         specifier: workspace:*
         version: link:../../packages/import-table
@@ -1209,6 +1212,18 @@ importers:
       '@caotang/import-read':
         specifier: workspace:*
         version: link:../import-read
+
+  packages/import-scrivener:
+    dependencies:
+      '@caotang/import-core':
+        specifier: workspace:*
+        version: link:../import-core
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+      '@caotang/import-rtf':
+        specifier: workspace:*
+        version: link:../import-rtf
 
   packages/import-table: {}
 

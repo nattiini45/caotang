@@ -263,6 +263,7 @@ function readCentralDirectory(d: Uint8Array, maxEntries: number): ArchiveResult<
 
 interface Candidate {
   readonly raw: string;
+  readonly archiveIndex?: number;
   readonly size: number;
   readonly compressedSize: number;
   readonly isDirectory: boolean;
@@ -297,7 +298,7 @@ function admit(candidates: readonly Candidate[], limits: ArchiveLimits, checkRat
     }
     total += c.size;
     if (total > limits.maxTotalBytes) return fail('total-too-large', `Its files add up to more than ${limits.maxTotalBytes} bytes`, path);
-    kept.push({ entry: { path, size: c.size, compressedSize: c.compressedSize }, index });
+    kept.push({ entry: { path, size: c.size, compressedSize: c.compressedSize }, index: c.archiveIndex ?? index });
   }
   return { ok: true, value: { kept, ignored } };
 }
@@ -338,7 +339,7 @@ async function loadUnzipSync(): Promise<typeof UnzipSync> {
  * Opens a zip: reads its directory, applies the caps, and returns the archive without inflating anything. `read` and
  * `readMany` inflate only the entries they are asked for.
  */
-export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimits>): Promise<ArchiveResult<ImportArchive>> {
+export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimits>, include?: (path: string, size: number) => boolean): Promise<ArchiveResult<ImportArchive>> {
   const limits = limitsOf(overrides);
   if (bytes.length > limits.maxArchiveBytes) {
     return { ok: false, error: new ImportArchiveError('archive-too-large', `The zip is ${bytes.length} bytes, more than the ${limits.maxArchiveBytes} this import takes`) };
@@ -346,11 +347,13 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
   const directory = readCentralDirectory(bytes, limits.maxEntries);
   if (!directory.ok) return directory;
   const records = directory.value;
-  const admitted = admit(
-    records.map((r) => ({ raw: r.name, size: r.size, compressedSize: r.compressedSize, isDirectory: r.name.endsWith('/') || r.name.endsWith('\\') })),
-    limits,
-    true,
-  );
+  const candidates = records.map((r, archiveIndex) => ({ raw: r.name, size: r.size, compressedSize: r.compressedSize, isDirectory: r.name.endsWith('/') || r.name.endsWith('\\'), archiveIndex }));
+  // A format may include only members it reads (Scrivener keeps external PDFs and media out). Omitted members do not count against the total-content cap, and their bytes are never inflated. The raw central-directory count is still capped before filtering, so a hostile directory cannot make the parser walk unbounded records; unsafe paths stay in the list so they are still refused.
+  const scoped = include === undefined ? candidates : candidates.filter((candidate) => {
+    const normal = normaliseArchivePath(candidate.raw);
+    return 'problem' in normal || candidate.isDirectory || include(normal.path, candidate.size);
+  });
+  const admitted = admit(scoped, limits, true);
   if (!admitted.ok) return admitted;
   let unzipSync: typeof UnzipSync;
   try {

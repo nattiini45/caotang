@@ -9,7 +9,7 @@
  */
 /* lingui-set comment="The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)" */
 
-import { useContext, useRef, type ReactNode } from 'react';
+import { useContext, useRef, type DragEvent, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
@@ -19,6 +19,49 @@ import { pickedFolderFiles } from './import-folder-files.js';
 import { openImportPreview } from '../import-preview/requests.js';
 import { useReport } from './shared.js';
 import { ScriptImportBridgeContext } from './ScriptImport.js';
+
+
+interface ScrivenerPickedFile {
+  readonly path: string;
+  readonly size: number;
+  read(): Promise<Uint8Array>;
+}
+
+interface DropFileEntryLike {
+  readonly isFile: true;
+  readonly isDirectory: false;
+  readonly fullPath: string;
+  file(success: (file: File) => void, failure?: (error: unknown) => void): void;
+}
+
+interface DropDirectoryEntryLike {
+  readonly isFile: false;
+  readonly isDirectory: true;
+  readonly fullPath: string;
+  createReader(): { readEntries(success: (entries: readonly DropEntryLike[]) => void, failure?: (error: unknown) => void): void };
+}
+
+type DropEntryLike = DropFileEntryLike | DropDirectoryEntryLike;
+
+function entryPath(path: string): string {
+  return path.replace(/^\/+/, '');
+}
+
+async function droppedEntryFiles(entry: DropEntryLike): Promise<ScrivenerPickedFile[]> {
+  if (entry.isFile) {
+    const file = await new Promise<File>((resolve, reject) => entry.file(resolve, reject));
+    return [{ path: entryPath(entry.fullPath || file.name), size: file.size, read: async () => new Uint8Array(await file.arrayBuffer()) }];
+  }
+  const reader = entry.createReader();
+  const entries: DropEntryLike[] = [];
+  for (;;) {
+    const batch = await new Promise<readonly DropEntryLike[]>((resolve, reject) => reader.readEntries(resolve, reject));
+    entries.push(...batch);
+    if (batch.length === 0) break;
+  }
+  const nested = await Promise.all(entries.map(droppedEntryFiles));
+  return nested.flat();
+}
 
 export function ManuscriptImportActions(): ReactNode {
   const report = useReport();
@@ -47,6 +90,8 @@ export function ManuscriptImportActions(): ReactNode {
   const textbundleFolder = useRef<HTMLInputElement>(null);
   const obsidianFolder = useRef<HTMLInputElement>(null);
   const obsidianZip = useRef<HTMLInputElement>(null);
+  const scrivenerZip = useRef<HTMLInputElement>(null);
+  const scrivenerFolder = useRef<HTMLInputElement>(null);
 
   const archiveLimits = async () => (await import('@caotang/import-read/zip')).ARCHIVE_LIMITS;
 
@@ -568,6 +613,101 @@ export function ManuscriptImportActions(): ReactNode {
     }
   };
 
+  const openScrivenerZip = async (file: File): Promise<void> => {
+    try {
+      const { SCRIVENER_ZIP_LIMITS } = await import('../import-preview/scrivener-members.js');
+      if (file.size > SCRIVENER_ZIP_LIMITS.maxArchiveBytes) {
+        report({ text: t`This Scrivener zip is too large to import.`, tone: 'error' });
+        return;
+      }
+      const { scrivenerZipPreviewSource } = await import('../import-preview/scrivener-source.js');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      openImportPreview({ source: scrivenerZipPreviewSource(file.name, bytes) });
+    } catch (failure) {
+      failed(file, failure);
+    }
+  };
+
+  const openScrivenerFiles = async (top: string, list: readonly ScrivenerPickedFile[]): Promise<void> => {
+    const { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
+    const needed = list.filter((file) => scrivenerMemberNeeded(file.path));
+    if (needed.length === 0) {
+      report({ text: t`This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it.`, tone: 'error' });
+      return;
+    }
+    try {
+      const { scrivenerFolderPreviewSource } = await import('../import-preview/scrivener-source.js');
+      const ARCHIVE_LIMITS = await archiveLimits();
+      const total = needed.reduce((sum, file) => sum + file.size, 0);
+      if (needed.length > SCRIVENER_ZIP_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes || needed.some((file) => file.size > ARCHIVE_LIMITS.maxEntryBytes)) {
+        report({ text: t`The Scrivener project folder is too large to import.`, tone: 'error' });
+        return;
+      }
+      const read = await Promise.all(needed.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
+      openImportPreview({ source: scrivenerFolderPreviewSource(top, read) });
+    } catch (failure) {
+      report({ text: t`The Scrivener project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
+  const openScrivenerFolder = async (files: readonly File[]): Promise<void> => {
+    const list = [...files];
+    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`Scrivener project`;
+    await openScrivenerFiles(top, list.map((file) => ({
+      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
+      size: file.size,
+      read: async () => new Uint8Array(await file.arrayBuffer()),
+    })));
+  };
+
+  const pickScrivenerFolder = async (): Promise<void> => {
+    if (!folderAccessSupported()) {
+      scrivenerFolder.current?.click();
+      return;
+    }
+    try {
+      const { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
+      const picked = await pickedFolderFiles(scrivenerMemberNeeded, { maxEntries: SCRIVENER_ZIP_LIMITS.maxEntries });
+      if (picked === null) return;
+      if (picked.overLimit) {
+        report({ text: t`The Scrivener project folder is too large to import.`, tone: 'error' });
+        return;
+      }
+      await openScrivenerFiles(picked.name, picked.files);
+    } catch (failure) {
+      report({ text: t`The Scrivener project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
+  const dropScrivener = async (event: DragEvent<HTMLElement>): Promise<void> => {
+    event.preventDefault();
+    const items = [...event.dataTransfer.items];
+    const entries = items.flatMap((item) => {
+      const raw = (item as unknown as { webkitGetAsEntry?: () => unknown }).webkitGetAsEntry?.();
+      const entry = raw as DropEntryLike | null | undefined;
+      return entry === null || entry === undefined ? [] : [entry];
+    });
+    try {
+      if (entries.length === 0) {
+        const file = event.dataTransfer.files[0];
+        if (file !== undefined && /\.zip$/i.test(file.name)) await openScrivenerZip(file);
+        return;
+      }
+      if (entries.length === 1 && entries[0]?.isFile === true) {
+        const file = event.dataTransfer.files[0];
+        if (file !== undefined && /\.zip$/i.test(file.name)) {
+          await openScrivenerZip(file);
+          return;
+        }
+      }
+      const files = (await Promise.all(entries.map(droppedEntryFiles))).flat();
+      const top = entries.length === 1 ? entries[0]?.fullPath.split('/').filter(Boolean).at(-1) ?? t`Scrivener project` : t`Scrivener project`;
+      await openScrivenerFiles(top, files);
+    } catch (failure) {
+      report({ text: t`The Scrivener project could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+    }
+  };
+
   const openAo3 = async (file: File): Promise<void> => {
     try {
       const { ao3PreviewSource, ao3SizeRefusal } = await import('../import-preview/ao3-source.js');
@@ -660,6 +800,17 @@ export function ManuscriptImportActions(): ReactNode {
       <button type="button" className="button is-quiet" onClick={() => void pickObsidianFolder()}>
         <Trans>Import Obsidian vault…</Trans>
       </button>
+      <section className="scrivener-drop" aria-label={t`Import a Scrivener project`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => void dropScrivener(event)}>
+        <strong><Trans>Import Scrivener project…</Trans></strong>
+        <p><Trans>Drop a .zip or .scriv folder here.</Trans></p>
+        <p><Trans>On a Mac: Control-click the project → Compress, then drop the .zip here</Trans></p>
+        <button type="button" className="button is-quiet" onClick={() => scrivenerZip.current?.click()}>
+          <Trans>Choose Scrivener zip…</Trans>
+        </button>
+        <button type="button" className="button is-quiet" onClick={() => void pickScrivenerFolder()}>
+          <Trans>Choose Scrivener folder…</Trans>
+        </button>
+      </section>
 
       <input
         ref={textFile}
@@ -816,6 +967,32 @@ export function ManuscriptImportActions(): ReactNode {
           const list = files === null ? [] : [...files];
           event.currentTarget.value = '';
           if (list.length > 0) void openMarkdownFolder(list);
+        }}
+      />
+      <input
+        ref={scrivenerZip}
+        type="file"
+        hidden
+        accept=".zip,application/zip"
+        aria-label={t`Scrivener project zip`}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file !== undefined) void openScrivenerZip(file);
+        }}
+      />
+      <input
+        ref={scrivenerFolder}
+        type="file"
+        multiple
+        hidden
+        aria-label={t`Scrivener project folder`}
+        {...{ webkitdirectory: '' }}
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          const list = files === null ? [] : [...files];
+          event.currentTarget.value = '';
+          if (list.length > 0) void openScrivenerFolder(list);
         }}
       />
       <input

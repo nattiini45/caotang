@@ -110,6 +110,11 @@ export function flatten(state: ProjectState, selection: ExportSelection, options
 
   const scene = (node: TreeNode, chapter: ChapterContext | undefined): void => {
     const label = documentLabel(chapter?.node.title, node.title);
+    if (node.excludeFromCompile === true) {
+      skippedDocs.push(label);
+      notes.push(`skipped: ${label} (excluded from compile)`);
+      return;
+    }
     const body = state.documents.get(node.id)?.body;
     if (body === undefined) {
       skippedDocs.push(label);
@@ -173,6 +178,9 @@ export function flatten(state: ProjectState, selection: ExportSelection, options
     previousEmitted = true;
   };
 
+  const subtreeHasSelection = (node: TreeNode): boolean =>
+    (childrenOf.get(node.id) ?? []).some((child) => selected.has(child.id) || subtreeHasSelection(child));
+
   const visit = (node: TreeNode, inherited: boolean, chapter: ChapterContext | undefined, level: number): void => {
     const include = inherited || selected.has(node.id);
 
@@ -182,6 +190,10 @@ export function flatten(state: ProjectState, selection: ExportSelection, options
     }
 
     if (node.type === 'root' || node.type === 'folder') {
+      if (node.type === 'folder' && !FIXED.has(node.id) && node.excludeFromCompile === true && (include || subtreeHasSelection(node))) {
+        notes.push(`skipped: ${node.title} (excluded from compile)`);
+        return;
+      }
       let nextChapter = chapter;
       let nextLevel = level;
       // A selected document inside an unselected folder still needs its folder's

@@ -285,10 +285,10 @@ export async function idOf(page: Page, title: string): Promise<string> {
 }
 
 /** The project's tree, as the hook reports it. */
-export async function treeOf(page: Page): Promise<{ id: string; parentId: string | null; type: string; title: string; kind: string | null; synopsis: string; status: string | null; label: string | null }[]> {
+export async function treeOf(page: Page): Promise<{ id: string; parentId: string | null; type: string; title: string; kind: string | null; synopsis: string; keywords: string[]; excludeFromCompile: boolean; status: string | null; label: string | null }[]> {
   return page.evaluate(() => {
     const caotang = (globalThis as unknown as {
-      __caotang?: { tree(): { id: string; parentId: string | null; type: string; title: string; kind: string | null; synopsis: string; status: string | null; label: string | null }[] };
+      __caotang?: { tree(): { id: string; parentId: string | null; type: string; title: string; kind: string | null; synopsis: string; keywords: string[]; excludeFromCompile: boolean; status: string | null; label: string | null }[] };
     }).__caotang;
     return caotang?.tree() ?? [];
   });
