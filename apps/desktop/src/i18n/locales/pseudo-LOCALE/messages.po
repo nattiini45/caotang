@@ -1281,6 +1281,11 @@ msgstr ""
 msgid "{count, plural, one {Import # document} other {Import # documents}}"
 msgstr ""
 
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "{count, plural, one {Import # knot} other {Import # knots}}"
+msgstr ""
+
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -1849,6 +1854,7 @@ msgid "{file} could not be read, so that codex entry is not in the import."
 msgstr ""
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
+#. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 #: apps/desktop/src/components/ScriptImport.tsx
@@ -1907,7 +1913,12 @@ msgstr ""
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #: apps/desktop/src/components/ScriptImport.tsx
-msgid "{file} has no passage to import. A Twee story makes one knot for each passage."
+msgid "{file} has no passage to import."
+msgstr ""
+
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "{file} has no passage to import. A Twine story makes one knot for each passage."
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -3284,11 +3295,6 @@ msgstr ""
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "{title} · fork {number}"
-msgstr ""
-
-#. The Twine/Twee import. Interpolated values: knot is a passage name.
-#: apps/desktop/src/import-preview/twee-source.ts
-msgid "{title} ({fileName}) will be one dialogue container. Read what the import changes first."
 msgstr ""
 
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
@@ -7852,6 +7858,11 @@ msgstr ""
 msgid "Colour of {name}"
 msgstr ""
 
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "coloured passage tag “{tag}”"
+msgstr ""
+
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Column {column} becomes"
@@ -11411,7 +11422,6 @@ msgstr ""
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#. The Twine/Twee import. Interpolated values: knot is a passage name.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/components/FdxImportDialog.tsx
@@ -11420,7 +11430,6 @@ msgstr ""
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
-#: apps/desktop/src/import-preview/twee-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import"
 msgstr ""
@@ -11430,6 +11439,7 @@ msgstr ""
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -11440,6 +11450,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/twee-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Import “{file}”"
 msgstr ""
@@ -11702,11 +11713,6 @@ msgstr ""
 
 #: apps/desktop/src/components/FdxImportDialog.tsx
 msgid "Import this Final Draft script?"
-msgstr ""
-
-#. The Twine/Twee import. Interpolated values: knot is a passage name.
-#: apps/desktop/src/import-preview/twee-source.ts
-msgid "Import this Twee story?"
 msgstr ""
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
@@ -16337,7 +16343,7 @@ msgstr ""
 msgid "Parts"
 msgstr ""
 
-#. The Twine/Twee import. Interpolated values: knot is a passage name.
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "passage “{knot}” becomes a knot"
 msgstr ""
@@ -17546,6 +17552,7 @@ msgstr ""
 #. The Scapple import. Interpolated values: file, title, value and count.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
@@ -17572,6 +17579,7 @@ msgstr ""
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
 #: apps/desktop/src/import-preview/textbundle-source.ts
+#: apps/desktop/src/import-preview/twee-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Reading {file}…"
 msgstr ""
@@ -19678,6 +19686,11 @@ msgstr ""
 msgid "Script"
 msgstr ""
 
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "Script “{name}”"
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Script after this step"
@@ -19731,6 +19744,16 @@ msgstr ""
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #: apps/desktop/src/media/ShotCoverage.tsx
 msgid "Script to cover from"
+msgstr ""
+
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "Scripts and styles"
+msgstr ""
+
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "Scripts and styles skipped"
 msgstr ""
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
@@ -21129,6 +21152,11 @@ msgstr ""
 msgid "Store working copies ({count})"
 msgstr ""
 
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "Story"
+msgstr ""
+
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Story details"
@@ -21151,6 +21179,11 @@ msgstr ""
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
 #: apps/desktop/src/components/context-labels.ts
 msgid "Story so far, from the synopses"
+msgstr ""
+
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "story tag “{tag}”"
 msgstr ""
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
@@ -21251,6 +21284,11 @@ msgstr ""
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Styled headings, and a contents field Word can update."
+msgstr ""
+
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "Stylesheet “{name}”"
 msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
@@ -22720,6 +22758,11 @@ msgstr ""
 msgid "The file could not be read as a table."
 msgstr ""
 
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "The file could not be read as a Twine story."
+msgstr ""
+
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "The file could not be read as an Excel workbook."
@@ -22765,6 +22808,17 @@ msgstr ""
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #: apps/desktop/src/app/integrity-model.ts
 msgid "The file has a field Caotang keeps but does not use: {fields}. It is dropped on the next save."
+msgstr ""
+
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "The file holds no story."
+msgstr ""
+
+#. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
+#: apps/desktop/src/components/ScriptImport.tsx
+msgid "The file is {count} bytes; the limit is {limit}."
 msgstr ""
 
 #. The encoding dialog. Interpolated values: path, name and profile are the writer's own file or provider names; encoding names a text encoding; size and count are numbers; reason is a failure message.
@@ -24286,6 +24340,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "The selected route is no longer configured"
+msgstr ""
+
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "The selected story has no passage to import."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -25846,6 +25905,11 @@ msgstr ""
 msgid "This turn’s project changes were taken back."
 msgstr ""
 
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#: apps/desktop/src/import-preview/twee-source.ts
+msgid "This Twine story becomes one dialogue container. Read what the import changes first."
+msgstr ""
+
 #. Narrow-window notice. Interpolated values: name is the feature's name, width is the pixel width.
 #: apps/desktop/src/components/narrow.tsx
 msgid "This window is narrower than {width} px. Open Caotang on a desktop, or in a wider window, to use it."
@@ -27033,8 +27097,8 @@ msgid "Warning"
 msgstr ""
 
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
-#. The Twine/Twee import. Interpolated values: knot is a passage name.
-#. The Twine/Twee import. Interpolated values: knot is a passage name.
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #: apps/desktop/src/app/coherence-report-words.ts
 #: apps/desktop/src/app/findings-model.ts
 #: apps/desktop/src/import-preview/twee-source.ts
@@ -27168,7 +27232,7 @@ msgid "What the import cannot keep"
 msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
-#. The Twine/Twee import. Interpolated values: knot is a passage name.
+#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/components/FdxImportDialog.tsx
 #: apps/desktop/src/import-preview/captions-source.ts

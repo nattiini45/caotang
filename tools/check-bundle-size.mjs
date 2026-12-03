@@ -443,7 +443,11 @@ export const BUDGET = {
   // strings. Optimisations checked: the chunk loads only while Modern's Windows switch is on; its chords moved out of keymap.ts so the
   // first load carries none of them (1,126.9 kB gzip, under its ceiling, which does not move); no dependency was added. The ceiling is
   // the measurement plus about 1%, as CONTRIBUTING's rule sets. [bundle-raise rule 2026-12-02]
-  totalJs: 9_577_000,
+  // Twine format-aware and published-HTML imports (#285), measured at 9,588,149 bytes: the format strippers,
+  // archive reader and preview mapping ride in the dialogue/import-preview on-use chunks, and the first load
+  // stays 1,118,332 bytes gzip under its fixed ceiling. The ceiling is the measurement rounded up to the thousand.
+  // [bundle-raise rule 2026-12-03]
+  totalJs: 9_589_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap

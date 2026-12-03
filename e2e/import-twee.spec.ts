@@ -52,7 +52,7 @@ test('a Twee story shows its report before anything is written, and cancelling w
   await createProject(page, PROJECT);
   await chooseTwee(page, 'lantern.twee', TWEE);
 
-  const dialog = page.getByRole('dialog', { name: 'Import this Twee story?' });
+  const dialog = page.getByRole('dialog', { name: /Import “.*”/ });
   await expect(dialog).toBeVisible();
   const report = dialog.getByRole('list', { name: 'What the import does' });
   await expect(report).toContainText('Story format: SugarCube 2.');
@@ -70,9 +70,9 @@ test('confirming the report makes one dialogue container in one step', async ({ 
   await createProject(page, PROJECT);
   await chooseTwee(page, 'lantern.twee', TWEE);
 
-  const dialog = page.getByRole('dialog', { name: 'Import this Twee story?' });
+  const dialog = page.getByRole('dialog', { name: /Import “.*”/ });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await dialog.getByRole('button', { name: /^Import/ }).click();
 
   await expect(page.getByText(new RegExp(`Imported ${writerText('lantern.twee')} as one dialogue container: 3 knots, 2 choices, 1 logic block stripped\\.`))).toBeVisible();
   await waitForSaved(page);
@@ -81,20 +81,44 @@ test('confirming the report makes one dialogue container in one step', async ({ 
   expect(names.filter((name) => name === 'dialogue.importInk')).toHaveLength(1);
 });
 
-test('a story in a format the reader does not know says it was imported as structure only', async ({ page }) => {
+test('a Harlowe story keeps its links as choices', async ({ page }) => {
   await createProject(page, PROJECT);
   await chooseTwee(page, 'cellar.tw', HARLOWE);
 
-  const dialog = page.getByRole('dialog', { name: 'Import this Twee story?' });
-  await expect(dialog.getByRole('list', { name: 'What the import does' })).toContainText('Story format: Harlowe 3.3.8 (structure only).');
-  await expect(dialog.getByRole('list', { name: 'What the import does' })).toContainText('1 link stripped to its text');
-  await expect(dialog.getByRole('list', { name: 'Warnings' })).toContainText('This story uses Harlowe 3.3.8.');
+  const dialog = page.getByRole('dialog', { name: /Import “.*”/ });
+  const report = dialog.getByRole('list', { name: 'What the import does' });
+  await expect(report).toContainText('Story format: Harlowe 3.3.8.');
+  await expect(report).toContainText('2 passages will become knots, with 1 choice.');
+  await expect(report).not.toContainText('structure only');
 });
 
-test('a file with no passage is refused on the status line', async ({ page }) => {
+test('a file with no passage is refused before anything is written', async ({ page }) => {
   await createProject(page, PROJECT);
   await chooseTwee(page, 'empty.twee', ':: StoryTitle\nOnly a title\n');
 
-  await expect(page.getByText(new RegExp(`${writerText('empty.twee')} has no passage to import\\.`))).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Import this Twee story?' })).toBeHidden();
+  const dialog = page.getByRole('dialog', { name: /Import “.*”/ });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('has no passage to import');
+  expect(await traceNames(page)).not.toContain('dialogue.importInk');
+});
+
+
+function twineHtml(name: string, ifid: string): string {
+  return `<!doctype html><html><body><tw-storydata name="${name}" startnode="1" ifid="${ifid}" tags="library" format="Harlowe" format-version="3.3.8" hidden><tw-tag name="mystery" color="red"></tw-tag><script title="${name} script" type="text/twine-script">alert(1)</script><style title="${name} style" type="text/twine-css">a{color:red}</style><tw-passagedata pid="1" name="Start" position="1,2">Go to [[Next]].</tw-passagedata><tw-passagedata pid="2" name="Next" position="3,4">Done.</tw-passagedata></tw-storydata></body></html>`;
+}
+
+test('a published HTML archive offers its stories and imports the picked one without running scripts', async ({ page }) => {
+  await createProject(page, PROJECT);
+  await chooseTwee(page, 'library.html', `${twineHtml('First story', 'AAA')}${twineHtml('Second story', 'BBB')}`);
+
+  const dialog = page.getByRole('dialog', { name: /Import “.*”/ });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('list', { name: 'Scripts and styles skipped' })).toContainText('Script “First story script”');
+  await dialog.getByLabel('Story').selectOption({ label: 'Second story' });
+  await expect(dialog.getByRole('tree', { name: 'Binder (proposed)' }).getByText('Second story')).toBeVisible();
+  await dialog.getByRole('button', { name: /^Import/ }).click();
+
+  await expect(page.getByText(/Imported .*library\.html.* as one dialogue container/)).toBeVisible();
+  await expect(binderTitle(page, 'Second story')).toBeVisible();
+  await expect(binderTitle(page, 'First story')).toHaveCount(0);
 });

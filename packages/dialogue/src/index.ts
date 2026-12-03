@@ -110,7 +110,7 @@ export { INK_JSON_FORMAT, INK_JSON_MIME, exportInkJson, type InkJsonArtifact, ty
 
 export { mintImportIds, planInkImport, type ImportedContainer, type ImportIdOptions, type ImportIdResult, type InkImportPlan } from './import-ink.js';
 
-export { describeTweeReport, planTweeImport, type TweeImportPlan, type TweeImportReport } from './import-twee.js';
+export { describeTweeReport, planTweeImport, readTwineImport, TWINE_LIMITS, type TwineImport, type TwineReadResult, type TwineStoryImport, type TweeImportPlan, type TweeImportReport } from './import-twee.js';
 
 export { checkDraft, planDraft, type DraftCheck, type DraftMode, type DraftPlan, type PlanResult } from './draft.js';
 

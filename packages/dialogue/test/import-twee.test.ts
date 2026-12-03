@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TWEE_HARLOWE, TWEE_SUGARCUBE } from './fixtures.js';
 import { printedOnAnyPath } from './play.js';
-import { compileInk, describeTweeReport, parseInk, planTweeImport } from '../src/index.js';
+import { compileInk, describeTweeReport, parseInk, planTweeImport, readTwineImport } from '../src/index.js';
 
 function bodyOf(source: string): string {
   const { container } = planTweeImport(source);
@@ -43,7 +43,6 @@ describe('a SugarCube 2 story', () => {
     expect(plan.report.strippedMacros).toBe(2);
     expect(plan.report.skippedSpecial).toEqual(['Story JavaScript']);
     expect(plan.report.reading).toBe('sugarcube-2');
-    expect(plan.report.strippedLinks).toBe(0);
     expect(describeTweeReport(plan.report)).toContain('2 logic blocks stripped — Twine story formats are programming environments.');
   });
 
@@ -149,36 +148,134 @@ describe('the Twee 3 headers', () => {
   });
 });
 
-describe('a story in a format the reader does not know', () => {
+describe('a Harlowe story', () => {
   const plan = planTweeImport(TWEE_HARLOWE);
 
-  it('imports structure and prose, strips links and macros, and says so', () => {
-    expect(plan.report.reading).toBe('structure-only');
+  it('imports structure, prose and choices, strips its own logic, and says so', () => {
+    expect(plan.report.reading).toBe('harlowe');
     expect(plan.report.format).toBe('Harlowe');
     expect(plan.report.formatVersion).toBe('3.3.8');
-    expect(plan.report.choices).toBe(0);
-    expect(plan.report.strippedLinks).toBe(2);
+    expect(plan.report.choices).toBe(2);
     expect(plan.report.strippedMacros).toBe(1);
     expect(plan.container?.body).toContain('Go to the cellar or Attic.');
-    expect(plan.container?.body).not.toContain('+ [');
+    expect(plan.container?.body).toContain('+ [the cellar] -> Cellar');
+    expect(plan.container?.body).toContain('Damp. <<set $y to 2>>');
     expectCompiles(plan.container?.body ?? '');
     const lines = describeTweeReport(plan.report);
-    expect(lines[0]).toBe('Story format: Harlowe 3.3.8 (structure only).');
-    expect(lines.join('\n')).toContain('2 links stripped to their text');
-    expect(plan.report.warnings.join('\n')).toContain('This story uses Harlowe 3.3.8.');
+    expect(lines[0]).toBe('Story format: Harlowe 3.3.8.');
+    expect(lines.join('\n')).toContain('1 logic block stripped');
   });
 
   it('keeps the text of a link that stands alone on its line', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nYou stand at a fork.\n[[Go north->B]]\n[[Go south->B]]\n\n:: B\nx\n');
-    expect(plan.container?.body).toContain('You stand at a fork.\nGo north\nGo south\n-> END');
-    expect(plan.report.strippedLinks).toBe(2);
+    expect(plan.container?.body).toContain('+ [Go north] -> B\n+ [Go south] -> B');
+    expect(plan.report.choices).toBe(2);
     expectCompiles(plan.container?.body ?? '');
   });
 
   it('treats a story that names no format, or SugarCube 1, the same way', () => {
-    expect(planTweeImport(':: A\n[[B]]\n\n:: B\nx\n').report.reading).toBe('structure-only');
+    expect(planTweeImport(':: A\n[[B]]\n\n:: B\nx\n').report.choices).toBe(1);
     expect(planTweeImport(':: A\nx\n').report.warnings.join('\n')).toContain('names no story format');
-    expect(planTweeImport(':: StoryData\n{"format":"SugarCube","format-version":"1.0.35"}\n\n:: A\n[[B]]\n').report.reading).toBe('structure-only');
+    expect(planTweeImport(':: StoryData\n{"format":"SugarCube","format-version":"1.0.35"}\n\n:: A\n[[B]]\n').report.choices).toBe(1);
+  });
+});
+
+describe('published Twine HTML', () => {
+  const html = `<!doctype html><html><body><tw-storydata name="Library" startnode="7" creator="Twine" creator-version="2.6.2" ifid="ABC" tags="shelf archive" format="Harlowe" format-version="3.3.8" hidden><tw-tag name="mystery" color="red"></tw-tag><script title="User script" type="text/twine-script">alert(1)</script><style id="twine-user-stylesheet" type="text/twine-css">a{color:red}</style><tw-passagedata pid="7" name="Start" tags="first" position="1,2">Go to [[the cellar-&gt;Cellar]].</tw-passagedata><tw-passagedata pid="8" name="Cellar" tags="" position="3,4">Damp &amp; cold.</tw-passagedata></tw-storydata></body></html>`;
+
+  it('reads one published story without executing its script or style', () => {
+    const result = readTwineImport(html, 'library.html');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.input).toBe('html');
+    expect(result.value.stories).toHaveLength(1);
+    const story = result.value.stories[0];
+    expect(story?.title).toBe('Library');
+    expect(story?.ifid).toBe('ABC');
+    expect(story?.tags).toEqual(['shelf', 'archive']);
+    expect(story?.tagColors).toEqual({ mystery: '#ff0000' });
+    expect(story?.scripts).toEqual(['User script']);
+    expect(story?.styles).toEqual(['twine-user-stylesheet']);
+    expect(story?.plan.report.format).toBe('Harlowe');
+    expect(story?.plan.report.choices).toBe(1);
+    expect(story?.plan.container?.body).toContain('Damp & cold.');
+  });
+
+  it('reads every story in an archive for the preview to choose between', () => {
+    const one = html.replace('name="Library"', 'name="One"');
+    const two = html.replace('name="Library"', 'name="Two"').replace('ifid="ABC"', 'ifid="DEF"');
+    const result = readTwineImport(`${one}${two}`, 'archive.html');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.archive).toBe(true);
+    expect(result.value.stories.map((story) => story.title)).toEqual(['One', 'Two']);
+  });
+
+  it('gives duplicate archive IFIDs distinct selection keys', () => {
+    const one = html.replace('name="Library"', 'name="One"');
+    const two = html.replace('name="Library"', 'name="Two"');
+    const result = readTwineImport(`${one}${two}`, 'archive.html');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(new Set(result.value.stories.map((story) => story.key)).size).toBe(2);
+  });
+
+  it('keeps hostile tag names inert and caps story tags at the command limit', () => {
+    const hostile = html.replace('<tw-tag name="mystery" color="red"></tw-tag>', '<tw-tag name="__proto__" color="red"></tw-tag>');
+    const first = readTwineImport(hostile, 'library.html');
+    expect(first.ok).toBe(true);
+    if (first.ok) {
+      const colors = first.value.stories[0]?.tagColors ?? {};
+      expect(Object.hasOwn(colors, '__proto__')).toBe(true);
+      expect(colors['__proto__']).toBe('#ff0000');
+    }
+    const manyTags = Array.from({ length: 33 }, (_, i) => `tag${i}`).join(' ');
+    const many = html.replace('tags="shelf archive"', `tags="${manyTags}"`);
+    const result = readTwineImport(many, 'library.html');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.stories[0]?.tags).toHaveLength(32);
+    expect(result.value.stories[0]?.plan.report.warnings.filter((warning) => warning.includes('more than 32 tags'))).toHaveLength(1);
+  });
+
+  it('refuses HTML with no story data and caps unreasonable archives', () => {
+    expect(readTwineImport('<html></html>', 'plain.html')).toMatchObject({ ok: false, error: { code: 'not-twine-html' } });
+    const many = Array.from({ length: 51 }, (_, i) => `<tw-storydata name="S${i}"><tw-passagedata pid="1" name="A">x</tw-passagedata></tw-storydata>`).join('');
+    expect(readTwineImport(many, 'many.html')).toMatchObject({ ok: false, error: { code: 'too-many-stories' } });
+  });
+});
+
+describe('Harlowe, Chapbook and Snowman logic', () => {
+  it('reads Harlowe hooks and literal link macros as choices while stripping logic', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe","format-version":"3.3.8"}\n\n:: A\n(set: $x to 1)(if: $x)[You see (link-goto: "the door", "B").]\n(click-goto: "Open", "B")\n(goto: "B")\n\n:: B\nDone.\n');
+    expect(plan.container?.body).toContain('You see the door.');
+    expect(plan.container?.body).toContain('+ [the door] -> B');
+    expect(plan.container?.body).toContain('+ [Open] -> B');
+    expect(plan.container?.body).toContain('+ [B] -> B');
+    expect(plan.report.choices).toBe(3);
+    expect(plan.report.strippedMacros).toBe(4);
+    expect(plan.container?.body).not.toContain('(set:');
+    expectCompiles(plan.container?.body ?? '');
+  });
+
+  it('strips Chapbook vars, inserts and modifier lines but keeps standard links', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Chapbook","format-version":"2.0.0"}\n\n:: A\nscore: 0\nflag: true\n--\n[dark]\nYou carry {score} points. [[Forward->B]]\n\n:: B\nDone.\n');
+    expect(plan.container?.body).toContain('You carry  points.');
+    expect(plan.container?.body).toContain('+ [Forward] -> B');
+    expect(plan.container?.body).not.toContain('score: 0');
+    expect(plan.container?.body).not.toContain('[dark]');
+    expect(plan.report.choices).toBe(1);
+    expect(plan.report.strippedMacros).toBe(4);
+  });
+
+  it('strips Snowman template blocks but keeps standard links', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Snowman","format-version":"2.0.2"}\n\n:: A\n<% window.x = 1; %>You go on. [[Next->B]]\n<% if (x) { %>optional<% } %>\n\n:: B\nDone.\n');
+    expect(plan.container?.body).toContain('You go on.');
+    expect(plan.container?.body).toContain('optional');
+    expect(plan.container?.body).toContain('+ [Next] -> B');
+    expect(plan.container?.body).not.toContain('<%');
+    expect(plan.report.choices).toBe(1);
+    expect(plan.report.strippedMacros).toBe(3);
   });
 });
 

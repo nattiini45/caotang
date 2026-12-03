@@ -32,6 +32,7 @@ import type { NovelCrafterResult } from '@caotang/import-novelcrafter';
 import type { TextBundleInspection, TextBundleResult } from '@caotang/import-textbundle';
 import type { ObsidianOptions, ObsidianResult } from '@caotang/import-obsidian';
 import type { ScrivenerResult } from '@caotang/import-scrivener';
+import type { TwineReadResult } from '@caotang/dialogue';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
@@ -45,6 +46,7 @@ export type ReaderOpen =
   | { readonly kind: 'open'; readonly reader: 'rtfd'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
   | { readonly kind: 'open'; readonly reader: 'rtfd-zip'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'inklewriter'; readonly bytes: Uint8Array }
+  | { readonly kind: 'open'; readonly reader: 'twine'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly kind: 'open'; readonly reader: 'html'; readonly bytes: Uint8Array; readonly fileName: string }
   | { readonly kind: 'open'; readonly reader: 'html-zip'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'highland'; readonly bytes: Uint8Array }
@@ -84,6 +86,7 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'plottr' }
   | { readonly kind: 'read'; readonly reader: 'rtf' | 'rtfd'; readonly underlineAs?: 'italic' | 'none'; readonly assetPrefix?: string }
   | { readonly kind: 'read'; readonly reader: 'inklewriter'; readonly fileName?: string }
+  | { readonly kind: 'read'; readonly reader: 'twine' }
   | { readonly kind: 'read'; readonly reader: 'html' }
   | { readonly kind: 'read'; readonly reader: 'highland'; readonly fileName?: string }
   | { readonly kind: 'read'; readonly reader: 'epub' }
@@ -115,6 +118,7 @@ export type ReaderResult =
   | { readonly kind: 'plottr'; readonly result: PlottrResult }
   | { readonly kind: 'rtf'; readonly result: SerializableRtfResult }
   | { readonly kind: 'inklewriter'; readonly result: InklewriterResult }
+  | { readonly kind: 'twine'; readonly result: TwineReadResult }
   | { readonly kind: 'html'; readonly result: HtmlResult }
   | { readonly kind: 'highland'; readonly result: HighlandResult }
   | { readonly kind: 'epub'; readonly result: EpubResult }
