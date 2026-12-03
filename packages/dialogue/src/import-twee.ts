@@ -247,14 +247,14 @@ function tagEnd(text: string, open: number): number {
 }
 
 interface HtmlElementSlice {
-  readonly attrs: Readonly<Record<string, string>>;
+  readonly attrs: ReadonlyMap<string, string>;
   readonly inner: string;
   readonly from: number;
   readonly to: number;
 }
 
-function parseAttributes(text: string): Record<string, string> {
-  const attrs: Record<string, string> = Object.create(null) as Record<string, string>;
+function parseAttributes(text: string): ReadonlyMap<string, string> {
+  const attrs = new Map<string, string>();
   let i = 0;
   while (i < text.length) {
     while (i < text.length && /[\s/]/.test(text[i] ?? '')) i += 1;
@@ -278,7 +278,7 @@ function parseAttributes(text: string): Record<string, string> {
         value = text.slice(startValue, i);
       }
     }
-    if (!Object.hasOwn(attrs, name)) Object.defineProperty(attrs, name, { value: decodeHtmlEntities(value), writable: true, enumerable: true, configurable: true });
+    if (!attrs.has(name)) attrs.set(name, decodeHtmlEntities(value));
   }
   return attrs;
 }
@@ -344,26 +344,26 @@ function storyOfHtml(story: HtmlElementSlice, index: number): TwineStoryImport |
   const byPid = new Map<string, string>();
   for (const passageElement of passageElements) {
     const passageAttrs = passageElement.attrs;
-    const name = (passageAttrs['name'] ?? '').trim();
+    const name = (passageAttrs.get('name') ?? '').trim();
     if (name === '') {
       warnings.push('A passage with no name was skipped.');
       continue;
     }
-    const pid = passageAttrs['pid'] ?? '';
+    const pid = passageAttrs.get('pid') ?? '';
     if (pid !== '' && !byPid.has(pid)) byPid.set(pid, name);
     passages.push({
       name,
-      tags: (passageAttrs['tags'] ?? '').split(/\s+/).filter((tag) => tag !== ''),
+      tags: (passageAttrs.get('tags') ?? '').split(/\s+/).filter((tag) => tag !== ''),
       text: decodeHtmlEntities(passageElement.inner),
-      hasMeta: passageAttrs['position'] !== undefined || passageAttrs['size'] !== undefined,
+      hasMeta: passageAttrs.get('position') !== undefined || passageAttrs.get('size') !== undefined,
     });
   }
-  const startName = byPid.get(attrs['startnode'] ?? '');
+  const startName = byPid.get(attrs.get('startnode') ?? '');
   const data: Record<string, unknown> = {
-    ...(attrs['format'] !== undefined ? { format: attrs['format'] } : {}),
-    ...(attrs['format-version'] !== undefined ? { 'format-version': attrs['format-version'] } : {}),
+    ...(attrs.get('format') !== undefined ? { format: attrs.get('format') } : {}),
+    ...(attrs.get('format-version') !== undefined ? { 'format-version': attrs.get('format-version') } : {}),
     ...(startName !== undefined ? { start: startName } : {}),
-    ...(attrs['ifid'] !== undefined ? { ifid: attrs['ifid'] } : {}),
+    ...(attrs.get('ifid') !== undefined ? { ifid: attrs.get('ifid') } : {}),
   };
   const tagColors: Record<string, string> = Object.create(null) as Record<string, string>;
   const tags: string[] = [];
@@ -382,20 +382,20 @@ function storyOfHtml(story: HtmlElementSlice, index: number): TwineStoryImport |
     }
     tags.push(name);
   };
-  for (const tag of (attrs['tags'] ?? '').split(/\s+/)) addStoryTag(tag);
+  for (const tag of (attrs.get('tags') ?? '').split(/\s+/)) addStoryTag(tag);
   // `<tw-tag>` is not a story tag: it gives the colour the editor assigned a passage tag.
   for (const tagElement of htmlElements(story.inner, 'tw-tag')) {
-    const name = (tagElement.attrs['name'] ?? '').trim();
+    const name = (tagElement.attrs.get('name') ?? '').trim();
     if (name === '') continue;
-    const color = (tagElement.attrs['color'] ?? '').trim();
+    const color = (tagElement.attrs.get('color') ?? '').trim();
     if (color !== '') tagColors[name] = twineTagColour(color);
   }
   const namedBlocks = (tag: string, fallback: string): string[] =>
-    htmlElements(story.inner, tag).map((element, blockIndex) => ((element.attrs['title'] ?? element.attrs['id'] ?? '').trim()) || `${fallback} ${blockIndex + 1}`);
+    htmlElements(story.inner, tag).map((element, blockIndex) => ((element.attrs.get('title') ?? element.attrs.get('id') ?? '').trim()) || `${fallback} ${blockIndex + 1}`);
   const scripts = namedBlocks('script', 'Script');
   const styles = namedBlocks('style', 'Stylesheet');
-  const title = (attrs['name'] ?? '').trim() || `Story ${index + 1}`;
-  const ifid = (attrs['ifid'] ?? '').trim() || null;
+  const title = (attrs.get('name') ?? '').trim() || `Story ${index + 1}`;
+  const ifid = (attrs.get('ifid') ?? '').trim() || null;
   const plan = planStoryInput({ passages, title, data }, warnings);
   return {
     key: ifid ?? `story-${index}`,
