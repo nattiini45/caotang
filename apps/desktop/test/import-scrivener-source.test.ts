@@ -176,6 +176,10 @@ describe('the Scrivener preview', () => {
     const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
     expect(commit.params.codex?.pages).toHaveLength(3);
     expect(commit.params.codex?.entries.map((entry) => [entry.name, entry.type])).toEqual([['Alice', 'character'], ['Harbour', 'location'], ['Compass', 'object']]);
+    const crowded = { ...(rows[0] as NonNullable<(typeof rows)[number]>), keywords: [...Array.from({ length: 32 }, (_, index) => `k${index}`), 'collection:Rewrite', 'collection:To Do'] };
+    const capped = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: [crowded], codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    expect(capped.params.codex?.entries[0]?.keywords).toHaveLength(32);
+    expect(capped.notices.join('\n')).toContain('2 keywords left out.');
     const asResearch = { ...settings, chips: { ...settings.chips, [characters?.id ?? '']: 'research' } };
     expect(flatten(source.plan(asResearch, NO_OVERRIDES).tree).some((node) => node.title === 'Characters')).toBe(true);
     expect((source.codexRows?.(asResearch) ?? []).some((row) => row.name === 'Alice')).toBe(false);
@@ -202,6 +206,7 @@ describe('the Scrivener preview', () => {
     expect(first?.keywords).toContain('collection:Rewrite');
     expect(source.scanExtra?.(settings).some((part) => part.label === 'Scrivener collections' && part.text.includes('Rewrite'))).toBe(true);
     expect(nodesKeywordSecond(source, settings)).toContain('collection:Rewrite');
+    expect(source.options().find((option) => option.id === 'date-fields-as-story-days')?.label).toContain('2 date fields');
     const withDays = { ...settings, options: { ...settings.options, 'date-fields-as-story-days': true } };
     const nodes = flatten(source.plan(withDays, NO_OVERRIDES).tree);
     expect(nodes.find((node) => node.title === 'First')?.sceneMeta?.dayOffset).toBe(0);

@@ -1708,6 +1708,11 @@ msgstr ""
 msgid "{dropped, plural, one {# relation left out.} other {# relations left out.}}"
 msgstr ""
 
+#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
+#: apps/desktop/src/import-preview/model.ts
+msgid "{droppedKeywords, plural, one {# keyword left out.} other {# keywords left out.}}"
+msgstr ""
+
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
 #: apps/desktop/src/media/ink-model.ts
 msgid "{duplicates, plural, one {# id ({shown}) already appear more than once in the source and were kept as written: the export refuses duplicates, so change them in the Ink.} other {# ids ({shown}) already appear more than once in the source and were kept as written: the export refuses duplicates, so change them in the Ink.}}"

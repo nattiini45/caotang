@@ -450,7 +450,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const trashCount = read.trash;
       const pictureCount = shown.length;
       const collectionCount = read.collections.length;
-      const dateCount = flattenScrivener([...read.manuscript, ...read.research, ...read.trashNodes]).reduce((sum, node) => sum + node.customMetadata.filter((field) => field.type === 'Date').length, 0);
+      const dateCount = flattenScrivener(read.manuscript).filter((node) => node.type === 'text').reduce((sum, node) => sum + node.customMetadata.filter((field) => field.type === 'Date').length, 0);
       return [
         ...(trashCount === 0 ? [] : [{ id: TRASH_OPTION, label: plural(trashCount, { one: 'Import Trash (# document)', other: 'Import Trash (# documents)' }), checked: false }]),
         ...(collectionCount === 0 ? [] : [{ id: COLLECTIONS_OPTION, label: plural(collectionCount, { one: 'Import # collection as keywords', other: 'Import # collections as keywords' }), checked: true }]),

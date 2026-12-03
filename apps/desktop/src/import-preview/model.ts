@@ -828,6 +828,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     if (name !== '') rowOutcomes.set(row.id, name);
   }
   let dropped = 0;
+  let droppedKeywords = 0;
   const entries: ImportTreeCodexEntry[] = [];
   const pages: { title: string; body: string }[] = [];
   for (const row of input.codexRows) {
@@ -840,11 +841,13 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     }
     const name = answer.action === 'rename' ? answer.name.trim() : row.name;
     if (name === '') continue;
+    const rowKeywords = row.keywords === undefined ? [] : [...new Set(row.keywords.map((keyword) => keyword.slice(0, 64)))];
+    droppedKeywords += Math.max(0, rowKeywords.length - 32);
     const base = {
       name,
       type: row.type,
       ...(row.description === undefined || row.description === '' ? {} : { description: [...row.description].slice(0, 2000).join('') }),
-      ...(row.keywords === undefined || row.keywords.length === 0 ? {} : { keywords: [...row.keywords] }),
+      ...(rowKeywords.length === 0 ? {} : { keywords: rowKeywords.slice(0, 32) }),
       ...(row.aliases === undefined || row.aliases.length === 0 ? {} : { aliases: [...row.aliases] }),
       ...(row.includePolicy === undefined ? {} : { includePolicy: row.includePolicy }),
       ...(row.visualRefs === undefined || row.visualRefs.length === 0 ? {} : { visualRefs: [...row.visualRefs] }),
@@ -879,6 +882,8 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     const rowName = row.name;
     notices.push(t`“${rowName}” is not named in the imported text, so its codex entry was not made.`);
   }
+
+  if (droppedKeywords > 0) notices.push(plural(droppedKeywords, { one: '# keyword left out.', other: '# keywords left out.' }));
 
   // Relations whose target row was skipped, imported as a page only, or dropped for a blank rename go too; a relation never points at nothing.
   const entryTerms = new Set([...entries.map((entry) => entry.name.toLowerCase()), ...input.codexHeld.map((term) => term.toLowerCase())]);
