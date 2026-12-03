@@ -230,7 +230,7 @@ function decodeHtmlEntities(text: string): string {
       const code = Number.parseInt(body.slice(1), 10);
       return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
     }
-    return HTML_ENTITIES[body] ?? whole;
+    return Object.hasOwn(HTML_ENTITIES, body) ? (HTML_ENTITIES[body] ?? whole) : whole;
   });
 }
 
@@ -512,7 +512,12 @@ export function readTwineImport(source: string, fileName: string): TwineReadResu
   for (const [index, element] of storyElements.entries()) {
     const story = storyOfHtml(element, index);
     if ('error' in story) return failTwine(story.error, story.message);
-    const key = keys.has(story.key) ? `${story.key}-${index}` : story.key;
+    let key = story.key;
+    let suffix = index;
+    while (keys.has(key)) {
+      key = `${story.key}-${suffix}`;
+      suffix += 1;
+    }
     keys.add(key);
     stories.push({ ...story, key });
   }
@@ -717,8 +722,8 @@ function stripHarlowe(text: string, counts: Counts): string {
     const inner = text.slice(i + 1, close);
     const colon = inner.indexOf(':');
     if (colon < 0) {
-      out += text[i];
-      i += 1;
+      out += text.slice(i, close + 1);
+      i = close + 1;
       continue;
     }
     const name = inner.slice(0, colon).trim().toLowerCase();
@@ -770,12 +775,14 @@ function stripChapbook(text: string, counts: Counts): string {
   let i = 0;
   while (i < rest.length) {
     if (rest[i] === '{') {
-      const close = matchingDelimiter(rest, i, '{', '}');
-      if (close >= 0) {
-        counts.macros += 1;
-        i = close + 1;
-        continue;
+      const close = rest.indexOf('}', i + 1);
+      if (close < 0) {
+        out += rest.slice(i);
+        break;
       }
+      counts.macros += 1;
+      i = close + 1;
+      continue;
     }
     out += rest[i];
     i += 1;

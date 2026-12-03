@@ -201,6 +201,24 @@ describe('published Twine HTML', () => {
     expect(story?.plan.container?.body).toContain('Damp & cold.');
   });
 
+  it('preserves unknown named entities instead of resolving inherited object properties', () => {
+    const tricky = html.replace('Damp &amp; cold.', 'A &constructor; B');
+    const result = readTwineImport(tricky, 'library.html');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.stories[0]?.plan.container?.body).toContain('A &constructor; B');
+  });
+
+  it('gives colliding duplicate archive keys unique suffixes', () => {
+    const one = html.replace('ifid="ABC"', 'ifid="A-2"').replace('First story', 'First');
+    const two = html.replace('ifid="ABC"', 'ifid="A"').replace('First story', 'Second');
+    const three = html.replace('ifid="ABC"', 'ifid="A"').replace('First story', 'Third');
+    const result = readTwineImport(one + two + three, 'library.html');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.stories.map((story) => story.key)).toEqual(['A-2', 'A', 'A-3']);
+  });
+
   it('does not let a story closing-tag string inside a script truncate the story', () => {
     const tricky = html.replace('alert(1)', 'const s = "</tw-storydata><tw-passagedata name=\'Phantom\'>bad</tw-passagedata>";');
     const result = readTwineImport(tricky, 'library.html');
@@ -257,6 +275,12 @@ describe('published Twine HTML', () => {
 });
 
 describe('Harlowe, Chapbook and Snowman logic', () => {
+  it('keeps nested ordinary parentheses as prose', () => {
+    const nested = `(outside ${'(middle '.repeat(80)}x${')'.repeat(80)})`;
+    const plan = planTweeImport(`:: StoryData\n{"format":"Harlowe"}\n\n:: A\n${nested}\n`);
+    expect(plan.container?.body).toContain(nested);
+  });
+
   it('does not mistake a shared link after a macro for a Harlowe hook', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(set: $x to 1) [[Choose the next passage->B]]\n\n:: B\nDone.\n');
     expect(plan.container?.body).toContain('+ [Choose the next passage] -> B');
