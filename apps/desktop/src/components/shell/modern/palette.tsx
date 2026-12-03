@@ -111,8 +111,15 @@ function PaletteDialog({ regions, onClose }: { regions: ShellRegions; onClose: (
 
   const { search, actions } = regions;
   const results = useMemo(
-    () => paletteResults(query, { state: search.state, actions, activeDocId: search.activeDocId, ...(regions.create.order === undefined ? {} : { newOrder: regions.create.order }) }),
-    [query, search.state, search.activeDocId, actions, regions.create.order],
+    () =>
+      paletteResults(query, {
+        state: search.state,
+        actions,
+        activeDocId: search.activeDocId,
+        ...(regions.create.order === undefined ? {} : { newOrder: regions.create.order }),
+        ...(regions.windows === undefined ? {} : { windows: regions.windows.commands }),
+      }),
+    [query, search.state, search.activeDocId, actions, regions.create.order, regions.windows],
   );
   const current = results.items[Math.min(active, results.items.length - 1)];
 
@@ -304,6 +311,9 @@ function runTarget(target: PaletteTarget, regions: ShellRegions): void {
       return;
     case 'new':
       regions.create.make(target.newKind);
+      return;
+    case 'window':
+      regions.windows?.run(target.id);
       return;
     case 'classic':
       void applyInterface('classic').catch(() => undefined);

@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 
 import type { KeyAction } from '../../apps/desktop/src/app/keymap.js';
 import { SHELL_ACTION_IDS } from '../../apps/desktop/src/app/shell-actions.js';
-import { MODERN_HOMES, type Step } from '../modern-homes.js';
+import { MODERN_HOMES, WINDOWED_ROUTES, type Step } from '../modern-homes.js';
 
 /**
  * MODERN_HOMES is all of §7 (M12, #313; modern-interface.md §1 G2, §7, §15.3): every row of the §7 tables, every shell action
@@ -97,4 +97,21 @@ test('every home has at least one route, every route ends in something seen, and
 test('no route is pending: every Classic surface, action and chord is reachable in Modern, now the default for new writers', () => {
   const pending = MODERN_HOMES.flatMap((home) => home.routes.filter((route) => route.pending !== undefined).map((route) => `${home.id}: ${route.via}`));
   expect(pending).toEqual([]);
+});
+
+test('every home has its windowed column, every windowed route ends in something seen, and the column names no other home', () => {
+  const ids = MODERN_HOMES.map((home) => home.id);
+  expect(Object.keys(WINDOWED_ROUTES).filter((id) => !ids.includes(id))).toEqual([]);
+  for (const home of MODERN_HOMES) {
+    const routes = WINDOWED_ROUTES[home.id] ?? [];
+    expect(routes.length, `${home.id} has a windowed route`).toBeGreaterThan(0);
+    const titles = routes.map((route) => route.via);
+    expect(new Set(titles).size, `${home.id}: windowed route titles are unique`).toBe(titles.length);
+    for (const route of routes) {
+      const last: Step | undefined = route.steps.at(-1);
+      const ends = last !== undefined && ('see' in last || 'offers' in last || 'menuHas' in last || ('download' in last && last.download === true));
+      expect(ends, `${home.id}: ${route.via} ends in what the writer sees`).toBe(true);
+      expect(route.pending, `${home.id}: ${route.via} is not pending`).toBeUndefined();
+    }
+  }
 });
