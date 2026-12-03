@@ -379,6 +379,8 @@ export interface ValidationSnapshot {
     };
     /** additive in v1 — absent = empty codex (project-format §2) */
     readonly codex?: readonly ValidationCodexEntry[];
+    /** Project goals (goals-progress §2.2). Additive, so absent means none; only the count is read here. */
+    readonly goals?: readonly unknown[];
     readonly codexDetailFields?: readonly CodexDetailField[];
     /**
      * The saved export recipes (exporter.md §2). Additive in v1, so absent means none. Only the name and the nodes a

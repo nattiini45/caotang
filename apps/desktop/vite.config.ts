@@ -130,6 +130,8 @@ function vendorChunkOf(id: string): string | null {
   // open). Left to the default splitting it is carved into a chunk per module, because a lazy chunk that needs one reader and the entry
   // that needs the rest no longer share a boundary: the chunks it splits into cost the first load 2.6 kB gzip more than the hosted path
   // itself weighs. One chunk keeps its hash stable across releases too, which is what a store this size is worth caching on.
+  // The shared import commit is fetched on use.
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-import\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]/.test(path)) return 'vendor-store';
   const name = packageOf(id);
   if (name === undefined) return null;

@@ -144,7 +144,7 @@ const GOAL_ID = new RegExp(`^g_[${CROCKFORD}]{10}$`);
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** A real calendar day, not just a shape: `2026-02-30` is refused. */
-function isRealDay(value: string): boolean {
+export function isRealDay(value: string): boolean {
   const match = DAY.exec(value);
   if (match === null) return false;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];

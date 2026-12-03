@@ -10,7 +10,7 @@ import type { ScrivenerError, ScrivenerImport, ScrivenerLoss, ScrivenerNode } fr
 import { openZip } from '@caotang/import-read/zip';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewBlock, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
+import type { ImportPreviewSource, PreviewBlock, PreviewChip, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
 import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members.js';
@@ -19,6 +19,9 @@ const TRASH_OPTION = 'include-trash';
 const MEDIA_STUBS_OPTION = 'media-stubs';
 const PICTURES_OPTION = 'pictures';
 const PROJECT_CHIP = 'scrivener-project';
+const COLLECTIONS_OPTION = 'collections-as-keywords';
+const DATE_DAYS_OPTION = 'date-fields-as-story-days';
+const codexChipId = (id: string): string => `scrivener-codex-${id}`;
 
 
 function hexOfScrivenerColor(raw: string | undefined): string | undefined {
@@ -95,6 +98,169 @@ interface Converted {
   readonly pictures: number;
 }
 
+
+interface CodexCandidate {
+  readonly node: ScrivenerNode;
+  readonly kind: 'character' | 'place' | 'item';
+}
+
+const flattenScrivener = (nodes: readonly ScrivenerNode[]): ScrivenerNode[] => nodes.flatMap((node) => [node, ...flattenScrivener(node.children)]);
+
+function codexKindOf(node: ScrivenerNode): 'character' | 'place' | 'item' | undefined {
+  if (node.type !== 'folder') return undefined;
+  const title = node.title.trim().toLowerCase();
+  const icon = (node.icon ?? '').toLowerCase();
+  const childIcon = node.children.map((child) => (child.icon ?? '').toLowerCase()).join('\n');
+  if (['characters', 'cast', 'people'].includes(title) || icon.includes('character') || /character sheet/.test(childIcon) || node.templateKind === 'character') return 'character';
+  if (['places', 'locations', 'settings'].includes(title) || icon.includes('location') || /location sheet/.test(childIcon) || node.templateKind === 'place') return 'place';
+  if (['items', 'objects'].includes(title) || node.templateKind === 'item') return 'item';
+  return undefined;
+}
+
+/** Top-level non-Draft folders and direct Research children whose title, sheet icons or templates make them codex candidates (#276). */
+function codexCandidates(read: ScrivenerImport | null): CodexCandidate[] {
+  if (read === null) return [];
+  const out: CodexCandidate[] = [];
+  for (const node of read.research) {
+    const kind = codexKindOf(node);
+    if (kind !== undefined) out.push({ node, kind });
+    if (node.title.trim().toLowerCase() !== 'research') continue;
+    for (const child of node.children) {
+      const childKind = codexKindOf(child);
+      if (childKind !== undefined) out.push({ node: child, kind: childKind });
+    }
+  }
+  return out;
+}
+
+function candidateAction(candidate: CodexCandidate, settings: PreviewSettings): 'character' | 'place' | 'item' | 'research' | 'skip' {
+  const value = settings.chips[codexChipId(candidate.node.id)] ?? candidate.kind;
+  return value === 'character' || value === 'place' || value === 'item' || value === 'research' || value === 'skip' ? value : candidate.kind;
+}
+
+/** Remove a candidate folder from the ordinary tree when the writer maps it to codex or skips it. */
+function withoutMappedCodexFolders(nodes: readonly ScrivenerNode[], candidates: readonly CodexCandidate[], settings: PreviewSettings): ScrivenerNode[] {
+  const byId = new Map(candidates.map((candidate) => [candidate.node.id, candidate]));
+  const filter = (node: ScrivenerNode): ScrivenerNode | undefined => {
+    const candidate = byId.get(node.id);
+    if (candidate !== undefined && candidateAction(candidate, settings) !== 'research') return undefined;
+    return { ...node, children: node.children.flatMap((child) => {
+      const kept = filter(child);
+      return kept === undefined ? [] : [kept];
+    }) };
+  };
+  return nodes.flatMap((node) => {
+    const kept = filter(node);
+    return kept === undefined ? [] : [kept];
+  });
+}
+
+const povField = (title: string): boolean => {
+  const clean = title.trim().toLowerCase();
+  return /^(?:pov|point of view|viewpoint)$/.test(clean) || /\bpov character\b/.test(clean);
+};
+const dateValue = (value: string): number | undefined => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (match === null) return undefined;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const at = Date.UTC(year, month - 1, day);
+  return new Date(at).getUTCFullYear() === year && new Date(at).getUTCMonth() === month - 1 && new Date(at).getUTCDate() === day ? at : undefined;
+};
+
+function dateAnchor(nodes: readonly ScrivenerNode[]): number | undefined {
+  const dates = flattenScrivener(nodes).flatMap((node) => node.customMetadata.flatMap((field) => {
+    if (node.type !== 'text' || field.type !== 'Date') return [];
+    const date = dateValue(field.value);
+    return date === undefined ? [] : [date];
+  }));
+  return dates.length === 0 ? undefined : Math.min(...dates);
+}
+
+/** Custom fields, collections, bookmarks and references as preview metadata. Nothing is silently dropped. */
+function metadataAdditions(node: ScrivenerNode, settings: PreviewSettings, anchor: number | undefined, sceneFields = true): { notes: string[]; keywords: string[]; sceneMeta: NonNullable<PreviewNode['sceneMeta']> } {
+  const notes: string[] = [];
+  const keywords: string[] = [];
+  const sceneMeta: NonNullable<PreviewNode['sceneMeta']> = {};
+  const customLines: string[] = [];
+  for (const field of node.customMetadata) {
+    if (sceneFields && node.type === 'text' && povField(field.title)) {
+      sceneMeta.pov = field.value;
+      continue;
+    }
+    const date = field.type === 'Date' ? dateValue(field.value) : undefined;
+    if (sceneFields && node.type === 'text' && field.type === 'Date' && settings.options[DATE_DAYS_OPTION] === true && date !== undefined && anchor !== undefined) {
+      sceneMeta.dayOffset = Math.round((date - anchor) / 86_400_000);
+      continue;
+    }
+    customLines.push(`${field.title}: ${field.value}`);
+  }
+  if (customLines.length > 0) notes.push(customLines.join('\n'));
+  if (settings.options[COLLECTIONS_OPTION] !== false) keywords.push(...node.collections.map((name) => `collection:${name}`));
+  const referenceLines: string[] = [];
+  if (node.bookmarked) referenceLines.push(t`- Scrivener bookmark`);
+  for (const reference of node.references) {
+    if (reference.destination !== undefined) {
+      let safe = false;
+      try {
+        const url = new URL(reference.destination);
+        safe = (url.protocol === 'http:' || url.protocol === 'https:') && !/[\s<>"]/.test(reference.destination);
+      } catch {
+        safe = false;
+      }
+      referenceLines.push(safe ? `- ${reference.title || reference.destination} <${reference.destination}>` : `- ${reference.title || reference.destination} (${reference.destination})`);
+    }
+    else referenceLines.push(`- ${reference.title || reference.binderId || 'Internal reference'}`);
+  }
+  if (referenceLines.length > 0) notes.push(['References:', ...referenceLines].join('\n'));
+  return { notes, keywords, sceneMeta };
+}
+
+const countPreviewDocuments = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.role === 'part' || node.role === 'chapter' ? 0 : 1) + countPreviewDocuments(node.children ?? []), 0);
+
+function firstPictureRef(node: ScrivenerNode): string | undefined {
+  const own = /!\[[^\]]*\]\((import:[^)\s]+)/.exec(node.body ?? '')?.[1];
+  if (own !== undefined) return own;
+  for (const child of node.children) {
+    const found = firstPictureRef(child);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function codexRowsFor(read: ScrivenerImport | null, settings: PreviewSettings): PreviewCodexRow[] {
+  if (read === null) return [];
+  const rows: PreviewCodexRow[] = [];
+  for (const candidate of codexCandidates(read)) {
+    const action = candidateAction(candidate, settings);
+    if (action === 'research' || action === 'skip') continue;
+    const items = flattenScrivener(candidate.node.children).filter((node) => node.type === 'text');
+    for (const item of items) {
+      const bodyText = item.body ?? '';
+      const descriptionText = [item.synopsis ?? '', bodyText].filter((part) => part !== '').join('\n\n');
+      const cut = [...descriptionText].length > 2_000;
+      const description = [...descriptionText].slice(0, cut ? 1_998 : 2_000).join('');
+      const pageBody = [`# ${item.title}`, item.synopsis ?? '', bodyText, item.notes ?? ''].filter((part) => part !== '').join('\n\n');
+      const additions = metadataAdditions(item, settings, undefined, false);
+      const fullPageBody = [pageBody, ...additions.notes].filter((part) => part !== '').join('\n\n');
+      const keywords = [...new Set([...item.keywords, ...additions.keywords])];
+      const visual = firstPictureRef(item);
+      rows.push({
+        id: `scrivener-codex-${item.id}`,
+        name: item.title,
+        type: action === 'place' ? 'location' : action === 'item' ? 'object' : action,
+        ...(description === '' ? {} : { description: cut ? `${description} …` : description }),
+        ...(keywords.length === 0 ? {} : { keywords }),
+        ...(visual === undefined ? {} : { visualRefs: [visual] }),
+        page: { title: item.title, body: fullPageBody },
+        preferPage: true,
+      });
+    }
+  }
+  return rows;
+}
+
 /** A Scrivener zip or folder in the preview, read in the Worker. */
 export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
   const host = new ReaderHost();
@@ -129,7 +295,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     });
   };
 
-  const convert = (nodes: readonly ScrivenerNode[], blocks: PreviewBlock[], researchTop: boolean, withPictures: boolean): Converted => {
+  const convert = (nodes: readonly ScrivenerNode[], blocks: PreviewBlock[], researchTop: boolean, withPictures: boolean, settings: PreviewSettings, anchor: number | undefined, sceneFields: boolean): Converted => {
     const media: PreviewNode[] = [];
     let scenes = 0;
     let chapters = 0;
@@ -138,21 +304,29 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const make = (node: ScrivenerNode, topResearch: boolean): PreviewNode | undefined => {
       if (node.type === 'media') {
         const start = blocks.length;
+        const additions = metadataAdditions(node, settings, anchor, sceneFields);
+        const allNotes = [node.notes ?? '', ...additions.notes].filter((part) => part !== '').join('\n\n');
+        const allKeywords = [...new Set([...node.keywords, ...additions.keywords])];
         media.push({
           id: `scrivener-media-${node.id}`,
           role: 'back',
           title: node.title,
           startBlock: start,
           endBlock: start,
-          words: wordsIn(`${node.synopsis ?? ''} ${node.notes ?? ''}`),
+          words: wordsIn(`${node.synopsis ?? ''} ${allNotes}`),
           ...(node.synopsis === undefined ? {} : { synopsis: node.synopsis }),
-          ...(node.notes === undefined ? {} : { notes: node.notes }),
+          ...(allNotes === '' ? {} : { notes: allNotes }),
+          ...(allKeywords.length === 0 ? {} : { keywords: allKeywords }),
+          ...(node.status === undefined && node.label === undefined ? {} : { fields: { ...(node.status === undefined ? {} : { Status: node.status }), ...(node.label === undefined ? {} : { Label: node.label }) } }),
           place: 'research',
         });
         return undefined;
       }
       const start = blocks.length;
       const body = node.body !== undefined && !withPictures ? node.body.replace(/!\[([^\]]*)\]\(import:[^)]+\)/g, (_match, alt: string) => alt) : node.body;
+      const additions = metadataAdditions(node, settings, anchor, sceneFields);
+      const allNotes = [node.notes ?? '', ...additions.notes].filter((part) => part !== '').join('\n\n');
+      const allKeywords = [...new Set([...node.keywords, ...additions.keywords])];
       if (body !== undefined) pushBodyBlocks(body, blocks);
       const children = (node.children ?? []).flatMap((child) => {
         const made = make(child, false);
@@ -175,9 +349,10 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         words: wordsIn(body ?? ''),
         ...(children.length === 0 ? {} : { children }),
         ...(body === undefined ? {} : { body }),
-        ...(node.notes === undefined ? {} : { notes: node.notes }),
+        ...(allNotes === '' ? {} : { notes: allNotes }),
         ...(node.synopsis === undefined ? {} : { synopsis: node.synopsis }),
-        ...(node.keywords.length === 0 ? {} : { keywords: node.keywords }),
+        ...(allKeywords.length === 0 ? {} : { keywords: allKeywords }),
+        ...(Object.keys(additions.sceneMeta).length === 0 ? {} : { sceneMeta: additions.sceneMeta }),
         ...(node.status === undefined && node.label === undefined ? {} : { fields: { ...(node.status === undefined ? {} : { Status: node.status }), ...(node.label === undefined ? {} : { Label: node.label }) } }),
         ...(node.includeInCompile ? {} : { excludeFromCompile: true }),
         ...(topResearch ? { place: 'research' as const } : {}),
@@ -194,9 +369,14 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const read = current;
     if (read === null) return { blocks, markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
     const withPictures = settings.options[PICTURES_OPTION] !== false;
-    const manuscript = convert(read.manuscript, blocks, false, withPictures);
-    const research = convert(read.research, blocks, true, withPictures);
-    const trash = settings.options[TRASH_OPTION] === true ? convert(read.trashNodes, blocks, true, withPictures) : { nodes: [], media: [], scenes: 0, chapters: 0, parts: 0, pictures: 0 };
+    const candidates = codexCandidates(read);
+    const manuscriptNodes = withoutMappedCodexFolders(read.manuscript, candidates, settings);
+    const researchNodes = withoutMappedCodexFolders(read.research, candidates, settings);
+    const trashNodes = withoutMappedCodexFolders(read.trashNodes, candidates, settings);
+    const anchor = settings.options[DATE_DAYS_OPTION] === true ? dateAnchor(manuscriptNodes) : undefined;
+    const manuscript = convert(manuscriptNodes, blocks, false, withPictures, settings, anchor, true);
+    const research = convert(researchNodes, blocks, true, withPictures, settings, anchor, false);
+    const trash = settings.options[TRASH_OPTION] === true ? convert(trashNodes, blocks, true, withPictures, settings, anchor, false) : { nodes: [], media: [], scenes: 0, chapters: 0, parts: 0, pictures: 0 };
     const media = [...manuscript.media, ...research.media, ...trash.media];
     const tree = [...manuscript.nodes, ...research.nodes, ...trash.nodes, ...(settings.options[MEDIA_STUBS_OPTION] === false ? [] : media)];
     const comments = tree.reduce((sum, node) => sum + ((node.notes?.match(/\n\n/g)?.length ?? 0) + (node.notes === undefined || node.notes === '' ? 0 : 1)), 0);
@@ -214,6 +394,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         comments,
         footnotes,
       },
+      ...(read.targets?.draftWords === undefined ? {} : { goals: [{ target: read.targets.draftWords, ...(read.targets.deadline === undefined ? {} : { deadline: read.targets.deadline }) }] }),
       losses: dedupeLosses(read.losses.map((loss) => ({ message: scrivenerLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }))),
       flags: [],
     };
@@ -237,12 +418,29 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     },
     prepared: (settings) => projects.length < 2 || settings.chips[PROJECT_CHIP] === loadedProject,
     dispose: () => host.dispose(),
-    chips: () => projects.length < 2 ? [] : [{
-      id: PROJECT_CHIP,
-      label: t`Project`,
-      value: loadedProject ?? '',
-      options: projects.map((path) => ({ value: path, label: path.replace(/\.scrivx$/i, '') })),
-    }],
+    chips: (): readonly PreviewChip[] => [
+      ...(projects.length < 2 ? [] : [{
+        id: PROJECT_CHIP,
+        label: t`Project`,
+        value: loadedProject ?? '',
+        options: projects.map((path) => ({ value: path, label: path.replace(/\.scrivx$/i, '') })),
+      }]),
+      ...codexCandidates(current).map((candidate) => {
+        const title = candidate.node.title;
+        return {
+          id: codexChipId(candidate.node.id),
+          label: t`“${title}” folder`,
+          value: candidate.kind,
+          options: [
+            { value: 'character', label: t`Codex characters` },
+            { value: 'place', label: t`Codex places` },
+            { value: 'item', label: t`Codex items` },
+            { value: 'research', label: t`Research` },
+            { value: 'skip', label: t`Skip` },
+          ],
+        };
+      }),
+    ],
     options: (): PreviewOption[] => {
       const read = current;
       if (read === null) return [];
@@ -251,8 +449,12 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
       const trashCount = read.trash;
       const pictureCount = shown.length;
+      const collectionCount = read.collections.length;
+      const dateCount = flattenScrivener(read.manuscript).filter((node) => node.type === 'text').reduce((sum, node) => sum + node.customMetadata.filter((field) => field.type === 'Date').length, 0);
       return [
         ...(trashCount === 0 ? [] : [{ id: TRASH_OPTION, label: plural(trashCount, { one: 'Import Trash (# document)', other: 'Import Trash (# documents)' }), checked: false }]),
+        ...(collectionCount === 0 ? [] : [{ id: COLLECTIONS_OPTION, label: plural(collectionCount, { one: 'Import # collection as keywords', other: 'Import # collections as keywords' }), checked: true }]),
+        ...(dateCount === 0 ? [] : [{ id: DATE_DAYS_OPTION, label: plural(dateCount, { one: 'Derive story days from # date field', other: 'Derive story days from # date fields' }), checked: false }]),
         ...(mediaCount === 0 ? [] : [{ id: MEDIA_STUBS_OPTION, label: plural(mediaCount, { one: 'Keep a Research stub for # media file', other: 'Keep Research stubs for # media files' }), checked: true }]),
         ...(pictureCount === 0 ? [] : [{ id: PICTURES_OPTION, label: plural(pictureCount, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }]),
       ];
@@ -276,6 +478,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         ...(labels.length === 0 ? [] : [{ key: 'Label', count: labels.length, samples: [...new Set(labels)], suggested: 'label' as const }]),
       ];
     },
+    codexRows: (settings) => codexRowsFor(current, settings ?? { chips: {}, options: {} }),
     pictures,
     picturesOption: PICTURES_OPTION,
     metadata: () => ({ title: current?.title ?? '' }),
@@ -291,10 +494,26 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
           walk(node.children);
         }
       };
+      const custom: ScanExtra[] = [];
+      const customWalk = (nodes: readonly ScrivenerNode[]): void => {
+        for (const node of nodes) {
+          if (node.customMetadata.length > 0) custom.push({ label: t`Custom metadata of “${{ title: node.title }}”`, text: node.customMetadata.map((field) => `${field.title}: ${field.value}`).join('\n') });
+          if (node.references.length > 0) custom.push({ label: t`References of “${{ title: node.title }}”`, text: node.references.map((reference) => `${reference.title} ${reference.destination ?? reference.binderId ?? ''}`).join('\n') });
+          customWalk(node.children);
+        }
+      };
       walk(read.manuscript);
       walk(read.research);
-      if (settings.options[TRASH_OPTION] === true) walk(read.trashNodes);
+      customWalk(read.manuscript);
+      customWalk(read.research);
+      if (settings.options[TRASH_OPTION] === true) {
+        walk(read.trashNodes);
+        customWalk(read.trashNodes);
+      }
+      const collectionNames = [...new Set(read.collections.map((collection) => collection.title))];
       return [
+        ...custom,
+        ...(collectionNames.length === 0 ? [] : [{ label: t`Scrivener collections`, text: collectionNames.join('\n') }]),
         ...(titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }]),
         ...synopses,
         ...read.scanExtra.map((part) => ({ label: part.where, text: part.text })),
@@ -315,10 +534,17 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       if (count > 0) lines.push(plural(count, { one: '# Scrivener text document', other: '# Scrivener text documents' }));
       if (read.templateSheets > 0) { const templateCount = read.templateSheets; lines.push(plural(templateCount, { one: '# Template Sheet stays out', other: '# Template Sheets stay out' })); }
       if (read.trash > 0) { const trashCount = read.trash; lines.push(plural(trashCount, { one: '# Trash document stays out unless the option is chosen', other: '# Trash documents stay out unless the option is chosen' })); }
+      if (read.collections.length > 0) { const collectionCount = read.collections.length; lines.push(plural(collectionCount, { one: '# collection becomes collection keywords when the option is on', other: '# collections become collection keywords when the option is on' })); }
+      if (read.savedSearches > 0) { const searchCount = read.savedSearches; lines.push(plural(searchCount, { one: '# saved search stays out; its query is not in the project file', other: '# saved searches stay out; their queries are not in the project file' })); }
+      if (read.targets?.draftWords !== undefined) lines.push(read.targets.deadline === undefined ? t`The project word target becomes a manuscript goal.` : t`The project word target becomes a manuscript goal with its deadline.`);
+      if (read.targets?.sessionWords !== undefined) lines.push(t`The Scrivener session target stays out; Caotang's daily target is an app setting.`);
+      if (read.documentTargets > 0) { const targetCount = read.documentTargets; lines.push(plural(targetCount, { one: '# document word target stays out in this version', other: '# document word targets stay out in this version' })); }
+      if (read.writingHistory) lines.push(t`Scrivener writing history stays out; Caotang keeps its own session history after the import.`);
       return [{ heading: t`Scrivener`, label: t`What the project carried`, lines }];
     },
-    importLabel: (preview) => {
-      const count = preview.counts.scenes + preview.tree.filter((node) => node.place === 'research').length;
+    importLabel: (preview, settings) => {
+      const rows = settings === undefined || current === null ? [] : codexRowsFor(current, settings);
+      const count = countPreviewDocuments(preview.tree) + rows.filter((row) => row.page !== undefined).length;
       return count === 0 ? t`Import` : plural(count, { one: 'Import # document', other: 'Import # documents' });
     },
   };

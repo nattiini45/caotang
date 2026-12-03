@@ -20,6 +20,32 @@ export interface ScrivenerLoss {
   readonly value?: string;
 }
 
+export interface ScrivenerCustomValue {
+  readonly id: string;
+  readonly title: string;
+  readonly type: string;
+  readonly value: string;
+}
+
+export interface ScrivenerReference {
+  readonly title: string;
+  readonly binderId?: string;
+  readonly destination?: string;
+}
+
+export interface ScrivenerCollection {
+  readonly id: string;
+  readonly title: string;
+  readonly type: string;
+  readonly members: readonly string[];
+}
+
+export interface ScrivenerTargets {
+  readonly draftWords?: number;
+  readonly deadline?: string;
+  readonly sessionWords?: number;
+}
+
 export interface ScrivenerNode {
   readonly id: string;
   readonly type: 'folder' | 'text' | 'media';
@@ -31,6 +57,13 @@ export interface ScrivenerNode {
   readonly label?: string;
   readonly status?: string;
   readonly keywords: readonly string[];
+  readonly customMetadata: readonly ScrivenerCustomValue[];
+  readonly references: readonly ScrivenerReference[];
+  readonly collections: readonly string[];
+  readonly bookmarked: boolean;
+  readonly icon?: string;
+  /** The kind of the default child template Scrivener names for this folder, when that template is a sketch sheet. */
+  readonly templateKind?: 'character' | 'place' | 'item';
   readonly includeInCompile: boolean;
   readonly mediaExtension?: string;
   readonly children: readonly ScrivenerNode[];
@@ -53,6 +86,12 @@ export interface ScrivenerImport {
   readonly templateSheets: number;
   readonly trash: number;
   readonly trashNodes: readonly ScrivenerNode[];
+  readonly collections: readonly ScrivenerCollection[];
+  readonly savedSearches: number;
+  readonly targets?: ScrivenerTargets;
+  /** Documents with their own Scrivener target. Per-document targets are reported and skipped in this version. */
+  readonly documentTargets: number;
+  readonly writingHistory: boolean;
   readonly assets: readonly ImportAsset[];
   readonly assetData: ReadonlyMap<string, Uint8Array>;
   readonly losses: readonly ScrivenerLoss[];
@@ -151,6 +190,100 @@ function keywordNames(root: XmlElement): Map<string, string> {
   return out;
 }
 
+function customFields(root: XmlElement): Map<string, { title: string; type: string; options: Map<string, string> }> {
+  const out = new Map<string, { title: string; type: string; options: Map<string, string> }>();
+  for (const field of childElements(firstChild(root, 'CustomMetaDataSettings') ?? EMPTY_ELEMENT, 'MetaDataField')) {
+    const id = field.attributes.find((attribute) => attribute.local === 'ID')?.value ?? '';
+    const title = directText(firstChild(field, 'Title'));
+    if (id === '' || title === '') continue;
+    const options = new Map<string, string>();
+    for (const option of childElements(firstChild(field, 'ListOptions') ?? EMPTY_ELEMENT, 'Option')) {
+      const optionId = option.attributes.find((attribute) => attribute.local === 'ID')?.value ?? '';
+      const label = directText(option);
+      if (optionId !== '' && label !== '') options.set(optionId, label);
+    }
+    out.set(id, { title, type: field.attributes.find((attribute) => attribute.local === 'Type')?.value ?? 'Text', options });
+  }
+  return out;
+}
+
+function customValues(meta: XmlElement | undefined, fields: ReadonlyMap<string, { title: string; type: string; options: ReadonlyMap<string, string> }>): ScrivenerCustomValue[] {
+  const out: ScrivenerCustomValue[] = [];
+  const custom = firstChild(meta ?? EMPTY_ELEMENT, 'CustomMetaData');
+  for (const item of childElements(custom ?? EMPTY_ELEMENT, 'MetaDataItem')) {
+    const id = directText(firstChild(item, 'FieldID'));
+    const field = fields.get(id);
+    if (id === '' || field === undefined) continue;
+    const raw = directText(firstChild(item, 'Value')).trim();
+    if (raw === '') continue;
+    out.push({ id, title: field.title, type: field.type, value: field.type === 'List' ? field.options.get(raw) ?? raw : raw });
+  }
+  return out;
+}
+
+function referencesOf(element: XmlElement): ScrivenerReference[] {
+  return childElements(firstChild(element, 'References') ?? EMPTY_ELEMENT, 'Reference').flatMap((reference) => {
+    const title = directText(reference);
+    const binderId = reference.attributes.find((attribute) => attribute.local === 'BinderID')?.value;
+    const rawDestination = reference.attributes.find((attribute) => attribute.local === 'Destination')?.value;
+    const destination = rawDestination === '[Internal Link]' ? undefined : rawDestination;
+    return title === '' && binderId === undefined && destination === undefined ? [] : [{ title, ...(binderId === undefined ? {} : { binderId }), ...(destination === undefined ? {} : { destination }) }];
+  });
+}
+
+function collectionsOf(root: XmlElement): { collections: ScrivenerCollection[]; savedSearches: number } {
+  const collections: ScrivenerCollection[] = [];
+  let savedSearches = 0;
+  for (const collection of childElements(firstChild(root, 'Collections') ?? EMPTY_ELEMENT, 'Collection')) {
+    const type = collection.attributes.find((attribute) => attribute.local === 'Type')?.value ?? '';
+    if (type === 'Binder') continue;
+    if (type === 'RecentSearch' || firstChild(collection, 'SearchSettings') !== undefined) {
+      savedSearches += 1;
+      continue;
+    }
+    const title = directText(firstChild(collection, 'Title'));
+    if (title === '') continue;
+    collections.push({
+      id: collection.attributes.find((attribute) => attribute.local === 'ID')?.value ?? title,
+      title,
+      type: type === '' ? 'Arbitrary' : type,
+      members: [
+        ...childElements(firstChild(collection, 'BinderIDs') ?? EMPTY_ELEMENT, 'BinderID').map((member) => directText(member)),
+        ...directText(firstChild(collection, 'BinderUUIDs')).split(',').map((member) => member.trim()),
+      ].filter((member) => member !== ''),
+    });
+  }
+  return { collections, savedSearches };
+}
+
+function targetsOf(root: XmlElement): ScrivenerTargets | undefined {
+  const targets = firstChild(root, 'ProjectTargets');
+  const draft = firstChild(targets ?? EMPTY_ELEMENT, 'DraftTarget');
+  const session = firstChild(targets ?? EMPTY_ELEMENT, 'SessionTarget');
+  const numberOf = (element: XmlElement | undefined): number | undefined => {
+    const type = element?.attributes.find((attribute) => attribute.local === 'Type')?.value;
+    if (type !== undefined && type !== 'Words') return undefined;
+    const value = Number.parseInt(directText(element), 10);
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+  };
+  const deadlineRaw = draft?.attributes.find((attribute) => attribute.local === 'Deadline')?.value;
+  const ignoreDeadline = draft?.attributes.find((attribute) => attribute.local === 'IgnoreDeadline')?.value;
+  const deadlineText = deadlineRaw === undefined ? undefined : /^(\d{4}-\d{2}-\d{2})/.exec(deadlineRaw)?.[1];
+  const deadlineAt = deadlineText === undefined ? Number.NaN : Date.parse(`${deadlineText}T00:00:00Z`);
+  const deadline = deadlineRaw !== undefined && ignoreDeadline !== 'Yes' && deadlineText !== undefined && Number.isFinite(deadlineAt) && new Date(deadlineAt).toISOString().slice(0, 10) === deadlineText ? deadlineText : undefined;
+  const draftWords = numberOf(draft);
+  const sessionWords = numberOf(session);
+  return draftWords === undefined && sessionWords === undefined && deadline === undefined ? undefined : { ...(draftWords === undefined ? {} : { draftWords }), ...(deadline === undefined ? {} : { deadline }), ...(sessionWords === undefined ? {} : { sessionWords }) };
+}
+
+function templateKindOf(text: string): 'character' | 'place' | 'item' | undefined {
+  const clean = text.toLowerCase();
+  if (clean.includes('character')) return 'character';
+  if (clean.includes('location') || clean.includes('setting') || clean.includes('place')) return 'place';
+  if (clean.includes('item') || clean.includes('object')) return 'item';
+  return undefined;
+}
+
 function projectPath(scrivx: string, tail: string): string {
   const slash = scrivx.lastIndexOf('/');
   const root = slash < 0 ? '' : scrivx.slice(0, slash);
@@ -176,7 +309,7 @@ function normaliseNode(node: ScrivenerNode): ScrivenerNode {
     title: node.synopsis?.split('\n')[0]?.trim() || node.body?.split(/\s+/).slice(0, 8).join(' ') || node.title,
     children: [],
   };
-  return { ...node, type: 'folder', body: undefined, children: [child, ...children] };
+  return { ...node, type: 'folder', body: undefined, customMetadata: [], references: [], collections: [], bookmarked: false, children: [child, ...children] };
 }
 
 
@@ -214,6 +347,19 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
   const labelOf = new Map(labels.map((entry) => [entry.id, entry.name]));
   const statusOf = new Map(statuses.map((entry) => [entry.id, entry.name]));
   const keywordsOf = keywordNames(root);
+  const fields = customFields(root);
+  const collectionInfo = collectionsOf(root);
+  const collectionNamesByMember = new Map<string, string[]>();
+  for (const collection of collectionInfo.collections) {
+    for (const member of collection.members) collectionNamesByMember.set(member, [...(collectionNamesByMember.get(member) ?? []), collection.title]);
+  }
+  const bookmarks = new Set(childElements(firstChild(root, 'ProjectBookmarks') ?? EMPTY_ELEMENT, 'Bookmark').flatMap((bookmark) => {
+    const id = bookmark.attributes.find((attribute) => attribute.local === 'BinderUUID')?.value;
+    return id === undefined || id === '' ? [] : [id];
+  }));
+  const targets = targetsOf(root);
+  const templateKinds = new Map<string, 'character' | 'place' | 'item'>();
+  let documentTargets = 0;
   const losses: ScrivenerLoss[] = [];
   const scanExtra: { where: string; text: string }[] = [];
   const assets: ImportAsset[] = [];
@@ -221,6 +367,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
 
   const readNode = async (element: XmlElement): Promise<ScrivenerNode> => {
     const id = element.attributes.find((attribute) => attribute.local === 'UUID')?.value ?? '';
+    const legacyId = element.attributes.find((attribute) => attribute.local === 'ID')?.value ?? '';
     const binderType = element.attributes.find((attribute) => attribute.local === 'Type')?.value ?? 'Text';
     const declaredTitle = directText(firstChild(element, 'Title'));
     const meta = firstChild(element, 'MetaData');
@@ -233,6 +380,11 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
       : meta === undefined || !meta.children.some((child) => child.type === 'element');
     const label = labelOf.get(directText(firstChild(meta ?? EMPTY_ELEMENT, 'LabelID')));
     const status = statusOf.get(directText(firstChild(meta ?? EMPTY_ELEMENT, 'StatusID')));
+    const customMetadata = customValues(meta, fields);
+    const ownTarget = firstChild(firstChild(element, 'TextSettings') ?? EMPTY_ELEMENT, 'Target');
+    const targetType = ownTarget?.attributes.find((attribute) => attribute.local === 'Type')?.value;
+    if ((targetType === undefined || targetType === 'Words') && Number.parseInt(directText(ownTarget), 10) > 0) documentTargets += 1;
+    const references = referencesOf(element);
     const keywords = childElements(firstChild(element, 'Keywords') ?? EMPTY_ELEMENT, 'KeywordID')
       .flatMap((key) => {
         const name = keywordsOf.get(directText(key));
@@ -273,6 +425,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     const title = declaredTitle !== '' ? declaredTitle : (synopsisCap.text.split('\n')[0]?.trim() || body.split(/\s+/).slice(0, 8).join(' ') || 'Untitled');
     if (media) losses.push({ code: 'media', subject: 'media', title });
     const extension = directText(firstChild(meta ?? EMPTY_ELEMENT, 'FileExtension'));
+    const templateKind = templateKinds.get(directText(firstChild(element, 'DefaultChildTemplateUUID')));
     return {
       id,
       type: media ? 'media' : binderType === 'Text' ? 'text' : 'folder',
@@ -287,6 +440,15 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
       ...(label === undefined ? {} : { label }),
       ...(status === undefined ? {} : { status }),
       keywords,
+      customMetadata,
+      references,
+      collections: [...new Set([...(collectionNamesByMember.get(id) ?? []), ...(collectionNamesByMember.get(legacyId) ?? [])])],
+      bookmarked: bookmarks.has(id),
+      ...(() => {
+        const icon = directText(firstChild(meta ?? EMPTY_ELEMENT, 'IconFileName'));
+        return icon === '' ? {} : { icon };
+      })(),
+      ...(templateKind === undefined ? {} : { templateKind }),
       includeInCompile: include,
       ...(extension === '' ? {} : { mediaExtension: extension }),
       children,
@@ -295,6 +457,17 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
 
   const binder = firstChild(root, 'Binder');
   if (binder === undefined) return { ok: false, error: { kind: 'empty' } };
+  const collectTemplates = (element: XmlElement): void => {
+    const id = element.attributes.find((attribute) => attribute.local === 'UUID')?.value ?? '';
+    const meta = firstChild(element, 'MetaData');
+    const hint = `${directText(firstChild(element, 'Title'))}\n${directText(firstChild(meta ?? EMPTY_ELEMENT, 'IconFileName'))}`;
+    const kind = templateKindOf(hint);
+    if (id !== '' && kind !== undefined) templateKinds.set(id, kind);
+    for (const child of childElements(firstChild(element, 'Children') ?? EMPTY_ELEMENT, 'BinderItem')) collectTemplates(child);
+  };
+  for (const item of childElements(binder, 'BinderItem')) {
+    if (directText(firstChild(item, 'Title')) === 'Template Sheets') collectTemplates(item);
+  }
   const manuscript: ScrivenerNode[] = [];
   const research: ScrivenerNode[] = [];
   let templateSheets = 0;
@@ -320,5 +493,6 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
   losses.push({ code: 'compile-metadata', count: 1 });
   if (manuscript.length === 0 && research.length === 0) return { ok: false, error: { kind: 'empty' } };
   const base = scrivx.slice(scrivx.lastIndexOf('/') + 1).replace(/\.scrivx$/i, '');
-  return { ok: true, value: { version, ...(creator === undefined ? {} : { creator }), title: base, manuscript: normaliseTree(manuscript), research: normaliseTree(research), labels, statuses, templateSheets, trash, trashNodes: normaliseTree(trashNodes), assets, assetData, losses, scanExtra } };
+  const writingHistory = archive.entries.some((entry) => /(^|\/)Files\/writing\.history(\.xml)?$/i.test(entry.path));
+  return { ok: true, value: { version, ...(creator === undefined ? {} : { creator }), title: base, manuscript: normaliseTree(manuscript), research: normaliseTree(research), labels, statuses, templateSheets, trash, trashNodes: normaliseTree(trashNodes), collections: collectionInfo.collections, savedSearches: collectionInfo.savedSearches, ...(targets === undefined ? {} : { targets }), documentTargets, writingHistory, assets, assetData, losses, scanExtra } };
 }
