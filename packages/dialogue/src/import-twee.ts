@@ -283,15 +283,61 @@ function parseAttributes(text: string): ReadonlyMap<string, string> {
   return attrs;
 }
 
+interface RawTextRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** The regions a browser treats as script/style raw text. Other Twine-looking markup inside them is text, never structure. */
+function rawTextRanges(text: string, lower: string): RawTextRange[] {
+  const ranges: RawTextRange[] = [];
+  for (const tag of ['script', 'style']) {
+    const needle = `<${tag}`;
+    const closeNeedle = `</${tag}>`;
+    let at = 0;
+    for (;;) {
+      const open = lower.indexOf(needle, at);
+      if (open < 0) break;
+      const next = text[open + needle.length] ?? '';
+      if (!/[\s>/]/.test(next)) {
+        at = open + needle.length;
+        continue;
+      }
+      const endOpen = tagEnd(text, open);
+      if (endOpen < 0) {
+        ranges.push({ start: open, end: text.length });
+        break;
+      }
+      const selfClosing = text.slice(Math.max(open, endOpen - 1), endOpen).includes('/');
+      if (selfClosing) {
+        at = endOpen + 1;
+        continue;
+      }
+      const close = lower.indexOf(closeNeedle, endOpen + 1);
+      if (close < 0) {
+        ranges.push({ start: open, end: text.length });
+        break;
+      }
+      const end = close + closeNeedle.length;
+      ranges.push({ start: open, end });
+      at = end;
+    }
+  }
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
 /** Forward-only element extraction for the fixed Twine tags. It never evaluates script or style bodies. */
 function htmlElements(text: string, tag: string): HtmlElementSlice[] {
   const lower = text.toLowerCase();
   const needle = `<${tag}`;
   const closeNeedle = `</${tag}>`;
+  const raw = tag === 'script' || tag === 'style' ? [] : rawTextRanges(text, lower);
+  const inRaw = (position: number): boolean => raw.some((range) => position >= range.start && position < range.end);
   const out: HtmlElementSlice[] = [];
   let at = 0;
   for (;;) {
-    const open = lower.indexOf(needle, at);
+    let open = lower.indexOf(needle, at);
+    while (open >= 0 && inRaw(open)) open = lower.indexOf(needle, open + needle.length);
     if (open < 0) break;
     const next = text[open + needle.length] ?? '';
     if (!/[\s>/]/.test(next)) {
@@ -306,7 +352,8 @@ function htmlElements(text: string, tag: string): HtmlElementSlice[] {
       at = endOpen + 1;
       continue;
     }
-    const close = lower.indexOf(closeNeedle, endOpen + 1);
+    let close = lower.indexOf(closeNeedle, endOpen + 1);
+    while (close >= 0 && inRaw(close)) close = lower.indexOf(closeNeedle, close + closeNeedle.length);
     if (close < 0) break;
     out.push({
       attrs: parseAttributes(text.slice(open + needle.length, endOpen)),
@@ -684,7 +731,7 @@ function stripHarlowe(text: string, counts: Counts): string {
     let after = close + 1;
     while (/\s/.test(text[after] ?? '')) after += 1;
     let hook: string | undefined;
-    if (text[after] === '[') {
+    if (text[after] === '[' && text[after + 1] !== '[') {
       const endHook = matchingDelimiter(text, after, '[', ']');
       if (endHook >= 0) {
         hook = text.slice(after + 1, endHook);
@@ -802,12 +849,12 @@ function scanPassage(text: string, counts: Counts, reading: TweeReading, countOn
       const end = text.indexOf(']]', i + 2);
       const inner = end < 0 ? '' : text.slice(i + 2, end);
       if (end >= 0 && inner !== '' && !inner.includes('\n')) {
-        flush(i);
         const setter = inner.indexOf('][');
         if (setter >= 0 && reading !== 'sugarcube-2') {
           i += 1;
           continue;
         }
+        flush(i);
         if (setter >= 0) counts.macros += 1;
         const link = splitLink(setter < 0 ? inner : inner.slice(0, setter));
         if (!countOnly) pieces.push({ kind: 'link', link });

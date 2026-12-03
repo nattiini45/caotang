@@ -201,6 +201,17 @@ describe('published Twine HTML', () => {
     expect(story?.plan.container?.body).toContain('Damp & cold.');
   });
 
+  it('does not let a story closing-tag string inside a script truncate the story', () => {
+    const tricky = html.replace('alert(1)', 'const s = "<\/tw-storydata><tw-passagedata name=\'Phantom\'>bad</tw-passagedata>";');
+    const result = readTwineImport(tricky, 'library.html');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const story = result.value.stories[0];
+    expect(story?.plan.report.passages).toBe(2);
+    expect(story?.plan.container?.body).not.toContain('Phantom');
+    expect(story?.plan.container?.body).toContain('Damp & cold.');
+  });
+
   it('reads every story in an archive for the preview to choose between', () => {
     const one = html.replace('name="Library"', 'name="One"');
     const two = html.replace('name="Library"', 'name="Two"').replace('ifid="ABC"', 'ifid="DEF"');
@@ -246,6 +257,13 @@ describe('published Twine HTML', () => {
 });
 
 describe('Harlowe, Chapbook and Snowman logic', () => {
+  it('does not mistake a shared link after a macro for a Harlowe hook', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(set: $x to 1) [[Choose the next passage->B]]\n\n:: B\nDone.\n');
+    expect(plan.container?.body).toContain('+ [Choose the next passage] -> B');
+    expect(plan.report.choices).toBe(1);
+    expect(plan.report.strippedMacros).toBe(1);
+  });
+
   it('keeps the visible hook text of a click-goto choice', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(click-goto: "B")[Open the door]\n\n:: B\nDone.\n');
     expect(plan.container?.body).toContain('Open the door');
@@ -284,8 +302,9 @@ describe('Harlowe, Chapbook and Snowman logic', () => {
   });
 
   it('keeps a non-SugarCube link setter as text rather than hiding its logic', () => {
-    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n[[Walk away|B][$left to true]]\n\n:: B\nDone.\n');
-    expect(plan.container?.body).toContain('[[Walk away\\|B][$left to true]]');
+    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nBefore [[Walk away|B][$left to true]] after\n\n:: B\nDone.\n');
+    expect(plan.container?.body).toContain('Before [[Walk away\\|B][$left to true]] after');
+    expect((plan.container?.body.match(/Before/g) ?? [])).toHaveLength(1);
     expect(plan.report.choices).toBe(0);
   });
 
