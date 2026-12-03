@@ -93,7 +93,7 @@ describe('outline elements (Send Outline to Script)', () => {
     const lines = describeFdxImport(script).join('\n');
     expect(lines).toContain('5 outline elements and act breaks made sections, which become folders.');
     expect(lines).toContain('1 scene title used as binder title');
-    expect(lines).toContain('2 scene colours kept as binder labels');
+    expect(lines).toContain('2 scene colours offered as binder labels');
   });
 });
 

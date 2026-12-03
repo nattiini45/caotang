@@ -82,7 +82,7 @@ const IMPORT_TREE_DOCUMENT_KINDS = ['screenplay', 'av-script', 'comic-script'] a
 const IMPORT_TREE_FOLDER_KINDS = ['show', 'storyboard'] as const;
 
 /** A codex row: a `codex.importBatch` entry that may name an imported document by its index (`node`). */
-export type ImportTreeCodexEntry = Omit<CodexImportBatchEntry, 'attachTo' | 'page'> & { node?: number; attachTo?: string; page?: number; visualRefs?: string[]; alsoAttach?: number[] };
+export type ImportTreeCodexEntry = Omit<CodexImportBatchEntry, 'attachTo' | 'page' | 'cite'> & { node?: number; attachTo?: string; page?: number; cite?: CodexImportBatchEntry['cite']; unattached?: true; visualRefs?: string[]; alsoAttach?: number[] };
 
 export type ImportTreePicture = { ref: string; stagingId: string; alt?: string; caption?: string };
 
@@ -387,6 +387,8 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
           const extra = entry['alsoAttach'];
           if (!Array.isArray(extra) || extra.length > 20 || new Set(extra).size !== extra.length || extra.some((at) => typeof at !== 'number' || !Number.isInteger(at) || nodes[at]?.type !== 'document')) {
             failures.push({ target: `codex.entries[${index}].alsoAttach`, code: 'invalid-params', message: `codex.entries[${index}]: alsoAttach must name imported documents, once each` });
+          } else if (entry['unattached'] === true && extra.length > 0) {
+            failures.push({ target: `codex.entries[${index}].alsoAttach`, code: 'invalid-params', message: `codex.entries[${index}]: an unattached entry names no imported document` });
           } else alsoAttach.set(index, extra as number[]);
         }
         if (!isRecord(entry) || entry['node'] === undefined) {
@@ -409,15 +411,15 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       }
       if (failures.length === 0) {
         const projected = projectedSnapshot(snapshot, destination.value.id, nodes);
-        const checked = codexImportBatch.validate({ entries: mapped, ...(rawCodex['pages'] === undefined ? {} : { pages: rawCodex['pages'] }) }, projected);
+        const checked = codexImportBatch.validate({ entries: mapped, ...(rawCodex['pages'] === undefined ? {} : { pages: rawCodex['pages'] }) }, projected, { allowUnattached: true });
         if (!checked.ok) {
           return { ok: false, error: { ...checked.error, message: `codex: ${checked.error.message}`, target: checked.error.target === undefined ? 'codex' : `codex.${checked.error.target}` } };
         }
         codex = {
           entries: checked.value.entries.map((entry, index) => {
-            const { attachTo, ...rest } = entry;
             const refs = visualRefs.get(index);
             const extra = alsoAttach.get(index);
+            const { attachTo, ...rest } = entry;
             const withRefs = { ...rest, ...(refs === undefined ? {} : { visualRefs: refs }), ...(extra === undefined ? {} : { alsoAttach: extra }) };
             if (attachTo?.startsWith(PENDING_IMPORT_PREFIX) === true) return { ...withRefs, node: Number(attachTo.slice(PENDING_IMPORT_PREFIX.length)) };
             return attachTo === undefined ? withRefs : { ...withRefs, attachTo };

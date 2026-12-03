@@ -64,6 +64,7 @@ export const CODEX_IMPORT_ENTRY_KEYS = [
   'relations',
   'attachTo',
   'page',
+  'unattached',
   'cite',
 ] as const;
 const PAGE_KEYS = ['title', 'body'] as const;
@@ -73,6 +74,20 @@ const CITE_KEYS = ['from', 'to', 'quote'] as const;
 const DEFAULT_PAGE_PARENT = 'research';
 
 const codePoints = (text: string): number => [...text].length;
+
+/** The internal shape the nested `binder.importTree` validation may produce: the public batch entries, plus a writer-confirmed row with no citation. */
+export type CodexImportBatchEntryWithUnattached = Omit<CodexImportBatchEntry, 'cite'> & {
+  readonly unattached?: true;
+  readonly cite?: CodexImportBatchEntry['cite'];
+};
+export type CodexImportBatchParamsWithUnattached = Omit<CodexImportBatchParams, 'entries'> & { readonly entries: CodexImportBatchEntryWithUnattached[] };
+
+type CodexImportBatchValidate = {
+  (params: unknown, snapshot: ValidationSnapshot): Result<CodexImportBatchParams, CommandError>;
+  (params: unknown, snapshot: ValidationSnapshot, options: { readonly allowUnattached: true }): Result<CodexImportBatchParamsWithUnattached, CommandError>;
+};
+
+
 
 /** The parent the pages are created under, resolved and checked. Absent means research. */
 function pageParentOf(snapshot: ValidationSnapshot, params: Record<string, unknown>, creating: boolean): Result<string, CommandError> {
@@ -172,13 +187,17 @@ function validatePages(value: unknown, failures: PerOpFailure[]): (CodexImportPa
   return pages;
 }
 
-export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
+type CodexImportBatchDescriptor = Omit<CommandDescriptor<CodexImportBatchParams>, 'validate'> & {
+  readonly validate: CodexImportBatchValidate;
+};
+
+export const codexImportBatch: CodexImportBatchDescriptor = {
   mutates: 'project',
   // The writer's own import, from the app. An agent imports through `codex.import`, which keeps its 20-entry cap.
   agentRisk: 'never',
   // One restore for the whole batch: every entry it created and every page it made go, newest first.
   undo: 'compensable',
-  validate: (params, snapshot): Result<CodexImportBatchParams, CommandError> => {
+  validate: ((params, snapshot, options?: { readonly allowUnattached?: boolean }): Result<CodexImportBatchParamsWithUnattached, CommandError> => {
     const p = requireDeclaredParams('codex.importBatch', params);
     if (!p.ok) return p;
     const list = p.value['entries'];
@@ -208,7 +227,7 @@ export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
       return [...terms, ...aliases];
     }));
     const nodes = new Map(snapshot.manifest.tree.map((node) => [node.id, node] as const));
-    const entries: CodexImportBatchEntry[] = [];
+    const entries: CodexImportBatchEntryWithUnattached[] = [];
 
     for (const [index, raw] of list.entries()) {
       const target = `entries[${index}]`;
@@ -299,44 +318,54 @@ export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
       if (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') fail(`caseSensitive must be a boolean, got ${showValue(caseSensitive)}`, 'caseSensitive');
 
       // The one document the entry attaches to and cites: an existing document, or a page of this batch. Exactly one.
+      // `binder.importTree` alone may pass a writer-confirmed metadata row as unattached (a SmartType name no scene quotes);
+      // the public batch command still refuses that shape, because an unattached row has no text citation.
       const attachTo = raw['attachTo'];
       const page = raw['page'];
+      const unattached = raw['unattached'] === true;
+      if (raw['unattached'] !== undefined && raw['unattached'] !== true) fail('unattached must be true when present', 'unattached');
+      if (unattached && options?.allowUnattached !== true) fail('unattached entries are not valid in this import; every entry cites a document or page', 'unattached');
+      if (unattached && (attachTo !== undefined || page !== undefined || raw['cite'] !== undefined)) fail('an unattached entry names no document, page or citation', 'unattached');
       let body: string | undefined;
-      if ((attachTo === undefined) === (page === undefined)) {
-        fail('names neither a document nor a page to attach to, or names both', undefined, 'name the existing document with attachTo, or the page this import creates with page');
-      } else if (attachTo !== undefined) {
-        const node = typeof attachTo === 'string' ? nodes.get(attachTo) : undefined;
-        if (node === undefined) fail(`attachTo names no node of this project (${showValue(attachTo)})`, 'attachTo', 'use binder.read_tree to list valid ids', 'not-found');
-        else if (node.type !== 'document') fail(`attachTo "${node.id}" is a ${node.type}; an entry attaches to the document that names it`, 'attachTo');
-        else body = snapshot.documents.get(node.id)?.body;
-        if (node !== undefined && node.type === 'document' && body === undefined) fail(`the body of "${node.id}" is not loaded, so the citation cannot be checked`, 'attachTo', undefined, 'not-found');
-      } else if (typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page >= pages.length) {
-        fail(`page must be the index of one of the ${pages.length} pages, got ${showValue(page)}`, 'page');
-      } else if (pages[page] === undefined) {
-        fail(`page ${page} is refused itself (see pages[${page}])`, 'page');
-      } else {
-        body = pages[page]!.body;
+      if (!unattached) {
+        if ((attachTo === undefined) === (page === undefined)) {
+          fail('names neither a document nor a page to attach to, or names both', undefined, 'name the existing document with attachTo, or the page this import creates with page');
+        } else if (attachTo !== undefined) {
+          const node = typeof attachTo === 'string' ? nodes.get(attachTo) : undefined;
+          if (node === undefined) fail(`attachTo names no node of this project (${showValue(attachTo)})`, 'attachTo', 'use binder.read_tree to list valid ids', 'not-found');
+          else if (node.type !== 'document') fail(`attachTo "${node.id}" is a ${node.type}; an entry attaches to the document that names it`, 'attachTo');
+          else body = snapshot.documents.get(node.id)?.body;
+          if (node !== undefined && node.type === 'document' && body === undefined) fail(`the body of "${node.id}" is not loaded, so the citation cannot be checked`, 'attachTo', undefined, 'not-found');
+        } else if (typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page >= pages.length) {
+          fail(`page must be the index of one of the ${pages.length} pages, got ${showValue(page)}`, 'page');
+        } else if (pages[page] === undefined) {
+          fail(`page ${page} is refused itself (see pages[${page}])`, 'page');
+        } else {
+          body = pages[page]!.body;
+        }
       }
 
       // The citation: a verbatim slice of that document, at most 300 characters (codex.md §2).
       const cite = raw['cite'];
       let citation: CodexImportBatchEntry['cite'] | undefined;
-      if (!isRecord(cite)) {
-        fail(`cite must be {from, to, quote}, got ${showValue(cite)}`, 'cite', 'cite the first passage of the document that names the entry');
-      } else if (Object.keys(cite).some((key) => !(CITE_KEYS as readonly string[]).includes(key))) {
-        fail('cite carries only from, to and quote', 'cite');
-      } else {
-        const { from, to, quote } = cite;
-        if (typeof from !== 'number' || !Number.isInteger(from) || from < 0 || typeof to !== 'number' || !Number.isInteger(to) || to < from) {
-          fail(`cite needs whole offsets with 0 ≤ from ≤ to, got from ${showValue(from)} and to ${showValue(to)}`, 'cite');
-        } else if (typeof quote !== 'string' || quote.length === 0) {
-          fail('cite.quote must be the non-empty text at [from, to)', 'cite');
-        } else if (codePoints(quote) > CODEX_SOURCE_QUOTE_MAX) {
-          fail(`cite.quote is ${codePoints(quote)} characters, limit ${CODEX_SOURCE_QUOTE_MAX}`, 'cite', undefined, 'limit-exceeded');
-        } else if (body !== undefined && body.slice(from, to) !== quote) {
-          fail(`cite.quote is not the text at [${from}, ${to}) of the document it cites`, 'cite', 'locate the passage again in the body the entry attaches to');
+      if (!unattached) {
+        if (!isRecord(cite)) {
+          fail(`cite must be {from, to, quote}, got ${showValue(cite)}`, 'cite', 'cite the first passage of the document that names the entry');
+        } else if (Object.keys(cite).some((key) => !(CITE_KEYS as readonly string[]).includes(key))) {
+          fail('cite carries only from, to and quote', 'cite');
         } else {
-          citation = { from, to, quote };
+          const { from, to, quote } = cite;
+          if (typeof from !== 'number' || !Number.isInteger(from) || from < 0 || typeof to !== 'number' || !Number.isInteger(to) || to < from) {
+            fail(`cite needs whole offsets with 0 ≤ from ≤ to, got from ${showValue(from)} and to ${showValue(to)}`, 'cite');
+          } else if (typeof quote !== 'string' || quote.length === 0) {
+            fail('cite.quote must be the non-empty text at [from, to)', 'cite');
+          } else if (codePoints(quote) > CODEX_SOURCE_QUOTE_MAX) {
+            fail(`cite.quote is ${codePoints(quote)} characters, limit ${CODEX_SOURCE_QUOTE_MAX}`, 'cite', undefined, 'limit-exceeded');
+          } else if (body !== undefined && body.slice(from, to) !== quote) {
+            fail(`cite.quote is not the text at [${from}, ${to}) of the document it cites`, 'cite', 'locate the passage again in the body the entry attaches to');
+          } else {
+            citation = { from, to, quote };
+          }
         }
       }
 
@@ -389,8 +418,8 @@ export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
         ...(exclude === undefined ? {} : { exclude }),
         ...(keywords === undefined ? {} : { keywords }),
         ...(relations === undefined || relations.length === 0 ? {} : { relations }),
-        ...(attachTo === undefined ? { page: page as number } : { attachTo: attachTo as string }),
-        cite: citation!,
+        ...(unattached ? { unattached: true as const } : attachTo === undefined ? { page: page as number } : { attachTo: attachTo as string }),
+        ...(citation === undefined ? {} : { cite: citation }),
       });
     }
 
@@ -402,5 +431,6 @@ export const codexImportBatch: CommandDescriptor<CodexImportBatchParams> = {
       ...(pages.length === 0 ? {} : { pages: pages as CodexImportPage[] }),
       ...(pages.length === 0 && p.value['parentId'] === undefined ? {} : { parentId: parent.value }),
     });
-  },
+  // The implementation builds the wider internal shape; the overloads keep the public two-argument call at the cited-entry contract.
+  }) as CodexImportBatchValidate,
 };

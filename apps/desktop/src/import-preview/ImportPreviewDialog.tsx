@@ -215,7 +215,7 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
   const held = useMemo(() => (session.state.manifest.codex ?? []).flatMap((entry) => [entry.name, ...entry.aliases]), [session.state.manifest.codex]);
   const colliding = useMemo(() => collisions(codexRows, held), [codexRows, held]);
   // What each codex row will do, the same answers Import sends: a row that starts skipped is not imported text.
-  const codexDecided = useMemo(() => Object.fromEntries(codexRows.map((row) => [row.id, codexAnswers[row.id] ?? defaultCodexAnswer(row.id, colliding)])), [codexRows, codexAnswers, colliding]);
+  const codexDecided = useMemo(() => Object.fromEntries(codexRows.map((row) => [row.id, codexAnswers[row.id] ?? defaultCodexAnswer(row.id, colliding, row.initialAction)])), [codexRows, codexAnswers, colliding]);
   const answerRefusal = useMemo(() => codexBatchRefusal(codexRows, codexDecided), [codexRows, codexDecided]);
   const commitRefusal = plan?.refusal ?? answerRefusal;
   // A codex description and page are imported text too, so they are scanned beside the tree's bodies, notes and synopses (#54).
@@ -493,12 +493,13 @@ export default function ImportPreviewDialog({ session, request, helpers }: { ses
                 <table className="import-preview-table">
                   <tbody>
                     {codexRows.map((row) => {
-                      const answer = codexAnswers[row.id] ?? defaultCodexAnswer(row.id, colliding);
+                      const answer = codexAnswers[row.id] ?? defaultCodexAnswer(row.id, colliding, row.initialAction);
                       return (
                         <tr key={row.id}>
                           <th scope="row">
                             {row.name}
                             {colliding.has(row.id) ? <span className="import-preview-warn"><Trans> already in the codex</Trans></span> : null}
+                            {row.includePolicy === 'manual' ? <span className="import-preview-warn"><Trans> — Manual: never sent by detection alone</Trans></span> : null}
                           </th>
                           <td>
                             <select aria-label={t`Type of ${{ name: row.name }}`} value={codexTypes[row.id] ?? row.type} onChange={(event) => {

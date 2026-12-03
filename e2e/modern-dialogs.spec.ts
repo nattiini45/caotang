@@ -8,6 +8,7 @@ import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
 import { NO_PIN } from './classic-pin.js';
 import { binderTitle, waitForSaved } from './support.js';
+import { bigPhoto } from './pictures-support.js';
 
 /**
  * Modern's dialogs, menus, notices and projects screen (M10, #311; modern-interface.md §6, §7.6, §8.2, §8.3, §8.6, §9.5): in Modern
@@ -227,7 +228,7 @@ test('Import and More disclosures dismiss without swallowing the next action or 
   await importSummary.click();
   const fdx = '<FinalDraft DocumentType="Script" Version="3"><Content><Paragraph Type="Scene Heading"><Text>INT. HARBOUR - NIGHT</Text></Paragraph></Content></FinalDraft>';
   await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'harbour.fdx', mimeType: 'application/xml', buffer: Buffer.from(fdx) });
-  const dialog = page.getByRole('dialog', { name: 'Import this Final Draft script?' });
+  const dialog = page.getByRole('dialog', { name: 'Import “harbour.fdx”' });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -498,27 +499,20 @@ test('the Recovery and Encoding dialogs a bundle import asks are glass, keep the
   await expect(encoding).toBeHidden();
 });
 
-test('a Choice dialog (the Final Draft import question) is glass, keeps the focus inside, and every control in it is 44 px', { tag: '@modern' }, async ({ page }) => {
+test('a Choice dialog is glass, keeps the focus inside, and every control in it is 44 px', { tag: '@modern' }, async ({ page }) => {
   await start(page);
   await projectWithScene(page, 'Harbour Book');
-  const fdx = [
-    '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>',
-    '<FinalDraft DocumentType="Script" Template="No" Version="3">',
-    '  <Content>',
-    '    <Paragraph Type="Scene Heading"><Text>INT. HARBOUR - NIGHT</Text></Paragraph>',
-    '    <Paragraph Type="Action"><Text>The boat waits.</Text></Paragraph>',
-    '  </Content>',
-    '</FinalDraft>',
-  ].join('\n');
-  await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'harbour.fdx', mimeType: 'application/xml', buffer: Buffer.from(fdx, 'utf8') });
-  const choice = page.getByRole('dialog', { name: 'Import this Final Draft script?' });
+  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
+  const photo = await bigPhoto(page, 'wide.jpg', '#a33');
+  await page.getByTestId('pictures-file-input').setInputFiles([photo]);
+  const choice = page.getByRole('dialog', { name: 'This picture is large' });
   // Focus starts on Cancel in every engine (#347), so Enter never takes an answer; the first answer is the one filled primary (#362).
   await expect(choice.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(choice.getByRole('button', { name: 'Import' })).toHaveClass(/is-primary/);
-  await expect(choice.locator('.confirm-actions > button')).toHaveText(['Cancel', 'Import']);
+  await expect(choice.getByRole('button', { name: 'Keep originals' })).toHaveClass(/is-primary/);
+  await expect(choice.locator('.confirm-actions > button')).toHaveText(['Cancel', 'Keep originals', 'Store 4096 px working copies']);
   await settle(page);
   const cancelBox = await choice.getByRole('button', { name: 'Cancel' }).boundingBox();
-  const importBox = await choice.getByRole('button', { name: 'Import', exact: true }).boundingBox();
+  const importBox = await choice.getByRole('button', { name: 'Keep originals' }).boundingBox();
   expect(importBox?.x).toBeGreaterThan((cancelBox?.x ?? 0) + (cancelBox?.width ?? 0));
   await expectModernDialog(page, choice, 'dialog.confirm[open]');
   await page.keyboard.press('Escape');
@@ -576,17 +570,18 @@ test('Classic Confirm and Choice dialogs put Cancel first and keep the action on
   await page.goto('/');
   await page.getByLabel('Project name').fill('Classic Order');
   await page.getByRole('button', { name: 'Create project' }).click();
-  const fdx = '<FinalDraft DocumentType="Script" Version="3"><Content><Paragraph Type="Scene Heading"><Text>INT. HARBOUR - NIGHT</Text></Paragraph></Content></FinalDraft>';
-  await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'harbour.fdx', mimeType: 'application/xml', buffer: Buffer.from(fdx) });
-  const choice = page.getByRole('dialog', { name: 'Import this Final Draft script?' });
-  await expect(choice.locator('.confirm-actions > button')).toHaveText(['Cancel', 'Import']);
+  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
+  const photo = await bigPhoto(page, 'wide.jpg', '#a33');
+  await page.getByTestId('pictures-file-input').setInputFiles([photo]);
+  const choice = page.getByRole('dialog', { name: 'This picture is large' });
+  await expect(choice.locator('.confirm-actions > button')).toHaveText(['Cancel', 'Keep originals', 'Store 4096 px working copies']);
   await expect(choice.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(choice.getByRole('button', { name: 'Import', exact: true })).toHaveClass(/is-primary/);
+  await expect(choice.getByRole('button', { name: 'Keep originals' })).toHaveClass(/is-primary/);
   const cancelBox = await choice.getByRole('button', { name: 'Cancel' }).boundingBox();
-  const importBox = await choice.getByRole('button', { name: 'Import', exact: true }).boundingBox();
+  const importBox = await choice.getByRole('button', { name: 'Keep originals' }).boundingBox();
   expect(importBox?.x).toBeGreaterThan((cancelBox?.x ?? 0) + (cancelBox?.width ?? 0));
   await page.keyboard.press('Tab');
-  await expect(choice.getByRole('button', { name: 'Import', exact: true })).toBeFocused();
+  await expect(choice.getByRole('button', { name: 'Keep originals' })).toBeFocused();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('button', { name: 'Remove Classic Order from this browser', exact: true }).click();

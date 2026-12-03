@@ -33,6 +33,7 @@ import type { TextBundleInspection, TextBundleResult } from '@caotang/import-tex
 import type { ObsidianOptions, ObsidianResult } from '@caotang/import-obsidian';
 import type { ScrivenerResult } from '@caotang/import-scrivener';
 import type { TwineReadResult } from '@caotang/dialogue';
+import type { FdxImportedScript, ImportedScript } from '@caotang/screenplay';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
@@ -75,7 +76,8 @@ export type ReaderOpen =
   | { readonly kind: 'open'; readonly reader: 'obsidian-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
   | { readonly kind: 'open'; readonly reader: 'obsidian-zip'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'scrivener-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'scrivener-zip'; readonly bytes: Uint8Array };
+  | { readonly kind: 'open'; readonly reader: 'scrivener-zip'; readonly bytes: Uint8Array }
+  | { readonly kind: 'open'; readonly reader: 'screenplay'; readonly bytes: Uint8Array; readonly format: 'fountain' | 'fdx' };
 
 /** Reads the cached input again with these options. A text read decodes and builds blocks; an RTF read parses. */
 export type ReaderRead =
@@ -102,7 +104,14 @@ export type ReaderRead =
   | { readonly kind: 'read'; readonly reader: 'textbundle' }
   | { readonly kind: 'read'; readonly reader: 'textbundle-inspect' }
   | { readonly kind: 'read'; readonly reader: 'obsidian'; readonly options?: ObsidianOptions }
-  | { readonly kind: 'read'; readonly reader: 'scrivener'; readonly projectPath?: string };
+  | { readonly kind: 'read'; readonly reader: 'scrivener'; readonly projectPath?: string }
+  | { readonly kind: 'read'; readonly reader: 'screenplay' };
+
+/** A screenplay read: the format's imported script, or the reason the bytes could not be decoded or were too large. */
+export type ScreenplayReadResult =
+  | { readonly ok: true; readonly format: 'fountain'; readonly script: ImportedScript }
+  | { readonly ok: true; readonly format: 'fdx'; readonly script: FdxImportedScript }
+  | { readonly ok: false; readonly error: { readonly code: 'too-large' | 'undecoded' | 'empty'; readonly message: string } };
 
 /** An RTF or `.rtfd` read's result, with its error flattened to a code and a message so it survives the clone. */
 export type SerializableRtfResult =
@@ -134,7 +143,8 @@ export type ReaderResult =
   | { readonly kind: 'textbundle'; readonly result: TextBundleResult }
   | { readonly kind: 'textbundle-inspect'; readonly result: TextBundleInspection }
   | { readonly kind: 'obsidian'; readonly result: ObsidianResult }
-  | { readonly kind: 'scrivener'; readonly result: ScrivenerResult };
+  | { readonly kind: 'scrivener'; readonly result: ScrivenerResult }
+  | { readonly kind: 'screenplay'; readonly result: ScreenplayReadResult };
 
 /**
  * A captions read: the decode's own answer and the parse of its text, or the decode's refusal unchanged (the encoding ask, the size

@@ -132,8 +132,12 @@ test('a Fountain-only TextBundle routes to the screenplay importer without touch
   });
   await page.locator('input[type="file"][aria-label="TextPack file"]').setInputFiles({ name: 'script.textpack', mimeType: 'application/zip', buffer });
 
-  await expect.poll(() => traceNames(page)).toContain('screenplay.import');
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  const dialog = page.getByRole('dialog', { name: 'Import “script.textpack”' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import 1 scene' }).click();
+  await waitForSaved(page);
+  await expect.poll(() => traceNames(page)).toContain('binder.importTree');
+  expect(await traceNames(page)).not.toContain('screenplay.import');
 });
 
 test('a mixed archive imports its Markdown notes and Fountain bundle together, in source order', async ({ page }) => {

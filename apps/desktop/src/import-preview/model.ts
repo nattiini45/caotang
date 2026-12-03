@@ -168,12 +168,16 @@ export interface PreviewCodexRow {
   readonly aliases?: readonly string[];
   /** The include policy the source asks for: a private entity is `'manual'`, never detected into a prompt. */
   readonly includePolicy?: string;
+  /** The answer the row starts with when the source makes it opt-in rather than automatic (Final Draft's optional seeds). */
+  readonly initialAction?: 'import' | 'skip';
   /** Picture refs (`import:…`) the entry uses as visual references after the import stores them. */
   readonly visualRefs?: readonly string[];
   /** Outgoing typed relations to other rows, by their source names (Scapple arrows). */
   readonly relations?: readonly { readonly target: string; readonly targetRowId?: string }[];
   /** Preview node ids of imported research documents this entry also attaches to. */
   readonly attachmentNodes?: readonly string[];
+  /** The row is a named entry even when no imported document quotes it (a Final Draft SmartType seed). */
+  readonly allowUnattached?: boolean;
   /**
    * The row's page is its own text and is created even when the name also appears in the imported documents (a Kanka entity,
    * whose name is in the world-history index). Without it, a name found in the tree is cited there and no page is made.
@@ -556,7 +560,7 @@ export function scanTree(tree: readonly PreviewNode[], helpers: PreviewHelpers, 
 export function codexScanExtra(rows: readonly PreviewCodexRow[], answers: Readonly<Record<string, CodexAnswer>>): readonly ScanExtra[] {
   const parts: ScanExtra[] = [];
   for (const row of rows) {
-    const answer = answers[row.id] ?? { action: 'import' as const };
+    const answer = answers[row.id] ?? (row.initialAction === 'skip' ? { action: 'skip' as const } : { action: 'import' as const });
     if (answer.action === 'skip') continue;
     const name = answer.action === 'rename' && answer.name.trim() !== '' ? answer.name.trim() : row.name;
     if (answer.action !== 'page') {
@@ -605,8 +609,8 @@ export function collisions(rows: readonly PreviewCodexRow[], held: readonly stri
 }
 
 /** The answer a row starts with: Skip when it collides, Import otherwise. Never a merge. */
-export function defaultCodexAnswer(rowId: string, colliding: ReadonlySet<string>): CodexAnswer {
-  return colliding.has(rowId) ? { action: 'skip' } : { action: 'import' };
+export function defaultCodexAnswer(rowId: string, colliding: ReadonlySet<string>, initialAction?: 'import' | 'skip'): CodexAnswer {
+  return colliding.has(rowId) || initialAction === 'skip' ? { action: 'skip' } : { action: 'import' };
 }
 
 /** The batch shape the chosen codex answers would send, counted before Import so the bus never has to refuse the write. */
@@ -615,7 +619,7 @@ export function codexBatchRefusal(rows: readonly PreviewCodexRow[], answers: Rea
   let pages = 0;
   let text = 0;
   for (const row of rows) {
-    const answer = answers[row.id] ?? { action: 'import' as const };
+    const answer = answers[row.id] ?? (row.initialAction === 'skip' ? { action: 'skip' as const } : { action: 'import' as const });
     if (answer.action === 'skip') continue;
     if (answer.action === 'page') {
       if (row.page !== undefined) {
@@ -822,7 +826,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   // The codex rows, by the writer's answers. Identity-carrying relations resolve here, after skips and renames are known.
   const rowOutcomes = new Map<string, string>();
   for (const row of input.codexRows) {
-    const answer = input.codexAnswers[row.id] ?? { action: 'import' as const };
+    const answer = input.codexAnswers[row.id] ?? (row.initialAction === 'skip' ? { action: 'skip' as const } : { action: 'import' as const });
     if (answer.action === 'skip' || answer.action === 'page') continue;
     const name = answer.action === 'rename' ? answer.name.trim() : row.name;
     if (name !== '') rowOutcomes.set(row.id, name);
@@ -832,7 +836,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   const entries: ImportTreeCodexEntry[] = [];
   const pages: { title: string; body: string }[] = [];
   for (const row of input.codexRows) {
-    const answer = input.codexAnswers[row.id] ?? { action: 'import' };
+    const answer = input.codexAnswers[row.id] ?? (row.initialAction === 'skip' ? { action: 'skip' as const } : { action: 'import' as const });
     if (answer.action === 'skip') continue;
     if (answer.action === 'page') {
       if (row.page !== undefined) pages.push({ title: row.page.title, body: canonicalProse(row.page.body, row.page.title) });
@@ -877,6 +881,10 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       pages.push({ title: row.page.title, body: pageBody });
       const from = pageBody.indexOf(pageQuote);
       entries.push({ ...base, ...(extra.length === 0 ? {} : { alsoAttach: extra }), page: pages.length - 1, cite: { from, to: from + pageQuote.length, quote: pageQuote } });
+      continue;
+    }
+    if (row.allowUnattached === true) {
+      entries.push({ ...base, unattached: true, ...(extra.length === 0 ? {} : { alsoAttach: extra }) });
       continue;
     }
     const rowName = row.name;

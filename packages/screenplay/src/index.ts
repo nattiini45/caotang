@@ -131,7 +131,6 @@ export {
 export {
   FDX_MIME,
   createFdxRenderer,
-  describeFdxImport,
   importFdx,
   lengthInEighths,
   parseFdxParagraphs,
@@ -144,6 +143,7 @@ export {
   type FdxRenderResult,
   type FdxRenderer,
 } from './fdx.js';
+export { describeFdxImport } from './fdx-report.js';
 export {
   FDX_SEEDS_MAX,
   FDX_SEED_DESCRIPTION_MAX,

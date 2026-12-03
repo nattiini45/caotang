@@ -310,7 +310,6 @@
     "e2e/unit/timeline-pictures.spec.ts": 0.0,
     "e2e/unit/timeline-proposals.spec.ts": 0.6,
     "e2e/unit/timeline-view-model.spec.ts": 0.2,
-    "e2e/unit/token-parity.spec.ts": 0.1,
-    "e2e/unit/xml-file.spec.ts": 0.0
+    "e2e/unit/token-parity.spec.ts": 0.1
   }
 }

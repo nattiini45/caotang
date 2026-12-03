@@ -290,6 +290,21 @@ describe('binder.importTree — the apply', () => {
     expect(h.state.manifest.codex ?? []).toEqual([]);
   });
 
+  it('creates an explicitly unattached codex row with no citation, inside the same undo group', async () => {
+    const h = harness();
+    const before = snapshotOf(h.state);
+    const result = await executeAsync(command({
+      nodes: [{ type: 'folder', title: 'C' }, { type: 'document', title: 'S', parent: 0, body: 'The ferry came.' }],
+      codex: { entries: [{ name: 'Mara', type: 'character', unattached: true }] },
+    }), h.bus, h.registry);
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+    const entry = h.state.manifest.codex?.find((candidate) => candidate.name === 'Mara');
+    expect(entry).toMatchObject({ origin: 'import', attachments: [], sources: [] });
+    expect(h.undo.groups()).toHaveLength(1);
+    undoLast(h);
+    expect(snapshotOf(h.state)).toEqual(before);
+  });
+
   it('creates typed relations between codex entries of the same tree import', async () => {
     const h = harness();
     const body = 'Mara meets Tomas.';

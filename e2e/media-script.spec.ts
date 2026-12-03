@@ -6,7 +6,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, treeOf, waitForSaved, writerText } from './support.js';
+import { binderRow, binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, treeOf, waitForSaved } from './support.js';
 
 const PROJECT = 'Night Shift';
 
@@ -59,9 +59,13 @@ test('a whole Fountain file imports as sections and scenes, and the import is on
     buffer: Buffer.from(SCRIPT),
   });
 
-  await expect(page.getByText(new RegExp(`Imported 3 scenes and 3 sections from ${writerText('night.fountain')}`))).toBeVisible();
+  const preview = page.getByRole('dialog', { name: 'Import “night.fountain”' });
+  await expect(preview).toBeVisible();
+  await preview.getByRole('button', { name: 'Import 3 scenes' }).click();
+  await expect(page.getByText(/Imported 3 documents in 3 folders from .*night\.fountain/)).toBeVisible();
   await waitForSaved(page);
-  await expect.poll(() => traceNames(page)).toContain('screenplay.import');
+  await expect.poll(() => traceNames(page)).toContain('binder.importTree');
+  expect(await traceNames(page)).not.toContain('screenplay.import');
 
   const tree = await treeOf(page);
   const actOne = tree.find((node) => node.title === 'Act One');
@@ -90,8 +94,10 @@ test('a Final Draft file saved as UTF-16 imports as its author wrote it (#268)',
     buffer: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(fdx, 'utf16le')]),
   });
 
-  await page.getByRole('dialog', { name: 'Import this Final Draft script?' }).getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Imported 1 scene and .* from ${writerText('cafe.fdx')}`))).toBeVisible();
+  const preview = page.getByRole('dialog', { name: 'Import “cafe.fdx”' });
+  await expect(preview).toBeVisible();
+  await preview.getByRole('button', { name: 'Import 1 scene' }).click();
+  await expect(page.getByText(/Imported 1 document in 1 folder from .*cafe\.fdx/)).toBeVisible();
   await waitForSaved(page);
   expect((await treeOf(page)).some((node) => node.title === 'INT. CAFÉ GRÖNLAND - NIGHT')).toBe(true);
 });
@@ -106,9 +112,10 @@ test('a Final Draft file whose bytes are not valid in its encoding is refused on
     buffer: Buffer.concat([Buffer.from('<FinalDraft><Content><Paragraph Type="Action"><Text>'), Buffer.from([0xff]), Buffer.from('</Text></Paragraph></Content></FinalDraft>')]),
   });
 
-  await expect(page.getByText(new RegExp(`${writerText('broken.fdx')} could not be read: .*not valid utf-8`))).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Import this Final Draft script?' })).toBeHidden();
-  expect(await traceNames(page)).not.toContain('screenplay.import');
+  const preview = page.getByRole('dialog', { name: 'Import “broken.fdx”' });
+  await expect(preview.getByRole('alert')).toContainText('broken.fdx could not be read:');
+  await expect(preview.getByRole('alert')).toContainText(/not valid utf-8/i);
+  expect(await traceNames(page)).not.toContain('binder.importTree');
   expect(await treeOf(page)).toHaveLength(before);
 });
 
@@ -139,20 +146,20 @@ test('a Final Draft file shows its notes and dual dialogue before it imports, th
   };
 
   await choose();
-  const dialog = page.getByRole('dialog', { name: 'Import this Final Draft script?' });
+  const dialog = page.getByRole('dialog', { name: 'Import “night.fdx”' });
   await expect(dialog).toBeVisible();
   const report = dialog.getByRole('list', { name: 'What the import does' });
   await expect(report).toContainText('1 scene and 0 sections will be made, in one undo step.');
   await expect(report).toContainText('1 script note kept as Fountain notes');
   await expect(report).toContainText('1 dual-dialogue pair kept side by side');
+  await expect(dialog.getByRole('list', { name: 'What the import cannot keep' })).toContainText('The title page was read but not stored');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('screenplay.import');
+  expect(await traceNames(page)).not.toContain('binder.importTree');
 
   await choose();
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Imported 1 scene and .* from ${writerText('night.fdx')}`))).toBeVisible();
-  await expect(page.getByText(/The title page was read but not stored/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import 1 scene' }).click();
+  await expect(page.getByText(/Imported 1 document in 1 folder from .*night\.fdx/)).toBeVisible();
   await waitForSaved(page);
 
   const house = (await treeOf(page)).find((node) => node.title === 'INT. HOUSE - DAY');
@@ -181,22 +188,23 @@ test('a Final Draft outline imports as folders, a scene title names its scene, a
     mimeType: 'application/xml',
     buffer: Buffer.from(fdx, 'utf8'),
   });
-  const dialog = page.getByRole('dialog', { name: 'Import this Final Draft script?' });
+  const dialog = page.getByRole('dialog', { name: 'Import “outline.fdx”' });
   await expect(dialog).toBeVisible();
   const report = dialog.getByRole('list', { name: 'What the import does' });
   await expect(report).toContainText('1 outline element or act break made a section');
   await expect(report).toContainText('1 scene title used as binder title');
-  const rows = dialog.getByRole('list', { name: 'Codex entries to add' });
-  const anna = rows.getByRole('checkbox', { name: /ANNA/ });
-  // The rows start unticked: nothing reaches the codex unless the writer ticks it.
-  await expect(anna).not.toBeChecked();
-  await expect(rows.getByRole('checkbox', { name: /BEN/ })).not.toBeChecked();
-  // A row the import scan flags would be added as Manual, as the batch import adds one; an unflagged row says nothing.
-  await expect(rows.getByRole('listitem').filter({ hasText: 'BEN' })).toContainText('added as Manual');
-  await expect(rows.getByRole('listitem').filter({ hasText: 'ANNA' })).not.toContainText('added as Manual');
-  await anna.check();
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Imported 1 scene and 1 section, with 1 codex entry, from ${writerText('outline.fdx')}`))).toBeVisible();
+  const anna = dialog.getByRole('combobox', { name: 'What to do with ANNA' });
+  const ben = dialog.getByRole('combobox', { name: 'What to do with BEN' });
+  // The rows start as Skip: nothing reaches the codex unless the writer chooses Import.
+  await expect(anna).toHaveValue('skip');
+  await expect(ben).toHaveValue('skip');
+  // A row the import scan flags is marked Manual before the writer chooses it; an unflagged row says nothing.
+  await expect(dialog.getByRole('row').filter({ hasText: 'BEN' })).toContainText('Manual: never sent by detection alone');
+  await expect(dialog.getByRole('row').filter({ hasText: 'ANNA' })).not.toContainText('Manual: never sent by detection alone');
+  await anna.selectOption('import');
+  await dialog.getByRole('combobox', { name: 'Label “Red”' }).selectOption('add');
+  await dialog.getByRole('button', { name: 'Import 1 scene' }).click();
+  await expect(page.getByText(/Imported 1 document in 1 folder from .*outline\.fdx/)).toBeVisible();
   await waitForSaved(page);
 
   const tree = await treeOf(page);
