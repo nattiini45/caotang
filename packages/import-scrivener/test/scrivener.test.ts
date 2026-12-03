@@ -343,4 +343,93 @@ describe('readScrivener', () => {
     expect(scene?.notes).toContain('> Annotation (near "Before"): Remember this');
   });
 
+
+  it('does not report ordinary internal links as missing comments', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi {\field{\*\fldinst HYPERLINK "scrivener:///project"}{\fldrslt internal words}}\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.losses.some((loss) => loss.code === 'comments')).toBe(false);
+  });
+
+  it('counts placeholders only when they remain in prose', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\\Scrv_annot \\color=red \\text=Remember <$inside>\\end_Scrv_annot} after <$kept>\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.placeholders).toBe(1);
+  });
+
+  it('places repeated linked footnotes at their own anchor occurrence', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi anchor words before {\field{\*\fldinst HYPERLINK "scrivcmt://CID"}{\fldrslt anchor words}} after\par}`;
+    const comments = '<Comments Version="1.0"><Comment ID="CID" Footnote="Yes"><![CDATA[{\\rtf1\\ansi Footnote text.}]]></Comment></Comments>';
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+      { path: 'Files/Data/A/content.comments', size: comments.length, read: async () => encode(comments) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.manuscript[0]?.body).toContain('anchor words before anchor words[^1] after');
+  });
+
+  it('does not report a readable empty sidecar comment as missing', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Before {\field{\*\fldinst HYPERLINK "scrivcmt://CID"}{\fldrslt anchor words}} after\par}`;
+    const comments = '<Comments Version="1.0"><Comment ID="CID" Footnote="No"><![CDATA[{\\rtf1\\ansi }]]></Comment></Comments>';
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+      { path: 'Files/Data/A/content.comments', size: comments.length, read: async () => encode(comments) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.losses.some((loss) => loss.code === 'comments')).toBe(false);
+  });
+
+  it('keeps a fallback linked footnote reference outside existing definitions', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi Text\chftn{\footnote Existing note} {\\Scrv_annot \\color=red \\text=remember {\field{\*\fldinst HYPERLINK "scrivcmt://CID"}{\fldrslt missing anchor}}\\end_Scrv_annot}\par}`;
+    const comments = '<Comments Version="1.0"><Comment ID="CID" Footnote="Yes"><![CDATA[{\\rtf1\\ansi Linked note.}]]></Comment></Comments>';
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+      { path: 'Files/Data/A/content.comments', size: comments.length, read: async () => encode(comments) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const body = result.value.manuscript[0]?.body ?? '';
+    expect(body).toContain('Text[^1] [^2]');
+    expect(body.indexOf('Text[^1] [^2]')).toBeLessThan(body.indexOf('[^1]: Existing note'));
+  });
+
 });

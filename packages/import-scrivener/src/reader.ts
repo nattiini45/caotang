@@ -158,7 +158,7 @@ async function readUtf8(archive: ImportArchive, path: string): Promise<string | 
   return read.ok ? decodeText(read.value) : undefined;
 }
 
-async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: string): Promise<{ markdown: string; comments: string; losses: readonly ScrivenerLoss[]; scan: readonly { where: string; text: string }[]; links: readonly RtfLink[]; placeholders: number; assets: readonly ImportAsset[]; assetData: ReadonlyMap<string, Uint8Array> } | undefined> {
+async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: string): Promise<{ markdown: string; comments: string; losses: readonly ScrivenerLoss[]; scan: readonly { where: string; text: string }[]; links: readonly RtfLink[]; blockTexts: readonly string[]; placeholders: number; assets: readonly ImportAsset[]; assetData: ReadonlyMap<string, Uint8Array> } | undefined> {
   if (archive.entry(path) === undefined) return undefined;
   const read = await archive.read(path);
   if (!read.ok) return undefined;
@@ -168,7 +168,7 @@ async function readRtfFile(archive: ImportArchive, path: string, assetPrefix: st
   const scan = parsed.value.scanExtra.map((extra) => ({ where: extra.where, text: extra.text }));
   const losses: ScrivenerLoss[] = markdown.length > BODY_CHARS ? [{ code: 'truncated', subject: 'body' }] : [];
   if ((parsed.value.document.losses ?? []).length > 0) losses.push({ code: 'formatting', count: parsed.value.document.losses?.length });
-  return { markdown: cap(markdown, BODY_CHARS).text, placeholders: (markdown.match(/<\$(?!Scr_)[A-Za-z][^>]*>/g) ?? []).length, comments: commentsOf(parsed.value.document), losses, scan, links: parsed.value.links, assets: parsed.value.document.assets ?? [], assetData: parsed.value.assetData };
+  return { markdown: cap(markdown, BODY_CHARS).text, placeholders: (markdown.match(/<\$(?!Scr_)[A-Za-z][^>]*>/g) ?? []).length, comments: commentsOf(parsed.value.document), losses, scan, links: parsed.value.links, blockTexts: parsed.value.document.blocks.map((block) => 'text' in block ? block.text : ''), assets: parsed.value.document.assets ?? [], assetData: parsed.value.assetData };
 }
 
 
@@ -249,9 +249,15 @@ async function readLinkedComments(archive: ImportArchive, path: string): Promise
 }
 
 
-function anchorEnd(markdown: string, anchor: string): number {
+function anchorEnd(markdown: string, anchor: string, occurrence: number): number {
   if (anchor === '') return -1;
-  const direct = markdown.indexOf(anchor);
+  let direct = -1;
+  let searchFrom = 0;
+  for (let count = 0; count < occurrence; count += 1) {
+    direct = markdown.indexOf(anchor, searchFrom);
+    if (direct < 0) break;
+    searchFrom = direct + 1;
+  }
   const extend = (end: number): number => {
     let at = end;
     while (at < markdown.length && ['*', '_', '~', '`'].includes(markdown[at] as string)) at += 1;
@@ -269,13 +275,50 @@ function anchorEnd(markdown: string, anchor: string): number {
     }
   }
   const plain = visible.map((part) => part.ch).join('');
-  const found = plain.indexOf(anchor);
+  let found = -1;
+  let plainFrom = 0;
+  for (let count = 0; count < occurrence; count += 1) {
+    found = plain.indexOf(anchor, plainFrom);
+    if (found < 0) break;
+    plainFrom = found + 1;
+  }
   if (found < 0) return -1;
   const last = visible[found + anchor.length - 1];
   return last === undefined ? -1 : extend(last.end);
 }
 
-function applyLinkedComments(markdown: string, links: readonly RtfLink[], comments: readonly LinkedScrivenerComment[], startFootnote: number): { body: string; notes: string[]; nextFootnote: number; missing: number } {
+
+function appendFootnoteReference(body: string, label: string): string {
+  const match = /(?:^|\n+)(\[\^\d+\]:[\s\S]*)$/.exec(body);
+  if (match === null) return `${body}${body.endsWith(' ') || body === '' ? '' : ' '}${label}`;
+  const definitionStart = match.index + match[0].length - (match[1] ?? '').length;
+  const separator = body.slice(match.index, definitionStart);
+  const prose = body.slice(0, definitionStart).replace(/[\s]+$/u, '');
+  return `${prose}${prose === '' ? '' : ' '}${label}${separator}${body.slice(definitionStart)}`;
+}
+
+
+const occurrencesIn = (text: string, needle: string): number => {
+  if (needle === '') return 0;
+  let count = 0;
+  let at = 0;
+  while ((at = text.indexOf(needle, at)) >= 0) {
+    count += 1;
+    at += needle.length;
+  }
+  return count;
+};
+
+function anchorOccurrence(blockTexts: readonly string[], link: RtfLink): number {
+  const anchor = link.text.trim();
+  if (anchor === '') return 1;
+  let occurrence = 0;
+  for (let index = 0; index < link.blockIndex && index < blockTexts.length; index += 1) occurrence += occurrencesIn(blockTexts[index] ?? '', anchor);
+  const current = (blockTexts[link.blockIndex] ?? '').slice(0, link.plainOffset + link.text.length);
+  return occurrence + Math.max(1, occurrencesIn(current, anchor));
+}
+
+function applyLinkedComments(markdown: string, links: readonly RtfLink[], blockTexts: readonly string[], comments: readonly LinkedScrivenerComment[], startFootnote: number): { body: string; notes: string[]; nextFootnote: number; missing: number } {
   let body = markdown;
   const notes: string[] = [];
   const definitions: string[] = [];
@@ -284,15 +327,17 @@ function applyLinkedComments(markdown: string, links: readonly RtfLink[], commen
   const byId = new Map(comments.map((comment) => [comment.id.toLowerCase(), comment]));
   for (const link of links) {
     const match = /^scrivcmt:\/\/([^/?#]+)/i.exec(link.target);
-    const comment = match === null ? undefined : byId.get((match[1] ?? '').toLowerCase());
-    if (comment === undefined || comment.md === '') { missing += 1; continue; }
+    if (match === null) continue;
+    const comment = byId.get((match[1] ?? '').toLowerCase());
+    if (comment === undefined) { missing += 1; continue; }
+    if (comment.md === '') continue;
     const anchor = link.text.trim();
     if (comment.footnote) {
       const label = `[^${nextFootnote}]`;
       nextFootnote += 1;
       definitions.push(`${label}: ${comment.md.replace(/\n{2,}/g, '\n')}`);
-      const end = anchorEnd(body, anchor);
-      body = end < 0 ? `${body}${body.endsWith(' ') || body === '' ? '' : ' '}${label}` : `${body.slice(0, end)}${label}${body.slice(end)}`;
+      const end = anchorEnd(body, anchor, anchorOccurrence(blockTexts, link));
+      body = end < 0 ? appendFootnoteReference(body, label) : `${body.slice(0, end)}${label}${body.slice(end)}`;
     } else {
       notes.push(`> Comment${anchor === '' ? '' : ` (near "${anchor.replace(/\n+/g, ' ')}")`}: ${comment.md.replace(/\n+/g, ' ')}`);
     }
@@ -562,11 +607,11 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
         const used = [...content.markdown.matchAll(/\[\^(\d+)\]/g)].reduce((max, match) => Math.max(max, Number(match[1])), 0);
         const stripped = stripScrivenerMarkers(content.markdown, used + 1);
         const linkedComments = await readLinkedComments(archive, `${data}/content.comments`);
-        const linked = applyLinkedComments(stripped.body, content.links, linkedComments, stripped.nextFootnote);
+        const linked = applyLinkedComments(stripped.body, content.links, content.blockTexts, linkedComments, stripped.nextFootnote);
         body = linked.body;
         if (linked.missing > 0) losses.push({ code: 'comments', title: declaredTitle, count: linked.missing });
         rtfComments = [content.comments, ...stripped.notes, ...linked.notes].filter((part) => part !== '').join('\n\n');
-        placeholders += content.placeholders;
+        placeholders += (linked.body.match(/<\$(?!Scr_)[A-Za-z][^>]*>/g) ?? []).length;
         losses.push(...content.losses.map((loss) => ({ ...loss, title: declaredTitle })));
         scanExtra.push(...content.scan.map((extra) => ({ where: `${declaredTitle}: ${extra.where}`, text: extra.text })));
         assets.push(...content.assets);
