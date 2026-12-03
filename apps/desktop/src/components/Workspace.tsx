@@ -251,6 +251,8 @@ export function Workspace({
   const [focusDocId, setFocusDocId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<RevealRequest | null>(null);
   const [codexFocus, setCodexFocus] = useState<{ readonly entryId: string; readonly serial: number } | null>(null);
+  /** The entry the codex shows (`null`: its list), which the windowed desktop can open in a window of its own (window-manager.md §5.10). */
+  const [codexShown, setCodexShown] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(() => activeTheme());
   const [message, setMessage] = useState<StatusMessage | null>(
     notice === null ? null : { text: notice, tone: 'info' },
@@ -1104,7 +1106,10 @@ export function Workspace({
     ),
     binderFooter: <BinderFooter session={session} runtime={store} target={target} />,
     minimap: minimapDots(state, activeDoc),
-    codex: <CodexPanel session={session} onOpenDocument={openDocument} focus={codexFocus} onAgentIntent={runAgentIntent} />,
+    codex: <CodexPanel session={session} onOpenDocument={openDocument} focus={codexFocus} onAgentIntent={runAgentIntent} onShow={setCodexShown} />,
+    codexFor: (entryId, serial) => (
+      <CodexPanel session={session} onOpenDocument={openDocument} focus={{ entryId, serial }} onAgentIntent={runAgentIntent} />
+    ),
     findings: (
       <FindingsPanel
         session={session}
@@ -1191,6 +1196,18 @@ export function Workspace({
         onAskDelete={askDelete}
       />
     ),
+    corkboardFor: (folderId) => (
+      <Corkboard
+        session={session}
+        zoom={zoom}
+        onZoom={setZoom}
+        renaming={renaming?.surface === 'card' ? renaming.nodeId : null}
+        onRename={renameOn('card')}
+        onAskDelete={askDelete}
+        folderId={folderId}
+      />
+    ),
+    following: { codexEntry: codexShown, boardScope: session.view.corkboardScope },
     timeline: (
       <TimelineView
         session={session}

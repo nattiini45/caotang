@@ -47,7 +47,24 @@ import type { ModernSlot } from '../modern/slots.js';
 import { PageShown } from '../../page-shown.js';
 import { sceneInfoState } from '../modern/scene-info-store.js';
 import { layoutSaver, loadLayout } from './layout-store.js';
-import { DESKTOP_KINDS, PAGE_TAB, agentRect, initialLayout, keepsWindow, openAction, kindOfCenter, kindOfRail, taskbarOrder, windowOf, type DesktopKind } from './surfaces.js';
+import { resolveScope } from '../../../app/corkboard-model.js';
+import {
+  DESKTOP_KINDS,
+  PAGE_TAB,
+  agentRect,
+  goneWindows,
+  initialLayout,
+  keepsWindow,
+  openAction,
+  kindOfCenter,
+  kindOfRail,
+  pinAction,
+  pinnedOf,
+  taskbarOrder,
+  windowOf,
+  type DesktopKind,
+  type PinnedExists,
+} from './surfaces.js';
 import type { TabDrop } from './tab-strip.js';
 import { direction, frameId, minimiseMotion, SnapPreview, useFrameInteractions, WindowFrame } from './window-frame.js';
 
@@ -84,6 +101,8 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
   const lastFocus = useRef(new Map<string, HTMLElement>());
   /** The window whose taskbar button opened the context menu. */
   const [taskMenuFor, setTaskMenuFor] = useState<string | null>(null);
+  /** Bumped by each **Open in a window of its own** on the codex, so a pinned codex window shows its entry again. */
+  const [codexSerial, setCodexSerial] = useState(1);
   const moveFocus = useRef(false);
   const { agentOpen, setAgentOpen } = regions.view;
   const agentOpenRef = useRef(agentOpen);
@@ -99,6 +118,14 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
 
   const title = useCallback(
     (w: WindowRecord): string => {
+      const pin = pinnedOf(w);
+      if (pin !== null) {
+        const name =
+          pin.kind === 'codex'
+            ? (regions.search.state.manifest.codex ?? []).find((e) => e.id === pin.key)?.name
+            : nodeById(regions.search.state, pin.key)?.title;
+        return name || (pin.kind === 'codex' ? t`Codex` : t`Board`);
+      }
       switch (w.kind) {
         case 'binder':
           return t`Binder`;
@@ -181,7 +208,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
       } else {
         const pruned = pruneLayout(
           stored.layout,
-          keepsWindow,
+          (w) => keepsWindow(w, existsIn(state)),
           (node) => node === PAGE_TAB || nodeById(state, node) !== undefined,
         );
         next = reduceLayout(pruned.layout, { type: 'viewport', from: stored.desktop }, { desktop });
@@ -262,6 +289,15 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     const gone = current.windows.flatMap((w) => (w.doc?.tabs ?? []).filter((n) => n !== PAGE_TAB && nodeById(regions.search.state, n) === undefined));
     if (gone.length > 0) dispatch({ type: 'removeNodes', nodes: gone });
   }, [regions.search.state, layout, dispatch]);
+
+  // A codex entry or a folder deleted from the project closes the window pinned to it (§5.10).
+  // The project state can change in place, so the effect runs on the list of gone windows, worked out on every render.
+  const gonePinned = layout === null ? '' : goneWindows(layout.windows, existsIn(regions.search.state)).join('\n');
+  useEffect(() => {
+    const current = layoutRef.current;
+    if (current === null || gonePinned === '') return;
+    for (const id of gonePinned.split('\n')) dispatch({ type: 'close', id }, { focus: current.focused === id });
+  }, [gonePinned, dispatch]);
 
   // After a close, a minimise or a switch, focus goes to the window that now has it, at the element it last had (§6.3).
   useEffect(() => {
@@ -608,6 +644,9 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
       case 'detach-tab':
         if (w.doc !== undefined) detach(w.doc.active);
         break;
+      case 'pin':
+        pin(w);
+        break;
       case 'side-by-side':
       case 'three-columns':
       case 'grid':
@@ -617,8 +656,30 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     }
   };
 
-  const body = (kind: WindowRecord['kind']): ReactNode => {
-    switch (kind) {
+  /** What the Codex or Board window that follows the selection shows now, which **Open in a window of its own** pins (§5.10). */
+  const followed = (w: WindowRecord): string | null => {
+    if (w.id === windowOf('codex')) return regions.following?.codexEntry ?? null;
+    if (w.id === windowOf('board')) return resolveScope(regions.search.state, regions.following?.boardScope ?? null).id;
+    return null;
+  };
+  const pin = (w: WindowRecord): void => {
+    const key = followed(w);
+    if (key === null || (w.kind !== 'codex' && w.kind !== 'board')) return;
+    const id = `${w.kind}:${key}`;
+    const existed = layoutRef.current?.windows.some((x) => x.id === id) === true;
+    if (w.kind === 'codex') setCodexSerial((n) => n + 1);
+    dispatch(pinAction(w.kind, key, { ...w.rect, x: w.rect.x + 32, y: w.rect.y + 32 }), { focus: true });
+    const shown = layoutRef.current?.windows.find((x) => x.id === id);
+    if (shown === undefined) return;
+    const n = title(shown);
+    setAnnouncement(existed ? t`${n} focused` : t`${n} opened in a window of its own`);
+  };
+
+  const body = (w: WindowRecord): ReactNode => {
+    const pinned = pinnedOf(w);
+    if (pinned?.kind === 'codex') return <LazyBoundary label={t`the codex`}>{regions.codexFor?.(pinned.key, codexSerial)}</LazyBoundary>;
+    if (pinned?.kind === 'board') return <LazyBoundary label={t`the corkboard`}>{regions.corkboardFor?.(pinned.key)}</LazyBoundary>;
+    switch (w.kind) {
       case 'binder':
         return (
           <div className="wm-binder">
@@ -797,6 +858,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
                 desktop={size}
                 keyboardMode={keyboardMode?.id === w.id ? keyboardMode.mode : null}
                 editor={w.doc === undefined ? undefined : editors.has(w.id) ? 'mounted' : 'unloaded'}
+                pinnable={regions.codexFor !== undefined && followed(w) !== null}
                 onMenuAction={(value) => menuAction(w, value)}
                 onFocusWithin={(target) => {
                   lastFocus.current.set(w.id, target);
@@ -813,7 +875,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
                 onClose={() => close(w.id)}
               >
                 {w.doc === undefined ? (
-                  body(w.kind)
+                  body(w)
                 ) : (
                   <Suspense fallback={null}>
                   <TabStrip
@@ -935,6 +997,14 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
       {Palette === null ? null : <Palette regions={paletteRegions} pageId="modern-page" />}
     </div>
   );
+}
+
+/** Whether a pinned window's codex entry or board folder still exists (§5.10). */
+function existsIn(state: Parameters<typeof resolveScope>[0]): PinnedExists {
+  return {
+    entry: (id) => (state.manifest.codex ?? []).some((e) => e.id === id),
+    folder: (id) => nodeById(state, id) !== undefined && resolveScope(state, id).id === id,
+  };
 }
 
 /** The taskbar button an event came from, by the window id it names. */

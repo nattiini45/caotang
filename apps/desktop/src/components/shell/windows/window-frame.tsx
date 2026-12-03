@@ -261,6 +261,7 @@ export function WindowFrame({
   desktop,
   keyboardMode,
   editor,
+  pinnable = false,
   onMenuAction,
   onFocusWithin,
   onPointerDownFrame,
@@ -279,6 +280,8 @@ export function WindowFrame({
   keyboardMode: 'move' | 'size' | null;
   /** A document window's editor: mounted, or unloaded by the mounted-editor cap (W9). */
   editor?: 'mounted' | 'unloaded' | undefined;
+  /** The window shows an entry or a folder that can open in a window of its own (§5.10): its menu offers it. */
+  pinnable?: boolean;
   onMenuAction: (value: string) => void;
   onFocusWithin: (target: HTMLElement) => void;
   onPointerDownFrame: () => void;
@@ -317,6 +320,7 @@ export function WindowFrame({
       data-keyboard-mode={keyboardMode ?? undefined}
       data-editor={editor}
       data-testid={`wm-window-${record.kind}`}
+      data-window={record.id}
       onPointerDownCapture={onPointerDownFrame}
       onFocusCapture={(event) => {
         if (event.target instanceof HTMLElement && event.target !== ref.current) onFocusWithin(event.target);
@@ -349,6 +353,7 @@ export function WindowFrame({
             <MenuItem value="minimise" onSelect={() => onMenuAction('minimise')}>{t`Minimise`}</MenuItem>
             {maximised ? null : <MenuItem value="maximise" onSelect={() => onMenuAction('maximise')}>{t`Maximise`}</MenuItem>}
             <MenuItem value="close" onSelect={() => onMenuAction('close')}>{t`Close`}</MenuItem>
+            {pinnable ? <MenuItem value="pin" onSelect={() => onMenuAction('pin')}>{t`Open in a window of its own`}</MenuItem> : null}
             {(record.doc?.tabs.length ?? 0) > 1 ? (
               <MenuItem value="detach-tab" onSelect={() => onMenuAction('detach-tab')}>{t`Move tab to new window`}</MenuItem>
             ) : null}

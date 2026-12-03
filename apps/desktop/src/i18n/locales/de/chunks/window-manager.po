@@ -17,6 +17,7 @@ msgstr "{n} geschlossen"
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/home-desktop.tsx
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{n} focused"
@@ -42,6 +43,11 @@ msgstr "{n} maximiert"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{n} minimised"
 msgstr "{n} minimiert"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{n} opened in a window of its own"
+msgstr "{n} in einem eigenen Fenster geöffnet"
 
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
@@ -176,6 +182,7 @@ msgid "Binder"
 msgstr "Binder"
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Board"
 msgstr "Pinnwand"
@@ -207,6 +214,7 @@ msgstr "Die anderen schließen"
 msgid "Close the window in front"
 msgstr "Vorderstes Fenster schließen"
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Codex"
@@ -315,6 +323,11 @@ msgstr "Öffnen Sie ein weiteres Fenster, um die Fenster anzuordnen."
 #: apps/desktop/src/components/shell/windows/tab-strip.tsx
 msgid "Open documents"
 msgstr "Geöffnete Dokumente"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-frame.tsx
+msgid "Open in a window of its own"
+msgstr "In einem eigenen Fenster öffnen"
 
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
@@ -426,10 +439,12 @@ msgid "The agent works inside a project for now. Create a project or open one, a
 msgstr "Der Agent arbeitet vorerst nur in einem Projekt. Erstellen oder öffnen Sie ein Projekt, dann steht der Agent neben Ihrem Text bereit."
 
 #. Windowed desktop: windows and the taskbar.
+#. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "the codex"
 msgstr "der Kodex"
 
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "the corkboard"

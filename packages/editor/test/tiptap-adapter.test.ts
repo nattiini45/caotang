@@ -28,6 +28,7 @@
  *   `indexOf`, so a wrong projection cannot be explained away by a wrong expectation
  *   computed from the same projection.
  */
+import { NodeSelection } from '@tiptap/pm/state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { countBody, createAutosave, domFlushSignals, RevisionConflictError } from '@caotang/store';
@@ -821,6 +822,25 @@ describe('the view is the source of the selection (§6)', () => {
     expect(reopened.getSelection()).toEqual({ from, to: from + 6 });
     reopened.revealRange({ from, to: from + 6 });
     expect(reopened.getCaret()).toEqual({ from, to: from + 6 });
+  });
+
+  it('a kept caret on a selected inline picture gives the picture back as a node selection, not a text range (#1019)', async () => {
+    const body = 'Before ![A](../assets/a.png) after.\n';
+    const { host, instance } = await mountInto(body);
+    const editor = tiptapOf(focusDom(host));
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'image') at = pos;
+    });
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
+    const kept = instance.getCaret();
+    expect(kept?.node).toBe(true);
+    const { host: reopenedHost, instance: reopened } = await mountInto(body);
+    reopened.revealRange(kept!);
+    const selection = tiptapOf(focusDom(reopenedHost)).state.selection;
+    expect(selection).toBeInstanceOf(NodeSelection);
+    expect((selection as NodeSelection).node.type.name).toBe('image');
+    expect(reopened.getCaret()).toEqual(kept);
   });
 });
 
