@@ -18,6 +18,7 @@ import type { ExportDispatch, ExporterService } from '@caotang/exporter';
 import { withheldState } from '@caotang/context';
 import { briefRefusal, createBriefLedger, createBriefPorts, createProductHarness, metadataFor, type Harness, type TimelineProposal, type ToolOutcome } from '@caotang/harness';
 import { createSynopsisBriefPorts, synopsisBriefRefusal, synopsisMetadataFor, synopsisToolEntries } from '@caotang/harness/synopsis-external';
+import { createPromptBriefPorts, promptBriefRefusal, promptMetadataFor, promptToolEntries } from '@caotang/harness/prompt-external';
 import {
   MCP_VOICE,
   isCodexFileName,
@@ -244,7 +245,7 @@ const COHERENCE_TOOLS: ReadonlySet<string> = new Set(['coherence.scan', 'coheren
 
 /** Whether a tool changes the project when it runs. A read never does, so a folder that changed does not stop one. */
 function changesProject(name: string): boolean {
-  const risk = (metadataFor(name) ?? synopsisMetadataFor(name))?.risk;
+  const risk = (metadataFor(name) ?? synopsisMetadataFor(name) ?? promptMetadataFor(name))?.risk;
   return risk === 'write-auto' || risk === 'write-confirm';
 }
 
@@ -296,8 +297,8 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
     // the ledger holds the briefs it was handed, in memory only (agent-harness §3, "External-only rows").
     const briefs = createBriefLedger({ now: () => now().getTime() });
     const harness = createProductHarness({
-      externalPorts: { ...createBriefPorts({ ledger: briefs }), ...createSynopsisBriefPorts({ ledger: briefs }) },
-      additionalEntries: synopsisToolEntries(),
+      externalPorts: { ...createBriefPorts({ ledger: briefs }), ...createSynopsisBriefPorts({ ledger: briefs }), ...createPromptBriefPorts({ ledger: briefs }) },
+      additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
       state,
       registry: folder.registry,
       externalWrites: options.allowWrites,
@@ -452,6 +453,7 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
         const stale = typeof params === 'object' && params !== null
           ? briefRefusal(briefs, name, params as Record<string, unknown>, state, harness.withheld(name))
             ?? (name === 'synopsis.apply' ? synopsisBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
+            ?? (name === 'prompt.apply' ? promptBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
           : undefined;
         if (stale !== undefined) return stale;
         if (name === 'timeline.edit') {

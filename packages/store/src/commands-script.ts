@@ -313,6 +313,16 @@ export function scriptApplies(clock: ScriptClock): ScriptApplies {
       chapterId = addNode(state, { parentId: requested, title: IMPORTED_DIALOGUE_CHAPTER, type: 'folder', now: at }).id;
       parentId = chapterId;
     }
+    const labels = state.manifest.vocabulary.labels;
+    const addedLabels: VocabularyTerm[] = [];
+    const labelIdFor = (name: string, colour: string | undefined): string => {
+      const existing = labels.find((term) => term.name.trim().toLowerCase() === name.trim().toLowerCase());
+      if (existing !== undefined) return existing.id;
+      const term: VocabularyTerm = { id: mintTermId(name, labels), name, color: colour ?? '#808080' };
+      labels.push(term);
+      addedLabels.push(term);
+      return term.id;
+    };
     for (const container of params.containers) {
       const node = addDocument(state, {
         parentId,
@@ -320,13 +330,20 @@ export function scriptApplies(clock: ScriptClock): ScriptApplies {
         body: container.body,
         type: 'dialogue',
         kind: 'branching',
+        ...(container.keywords === undefined ? {} : { keywords: [...container.keywords] }),
         now: at,
       });
+      if (container.label !== undefined) node.label = labelIdFor(container.label, container.labelColor);
       created.push(node.id);
     }
     context.undo.compensate(`undo the import of ${created.length} dialogue containers`, () => {
       // The chapter the import made goes too, after the containers in it.
       removeCreated(state, chapterId === null ? created : [chapterId, ...created]);
+      const added = new Set(addedLabels.map((term) => term.id));
+      if (added.size > 0) {
+        const kept = state.manifest.vocabulary.labels.filter((term) => !added.has(term.id));
+        state.manifest.vocabulary.labels.splice(0, state.manifest.vocabulary.labels.length, ...kept);
+      }
     });
     context.report({
       affected: created.map((id) => ({ nodeId: id, title: nodeById(state, id)?.title ?? id })),

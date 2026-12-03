@@ -460,6 +460,22 @@ describe('dialogue.importInk', () => {
     expect(snapshotOf(h.state)).toBe(before);
   });
 
+  it('keeps Twine story tags as keywords and a coloured tag as a label, in the same undo group', () => {
+    const h = harness();
+    const before = snapshotOf(h.state);
+    const outcome = succeed(h, 'dialogue.importInk', {
+      containers: [{ title: 'Greeting', body: '=== Greeting ===\nHi.\n-> END\n', keywords: ['mystery', 'library'], label: 'mystery', labelColor: '#d94f4f' }],
+      parentId: CHAPTER,
+    });
+    const id = (outcome.result as { nodeIds: string[] }).nodeIds[0] ?? '';
+    const node = nodeById(h.state, id);
+    expect(node?.keywords).toEqual(['mystery', 'library']);
+    const label = h.state.manifest.vocabulary.labels.find((term) => term.id === node?.label);
+    expect(label).toMatchObject({ name: 'mystery', color: '#d94f4f' });
+    undoGroup(h, outcome);
+    expect(snapshotOf(h.state)).toBe(before);
+  });
+
   // The chapter rule: containers imported into the manuscript go into one "Imported dialogue" chapter.
   it('puts the containers into an "Imported dialogue" chapter when it imports into the manuscript, and the undo takes the chapter too', () => {
     const h = harness();

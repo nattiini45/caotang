@@ -14,13 +14,15 @@ import { addDocument, getBody, getRevision, setBody, type ProjectState } from '@
 
 import { BRIEF_CAP, BRIEF_TTL_MS, briefRefusal, createAgentPorts, createAgentSession, createBriefLedger, createBriefPorts, createContextPort, createProductHarness, draftModeRefusal, metadataFor, plannerTools, type Harness, type RulesProvider } from '../src/index.js';
 import { dialogueRole, sceneRole } from '../src/agent/drafting.js';
-import { deriveRole, deriveUserText } from '../src/agent/storyboard-model.js';
+import { deriveRole, deriveUserText, storyboardOf } from '../src/agent/storyboard-model.js';
 import { heldBrief } from '../src/tools/briefs.js';
 import { withResultChecks } from '../src/testing.js';
 import { SYNOPSIS_TOOL_METADATA, createSynopsisBriefPorts, parseSynopsisReply, synopsisBriefRefusal, synopsisToolEntries } from '../src/tools/synopsis-external.js';
+import { PROMPT_TOOL_METADATA, createPromptBriefPorts, promptToolEntries } from '../src/tools/prompt-external.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../src/tools/ports.js';
 import { checkedHarness, clock, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
+import { stagePromptDraft } from '@caotang/video-prompt-pack';
 import { mockGateway } from './agent/gateway.js';
 import { steps, transcript } from './agent/scripts.js';
 
@@ -42,8 +44,8 @@ function hostOf(state: ProjectState, rules?: RulesProvider, ledger = createBrief
     state,
     ports: 'external',
     externalWrites: true,
-    externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }) },
-    additionalEntries: synopsisToolEntries(),
+    externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createPromptBriefPorts({ ledger }) },
+    additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
     clock: clock.now,
     ...(rules === undefined ? {} : { rules }),
   }));
@@ -135,11 +137,12 @@ describe('the registry column', () => {
   const rows = ALL_TOOL_METADATA.filter((meta) => meta.externalOnly === true).map((meta) => meta.name);
 
   it('marks the host-model rows external-only, and the apply rows write-confirm', () => {
-    expect(rows).toEqual(['scene.brief', 'scene.apply', 'synopsis.brief', 'synopsis.apply', 'shots.brief', 'shots.apply', 'dialogue.brief', 'dialogue.apply']);
-    expect(rows.map((name) => ALL_TOOL_METADATA.find((meta) => meta.name === name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm']);
+    expect(rows).toEqual(['scene.brief', 'scene.apply', 'synopsis.brief', 'synopsis.apply', 'shots.brief', 'shots.apply', 'prompt.brief', 'prompt.apply', 'dialogue.brief', 'dialogue.apply']);
+    expect(rows.map((name) => ALL_TOOL_METADATA.find((meta) => meta.name === name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm']);
     for (const name of rows) expect(ALL_TOOL_METADATA.find((meta) => meta.name === name), name).toMatchObject({ surface: 'extension', load: 'deferred' });
     expect(metadataFor('scene.brief')?.mirrors).toBe('scene.draft');
     expect(SYNOPSIS_TOOL_METADATA.find((meta) => meta.name === 'synopsis.brief')?.mirrors).toBe('synopsis.fill');
+    expect(PROMPT_TOOL_METADATA.find((meta) => meta.name === 'prompt.brief')?.mirrors).toBe('prompt.draft');
     expect(metadataFor('dialogue.apply')?.mirrors).toBe('dialogue.draft');
   });
 
@@ -176,11 +179,13 @@ describe('the registry column', () => {
   it('leaves the first-load rows unwired and keeps the host-only synopsis rows out where no host joins them', () => {
     const app = createProductHarness({ state: project(), ports: 'agent', externalPorts: createBriefPorts({ ledger: createBriefLedger() }) });
     const plain = createProductHarness({ state: project(), ports: 'external' });
-    const firstLoadRows = rows.filter((name) => name !== 'synopsis.brief' && name !== 'synopsis.apply');
+    const firstLoadRows = rows.filter((name) => !['synopsis.brief','synopsis.apply','prompt.brief','prompt.apply'].includes(name));
     for (const harness of [app, plain]) {
       for (const name of firstLoadRows) expect(harness.tools().find((tool) => tool.name === name)?.wired, name).toBe(false);
       expect(harness.tools().find((tool) => tool.name === 'synopsis.brief')).toBeUndefined();
       expect(harness.tools().find((tool) => tool.name === 'synopsis.apply')).toBeUndefined();
+      expect(harness.tools().find((tool) => tool.name === 'prompt.brief')).toBeUndefined();
+      expect(harness.tools().find((tool) => tool.name === 'prompt.apply')).toBeUndefined();
     }
   });
 });
@@ -565,6 +570,101 @@ describe('shots.brief and shots.apply', () => {
     setBody(state, SCENE, `${BODY}\nThe gull cries.\n`);
     const stale = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: REPLY }));
     expect(stale.message).toContain('"Harbour" has changed since the brief');
+  });
+});
+
+describe('prompt.brief and prompt.apply', () => {
+  const SCENE = 'n_SCRN000001';
+  const BODY = 'INT. HARBOUR - NIGHT\n\nELENA waits.\n\nELENA\nI was gone nine years.\n';
+  const SHOTS_REPLY = JSON.stringify({ shots: [
+    { shotSize: 'WS', cameraAngle: 'eye', cameraMovement: 'static', action: 'Elena waits at the harbour.', durationSec: 4, dialogueQuotes: ['ELENA waits.'] },
+  ] });
+  const PROMPT_REPLY = JSON.stringify({ subject: 'Elena', action: 'waits at the harbour', context: 'night', style: 'quiet realism' });
+
+  function stateWithShot() {
+    const state = project();
+    addDocument(state, { id: SCENE, parentId: 'manuscript', title: 'Harbour', kind: 'screenplay', body: BODY, now: OPENED });
+    const host = hostOf(state);
+    const given = briefOf(brief(host.harness, 'shots.brief', { doc: 'Harbour' }).data);
+    valueOf(apply(host.harness, 'shots.apply', { ...given.applyWith, reply: SHOTS_REPLY }));
+    const shot = state.manifest.tree.find((node) => node.type === 'shot');
+    if (shot === undefined) throw new Error('fixture made no shot');
+    return { state, ...host, shotId: shot.id };
+  }
+
+  it('returns the exact messages prompt.draft sends for the same shot, with the reply schema', async () => {
+    const { state, harness, shotId } = stateWithShot();
+    const data = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4', instruction: 'Keep it quiet.' }).data) as Brief & { outputSchema?: unknown };
+    expect(data.applyTool).toBe('prompt.apply');
+    const seen: { system: string; user: string }[] = [];
+    await stagePromptDraft({ shotIds: [shotId], vendor: 'runway-gen4', instruction: 'Keep it quiet.' }, storyboardOf(state), {
+      model: 'test',
+      complete: async (request) => {
+        seen.push({ system: request.system, user: request.user });
+        return { content: '{}' };
+      },
+    });
+    expect(data.messages).toEqual([
+      { role: 'system', content: seen[0]?.system },
+      { role: 'user', content: seen[0]?.user },
+    ]);
+    expect(data.applyWith).toEqual({ shot: shotId, vendor: 'runway-gen4', instruction: 'Keep it quiet.', briefId: data.briefId });
+    expect(data.outputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+  });
+
+  it('writes a valid reply through the prompt commit behind confirmation, and undo restores the shot', () => {
+    const { state, harness, shotId } = stateWithShot();
+    const before = snapshotOf(state);
+    const given = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    const done = valueOf(apply(harness, 'prompt.apply', { ...given.applyWith, reply: PROMPT_REPLY }));
+    expect(done.data).toMatchObject({ vendor: 'runway-gen4', writes: 1 });
+    const shot = state.manifest.tree.find((node) => node.id === shotId);
+    expect(JSON.stringify(shot?.shot)).toContain('quiet realism');
+    expect(harness.undo.undo(done.undoGroupId ?? '').ok).toBe(true);
+    expect(snapshotOf(state)).toBe(before);
+  });
+
+  it('refuses malformed JSON with the parser’s own message, and writes nothing', () => {
+    const { state, harness, shotId } = stateWithShot();
+    const before = snapshotOf(state);
+    const given = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    const malformed = refusalOf(apply(harness, 'prompt.apply', { ...given.applyWith, reply: 'not json' }));
+    expect(malformed.message).toContain('prompt.draft reply is not usable: the reply is not JSON');
+    expect(snapshotOf(state)).toBe(before);
+  });
+
+  it('keeps read-denied covered script and codex entries out of the brief', () => {
+    const { state, shotId } = stateWithShot();
+    const entry = state.manifest.codex?.find((candidate) => candidate.name === 'Elena');
+    if (entry === undefined) throw new Error('fixture has no Elena entry');
+    entry.attachments = [SCENE];
+    (entry as typeof entry & { visualRefs: string[] }).visualRefs = ['asset-hidden'];
+    const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'prompt.draft', scope: { subtree: SCENE }, access: 'read', source: 'project' }] }));
+    const data = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    const text = JSON.stringify(data.messages);
+    expect(text).not.toContain('I was gone nine years');
+    expect(text).not.toContain('The keeper.');
+  });
+
+  it('refuses a brief minted before another prompt write reached the same shot', () => {
+    const { harness, shotId } = stateWithShot();
+    const first = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    const second = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    valueOf(apply(harness, 'prompt.apply', { ...first.applyWith, reply: PROMPT_REPLY }));
+    const stale = refusalOf(apply(harness, 'prompt.apply', { ...second.applyWith, reply: PROMPT_REPLY }));
+    expect(stale.code).toBe('revision-conflict');
+  });
+
+  it('refuses another vendor and a changed storyboard context before anything is written', () => {
+    const { state, harness, shotId } = stateWithShot();
+    const given = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    const wrong = refusalOf(apply(harness, 'prompt.apply', { ...given.applyWith, vendor: 'veo-3.1', reply: PROMPT_REPLY }));
+    expect(wrong.message).toContain('another shot, vendor or creative direction');
+    const node = state.manifest.tree.find((candidate) => candidate.id === shotId);
+    if (node?.shot !== undefined) node.shot = { ...node.shot, action: 'Elena runs.' };
+    const stale = refusalOf(apply(harness, 'prompt.apply', { ...given.applyWith, reply: PROMPT_REPLY }));
+    expect(stale.code).toBe('revision-conflict');
+    expect(stale.message).toContain('storyboard context the prompt brief assembled has changed');
   });
 });
 

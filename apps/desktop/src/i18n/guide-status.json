@@ -15,10 +15,6 @@
           "hash": "d320c708",
           "anchor": "projekte"
         },
-        "the-binder": {
-          "hash": "61ff7572",
-          "anchor": "der-binder"
-        },
         "filter-the-binder": {
           "hash": "6cf0e455",
           "anchor": "den-binder-filtern"
@@ -144,7 +140,7 @@
           "anchor": "tastatur"
         },
         "attaching-your-writing-in-an-ai-tool": {
-          "hash": "f1b895cf",
+          "hash": "469bae76",
           "anchor": "eigene-texte-in-einem-ki-werkzeug-anhängen"
         },
         "bringing-existing-writing-in-through-the-mcp-server": {

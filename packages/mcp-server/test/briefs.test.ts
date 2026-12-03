@@ -283,6 +283,33 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(writable.session.state.manifest.tree.filter((node) => node.type === 'folder' && node.title === 'Harbour — Shots')).toHaveLength(1);
   });
 
+  it('writes one video prompt over a real MCP client, confirms once, and refuses malformed replies before asking', async () => {
+    let shot = writable.session.state.manifest.tree.find((node) => node.type === 'shot');
+    if (shot === undefined) {
+      const shotsBrief = dataOf(await rwClient.callTool({ name: 'shots.brief', arguments: { doc: HARBOUR } })) as unknown as Brief;
+      const shotsReply = JSON.stringify({ shots: [{ shotSize: 'WS', cameraAngle: 'eye', cameraMovement: 'static', action: 'Elena waits at the harbour.', durationSec: 4, dialogueQuotes: [] }] });
+      dataOf(await rwClient.callTool({ name: 'shots.apply', arguments: { ...shotsBrief.applyWith, reply: shotsReply } }));
+      shot = writable.session.state.manifest.tree.find((node) => node.type === 'shot');
+    }
+    expect(shot).toBeDefined();
+    const brief = dataOf(await rwClient.callTool({ name: 'prompt.brief', arguments: { shot: shot?.id, vendor: 'runway-gen4', instruction: 'Keep it quiet.' } })) as unknown as Brief & { outputSchema?: unknown };
+    expect(brief.applyTool).toBe('prompt.apply');
+    expect(brief.messages[0]?.content).toContain('Runway');
+    expect(brief.messages[1]?.content).toContain('Elena waits at the harbour.');
+    expect(brief.outputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+    const reply = JSON.stringify({ subject: 'Elena', action: 'waits at the harbour', context: 'night', style: 'quiet realism' });
+    asked.length = 0;
+    const malformed = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...brief.applyWith, reply: 'not json' } });
+    expect(refusalText(malformed)).toContain('prompt.draft reply is not usable');
+    expect(asked).toEqual([]);
+    dataOf(await rwClient.callTool({ name: 'prompt.apply', arguments: { ...brief.applyWith, reply } }));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('write the runway-gen4 video prompt');
+    expect(asked[0]).not.toContain('quiet realism');
+    const written = writable.session.state.manifest.tree.find((node) => node.id === shot?.id);
+    expect(JSON.stringify(written?.shot)).toContain('quiet realism');
+  });
+
   it('refuses what scene.draft would refuse, with the in-app words, in a brief and in an apply', async () => {
     const refused = await rwClient.callTool({ name: 'scene.brief', arguments: { doc: LANDING, instruction: 'Again.' } });
     expect(refusalText(refused)).toContain('mode draft needs an empty document');

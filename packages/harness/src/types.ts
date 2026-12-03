@@ -231,6 +231,8 @@ export type PortToolName =
   // The host-model pairs (agent-harness §3, "External-only rows"), wired only where a brief ledger is supplied: the MCP server.
   | 'shots.brief'
   | 'shots.apply'
+  | 'prompt.brief'
+  | 'prompt.apply'
   | 'scene.brief'
   | 'scene.apply'
   | 'dialogue.brief'

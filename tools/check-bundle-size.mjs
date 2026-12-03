@@ -446,6 +446,9 @@ export const BUDGET = {
   // W-3 (#988, tabbed document windows): all JS measured 9,586.9 kB after main reached 9,57x kB; the tab strip is its own on-use chunk
   // (11.4 kB raw), window-manager fell to 34.2 kB raw, and the first load is unchanged at 1,113.1 kB gzip. The ceiling is the measurement
   // plus about 1%. [bundle-raise rule 2026-12-03]
+  // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
+  // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
+  // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
   totalJs: 9_683_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
