@@ -261,6 +261,15 @@ function includedSnapshotKeys(read: ScrivenerImport, settings: PreviewSettings):
   return keys;
 }
 
+
+function snapshotLossIncluded(loss: ScrivenerLoss, settings: PreviewSettings): boolean {
+  if (loss.snapshotKey === undefined) return true;
+  if (settings.options[SNAPSHOTS_OPTION] === false) return false;
+  const cap = snapshotCap(settings);
+  if (cap === undefined) return true;
+  return loss.snapshotOrdinal !== undefined && loss.snapshotCount !== undefined && loss.snapshotOrdinal >= loss.snapshotCount - cap;
+}
+
 function emptyNode(id: string, type: 'folder' | 'text', title: string): ScrivenerNode {
   return { id, type, title, words: 0, keywords: [], customMetadata: [], references: [], collections: [], bookmarked: false, includeInCompile: true, snapshots: [], children: [] };
 }
@@ -441,7 +450,6 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const tree = [...manuscript.nodes, ...research.nodes, ...trash.nodes, ...(settings.options[MEDIA_STUBS_OPTION] === false ? [] : media)];
     const comments = tree.reduce((sum, node) => sum + ((node.notes?.match(/\n\n/g)?.length ?? 0) + (node.notes === undefined || node.notes === '' ? 0 : 1)), 0);
     const footnotes = blocks.reduce((sum, block) => sum + (block.text.match(/^\[\^[^\]]+]:/gm)?.length ?? 0), 0);
-    const snapshotKeys = includedSnapshotKeys(read, settings);
     return {
       blocks,
       markers: [],
@@ -456,7 +464,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         footnotes,
       },
       ...(read.targets?.draftWords === undefined ? {} : { goals: [{ target: read.targets.draftWords, ...(read.targets.deadline === undefined ? {} : { deadline: read.targets.deadline }) }] }),
-      losses: dedupeLosses(read.losses.filter((loss) => loss.snapshotKey === undefined || snapshotKeys.has(loss.snapshotKey)).map((loss) => ({ message: scrivenerLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }))),
+      losses: dedupeLosses(read.losses.filter((loss) => snapshotLossIncluded(loss, settings)).map((loss) => ({ message: scrivenerLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }))),
       flags: [],
     };
   };

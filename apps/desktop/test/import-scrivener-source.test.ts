@@ -142,6 +142,26 @@ describe('the Scrivener preview', () => {
     expect(snapshot?.body).toBe('folder snapshot words');
   });
 
+  it('reports an included missing snapshot but not one capped out', async () => {
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Folder scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const index = '<Snapshots Version="1.0"><Snapshot><Title>Missing draft</Title><Date>2026-01-01 03:04:05 +0000</Date></Snapshot><Snapshot><Title>Kept draft</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>';
+    const rtf = '{\\rtf1\\ansi kept snapshot words\\par}';
+    const files = [
+      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
+      { path: 'Book.scriv/Snapshots/F.snapshots/index.xml', size: index.length, bytes: encode(index) },
+      { path: 'Book.scriv/Snapshots/F.snapshots/2026-01-02-03-04-05+0000.rtf', size: rtf.length, bytes: encode(rtf) },
+    ];
+    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
+    await source.load?.(() => {}, new AbortController().signal);
+    const settings = initialSettings(source.chips(), source.options());
+    expect(source.plan(settings, NO_OVERRIDES).losses.some((loss) => loss.message.includes('Missing draft'))).toBe(true);
+    const capped = { ...settings, chips: { ...settings.chips, 'scrivener-snapshot-cap': '1' } };
+    const cappedPlan = source.plan(capped, NO_OVERRIDES);
+    expect(cappedPlan.losses.some((loss) => loss.message.includes('Missing draft'))).toBe(false);
+    expect(flatten(cappedPlan.tree).some((node) => node.title === 'Kept draft — 2026-01-02 03:04:05 +0000')).toBe(true);
+  });
+
   it('removes image refs when the pictures choice is off', async () => {
     const png = '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082';
     const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="A" Type="Text"><Title>Picture scene</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData></BinderItem></Binder></ScrivenerProject>';

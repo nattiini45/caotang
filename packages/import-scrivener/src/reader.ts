@@ -19,6 +19,8 @@ export interface ScrivenerLoss {
   readonly count?: number;
   readonly value?: string;
   readonly snapshotKey?: string;
+  readonly snapshotOrdinal?: number;
+  readonly snapshotCount?: number;
 }
 
 export interface ScrivenerCustomValue {
@@ -619,11 +621,18 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     // Some serialisations do not use date filenames. Only then pair the complete ordered RTF set by index;
     // when date-named members are partly present, a missing exact name is a loss rather than a guessed mismatch.
     const exactMatches = exactDates.filter((name) => rtfPaths.some((path) => path.endsWith(`/${name}`))).length;
+    const ordinalByIndex = new Map(meta.map((item, index) => ({ item, index })).sort((a, b) => {
+      const at = snapshotTime(a.item.date);
+      const bt = snapshotTime(b.item.date);
+      if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return at - bt;
+      return a.index - b.index;
+    }).map((entry, ordinal) => [entry.index, ordinal] as const));
+    const keyedLoss = (loss: ScrivenerLoss, scanKey: string, index: number): ScrivenerLoss => ({ ...loss, snapshotKey: scanKey, snapshotOrdinal: ordinalByIndex.get(index), snapshotCount: meta.length });
     const out: ScrivenerSnapshot[] = [];
-    const indexFallback = (item: { title: string; date: string; text: string }, scanKey: string): ScrivenerSnapshot | undefined => {
+    const indexFallback = (item: { title: string; date: string; text: string }, scanKey: string, index: number): ScrivenerSnapshot | undefined => {
       if (item.text === '') return undefined;
       const body = cap(item.text, BODY_CHARS).text;
-      losses.push({ code: 'snapshot-index', title: `${declaredTitle} / ${item.title}`, snapshotKey: scanKey });
+      losses.push(keyedLoss({ code: 'snapshot-index', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
       return { title: item.title, date: item.date, body, words: wordsIn(body), scanKey };
     };
     for (const [index, item] of meta.entries()) {
@@ -634,27 +643,27 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
         ? rtfPaths.find((candidate) => !usedPaths.has(candidate))
         : exact ?? (exactMatches === 0 && rtfPaths.length === meta.length ? rtfPaths[index] : undefined);
       if (path === undefined) {
-        const fallback = indexFallback(item, scanKey);
+        const fallback = indexFallback(item, scanKey, index);
         if (fallback !== undefined) out.push(fallback);
-        else losses.push({ code: 'snapshot', title: `${declaredTitle} / ${item.title}`, snapshotKey: scanKey });
+        else losses.push(keyedLoss({ code: 'snapshot', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
         continue;
       }
       usedPaths.add(path);
       const read = await readRtfFile(archive, path, `import:scrivener-${id}-snapshot-${index}-`);
       if (read === undefined) {
-        const fallback = indexFallback(item, scanKey);
+        const fallback = indexFallback(item, scanKey, index);
         if (fallback !== undefined) out.push(fallback);
-        else losses.push({ code: 'snapshot', title: `${declaredTitle} / ${item.title}`, snapshotKey: scanKey });
+        else losses.push(keyedLoss({ code: 'snapshot', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
         continue;
       }
       const used = [...read.markdown.matchAll(/\[\^(\d+)\]/g)].reduce((max, match) => Math.max(max, Number(match[1])), 0);
       const stripped = stripScrivenerMarkers(read.markdown, used + 1);
       const linked = applyLinkedComments(stripped.body, read.links, read.blockTexts, [], stripped.nextFootnote);
       const body = linked.body;
-      if (linked.missing > 0) losses.push({ code: 'comments', title: `${declaredTitle} snapshot “${item.title}”`, count: linked.missing, snapshotKey: scanKey });
+      if (linked.missing > 0) losses.push(keyedLoss({ code: 'comments', title: `${declaredTitle} snapshot “${item.title}”`, count: linked.missing }, scanKey, index));
       const notes = [read.comments, ...stripped.notes, ...linked.notes].filter((part) => part !== '').join('\n\n');
       placeholders += read.placeholders;
-      losses.push(...read.losses.map((loss) => ({ ...loss, title: `${declaredTitle} snapshot “${item.title}”`, snapshotKey: scanKey })));
+      losses.push(...read.losses.map((loss) => keyedLoss({ ...loss, title: `${declaredTitle} snapshot “${item.title}”` }, scanKey, index)));
       scanExtra.push(...read.scan.map((extra) => ({ where: `${declaredTitle}: snapshot “${item.title}”: ${extra.where}`, text: extra.text, snapshotKey: scanKey })));
       assets.push(...read.assets);
       for (const [ref, bytes] of read.assetData) assetData.set(ref, bytes);
