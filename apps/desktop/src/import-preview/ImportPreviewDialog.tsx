@@ -52,6 +52,7 @@ import {
   rename,
   codexScanExtra,
   scanTree,
+  sceneMappingLosses,
   toggleExcluded,
   unknownValues,
   visibleRange,
@@ -80,6 +81,8 @@ function fieldWord(target: FieldTarget): string {
     case 'status': return t`Status`;
     case 'label': return t`Label`;
     case 'notes': return t`Notes`;
+    case 'pov': return t`POV`;
+    case 'day': return t`Day`;
     case 'ignore': return t`Ignore`;
   }
 }
@@ -248,6 +251,7 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
   const labelValues = useMemo(() => valuesFor(shown, mapping, 'label'), [shown, mapping]);
   const unknownStatuses = unknownValues(statusValues, vocabulary.statuses);
   const unknownLabels = unknownValues(labelValues, vocabulary.labels);
+  const sceneLosses = useMemo(() => sceneMappingLosses(shown, edits, mapping, newProject ? [] : (session.state.manifest.codex ?? []), codexRows, codexDecided), [shown, edits, mapping, newProject, session.state.manifest.codex, codexRows, codexDecided]);
   const folders = session.state.manifest.tree.filter((node) => node.type === 'folder' && node.parentId === 'manuscript' && node.kind === undefined);
 
   const close = (committed: boolean): void => {
@@ -668,9 +672,9 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
                   </ul>
                 </div>
               ))}
-              {plan.losses.length === 0 ? null : (
+              {plan.losses.length + sceneLosses.length === 0 ? null : (
                 <ul aria-label={t`What the import cannot keep`}>
-                  {plan.losses.map((loss) => (
+                  {[...plan.losses, ...sceneLosses].map((loss) => (
                     <li key={`${loss.message}-${loss.blockIndex ?? ''}`}>
                       {loss.count === undefined ? '' : `${formatCount(loss.count)} × `}
                       {loss.message}

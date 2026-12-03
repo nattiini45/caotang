@@ -66,10 +66,16 @@ the old rule. Import waits while it asks.
 
 ## 4. Mapping, codex rows and the report
 
-- **Fields.** Each source field becomes synopsis, keywords, status, label, notes, or is ignored. A status or label value the project
+- **Fields.** Each source field becomes synopsis, keywords, status, label, POV, day, notes, or is ignored. A status or label value the project
   does not hold (by id or name) is listed with **Add it to the vocabulary**, **Use "…"** (a term the project holds), or **Ignore it**
-  (the default). POV, day, participants, locations and plot threads are coherence scene metadata; a source whose format carries them
-  attaches them to the proposed document node, as the table timeline import does (import-table.md §3).
+  (the default). A field mapped to POV names a codex entry by its id, name or alias, whether the target project already holds the
+  entry or this import adds it; a value that names none is listed in the losses report and left out. Because a scene holds one POV, only the first mapped value is kept;
+  further values are listed there too. A field mapped to day must be a whole number inside the coherence day limits; an invalid value is
+  listed there and left out rather than refusing the import, and further day values are listed the same way. When a source both
+  attaches one of these declarations and exposes a field for it, the writer's explicit field mapping wins; an unattached source POV is
+  validated and reported the same way.
+  Participants, locations and plot threads are coherence scene metadata too; a source whose format carries them attaches them to
+  the proposed document node, as the table timeline import does (import-table.md §3).
 - **Codex rows.** Each row has its type and an answer: **Import**, **Skip**, **Rename** or **Import as page only**. A name that a
   codex entry or alias holds, or an earlier row of the same import, case-insensitively, starts as Skip and cannot be imported under
   that name; an import never merges into an entry (codex.md §7). An imported row cites the first imported document that holds its
