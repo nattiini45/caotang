@@ -414,3 +414,33 @@
   :root[data-shell='modern'] .wm-tab[data-selected] { outline: 2px solid Highlight; }
 }
 
+
+/* ---- The no-project desktop (§7, W-5): the projects screen as a window, and the home agent's window. ---- */
+
+:root[data-shell='modern'] .wm-body > .home {
+  margin-inline: auto;
+  padding-block: 24px 40px;
+  padding-inline: 24px;
+}
+
+:root[data-shell='modern'] .wm-home-agent {
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  box-sizing: border-box;
+  min-block-size: 100%;
+  padding: 24px;
+  color: var(--ink);
+}
+
+:root[data-shell='modern'] .wm-home-agent p {
+  margin: 0;
+  max-inline-size: 40ch;
+  line-height: 1.5;
+}
+
+:root[data-shell='modern'] .wm-home-agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
