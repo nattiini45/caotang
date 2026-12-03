@@ -1408,7 +1408,9 @@ class Reader {
       if (target.length > 0) this.links.push({ blockIndex: this.blocks.length, target, text: '', plainOffset: 0 });
       return;
     }
-    const plainOffset = plainOf(para.runs.slice(0, start.run)).length;
+    const before = plainOf(para.runs.slice(0, start.run));
+    const leading = (/^\s*/.exec(plainOf(para.runs))?.[0] ?? '').length;
+    const plainOffset = Math.max(0, before.length - leading);
     const inner = para.runs.slice(start.run);
     const text = plainOf(inner);
     if (target.length > 0 && !internal && isSafeLinkTarget(target) && /^(https?:|mailto:)/i.test(target) && inner.length > 0) {

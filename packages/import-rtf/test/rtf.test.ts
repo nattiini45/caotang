@@ -281,6 +281,12 @@ describe('fields and links', () => {
     ]);
   });
 
+
+  it('measures a link offset in the trimmed block text', () => {
+    const imported = read(doc('  {\\field{\\*\\fldinst HYPERLINK "scrivcmt://ABC"}{\\fldrslt anchor}}\\par'));
+    expect(imported.links).toEqual([{ blockIndex: 0, target: 'scrivcmt://ABC', text: 'anchor', plainOffset: 0 }]);
+  });
+
   it('keeps the shown text of other fields and counts them by name', () => {
     const imported = read(doc('Page {\\field{\\*\\fldinst{ PAGE }}{\\fldrslt 4}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 9}}\\par'));
     expect(mdOf(imported)).toEqual(['Page 4 of 9']);

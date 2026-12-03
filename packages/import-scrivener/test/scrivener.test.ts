@@ -432,4 +432,21 @@ describe('readScrivener', () => {
     expect(body.indexOf('Text[^1] [^2]')).toBeLessThan(body.indexOf('[^1]: Existing note'));
   });
 
+
+  it('keeps the paragraph break after a terminal inline annotation', async () => {
+    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
+    const rtf = String.raw`{\rtf1\ansi First {\\Scrv_annot \\color=red \\text=Remember this\\end_Scrv_annot}\par\pard\plain Second\par}`;
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+    const opened = openFolder([
+      { path: 'Book.scrivx', size: xml.length, read: async () => encode(xml) },
+      { path: 'Files/Data/A/content.rtf', size: rtf.length, read: async () => encode(rtf) },
+    ]);
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readScrivener(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.manuscript[0]?.body).toContain('First\n\nSecond');
+  });
+
 });
