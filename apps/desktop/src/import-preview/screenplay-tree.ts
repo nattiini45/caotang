@@ -78,6 +78,12 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
     losses.push(t`“${title}” is too long; text after ${value} characters is left out.`);
     return [...title].slice(0, IMPORT_TREE_TITLE_MAX).join('');
   };
+  const fitSynopsis = (synopsis: string, title: string): string => {
+    if ([...synopsis].length <= 2000) return synopsis;
+    const value = '2000';
+    losses.push(t`The synopsis of “${title}” is too long; text after ${value} characters is left out.`);
+    return [...synopsis].slice(0, 2000).join('');
+  };
 
   const siblingsAt = (depth: number): DraftNode[] => {
     while (open.length > 0 && (open[open.length - 1]?.depth ?? 0) >= depth) open.pop();
@@ -88,18 +94,19 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
     if (node.kind === 'section') {
       const siblings = siblingsAt(node.depth);
       const startBlock = blocks.length;
-      blocks.push({ kind: 'heading', text: node.title });
-      markers.push({ blockIndex: startBlock, kind: node.depth === 1 ? 'part' : 'chapter', reason: t({ message: `the section “${{ name: node.title }}”`, comment: 'Why the import preview split here; the value is the Fountain or Final Draft section title.' }) });
+      const title = fitTitle(node.title.trim() === '' ? t`Untitled` : node.title);
+      blocks.push({ kind: 'heading', text: title });
+      markers.push({ blockIndex: startBlock, kind: node.depth === 1 ? 'part' : 'chapter', reason: t({ message: `the section “${{ name: title }}”`, comment: 'Why the import preview split here; the value is the Fountain or Final Draft section title.' }) });
       if (node.synopsis !== '') blocks.push({ kind: 'para', text: node.synopsis });
       const chapter: DraftNode = {
         id: `section-${sectionIndex++}`,
         role: node.depth === 1 ? 'part' : 'chapter',
-        title: fitTitle(node.title),
+        title,
         startBlock,
         endBlock: Math.max(startBlock, blocks.length - 1),
         words: 0,
         children: [],
-        ...(node.synopsis === '' ? {} : { synopsis: node.synopsis }),
+        ...(node.synopsis === '' ? {} : { synopsis: fitSynopsis(node.synopsis, title) }),
       };
       siblings.push(chapter);
       open.push({ depth: node.depth, node: chapter });
@@ -129,17 +136,18 @@ export function screenplayScriptPlan(script: ImportedScript, options: Screenplay
     if (node.heading !== null) markers.push({ blockIndex: startBlock, kind: 'scene', reason: t({ message: `the scene heading “${{ name: node.heading }}”`, comment: 'Why the import preview split here; the value is the screenplay scene heading.' }) });
     const sceneWords = wordsIn(body);
     words += sceneWords;
+    const title = fitTitle(node.nodeTitle ?? node.title);
     const scene: DraftNode = {
       id: `scene-${sceneIndex++}`,
       role: 'scene',
-      title: fitTitle(node.nodeTitle ?? node.title),
+      title,
       startBlock,
       endBlock: Math.max(startBlock, blocks.length - 1),
       words: sceneWords,
       children: [],
       body,
       kind: 'screenplay',
-      ...(node.synopsis === '' ? {} : { synopsis: node.synopsis }),
+      ...(node.synopsis === '' ? {} : { synopsis: fitSynopsis(node.synopsis, title) }),
       ...(options.sceneExtras?.(node) ?? {}),
     };
     siblings.push(scene);

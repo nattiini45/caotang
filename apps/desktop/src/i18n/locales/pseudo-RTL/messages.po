@@ -24516,6 +24516,7 @@ msgid "The synopsis of “{title}” is longer than Caotang keeps; its end is le
 msgstr ""
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "The synopsis of “{title}” is too long; text after {value} characters is left out."
 msgstr ""
@@ -26668,6 +26669,7 @@ msgstr ""
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/import-preview/obsidian-source.ts
+#: apps/desktop/src/import-preview/screenplay-tree.ts
 msgid "Untitled"
 msgstr ""
 

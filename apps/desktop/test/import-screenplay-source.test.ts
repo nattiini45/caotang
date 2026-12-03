@@ -146,6 +146,16 @@ Mara watches.`, 'long.fountain', 'fountain');
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('is too long');
   });
 
+  it('gives an empty section a binder title and names a shortened synopsis loss', async () => {
+    const synopsis = 's'.repeat(2001);
+    const source = await loaded(`#\n\n= ${synopsis}\n\nINT. HARBOUR - DAY\n\nMara watches.`, 'bare.fountain', 'fountain');
+    const plan = planOf(source);
+    expect(plan.tree[0]?.title).toBe('Untitled');
+    expect(plan.tree[0]?.synopsis).toHaveLength(2000);
+    expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('The synopsis of “Untitled” is too long');
+    expect(commitOf(source, plan).params.nodes[0]?.title).toBe('Untitled');
+  });
+
   it('refuses a tree over the shared node limit before commit', async () => {
     const text = Array.from({ length: 5001 }, (_, index) => `# Part ${index}\n\nINT. PLACE ${index} - DAY\n\nAction.`).join('\n\n');
     const source = await loaded(text, 'many.fountain', 'fountain');
