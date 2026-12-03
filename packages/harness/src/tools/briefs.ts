@@ -37,7 +37,7 @@ export const BRIEF_TTL_MS = 30 * 60 * 1000;
 /** How many briefs the ledger holds. The oldest is let go first, so the memory a long-running server spends on them is bounded. */
 export const BRIEF_CAP = 64;
 
-export type BriefKind = 'scene' | 'synopsis' | 'dialogue' | 'shots';
+export type BriefKind = 'scene' | 'synopsis' | 'dialogue' | 'shots' | 'prompt';
 
 /** What a brief was made from, as the apply checks it. */
 export interface BriefRecord {
@@ -80,7 +80,7 @@ export interface BriefLedgerOptions {
 
 export const NO_NAMES: ReadonlySet<string> = new Set();
 
-const BRIEF_TOOL: Readonly<Record<BriefKind, string>> = { scene: 'scene.brief', synopsis: 'synopsis.brief', dialogue: 'dialogue.brief', shots: 'shots.brief' };
+const BRIEF_TOOL: Readonly<Record<BriefKind, string>> = { scene: 'scene.brief', synopsis: 'synopsis.brief', dialogue: 'dialogue.brief', shots: 'shots.brief', prompt: 'prompt.brief' };
 
 /** The ledger. Memory only: a restart forgets every brief, and the apply that names one says to ask again. */
 export function createBriefLedger(options: BriefLedgerOptions = {}): BriefLedger {

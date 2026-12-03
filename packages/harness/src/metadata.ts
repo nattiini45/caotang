@@ -4,6 +4,8 @@ import { TOOL_SEARCH_META } from '@caotang/mcp-client';
 import { STORYBOARD_TOOL_ENTRIES } from '@caotang/storyboard';
 import { PROMPT_PACK_TOOL_ENTRIES } from '@caotang/video-prompt-pack';
 
+import type { ProjectState } from '@caotang/store';
+
 import { TOOL_TARGETS, type ToolTargets } from './targets.js';
 import { SESSION_HISTORY_CAP } from './tools/session-history.js';
 import { TEXT_SEARCH_CAP } from './tools/text-search.js';
@@ -111,6 +113,8 @@ export const TOOL_NAMES = [
   'synopsis.apply',
   'shots.brief',
   'shots.apply',
+  'prompt.brief',
+  'prompt.apply',
   'dialogue.brief',
   'dialogue.apply',
   // The allowlisted bus primitives (tools/primitive.ts), each a deferred extension row.
@@ -119,8 +123,8 @@ export const TOOL_NAMES = [
 
 export type ToolName = (typeof TOOL_NAMES)[number];
 
-/** The rows the app's first-load registry declares. The synopsis host-model pair joins only where a host exposes it. */
-export type CoreToolName = Exclude<ToolName, 'synopsis.brief' | 'synopsis.apply'>;
+/** The rows the app's first-load registry declares. The synopsis and prompt host-model pairs join only where a host exposes them. */
+export type CoreToolName = Exclude<ToolName, 'synopsis.brief' | 'synopsis.apply' | 'prompt.brief' | 'prompt.apply'>;
 
 /**
  * §3's `risk` column, plus `meta` for the one row that is protocol.
@@ -168,7 +172,7 @@ export interface ToolMetadata {
    * The decoded prose this row writes, when it sits inside an encoded parameter rather than in a prose field. Host-only rows declare
    * this in their own module, so the decoder loads only where the row is served; hooks call it inside the runner's failure handling.
    */
-  readonly hookProse?: (params: Readonly<Record<string, unknown>>) => string;
+  readonly hookProse?: (params: Readonly<Record<string, unknown>>, context: { readonly state: ProjectState; readonly withheld?: ReadonlySet<string> }) => string;
   /** Extra search terms for a deferred row (its module, synonyms). Matched by `tool.search`, never shown to the model. */
   readonly keywords?: readonly string[];
   /**

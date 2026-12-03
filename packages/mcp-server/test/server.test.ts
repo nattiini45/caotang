@@ -11,6 +11,7 @@ import { Client as LegacyClient, StreamableHTTPClientTransport } from '@modelcon
 import type { Client } from '@modelcontextprotocol/client';
 import { mcpExposure, metadataFor, TOOL_METADATA } from '@caotang/harness';
 import { SYNOPSIS_TOOL_METADATA } from '@caotang/harness/synopsis-external';
+import { PROMPT_TOOL_METADATA } from '@caotang/harness/prompt-external';
 import { NodeArtifactFs, manifestOnDisk } from '@caotang/sdk/folder';
 import { ArtifactNotFoundError, parseDocumentFile } from '@caotang/store';
 
@@ -61,7 +62,7 @@ async function listedNames(client: Client): Promise<string[]> {
 
 /** The app-only rows this server never lists, including current-role conversation recall (tools.ts, `IN_APP_ONLY`). */
 const IN_APP_ONLY = ['memory.write', 'instructions.propose', 'session.history'];
-const ALL_METADATA = TOOL_METADATA.concat(SYNOPSIS_TOOL_METADATA);
+const ALL_METADATA = TOOL_METADATA.concat(SYNOPSIS_TOOL_METADATA, PROMPT_TOOL_METADATA);
 /** The registry's write rows: every one of them is listed with --allow-writes, unless it needs a model (MODEL_BACKED), is in-app only, or has no port here. */
 const WRITE_TOOLS = ALL_METADATA.filter((meta) => (meta.risk === 'write-auto' || meta.risk === 'write-confirm') && !IN_APP_ONLY.includes(meta.name)).map((meta) => meta.name);
 
@@ -926,6 +927,7 @@ describe('the registry seam', () => {
             'pictures.list',
             'pictures.view',
             'project.overview',
+            'prompt.brief',
             'scene.brief',
             'shots.brief',
             'synopsis.brief',
@@ -962,6 +964,8 @@ describe('the registry seam', () => {
             'pictures.place',
             'pictures.view',
             'project.overview',
+            'prompt.apply',
+            'prompt.brief',
             'scene.apply',
             'scene.brief',
             'shots.annotate',

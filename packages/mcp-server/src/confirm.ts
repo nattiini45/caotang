@@ -299,6 +299,10 @@ export function confirmationSummary(
       const shots = parsed.ok ? parsed.value.shots.length : 0;
       return shots === 0 ? `apply a storyboard reply for ${named(params['doc'])}` : `create ${counted(shots, 'storyboard shot', 'storyboard shots')} for ${named(params['doc'])}`;
     }
+    case 'prompt.apply': {
+      const vendor = typeof params['vendor'] === 'string' ? clip(params['vendor'], 32) : 'the vendor';
+      return `write the ${vendor} video prompt for ${named(params['shot'])}`;
+    }
     case 'dialogue.apply': {
       const words = typeof params['ink'] === 'string' ? countBody(params['ink']).words : 0;
       return `add dialogue to ${named(params['doc'])} (${signed(words)} ${words === 1 ? 'word' : 'words'})`;
