@@ -150,6 +150,38 @@ describe('the prose a call would write', () => {
     expect(() => proseOf('prompt.apply', params)).toThrow('the hook cannot read');
   });
 
+  it('reads a prompt.apply variant pick as the record it writes, never the unchosen alternatives', () => {
+    const promptState = makeState();
+    promptState.manifest.tree.push({
+      id: 's',
+      parentId: 'manuscript',
+      type: 'shot',
+      title: 'Shot 1',
+      order: 10,
+      status: null,
+      label: null,
+      keywords: [],
+      synopsis: '',
+      notes: '',
+      shot: {
+        action: 'Elena waits.',
+        vendorRefs: [{ vendor: 'runway-gen4', mode: 't2v', prompt: { subject: 'Elena', action: 'waits', style: 'quiet realism' }, references: [] }],
+      },
+    });
+    const params = {
+      shot: 's',
+      vendor: 'runway-gen4',
+      variation: 'style',
+      briefId: 'b',
+      reply: JSON.stringify({ alternatives: ['soft dawn light', 'suddenly noir', 'blue night light'] }),
+      pick: 'suddenly noir',
+    };
+    const prose = promptHookProse(params, { state: promptState });
+    expect(prose).toContain('suddenly noir');
+    expect(prose).not.toContain('soft dawn light');
+    expect(prose).not.toContain('blue night light');
+  });
+
   it('reads a synopsis.apply reply decoded and after its word limit, never the raw JSON', () => {
     const escaped = '{"items":[{"docId":"n_BEACH00001","synopsis":"\\u0053uddenly, the lamp failed."}]}';
     expect(synopsisHookProse({ docs: ['n_BEACH00001'], briefId: 'b', reply: escaped, max_words: 50 })).toBe('Suddenly, the lamp failed.');
@@ -334,6 +366,14 @@ describe('the runner', () => {
     ];
     const runs = runner(hooks).run(input({ params: { doc: 'x', text: 'alpha' } }));
     expect(runs.map((r) => r.name)).toEqual(['first', 'last']);
+  });
+
+  it('matches a hook written for either in-app prompt row against the external prompt apply', () => {
+    const lookup = (name: string) => ALL_TOOL_METADATA.find((meta) => meta.name === name);
+    for (const tool of ['prompt.draft', 'prompt.variant']) {
+      const runs = runner([pattern(['suddenly'], { matcher: { tools: [tool] } })], { metadata: lookup }).run(input({ tool: 'prompt.apply', text: 'suddenly' }));
+      expect(runs, tool).toHaveLength(1);
+    }
   });
 
   it('warns by default and blocks only when the writer said so', () => {

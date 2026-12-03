@@ -301,7 +301,8 @@ export function confirmationSummary(
     }
     case 'prompt.apply': {
       const vendor = typeof params['vendor'] === 'string' ? clip(params['vendor'], 32) : 'the vendor';
-      return `write the ${vendor} video prompt for ${named(params['shot'])}`;
+      const variation = typeof params['variation'] === 'string' ? clip(params['variation'], 32) : undefined;
+      return variation === undefined ? `write the ${vendor} video prompt for ${named(params['shot'])}` : `write the ${variation} variant of the ${vendor} video prompt for ${named(params['shot'])}`;
     }
     case 'dialogue.apply': {
       const words = typeof params['ink'] === 'string' ? countBody(params['ink']).words : 0;

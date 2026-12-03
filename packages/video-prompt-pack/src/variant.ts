@@ -70,54 +70,96 @@ export interface VariantRequest {
   readonly variation: Variation;
 }
 
-/**
- * Stages three alternatives for one axis. It refuses a shot with no prompt for the vendor,
- * because there is nothing to vary: the writer should run `prompt.draft` first.
- */
-export async function stagePromptVariant(request: VariantRequest, storyboard: StoryboardSnapshot, model: PromptModel, signal?: AbortSignal): Promise<VariantProposal> {
+export interface PreparedPromptVariant {
+  readonly shot: ShotNode;
+  readonly shotNumber: number;
+  readonly template: ReturnType<typeof requireTemplate>;
+  readonly ref: VideoShotRef;
+  readonly variation: Variation;
+  readonly field: 'prompt.camera' | 'prompt.style' | 'audio.ambient';
+  readonly current: string;
+  readonly system: string;
+  readonly user: string;
+  readonly jsonSchemaHint: Readonly<Record<string, unknown>>;
+}
+
+export interface FinishedPromptVariant {
+  readonly values: readonly string[];
+  readonly alternatives: readonly VariantAlternative[];
+}
+
+/** The one-shot preparation `prompt.variant` makes before its model call. Pure, so a host brief can byte-match it. */
+export function preparePromptVariant(request: VariantRequest, storyboard: StoryboardSnapshot): PreparedPromptVariant {
   const template = requireTemplate(request.vendor);
   const shot = shotById(storyboard, request.shot);
   if (shot === undefined) throw new PromptPackError('unknown-shot', `No storyboard shot has the id ${request.shot}. Name the shot by its id in its storyboard folder.`);
-  const number = shotNumbers(storyboard).get(shot.id) ?? 0;
+  const shotNumber = shotNumbers(storyboard).get(shot.id) ?? 0;
   const ref = vendorRefOf(shot, template.id);
   if (ref === undefined || isPromptEmpty(ref.prompt)) {
-    throw new PromptPackError('no-prompt', `Shot ${number} has no prompt for ${template.id} yet. Run prompt.draft on it first, then ask for variants.`);
+    throw new PromptPackError('no-prompt', `Shot ${shotNumber} has no prompt for ${template.id} yet. Run prompt.draft on it first, then ask for variants.`);
   }
 
   const current = currentValueOf(ref, request.variation);
-  const system = [
-    `You offer alternatives for one part of an AI-video shot prompt, for ${template.displayName}.`,
-    'Keep the subject and the action as they are, and change only the requested part.',
-    'Reply with one JSON object and nothing else: {"alternatives": [three complete values for that part]}. Keep each value short.',
-  ].join('\n');
-  const user = [`Shot ${number}.`, `The part to vary is the ${request.variation}, now: ${current === '' ? '(empty)' : current}.`].join('\n');
-  const reply = await model.complete({
-    system,
-    user,
+  return {
+    shot,
+    shotNumber,
+    template,
+    ref,
+    variation: request.variation,
+    field: fieldOf(request.variation),
+    current,
+    system: [
+      `You offer alternatives for one part of an AI-video shot prompt, for ${template.displayName}.`,
+      'Keep the subject and the action as they are, and change only the requested part.',
+      'Reply with one JSON object and nothing else: {"alternatives": [three complete values for that part]}. Keep each value short.',
+    ].join('\n'),
+    user: [`Shot ${shotNumber}.`, `The part to vary is the ${request.variation}, now: ${current === '' ? '(empty)' : current}.`].join('\n'),
     jsonSchemaHint: {
       type: 'object',
       properties: { alternatives: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 } },
       required: ['alternatives'],
       additionalProperties: false,
     },
+  };
+}
+
+/** Parses a variant reply and validates each alternative against the prepared shot, exactly as the in-app staging does. */
+export function finishPromptVariant(prepared: PreparedPromptVariant, content: string, storyboard: StoryboardSnapshot): FinishedPromptVariant {
+  const values = parseVariantReply(content);
+  const references = resolveReferences({ shot: prepared.shot, override: prepared.ref.references, storyboard }).references;
+  return {
+    values,
+    alternatives: values.map((value) => ({
+      value,
+      issues: prepared.template.accepts(applyVariation(prepared.ref, prepared.variation, value), { shotId: prepared.shot.id, references }),
+    })),
+  };
+}
+
+/**
+ * Stages three alternatives for one axis. It refuses a shot with no prompt for the vendor,
+ * because there is nothing to vary: the writer should run `prompt.draft` first.
+ */
+export async function stagePromptVariant(request: VariantRequest, storyboard: StoryboardSnapshot, model: PromptModel, signal?: AbortSignal): Promise<VariantProposal> {
+  const prepared = preparePromptVariant(request, storyboard);
+  const reply = await model.complete({
+    system: prepared.system,
+    user: prepared.user,
+    jsonSchemaHint: prepared.jsonSchemaHint,
     maxOutputTokens: 400,
     ...(signal === undefined ? {} : { signal }),
   });
-  const values = parseVariantReply(reply.content);
-  const references = resolveReferences({ shot, override: ref.references, storyboard }).references;
+  const finished = finishPromptVariant(prepared, reply.content, storyboard);
 
   return {
-    shotId: shot.id,
-    shotNumber: number,
-    vendor: template.id,
-    variation: request.variation,
-    field: fieldOf(request.variation),
-    current,
-    alternatives: values.map((value) => ({
-      value,
-      issues: template.accepts(applyVariation(ref, request.variation, value), { shotId: shot.id, references }),
-    })),
-    base: JSON.stringify(shot.vendorRefs ?? []),
+    shotId: prepared.shot.id,
+    shotNumber: prepared.shotNumber,
+    vendor: prepared.template.id,
+    variation: prepared.variation,
+    field: prepared.field,
+    current: prepared.current,
+    alternatives: finished.alternatives,
+    base: JSON.stringify(prepared.shot.vendorRefs ?? []),
     model: model.model,
   };
 }

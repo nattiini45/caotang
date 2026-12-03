@@ -308,6 +308,30 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(asked[0]).not.toContain('quiet realism');
     const written = writable.session.state.manifest.tree.find((node) => node.id === shot?.id);
     expect(JSON.stringify(written?.shot)).toContain('quiet realism');
+
+    const variantBrief = dataOf(await rwClient.callTool({ name: 'prompt.brief', arguments: { shot: shot?.id, vendor: 'runway-gen4', variation: 'lighting' } })) as unknown as Brief & { outputSchema?: unknown; field?: string; current?: string };
+    expect(variantBrief.applyTool).toBe('prompt.apply');
+    expect(variantBrief.field).toBe('prompt.style');
+    expect(variantBrief.current).toBe('quiet realism');
+    expect(variantBrief.messages[0]?.content).toContain('alternatives');
+    expect(variantBrief.messages[1]?.content).toContain('The part to vary is the lighting');
+    expect(variantBrief.outputSchema).toMatchObject({ required: ['alternatives'] });
+    const variantReply = JSON.stringify({ alternatives: ['hard noon light', 'soft dawn light', 'blue night light'] });
+    asked.length = 0;
+    const malformedVariant = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: 'not json', pick: 'x' } });
+    expect(refusalText(malformedVariant)).toContain('prompt.variant reply is not usable');
+    const missingPick = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: variantReply } });
+    expect(refusalText(missingPick)).toContain('needs pick');
+    const wrongPick = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: variantReply, pick: 'candlelight' } });
+    expect(refusalText(wrongPick)).toContain('not one of the three alternatives');
+    expect(asked).toEqual([]);
+    dataOf(await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: variantReply, pick: 'soft dawn light' } }));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('write the lighting variant of the runway-gen4 video prompt');
+    expect(asked[0]).not.toContain('soft dawn light');
+    const varied = writable.session.state.manifest.tree.find((node) => node.id === shot?.id);
+    expect(JSON.stringify(varied?.shot)).toContain('soft dawn light');
+    expect(JSON.stringify(varied?.shot)).toContain('waits at the harbour');
   });
 
   it('refuses what scene.draft would refuse, with the in-app words, in a brief and in an apply', async () => {

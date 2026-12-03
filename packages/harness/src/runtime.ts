@@ -122,7 +122,7 @@ import { portPreflights } from './agent/ports.js';
 import { STAGED_PROSE, blockOf, blockWords, createHookRunner, exportHookNodes, hookLabel, proseOf, type HookInput, type HookRun, type HookSource } from './hooks.js';
 import { invokeMcpReadHook, type McpReadHook } from './mcp-hooks.js';
 import { MODEL_HOOK_LIMIT, MODEL_HOOK_REWRITE_PENDING, MODEL_HOOK_TOOLS, invokeModelHook, modelHookMessages, modelHookTransformField, sameModelHook, type ModelHook, type ModelHookActor, type ModelHookRewrite } from './model-hooks.js';
-import { TOOL_METADATA, TOOL_NAMES, capOf, metadataFor, type ToolMetadata, type ToolName, type ToolRisk } from './metadata.js';
+import { TOOL_METADATA, TOOL_NAMES, capOf, metadataFor, mirroredToolNames, type ToolMetadata, type ToolName, type ToolRisk } from './metadata.js';
 import type { ResultData } from './results.js';
 import { coherenceAsyncPorts, coherencePorts, stageReviewPlan, type CoherenceSource } from './tools/coherence.js';
 import { NO_SERVERS, toolSearchPort } from './tools/search.js';
@@ -793,9 +793,10 @@ export function createHarness(options: HarnessOptions): Harness {
     if (set.rules.length === 0) return NO_WITHHELD;
     if (tool === 'text.search') return withheldAnywhere(set, state);
     const own = withheldNodes(set, state, tool);
-    // A row that stands for an in-app tool keeps from its prompt what a read-deny keeps from that tool's (metadata `mirrors`).
-    const mirrored = metadataOf(tool)?.mirrors;
-    return mirrored === undefined ? own : new Set([...own, ...withheldNodes(set, state, mirrored)]);
+    // A row that stands for in-app tools keeps from its prompt what a read-deny keeps from those tools' (metadata `mirrors`).
+    const mirrored = metadataOf(tool);
+    if (mirrored === undefined) return own;
+    return new Set([...own, ...mirroredToolNames(mirrored).flatMap((name) => [...withheldNodes(set, state, name)])]);
   };
   /** The nodes a call names, or undefined when they cannot be worked out (and a scoped rule then fails closed). */
   const targetsOf = (meta: ToolMetadata, params: CallParams): CallTargets | undefined => {
@@ -813,10 +814,15 @@ export function createHarness(options: HarnessOptions): Harness {
     const targets = targetsOf(meta, params);
     const writes = meta.risk !== 'read' && meta.risk !== 'meta';
     let verdict = evaluateRules(set, { tool: meta.name, external: false, writes }, targets, state);
-    // A deny on the tool a row stands for denies the row (metadata `mirrors`): a rule written for scene.draft holds for scene.apply.
-    if (verdict.effect !== 'deny' && meta.mirrors !== undefined) {
-      const mirrored = evaluateRules(set, { tool: meta.mirrors, external: false, writes }, targets, state);
-      if (mirrored.effect === 'deny') verdict = mirrored;
+    // A deny on a tool a row stands for denies the row (metadata `mirrors`): a rule written for scene.draft holds for scene.apply.
+    if (verdict.effect !== 'deny') {
+      for (const name of mirroredToolNames(meta)) {
+        const mirrored = evaluateRules(set, { tool: name, external: false, writes }, targets, state);
+        if (mirrored.effect === 'deny') {
+          verdict = mirrored;
+          break;
+        }
+      }
     }
     return { verdict, ...(targets === undefined ? {} : { targets }) };
   };

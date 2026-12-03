@@ -1,0 +1,5 @@
+---
+section: MCP server and client
+---
+
+- [delegated 2026-12-03] The prompt host-model pair covers `prompt.variant` through the existing `prompt.brief` and `prompt.apply` rows rather than adding new tool names. Why: issue #81 names those rows for both prompt stages, and the in-app variant is only a staged proposal until a writer picks one alternative. A variant brief carries `variation`; its apply requires `pick` to copy one of the reply's three alternatives exactly, so neither the server nor the host model silently chooses what is written. The shared prompt-pack preparation, finish and pick paths keep the messages, parser, validation, conflict check and undo identical to the in-app flow; a validation error the pick introduces is refused before confirmation because the host cannot show the proposal review the app shows. Because one external row now stands for two in-app rows, metadata `mirrors` may name a list; the prompt rows mirror both `prompt.draft` and `prompt.variant`, so a rule or hook written for either constrains the external pair (#81).
