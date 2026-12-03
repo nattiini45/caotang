@@ -13,7 +13,7 @@ import { HOOKS_MAX, HOOK_PATTERNS_MAX, HOOK_TEXT_MAX, type HookCheck, type HookE
 import { DETERMINISTIC_CHECK_IDS, SCAN_DOC_GUARD, scanTool, type DeterministicCheckId } from '@caotang/coherence';
 import { countBody, getBody, nodeById, type ProjectState, type TreeNode } from '@caotang/store';
 
-import { TOOL_NAMES, metadataFor, type ToolMetadata } from './metadata.js';
+import { TOOL_NAMES, metadataFor, mirroredToolNames, type ToolMetadata } from './metadata.js';
 import { ANY_NODE, descendantsOf, resolveNode } from './resolve.js';
 import { globMatches } from './rules.js';
 import { projectScanInput } from './scan-worker.js';
@@ -515,9 +515,9 @@ function matches(spec: HookSpec, input: HookInput, lookup: (tool: string) => Too
   // taken for a hook that found nothing to object to (see `evaluate`).
   if (deadNames(spec).length > 0) return input.event === 'tool.before' && isWriteCall(input, lookup);
   if (tools.some((name) => globMatches(name, input.tool))) return true;
-  // A row that stands for an in-app tool is held by the hooks written for that tool, as it is by its rules (metadata `mirrors`).
-  const mirrored = lookup(input.tool)?.mirrors;
-  return mirrored !== undefined && tools.some((name) => globMatches(name, mirrored));
+  // A row that stands for in-app tools is held by the hooks written for those tools, as it is by its rules (metadata `mirrors`).
+  const mirrored = lookup(input.tool);
+  return mirrored !== undefined && mirroredToolNames(mirrored).some((tool) => tools.some((name) => globMatches(name, tool)));
 }
 
 function decisionOf(spec: HookSpec, input: HookInput, failure: Failure): HookDecision {

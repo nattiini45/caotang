@@ -23,6 +23,7 @@ export {
   capOf,
   isToolName,
   metadataFor,
+  mirroredToolNames,
   type ToolLoad,
   type ToolMetadata,
   type ToolName,
