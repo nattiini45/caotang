@@ -351,7 +351,7 @@ const TWINE_TAG_COLOURS: Record<string, string> = {
 function twineTagColour(value: string): string {
   const trimmed = value.trim().toLowerCase();
   if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed;
-  return Object.hasOwn(TWINE_TAG_COLOURS, trimmed) ? TWINE_TAG_COLOURS[trimmed] : '#808080';
+  return Object.hasOwn(TWINE_TAG_COLOURS, trimmed) ? (TWINE_TAG_COLOURS[trimmed] ?? '#808080') : '#808080';
 }
 
 function storyOfHtml(story: HtmlElementSlice, index: number): TwineStoryImport | { readonly error: TwineReadErrorCode; readonly message: string } {
