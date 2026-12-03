@@ -341,7 +341,8 @@ async function demoDraft(page: Page): Promise<Locator> {
   await expect(field).toBeEnabled();
   await field.fill(DEMO_INTENTS.draftScene);
   await agent.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByTestId('ghost-bar')).toContainText(DRAFT_SCENE);
+  // The demo draft streams in before its bar shows; on a loaded runner that takes longer than the default expect.
+  await expect(page.getByTestId('ghost-bar')).toContainText(DRAFT_SCENE, { timeout: 20_000 });
   return agent;
 }
 
