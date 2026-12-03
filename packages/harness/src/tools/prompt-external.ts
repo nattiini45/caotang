@@ -4,6 +4,7 @@
  */
 
 import { ok, textDigest, toResultSchema, type CommandError, type Result } from '@caotang/bus';
+import { entryWithheld } from '@caotang/context';
 import type { ProjectState } from '@caotang/store';
 import {
   finishPromptDraftShot,
@@ -101,7 +102,7 @@ function prepareOne(state: ProjectState, params: CallParams, withheld: ReadonlyS
     shots: whole.shots
       .filter((candidate) => candidate.id === shotId || !withheld.has(candidate.id))
       .map((candidate) => ({ ...candidate, covered: candidate.covered.filter((block) => block.docId === undefined || !withheld.has(block.docId)) })),
-    codex: whole.codex.filter((entry) => !withheld.has(entry.id)),
+    codex: whole.codex.filter((entry) => !entryWithheld(entry, withheld)),
     assets: whole.assets,
   };
   const shot = shotById(board, shotId);

@@ -633,6 +633,28 @@ describe('prompt.brief and prompt.apply', () => {
     expect(snapshotOf(state)).toBe(before);
   });
 
+  it('keeps read-denied covered script and codex entries out of the brief', () => {
+    const { state, shotId } = stateWithShot();
+    const entry = state.manifest.codex?.find((candidate) => candidate.name === 'Elena');
+    if (entry === undefined) throw new Error('fixture has no Elena entry');
+    entry.attachments = [SCENE];
+    (entry as typeof entry & { visualRefs: string[] }).visualRefs = ['asset-hidden'];
+    const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'prompt.draft', scope: { subtree: SCENE }, access: 'read', source: 'project' }] }));
+    const data = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    const text = JSON.stringify(data.messages);
+    expect(text).not.toContain('I was gone nine years');
+    expect(text).not.toContain('The keeper.');
+  });
+
+  it('refuses a brief minted before another prompt write reached the same shot', () => {
+    const { harness, shotId } = stateWithShot();
+    const first = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    const second = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
+    valueOf(apply(harness, 'prompt.apply', { ...first.applyWith, reply: PROMPT_REPLY }));
+    const stale = refusalOf(apply(harness, 'prompt.apply', { ...second.applyWith, reply: PROMPT_REPLY }));
+    expect(stale.code).toBe('revision-conflict');
+  });
+
   it('refuses another vendor and a changed storyboard context before anything is written', () => {
     const { state, harness, shotId } = stateWithShot();
     const given = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
