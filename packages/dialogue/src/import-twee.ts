@@ -278,7 +278,7 @@ function parseAttributes(text: string): Record<string, string> {
         value = text.slice(startValue, i);
       }
     }
-    if (!Object.hasOwn(attrs, name)) attrs[name] = decodeHtmlEntities(value);
+    if (!Object.hasOwn(attrs, name)) Object.defineProperty(attrs, name, { value: decodeHtmlEntities(value), writable: true, enumerable: true, configurable: true });
   }
   return attrs;
 }
