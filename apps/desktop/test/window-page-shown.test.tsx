@@ -19,9 +19,9 @@ vi.mock('../src/components/shell/modern/page-content.js', () => ({
 
 const state = createProjectState(createEmptyManifest('Harbour', new Date('2026-11-11T19:00:00Z'), { locale: 'en-US' }));
 const regions = {
-  agentWindow: null, binder: null, binderFooter: null, inspector: null, projectName: 'Harbour', saveState: null,
+  actions: [], agentWindow: null, binder: null, binderFooter: null, inspector: null, projectName: 'Harbour', saveState: null,
   search: { state, activeDocId: null },
-  view: { agentOpen: false, setAgentOpen: () => undefined },
+  view: { rail: 'binder', center: 'editor', agentOpen: false, setAgentOpen: () => undefined },
 } as unknown as ShellRegions;
 
 let host: HTMLDivElement;

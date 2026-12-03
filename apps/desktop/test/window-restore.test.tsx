@@ -38,9 +38,9 @@ const db = {
 let setAgentOpen: ReturnType<typeof vi.fn>;
 const regions = (): ShellRegions =>
   ({
-    agentWindow: null, binder: null, binderFooter: null, inspector: null, projectName: 'Harbour', saveState: null,
+    actions: [], agentWindow: null, binder: null, binderFooter: null, inspector: null, projectName: 'Harbour', saveState: null,
     search: { state, activeDocId: null },
-    view: { agentOpen: false, setAgentOpen },
+    view: { rail: 'binder', center: 'editor', agentOpen: false, setAgentOpen },
   }) as unknown as ShellRegions;
 
 let host: HTMLDivElement;

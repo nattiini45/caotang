@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 
-import { MODERN_HOMES } from './modern-homes.js';
+import { MODERN_HOMES, WINDOWED_ROUTES } from './modern-homes.js';
 import { cspViolations, test, walk, watchCsp } from './modern-walk.js';
 
 /**
@@ -29,6 +29,27 @@ for (const home of MODERN_HOMES) {
           test.skip(route.chromiumOnly === true && browserName !== 'chromium', 'File System Access is Chromium-only');
           await watchCsp(page);
           await walk(page, home.setup, route);
+          expect(await cspViolations(page)).toEqual([]);
+        });
+      });
+    }
+  });
+}
+
+/**
+ * The windowed column (window-manager.md §12, W-4, #989): every home reached again with Modern's Windows switch on, by the routes of
+ * WINDOWED_ROUTES. The setup is the same, with the switch on before Modern is chosen, so the walk starts on the windowed desktop.
+ */
+for (const home of MODERN_HOMES) {
+  test.describe(`windowed §${home.section} ${home.classic}`, () => {
+    test.use({ setup: home.setup });
+    for (const route of WINDOWED_ROUTES[home.id] ?? []) {
+      test.describe(() => {
+        if (route.setup !== undefined) test.use({ setup: route.setup });
+        test(`windows: ${route.via}`, { tag: '@modern' }, async ({ page, browserName }) => {
+          test.skip(route.chromiumOnly === true && browserName !== 'chromium', 'File System Access is Chromium-only');
+          await watchCsp(page);
+          await walk(page, home.setup, route, { windowed: true });
           expect(await cspViolations(page)).toEqual([]);
         });
       });

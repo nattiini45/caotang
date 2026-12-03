@@ -37,9 +37,9 @@ const db = {
 
 function regionsFor(state: typeof stateA): ShellRegions {
   return {
-    agentWindow: null, binder: null, binderFooter: null, inspector: null, projectName: state.manifest.project.name, saveState: null,
+    actions: [], agentWindow: null, binder: null, binderFooter: null, inspector: null, projectName: state.manifest.project.name, saveState: null,
     search: { state, activeDocId: null },
-    view: { agentOpen: false, setAgentOpen: () => undefined },
+    view: { rail: 'binder', center: 'editor', agentOpen: false, setAgentOpen: () => undefined },
   } as unknown as ShellRegions;
 }
 

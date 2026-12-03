@@ -323,6 +323,30 @@ describe('commands, places and settings', () => {
   });
 });
 
+describe('window commands (window-manager.md §6.1, W-4)', () => {
+  const windows = [
+    { id: 'open-board', label: 'Board window', words: ['Open'] },
+    { id: 'preset-side-by-side', label: 'Arrange side by side' },
+  ];
+
+  it('lists the desktop’s commands under Windows when a query finds them, and never in the empty palette', () => {
+    expect(groupIds(paletteResults('', sources(project(), { windows })))).not.toContain('windows');
+    const results = paletteResults('side by side', sources(project(), { windows }));
+    expect(labels(results, 'windows')).toEqual(['Arrange side by side']);
+    expect(results.items.find((item) => item.label === 'Arrange side by side')?.target).toEqual({ kind: 'window', id: 'preset-side-by-side' });
+  });
+
+  it('finds a command by its extra words and by “window”, after the places', () => {
+    expect(labels(paletteResults('open board', sources(project(), { windows })), 'windows')).toEqual(['Board window']);
+    const results = paletteResults('board', sources(project(), { windows }));
+    expect(groupIds(results).slice(-2)).toEqual(['places', 'windows']);
+  });
+
+  it('has none outside the desktop', () => {
+    expect(groupIds(paletteResults('side by side', sources()))).not.toContain('windows');
+  });
+});
+
 describe('no match', () => {
   it('offers one thing: asking the agent with the text, unsent', () => {
     const results = paletteResults('  a scene where the lighthouse fails  ', sources());

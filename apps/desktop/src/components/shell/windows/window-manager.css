@@ -181,24 +181,76 @@
   color: var(--on-glass);
 }
 
-:root[data-shell='modern'] .wm-taskbar {
+/* The Board window has no top ornament, so the corkboard shows its own card size again (§7.3's home on the desktop). */
+:root[data-shell='modern'] .wm-window[data-kind='board'] .corkboard-controls .segmented {
+  display: inline-flex;
+}
+
+/* The taskbar's row (§4): Start, then the window buttons; the tray sits over its inline end. */
+:root[data-shell='modern'] .wm-taskbar-host {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   grid-row: 3;
   grid-column: 1;
   inline-size: 100%;
+  min-inline-size: 0;
   box-sizing: border-box;
   padding-inline: 12px;
   border-block-start: 1px solid var(--line);
 }
 
-:root[data-shell='modern'] .wm-tray {
-  grid-row: 3;
-  grid-column: 1;
-  justify-self: end;
-  align-self: center;
+:root[data-shell='modern'] .wm-taskbar-trigger {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+:root[data-shell='modern'] .wm-taskbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+:root[data-shell='modern'] .wm-start {
+  flex: none;
+  min-block-size: 36px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+:root[data-shell='modern'] .wm-start:hover,
+:root[data-shell='modern'] .wm-start[aria-expanded='true'] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+:root[data-shell='modern'] .wm-start:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+:root[data-shell='modern'] .wm-start-menu [role='group'] > div:not([role]) {
   padding-inline: 12px;
+  padding-block: 6px 2px;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+@media (forced-colors: active) {
+  :root[data-shell='modern'] .wm-start {
+    border: 1px solid ButtonText;
+  }
+}
+
+:root[data-shell='modern'] .wm-tray {
+  flex: none;
+  padding-inline-start: 12px;
 }
 
 :root[data-shell='modern'] .wm-task {

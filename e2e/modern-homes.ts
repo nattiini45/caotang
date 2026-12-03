@@ -54,6 +54,8 @@ export type Step =
   | { readonly viewport: { readonly width: number; readonly height: number } }
   /** Sets something up a route needs that no control shows by itself. */
   | { readonly provoke: 'storage-banner' | 'deleted-scene' | 'screenplay' | 'storyboard' | 'dialogue' | 'stale-tab' | 'draft' | 'marked-change' }
+  /** Opens the windowed desktop's **Start** (window-manager.md §4) and chooses the item named `start`. */
+  | { readonly start: string }
   /** Expects a target: visible (default), focused, or gone. */
   | { readonly see: Target; readonly focused?: boolean; readonly gone?: boolean };
 
@@ -732,3 +734,166 @@ export const MODERN_HOMES: readonly Home[] = [
     ],
   },
 ];
+
+
+// ---- The windowed column (window-manager.md §12, W-4, #989) ----
+
+/** A window of the windowed desktop by its kind. */
+const wm = (kind: string): Target => ({ testId: `wm-window-${kind}` });
+const wmDoc = wm('document');
+const wmEditor: Target = { role: 'textbox', name: 'Document text', within: wmDoc };
+const wmBinder = wm('binder');
+const wmInfo = wm('inspector');
+const wmAgent = wm('agent');
+const wmBoard = wm('board');
+const wmSceneRow: Target = { css: '.row-title', pattern: `^${SCENE}$`, within: wmBinder };
+const wmChapterItem: Target = { role: 'treeitem', pattern: 'Chapter 1', within: wmBinder };
+const wmSceneItem: Target = { role: 'treeitem', pattern: `^${SCENE}`, within: wmBinder };
+const taskbarButton = (name: string): Target => ({ role: 'button', name, within: { role: 'toolbar', name: 'Windows' } });
+
+/** A shell action's routes on the desktop: the palette, which the desktop keeps (there is no **⋯** without the top ornament). */
+function windowedAction(label: string, opens: Target, extra: readonly Route[] = []): Route[] {
+  return [{ via: `palette › ${label}`, steps: [{ palette: label }, see(opens)] }, ...extra];
+}
+
+/** The routes a home keeps unchanged with Windows on: the narrow layout (no windowing below 960 px) and the projects screen. */
+const same = (id: string): readonly Route[] => MODERN_HOMES.find((home) => home.id === id)?.routes ?? [];
+
+/**
+ * MODERN_HOMES' windowed column: for every home, the routes that reach it on the windowed desktop (Modern with Windows on, a wide
+ * window), keyed by the home's id. e2e/modern-reachability.spec.ts walks them with Windows on; e2e/unit/modern-homes.spec.ts checks
+ * that every home has its column.
+ */
+export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
+  projects: windowedAction('Projects', projects, [{ via: 'Start › Projects', steps: [{ start: 'Projects' }, see(projects)] }]),
+  details: windowedAction('Project details', { role: 'dialog', name: 'Project' }),
+  'new-menu': [{ via: 'palette › New › Comic', steps: [{ palette: 'new comic', option: 'Comic' }, see({ role: 'treeitem', pattern: 'Untitled comic', within: wmBinder })] }],
+  undo: [
+    { via: 'palette › Undo brings a deleted scene back', steps: [{ provoke: 'deleted-scene' }, { palette: 'Undo' }, see(wmSceneRow)] },
+    { via: 'Ctrl+Z on the binder brings it back', steps: [{ provoke: 'deleted-scene' }, { press: 'ControlOrMeta+z', focus: wmChapterItem }, see(wmSceneRow)] },
+  ],
+  focus: [
+    { via: 'palette › Focus mode and its Leave capsule', steps: [{ palette: 'Focus mode' }, { click: { role: 'button', name: 'Leave focus mode' } }, see({ role: 'button', name: 'Leave focus mode' }, { gone: true })] },
+    { via: 'Ctrl+Shift+F in the text', steps: [{ press: 'ControlOrMeta+Shift+F', on: wmEditor }, see({ role: 'button', name: 'Leave focus mode' })] },
+  ],
+  skills: windowedAction('Skills', { role: 'dialog', name: 'Skills' }),
+  instructions: windowedAction('Instructions', { role: 'dialog', name: 'Agent instructions' }),
+  compile: windowedAction('Compile…', { role: 'dialog', name: 'Export' }),
+  bundle: [{ via: 'palette › Export bundle saves the file', steps: [{ palette: 'Export bundle', download: true }] }],
+  folder: [{ via: 'the palette offers Save to folder', steps: [{ offers: 'Save to folder' }], chromiumOnly: true }],
+  settings: windowedAction('Settings', settings, [
+    { via: 'Start › Settings', steps: [{ start: 'Settings' }, see(settings)] },
+    {
+      via: 'palette › each of the ten sections by name',
+      steps: ['Providers', 'Context', 'Agent', 'Macros', 'Hooks', 'Writing', 'Coherence', 'MCP & tools', 'Appearance', 'Data'].map((section): Step => ({ offers: section, detail: 'Settings' })),
+    },
+  ]),
+  theme: [
+    { via: 'palette › Dark theme', steps: [{ palette: 'Dark theme' }, see({ css: "html[data-theme='dark']" })] },
+    { via: 'palette › Switch to the Classic interface', steps: [{ palette: 'Switch to the Classic interface' }, see({ css: "html[data-shell='classic']" })] },
+  ],
+  'save-state': [{ via: 'the save state at the end of the taskbar', steps: [see({ testId: 'save-state', within: { css: '.wm-tray' } })] }],
+  'status-line': same('status-line'),
+  'storage-banner': same('storage-banner'),
+  confirms: [
+    { via: 'the delete confirm', steps: [{ click: wmSceneRow, right: true }, { click: { role: 'menuitem', pattern: '^Delete' } }, see({ role: 'dialog', name: `Delete “${SCENE}”?` })] },
+    { via: 'the stale-tab notice', steps: [{ provoke: 'stale-tab' }, see({ role: 'dialog', name: 'This project is open in another tab' })] },
+  ],
+  'narrow-toolbar': same('narrow-toolbar'),
+  binder: [
+    { via: 'the tree in the Binder window', steps: [see({ ...binderTree, within: wmBinder }), see(wmSceneRow)] },
+    { via: 'a row’s menu › Edit synopsis opens Scene info on it', steps: [{ click: wmSceneRow, right: true }, { click: { role: 'menuitem', name: 'Edit synopsis' } }, see({ css: '#inspector-synopsis', within: wmInfo }, { focused: true })] },
+    { via: 'F2 renames the row', steps: [{ press: 'F2', focus: wmSceneItem }, see({ role: 'textbox', pattern: '^Rename' }, { focused: true })] },
+    { via: 'Delete asks first', steps: [{ press: 'Delete', focus: wmSceneItem }, see({ role: 'dialog', name: `Delete “${SCENE}”?` })] },
+    { via: 'Ctrl+N makes a new document', steps: [{ press: 'ControlOrMeta+n', focus: wmSceneItem }, see({ role: 'textbox', name: 'Rename Untitled' }, { focused: true })] },
+    { via: 'Binder in the taskbar brings it forward', steps: [{ click: taskbarButton('Binder') }, see({ css: '[data-testid="wm-window-binder"][data-focused]' })] },
+  ],
+  'script-import': [{ via: 'the binder’s actions above the tree', steps: [see({ role: 'toolbar', name: 'Binder actions', within: wmBinder })] }],
+  filter: [{ via: 'Ctrl+Alt+F from the text', steps: [{ press: 'Control+Alt+F', on: wmEditor }, see({ role: 'searchbox', name: 'Filter the binder by text', within: wmBinder }, { focused: true })] }],
+  footer: [{ via: 'under the tree in the Binder window', steps: [see({ testId: 'binder-footer', within: wmBinder }), see({ testId: 'sprint', within: wmBinder })] }],
+  codex: [
+    { via: 'Start › Codex', steps: [{ start: 'Codex' }, see({ role: 'searchbox', name: 'Search the codex', within: wm('codex') })] },
+    { via: 'palette › Codex', steps: [{ palette: 'Codex', option: 'Codex' }, see({ role: 'searchbox', name: 'Search the codex', within: wm('codex') })] },
+  ],
+  activity: [
+    { via: 'Start › Activity', steps: [{ start: 'Activity' }, see(wm('activity'))] },
+    { via: 'palette › Activity', steps: [{ palette: 'Activity', option: 'Activity' }, see(wm('activity'))] },
+  ],
+  trace: [
+    { via: 'Start › Trace', steps: [{ start: 'Trace' }, see(wm('trace'))] },
+    { via: 'palette › Trace', steps: [{ palette: 'Trace', option: 'Trace' }, see(wm('trace'))] },
+  ],
+  findings: [
+    { via: 'palette › Findings', steps: [{ palette: 'Findings', option: 'Findings' }, see(wm('findings'))] },
+    { via: 'Start › Findings lists the open findings', setup: 'findings', steps: [{ start: 'Findings' }, see({ css: '.finding-group[data-group]', within: wm('findings') })] },
+  ],
+  views: [
+    { via: 'Start › Board and Write', steps: [{ start: 'Board' }, see({ css: '.corkboard', within: wmBoard }), { start: 'Write' }, see(wmEditor)] },
+    { via: 'palette › Board', steps: [{ palette: 'Board', option: 'Board' }, see({ css: '.corkboard', within: wmBoard })] },
+    { via: 'Start › Timeline and Pictures', steps: [{ start: 'Timeline' }, see(wm('timeline')), { start: 'Pictures' }, see(wm('pictures'))] },
+  ],
+  editor: [{ via: 'the scene in its document window', steps: [see({ role: 'region', name: SCENE }), see(wmEditor)] }],
+  'editor-empty': [{ via: 'the empty manuscript’s button', steps: [see({ role: 'button', name: 'Create Chapter 1', within: wmBinder })] }],
+  'ghost-bar': [
+    {
+      via: 'a draft’s Apply and Discard',
+      setup: 'draft',
+      steps: [{ provoke: 'draft' }, see({ role: 'button', name: 'Apply', within: { testId: 'ghost-bar', within: wmDoc } }), { click: { css: '[data-testid="ghost-bar"] summary' } }, see({ role: 'button', name: 'Discard', within: { testId: 'ghost-bar' } })],
+    },
+  ],
+  'review-bar': [
+    {
+      via: 'a marked change’s review bar',
+      setup: 'draft',
+      steps: [{ provoke: 'marked-change' }, see({ role: 'button', name: 'Next', within: { testId: 'review-bar', within: wmDoc } }), { click: { css: '[data-testid="review-bar"] summary' } }, see({ role: 'button', name: 'Accept all', within: { testId: 'review-bar' } })],
+    },
+  ],
+  target: [{ via: 'the editor’s footer in the document window', steps: [see({ role: 'button', pattern: 'words today', within: wmDoc })] }],
+  corkboard: [
+    { via: 'the cards in the Board window', steps: [{ start: 'Board' }, see({ css: 'article.card', within: wmBoard })] },
+    { via: 'Shift+F10 opens a card’s menu', steps: [{ start: 'Board' }, { press: 'Shift+F10', focus: { css: 'article.card', within: wmBoard } }, see({ role: 'menu', pattern: '^Actions for ' })] },
+    {
+      via: 'the card size in the Board window',
+      steps: [{ start: 'Board' }, { click: { role: 'radio', pattern: '^S: Small cards', within: wmBoard } }, see({ css: 'ol.cards.zoom-S', within: wmBoard })],
+    },
+  ],
+  screenplay: [
+    {
+      via: 'a screenplay scene and its Source switch in the document window',
+      steps: [{ provoke: 'screenplay' }, see({ role: 'region', name: 'Screenplay: Untitled scene', within: wmDoc }), { click: { role: 'radio', name: 'Source', within: wmDoc } }, see({ role: 'textbox', name: 'Fountain source', within: wmDoc })],
+    },
+  ],
+  storyboard: [{ via: 'a storyboard in the document window', steps: [{ provoke: 'storyboard' }, see({ role: 'region', pattern: '^Storyboard: ', within: wmDoc })] }],
+  dialogue: [{ via: 'a dialogue in the document window', steps: [{ provoke: 'dialogue' }, see({ role: 'region', name: 'Dialogue: Untitled dialogue', within: wmDoc })] }],
+  'open-on-desktop': same('open-on-desktop'),
+  'agent-header': [
+    { via: 'Ctrl+J from the text', steps: [{ press: 'ControlOrMeta+j', on: wmEditor }, see({ role: 'group', name: 'Mode', within: wmAgent }), see({ testId: 'agent-close', within: wmAgent })] },
+    { via: 'palette › Ask the agent', steps: [{ palette: 'Ask the agent' }, see(wmAgent)] },
+    { via: 'Agent in the taskbar', steps: [{ click: taskbarButton('Agent') }, see(wmAgent)] },
+  ],
+  'agent-composer': [
+    { via: 'the Intent box and its slash list', steps: [{ press: 'ControlOrMeta+j', on: wmEditor }, { click: { role: 'combobox', name: 'Intent', within: wmAgent } }, { type: '/' }, see({ role: 'listbox', within: wmAgent })] },
+  ],
+  'agent-body': [{ via: 'the panel in the Agent window', steps: [{ start: 'Agent' }, see({ testId: 'agent-panel', within: wmAgent })] }],
+  'inspector-first': [
+    { via: 'palette › Scene info', steps: [{ palette: 'Scene info' }, see({ css: '#inspector-synopsis', within: wmInfo }), see({ role: 'heading', name: SCENE, within: wmInfo })] },
+    { via: 'Scene info in the taskbar', steps: [{ click: taskbarButton('Scene info') }, see({ css: '#inspector-synopsis', within: wmInfo })] },
+  ],
+  'inspector-notes': [{ via: 'Scene info › Notes', steps: [{ start: 'Scene info' }, see({ role: 'textbox', name: 'Notes', within: wmInfo })] }],
+  'inspector-story': [{ via: 'Scene info › the story sections', steps: [{ start: 'Scene info' }, see({ role: 'region', name: 'Codex', within: wmInfo }), see({ testId: 'scene-meta', within: wmInfo })] }],
+  'inspector-empty': [{ via: 'Start › Scene info with nothing selected', steps: [{ start: 'Scene info' }, see(wmInfo)] }],
+  dialogs: [
+    { via: 'a row’s context menu', steps: [{ click: wmSceneRow, right: true }, see({ role: 'menu', name: `Actions for ${SCENE}` })] },
+    { via: 'Export, from the palette', steps: [{ palette: 'Compile…' }, see({ css: 'dialog.export-dialog' })] },
+  ],
+  'settings-sections': same('settings-sections'),
+  home: same('home'),
+  'keys-modern': [
+    { via: 'Start › Search… opens the palette', steps: [{ start: 'Search…' }, see({ role: 'dialog', name: 'Search and commands' })] },
+    { via: 'Ctrl+K opens the palette, Escape closes it', steps: [{ press: 'ControlOrMeta+k', on: wmEditor }, see({ role: 'dialog', name: 'Search and commands' }), { press: 'Escape' }, see({ role: 'dialog', name: 'Search and commands' }, { gone: true })] },
+    {
+      via: 'Ctrl+Shift+Y in a screenplay opens Scene info on the synopsis',
+      steps: [{ provoke: 'screenplay' }, { click: { role: 'radio', name: 'Source', within: wmDoc } }, { press: 'Control+Shift+KeyY', on: { role: 'textbox', name: 'Fountain source' } }, see({ css: '#inspector-synopsis', within: wmInfo }, { focused: true })],
+    },
+  ],
+};

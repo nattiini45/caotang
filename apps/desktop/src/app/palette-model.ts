@@ -68,12 +68,14 @@ export type PaletteTarget =
   /** Make a new item through the one New (app/new-menu.ts, #478). */
   | { readonly kind: 'new'; readonly newKind: NewKind }
   /** No match: the agent opens with `text` in its Intent box, not sent. */
-  | { readonly kind: 'ask'; readonly text: string };
+  | { readonly kind: 'ask'; readonly text: string }
+  /** A window command of the windowed desktop (window-manager.md §6.1), run by the desktop that listed it. */
+  | { readonly kind: 'window'; readonly id: string };
 
-export type PaletteGroupId = 'recent' | 'new' | 'scenes' | 'codex' | 'commands' | 'places' | 'settings' | 'ask';
+export type PaletteGroupId = 'recent' | 'new' | 'scenes' | 'codex' | 'commands' | 'places' | 'windows' | 'settings' | 'ask';
 
 /** What an item is, so the shell can give it an icon. */
-export type PaletteIcon = 'new' | 'scene' | 'folder' | 'codex' | 'command' | 'view' | 'tab' | 'info' | 'agent' | 'settings' | 'interface';
+export type PaletteIcon = 'new' | 'scene' | 'folder' | 'codex' | 'command' | 'view' | 'tab' | 'info' | 'agent' | 'settings' | 'interface' | 'window';
 
 export interface PaletteItem {
   /** Unique within one result and safe as a DOM id suffix. */
@@ -114,6 +116,16 @@ export interface PaletteSources {
   readonly activeDocId?: string | null;
   /** A hall's order of the New kinds (#430, #482); none keeps the base order. */
   readonly newOrder?: readonly string[];
+  /** The windowed desktop's window commands, in its words; none outside the desktop. Found by a query, never listed empty. */
+  readonly windows?: readonly PaletteWindowCommand[];
+}
+
+/** One window command: open a kind of window, apply a preset, cycle or close (window-manager.md §6.1). */
+export interface PaletteWindowCommand {
+  readonly id: string;
+  readonly label: string;
+  /** More words that find it ("Window"), beside its label. */
+  readonly words?: readonly string[];
 }
 
 /** How many of each long list one query shows; the writer narrows the query for more. */
@@ -126,6 +138,7 @@ const GROUP_LABELS = {
   codex: msg`Codex`,
   commands: msg`Commands`,
   places: msg`Go to`,
+  windows: msg`Windows`,
   settings: msg`Settings`,
   ask: msg`Agent`,
 } satisfies Readonly<Record<PaletteGroupId, MessageDescriptor>>;
@@ -266,6 +279,7 @@ function matchedGroups(query: string, sources: PaletteSources): PaletteGroup[] {
     { id: 'codex', label: paletteGroupLabel('codex'), items: matchCodex(query, sources.state) },
     { id: 'commands', label: paletteGroupLabel('commands'), items: rank(query, commandItems(sources.actions)) },
     { id: 'places', label: paletteGroupLabel('places'), items: rank(query, placeItems()) },
+    { id: 'windows', label: paletteGroupLabel('windows'), items: rank(query, windowItems(sources.windows ?? [])) },
     { id: 'settings', label: paletteGroupLabel('settings'), items: rank(query, settingsItems()) },
   ];
 }
@@ -462,6 +476,14 @@ function placeItems(): Searchable[] {
     { item: { id: 'scene-info', label: t`Scene info`, icon: 'info', target: { kind: 'scene-info' } }, words: [t`Scene info`] },
     { item: { id: 'agent', label: t`Ask the agent`, icon: 'agent', target: { kind: 'agent' } }, words: [t`Ask the agent`, t`Agent`] },
   ];
+}
+
+function windowItems(commands: readonly PaletteWindowCommand[]): Searchable[] {
+  const detail = paletteGroupLabel('windows');
+  return commands.map((command) => ({
+    item: { id: `window-${command.id}`, label: command.label, detail, icon: 'window' as const, target: { kind: 'window' as const, id: command.id } },
+    words: [command.label, detail, ...(command.words ?? [])],
+  }));
 }
 
 function settingsItems(): Searchable[] {

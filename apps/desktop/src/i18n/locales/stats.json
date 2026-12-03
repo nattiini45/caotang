@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 5946,
-      "translated": 5946,
+      "total": 5955,
+      "translated": 5955,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -25,21 +25,21 @@
     },
     "chunks/window-manager": {
       "de": {
-        "total": 55,
-        "translated": 55,
+        "total": 78,
+        "translated": 78,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
-        "sameAsEnglish": 2,
+        "sameAsEnglish": 3,
         "completion": 100
       }
     },
     "messages": {
       "de": {
-        "total": 5309,
+        "total": 5310,
         "translated": 5309,
-        "untranslated": 0,
-        "missing": 0,
+        "untranslated": 1,
+        "missing": 1,
         "fuzzy": 0,
         "sameAsEnglish": 113,
         "completion": 100
