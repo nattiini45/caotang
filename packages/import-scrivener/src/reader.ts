@@ -18,6 +18,7 @@ export interface ScrivenerLoss {
   readonly title?: string;
   readonly count?: number;
   readonly value?: string;
+  readonly snapshotKey?: string;
 }
 
 export interface ScrivenerCustomValue {
@@ -622,7 +623,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     const indexFallback = (item: { title: string; date: string; text: string }, scanKey: string): ScrivenerSnapshot | undefined => {
       if (item.text === '') return undefined;
       const body = cap(item.text, BODY_CHARS).text;
-      losses.push({ code: 'snapshot-index', title: `${declaredTitle} / ${item.title}` });
+      losses.push({ code: 'snapshot-index', title: `${declaredTitle} / ${item.title}`, snapshotKey: scanKey });
       return { title: item.title, date: item.date, body, words: wordsIn(body), scanKey };
     };
     for (const [index, item] of meta.entries()) {
@@ -635,7 +636,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
       if (path === undefined) {
         const fallback = indexFallback(item, scanKey);
         if (fallback !== undefined) out.push(fallback);
-        else losses.push({ code: 'snapshot', title: `${declaredTitle} / ${item.title}` });
+        else losses.push({ code: 'snapshot', title: `${declaredTitle} / ${item.title}`, snapshotKey: scanKey });
         continue;
       }
       usedPaths.add(path);
@@ -643,17 +644,17 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
       if (read === undefined) {
         const fallback = indexFallback(item, scanKey);
         if (fallback !== undefined) out.push(fallback);
-        else losses.push({ code: 'snapshot', title: `${declaredTitle} / ${item.title}` });
+        else losses.push({ code: 'snapshot', title: `${declaredTitle} / ${item.title}`, snapshotKey: scanKey });
         continue;
       }
       const used = [...read.markdown.matchAll(/\[\^(\d+)\]/g)].reduce((max, match) => Math.max(max, Number(match[1])), 0);
       const stripped = stripScrivenerMarkers(read.markdown, used + 1);
       const linked = applyLinkedComments(stripped.body, read.links, read.blockTexts, [], stripped.nextFootnote);
       const body = linked.body;
-      if (linked.missing > 0) losses.push({ code: 'comments', title: `${declaredTitle} snapshot “${item.title}”`, count: linked.missing });
+      if (linked.missing > 0) losses.push({ code: 'comments', title: `${declaredTitle} snapshot “${item.title}”`, count: linked.missing, snapshotKey: scanKey });
       const notes = [read.comments, ...stripped.notes, ...linked.notes].filter((part) => part !== '').join('\n\n');
       placeholders += read.placeholders;
-      losses.push(...read.losses.map((loss) => ({ ...loss, title: `${declaredTitle} snapshot “${item.title}”` })));
+      losses.push(...read.losses.map((loss) => ({ ...loss, title: `${declaredTitle} snapshot “${item.title}”`, snapshotKey: scanKey })));
       scanExtra.push(...read.scan.map((extra) => ({ where: `${declaredTitle}: snapshot “${item.title}”: ${extra.where}`, text: extra.text, snapshotKey: scanKey })));
       assets.push(...read.assets);
       for (const [ref, bytes] of read.assetData) assetData.set(ref, bytes);

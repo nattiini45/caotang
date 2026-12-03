@@ -105,16 +105,21 @@ describe('the Scrivener preview', () => {
     expect(opening?.children?.[0]?.body).not.toContain('Changes after a snapshot');
     expect(opening?.children?.[2]?.body).toContain('More changes after a second snapshot');
     expect(source.options().find((option) => option.id === 'scrivener-snapshots')?.checked).toBe(true);
+    expect(source.options().find((option) => option.id === 'scrivener-snapshots')?.detail).toBe('515 words.');
+    expect(plan.losses.some((loss) => loss.message.includes('Before agent edits'))).toBe(true);
     expect(source.report?.(plan).flatMap((list) => list.lines).join('\n')).toContain('8 Scrivener snapshots');
     expect(source.importLabel?.(plan, settings)).toBe('Import 26 documents');
 
     const off = { ...settings, options: { ...settings.options, 'scrivener-snapshots': false } };
     const offPlan = source.plan(off, NO_OVERRIDES);
     expect(flatten(offPlan.tree).some((node) => node.title === 'Snapshots')).toBe(false);
+    expect(offPlan.losses.some((loss) => loss.message.includes('Before agent edits'))).toBe(false);
     expect(source.report?.(offPlan).flatMap((list) => list.lines).join('\n')).toContain('8 snapshots stay out');
 
     const capped = { ...settings, chips: { ...settings.chips, 'scrivener-snapshot-cap': '1' } };
-    const cappedNodes = flatten(source.plan(capped, NO_OVERRIDES).tree);
+    const cappedPlan = source.plan(capped, NO_OVERRIDES);
+    expect(cappedPlan.losses.some((loss) => loss.message.includes('Before agent edits'))).toBe(false);
+    const cappedNodes = flatten(cappedPlan.tree);
     const cappedOpening = cappedNodes.find((node) => node.title === '01 - Opening' && node.children?.some((child) => child.title.includes('snapshot')));
     expect(cappedOpening?.children?.map((node) => node.title)).toEqual(['Third snapshot — 2026-05-08 16:06:22 -0700']);
   });

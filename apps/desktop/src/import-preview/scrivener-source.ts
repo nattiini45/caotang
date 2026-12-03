@@ -250,6 +250,17 @@ function snapshotCap(settings: PreviewSettings): number | undefined {
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+function includedSnapshotKeys(read: ScrivenerImport, settings: PreviewSettings): ReadonlySet<string> {
+  const keys = new Set<string>();
+  if (settings.options[SNAPSHOTS_OPTION] === false) return keys;
+  const cap = snapshotCap(settings);
+  const sources = [...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])];
+  for (const node of flattenScrivener(sources)) {
+    for (const snapshot of cap === undefined ? node.snapshots : node.snapshots.slice(-cap)) keys.add(snapshot.scanKey);
+  }
+  return keys;
+}
+
 function emptyNode(id: string, type: 'folder' | 'text', title: string): ScrivenerNode {
   return { id, type, title, words: 0, keywords: [], customMetadata: [], references: [], collections: [], bookmarked: false, includeInCompile: true, snapshots: [], children: [] };
 }
@@ -430,6 +441,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const tree = [...manuscript.nodes, ...research.nodes, ...trash.nodes, ...(settings.options[MEDIA_STUBS_OPTION] === false ? [] : media)];
     const comments = tree.reduce((sum, node) => sum + ((node.notes?.match(/\n\n/g)?.length ?? 0) + (node.notes === undefined || node.notes === '' ? 0 : 1)), 0);
     const footnotes = blocks.reduce((sum, block) => sum + (block.text.match(/^\[\^[^\]]+]:/gm)?.length ?? 0), 0);
+    const snapshotKeys = includedSnapshotKeys(read, settings);
     return {
       blocks,
       markers: [],
@@ -444,7 +456,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         footnotes,
       },
       ...(read.targets?.draftWords === undefined ? {} : { goals: [{ target: read.targets.draftWords, ...(read.targets.deadline === undefined ? {} : { deadline: read.targets.deadline }) }] }),
-      losses: dedupeLosses(read.losses.map((loss) => ({ message: scrivenerLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }))),
+      losses: dedupeLosses(read.losses.filter((loss) => loss.snapshotKey === undefined || snapshotKeys.has(loss.snapshotKey)).map((loss) => ({ message: scrivenerLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }))),
       flags: [],
     };
   };
@@ -578,15 +590,12 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       }
       const collectionNames = [...new Set(read.collections.map((collection) => collection.title))];
       const snapshotTitles: string[] = [];
-      const snapshotScanKeys = new Set<string>();
+      const snapshotScanKeys = includedSnapshotKeys(read, settings);
       if (settings.options[SNAPSHOTS_OPTION] !== false) {
         const cap = snapshotCap(settings);
         const snapshotSources = [...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])];
         for (const node of flattenScrivener(snapshotSources)) {
-          for (const snapshot of cap === undefined ? node.snapshots : node.snapshots.slice(-cap)) {
-            snapshotTitles.push(`${snapshot.title} — ${snapshot.date}`);
-            snapshotScanKeys.add(snapshot.scanKey);
-          }
+          for (const snapshot of cap === undefined ? node.snapshots : node.snapshots.slice(-cap)) snapshotTitles.push(`${snapshot.title} — ${snapshot.date}`);
         }
       }
       const importedScanExtras = read.scanExtra.filter((part) => part.snapshotKey === undefined || snapshotScanKeys.has(part.snapshotKey));
