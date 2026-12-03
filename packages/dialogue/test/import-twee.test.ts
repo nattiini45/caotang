@@ -202,7 +202,7 @@ describe('published Twine HTML', () => {
   });
 
   it('does not let a story closing-tag string inside a script truncate the story', () => {
-    const tricky = html.replace('alert(1)', 'const s = "<\/tw-storydata><tw-passagedata name=\'Phantom\'>bad</tw-passagedata>";');
+    const tricky = html.replace('alert(1)', 'const s = "</tw-storydata><tw-passagedata name=\'Phantom\'>bad</tw-passagedata>";');
     const result = readTwineImport(tricky, 'library.html');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
