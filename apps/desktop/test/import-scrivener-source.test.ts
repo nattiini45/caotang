@@ -81,6 +81,7 @@ describe('the Scrivener preview', () => {
     expect(plan.losses.map((loss) => loss.message).some((message) => message.includes('compile formats'))).toBe(true);
     expect(source.termColors?.().labels?.Red).toBe('#fdb3bb');
     expect(source.scanExtra?.(settings).some((part) => part.label.includes('Synopsis') && part.text.includes('Nec dubitamus'))).toBe(true);
+    expect(source.importLabel?.(plan, settings)).toBe('Import 18 documents');
   });
 
   it('removes image refs when the pictures choice is off', async () => {

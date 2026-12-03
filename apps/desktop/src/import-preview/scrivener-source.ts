@@ -217,6 +217,8 @@ function metadataAdditions(node: ScrivenerNode, settings: PreviewSettings, ancho
   return { notes, keywords, sceneMeta };
 }
 
+const countPreviewDocuments = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.role === 'part' || node.role === 'chapter' ? 0 : 1) + countPreviewDocuments(node.children ?? []), 0);
+
 function firstPictureRef(node: ScrivenerNode): string | undefined {
   const own = /!\[[^\]]*\]\((import:[^)\s]+)/.exec(node.body ?? '')?.[1];
   if (own !== undefined) return own;
@@ -541,7 +543,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       return [{ heading: t`Scrivener`, label: t`What the project carried`, lines }];
     },
     importLabel: (preview) => {
-      const count = preview.counts.scenes + preview.tree.filter((node) => node.place === 'research').length;
+      const count = countPreviewDocuments(preview.tree);
       return count === 0 ? t`Import` : plural(count, { one: 'Import # document', other: 'Import # documents' });
     },
   };
