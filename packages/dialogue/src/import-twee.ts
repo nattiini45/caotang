@@ -804,7 +804,11 @@ function scanPassage(text: string, counts: Counts, reading: TweeReading, countOn
       if (end >= 0 && inner !== '' && !inner.includes('\n')) {
         flush(i);
         const setter = inner.indexOf('][');
-        if (setter >= 0 && reading === 'sugarcube-2') counts.macros += 1;
+        if (setter >= 0 && reading !== 'sugarcube-2') {
+          i += 1;
+          continue;
+        }
+        if (setter >= 0) counts.macros += 1;
         const link = splitLink(setter < 0 ? inner : inner.slice(0, setter));
         if (!countOnly) pieces.push({ kind: 'link', link });
         i = end + 2;

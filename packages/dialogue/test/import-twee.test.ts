@@ -283,6 +283,12 @@ describe('Harlowe, Chapbook and Snowman logic', () => {
     expect(plan.report.strippedMacros).toBe(4);
   });
 
+  it('keeps a non-SugarCube link setter as text rather than hiding its logic', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n[[Walk away|B][$left to true]]\n\n:: B\nDone.\n');
+    expect(plan.container?.body).toContain('[[Walk away\\|B][$left to true]]');
+    expect(plan.report.choices).toBe(0);
+  });
+
   it('strips Snowman template blocks but keeps standard links', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Snowman","format-version":"2.0.2"}\n\n:: A\n<% window.x = 1; %>You go on. [[Next->B]]\n<% if (x) { %>optional<% } %>\n\n:: B\nDone.\n');
     expect(plan.container?.body).toContain('You go on.');
