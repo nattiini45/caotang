@@ -294,7 +294,13 @@ export class LoadSupersededError extends Error {
  * The seam's instance, widened by what the app needs from a live editor. The seam's
  * members are unchanged, so a function that takes an `EditorInstance` takes this too.
  */
+/** A kept caret: a selection's body offsets, and whether it was made from its end, which `revealRange` restores. */
+export interface KeptCaret extends EditorSelection {
+  backward?: boolean;
+}
+
 export interface TiptapEditorInstance extends ReviewableEditorInstance {
+  revealRange(sel: KeptCaret): void;
   readonly ghost: GhostPreview;
   /** The load's diagnostics, grouped. Updated by every `setContent`. */
   loadResult(): LoadResult;
@@ -352,6 +358,12 @@ export interface TiptapEditorInstance extends ReviewableEditorInstance {
    * accessible names follow at once; the other words are read when their part is next drawn. English fills any left out.
    */
   setLabels(labels: Partial<EditorLabels>): void;
+  /**
+   * The caret or selection as body offsets, a collapsed caret included (`getSelection` answers `null` for one). `revealRange` puts it
+   * back, which is how the windowed desktop returns a reopened document's caret. `backward` marks a selection made from its end, so
+   * `revealRange` puts the active end back where it was. `null` after teardown.
+   */
+  getCaret(): KeptCaret | null;
   /** Lane 1: the user's own undo. Never reverts an agent apply. */
   undo(): boolean;
   /** Lane 1: the user's own redo. */
@@ -682,6 +694,15 @@ const createInstance = (
     const from = bodyOffsetFromPmPos(map, toProjected(selection.from, 1), 'start');
     const to = bodyOffsetFromPmPos(map, toProjected(selection.to, -1), 'end');
     return from === to ? null : { from, to };
+  };
+
+  const getCaret = (): KeptCaret | null => {
+    if (isDestroyed()) return null;
+    const selection = editor.state.selection;
+    const map = projection();
+    const from = bodyOffsetFromPmPos(map, toProjected(selection.from, 1), 'start');
+    const to = selection.empty ? from : Math.max(from, bodyOffsetFromPmPos(map, toProjected(selection.to, -1), 'end'));
+    return selection.anchor > selection.head && to > from ? { from, to, backward: true } : { from, to };
   };
 
   const announce = (): void => {
@@ -1041,14 +1062,16 @@ const createInstance = (
       };
     },
 
-    revealRange: (sel: EditorSelection): void => {
+    getCaret,
+    revealRange: (sel: KeptCaret): void => {
       if (isDestroyed()) return;
       const map = projection();
       const from = textPositionFor(map, sel.from);
       const to = textPositionFor(map, sel.to);
       if (from === null || to === null) return;
       const live = editor.state.doc;
-      const [anchor, head] = from <= to ? [toLive(from, 1), toLive(to, -1)] : [toLive(to, 1), toLive(from, -1)];
+      const [start, end] = from <= to ? [toLive(from, 1), toLive(to, -1)] : [toLive(to, 1), toLive(from, -1)];
+      const [anchor, head] = sel.backward === true ? [end, start] : [start, end];
       dispatch(
         editor.state.tr
           .setSelection(TextSelection.create(live, textPosition(live, anchor), textPosition(live, head)))

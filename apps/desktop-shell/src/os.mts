@@ -8,7 +8,7 @@ import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import type { AccountHost } from './account-window.mjs';
 import type { FolderRegistry } from './folders.mjs';
 import { fromStudioFrame } from './ipc-guard.mjs';
-import { commandOf, menuTemplate } from './menu.mjs';
+import { commandOf, desktopCommandOf, menuTemplate, readDesktop } from './menu.mjs';
 import { describeDelivery } from './links.mjs';
 import type { AccountProjects, NativeCommand, NativeShellState, NativeWindowState, SaveReply, SaveRequest } from './os-contract.cjs';
 import { installTray, type TrayHandle } from './tray.mjs';
@@ -161,7 +161,9 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
   const hang = (items: readonly MenuItemConstructorOptions[]): void => {
     for (const item of items) {
       const command = commandOf(item);
+      const desktopCommand = desktopCommandOf(item);
       if (command !== null) item.click = () => send({ kind: command });
+      else if (desktopCommand !== null) item.click = () => send(desktopCommand);
       if (Array.isArray(item.submenu)) hang(item.submenu);
     }
   };
@@ -175,15 +177,20 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
 
   const publish = (state: NativeShellState): void => {
     const trayNotice = typeof state.trayNotice === 'string' && state.trayNotice !== '' ? state.trayNotice : undefined;
-    const next: NativeShellState = { labels: state.labels, status: state.status, project: state.project === true, ...(trayNotice === undefined ? {} : { trayNotice }) };
+    const desktop = readDesktop(state.desktop);
+    const next: NativeShellState = {
+      labels: state.labels, status: state.status, project: state.project === true,
+      ...(trayNotice === undefined ? {} : { trayNotice }), ...(desktop === undefined ? {} : { desktop }),
+    };
     const first = published === null;
     const trayChanged = (published?.trayNotice !== undefined) !== (trayNotice !== undefined);
     // Rebuilt when the words change or when a project opening changes what the items can do; not for the tray's status line,
     // which would rebuild the menu under the writer's cursor.
-    const redraw = first || published?.project !== next.project || JSON.stringify(published?.labels) !== JSON.stringify(next.labels);
+    const redraw = first || published?.project !== next.project || JSON.stringify(published?.labels) !== JSON.stringify(next.labels)
+      || JSON.stringify(published?.desktop) !== JSON.stringify(next.desktop);
     published = next;
     if (redraw) {
-      const template = menuTemplate({ platform: process.platform, labels: next.labels, appName: app.name, project: next.project,
+      const template = menuTemplate({ platform: process.platform, labels: next.labels, appName: app.name, project: next.project, desktop: next.desktop,
         openAccount: () => options.account.open(), accountLabel: app.getLocale().startsWith('de') ? 'Kontoprojekte…' : 'Account projects…',
       });
       hang(template);

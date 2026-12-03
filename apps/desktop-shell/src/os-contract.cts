@@ -20,6 +20,10 @@ export type NativeCommand =
   | { readonly kind: 'focus-mode' }
   /** The desktop app's direct navigation (#492): a view, or a sidebar panel. */
   | { readonly kind: NativePlaceCommand }
+  /** The native **Window** menu's in-app items (window-manager.md §10, W-6): bring a window forward, arrange, or open the front window's menu. */
+  | { readonly kind: 'focus-window'; readonly id: string }
+  | { readonly kind: 'arrange'; readonly preset: NativeArrangement }
+  | { readonly kind: 'window-menu' }
   /** A folder the shell has already granted, from a link or from the operating system. */
   | { readonly kind: 'open-project'; readonly folder: NativeFolder }
   /**
@@ -35,6 +39,19 @@ export type NativeCommand =
  */
 export type NativePlace = 'write' | 'board' | 'timeline' | 'codex' | 'pictures' | 'binder' | 'findings' | 'activity';
 export type NativePlaceCommand = `go-${NativePlace}`;
+
+/** The arrangements the windowed desktop offers in the native Window menu, in its order (window-manager.md §5.5). */
+export type NativeArrangement = 'side-by-side' | 'three-columns' | 'grid' | 'write-agent';
+
+/**
+ * The windowed desktop's part of the native Window menu (window-manager.md §10): its windows in taskbar order with the one in front, the
+ * arrangements' words and the window menu's. Published only while the desktop is on screen; the words are the page's.
+ */
+export interface NativeDesktop {
+  readonly windows: readonly { readonly id: string; readonly title: string; readonly focused: boolean }[];
+  readonly arrangements: readonly { readonly preset: NativeArrangement; readonly label: string }[];
+  readonly windowMenu: string;
+}
 
 /** The reasons a link or an operating-system folder is refused. Each is a sentence in the page's catalogue. */
 export type NativeRefusal =
@@ -83,6 +100,8 @@ export interface NativeShellState {
   /** Whether a project is open, so the menu offers the project's own actions only then. */
   readonly project: boolean;
   readonly trayNotice?: string;
+  /** The windowed desktop's windows and arrangements, while it is on screen. */
+  readonly desktop?: NativeDesktop;
 }
 
 export type SaveReply =

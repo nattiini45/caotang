@@ -19,6 +19,7 @@ export type {
   SetContentOptions,
   TiptapEditorApi,
   TiptapEditorInstance,
+  KeptCaret,
   TiptapMountOptions,
 } from './adapter.js';
 export type { SuggestionLayer, SuggestionSpan } from './suggestions.js';

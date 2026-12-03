@@ -25,7 +25,7 @@ import { Settings } from '../../LazySettings.js';
 import { Stage } from '../modern/stage.js';
 import { HOME_KINDS, homeWindowOf, openHome, restoreHomeLayout, type HomeKind } from './home-surfaces.js';
 import { HOME, layoutSaver, loadLayout } from './layout-store.js';
-import { direction, frameId, SnapPreview, useFrameInteractions, WindowFrame } from './window-frame.js';
+import { direction, frameId, minimiseMotion, SnapPreview, useFrameInteractions, WindowFrame } from './window-frame.js';
 
 export { windowsCatalogueReady } from './window-catalogue.js';
 
@@ -130,7 +130,10 @@ export function HomeDesktop({ home, store, services }: { home: ReactNode; store:
   }, [layout]);
 
   const close = (id: string): void => dispatch({ type: 'close', id }, { focus: true, say: (n) => t`${n} closed` });
-  const minimise = (id: string): void => dispatch({ type: 'minimise', id }, { focus: true, say: (n) => t`${n} minimised` });
+  const minimise = (id: string): void => {
+    minimiseMotion(id);
+    dispatch({ type: 'minimise', id }, { focus: true, say: (n) => t`${n} minimised` });
+  };
   const snap = (id: string, zone: SnapZone): void =>
     dispatch({ type: 'snap', id, zone }, { say: (n) => (zone === 'start-half' ? t`${n} snapped to the start half` : t`${n} snapped to the end half`) });
   const toggleMaximise = (w: WindowRecord): void =>

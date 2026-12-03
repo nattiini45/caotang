@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 
-import type { NativeLabels, NativePlace, NativePlaceCommand } from './os-contract.cjs';
+import type { NativeArrangement, NativeCommand, NativeDesktop, NativeLabels, NativePlace, NativePlaceCommand } from './os-contract.cjs';
 
 /**
  * The native menu, as a plain template (desktop.md §Native menus). Pure: it reads the platform, the page's labels and whether a
@@ -30,6 +30,61 @@ export type MenuCommand = (typeof MENU_COMMANDS)[number];
 /** The id a command item carries: `command:<id>`. The main process reads it back to hang the click on. */
 export const COMMAND_PREFIX = 'command:';
 
+export const NATIVE_ARRANGEMENTS = ['side-by-side', 'three-columns', 'grid', 'write-agent'] as const satisfies readonly NativeArrangement[];
+
+/**
+ * The windowed desktop's part of a published state, as far as the shell trusts it: strings only, at most 64 windows, known arrangements.
+ * Anything else is left out rather than drawn, so a page that publishes nonsense gets the menu it had.
+ */
+export function readDesktop(value: unknown): NativeDesktop | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { windows, arrangements, windowMenu } = value as Record<string, unknown>;
+  if (!Array.isArray(windows) || !Array.isArray(arrangements) || typeof windowMenu !== 'string') return undefined;
+  const text = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 200;
+  return {
+    windowMenu,
+    windows: windows
+      .filter((w): w is { id: string; title: string; focused: unknown } => typeof w === 'object' && w !== null && text(w.id) && text(w.title))
+      .slice(0, 64)
+      .map((w) => ({ id: w.id, title: w.title, focused: w.focused === true })),
+    arrangements: arrangements
+      .filter((a): a is { preset: NativeArrangement; label: string } => typeof a === 'object' && a !== null && (NATIVE_ARRANGEMENTS as readonly unknown[]).includes(a.preset) && text(a.label))
+      .map((a) => ({ preset: a.preset, label: a.label })),
+  };
+}
+
+/** The ids of the windowed desktop's items: `window:<id>` brings a window forward, `arrange:<preset>` arranges, `window-menu` opens it. */
+const WINDOW_PREFIX = 'window:';
+const ARRANGE_PREFIX = 'arrange:';
+const WINDOW_MENU = 'window-menu';
+
+/** The desktop command an item of the Window menu sends, or `null` for any other item. */
+export function desktopCommandOf(item: { readonly id?: string }): NativeCommand | null {
+  const id = item.id;
+  if (id === undefined) return null;
+  if (id === WINDOW_MENU) return { kind: 'window-menu' };
+  if (id.startsWith(WINDOW_PREFIX)) return { kind: 'focus-window', id: id.slice(WINDOW_PREFIX.length) };
+  const preset = id.slice(ARRANGE_PREFIX.length);
+  return id.startsWith(ARRANGE_PREFIX) && (NATIVE_ARRANGEMENTS as readonly string[]).includes(preset) ? { kind: 'arrange', preset: preset as NativeArrangement } : null;
+}
+
+/**
+ * The windowed desktop's items (window-manager.md §10, W-6): its window menu, the arrangements, then one radio item per window, the one in front
+ * checked: choosing the window already in front leaves it checked. Alt+Space is registered for the window menu off macOS: the page claims only Ctrl+Alt+Space, and Alt+Space is the window menu's
+ * chord on Windows and Linux.
+ */
+function desktopItems(platform: NodeJS.Platform, desktop: NativeDesktop | undefined): MenuItemConstructorOptions[] {
+  if (desktop === undefined || desktop.windows.length === 0) return [];
+  return [
+    { type: 'separator' },
+    { id: WINDOW_MENU, label: desktop.windowMenu, ...(platform === 'darwin' ? {} : { accelerator: 'Alt+Space' }) },
+    { type: 'separator' },
+    ...desktop.arrangements.map((a): MenuItemConstructorOptions => ({ id: `${ARRANGE_PREFIX}${a.preset}`, label: a.label, enabled: desktop.windows.length > 1 })),
+    { type: 'separator' },
+    ...desktop.windows.map((w): MenuItemConstructorOptions => ({ id: `${WINDOW_PREFIX}${w.id}`, label: w.title, type: 'radio', checked: w.focused })),
+  ];
+}
+
 export function commandOf(item: { readonly id?: string }): MenuCommand | null {
   const id = item.id;
   if (id === undefined || !id.startsWith(COMMAND_PREFIX)) return null;
@@ -46,6 +101,8 @@ export interface MenuFacts {
   readonly project: boolean;
   readonly openAccount?: () => void;
   readonly accountLabel?: string;
+  /** The windowed desktop's windows and arrangements while it is on screen; the Window menu lists them. */
+  readonly desktop?: NativeDesktop;
 }
 
 /** An item that sends a command. It has no label of its own: the page's label is put on it, so the words are the page's. */
@@ -62,7 +119,7 @@ function shownChord(platform: NodeJS.Platform, accelerator: string): Partial<Men
   return platform === 'darwin' ? {} : { accelerator, registerAccelerator: false };
 }
 
-export function menuTemplate({ platform, labels, appName, project, openAccount, accountLabel }: MenuFacts): MenuItemConstructorOptions[] {
+export function menuTemplate({ platform, labels, appName, project, openAccount, accountLabel, desktop }: MenuFacts): MenuItemConstructorOptions[] {
   const mac = platform === 'darwin';
   // Direct navigation, registered: the page claims no CmdOrCtrl+digit, because a browser keeps those for its tabs (#492).
   const placeLabels = labels.places;
@@ -143,6 +200,7 @@ export function menuTemplate({ platform, labels, appName, project, openAccount, 
       submenu: [
         { role: 'minimize', label: labels.minimize },
         { role: 'close', label: labels.closeWindow },
+        ...desktopItems(platform, desktop),
       ],
     },
     ...(mac ? [] : [{ label: labels.help, submenu: [{ role: 'about' as const, label: labels.about }] }]),

@@ -145,6 +145,14 @@ the screenplay element chords (Ctrl+Shift+1 to 9, Cmd+Alt+1 to 9) or AltGr (Ctrl
 its exact modifiers. The words come from the page in `labels.places`; a page from an earlier build sends none, and the menu then
 offers no navigation items.
 
+**The windowed desktop's Window menu (window-manager.md §10, W-6).** While the Modern windowed desktop is on screen, the page adds
+`desktop` to its published state: its windows in taskbar order with the one in front, the arrangements' words and the window menu's.
+Window then lists, after Minimize and Close, **Window menu** (Alt+Space, registered off macOS, where the page claims only
+Ctrl+Alt+Space), the four arrangements (enabled with two windows or more), and one checkable item per in-app window, the one in front
+checked. They send `window-menu`, `arrange` with its preset and `focus-window` with the window's id; the page answers as its own window
+menu, Start's Arrange and the taskbar do. The shell keeps only well-formed parts of `desktop` (`readDesktop`: strings, at most 64
+windows, known arrangements), and the menu is rebuilt when they change. Without the desktop, Window has Minimize and Close only.
+
 **Which shortcuts are the menu's, and which stay the page's.** The page's keymap is the one authority for its own chords, because
 a menu accelerator is delivered *before* the page: a writer pressing Ctrl+Z inside a field would lose the field's own undo to the
 app-wide one, and every context rule in `keymap.ts` would be bypassed. So the menu registers no chord the page owns:
@@ -153,6 +161,7 @@ app-wide one, and every context rule in `keymap.ts` would be bypassed. So the me
 | --- | --- |
 | Ctrl+N (new document), Ctrl+Z (app undo outside fields), Ctrl+Shift+F (focus mode), Ctrl+Alt+F (filter), Ctrl+Enter (open in editor), Ctrl+K and Ctrl+J (Modern's palette and agent), Ctrl+Shift+N (Modern's New menu), F2, Delete, the arrows, Alt+arrows, Enter/Space, Shift+F10, Escape | the page |
 | Ctrl+O (open a folder), Ctrl+, (Settings), Ctrl+W (close window), Ctrl+Q (quit, Windows and Linux) | the menu |
+| Alt+Space (the windowed desktop's window menu, Windows and Linux, while that desktop is on screen) | the menu (W-6) |
 | CmdOrCtrl+1 to 5 (Write, Board, Timeline, Codex, Pictures) and CmdOrCtrl+6 to 8 (Binder, Findings, the agent's last log: Activity or Trace) | the menu, desktop only (#492) |
 | Cut, Copy, Paste, Select All, Minimize, Quit and the application menu's Hide, on macOS | the menu, as Electron roles |
 

@@ -199,6 +199,41 @@ export function frameId(id: string): string {
   return `wm-${id.replace(/[^\w-]/g, '-')}`;
 }
 
+/**
+ * Minimise's motion (§5.3, W-6): the window shrinks into its taskbar button and fades. The minimise itself happens at once, so focus and
+ * the next chord act on the layout as it now is; `data-minimising` keeps the hidden frame painted until the motion ends. It takes
+ * Modern's `--dur-2`, which reduced motion (the system's or the Appearance switch) sets to 0, so the window then hides at once. A window
+ * restored before the motion ends cancels it, so it shows at once where it was.
+ */
+export function minimiseMotion(id: string): void {
+  const frame = document.getElementById(frameId(id));
+  const button = [...document.querySelectorAll<HTMLElement>('[data-wm-task]')].find((b) => b.dataset['wmTask'] === id);
+  if (frame === null || button === undefined || typeof frame.animate !== 'function') return;
+  const duration = parseFloat(getComputedStyle(frame).getPropertyValue('--dur-2')) || 0;
+  if (duration <= 0) return;
+  const from = frame.getBoundingClientRect();
+  const to = button.getBoundingClientRect();
+  const dx = Math.round(to.left + to.width / 2 - (from.left + from.width / 2));
+  const dy = Math.round(to.top + to.height / 2 - (from.top + from.height / 2));
+  frame.dataset['minimising'] = '';
+  frame.style.setProperty('--wm-mx', `${dx}px`);
+  frame.style.setProperty('--wm-my', `${dy}px`);
+  const motion = frame.animate([{ translate: '0 0', scale: '1', opacity: 1 }, { translate: 'var(--wm-mx) var(--wm-my)', scale: '0.08', opacity: 0 }], {
+    duration,
+    easing: getComputedStyle(frame).getPropertyValue('--ease-standard').trim() || 'ease-out',
+  });
+  const restored = new MutationObserver(() => {
+    if (!frame.hidden) motion.cancel();
+  });
+  restored.observe(frame, { attributes: true, attributeFilter: ['hidden'] });
+  void motion.finished.catch(() => undefined).then(() => {
+    restored.disconnect();
+    delete frame.dataset['minimising'];
+    frame.style.removeProperty('--wm-mx');
+    frame.style.removeProperty('--wm-my');
+  });
+}
+
 /** A press on the title bar itself, not on one of its buttons or on the window menu, which React bubbles through the bar from its portal. */
 function onTitleBar(event: { target: EventTarget; currentTarget: Element }): boolean {
   const target = event.target;

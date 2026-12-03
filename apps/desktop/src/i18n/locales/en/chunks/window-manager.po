@@ -79,6 +79,11 @@ msgid "{name} closed"
 msgstr "{name} closed"
 
 #. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "{name} moved"
+msgstr "{name} moved"
+
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "{name} moved to a new window"
@@ -481,6 +486,11 @@ msgstr "window"
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "Window"
 msgstr "Window"
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Window menu"
+msgstr "Window menu"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-frame.tsx

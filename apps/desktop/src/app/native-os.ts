@@ -9,7 +9,7 @@
  */
 import { t } from '@lingui/core/macro';
 
-import type { NativeCommand, NativeLabels, NativeOsBridge, NativeRefusal, NativeShellState, NativeWindowState } from '../../../desktop-shell/src/os-contract.cjs';
+import type { NativeCommand, NativeDesktop, NativeLabels, NativeOsBridge, NativeRefusal, NativeShellState, NativeWindowState } from '../../../desktop-shell/src/os-contract.cjs';
 
 /** The `os` namespace, or `undefined` on the web build and in any shell older than version 3. */
 export function osBridge(): NativeOsBridge | undefined {
@@ -168,9 +168,16 @@ export function nativeTrayStatus(facts: { readonly project: string | null; reado
     : t`${{ project: facts.project }} is open. Scheduled tasks run while this window is open.`;
 }
 
-/** What the shell needs from the page: the words, the tray's line, and whether a project is open. */
-export function nativeShellState(facts: { readonly project: string | null; readonly closeToTray?: boolean }): NativeShellState {
+type NativeFacts = { readonly project: string | null; readonly closeToTray?: boolean };
+
+/** The facts last published and the windowed desktop's part, so either can change without the other (window-manager.md §10). */
+let lastFacts: NativeFacts | null = null;
+let desktopPart: NativeDesktop | undefined;
+
+/** What the shell needs from the page: the words, the tray's line, whether a project is open, and the windowed desktop's windows. */
+export function nativeShellState(facts: NativeFacts, desktop: NativeDesktop | undefined = desktopPart): NativeShellState {
   return {
+    ...(desktop === undefined ? {} : { desktop }),
     labels: nativeLabels(),
     status: nativeTrayStatus({ project: facts.project, hiddenToTray: trayHidden }),
     project: facts.project !== null,
@@ -181,8 +188,19 @@ export function nativeShellState(facts: { readonly project: string | null; reado
 }
 
 /** Publishes that state, and says nothing when it cannot: a shell that fails to hear it still works, with the menu it had. */
-export function publishNativeState(facts: { readonly project: string | null; readonly closeToTray?: boolean }): void {
+export function publishNativeState(facts: NativeFacts): void {
+  lastFacts = facts;
   const bridge = osBridge();
   if (bridge === undefined) return;
   void bridge.publish(nativeShellState(facts)).catch(() => undefined);
+}
+
+/**
+ * The windowed desktop's windows and arrangements for the native Window menu, or `undefined` when the desktop leaves the screen. Sent with
+ * the facts last published; on the web build there is no shell, and nothing is sent.
+ */
+export function publishNativeDesktop(desktop: NativeDesktop | undefined): void {
+  if (JSON.stringify(desktop) === JSON.stringify(desktopPart)) return;
+  desktopPart = desktop;
+  if (lastFacts !== null) publishNativeState(lastFacts);
 }

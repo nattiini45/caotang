@@ -4,7 +4,7 @@
  * tested without a browser; the desktop (window-manager.tsx) draws them.
  */
 
-import { windowId, type SurfaceKind, type WindowRecord } from '@caotang/windows';
+import { emptyLayout, minSize, reduceLayout, windowId, type Layout, type Rect, type Size, type SurfaceKind, type WindowAction, type WindowRecord } from '@caotang/windows';
 
 import type { CenterMode } from '../../Binder.js';
 import type { RailTab } from '../regions.js';
@@ -64,4 +64,42 @@ export function taskbarOrder(windows: readonly Pick<WindowRecord, 'id' | 'kind'>
   });
   const others = DESKTOP_KINDS.filter((kind) => !(PINNED_KINDS as readonly DesktopKind[]).includes(kind) && windows.some((w) => w.id === windowOf(kind)));
   return [...pinned, ...others.map((kind) => ({ id: windowOf(kind), kind }))];
+}
+
+/** The first arrangement's page: a placeholder tab that gives way to the first document opened into its window (W-3). */
+export const PAGE_TAB = 'page';
+const GAP = 16;
+
+export function openAction(kind: DesktopKind, rect?: Rect): WindowAction {
+  if (kind === 'document') return { type: 'openDocument', node: PAGE_TAB, ...(rect ? { rect } : {}) };
+  return { type: 'open', kind, key: 'main', ...(rect ? { rect } : {}) };
+}
+
+/**
+ * The first arrangement, when nothing is saved for the project (§8): the binder at the inline start, the page beside it, the agent at the
+ * end if it is open, and Scene info beside the page when Modern had it docked, so a Modern writer's arrangement carries over. The page
+ * never reaches under the windows at the end; where the desktop is too narrow for all of them it moves over the binder instead.
+ */
+export function initialLayout(desktop: Size, agentOpen: boolean, sceneInfoDocked: boolean): Layout {
+  const binder = { x: GAP, y: GAP, w: 300, h: desktop.h - 2 * GAP };
+  const pageX = binder.x + binder.w + GAP;
+  const agentW = agentOpen ? AGENT_W + GAP : 0;
+  const infoW = sceneInfoDocked ? INFO_W + GAP : 0;
+  const pageEnd = desktop.w - GAP - agentW - infoW;
+  const pageW = Math.max(minSize('document').w, pageEnd - pageX);
+  // On a narrow desktop the page keeps its minimum width by covering the binder, never the agent or Scene info at the end (#998).
+  const page = { x: Math.max(GAP, Math.min(pageX, pageEnd - pageW)), y: GAP, w: pageW, h: desktop.h - 2 * GAP };
+  const actions: WindowAction[] = [openAction('binder', binder)];
+  if (agentOpen) actions.push(openAction('agent', agentRect(desktop)));
+  actions.push(openAction('document', page));
+  if (sceneInfoDocked) actions.push(openAction('inspector', { x: page.x + page.w + GAP, y: GAP, w: INFO_W, h: Math.round(desktop.h / 2) }));
+  return actions.reduce((layout, action) => reduceLayout(layout, action, { desktop }), emptyLayout());
+}
+
+const AGENT_W = 380;
+const INFO_W = 360;
+
+/** The agent opens at the inline end, as Modern's companion window does. */
+export function agentRect(desktop: Size): Rect {
+  return { x: desktop.w - AGENT_W - GAP, y: GAP, w: AGENT_W, h: desktop.h - 2 * GAP };
 }

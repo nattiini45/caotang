@@ -808,6 +808,20 @@ describe('the view is the source of the selection (§6)', () => {
     const from = body.indexOf('here');
     expect(instance.getSelection()).toEqual({ from, to: from + 4 });
   });
+
+  it('a kept caret keeps which end of the selection is active, so a reopened backward selection extends from its start', async () => {
+    const from = PLAIN.indexOf('strong');
+    const { instance } = await mountInto(PLAIN);
+    instance.revealRange({ from, to: from + 6, backward: true });
+    const kept = instance.getCaret();
+    expect(kept).toEqual({ from, to: from + 6, backward: true });
+    const { instance: reopened } = await mountInto(PLAIN);
+    reopened.revealRange(kept!);
+    expect(reopened.getCaret()).toEqual({ from, to: from + 6, backward: true });
+    expect(reopened.getSelection()).toEqual({ from, to: from + 6 });
+    reopened.revealRange({ from, to: from + 6 });
+    expect(reopened.getCaret()).toEqual({ from, to: from + 6 });
+  });
 });
 
 describe('captureAnchor (edit-anchors §2)', () => {
