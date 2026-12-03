@@ -632,8 +632,10 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
     const out: ScrivenerSnapshot[] = [];
     const indexFallback = (item: { title: string; date: string; text: string }, scanKey: string, index: number): ScrivenerSnapshot | undefined => {
       if (item.text === '') return undefined;
-      const body = cap(item.text, BODY_CHARS).text;
+      const capped = cap(item.text, BODY_CHARS);
+      const body = capped.text;
       losses.push(keyedLoss({ code: 'snapshot-index', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
+      if (capped.truncated) losses.push(keyedLoss({ code: 'truncated', subject: 'body', title: `${declaredTitle} / ${item.title}` }, scanKey, index));
       return { title: item.title, date: item.date, body, words: wordsIn(body), scanKey };
     };
     for (const [index, item] of meta.entries()) {

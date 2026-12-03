@@ -7,6 +7,7 @@
 
 import { plural, t } from '@lingui/core/macro';
 import type { ScrivenerError, ScrivenerImport, ScrivenerLoss, ScrivenerNode } from '@caotang/import-scrivener';
+import { IMPORT_TREE_TITLE_MAX } from '@caotang/bus';
 import { openZip } from '@caotang/import-read/zip';
 
 import { formatCount } from '../i18n/locale.js';
@@ -275,6 +276,13 @@ function emptyNode(id: string, type: 'folder' | 'text', title: string): Scrivene
   return { id, type, title, words: 0, keywords: [], customMetadata: [], references: [], collections: [], bookmarked: false, includeInCompile: true, snapshots: [], children: [] };
 }
 
+
+function boundedSnapshotTitle(title: string, date: string): string {
+  const suffix = ` — ${date}`;
+  const room = IMPORT_TREE_TITLE_MAX - [...suffix].length;
+  return [...`${[...title].slice(0, Math.max(0, room)).join('')}${suffix}`].slice(0, IMPORT_TREE_TITLE_MAX).join('');
+}
+
 /** Snapshots have no durable per-document history target in Caotang, so they become ordinary Research documents (#278). */
 function snapshotResearch(read: ScrivenerImport, settings: PreviewSettings, includeTrash: boolean): ScrivenerNode[] {
   if (settings.options[SNAPSHOTS_OPTION] === false) return [];
@@ -285,7 +293,7 @@ function snapshotResearch(read: ScrivenerImport, settings: PreviewSettings, incl
     if (node.snapshots.length === 0) continue;
     const kept = cap === undefined ? node.snapshots : node.snapshots.slice(-cap);
     const children = kept.map((snapshot, index) => ({
-      ...emptyNode(`scrivener-snapshot-${node.id}-${index}`, 'text', `${snapshot.title} — ${snapshot.date}`),
+      ...emptyNode(`scrivener-snapshot-${node.id}-${index}`, 'text', boundedSnapshotTitle(snapshot.title, snapshot.date)),
       body: snapshot.body,
       words: snapshot.words,
       ...(snapshot.notes === undefined ? {} : { notes: snapshot.notes }),
