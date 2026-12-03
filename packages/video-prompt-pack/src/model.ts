@@ -112,6 +112,8 @@ export interface AssetRecord {
 export interface CoveredScript {
   readonly label: string;
   readonly text: string;
+  /** The document the text was resolved from, when the snapshot knows it. */
+  readonly docId?: string;
 }
 
 /**

@@ -112,7 +112,7 @@ describe('the metadata table as a whole', () => {
     const extensions = ALL_TOOL_METADATA.filter((meta) => meta.surface === 'extension').map((meta) => meta.name);
     // Then tool.search (extensibility §5), then the storyboard and prompt-pack modules' tools. Each is an
     // extension row, so none can be mistaken for part of the frozen v0.1 surface. The dialogue module's two rows close the
-    // list (dialogue-narrative.md §7), then the skills row (extensibility §10) and the delegation row (agent-harness §2), the memory read follows them (context-assembly §2, LI), then the timeline read (timeline.md §5.1), the picture rows (pictures.md §8.1) and the comic rows (comics.md §3.2), the eight external-only host-model rows (agent-harness §3), and the eight allowlisted bus primitives close it, the last of them `timeline.edit` (agent-harness §3).
+    // list (dialogue-narrative.md §7), then the skills row (extensibility §10) and the delegation row (agent-harness §2), the memory read follows them (context-assembly §2, LI), then the timeline read (timeline.md §5.1), the picture rows (pictures.md §8.1) and the comic rows (comics.md §3.2), the ten external-only host-model rows (agent-harness §3), and the eight allowlisted bus primitives close it, the last of them `timeline.edit` (agent-harness §3).
     expect(extensions).toEqual([
       'doc.import',
       'codex.import',
@@ -149,6 +149,8 @@ describe('the metadata table as a whole', () => {
       'synopsis.apply',
       'shots.brief',
       'shots.apply',
+      'prompt.brief',
+      'prompt.apply',
       'dialogue.brief',
       'dialogue.apply',
       'notes.replace',

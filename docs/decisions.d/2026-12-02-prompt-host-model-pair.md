@@ -1,0 +1,5 @@
+---
+section: MCP server and client
+---
+
+- [delegated 2026-12-02] `prompt.brief` and `prompt.apply` cover one storyboard shot at a time rather than the in-app tool's thirty-shot batch. Why: a batch prompt depends on the prompts drafted for earlier shots in the same batch, which a stateless host brief cannot know; one shot has exact, reproducible system and user messages. The pair shares the prompt-pack preparation and reply-finish code with `prompt.draft`, so its messages, parser, vendor record construction and template validation cannot drift. `prompt.apply` is write-confirm, as `prompt.draft` is, because a vendor prompt is manuscript metadata the writer must approve; the issue table's write-auto wording was written against an apply stage, not the tool's actual risk. The brief carries the exact JSON schema hint as `outputSchema`; the apply compares the reassembled messages before parsing, so a changed storyboard context is stale. The rows are host-only and stay out of first load (#81).

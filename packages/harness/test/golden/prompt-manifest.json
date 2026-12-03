@@ -351,6 +351,16 @@
     "descriptionVersion": 1
   },
   {
+    "id": "tool.prompt.brief",
+    "sha256": "1d5dbdb1c44b85befde79ab809b88f8978cfc49321f39fdd1e0b2f041af4c302",
+    "descriptionVersion": 1
+  },
+  {
+    "id": "tool.prompt.apply",
+    "sha256": "3254e2a5dffb74353a22cd824a96bf060e375701b7aeb097f130489c5db7de4c",
+    "descriptionVersion": 1
+  },
+  {
     "id": "tool.dialogue.brief",
     "sha256": "73a9cab6abdfced893b47ca7caa2814b64fccb9559091e774b642d4588cc33b6",
     "descriptionVersion": 1

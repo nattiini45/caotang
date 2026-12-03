@@ -37,6 +37,7 @@ import {
 import { STAGED_PROSE, WRITTEN_TEXT } from '../src/hooks.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { createSynopsisBriefPorts, synopsisHookProse, synopsisToolEntries } from '../src/tools/synopsis-external.js';
+import { promptHookProse, promptToolEntries } from '../src/tools/prompt-external.js';
 import { CHAPTER_ONE, ENTRY, ENTRY_TWO, LANDING, OPENED, STORM, clock, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
 
 let ids = 0;
@@ -139,6 +140,16 @@ describe('the prose a call would write', () => {
     expect(proseOf('dialogue.draft', { doc: 'x' }, { ink: '=== a ===\nHi.' })).toBe('=== a ===\nHi.');
   });
 
+  it('reads a prompt.apply reply as the vendor record it writes, never the raw JSON', () => {
+    const escaped = '{"subject":"\u0053uddenly Elena","action":"waits"}';
+    const promptState = makeState();
+    promptState.manifest.tree.push({ id: 's', parentId: 'manuscript', type: 'shot', title: 'Shot 1', order: 10, status: null, label: null, keywords: [], synopsis: '', notes: '', shot: { action: 'Elena waits.' } });
+    const params = { shot: 's', vendor: 'runway-gen4', briefId: 'b', reply: escaped };
+    expect(promptHookProse(params, { state: promptState })).toBe('Suddenly Elena\nwaits');
+    expect(() => promptHookProse({ ...params, reply: 'not json' }, { state: promptState })).toThrow('the hook cannot read');
+    expect(() => proseOf('prompt.apply', params)).toThrow('the hook cannot read');
+  });
+
   it('reads a synopsis.apply reply decoded and after its word limit, never the raw JSON', () => {
     const escaped = '{"items":[{"docId":"n_BEACH00001","synopsis":"\\u0053uddenly, the lamp failed."}]}';
     expect(synopsisHookProse({ docs: ['n_BEACH00001'], briefId: 'b', reply: escaped, max_words: 50 })).toBe('Suddenly, the lamp failed.');
@@ -231,7 +242,7 @@ describe('the text a native write tool writes', () => {
     createHookRunner([pattern(['suddenly'], { onBlock: 'block', failClosed: true, ...over })], { state }).run({ event: 'tool.before', tool, params, affected: [] });
 
   it('lists a row for every write tool, and every free string of its params is read or set aside, so a new tool cannot go unguarded', () => {
-    const tools = makeHarness({ additionalEntries: synopsisToolEntries() }).tools();
+    const tools = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]) }).tools();
     const free = (schema: unknown, at: string, out: string[]): string[] => {
       if (typeof schema !== 'object' || schema === null) return out;
       const node = schema as Record<string, unknown>;
@@ -248,6 +259,11 @@ describe('the text a native write tool writes', () => {
     expect(writes.length).toBeGreaterThan(20);
     for (const meta of writes) {
       const row = WRITTEN_TEXT[meta.name];
+      if (meta.hookProse !== undefined) {
+        // A host-only encoded reply is read by its host-only hookProse decoder, so no first-load row is needed for it.
+        expect(row, `${meta.name} has a first-load row though its host-only decoder reads it`).toBeUndefined();
+        continue;
+      }
       expect(row, `${meta.name} has no row in WRITTEN_TEXT`).toBeDefined();
       const schema = tools.find((tool) => tool.name === meta.name)?.schema;
       const strings = [...new Set(free(schema, '', []))];
