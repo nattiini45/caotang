@@ -756,7 +756,7 @@ function windowedAction(label: string, opens: Target, extra: readonly Route[] = 
   return [{ via: `palette › ${label}`, steps: [{ palette: label }, see(opens)] }, ...extra];
 }
 
-/** The routes a home keeps unchanged with Windows on: the narrow layout (no windowing below 960 px) and the projects screen. */
+/** The routes a home keeps unchanged with Windows on: the narrow layout (no windowing below 960 px). */
 const same = (id: string): readonly Route[] => MODERN_HOMES.find((home) => home.id === id)?.routes ?? [];
 
 /**
@@ -887,7 +887,10 @@ export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
     { via: 'Export, from the palette', steps: [{ palette: 'Compile…' }, see({ css: 'dialog.export-dialog' })] },
   ],
   'settings-sections': same('settings-sections'),
-  home: same('home'),
+  home: [
+    { via: 'the Projects window on the no-project desktop', steps: [see({ testId: 'wm-window-projects' }), see({ role: 'button', name: 'Create project' }), see({ testId: 'wm-window-agent' })] },
+    { via: 'Start › Settings', steps: [{ start: 'Settings' }, see({ role: 'dialog', name: 'Settings' })] },
+  ],
   'keys-modern': [
     { via: 'Start › Search… opens the palette', steps: [{ start: 'Search…' }, see({ role: 'dialog', name: 'Search and commands' })] },
     { via: 'Ctrl+K opens the palette, Escape closes it', steps: [{ press: 'ControlOrMeta+k', on: wmEditor }, see({ role: 'dialog', name: 'Search and commands' }), { press: 'Escape' }, see({ role: 'dialog', name: 'Search and commands' }, { gone: true })] },

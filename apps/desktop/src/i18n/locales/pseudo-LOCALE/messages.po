@@ -24786,6 +24786,7 @@ msgstr ""
 
 #. Modern interface: the stage and the page.
 #: apps/desktop/src/components/shell/modern/modern-shell.tsx
+#: apps/desktop/src/components/shell/no-project.tsx
 msgid "the windows"
 msgstr ""
 

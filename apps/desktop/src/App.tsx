@@ -30,6 +30,7 @@ import { browserStorageHost, requestDurability } from './app/storage.js';
 import type { ProjectSession } from './app/session.js';
 import { installTestHook } from './app/test-hook.js';
 import { Home } from './components/Home.js';
+import { NoProject } from './components/shell/no-project.js';
 import { Workspace } from './components/Workspace.js';
 import { useDisclosureDismissal } from './components/shared.js';
 
@@ -275,7 +276,8 @@ export function App(): ReactNode {
     );
   }
   const notices = [...services.notices, ...(shownNotice === null ? [] : [shownNotice])];
-  return <Home store={store} services={services} onOpened={show} onRunDemo={runDemo} demoOpening={demoState.kind === 'opening'} notices={notices} />;
+  const home = <Home store={store} services={services} onOpened={show} onRunDemo={runDemo} demoOpening={demoState.kind === 'opening'} notices={notices} />;
+  return <NoProject home={home} store={store} services={services} />;
 }
 
 /** The sentence a hosted opening that failed is said with: one place, so its translator comment stays one place too. */

@@ -15,6 +15,10 @@
           "hash": "d320c708",
           "anchor": "projekte"
         },
+        "the-binder": {
+          "hash": "ccc59e44",
+          "anchor": "der-binder"
+        },
         "filter-the-binder": {
           "hash": "6cf0e455",
           "anchor": "den-binder-filtern"
@@ -128,7 +132,7 @@
           "anchor": "caotang-auf-einem-telefon-oder-tablet-verwenden"
         },
         "the-modern-interface": {
-          "hash": "3b27270a",
+          "hash": "06e40360",
           "anchor": "die-moderne-oberfläche"
         },
         "settings": {
