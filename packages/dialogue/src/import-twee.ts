@@ -323,7 +323,14 @@ function rawTextRanges(text: string, lower: string): RawTextRange[] {
       at = end;
     }
   }
-  return ranges.sort((a, b) => a.start - b.start);
+  const sorted = ranges.sort((a, b) => a.start - b.start);
+  const merged: RawTextRange[] = [];
+  for (const range of sorted) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && range.start <= last.end) merged[merged.length - 1] = { start: last.start, end: Math.max(last.end, range.end) };
+    else merged.push(range);
+  }
+  return merged;
 }
 
 /** Forward-only element extraction for the fixed Twine tags. It never evaluates script or style bodies. */
@@ -332,7 +339,19 @@ function htmlElements(text: string, tag: string): HtmlElementSlice[] {
   const needle = `<${tag}`;
   const closeNeedle = `</${tag}>`;
   const raw = tag === 'script' || tag === 'style' ? [] : rawTextRanges(text, lower);
-  const inRaw = (position: number): boolean => raw.some((range) => position >= range.start && position < range.end);
+  const inRaw = (position: number): boolean => {
+    let low = 0;
+    let high = raw.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const range = raw[middle];
+      if (range === undefined) return false;
+      if (position < range.start) high = middle;
+      else if (position >= range.end) low = middle + 1;
+      else return true;
+    }
+    return false;
+  };
   const out: HtmlElementSlice[] = [];
   let at = 0;
   for (;;) {
@@ -671,29 +690,100 @@ function matchingDelimiter(text: string, open: number, left: string, right: stri
   return -1;
 }
 
-function quotedStrings(text: string): string[] {
+function splitHarloweArguments(text: string): string[] {
   const out: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote = '';
+  let escaped = false;
   for (let i = 0; i < text.length; i++) {
-    const quote = text[i] ?? '';
-    if (quote !== '"' && quote !== "'") continue;
-    let value = '';
-    let escaped = false;
-    let end = i + 1;
-    for (; end < text.length; end++) {
-      const ch = text[end] ?? '';
-      if (escaped) {
-        value += ch;
-        escaped = false;
-      } else if (ch === '\\') escaped = true;
-      else if (ch === quote) break;
-      else value += ch;
+    const ch = text[i] ?? '';
+    if (escaped) {
+      escaped = false;
+      continue;
     }
-    if (end < text.length) {
-      out.push(value);
-      i = end;
+    if (quote !== '') {
+      if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      out.push(text.slice(start, i));
+      start = i + 1;
     }
   }
+  out.push(text.slice(start));
   return out;
+}
+
+/** The exact string literal an argument is made of, or null for any expression the import cannot know statically. */
+function harloweStringLiteral(argument: string | undefined): string | null {
+  const text = argument?.trim() ?? '';
+  const quote = text[0] ?? '';
+  if ((quote !== '"' && quote !== "'") || text.length < 2) return null;
+  let value = '';
+  let escaped = false;
+  for (let i = 1; i < text.length; i++) {
+    const ch = text[i] ?? '';
+    if (escaped) {
+      value += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (ch === quote) return i === text.length - 1 ? value : null;
+    value += ch;
+  }
+  return null;
+}
+
+/** Matches a Harlowe hook while treating apostrophes in ordinary hook prose as prose. Quotes only delimit strings inside nested macro expressions. */
+function matchingHookEnd(text: string, open: number): number {
+  let depth = 0;
+  let parens = 0;
+  let quote = '';
+  let escaped = false;
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i] ?? '';
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quote !== '') {
+      if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (parens > 0 && (ch === '"' || ch === "'")) {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') {
+      parens += 1;
+      continue;
+    }
+    if (ch === ')') {
+      parens = Math.max(0, parens - 1);
+      continue;
+    }
+    if (parens > 0) continue;
+    if (ch === '[') depth += 1;
+    else if (ch === ']') {
+      depth -= 1;
+      if (depth === 0) return i;
+      if (depth < 0) return -1;
+    }
+  }
+  return -1;
 }
 
 /** Harlowe macro names whose removal cannot be confused with ordinary prose such as "(today: rain)". */
@@ -737,7 +827,7 @@ function stripHarlowe(text: string, counts: Counts): string {
     while (/\s/.test(text[after] ?? '')) after += 1;
     let hook: string | undefined;
     if (text[after] === '[' && text[after + 1] !== '[') {
-      const endHook = matchingDelimiter(text, after, '[', ']');
+      const endHook = matchingHookEnd(text, after);
       if (endHook >= 0) {
         hook = text.slice(after + 1, endHook);
         after = endHook + 1;
@@ -746,15 +836,17 @@ function stripHarlowe(text: string, counts: Counts): string {
     const linkMacro = name === 'link-goto' || name === 'click-goto' || name === 'goto';
     let converted = false;
     if (linkMacro) {
-      const strings = quotedStrings(args);
-      const target = strings[strings.length - 1]?.trim() ?? '';
-      if (target !== '') {
-        const clean = (value: string): string => value.replaceAll('[', '').replaceAll(']', '').replaceAll('\n', ' ').replace(/\s+/g, ' ').trim();
-        const hookLabel = hook === undefined ? '' : clean(stripHarlowe(hook, counts));
-        const label = clean((strings.length > 1 ? strings[0] : target)?.trim() || target);
+      const parts = splitHarloweArguments(args);
+      const targetLiteral = harloweStringLiteral(parts[parts.length - 1]);
+      const target = targetLiteral?.trim() ?? '';
+      const clean = (value: string): string => value.replaceAll('[', '').replaceAll(']', '').replaceAll('\n', ' ').replace(/\s+/g, ' ').trim();
+      const hookLabel = hook === undefined ? '' : clean(stripHarlowe(hook, counts));
+      if (targetLiteral !== null && target !== '') {
+        const labelLiteral = harloweStringLiteral(parts[0]);
+        const label = clean((parts.length > 1 ? labelLiteral : null) ?? target);
         out += `[[${hookLabel || label}->${clean(target)}]]`;
         converted = true;
-      }
+      } else if (hook !== undefined) out += stripHarlowe(hook, counts);
     } else if (hook !== undefined) out += stripHarlowe(hook, counts);
     // A converted link-goto is a choice rather than a stripped block; every other macro loses scripted behaviour and counts.
     if (!converted || name !== 'link-goto') counts.macros += 1;

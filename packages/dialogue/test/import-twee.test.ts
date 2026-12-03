@@ -281,6 +281,20 @@ describe('Harlowe, Chapbook and Snowman logic', () => {
     expect(plan.container?.body).toContain(nested);
   });
 
+  it('does not turn a dynamic Harlowe destination into a literal choice', () => {
+    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(link-goto: "Open", $destination)[Open the door]\n\n:: B\nDone.\n');
+    expect(plan.report.choices).toBe(0);
+    expect(plan.report.strippedMacros).toBe(1);
+    expect(plan.container?.body).toContain('Open the door');
+    expect(plan.container?.body).not.toContain('+ [');
+  });
+
+  it('uses hook prose with an apostrophe as the choice label', () => {
+    const plan = planTweeImport(`:: StoryData\n{"format":"Harlowe"}\n\n:: A\n(click-goto: "B")[Don't go]\n\n:: B\nDone.\n`);
+    expect(plan.container?.body).toContain("+ [Don't go] -> B");
+    expect(plan.report.choices).toBe(1);
+  });
+
   it('does not mistake a shared link after a macro for a Harlowe hook', () => {
     const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(set: $x to 1) [[Choose the next passage->B]]\n\n:: B\nDone.\n');
     expect(plan.container?.body).toContain('+ [Choose the next passage] -> B');
