@@ -542,8 +542,9 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       if (read.writingHistory) lines.push(t`Scrivener writing history stays out; Caotang keeps its own session history after the import.`);
       return [{ heading: t`Scrivener`, label: t`What the project carried`, lines }];
     },
-    importLabel: (preview) => {
-      const count = countPreviewDocuments(preview.tree);
+    importLabel: (preview, settings) => {
+      const rows = settings === undefined || current === null ? [] : codexRowsFor(current, settings);
+      const count = countPreviewDocuments(preview.tree) + rows.filter((row) => row.page !== undefined).length;
       return count === 0 ? t`Import` : plural(count, { one: 'Import # document', other: 'Import # documents' });
     },
   };

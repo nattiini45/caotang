@@ -169,6 +169,7 @@ describe('the Scrivener preview', () => {
     expect(rows.find((row) => row.name === 'Alice')?.type).toBe('character');
     expect(rows.find((row) => row.name === 'Harbour')?.type).toBe('location');
     expect(rows.find((row) => row.name === 'Compass')?.type).toBe('object');
+    expect(source.importLabel?.(plan, settings)).toBe('Import 4 documents');
     const alice = rows.find((row) => row.name === 'Alice');
     expect(alice?.page?.body).toContain('Alice lorem');
     expect([...(alice?.description ?? '')].length).toBe(2_000);
