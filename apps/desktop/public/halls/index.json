@@ -1,0 +1,225 @@
+{
+  "hallVersion": 1,
+  "halls": [
+    {
+      "id": "creative",
+      "version": 1,
+      "titles": {
+        "en": {
+          "name": "Creative Hall",
+          "blurb": "Novels, short stories and scripts, the way Caotang has always started."
+        },
+        "de": {
+          "name": "Schreibstube",
+          "blurb": "Romane, Kurzgeschichten und Drehbücher, so wie Caotang schon immer anfängt."
+        }
+      },
+      "starters": [
+        {
+          "id": "novel",
+          "titles": {
+            "en": {
+              "name": "Novel",
+              "blurb": "Three acts with a chapter each, ready for scenes."
+            },
+            "de": {
+              "name": "Roman",
+              "blurb": "Drei Akte mit je einem Kapitel, bereit für Szenen."
+            }
+          }
+        },
+        {
+          "id": "short-story",
+          "titles": {
+            "en": {
+              "name": "Short story",
+              "blurb": "One part and one scene, nothing more."
+            },
+            "de": {
+              "name": "Kurzgeschichte",
+              "blurb": "Ein Teil und eine Szene, mehr nicht."
+            }
+          }
+        },
+        {
+          "id": "screenplay",
+          "titles": {
+            "en": {
+              "name": "Screenplay",
+              "blurb": "A screenplay-first project; the compile offers Fountain and Final Draft first."
+            },
+            "de": {
+              "name": "Drehbuch",
+              "blurb": "Ein Projekt, das mit dem Drehbuch beginnt; beim Kompilieren stehen Fountain und Final Draft vorn."
+            }
+          }
+        }
+      ],
+      "assetUrl": "creative.json"
+    },
+    {
+      "id": "study",
+      "version": 1,
+      "titles": {
+        "en": {
+          "name": "Study Hall",
+          "blurb": "Essays, Hausarbeiten and theses, with sources and citations in reach."
+        },
+        "de": {
+          "name": "Studierstube",
+          "blurb": "Essays, Hausarbeiten und Abschlussarbeiten, mit Quellen und Zitaten in Reichweite."
+        }
+      },
+      "starters": [
+        {
+          "id": "thesis",
+          "titles": {
+            "en": {
+              "name": "Thesis",
+              "blurb": "Chapters, sources and terms, and a university submission recipe."
+            },
+            "de": {
+              "name": "Abschlussarbeit",
+              "blurb": "Kapitel, Quellen und Begriffe und eine Rezeptur für die Abgabe an der Universität."
+            }
+          }
+        },
+        {
+          "id": "essay",
+          "titles": {
+            "en": {
+              "name": "Essay",
+              "blurb": "An argument in three parts, with room for sources."
+            },
+            "de": {
+              "name": "Essay",
+              "blurb": "Ein Argument in drei Teilen, mit Platz für Quellen."
+            }
+          }
+        },
+        {
+          "id": "hausarbeit",
+          "titles": {
+            "en": {
+              "name": "Hausarbeit",
+              "blurb": "A seminar paper: introduction, main part, conclusion and bibliography."
+            },
+            "de": {
+              "name": "Hausarbeit",
+              "blurb": "Eine Seminararbeit: Einleitung, Hauptteil, Fazit und Literaturverzeichnis."
+            }
+          }
+        },
+        {
+          "id": "reading-notes",
+          "titles": {
+            "en": {
+              "name": "Reading notes",
+              "blurb": "A place for sources and the notes you take on them."
+            },
+            "de": {
+              "name": "Lesenotizen",
+              "blurb": "Ein Ort für Quellen und die Notizen, die du dir dazu machst."
+            }
+          }
+        }
+      ],
+      "assetUrl": "study.json"
+    },
+    {
+      "id": "professional",
+      "version": 1,
+      "titles": {
+        "en": {
+          "name": "Professional Hall",
+          "blurb": "Reports, proposals, grants and handbooks, with a starter for legal work."
+        },
+        "de": {
+          "name": "Amtsstube",
+          "blurb": "Berichte, Anträge, Förderanträge und Handbücher, mit einem Einstieg für juristische Arbeit."
+        }
+      },
+      "starters": [
+        {
+          "id": "report",
+          "titles": {
+            "en": {
+              "name": "Report",
+              "blurb": "Summary, findings and recommendations."
+            },
+            "de": {
+              "name": "Bericht",
+              "blurb": "Zusammenfassung, Ergebnisse und Empfehlungen."
+            }
+          }
+        },
+        {
+          "id": "proposal",
+          "titles": {
+            "en": {
+              "name": "Proposal or grant",
+              "blurb": "Aims, approach, work plan and budget notes."
+            },
+            "de": {
+              "name": "Antrag oder Förderantrag",
+              "blurb": "Ziele, Vorgehen, Arbeitsplan und Notizen zum Budget."
+            }
+          }
+        },
+        {
+          "id": "handbook",
+          "titles": {
+            "en": {
+              "name": "Handbook",
+              "blurb": "Chapters of procedures and a glossary of terms."
+            },
+            "de": {
+              "name": "Handbuch",
+              "blurb": "Kapitel mit Abläufen und ein Glossar der Begriffe."
+            }
+          }
+        },
+        {
+          "id": "contract-review",
+          "titles": {
+            "en": {
+              "name": "Contract review",
+              "blurb": "Parties, defined terms and issues, clause by clause."
+            },
+            "de": {
+              "name": "Vertragsprüfung",
+              "blurb": "Parteien, definierte Begriffe und Fragen, Klausel für Klausel."
+            }
+          }
+        },
+        {
+          "id": "brief",
+          "titles": {
+            "en": {
+              "name": "Brief",
+              "blurb": "Facts, issues, argument and relief."
+            },
+            "de": {
+              "name": "Schriftsatz",
+              "blurb": "Sachverhalt, Fragen, Argumentation und Anträge."
+            }
+          }
+        },
+        {
+          "id": "filing",
+          "titles": {
+            "en": {
+              "name": "Filing",
+              "blurb": "A short filing with its exhibits listed apart."
+            },
+            "de": {
+              "name": "Eingabe",
+              "blurb": "Eine kurze Eingabe, ihre Anlagen gesondert aufgeführt."
+            }
+          }
+        }
+      ],
+      "assetUrl": "professional.json"
+    }
+  ]
+}
