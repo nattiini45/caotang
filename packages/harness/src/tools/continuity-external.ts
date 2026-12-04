@@ -88,16 +88,22 @@ function scopeDocs(state: ProjectState, params: CallParams, withheld: ReadonlySe
     }
     if (failures.length > 0) return failure(batchRefusal(failures, refs.length, 'fix every listed document and resend the call — nothing was written'));
   }
-  if (scope.length > CONTINUITY_MAX_DOCS) {
+  const unique: DocNode[] = [];
+  const seen = new Set<string>();
+  for (const node of scope) if (!seen.has(node.id)) {
+    seen.add(node.id);
+    unique.push(node);
+  }
+  if (unique.length > CONTINUITY_MAX_DOCS) {
     return failure(
       refusal(
         'invalid-params',
-        `continuity.scan checks at most ${CONTINUITY_MAX_DOCS} documents per call, and this scope holds ${scope.length}: split it into runs of at most ${CONTINUITY_MAX_DOCS} documents, one call each, and name each run in scope`,
+        `continuity.scan checks at most ${CONTINUITY_MAX_DOCS} documents per call, and this scope holds ${unique.length}: split it into runs of at most ${CONTINUITY_MAX_DOCS} documents, one call each, and name each run in scope`,
         { correctiveHint: 'split the scope into runs of at most 20 documents and brief each run', target: 'params.scope' },
       ),
     );
   }
-  return ok(scope);
+  return ok(unique);
 }
 
 function aspectsOf(params: CallParams): readonly string[] {
@@ -155,7 +161,7 @@ function continuityBriefPort({ ledger }: BriefPortOptions): ToolPort {
         framing: FRAMING,
         outputSchema: CONTINUITY_FINDINGS_HINT,
         messages: call.messages,
-        reply: `Write exactly one JSON object in the shape outputSchema describes, with verbatim quotes from the documents. Reply {"findings": []} when there are none. Then call continuity.apply with applyWith and reply set to your JSON exactly as text. A reply over ${BRIEF_REPLY_MAX_CHARS} characters is refused, never cut.`,
+        reply: `Write exactly one JSON object in the shape outputSchema describes, with verbatim quotes that occur once in their cited documents. Reply {"findings": []} when there are none. Then call continuity.apply with applyWith and reply set to your JSON exactly as text. A reply over ${BRIEF_REPLY_MAX_CHARS} characters is refused, never cut.`,
         applyWith,
         applyTool: 'continuity.apply',
         droppedContext: call.droppedContext,
@@ -214,21 +220,29 @@ function continuityCategories(aspects: readonly string[]): readonly LlmCategory[
  * Verifies one host-written finding against the scope and turns it into the lifecycle's draft shape. The legacy continuity reply names
  * documents by title and carries one verbatim quote; persistence needs the ids and offsets, so an unverifiable citation writes nothing.
  */
-function continuityDrafts(state: ProjectState, scope: readonly DocNode[], findings: readonly Finding[]): Result<UpsertDraft[], CommandError> {
+function continuityDrafts(state: ProjectState, scope: readonly DocNode[], aspects: readonly string[], findings: readonly Finding[]): Result<UpsertDraft[], CommandError> {
   const byTitle = titleIndex(scope);
   const drafts: UpsertDraft[] = [];
   for (const [index, finding] of findings.entries()) {
     const at = `findings[${index}]`;
+    if (aspects.length > 0 && !aspects.includes(finding.aspect)) {
+      return failure(refusal('invalid-params', `the continuity reply was refused: ${at} is a ${finding.aspect} finding, which this brief did not ask for, so no findings were recorded`, { correctiveHint: 'report only the aspects in the brief, or ask for a new brief for that aspect', target: 'params.reply' }));
+    }
     if (finding.docs.length === 0) {
       return failure(refusal('invalid-params', `the continuity reply was refused: ${at} names no document, so no findings were recorded`, { correctiveHint: 'name every document the finding spans, using the titles in the brief scope', target: 'params.reply' }));
     }
     const cited: DocNode[] = [];
+    const citedIds = new Set<string>();
     for (const title of finding.docs) {
       const matches = byTitle.get(title) ?? [];
       if (matches.length !== 1) {
         return failure(refusal('invalid-params', `the continuity reply was refused: ${at} cites "${title}", which is not exactly one document in the scan scope, so no findings were recorded`, { correctiveHint: 'cite only document titles in the brief scope, exactly as the brief names them', target: 'params.reply' }));
       }
-      cited.push(matches[0] as DocNode);
+      const node = matches[0] as DocNode;
+      if (!citedIds.has(node.id)) {
+        citedIds.add(node.id);
+        cited.push(node);
+      }
     }
     if (finding.quote.trim() === '') {
       return failure(refusal('invalid-params', `the continuity reply was refused: ${at} has no quoted span, so no findings were recorded`, { correctiveHint: 'quote the conflicting passage verbatim from a cited document', target: 'params.reply' }));
@@ -237,7 +251,12 @@ function continuityDrafts(state: ProjectState, scope: readonly DocNode[], findin
     for (const node of cited) {
       const body = getBody(state, node.id);
       const from = body.indexOf(finding.quote);
-      if (from >= 0) evidence.push({ docId: node.id, quote: finding.quote, from, to: from + finding.quote.length });
+      if (from >= 0) {
+        if (body.indexOf(finding.quote, from + 1) >= 0) {
+          return failure(refusal('invalid-params', `the continuity reply was refused: the quote in ${at} occurs more than once in "${node.title}", so its evidence would not name one passage, and no findings were recorded`, { correctiveHint: 'quote a longer verbatim span that occurs once in the cited document, then apply again', target: 'params.reply' }));
+        }
+        evidence.push({ docId: node.id, quote: finding.quote, from, to: from + finding.quote.length });
+      }
     }
     if (evidence.length === 0) {
       return failure(refusal('invalid-params', `the continuity reply was refused: the quote in ${at} does not occur verbatim in its cited documents, so no findings were recorded`, { correctiveHint: 'copy the quoted span exactly from one cited document, then apply again', target: 'params.reply' }));
@@ -262,7 +281,7 @@ function continuityDrafts(state: ProjectState, scope: readonly DocNode[], findin
  * updates it; a dismissed or fixed finding keeps the writer's verdict and gains a redetection.
  */
 function persistContinuityFindings(state: ProjectState, scope: readonly DocNode[], aspects: readonly string[], findings: readonly Finding[], clock: () => number): Result<{ runId: string; upserted: number }, CommandError> {
-  const drafts = continuityDrafts(state, scope, findings);
+  const drafts = continuityDrafts(state, scope, aspects, findings);
   if (!drafts.ok) return failure(drafts.error);
   const file = structuredClone(heldFile(state));
   const at = new Date(clock()).toISOString();

@@ -840,6 +840,32 @@ describe('continuity.brief and continuity.apply', () => {
     expect(state.coherence?.runs ?? []).toEqual([]);
   });
 
+
+  it('deduplicates a repeated scope document and repeated citation before evidence is written', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING, LANDING], aspects: ['timeline'] }).data) as Brief & { scope?: unknown[] };
+    expect(given.scope).toHaveLength(1);
+    const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing', 'The Landing'], quote: 'The ferry was late', note: 'x' }] });
+    valueOf(harness.external.call({ name: 'continuity.apply', callId: 'deduped', params: { ...given.applyWith, reply } }, { turnId: 'mcp-turn' }));
+    expect(state.coherence?.findings).toHaveLength(1);
+    expect(state.coherence?.findings[0]?.evidence).toHaveLength(1);
+  });
+
+  it('refuses a finding outside the requested aspects or a quote repeated in its document before anything is recorded', () => {
+    const state = project();
+    setBody(state, LANDING, `${getBody(state, LANDING)}
+The ferry was late`);
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING], aspects: ['timeline'] }).data);
+    const wrongAspect = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'wrong-finding-aspect', params: { ...given.applyWith, reply: JSON.stringify({ findings: [{ aspect: 'characters', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: 'x' }] }) } }, { turnId: 'mcp-turn' }));
+    expect(wrongAspect.message).toContain('this brief did not ask for');
+    const repeated = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'repeated-quote', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(repeated.message).toContain('occurs more than once');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
+  });
+
   it('refuses malformed JSON with the parser’s own message, and an unknown briefId', () => {
     const state = project();
     const { harness } = hostOf(state);
