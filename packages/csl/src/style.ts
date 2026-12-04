@@ -189,6 +189,7 @@ class Reader {
     switch (el.local) {
       case 'text': return this.text(el, at);
       case 'number': {
+        for (const child of this.cslChildren(el, at)) this.refuse('unknown-element', `cs:${child.local}`, `${at}/${child.local}`, `cs:${child.local} cannot appear in cs:number.`);
         const variable = this.required(el, 'variable', at);
         if (variable !== undefined) this.variable(variable, at, NUMBER_VARIABLES, 'number');
         return { kind: 'number', variable: variable ?? '', form: this.oneOf(el, 'form', NUMBER_FORMS, 'numeric', at), attrs: this.attrsOf(el, at, ['variable', 'form']) };
