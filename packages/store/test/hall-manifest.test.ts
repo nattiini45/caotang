@@ -58,7 +58,7 @@ describe('hall and codexTypeLabels', () => {
   });
 
   it('drops a label for a key that is not a codex type, and a bad label, with a warning', () => {
-    const m = createEmptyManifest('Bad labels', T) as Manifest & Record<string, unknown>;
+    const m = createEmptyManifest('Bad labels', T);
     m.codexTypeLabels = { spaceship: 'Vessel', subplot: '', lore: 'Lore notes' };
     const loaded = validateManifest(m, { docFiles: [] });
     expect(loaded.warnings.map((w) => w.path).sort()).toEqual(['codexTypeLabels.spaceship', 'codexTypeLabels.subplot']);
@@ -72,8 +72,8 @@ describe('hall and codexTypeLabels', () => {
       [{ id: 'study', version: 0 }, 'hall.version'],
       [{ id: 'study', version: 1.5 }, 'hall.version'],
     ] as const) {
-      const m = createEmptyManifest('Bad hall', T) as Manifest & Record<string, unknown>;
-      m['hall'] = hall;
+      const m = createEmptyManifest('Bad hall', T);
+      (m as unknown as Record<string, unknown>)['hall'] = hall;
       const loaded = validateManifest(m, { docFiles: [] });
       expect(loaded.errors.filter((e) => e.fatal), JSON.stringify(hall)).toEqual([]);
       expect(loaded.warnings.map((w) => w.path), JSON.stringify(hall)).toContain(path);
@@ -82,8 +82,8 @@ describe('hall and codexTypeLabels', () => {
   });
 
   it('keeps the hall but drops a bad starter or an unknown field under it', () => {
-    const m = createEmptyManifest('Starter', T) as Manifest & Record<string, unknown>;
-    m['hall'] = { id: 'study', version: 1, starter: '', colour: 'blue' };
+    const m = createEmptyManifest('Starter', T);
+    (m as unknown as Record<string, unknown>)['hall'] = { id: 'study', version: 1, starter: '', colour: 'blue' };
     const loaded = validateManifest(m, { docFiles: [] });
     expect(loaded.warnings.map((w) => w.path).sort()).toEqual(['hall.colour', 'hall.starter']);
     expect((loaded.manifest as Manifest).hall).toEqual({ id: 'study', version: 1 });
