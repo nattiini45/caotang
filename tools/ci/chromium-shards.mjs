@@ -1,7 +1,7 @@
 /**
  * Chromium's two duration-balanced shards: `1`, `2`, or `--plan` for the whole assignment without starting a browser.
  *
- * The planner, the inventory and the filters live in `shard-plan.mjs`, which WebKit's three shards use too. The measurement is
+ * The planner, the inventory and the filters live in `shard-plan.mjs`, which Firefox's four shards and WebKit's three use too. The measurement is
  * `chromium-durations.json`; CONTRIBUTING.md says how to refresh it.
  */
 import { readFileSync } from 'node:fs';

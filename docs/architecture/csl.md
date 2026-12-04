@@ -5,8 +5,8 @@ Caotang formats citations and bibliographies with its own engine for a closed su
 engine is ours rather than a citeproc because the available processors are AGPL or CPAL; the style and locale files it
 reads come from the Citation Style Language project (https://citationstyles.org/) as data, never as code.
 
-It lands in three slices: the item model, the style reader, the locale loader and the refusals (H-11a, this document's
-§1–§6); the processor and the render to the prose pipeline's `Run[]` (H-11b); and the export seam, the `csl` lazy chunk and
+It lands in three slices: the item model, the style reader, the locale loader and the refusals (H-11a, §1–§6); the
+processor and the render to the prose pipeline's `Run[]` (H-11b, §7–§12); and the export seam, the `csl` lazy chunk and
 the six style files as assets (H-11c). Until H-11c nothing in the app imports the package.
 
 §1 The rule. Everything outside the subset is **refused by name**, never rendered approximately: a bibliography that renders a
@@ -53,6 +53,73 @@ with a refusal naming the field; the other items are still returned.
 
 §6 Fixtures. The corpus in `packages/csl/test/fixtures` is Caotang's own, written in the shape the CSL test suite uses so
 the suite can become an extra run if it ever publishes a licence: sections between `>>===== NAME =====>>` and
-`<<===== NAME =====<<`, with `MODE`, `RESULT`, and `CSL`, `INPUT` or `LOCALE`. The H-11a modes are `style` (the RESULT
-is an outline of the tree, or the refusals), `items`, `locale` (term look-ups) and `locale-tag`. H-11b adds the citation
-and bibliography modes. No suite fixture is copied: the suite has no licence file.
+`<<===== NAME =====<<`, with `MODE`, `RESULT`, and `CSL`, `INPUT` or `LOCALE`. The modes are `style` (the RESULT
+is an outline of the tree, or the refusals), `items`, `locale` (term look-ups), `locale-tag`, and `cite` — a style, a
+locale, an `INPUT` of CSL-JSON items and a `CITATIONS` list of `{ id, locator?, label?, note?, cluster? }`, rendered by
+`renderDocument` into one line per cluster and the bibliography. The fixtures' locale is Caotang's own
+(`test/fixtures/locale-en-US.xml`), not the shipped file, so the corpus needs no fetch. No suite fixture is copied: the suite
+has no licence file.
+
+§7 The render surface. A citation and a bibliography entry render to `Run[]` — the exporter's own `Run`
+(`packages/exporter/src/prose.ts`): `text`, `em`, `strong`, `code`, `href`, `br`, `noteId`. The package declares the
+interface structurally, so it stays pure and H-11c proves the two are the same type where the exporter imports it. Two of a
+style's marks have no field in `Run`, and §8.1's decision that a citation needs no new inline type stands, so they are
+mapped: **small caps become upper case** (which is what a small-caps setting looks like beside normal text) and
+**underline becomes `em`**, the house mark for emphasis. DIN 1505-2 is the only shipped style that asks for either.
+
+Formatting, text case, quotes, `strip-periods` and affixes apply as CSL orders them: `text-case` first, then
+`strip-periods`, then the style's marks, then the quotes, then the prefix and suffix. `capitalize-first` and `sentence` act on
+the whole node rather than on each of its pieces, so a group's second child is not capitalised. A doubled mark where two
+affixes meet (`2nd ed.` + `. `, `”` + `,`) is written once, and under a locale with `punctuation-in-quote="true"` a suffix's
+comma or full stop moves inside the closing quote the node wrote — unless the content already ends in it. Every node kind
+that can carry affixes or quotes takes them, not only `cs:text`. An empty render stays empty, affixes included.
+
+§8 Names. `cs:names` with `cs:name`, `et-al`, `label` and `substitute`, with CSL 1.0.2's option inheritance: the `cs:name`
+attribute, then the `cs:names` node, then the section (`cs:citation` / `cs:bibliography`), then `cs:style`, then the
+locale's `cs:style-options`, then CSL's default. Initials follow `initialize-with` and only initialise a capitalised given
+name, `form="short"` drops the given name, `name-as-sort-order` writes `Family, Given`, the `and` term is the locale's `and`
+or its `symbol`, `delimiter-precedes-last` and `delimiter-precedes-et-al` decide the comma before it (and `after-inverted-name` follows the name
+just before the last one), `et-al-min` / `et-al-use-first` truncate (and their `subsequent` variants in a note style's later
+citations), `et-al-use-last` writes the last name after the delimiter and an ellipsis instead of the et-al term, `delimiter`
+and `sort-separator` are the list's and the inverted name's, a hyphenated given name keeps both initials (`J.-L.`), and a name
+with only a `literal` part — an organisation — is kept whole. A `substitute` child that is a `cs:names` inherits the
+parent's `cs:name`, `et-al` and `label` when it has none of its own, which is how a substituted author still gets the right
+form. A label whose term the locale leaves blank (`author` is blank in most locales) prints nothing, affixes included.
+
+§9 Numbers and ranges. `numeric`, `ordinal`, `long-ordinal` and `roman` forms from the locale's ordinal terms, and
+`page-range-format` (`expanded`, `minimal`, `minimal-two`, `chicago`) for a page or locator range. A `cs:text` naming a
+number variable renders it as written, which is what APA's and DIN's `text variable="page"` mean.
+
+§10 Dates. A `cs:date` with its own `date-part`s, or the locale's `text` or `numeric` form, limited by `date-parts`. Year,
+month and day in every form CSL gives them (a month by its `month-01`… term or numerically, a day ordinally), literal dates
+as written, `circa` from the item rather than rendered (the style asks for it with `text term="circa"` under
+`is-uncertain-date`), and a range written once when the shown parts agree or `start–end` when they do not.
+
+§11 The processor. One item, one style, one of the three modes: in-text (`(Author Year)`), note (a note style's citations, with
+`position`) and numeric (`citation-number`, usually superscript). The evaluator reads layouts, groups, `choose` (all seven
+conditions, `match` `all`/`any`/`none`), macros, names, dates, numbers, labels and terms. Two CSL rules carry most of the
+correctness: a `cs:choose` is **transparent** to a group's delimiter — its branch's children are the parts the delimiter
+falls between — and a `cs:group` is **suppressed** when it calls at least one variable and every variable it called was
+empty, taking its terms, literals and affixes with it. That second rule is what stops APA printing "(Original work
+published as)" for an item that has no original publication.
+
+§12 The document pass. `renderDocument` renders every citation of a document against one style, which is where the
+document-level rules live:
+
+- `citation-number` per item: from the `cs:citation` sort when the style sorts, otherwise the order items are first cited.
+- `position`: `ibid` when an item follows itself with no different locator, `ibid-with-locator` when the locator differs,
+  `near-note` when it was cited within the style's `near-note-distance` notes (CSL's default 5), `subsequent` for any other
+  repeat and `first` otherwise, for a `class="note"` style.
+- `first-reference-note-number`, from the note each item was first cited in.
+- A cluster: consecutive citations the writer wrote in one bracket share a `cluster`, are joined by the layout's delimiter
+  and take the layout's affixes once — `(Author, 2020; Other, 2021)` — while a single citation keeps its own.
+- `disambiguate-add-year-suffix`: items whose rendered citation is identical take `a`, `b`, … in bibliography order, and
+  those citations see `disambiguate="true"` so a style's disambiguation branch renders.
+- The bibliography: deduplicated by item, sorted by the style's `cs:sort`, with `subsequent-author-substitute` standing
+  where the names of an entry whose author list repeats the one before would be — compared by the names themselves, not their
+  rendered text, because two authors can both render as `Example`.
+
+What the document pass does not do is CSL's full disambiguation (`disambiguate-add-names` and `disambiguate-add-givenname`
+adding names one at a time until the citations differ). It is refused by name rather than approximated: a style asking for
+either reads, renders without that step, and `renderDocument` reports it in `unsupported` so a compile can say which part
+of the style it did not apply. `collapse="year"` and `collapse="year-suffix"` are not applied for the same reason.

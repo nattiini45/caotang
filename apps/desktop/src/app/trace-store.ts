@@ -9,9 +9,11 @@
  *
  * Off means off: no observer is attached to the gateway, the sessions are given no sink, and what was kept is cleared at once.
  * A model call already under way tells nothing either: its observer writes through the switch, so its reply never lands.
+ * A turn is traced only if recording was on when it started: a turn that began while it was off writes nothing after the switch
+ * comes back on either, so the trace never holds the tail of a turn without its start (#1032).
  */
 
-import { createTraceStore, traceGateway, type TraceExportOptions, type TraceSink, type TraceStore } from '@caotang/harness';
+import { createTraceStore, traceGateway, type TraceExportOptions, type TraceInput, type TraceSink, type TraceStore } from '@caotang/harness';
 import type { Gateway } from '@caotang/gateway';
 
 import { ReplaySnapshots } from './replay-snapshots.js';
@@ -28,6 +30,8 @@ export class TabTrace {
   /** The project as each of the last few turns found it, which is what a replay runs on (§8.1). */
   readonly snapshots = new ReplaySnapshots();
   private on = false;
+  /** The turns whose start was recorded since recording was last switched on: the only turns more records may join. */
+  private readonly traced = new Set<string>();
   private project = '';
   private version = 0;
 
@@ -49,16 +53,29 @@ export class TabTrace {
     this.on = enabled;
     if (enabled) {
       // A call under way keeps the observer it started with, so the sink it writes through checks the switch on every record.
-      this.gateway.setObserver(traceGateway({ write: (record) => { if (this.on) this.store.write(record); } }));
+      this.gateway.setObserver(traceGateway({ write: (record) => { if (this.on) this.gated.write(record); } }));
     } else {
       this.gateway.setObserver(undefined);
+      this.traced.clear();
       this.store.clear();
       this.snapshots.clear();
     }
   }
 
   /** The sink a session writes its turns to, or `undefined` while recording is off. */
-  sink = (): TraceSink | undefined => (this.on ? this.store : undefined);
+  sink = (): TraceSink | undefined => (this.on ? this.gated : undefined);
+
+  /** The store behind the turn gate: a record outside any turn always lands, a turn's record only once its start has. */
+  private readonly gated: TraceSink = {
+    write: (record: TraceInput) => {
+      const turnId = 'turnId' in record ? record.turnId : undefined;
+      if (turnId !== undefined) {
+        if (record.kind === 'turn.start') this.traced.add(turnId);
+        else if (!this.traced.has(turnId)) return;
+      }
+      this.store.write(record);
+    },
+  };
 
   /** The project the export header names. Read at export time, so it is the project open then. */
   setProject(name: string): void {
