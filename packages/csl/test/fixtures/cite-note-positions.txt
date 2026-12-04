@@ -181,6 +181,6 @@ cite 1: Example, Ada, Ben Sample, The made-up book
 cite 2 ibid: ibid.
 cite 3 ibid-with-locator: ibid. 22
 cite 4: Placeholder, Cleo, A study of nothing
-cite 5 subsequent: Example, Sample, The made-up book
+cite 5 near-note: Example, Ada, Ben Sample, The made-up book
 locale en-US
 <<===== RESULT =====<<

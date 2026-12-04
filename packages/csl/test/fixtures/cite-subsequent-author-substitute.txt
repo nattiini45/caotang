@@ -184,7 +184,7 @@ cite 2: Second made-up title
 cite 3: A study of nothing
 bibliography:
   Example, Ada, 2020, First made-up title
-  ———2020, Second made-up title
+  ———, 2020, Second made-up title
   Placeholder, Cleo, 2019, A study of nothing
 locale en-US
 <<===== RESULT =====<<

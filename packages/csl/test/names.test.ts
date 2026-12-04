@@ -5,7 +5,7 @@ function node(name: Record<string, string> = {}, etAl?: Record<string, string>):
   return { kind: 'names', variables: ['author'], labelFirst: false, attrs: {}, name, ...(etAl !== undefined ? { etAl } : {}) };
 }
 
-const context = { optionSources: [], delimiter: '; ', labelFor: () => undefined };
+const context = { optionSources: [], term: () => undefined, labelFor: () => undefined };
 const text = (list: readonly CslName[], n: NamesNode, sources: Record<string, string>[] = [], subsequent = false): string => {
   const rendered = renderNames(list, n, { ...context, optionSources: sources }, subsequent);
   return rendered === undefined ? '' : textOf(rendered.pieces);

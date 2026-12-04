@@ -91,13 +91,13 @@ export function formatRange(value: string, format: string | undefined): string {
     while (i < width - 2 && i < a.length && a[i] === b[i]) i += 1;
     return `${a}–${b.slice(i)}`;
   }
-  // Chicago's rules (16th and later): the short form keeps two digits, except whole hundreds, and three-digit numbers
-  // whose second digit is zero keep the last two.
+  // Chicago's rules (16th edition, 9.61): the end keeps only the digits that changed, but never fewer than two, and it is
+  // written in full when the first number is under 100, a whole hundred, 1100 or more, or a different width from the end.
   const aNum = Number(a);
   const bNum = Number(b);
   if (!Number.isInteger(aNum) || !Number.isInteger(bNum)) return `${a}–${b}`;
-  if (aNum >= 100 && aNum % 100 === 0 && bNum === aNum + 100) return `${a}–${b}`;
-  if (a.length === b.length && b.length >= 4) return `${a}–${b}`;
-  if (b.length < a.length) return `${a}–${b}`;
-  return `${a}–${b.slice(Math.max(0, b.length - 2))}`;
+  if (a.length !== b.length || aNum < 100 || aNum % 100 === 0 || aNum >= 1100) return `${a}–${b}`;
+  let i = 0;
+  while (i < b.length - 2 && a[i] === b[i]) i += 1;
+  return `${a}–${b.slice(i)}`;
 }

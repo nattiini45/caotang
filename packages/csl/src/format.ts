@@ -64,8 +64,15 @@ function repeats(a: string, b: string): boolean {
   return last !== '' && last === b.charAt(0) && PUNCTUATION.includes(last);
 }
 
+export interface QuoteSettings {
+  readonly open: string;
+  readonly close: string;
+  /** The locale's `punctuation-in-quote`: punctuation the suffix adds moves inside the closing quote. */
+  readonly punctuationInQuote?: boolean;
+}
+
 /** A style's formatting attributes made real, then its affixes: `prefix + quotes + content + quotes + suffix`, and empty in, empty out. */
-export function decorate(pieces: readonly Piece[], attrs: Attrs, quotes?: { readonly open: string; readonly close: string }): Piece[] {
+export function decorate(pieces: readonly Piece[], attrs: Attrs, quotes?: QuoteSettings): Piece[] {
   let out = [...pieces];
   if (out.length === 0) return out;
   const textCase = attrs['text-case'];
@@ -85,10 +92,24 @@ export function decorate(pieces: readonly Piece[], attrs: Attrs, quotes?: { read
     if (first !== undefined) out[0] = { text: prefix + first.text, marks: first.marks };
   }
   if (suffix !== '') {
+    // The locale's punctuation-in-quote: a comma or a full stop the suffix adds goes inside the closing quote the node wrote.
+    let rest = suffix;
     const last = out[out.length - 1];
-    if (last !== undefined) {
-      const joined = repeats(last.text, suffix) ? last.text + suffix.slice(1) : last.text + suffix;
-      out[out.length - 1] = { text: joined, marks: last.marks };
+    const moveable = quotes?.punctuationInQuote === true && attrs['quotes'] === 'true' && last !== undefined && last.text.endsWith(quotes.close);
+    if (moveable && last !== undefined && quotes !== undefined) {
+      const match = /^([,.])(.*)$/s.exec(suffix);
+      if (match !== null) {
+        const quote = quotes.close;
+        out[out.length - 1] = { text: `${last.text.slice(0, -quote.length)}${match[1] ?? ''}${quote}`, marks: last.marks };
+        rest = match[2] ?? '';
+      }
+    }
+    if (rest !== '') {
+      const tail = out[out.length - 1];
+      if (tail !== undefined) {
+        const joined = repeats(tail.text, rest) ? tail.text + rest.slice(1) : tail.text + rest;
+        out[out.length - 1] = { text: joined, marks: tail.marks };
+      }
     }
   }
   return out;

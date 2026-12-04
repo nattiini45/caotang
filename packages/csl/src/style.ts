@@ -111,7 +111,7 @@ const ENUMS: Readonly<Record<string, readonly string[]>> = {
   'strip-periods': ['true', 'false'],
   match: ['all', 'any', 'none'],
   plural: ['contextual', 'always', 'never'],
-  'name-as-sort-order': ['first', 'all'],
+  'name-as-sort-order': ['first', 'all', 'never'],
   'delimiter-precedes-last': ['contextual', 'after-inverted-name', 'always', 'never'],
   'delimiter-precedes-et-al': ['contextual', 'after-inverted-name', 'always', 'never'],
   and: ['text', 'symbol'],

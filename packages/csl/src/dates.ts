@@ -60,7 +60,11 @@ function formatPart(part: DatePart, value: number, locale: DateLocale): string {
     const term = locale.term(`month-${String(value).padStart(2, '0')}`, form2);
     return term?.single ?? String(value);
   }
-  if (form === 'ordinal') return `${value}${locale.term('ordinal')?.single ?? 'th'}`;
+  if (form === 'ordinal') {
+    // The day's own ordinal term first (`1st`, `2nd`, `3rd`), the 11th-to-13th exception next, then the generic term.
+    const specific = value % 100 >= 11 && value % 100 <= 13 ? undefined : locale.term(`ordinal-${String(value % 10).padStart(2, '0')}`)?.single;
+    return `${value}${specific ?? locale.term('ordinal')?.single ?? 'th'}`;
+  }
   if (form === 'numeric-leading-zeros') return String(value).padStart(2, '0');
   return String(value);
 }

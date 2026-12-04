@@ -4,7 +4,7 @@
  * `year-suffix` disambiguation, the bibliography's sort, and `subsequent-author-substitute`.
  */
 
-import { NO_MARKS, textOf, type Piece } from './run.js';
+import { textOf, type Piece } from './run.js';
 import { localeSetFor, type LocaleSet, type LocaleSources } from './locale-set.js';
 import { decorateCluster, renderBibliographyEntry, renderCitation, renderCitationBody, sortEntries, type CitationOf, type Position } from './processor.js';
 import { termOf } from './locale-set.js';
@@ -67,13 +67,19 @@ function suffixFor(index: number): string {
   return out;
 }
 
-/** `ibid` when the same item follows itself, `subsequent` when it was cited earlier and `first` otherwise. */
-function positionOf(citation: CitationRequest, previous: CitationRequest | undefined, seen: ReadonlySet<string>): Position {
-  if (seen.size === 0) return 'first';
+/**
+ * The `position` of a citation, from the ones before it: `ibid` when the same item follows itself with the same locator,
+ * `ibid-with-locator` when the locator differs, `near-note` when the item was cited within the style's `near-note-distance`
+ * notes (CSL's default 5), and `subsequent` for any other repeat. `first` otherwise.
+ */
+function positionOf(citation: CitationRequest, previous: CitationRequest | undefined, lastNote: ReadonlyMap<string, number>, nearNoteDistance: number): Position {
   if (previous !== undefined && previous.item.id === citation.item.id) {
     return previous.locator === citation.locator ? 'ibid' : 'ibid-with-locator';
   }
-  return seen.has(citation.item.id) ? 'subsequent' : 'first';
+  const earlier = lastNote.get(citation.item.id);
+  if (earlier === undefined) return 'first';
+  if (citation.note !== undefined && citation.note - earlier <= nearNoteDistance) return 'near-note';
+  return 'subsequent';
 }
 
 function renderOptions(style: Style, locale: string | undefined, locales: LocaleSources | undefined) {
@@ -90,11 +96,12 @@ export function renderDocument(style: Style, requests: readonly CitationRequest[
   const yearSuffixes = disambiguate(style, requests, numbers, render);
 
   const citations: RenderedCitation[] = [];
-  const seen = new Set<string>();
   const firstNotes = new Map<string, number>();
+  const lastNotes = new Map<string, number>();
+  const nearNoteDistance = Number(style.citation.options['near-note-distance'] ?? '5');
   let previous: CitationRequest | undefined;
   for (const request of requests) {
-    const position: Position = style.class === 'note' ? positionOf(request, previous, seen) : 'first';
+    const position: Position = style.class === 'note' ? positionOf(request, previous, lastNotes, nearNoteDistance) : 'first';
     if (request.note !== undefined && !firstNotes.has(request.item.id)) firstNotes.set(request.item.id, request.note);
     const citation: CitationOf = {
       item: request.item,
@@ -114,13 +121,13 @@ export function renderDocument(style: Style, requests: readonly CitationRequest[
       ...(citation.number !== undefined ? { number: citation.number } : {}),
       ...(citation.yearSuffix !== undefined ? { yearSuffix: citation.yearSuffix } : {}),
     });
-    seen.add(request.item.id);
+    if (request.note !== undefined) lastNotes.set(request.item.id, request.note);
     previous = request;
   }
 
   return {
     citations: asClusters(style, requests, citations, set),
-    bibliography: renderBibliography(style, requests, render),
+    bibliography: renderBibliography(style, requests, render, numbers),
     locale: set.tag,
     fellBack: set.fellBack,
     unsupported: unsupportedOptions(style),
@@ -185,12 +192,12 @@ function citationNumbers(style: Style, requests: readonly CitationRequest[], loc
   return numbers;
 }
 
-function renderBibliography(style: Style, requests: readonly CitationRequest[], render: ReturnType<typeof renderOptions>): RenderedEntry[] {
+function renderBibliography(style: Style, requests: readonly CitationRequest[], render: ReturnType<typeof renderOptions>, numbers: ReadonlyMap<string, number>): RenderedEntry[] {
   const bibliography = style.bibliography;
   if (bibliography === undefined) return [];
   const unique = new Map<string, CslItem>();
   for (const request of requests) if (!unique.has(request.item.id)) unique.set(request.item.id, request.item);
-  const sorted = sortEntries([...unique.values()].map((item) => ({ item, value: item })), bibliography, style, render.locale, render.locales ?? {});
+  const sorted = sortEntries([...unique.values()].map((item) => ({ item, value: item })), bibliography, style, render.locale, render.locales ?? {}, numbers);
   const substitute = bibliography.options['subsequent-author-substitute'];
   const out: RenderedEntry[] = [];
   let previousAuthors = '';
@@ -203,8 +210,8 @@ function renderBibliography(style: Style, requests: readonly CitationRequest[], 
       },
     }).pieces;
     if (substitute !== undefined && substitute !== '' && authors !== '' && authors === previousAuthors) {
-      pieces = renderBibliographyEntry(entry.item, { ...render, suppressAuthor: true }).pieces;
-      if (pieces.length > 0) pieces = [{ text: substitute, marks: NO_MARKS }, ...pieces];
+      // The dash stands where the author names would, not in front of the whole entry.
+      pieces = renderBibliographyEntry(entry.item, { ...render, authorSubstitute: substitute }).pieces;
     }
     previousAuthors = authors;
     out.push({ item: entry.item, pieces });
@@ -232,7 +239,7 @@ function disambiguate(style: Style, requests: readonly CitationRequest[], number
   }
   const order = style.bibliography === undefined
     ? [...unique.keys()]
-    : sortEntries([...unique.values()].map((item) => ({ item, value: item.id })), style.bibliography, style, render.locale, render.locales ?? {}).map((e) => e.item.id);
+    : sortEntries([...unique.values()].map((item) => ({ item, value: item.id })), style.bibliography, style, render.locale, render.locales ?? {}, numbers).map((e) => e.item.id);
   const place = new Map(order.map((id, index) => [id, index]));
   for (const group of keys.values()) {
     if (group.length < 2) continue;

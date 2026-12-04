@@ -47,8 +47,14 @@ function run(fixture: Fixture): string {
         };
         return citation;
       });
-      const locales = fixture.sections['LOCALE'] === undefined ? {} : { 'en-US': section(fixture, 'LOCALE') };
-      return outlineDocument(renderDocument(read.style, requests, { locales }));
+      // A fixture's locale renders in its own language: the tag comes from the file's `xml:lang`, so a German fixture
+      // reads German terms without also needing `default-locale` in its style.
+      const localeText = fixture.sections['LOCALE'];
+      if (localeText === undefined) return outlineDocument(renderDocument(read.style, requests));
+      const tag = /xml:lang="([^"]+)"/.exec(localeText)?.[1] ?? 'en-US';
+      // The style's own `default-locale` still wins; the file's language is what a style without one renders in.
+      const chosen = read.style.defaultLocale ?? tag;
+      return outlineDocument(renderDocument(read.style, requests, { locales: { [tag]: localeText }, locale: chosen }));
     }
     case 'locale-tag':
       return section(fixture, 'INPUT').trim().split('\n').map((tag) => {
