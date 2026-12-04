@@ -1,0 +1,33 @@
+>>===== MODE =====>>
+items
+<<===== MODE =====<<
+
+>>===== INPUT =====>>
+[
+ {
+  "id": "r1",
+  "type": "report",
+  "author": [
+   {
+    "literal": "Office of Invented Things"
+   }
+  ],
+  "issued": {
+   "literal": "Spring term, 2019"
+  },
+  "accessed": {
+   "date-parts": [
+    [
+     "2024",
+     "11"
+    ]
+   ]
+  },
+  "page": "12-14"
+ }
+]
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+r1 report author(Office of Invented Things) issued("Spring term, 2019") accessed(2024-11) page=12-14
+<<===== RESULT =====<<

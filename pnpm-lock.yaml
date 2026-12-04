@@ -661,6 +661,12 @@ importers:
         specifier: 4.13.0
         version: 4.13.0
 
+  packages/csl:
+    dependencies:
+      '@caotang/import-read':
+        specifier: workspace:*
+        version: link:../import-read
+
   packages/dialogue:
     dependencies:
       '@caotang/bus':

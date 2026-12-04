@@ -1,0 +1,16 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <macro name="a"><text macro="b"/></macro>
+  <macro name="b"><group><text macro="a"/></group></macro>
+  <citation><layout><text macro="a"/></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+refused macro-cycle a at style/macro[a]
+<<===== RESULT =====<<
