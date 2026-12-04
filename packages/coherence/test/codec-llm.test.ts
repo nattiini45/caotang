@@ -23,14 +23,15 @@ function llmFinding(evidence: unknown[]): Record<string, unknown> {
   };
 }
 
-describe('llm findings carry exactly two passages (§3)', () => {
-  it('reads an llm finding with its two passages', () => {
+describe('llm findings carry one or two passages (§3)', () => {
+  it('reads an llm finding with one passage or with its two passages', () => {
+    expect(readFinding(llmFinding([PASSAGE])).ok).toBe(true);
     const read = readFinding(llmFinding([PASSAGE, { ...PASSAGE, docId: 'sB' }]));
     expect(read.ok).toBe(true);
   });
 
-  it('refuses an llm finding with one passage, or with three', () => {
-    expect(readFinding(llmFinding([PASSAGE])).ok).toBe(false);
+  it('refuses an llm finding with no passage, or with three', () => {
+    expect(readFinding(llmFinding([])).ok).toBe(false);
     expect(readFinding(llmFinding([PASSAGE, PASSAGE, PASSAGE])).ok).toBe(false);
   });
 
@@ -41,7 +42,7 @@ describe('llm findings carry exactly two passages (§3)', () => {
   });
 
   it('drops the malformed llm finding from a file and says so', () => {
-    const raw = { formatVersion: 1, findings: [llmFinding([PASSAGE])], runs: [], sceneMeta: {}, worldRules: [], reviewState: {} };
+    const raw = { formatVersion: 1, findings: [llmFinding([])], runs: [], sceneMeta: {}, worldRules: [], reviewState: {} };
     const outcome = parseCoherenceFile(JSON.stringify(raw));
     expect(outcome.kind === 'ok' && outcome.file.findings).toEqual([]);
     expect(outcome.kind === 'ok' && outcome.notices.map((n) => n.code)).toEqual(['dropped-finding']);

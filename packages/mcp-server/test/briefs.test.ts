@@ -25,6 +25,7 @@ import {
   STORM,
   acceptConfirm,
   cancelConfirm,
+  coherenceOnDisk,
   connectClient,
   declineConfirm,
   folderBytes,
@@ -358,6 +359,9 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(coherence.runs.at(-1)).toMatchObject({ kind: 'llm', checkIds: ['llm:timeline-plot'] });
     expect(coherence.findings.at(-1)).toMatchObject({ checkId: 'llm:timeline-plot', severity: 'error' });
     expect(coherence.findings.at(-1)?.evidence[0]).toMatchObject({ docId: LANDING, quote: 'The ferry was late' });
+    const roundTripped = coherenceOnDisk(writable.root);
+    expect(roundTripped.findings).toHaveLength(1);
+    expect(roundTripped.findings[0]?.evidence).toHaveLength(1);
   });
 
   it('refuses what scene.draft would refuse, with the in-app words, in a brief and in an apply', async () => {

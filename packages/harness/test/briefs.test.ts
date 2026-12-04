@@ -852,6 +852,20 @@ describe('continuity.brief and continuity.apply', () => {
     expect(state.coherence?.findings[0]?.evidence).toHaveLength(1);
   });
 
+  it('refuses a quote verified in more than two cited documents before anything is recorded', () => {
+    const state = project();
+    setBody(state, STORM, `${getBody(state, STORM)}
+The ferry was late`);
+    setBody(state, FRIEND, 'The ferry was late');
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING, STORM, FRIEND], aspects: ['timeline'] }).data);
+    const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing', 'The Storm', 'The Friend'], quote: 'The ferry was late', note: 'x' }] });
+    const refused = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'too-much-evidence', params: { ...given.applyWith, reply } }, { turnId: 'mcp-turn' }));
+    expect(refused.message).toContain('more than two cited documents');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
+  });
+
   it('refuses a finding outside the requested aspects or a quote repeated in its document before anything is recorded', () => {
     const state = project();
     setBody(state, LANDING, `${getBody(state, LANDING)}

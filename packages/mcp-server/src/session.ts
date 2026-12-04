@@ -19,7 +19,7 @@ import { withheldState } from '@caotang/context';
 import { briefRefusal, createBriefLedger, createBriefPorts, createProductHarness, metadataFor, type Harness, type TimelineProposal, type ToolOutcome } from '@caotang/harness';
 import { createSynopsisBriefPorts, synopsisBriefRefusal, synopsisMetadataFor, synopsisToolEntries } from '@caotang/harness/synopsis-external';
 import { createPromptBriefPorts, promptBriefRefusal, promptMetadataFor, promptToolEntries } from '@caotang/harness/prompt-external';
-import { continuityMetadataFor, continuityToolEntries, createContinuityBriefPorts } from '@caotang/harness/continuity-external';
+import { continuityBriefRefusal, continuityMetadataFor, continuityToolEntries, createContinuityBriefPorts } from '@caotang/harness/continuity-external';
 import {
   MCP_VOICE,
   isCodexFileName,
@@ -455,6 +455,7 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
           ? briefRefusal(briefs, name, params as Record<string, unknown>, state, harness.withheld(name))
             ?? (name === 'synopsis.apply' ? synopsisBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
             ?? (name === 'prompt.apply' ? promptBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
+            ?? (name === 'continuity.apply' ? continuityBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
           : undefined;
         if (stale !== undefined) return stale;
         if (name === 'timeline.edit') {

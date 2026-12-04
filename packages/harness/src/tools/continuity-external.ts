@@ -155,7 +155,7 @@ function continuityBriefPort({ ledger }: BriefPortOptions): ToolPort {
         framing: FRAMING,
         outputSchema: CONTINUITY_FINDINGS_HINT,
         messages: call.messages,
-        reply: `Write exactly one JSON object in the shape outputSchema describes, with verbatim quotes that occur once in their cited documents. Reply {"findings": []} when there are none. Then call continuity.apply with applyWith and reply set to your JSON exactly as text. A reply over ${BRIEF_REPLY_MAX_CHARS} characters is refused, never cut.`,
+        reply: `Write exactly one JSON object in the shape outputSchema describes, with a verbatim quote that occurs in at least one cited document, at most once in any one cited document, and in no more than two cited documents. Reply {"findings": []} when there are none. Then call continuity.apply with applyWith and reply set to your JSON exactly as text. A reply over ${BRIEF_REPLY_MAX_CHARS} characters is refused, never cut.`,
         applyWith,
         applyTool: 'continuity.apply',
         droppedContext: call.droppedContext,
@@ -187,6 +187,8 @@ function continuityApplyInput(ledger: BriefLedger, params: CallParams, state: Pr
   if (typeof params['reply'] !== 'string') return failure(refusal('invalid-params', 'continuity.apply needs its reply field, so nothing was written', { correctiveHint: 'send the JSON object the brief asks for', target: 'params.reply' }));
   const parsed = parseFindingsReply(params['reply'].trim());
   if (!parsed.ok) return failure(refusal('invalid-params', parsed.error, { correctiveHint: 'send exactly one JSON object with a findings list, as the brief asks', target: 'params.reply' }));
+  const verified = continuityDrafts(state, scope, aspects, parsed.value.findings);
+  if (!verified.ok) return failure(verified.error);
   return ok({ ids: scope.map((node) => node.id), proposal: parsed.value });
 }
 
@@ -260,6 +262,9 @@ function continuityDrafts(state: ProjectState, scope: readonly DocNode[], aspect
     if (evidence.length === 0) {
       return failure(refusal('invalid-params', `the continuity reply was refused: the quote in ${at} does not occur verbatim in its cited documents, so no findings were recorded`, { correctiveHint: 'copy the quoted span exactly from one cited document, then apply again', target: 'params.reply' }));
     }
+    if (evidence.length > 2) {
+      return failure(refusal('invalid-params', `the continuity reply was refused: the quote in ${at} occurs in more than two cited documents, and a finding can carry at most two evidence passages, so no findings were recorded`, { correctiveHint: 'cite only the one or two documents whose passages the finding needs, then apply again', target: 'params.reply' }));
+    }
     const docIds = cited.map((node) => node.id).sort();
     const severity = finding.severity === 'major' ? 'error' : finding.severity === 'minor' ? 'warning' : 'info';
     drafts.push({
@@ -316,9 +321,16 @@ function continuityApplyPort({ ledger, now }: BriefPortOptions): ToolPort {
     const persisted = persistContinuityFindings(context.state, resolved.value, aspectsOf(params), input.value.proposal.findings, now ?? Date.now);
     if (!persisted.ok) return failure(persisted.error);
     context.recordEffect();
-    context.logRow(`continuity.apply recorded ${input.value.proposal.findings.length} continuity ${input.value.proposal.findings.length === 1 ? 'finding' : 'findings'}`);
+    context.logRow(`continuity.apply recorded ${persisted.value.upserted} continuity ${persisted.value.upserted === 1 ? 'finding' : 'findings'}`);
     return { ...outcome, value: { ...outcome.value, summary: `${outcome.value.summary}; recorded in the findings inbox` } };
   };
+}
+
+/** The refusal an external continuity apply would get from its brief, for the server's pre-confirmation check. */
+export function continuityBriefRefusal(ledger: BriefLedger, params: CallParams, state: ProjectState, withheld: ReadonlySet<string> = NO_NAMES): CommandError | undefined {
+  if (typeof params['briefId'] !== 'string') return undefined;
+  const input = continuityApplyInput(ledger, params, state, withheld);
+  return input.ok || input.error.code === 'permission-denied' ? undefined : input.error;
 }
 
 /** The two continuity host-model ports. */
