@@ -143,19 +143,21 @@ describe('the required pull-request CI gate', () => {
     expect(read('playwright.config.ts')).toContain("const visual = process.env['CAOTANG_VISUAL'] === '1';");
   });
 
-  it('splits both browsers into three shards without dropping coverage or hiding interrupted progress', () => {
+  it('splits both browsers into measured shards without dropping coverage or hiding interrupted progress', () => {
     const e2e = jobBlock(browsers, 'e2e');
     expect(e2e).toContain('browser: [firefox, webkit]');
+    // Three numbered legs for both browsers, and a fourth for Firefox, whose suite is the longer of the two.
     expect(e2e).toContain('shard: [1, 2, 3, modern]');
+    expect(e2e).toContain('include:\n          - browser: firefox\n            shard: 4');
     expect(e2e).not.toContain('exclude:');
-    expect(e2e).toContain("format('{0}/3', matrix.shard)");
-    // Firefox keeps Playwright's own count-based split; WebKit's numbered legs take the measured plan instead, which passes the
-    // same project and the same reporters from inside the tool.
-    expect(e2e).toContain('--project=firefox --shard=${{ matrix.shard }}/3 --workers=2 --reporter=blob,list');
+    // Both browsers' numbered legs take the measured plan, which passes the same project and the same reporters from inside the tool.
+    expect(e2e).toContain('run: node tools/ci/firefox-shards.mjs "$SHARD"');
     expect(e2e).toContain('run: node tools/ci/webkit-shards.mjs "$SHARD"');
+    expect(read('tools/ci/firefox-shards.mjs')).toContain("'--project=firefox', '--workers=2', '--reporter=blob,list'");
     expect(read('tools/ci/webkit-shards.mjs')).toContain("'--project=webkit', '--workers=2', '--reporter=blob,list'");
     expect(e2e).toContain('name: blob-report-${{ matrix.browser }}-${{ matrix.shard }}');
-    expect(e2e.match(/--workers=2 --reporter=blob,list/g)).toHaveLength(2);
+    // The numbered legs get their project and reporters from the tools; only the Modern gate leg names them in the workflow.
+    expect(e2e.match(/--workers=2 --reporter=blob,list/g)).toHaveLength(1);
     expect(e2e).toContain('timeout-minutes: 40');
     expect(e2e).toContain('fail-fast: false');
     expect(e2e).toContain('CAOTANG_E2E_MODERN_GATE: skip');
@@ -172,28 +174,31 @@ describe('the required pull-request CI gate', () => {
 });
 
 /**
- * WebKit's shards are balanced by measured duration rather than by test count.
+ * Firefox's and WebKit's shards are balanced by measured duration rather than by test count.
  *
  * The union check is the point: a plan that loses a spec runs the suite with a hole in it and still reports green, and a plan
- * that assigns one twice spends a leg's time twice. So the assignment must cover the WebKit inventory exactly once, the filters
- * must select exactly the assigned files and nothing else, and the inventory must be the config's — not a second, drifting copy
- * of what WebKit runs.
+ * that assigns one twice spends a leg's time twice. So the assignment must cover that browser's inventory exactly once, the
+ * filters must select exactly the assigned files and nothing else, and the inventory must be the config's — not a second,
+ * drifting copy of what the project runs.
  */
-describe('the duration-balanced WebKit shards', () => {
+describe.each([
+  { browser: 'firefox', shardCount: 4 },
+  { browser: 'webkit', shardCount: 3 },
+])('the duration-balanced $browser shards', ({ browser, shardCount }) => {
   type Shard = { files: string[]; filters: string[]; estimatedBrowserSeconds: number };
   const plan = JSON.parse(
-    execFileSync(process.execPath, [resolve(root, 'tools/ci/webkit-shards.mjs'), '--plan'], { cwd: root, encoding: 'utf8' }),
+    execFileSync(process.execPath, [resolve(root, `tools/ci/${browser}-shards.mjs`), '--plan'], { cwd: root, encoding: 'utf8' }),
   ) as { source: string; inventory: number; shards: Shard[] };
   const assigned = plan.shards.flatMap((shard) => shard.files);
 
-  it('assigns every WebKit spec exactly once', () => {
-    expect(plan.shards).toHaveLength(3);
+  it(`assigns every ${browser} spec exactly once`, () => {
+    expect(plan.shards).toHaveLength(shardCount);
     expect(plan.inventory).toBe(assigned.length);
     expect(new Set(assigned).size, 'a spec is assigned to two shards').toBe(assigned.length);
     for (const file of ['e2e/agent-sessions.spec.ts', 'e2e/non-chromium-storage.spec.ts', 'e2e/settings-providers.spec.ts']) {
       expect(assigned, file).toContain(file);
     }
-    // What the webkit project leaves to Chromium, and what the Modern gate runs in its own leg, is never in a numbered shard.
+    // What the project leaves to Chromium, and what the Modern gate runs in its own leg, is never in a numbered shard.
     for (const file of [
       'e2e/unit/agent-restore.spec.ts',
       'e2e/prod-smoke.spec.ts',
@@ -219,14 +224,15 @@ describe('the duration-balanced WebKit shards', () => {
   it('balances measured browser time, not test counts', () => {
     const total = plan.shards.reduce((sum, shard) => sum + shard.estimatedBrowserSeconds, 0);
     expect(total).toBeGreaterThan(0);
+    const even = 1 / shardCount;
     for (const shard of plan.shards) {
-      expect(shard.estimatedBrowserSeconds / total).toBeGreaterThan(0.31);
-      expect(shard.estimatedBrowserSeconds / total).toBeLessThan(0.355);
+      expect(shard.estimatedBrowserSeconds / total).toBeGreaterThan(even - 0.045);
+      expect(shard.estimatedBrowserSeconds / total).toBeLessThan(even + 0.005);
     }
   });
 
   it('measures every spec it names, and names no spec that is gone', () => {
-    const { source, secondsBySpec } = JSON.parse(read('tools/ci/webkit-durations.json')) as {
+    const { source, secondsBySpec } = JSON.parse(read(`tools/ci/${browser}-durations.json`)) as {
       source: string;
       secondsBySpec: Record<string, number>;
     };
@@ -250,7 +256,7 @@ describe('the duration-balanced WebKit shards', () => {
   });
 
   it("falls back to Playwright's own sharding when no plan can be built", () => {
-    const tool = read('tools/ci/webkit-shards.mjs');
+    const tool = read(`tools/ci/${browser}-shards.mjs`);
     expect(tool).toContain('nativeShard(index');
     expect(tool).toContain('--shard=${index}/${SHARDS}');
     expect(tool).toContain('catch (error) {');

@@ -447,6 +447,8 @@ export class AgentController {
   private state = initialAgentState();
   private startupTrace: { at: number; from: AgentSnapshot['phase']; event: AgentStateEvent['type']; to: AgentSnapshot['phase'] }[] = [];
   private endTrace: Extract<TraceInput, { kind: 'turn.end' }> | null = null;
+  /** The turn whose `turn.start` reached the trace last; the controller's rows for any other turn wait for theirs (#1032). */
+  private tracedTurnId: string | null = null;
   private turnsStarted = 0;
   private queueSeq = 0;
   private announcement = '';
@@ -582,6 +584,8 @@ export class AgentController {
       this.startupTrace = this.busy ? [...this.startupTrace, row] : [];
       return;
     }
+    // A turn that began while traces were off keeps no rows: dropping them is not holding the tail of an unrecorded turn (#1032).
+    if (turnId !== this.tracedTurnId) return;
     for (const pending of [...this.startupTrace, row]) this.writeTrace({ kind: 'machine', turnId, machine: agentControllerTable.id, ...pending });
     this.startupTrace = [];
   }
@@ -3439,6 +3443,7 @@ export class AgentController {
         return sink === undefined ? undefined : { write: (record) => {
           if (record.kind === 'turn.end') this.endTrace = record;
           else if (record.kind === 'turn.start') {
+            this.tracedTurnId = record.turnId;
             this.writeTrace({ ...record, at: this.startupTrace[0]?.at ?? record.at });
             for (const pending of this.startupTrace) this.writeTrace({ kind: 'machine', turnId: record.turnId, machine: agentControllerTable.id, ...pending });
             this.startupTrace = [];
