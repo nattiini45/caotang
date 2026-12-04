@@ -1,0 +1,23 @@
+>>===== MODE =====>>
+locale-tag
+<<===== MODE =====<<
+
+>>===== INPUT =====>>
+en-US
+de-DE
+de-AT
+de
+EN-us
+fr-FR
+en-GB
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+en-US -> en-US
+de-DE -> de-DE
+de-AT -> de-DE
+de -> de-DE
+EN-us -> en-US
+fr-FR -> en-US (fell back)
+en-GB -> en-US
+<<===== RESULT =====<<
