@@ -204,9 +204,7 @@
             "de": "Unfertige Kapitel"
           },
           "criteria": {
-            "statusId": [
-              "draft"
-            ]
+            "statusId": "draft"
           }
         }
       ],

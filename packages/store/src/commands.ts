@@ -184,6 +184,7 @@ import { shotImageCommandRegistrations } from './commands-shot-image.js';
 import { furnitureApplies } from './commands-furniture.js';
 import { scriptApplies } from './commands-script.js';
 import { timelineApplies } from './commands-timeline.js';
+import { hallCommandRegistrations } from './commands-halls.js';
 import { comicCommandRegistrations } from './commands-comic.js';
 import { calendarCommandRegistrations } from './commands-calendar.js';
 import { anchorPortOf, mapLinksThroughWrite, paragraphLinksOfDoc, type AnchorPort } from './body-write.js';
@@ -1972,6 +1973,9 @@ export function createProjectCommandRegistry(
   // The timeline batch (timeline.md §4.3): the bus's descriptor, validated and applied through one projection.
   const timeline = timelineApplies();
   registry['timeline.apply'] = { descriptor: registry['timeline.apply'].descriptor, apply: narrow(timeline['timeline.apply']) };
+
+  // A hall's starter (halls.md §5.1): one compound apply with one restore.
+  Object.assign(registry, hallCommandRegistrations({ clock }));
 
   // The comic track (comics.md §3.2): the book, its pages and its script link. No host port is needed, but the script
   // derivation writes a whole body, so it maps that document's paragraph links through the anchor port like any other write.

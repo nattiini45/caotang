@@ -1,0 +1,149 @@
+/**
+ * `hall.apply` through the shipped bus (halls.md §5.1): Study › Thesis onto an empty project, planned by `planHallApply` from the shipped
+ * definition and applied as one command; one undo restores the project to its bytes; applying twice changes nothing.
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  createActivityLog,
+  createIdempotencyCache,
+  createUndoStore,
+  createViewState,
+  execute,
+  type BusContext,
+  type Command,
+  type UndoStore,
+} from '@caotang/bus';
+import { createEmptyManifest, createProjectCommandRegistry, createProjectState, serializeManifest, type ProjectState } from '@caotang/store';
+
+import { parseHallDefinition, planHallApply, type HallDefinition } from '../src/index.js';
+
+const NOW = new Date('2026-12-04T09:00:00.000Z');
+const clock = { now: () => NOW.getTime() };
+const PUBLIC = fileURLToPath(new URL('../../../apps/desktop/public/halls/', import.meta.url));
+
+function hall(id: string): HallDefinition {
+  const r = parseHallDefinition(JSON.parse(readFileSync(`${PUBLIC}${id}.json`, 'utf8')));
+  if (!r.ok) throw new Error(r.refusal.message);
+  return r.value;
+}
+
+function bus(language: string) {
+  const state = createProjectState(createEmptyManifest('Field Notes', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: language }));
+  const registry = createProjectCommandRegistry({ clock });
+  const log = createActivityLog();
+  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
+  const handle: { bus: BusContext<ProjectState> } = {
+    bus: { state, view: createViewState(), read: () => state, undo, log, idempotency: createIdempotencyCache(), notify: () => undefined },
+  };
+  return { state, undo, registry, bus: handle.bus };
+}
+
+let ordinal = 0;
+function command(params: Record<string, unknown>, issuedBy: 'user' | 'agent' = 'user'): Command {
+  ordinal += 1;
+  return { id: `cmd_HALLAPPLY${String(ordinal).padStart(3, '0')}`, name: 'hall.apply', params, issuedBy, createdAt: NOW.getTime() };
+}
+
+function thesisPlan(language: string, hasInstructions = false, replaceInstructions = false) {
+  const r = planHallApply(hall('study'), 'thesis', { language, hasInstructions }, { replaceInstructions });
+  if (!r.ok) throw new Error(r.message);
+  return r.plan;
+}
+
+const bytes = (state: ProjectState) => ({ manifest: serializeManifest(state.manifest), instructions: state.agentFiles.instructions?.text, docs: state.documents.size });
+
+describe('hall.apply', () => {
+  it('writes Study › Thesis onto an empty German project as one command', () => {
+    const b = bus('de-DE');
+    const plan = thesisPlan('de');
+    expect(plan.fellBack).toBe(false);
+    expect(plan.offeredRules).toEqual([{ effect: 'ask', tool: 'doc.write', note: "Ask before the agent changes the manuscript's text." }]);
+    const r = execute(command(plan.params as unknown as Record<string, unknown>), b.bus, b.registry);
+    if (!r.ok) throw new Error(r.error.message);
+    const m = b.state.manifest;
+    expect(m.hall).toEqual({ id: 'study', version: 1, starter: 'thesis' });
+    expect(m.codexTypeLabels).toEqual({ subplot: 'Argument', character: 'Person' });
+    const titles = (parentId: string) => m.tree.filter((n) => n.parentId === parentId).map((n) => n.title);
+    expect(titles('manuscript')).toEqual(['Einleitung', 'Hauptteil', 'Fazit']);
+    expect(titles('research')).toEqual(['Quellen und Bibliografie', 'Hier anfangen']);
+    // The project's own draft and revised terms keep their names and colours; only the new id is added (halls.md §4.4).
+    expect(m.vocabulary.statuses.map((t) => [t.id, t.name])).toEqual([['draft', 'Draft'], ['revised', 'Revised'], ['final', 'Final'], ['submitted', 'Abgegeben']]);
+    expect(m.recipes?.map((x) => x.name)).toContain('Abgabe Universität');
+    expect(m.filters?.map((x) => x.name)).toEqual(['Unfertige Kapitel']);
+    expect(m.goals?.map((g) => [g.nodeId, g.target])).toEqual([['manuscript', 8000]]);
+    expect(m.codex?.map((c) => c.type)).toEqual(['source', 'term']);
+    expect(b.state.agentFiles.instructions?.text).toContain('wissenschaftliche Abschlussarbeit');
+    expect(m.agent?.rules).toBeUndefined();
+    expect(b.undo.groups()).toHaveLength(1);
+  });
+
+  it('is undone by one restore, back to the bytes it started from', () => {
+    const b = bus('en-US');
+    const before = bytes(b.state);
+    const r = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>), b.bus, b.registry);
+    if (!r.ok) throw new Error(r.error.message);
+    expect(bytes(b.state)).not.toEqual(before);
+    const group = b.undo.groups().at(-1);
+    if (group === undefined) throw new Error('no undo group');
+    const undone = b.undo.undo(group.id);
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(bytes(b.state)).toEqual(before);
+  });
+
+  it('changes nothing the second time', () => {
+    const b = bus('en-US');
+    const params = thesisPlan('en').params as unknown as Record<string, unknown>;
+    const first = execute(command(params), b.bus, b.registry);
+    if (!first.ok) throw new Error(first.error.message);
+    const after = bytes(b.state);
+    const second = execute(command(params), b.bus, b.registry);
+    if (!second.ok) throw new Error(second.error.message);
+    expect(bytes(b.state)).toEqual(after);
+  });
+
+  it('never replaces instructions the writer has without consent', () => {
+    expect(thesisPlan('en', true).instructionsSkipped).toBe(true);
+    expect(thesisPlan('en', true).params.instructions).toBeUndefined();
+    expect(thesisPlan('en', true, true).params.instructions).toContain('academic thesis');
+  });
+
+  it('falls back to English for a language the hall does not carry, and says so', () => {
+    const plan = thesisPlan('fr');
+    expect(plan.fellBack).toBe(true);
+    expect(plan.params.nodes?.[0]?.title).toBe('Introduction');
+  });
+
+  it('is refused to the agent', () => {
+    const b = bus('en-US');
+    const before = bytes(b.state);
+    const r = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>, 'agent'), b.bus, b.registry);
+    expect(r.ok).toBe(false);
+    expect(bytes(b.state)).toEqual(before);
+  });
+
+  it('refuses a part the command it stands for would refuse, writing nothing', () => {
+    const b = bus('en-US');
+    const before = bytes(b.state);
+    const r = execute(command({ hall: { id: 'study', version: 1 }, recipes: [{ name: 'x', format: 'pages', includeRootIds: ['manuscript'] }] }), b.bus, b.registry);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.target).toBe('recipes[0]');
+    expect(bytes(b.state)).toEqual(before);
+  });
+
+  for (const id of ['creative', 'study', 'professional']) {
+    it(`applies every ${id} starter in English and German`, () => {
+      for (const starter of hall(id).starters) {
+        for (const language of ['en', 'de']) {
+          const b = bus(language);
+          const r = planHallApply(hall(id), starter.id, { language, hasInstructions: false });
+          if (!r.ok) throw new Error(r.message);
+          const done = execute(command(r.plan.params as unknown as Record<string, unknown>), b.bus, b.registry);
+          if (!done.ok) throw new Error(`${id} › ${starter.id} (${language}): ${done.error.message}`);
+        }
+      }
+    });
+  }
+});

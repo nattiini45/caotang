@@ -198,7 +198,7 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.allow.index).toBeUndefined();
     expect(BUDGET.allow['app-shared']).toBe(812_000);
     expect(BUDGET.allow['package-shared']).toBe(535_000);
-    expect(BUDGET.allow['vendor-store']).toBe(724_000);
+    expect(BUDGET.allow['vendor-store']).toBe(736_000);
     expect(BUDGET.initialGzip).toBe(1_127_000);
   });
 });

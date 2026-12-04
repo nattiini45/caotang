@@ -78,6 +78,8 @@ export const NEVER_EXPOSED = [
   'codex.importBatch',
   // The commit of the writer's import preview (import-preview.md §5): the agent imports one document at a time through doc.import.
   'binder.importTree',
+  // A hall is a structure and a vocabulary decision (halls.md §5.1): the agent cannot apply, change or remove one.
+  'hall.apply',
   // A memory note is the writer's to forget: hard-denied for an agent as a deletion (command-bus §4).
   'memory.forget',
 ] as const satisfies readonly CommandName[];

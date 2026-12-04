@@ -92,7 +92,12 @@ export const BUDGET = {
     'app-shared': 812_000,
     'package-shared': 535_000,
     // #389's shared-preview validation adds the explicitly unattached codex row shape: 716.0 kB raw measured, while the whole first load stays under its fixed ceiling. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-03]
-    'vendor-store': 724_000,
+    // A hall's starter (H-3, halls.md §5.1) adds the compound \`hall.apply\` apply and the plan it commits: 728.0 kB raw measured on the merged
+    // Halls phases, +8.9 kB over main's 719.1 kB. Tried first: the apply reuses the store's own \`addNode\`/\`addDocument\`, \`mintFurnitureId\` and
+    // \`mintHookId\` rather than carrying copies, and every part is validated by the descriptor of the command it stands for, so no second
+    // validator ships; the definitions themselves are fetched files and the planner is not in this chunk. What is left is the apply, one
+    // restore and the activity summary. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
+    'vendor-store': 736_000,
   },
   /** The first load, gzip: the entry chunk and the chunks index.html loads with it. */
   // 772.4 kB measured with Colour emoji, against 769.1 kB before it; 779.3 kB with Colour emoji and Agent rules together (Wave 14); 786.4 kB with the agent run log and resume.
