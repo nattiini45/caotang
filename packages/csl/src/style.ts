@@ -14,6 +14,8 @@ import {
   DATE_VARIABLES,
   NAME_VARIABLES,
   NUMBER_VARIABLES,
+  ITEM_TYPES,
+  LOCATOR_TYPES,
   REFUSED_ELEMENTS,
   isKnownVariable,
   type ConditionName,
@@ -209,6 +211,7 @@ class Reader {
   }
 
   text(el: XmlElement, at: string): TextNode {
+    for (const child of this.cslChildren(el, at)) this.refuse('unknown-element', `cs:${child.local}`, `${at}/${child.local}`, `cs:${child.local} cannot appear in cs:text.`);
     const own = ['variable', 'macro', 'term', 'value', 'form', 'plural'];
     const attrs = this.attrsOf(el, at, own);
     const variable = attr(el, 'variable');
@@ -226,7 +229,7 @@ class Reader {
       return { kind: 'text', source: { variable, form: this.oneOf(el, 'form', VARIABLE_FORMS, 'long', at) as 'long' | 'short' }, attrs };
     }
     if (macro !== undefined) return { kind: 'text', source: { macro }, attrs };
-    if (term !== undefined) return { kind: 'text', source: { term, form: this.oneOf(el, 'form', TERM_FORMS, 'long', at), plural: attr(el, 'plural') === 'true' }, attrs };
+    if (term !== undefined) return { kind: 'text', source: { term, form: this.oneOf(el, 'form', TERM_FORMS, 'long', at), plural: this.oneOf(el, 'plural', ['true', 'false'], 'false', at) === 'true' }, attrs };
     return { kind: 'text', source: { value: value ?? '' }, attrs };
   }
 
@@ -318,6 +321,9 @@ class Reader {
         const values = value.split(/\s+/).filter(Boolean);
         if (name === 'variable' || name === 'is-numeric' || name === 'is-uncertain-date') for (const v of values) this.variable(v, branchAt);
         if (name === 'position') for (const v of values) if (!POSITIONS.includes(v)) this.refuse('unsupported-value', `position="${v}"`, branchAt, `"${v}" is not a CSL position.`);
+        if (name === 'type') for (const v of values) if (!ITEM_TYPES.has(v)) this.refuse('unsupported-value', `type="${v}"`, branchAt, `"${v}" is not a CSL item type.`);
+        if (name === 'locator') for (const v of values) if (!LOCATOR_TYPES.has(v)) this.refuse('unsupported-value', `locator="${v}"`, branchAt, `"${v}" is not a CSL locator type.`);
+        if (name === 'disambiguate' && value !== 'true') this.refuse('unsupported-value', `disambiguate="${value}"`, branchAt, 'disambiguate takes only "true".');
         conditions.push({ name, values });
       }
       if (conditions.length === 0) this.refuse('missing-attribute', 'condition', branchAt, `cs:${child.local} needs at least one condition.`);
@@ -406,7 +412,7 @@ export function readStyle(input: string | Uint8Array): StyleReadResult {
   const r = new Reader();
   const cls = r.oneOf(root, 'class', ['in-text', 'note'], '', 'style') as Style['class'];
   const version = attr(root, 'version') ?? '';
-  if (!version.startsWith('1.0')) r.refuse('unsupported-value', `version="${version}"`, 'style', 'Only CSL 1.0 styles are read.');
+  if (!/^1\.0(\.\d+)?$/.test(version)) r.refuse('unsupported-value', `version="${version}"`, 'style', 'Only CSL 1.0 styles are read.');
   const defaultLocale = attr(root, 'default-locale');
   const macros = new Map<string, readonly StyleNode[]>();
   const locales: Locale[] = [];

@@ -14,6 +14,9 @@ export interface CslName {
   readonly suffix?: string;
   /** A name kept whole (an organisation, a mononym). */
   readonly literal?: string;
+  readonly 'comma-suffix'?: boolean;
+  readonly 'static-ordering'?: boolean;
+  readonly 'parse-names'?: boolean;
 }
 
 export interface CslDate {
@@ -40,6 +43,7 @@ export interface ItemsReadResult {
 }
 
 const NAME_KEYS = ['family', 'given', 'dropping-particle', 'non-dropping-particle', 'suffix', 'literal'] as const;
+const NAME_FLAGS = ['comma-suffix', 'static-ordering', 'parse-names'] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -47,15 +51,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readName(value: unknown): CslName | string {
   if (!isRecord(value)) return 'a name is not an object';
-  const out: Record<string, string> = {};
+  const out: Record<string, string | boolean> = {};
   for (const key of NAME_KEYS) {
     const v = value[key];
     if (v === undefined) continue;
     if (typeof v !== 'string') return `the name part "${key}" is not text`;
     out[key] = v;
   }
+  for (const key of NAME_FLAGS) {
+    const v = value[key];
+    if (v === undefined) continue;
+    if (typeof v !== 'boolean' && v !== 'true' && v !== 'false') return `the name flag "${key}" is not true or false`;
+    out[key] = v === true || v === 'true';
+  }
+  const unknown = Object.keys(value).find((k) => !(NAME_KEYS as readonly string[]).includes(k) && !(NAME_FLAGS as readonly string[]).includes(k));
+  if (unknown !== undefined) return `the name property "${unknown}" is not one CSL defines`;
   if (out['family'] === undefined && out['literal'] === undefined && out['given'] === undefined) return 'a name has no family, given or literal part';
-  return out;
+  return out as CslName;
 }
 
 function readDate(value: unknown): CslDate | { refused: string; name: string } {
@@ -68,7 +80,11 @@ function readDate(value: unknown): CslDate | { refused: string; name: string } {
     if (typeof value['literal'] !== 'string') return { refused: 'the literal date is not text', name: 'literal' };
     out.literal = value['literal'];
   }
-  if (value['circa'] !== undefined) out.circa = value['circa'] === true || value['circa'] === 'true' || value['circa'] === 1;
+  const circa = value['circa'];
+  if (circa !== undefined) {
+    if (![true, false, 'true', 'false', 1, 0].includes(circa as boolean | string | number)) return { refused: `circa must be true or false, not ${JSON.stringify(circa)}.`, name: 'circa' };
+    out.circa = circa === true || circa === 'true' || circa === 1;
+  }
   const parts = value['date-parts'];
   if (parts !== undefined) {
     if (!Array.isArray(parts) || parts.length < 1 || parts.length > 2) return { refused: 'date-parts holds one date or a range of two.', name: 'date-parts' };

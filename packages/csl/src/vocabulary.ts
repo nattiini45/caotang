@@ -49,6 +49,13 @@ export const ITEM_TYPES: ReadonlySet<string> = new Set([
 /** The locator labels the subset renders (page, chapter, section, paragraph, figure, note). */
 export const LOCATOR_LABELS: ReadonlySet<string> = new Set(['page', 'chapter', 'section', 'paragraph', 'figure', 'note']);
 
+/** Every locator type CSL 1.0.2 defines, which a `locator` condition may test. */
+export const LOCATOR_TYPES: ReadonlySet<string> = new Set([
+  'act', 'appendix', 'article-locator', 'book', 'canon', 'chapter', 'column', 'elocation', 'equation', 'figure', 'folio',
+  'issue', 'line', 'note', 'opus', 'page', 'paragraph', 'part', 'rule', 'scene', 'section', 'sub-verbo', 'supplement',
+  'table', 'timestamp', 'title-locator', 'verse', 'volume',
+]);
+
 /** The date parts the subset renders; `season` and eras are out. */
 export const DATE_PART_NAMES: ReadonlySet<string> = new Set(['year', 'month', 'day']);
 

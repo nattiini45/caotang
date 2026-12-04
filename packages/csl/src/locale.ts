@@ -81,7 +81,10 @@ export function readLocaleElement(el: XmlElement, at: string): LocaleReadResult 
   const dates: { text?: DatePart[]; numeric?: DatePart[] } = {};
   let options: Record<string, string> = {};
   for (const child of childElements(el)) {
-    if (child.ns !== CSL_NAMESPACE) continue;
+    if (child.ns !== CSL_NAMESPACE) {
+      refusals.push(refusal('unknown-element', child.name, where, `<${child.name}> is not a CSL element.`));
+      continue;
+    }
     if (child.local === 'terms') {
       for (const term of childElements(child, 'term', CSL_NAMESPACE)) {
         const name = attr(term, 'name');
