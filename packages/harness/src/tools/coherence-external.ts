@@ -261,8 +261,8 @@ function failureOf(error: unknown, target: string): CommandError {
 }
 
 function buildReviewInput(state: ProjectState, params: CallParams, withheld: ReadonlySet<string>): Result<ReviewContextInput, CommandError> {
-  if (params['scope'] === undefined) {
-    return failure(refusal('invalid-params', 'coherence.review needs a scope: name "doc", "changed" or "full"', { target: 'params.scope' }));
+  if (!isRecord(params['scope']) || !['doc', 'changed', 'full'].includes(String(params['scope']['mode']))) {
+    return failure(refusal('invalid-params', 'coherence.review needs a scope object whose mode is "doc", "changed" or "full"', { target: 'params.scope' }));
   }
   const input = normalized(params);
   const file = heldFile(state);

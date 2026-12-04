@@ -20,7 +20,7 @@ import { withResultChecks } from '../src/testing.js';
 import { SYNOPSIS_TOOL_METADATA, createSynopsisBriefPorts, parseSynopsisReply, synopsisBriefRefusal, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { PROMPT_TOOL_METADATA, createPromptBriefPorts, promptToolEntries } from '../src/tools/prompt-external.js';
 import { CONTINUITY_TOOL_METADATA, continuityToolEntries, createContinuityBriefPorts } from '../src/tools/continuity-external.js';
-import { COHERENCE_TOOL_METADATA, coherenceToolEntries, createCoherenceBriefPorts } from '../src/tools/coherence-external.js';
+import { COHERENCE_TOOL_METADATA, coherenceBriefRefusal, coherenceToolEntries, createCoherenceBriefPorts } from '../src/tools/coherence-external.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../src/tools/ports.js';
 import { callId, checkedHarness, CHAPTER_TWO, clock, ENTRY, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
@@ -1488,6 +1488,16 @@ describe('coherence.brief and coherence.apply', () => {
     expect(badVerification.message).toContain('the reply is not JSON');
     expect(state.coherence?.runs ?? []).toEqual([]);
     expect(state.coherence?.findings ?? []).toEqual([]);
+  });
+
+  it('refuses a malformed scope in ask-rule preflight instead of throwing', () => {
+    const state = project();
+    const ledger = createBriefLedger({ now: () => clock.now() });
+    const { harness } = hostOf(state, undefined, ledger);
+    const given = briefCoherence(harness);
+    const error = coherenceBriefRefusal(ledger, { ...given.applyWith, scope: null, extraction: extractionParams }, state);
+    expect(error?.code).toBe('invalid-params');
+    expect(error?.message).toContain('scope object');
   });
 
   it('refuses a stale brief after a scoped document changes', () => {
