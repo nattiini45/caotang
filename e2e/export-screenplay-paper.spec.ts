@@ -80,4 +80,10 @@ test('the Paper size control is the contact sheet’s too, with A4 preselected t
   await expect(dialog.getByRole('combobox', { name: 'Font' })).toHaveCount(0);
   await dialog.getByRole('radio', { name: /^Markdown/ }).check();
   await expect(dialog.getByRole('combobox', { name: 'Paper size' })).toHaveCount(0);
+  await dialog.getByRole('radio', { name: /^Final Draft \(\.fdx\)/ }).check();
+  await expect(dialog.getByRole('combobox', { name: 'Paper size' })).toHaveValue('Letter');
+  await expect(dialog.getByRole('combobox', { name: 'Font' })).toHaveCount(0);
+  await dialog.getByRole('combobox', { name: 'Paper size' }).selectOption('A4');
+  const fdx = await compile(page, dialog);
+  expect(fdx).toContain('<PageSize Height="11.69" Width="8.27"/>');
 });

@@ -888,6 +888,19 @@ export function ExportDialog({
                 </p>
               </>
             ) : null}
+            {format === 'pdf' || format === 'fdx' ? (
+              <label className="export-field">
+                <span className="export-option-label"><Trans>Paper size</Trans></span>
+                {/* Letter is the screenplay's own paper, so choosing it leaves the option out of the recipe. */}
+                <select
+                  value={shown.pageSize ?? 'Letter'}
+                  onChange={(event) => saveOptions({ ...shown, pageSize: event.target.value === 'A4' ? 'A4' : undefined })}
+                >
+                  <option value="Letter"><Trans>US Letter</Trans></option>
+                  <option value="A4"><Trans>A4</Trans></option>
+                </select>
+              </label>
+            ) : null}
             {format === 'pdf' ? (
               <>
                 <label className="export-field">
@@ -901,17 +914,6 @@ export function ExportDialog({
                         {SCENE_NUMBER_LABELS[option]}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <label className="export-field">
-                  <span className="export-option-label"><Trans>Paper size</Trans></span>
-                  {/* Letter is the screenplay PDF's own paper, so choosing it leaves the option out of the recipe. */}
-                  <select
-                    value={shown.pageSize ?? 'Letter'}
-                    onChange={(event) => saveOptions({ ...shown, pageSize: event.target.value === 'A4' ? 'A4' : undefined })}
-                  >
-                    <option value="Letter"><Trans>US Letter</Trans></option>
-                    <option value="A4"><Trans>A4</Trans></option>
                   </select>
                 </label>
                 <label className="export-field">

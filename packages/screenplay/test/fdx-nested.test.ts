@@ -182,8 +182,18 @@ describe('case 5: SceneProperties Length in eighths', () => {
     expect(parseFdxParagraphs(xml).map((p) => p.lengthEighths)).toEqual([11, 3, 8, 0, null]);
   });
 
-  it('reads a whole number as eighths in a file with no fraction, as Caotang writes it', () => {
+  it('reads a whole number as pages in a file with no fraction too, as Final Draft writes it', () => {
     const xml = doc('<Paragraph Type="Scene Heading"><SceneProperties Length="12" Page="1"/><Text>INT. A - DAY</Text></Paragraph>');
+    expect(scenesOf(xml)[0]?.lengthEighths).toBe(96);
+  });
+
+  it('keeps a whole number as eighths only in the pre-verification Caotang dialect', () => {
+    const xml = [
+      '<FinalDraft DocumentType="Script" Template="No" Version="3">',
+      '<Content><Paragraph Type="Scene Heading"><SceneProperties Length="12" Page="1"/><Text>INT. A - DAY</Text></Paragraph></Content>',
+      '<HeaderAndFooter FirstPage="2"><Header><Paragraph><DynamicLabel Type="Page"/></Paragraph></Header></HeaderAndFooter>',
+      '</FinalDraft>',
+    ].join('');
     expect(scenesOf(xml)[0]?.lengthEighths).toBe(12);
   });
 
