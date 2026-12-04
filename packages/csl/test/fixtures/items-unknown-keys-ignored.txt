@@ -1,0 +1,20 @@
+>>===== MODE =====>>
+items
+<<===== MODE =====<<
+
+>>===== INPUT =====>>
+[
+ {
+  "id": 7,
+  "type": "webpage",
+  "title": "A Page",
+  "URL": "https://example.org/",
+  "custom": "kept out",
+  "note": "a note"
+ }
+]
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+7 webpage title URL note
+<<===== RESULT =====<<

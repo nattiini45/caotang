@@ -1,0 +1,17 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <macro name="title"><text variable="title" quotes="true"/></macro>
+  <citation><layout><text macro="title" prefix="(" suffix=")"/></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+macro title: text(variable:title){quotes=true}
+citation: text(macro:title){prefix=(,suffix=)}
+<<===== RESULT =====<<

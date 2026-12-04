@@ -1,0 +1,20 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <macro name="author"><names variable="author"/></macro>
+  <citation><layout><text variable="title"/></layout></citation>
+  <bibliography hanging-indent="true" entry-spacing="0"><sort><key macro="author"/><key variable="issued" sort="descending"/><key variable="title"/></sort><layout suffix="."><text macro="author"/></layout></bibliography>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+macro author: names(author)
+citation: text(variable:title)
+bibliography{entry-spacing=0,hanging-indent=true}: text(macro:author) layout{suffix=.}
+bibliography sort: macro:author, issued desc, title
+<<===== RESULT =====<<

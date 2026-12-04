@@ -1,0 +1,187 @@
+{
+  "hallVersion": 1,
+  "id": "creative",
+  "version": 1,
+  "titles": {
+    "en": {
+      "name": "Creative Hall",
+      "blurb": "Novels, short stories and scripts, the way Caotang has always started."
+    },
+    "de": {
+      "name": "Schreibstube",
+      "blurb": "Romane, Kurzgeschichten und Drehbücher, so wie Caotang schon immer anfängt."
+    }
+  },
+  "prominence": {
+    "views": [
+      "write",
+      "board",
+      "timeline",
+      "codex",
+      "pictures"
+    ],
+    "newKinds": [
+      "scene",
+      "chapter",
+      "screenplay",
+      "dialogue",
+      "storyboard",
+      "comic"
+    ],
+    "compileFormats": [
+      "docx",
+      "epub",
+      "prose-pdf",
+      "md"
+    ]
+  },
+  "starters": [
+    {
+      "id": "novel",
+      "titles": {
+        "en": {
+          "name": "Novel",
+          "blurb": "Three acts with a chapter each, ready for scenes."
+        },
+        "de": {
+          "name": "Roman",
+          "blurb": "Drei Akte mit je einem Kapitel, bereit für Szenen."
+        }
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Act 1",
+            "de": "Akt 1"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Chapter 1",
+                "de": "Kapitel 1"
+              }
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "title": {
+            "en": "Act 2",
+            "de": "Akt 2"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Chapter 2",
+                "de": "Kapitel 2"
+              }
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "title": {
+            "en": "Act 3",
+            "de": "Akt 3"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Chapter 3",
+                "de": "Kapitel 3"
+              }
+            }
+          ]
+        }
+      ],
+      "goal": {
+        "metric": "words",
+        "comparator": "at-least",
+        "target": 80000
+      }
+    },
+    {
+      "id": "short-story",
+      "titles": {
+        "en": {
+          "name": "Short story",
+          "blurb": "One part and one scene, nothing more."
+        },
+        "de": {
+          "name": "Kurzgeschichte",
+          "blurb": "Ein Teil und eine Szene, mehr nicht."
+        }
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Story",
+            "de": "Geschichte"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Opening",
+                "de": "Anfang"
+              }
+            }
+          ]
+        }
+      ],
+      "goal": {
+        "metric": "words",
+        "comparator": "at-most",
+        "target": 7500
+      }
+    },
+    {
+      "id": "screenplay",
+      "titles": {
+        "en": {
+          "name": "Screenplay",
+          "blurb": "A screenplay-first project; the compile offers Fountain and Final Draft first."
+        },
+        "de": {
+          "name": "Drehbuch",
+          "blurb": "Ein Projekt, das mit dem Drehbuch beginnt; beim Kompilieren stehen Fountain und Final Draft vorn."
+        }
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Screenplay",
+            "de": "Drehbuch"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Opening",
+                "de": "Eröffnung"
+              }
+            }
+          ]
+        }
+      ],
+      "recipes": [
+        {
+          "name": {
+            "en": "Screenplay PDF",
+            "de": "Drehbuch als PDF"
+          },
+          "format": "pdf",
+          "includeRootIds": [
+            "manuscript"
+          ]
+        }
+      ]
+    }
+  ]
+}

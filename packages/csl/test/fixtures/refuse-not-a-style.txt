@@ -1,0 +1,12 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0"?>
+<locale xmlns="http://purl.org/net/xbiblio/csl" xml:lang="en-US"/>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+refused not-a-style locale at style
+<<===== RESULT =====<<

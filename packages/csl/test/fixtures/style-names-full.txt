@@ -1,0 +1,15 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <citation><layout><names variable="author editor" delimiter="; "><name and="symbol" initialize-with=". " et-al-min="3" et-al-use-first="1" name-as-sort-order="first"/><et-al term="et-al" font-style="italic"/><label form="short" prefix=" (" suffix=")"/><substitute><names variable="translator"/><text variable="title"/></substitute></names></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+citation: names(author editor name{and=symbol,et-al-min=3,et-al-use-first=1,initialize-with=. ,name-as-sort-order=first} et-al{font-style=italic,term=et-al} label(/short){prefix= (,suffix=)} substitute[names(translator) text(variable:title)]){delimiter=; }
+<<===== RESULT =====<<

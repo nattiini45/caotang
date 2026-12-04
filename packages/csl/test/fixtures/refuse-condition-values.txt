@@ -1,0 +1,16 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <citation><layout><choose><if disambiguate="maybe" type="novelette" locator="shelf"><text value="x"/></if></choose></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+refused unsupported-value disambiguate="maybe" at style/citation/layout/choose/if
+refused unsupported-value locator="shelf" at style/citation/layout/choose/if
+refused unsupported-value type="novelette" at style/citation/layout/choose/if
+<<===== RESULT =====<<

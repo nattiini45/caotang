@@ -1,0 +1,15 @@
+>>===== MODE =====>>
+locale
+<<===== MODE =====<<
+
+>>===== LOCALE =====>>
+<locale xmlns="http://purl.org/net/xbiblio/csl" xmlns:x="http://example.org/x" xml:lang="en-US"><x:extra/><terms><term name="and">and</term></terms></locale>
+<<===== LOCALE =====<<
+
+>>===== INPUT =====>>
+and
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+refused unknown-element x:extra at locale[en-US]
+<<===== RESULT =====<<
