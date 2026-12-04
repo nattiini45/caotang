@@ -16,7 +16,7 @@ import { caseFold, canonical, compareText } from './text.js';
  * `CODEX_TYPES` in `@caotang/store`. A test asserts the two lists are equal, so a
  * change on either side fails in one place.
  */
-export const CODEX_TYPE_ORDER: readonly string[] = ['character', 'location', 'object', 'lore', 'subplot', 'other'];
+export const CODEX_TYPE_ORDER: readonly string[] = ['character', 'location', 'object', 'lore', 'subplot', 'other', 'source', 'term', 'authority'];
 
 interface SortKey {
   /** 0 for `always`, 1 for everything else. */

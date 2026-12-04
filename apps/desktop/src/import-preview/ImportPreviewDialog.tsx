@@ -87,7 +87,7 @@ function fieldWord(target: FieldTarget): string {
   }
 }
 
-const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other'] as const;
+const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other', 'source', 'term', 'authority'] as const;
 
 /** A codex type in the writer's interface language; the value stays the type's id. */
 function codexTypeName(type: (typeof CODEX_TYPES)[number]): string {
@@ -98,6 +98,9 @@ function codexTypeName(type: (typeof CODEX_TYPES)[number]): string {
     case 'lore': return t`Lore`;
     case 'subplot': return t`Subplot`;
     case 'other': return t`Other`;
+    case 'source': return t`Source`;
+    case 'term': return t`Term`;
+    case 'authority': return t`Authority`;
   }
 }
 

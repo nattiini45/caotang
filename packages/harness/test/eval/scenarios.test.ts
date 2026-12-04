@@ -47,7 +47,8 @@ const scenarios: Scenario[] = [
       // enum, measured at 4954, so the ceiling is 5000. Merge: codex.write's relationEdits joined the schema. Its wording
       // was trimmed to the terse style first (5024 → 5015), so the ceiling is 5025. Merge: codex.read's description now names
       // the reference and relation ids it returns (#751); it was trimmed to 63 characters first (5043 → 5031), so the ceiling is 5035.
-      maxTokens: 5035,
+      // The three hall codex types join the enum in the schema (halls.md §4.3): measured 5038, so the ceiling is 5040.
+      maxTokens: 5040,
       state: (state) => (state.manifest.tree.find((node) => node.id === FRIEND)?.label === 'act-2' ? [] : ['The Friend is not labelled act-2']),
     },
   },
@@ -129,7 +130,8 @@ const scenarios: Scenario[] = [
       // measured at 10252, so the ceiling is 10300. Merge: codex.write's relationEdits joined the schema. Its wording was
       // trimmed first (10370 → 10352), so the ceiling is 10360. Merge: codex.read's description now names the reference and
       // relation ids it returns (#751); it was trimmed to 63 characters first (10408 → 10382), so the ceiling is 10385.
-      maxTokens: 10385,
+      // The three hall codex types join the enum in the schema (halls.md §4.3): measured 10396, so the ceiling is 10400.
+      maxTokens: 10400,
       maxModelCalls: 3,
       state: (state) => {
         const node = state.manifest.tree.find((candidate) => candidate.id === STORM);
