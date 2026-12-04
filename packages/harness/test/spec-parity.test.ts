@@ -153,6 +153,8 @@ describe('the metadata table as a whole', () => {
       'prompt.apply',
       'continuity.brief',
       'continuity.apply',
+      'coherence.brief',
+      'coherence.apply',
       'dialogue.brief',
       'dialogue.apply',
       'notes.replace',

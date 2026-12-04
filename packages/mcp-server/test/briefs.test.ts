@@ -23,6 +23,7 @@ import {
   LANDING_BODY,
   OPENED,
   STORM,
+  STORM_BODY,
   acceptConfirm,
   cancelConfirm,
   coherenceOnDisk,
@@ -114,18 +115,19 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     };
   });
 
-  it('lists the five briefs in every mode, and the five applies only with --allow-writes', async () => {
+  it('lists the seven briefs in every mode, and the seven applies only with --allow-writes', async () => {
     const ro = (await roClient.listTools()).tools;
-    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief', 'continuity.brief']));
+    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief', 'continuity.brief', 'coherence.brief']));
     expect(ro.map((tool) => tool.name)).not.toEqual(expect.arrayContaining(['scene.apply']));
-    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'continuity.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
+    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'continuity.apply', 'coherence.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
 
     const rw = (await rwClient.listTools()).tools;
     const byName = new Map(rw.map((tool) => [tool.name, tool]));
-    for (const name of ['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief', 'continuity.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
+    for (const name of ['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief', 'continuity.brief', 'coherence.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
     for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply']) expect(byName.get(name)?.description?.startsWith('Requires user confirmation.'), name).toBe(true);
     expect(byName.get('continuity.apply')?.description?.startsWith('Requires user confirmation.')).toBe(false);
-    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'continuity.apply']) {
+    expect(byName.get('coherence.apply')?.description?.startsWith('Requires user confirmation.')).toBe(false);
+    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'continuity.apply', 'coherence.apply']) {
       expect(byName.get(name)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
     }
     for (const name of ['scene.draft', 'dialogue.draft', 'synopsis.fill', 'tool.search', 'agent.plan']) expect(byName.has(name), name).toBe(false);
@@ -364,6 +366,80 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(roundTripped.findings[0]?.evidence).toHaveLength(1);
   });
 
+  it('runs the two-phase coherence review over a real MCP client and writes only derived findings', async () => {
+    const root = await writerRoot('coherence-rw');
+    const server = await startOver(root, true);
+    const client = await connectClient(server.url, server.token, (params) => answer(params));
+    try {
+      const before = folderBytes(root);
+      const brief = dataOf(await client.callTool({ name: 'coherence.brief', arguments: { scope: { mode: 'full' }, categories: ['factual'] } })) as unknown as {
+        briefId: string;
+        applyWith: Record<string, unknown>;
+        outputSchema: unknown;
+        documents: { docId: string; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[];
+      };
+      const briefedIds = brief.documents.map((document) => document.docId);
+      expect(briefedIds.slice(0, 3)).toEqual([LANDING, STORM, HARBOUR]);
+      expect(brief.documents[0]?.prompt.user).toContain(LANDING_BODY);
+      expect(brief.documents[1]?.prompt.user).toContain(STORM_BODY);
+      expect(brief.documents[0]?.prompt.jsonSchemaHint).toMatchObject({ required: ['spans'] });
+      expect(brief.outputSchema).toEqual(brief.documents[0]?.prompt.jsonSchemaHint);
+
+      const extraction = Object.fromEntries(briefedIds.map((docId) => [docId, JSON.stringify({ spans: [] })]));
+      extraction[LANDING] = JSON.stringify({ spans: [{ docId: LANDING, from: 0, to: 30, quote: 'The ferry was late, as always.', category: 'factual', note: 'ferry timing' }] });
+      extraction[STORM] = JSON.stringify({ spans: [{ docId: STORM, from: 25, to: 41, quote: 'The lamp failed.', category: 'factual', note: 'lamp state' }] });
+      asked.length = 0;
+      const extracted = dataOf(await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction } })) as {
+        phase: string;
+        outputSchema: unknown;
+        batches: { pairIds: string[]; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[];
+      };
+      expect(extracted.phase).toBe('verification');
+      expect(extracted.batches).toHaveLength(1);
+      expect(extracted.outputSchema).toEqual(extracted.batches[0]?.prompt.jsonSchemaHint);
+      expect(extracted.batches[0]?.pairIds).toEqual(['p1']);
+      expect(extracted.batches[0]?.prompt.user).toContain('The ferry was late, as always.');
+      expect(extracted.batches[0]?.prompt.user).toContain('The lamp failed.');
+      expect(folderBytes(root)).toEqual(before);
+      expect(asked).toEqual([]);
+
+      const malformed = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: ['not json'] } });
+      expect(refusalText(malformed)).toContain('the reply is not JSON');
+      expect(folderBytes(root)).toEqual(before);
+      expect(asked).toEqual([]);
+
+      const verification = JSON.stringify({
+        verdicts: [{
+          pairId: 'p1',
+          verdict: 'contradictory',
+          reasoning: 'The ferry timing conflicts with the lamp failure.',
+          evidence: [
+            { docId: LANDING, from: 0, to: 30, quote: 'The ferry was late, as always.' },
+            { docId: STORM, from: 25, to: 41, quote: 'The lamp failed.' },
+          ],
+          factGroup: { entity: 'Elena', attribute: 'arrival' },
+        }],
+      });
+      const done = dataOf(await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: [verification] } }));
+      expect(done).toMatchObject({ phase: 'complete', status: 'complete', findingsUpserted: 1 });
+      expect(asked).toEqual([]);
+      const after = folderBytes(root);
+      expect(after).not.toEqual(before);
+      for (const [path, text] of Object.entries(before)) if (path.startsWith('docs/')) expect(after[path], path).toBe(text);
+      const coherence = coherenceOnDisk(root);
+      expect(coherence.runs.at(-1)).toMatchObject({ kind: 'llm', model: 'external-model', status: 'complete', checkIds: ['llm:factual'] });
+      expect(coherence.findings.at(-1)).toMatchObject({ checkId: 'llm:factual', severity: 'error', reasoning: 'The ferry timing conflicts with the lamp failure.' });
+      expect(coherence.findings.at(-1)?.evidence).toEqual([
+        { docId: LANDING, quote: 'The ferry was late, as always.', from: 0, to: 30 },
+        { docId: STORM, quote: 'The lamp failed.', from: 25, to: 41 },
+      ]);
+    } finally {
+      await client.close();
+      await server.stop();
+      removeDir(root);
+    }
+  });
+
   it('refuses what scene.draft would refuse, with the in-app words, in a brief and in an apply', async () => {
     const refused = await rwClient.callTool({ name: 'scene.brief', arguments: { doc: LANDING, instruction: 'Again.' } });
     expect(refusalText(refused)).toContain('mode draft needs an empty document');
@@ -501,14 +577,14 @@ describe('the project’s rules hold for the host-model pairs', () => {
     const server = await startOver(root, false);
     const client = await connectClient(server.url, server.token);
     try {
-      const brief = await client.callTool({ name: 'scene.brief', arguments: { doc: OPEN, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true } });
-      const text = JSON.stringify(brief);
-      expect(text).toContain('Fog.');
-      expect(text).not.toContain(SECRET_BODY);
-      expect(text).not.toContain('Secret');
-      const refused = await client.callTool({ name: 'scene.brief', arguments: { doc: SECRET, instruction: 'Carry on.', mode: 'continue' } });
-      expect(refusalText(refused)).toContain('Private');
-      expect(JSON.stringify(refused)).not.toContain(SECRET_BODY);
+        const brief = await client.callTool({ name: 'scene.brief', arguments: { doc: OPEN, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true } });
+        const text = JSON.stringify(brief);
+        expect(text).toContain('Fog.');
+        expect(text).not.toContain(SECRET_BODY);
+        expect(text).not.toContain('Secret');
+        const refused = await client.callTool({ name: 'scene.brief', arguments: { doc: SECRET, instruction: 'Carry on.', mode: 'continue' } });
+        expect(refusalText(refused)).toContain('Private');
+        expect(JSON.stringify(refused)).not.toContain(SECRET_BODY);
     } finally {
       await client.close();
       await server.close();

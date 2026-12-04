@@ -20,9 +20,10 @@ import { withResultChecks } from '../src/testing.js';
 import { SYNOPSIS_TOOL_METADATA, createSynopsisBriefPorts, parseSynopsisReply, synopsisBriefRefusal, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { PROMPT_TOOL_METADATA, createPromptBriefPorts, promptToolEntries } from '../src/tools/prompt-external.js';
 import { CONTINUITY_TOOL_METADATA, continuityToolEntries, createContinuityBriefPorts } from '../src/tools/continuity-external.js';
+import { COHERENCE_TOOL_METADATA, coherenceToolEntries, createCoherenceBriefPorts } from '../src/tools/coherence-external.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../src/tools/ports.js';
-import { checkedHarness, CHAPTER_TWO, clock, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
+import { callId, checkedHarness, CHAPTER_TWO, clock, ENTRY, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
 import { stagePromptDraft, stagePromptVariant } from '@caotang/video-prompt-pack';
 import { mockGateway } from './agent/gateway.js';
 import { steps, transcript } from './agent/scripts.js';
@@ -45,8 +46,8 @@ function hostOf(state: ProjectState, rules?: RulesProvider, ledger = createBrief
     state,
     ports: 'external',
     externalWrites: true,
-    externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createPromptBriefPorts({ ledger }), ...createContinuityBriefPorts({ ledger, now: clock.now }) },
-    additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries()]),
+    externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createPromptBriefPorts({ ledger }), ...createContinuityBriefPorts({ ledger, now: clock.now }), ...createCoherenceBriefPorts({ ledger, now: clock.now }) },
+    additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries(), ...coherenceToolEntries()]),
     clock: clock.now,
     ...(rules === undefined ? {} : { rules }),
   }));
@@ -137,14 +138,15 @@ describe('the brief ledger', () => {
 describe('the registry column', () => {
   const rows = ALL_TOOL_METADATA.filter((meta) => meta.externalOnly === true).map((meta) => meta.name);
 
-  it('marks the host-model rows external-only, with continuity.apply the one write-auto apply', () => {
-    expect(rows).toEqual(['scene.brief', 'scene.apply', 'synopsis.brief', 'synopsis.apply', 'shots.brief', 'shots.apply', 'prompt.brief', 'prompt.apply', 'continuity.brief', 'continuity.apply', 'dialogue.brief', 'dialogue.apply']);
-    expect(rows.map((name) => ALL_TOOL_METADATA.find((meta) => meta.name === name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-auto', 'read', 'write-confirm']);
+  it('marks the host-model rows external-only, with the derived-state applies write-auto', () => {
+    expect(rows).toEqual(['scene.brief', 'scene.apply', 'synopsis.brief', 'synopsis.apply', 'shots.brief', 'shots.apply', 'prompt.brief', 'prompt.apply', 'continuity.brief', 'continuity.apply', 'coherence.brief', 'coherence.apply', 'dialogue.brief', 'dialogue.apply']);
+    expect(rows.map((name) => ALL_TOOL_METADATA.find((meta) => meta.name === name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-auto', 'read', 'write-auto', 'read', 'write-confirm']);
     for (const name of rows) expect(ALL_TOOL_METADATA.find((meta) => meta.name === name), name).toMatchObject({ surface: 'extension', load: 'deferred' });
     expect(metadataFor('scene.brief')?.mirrors).toBe('scene.draft');
     expect(SYNOPSIS_TOOL_METADATA.find((meta) => meta.name === 'synopsis.brief')?.mirrors).toBe('synopsis.fill');
     expect(PROMPT_TOOL_METADATA.find((meta) => meta.name === 'prompt.brief')?.mirrors).toEqual(['prompt.draft', 'prompt.variant']);
     expect(CONTINUITY_TOOL_METADATA.find((meta) => meta.name === 'continuity.brief')?.mirrors).toBe('continuity.scan');
+    expect(COHERENCE_TOOL_METADATA.find((meta) => meta.name === 'coherence.brief')?.mirrors).toBe('coherence.review');
     expect(metadataFor('dialogue.apply')?.mirrors).toBe('dialogue.draft');
   });
 
@@ -181,7 +183,7 @@ describe('the registry column', () => {
   it('leaves the first-load rows unwired and keeps the host-only synopsis rows out where no host joins them', () => {
     const app = createProductHarness({ state: project(), ports: 'agent', externalPorts: createBriefPorts({ ledger: createBriefLedger() }) });
     const plain = createProductHarness({ state: project(), ports: 'external' });
-    const firstLoadRows = rows.filter((name) => !['synopsis.brief','synopsis.apply','prompt.brief','prompt.apply','continuity.brief','continuity.apply'].includes(name));
+    const firstLoadRows = rows.filter((name) => !['synopsis.brief','synopsis.apply','prompt.brief','prompt.apply','continuity.brief','continuity.apply','coherence.brief','coherence.apply'].includes(name));
     for (const harness of [app, plain]) {
       for (const name of firstLoadRows) expect(harness.tools().find((tool) => tool.name === name)?.wired, name).toBe(false);
       expect(harness.tools().find((tool) => tool.name === 'synopsis.brief')).toBeUndefined();
@@ -1221,5 +1223,241 @@ describe('the rules of the project hold for a brief and an apply as they hold fo
     expect(locked.code).toBe('permission-denied');
     expect(locked.message).toContain('Locked');
     expect(getBody(state, LANDING)).toBe('The ferry was late, as always.');
+  });
+});
+
+describe('coherence.brief and coherence.apply', () => {
+  const scope = { mode: 'full' as const };
+  const extractionFor = (docId: string): string => {
+    if (docId === LANDING) {
+      return JSON.stringify({ spans: [{ docId, from: 0, to: 30, quote: 'The ferry was late, as always.', category: 'factual', note: 'ferry timing' }] });
+    }
+    if (docId === STORM) {
+      return JSON.stringify({ spans: [{ docId, from: 12, to: 28, quote: 'The lamp failed.', category: 'factual', note: 'lamp state' }] });
+    }
+    return JSON.stringify({ spans: [] });
+  };
+  const extractionParams = {
+    [LANDING]: extractionFor(LANDING),
+    [STORM]: extractionFor(STORM),
+  };
+  const verificationReply = JSON.stringify({
+    verdicts: [{
+      pairId: 'p1',
+      verdict: 'contradictory',
+      reasoning: 'The ferry timing conflicts with the lamp failure.',
+      evidence: [
+        { docId: LANDING, from: 0, to: 30, quote: 'The ferry was late, as always.' },
+        { docId: STORM, from: 12, to: 28, quote: 'The lamp failed.' },
+      ],
+      factGroup: { entity: 'Elena', attribute: 'arrival' },
+    }],
+  });
+
+  function briefCoherence(harness: Harness) {
+    return valueOf(harness.external.call({ name: 'coherence.brief', callId: callId('coherence-brief'), params: { scope, categories: ['factual'] } }, { turnId: 'mcp-turn' })).data as {
+      briefId: string;
+      outputSchema: unknown;
+      documents: { docId: string; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[];
+      applyWith: Record<string, unknown>;
+    };
+  }
+
+  it('returns extraction prompts, then verification prompts, and only the complete apply writes derived findings', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    expect(given.outputSchema).toEqual(given.documents[0]?.prompt.jsonSchemaHint);
+    expect(given.documents.map((document) => document.docId)).toEqual([LANDING, STORM]);
+    expect(given.documents[0]?.prompt.user).toContain('The ferry was late, as always.');
+    expect(given.documents[0]?.prompt.system).toContain('factual');
+
+    const extracted = valueOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-extracted'),
+      params: { ...given.applyWith, extraction: extractionParams },
+    }, { turnId: 'mcp-turn' })).data as { phase: string; outputSchema: unknown; batches: { pairIds: string[]; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[] };
+    expect(extracted.phase).toBe('verification');
+    expect(extracted.batches).toHaveLength(1);
+    expect(extracted.outputSchema).toEqual(extracted.batches[0]?.prompt.jsonSchemaHint);
+    expect(extracted.batches[0]?.pairIds).toEqual(['p1']);
+    expect(extracted.batches[0]?.prompt.user).toContain('The ferry was late, as always.');
+    expect(extracted.batches[0]?.prompt.user).toContain('The lamp failed.');
+    expect(state.coherence?.runs ?? []).toEqual([]);
+    expect(state.coherence?.findings ?? []).toEqual([]);
+
+    const completed = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams, verification: [verificationReply] });
+    const data = valueOf(completed).data as { phase: string; runId: string; findingsUpserted: number; status: string };
+    expect(data).toMatchObject({ phase: 'complete', findingsUpserted: 1, status: 'complete' });
+    expect(state.coherence?.runs).toHaveLength(1);
+    expect(state.coherence?.runs[0]).toMatchObject({ kind: 'llm', model: 'external-model', status: 'complete', checkIds: ['llm:factual'] });
+    expect(state.coherence?.findings).toHaveLength(1);
+    expect(state.coherence?.findings[0]).toMatchObject({
+      class: 'llm',
+      checkId: 'llm:factual',
+      severity: 'error',
+      factGroup: `${ENTRY.toLowerCase()}|arrival`,
+      reasoning: 'The ferry timing conflicts with the lamp failure.',
+    });
+    expect(state.coherence?.findings[0]?.evidence).toEqual([
+      { docId: LANDING, quote: 'The ferry was late, as always.', from: 0, to: 30 },
+      { docId: STORM, quote: 'The lamp failed.', from: 12, to: 28 },
+    ]);
+    expect((state.coherence?.reviewState as Record<string, { lastReviewedRevision: number }>)[LANDING]?.lastReviewedRevision).toBe(getRevision(state, LANDING));
+  });
+
+  it('matches the extraction and verification prompts the in-app review sends, byte for byte', async () => {
+    const { computeReview, emptyCoherenceFile, planReview } = await import('@caotang/coherence');
+    const { reviewContextOf } = await import('../src/coherence-review-context.js');
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    const file = emptyCoherenceFile();
+    const plan = planReview(state, file, { scope, categories: ['factual'] }, reviewContextOf(state));
+    const calls: { system: string; user: string; jsonSchemaHint: unknown }[] = [];
+    let extractionIndex = 0;
+    const extractionOrder = [LANDING, STORM];
+    const model = {
+      model: 'capture',
+      complete: async (request: { system: string; user: string; jsonSchemaHint: unknown }) => {
+        calls.push(request);
+        if (request.system.includes('continuity extractor')) {
+          const docId = extractionOrder[extractionIndex] ?? FRIEND;
+          extractionIndex += 1;
+          return { content: extractionFor(docId) };
+        }
+        return { content: verificationReply };
+      },
+    };
+    const computed = await computeReview(state, file, plan, { model, approved: true, context: reviewContextOf(state) });
+    expect(computed.status).toBe('complete');
+    expect(calls).toHaveLength(3);
+    expect(given.documents.map((document) => document.prompt)).toEqual(calls.slice(0, 2));
+
+    const extracted = valueOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-byte-extraction'),
+      params: { ...given.applyWith, extraction: extractionParams },
+    }, { turnId: 'mcp-turn' })).data as { batches: { prompt: { system: string; user: string; jsonSchemaHint: unknown } }[] };
+    expect(extracted.batches[0]?.prompt).toEqual(calls[2]);
+  });
+
+  it('records an empty review only when verification is an explicit empty list', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    const empty = Object.fromEntries(given.documents.map((document) => [document.docId, JSON.stringify({ spans: [] })]));
+    const prepared = valueOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-empty-prepare'),
+      params: { ...given.applyWith, extraction: empty },
+    }, { turnId: 'mcp-turn' })).data as { phase: string; batches: unknown[] };
+    expect(prepared).toMatchObject({ phase: 'verification', batches: [] });
+    expect(state.coherence?.runs ?? []).toEqual([]);
+
+    const completed = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: empty, verification: [] });
+    expect(valueOf(completed).data).toMatchObject({ phase: 'complete', findingsUpserted: 0, status: 'complete' });
+    expect(state.coherence?.runs).toHaveLength(1);
+    expect(state.coherence?.findings ?? []).toEqual([]);
+  });
+
+  it('refuses a verification batch that does not judge every pair before anything is recorded', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    const incomplete = JSON.stringify({ verdicts: [] });
+    const refused = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams, verification: [incomplete] });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.message).toContain('judged 0 of 1 pairs');
+    expect(state.coherence?.runs ?? []).toEqual([]);
+    expect(state.coherence?.findings ?? []).toEqual([]);
+  });
+
+  it('refuses verification prompts over the response cap before returning them', () => {
+    const state = project();
+    const extraction: Record<string, string> = {};
+    for (const docId of [LANDING, STORM]) {
+      let body = '';
+      const spans: { docId: string; from: number; to: number; quote: string; category: string }[] = [];
+      for (let index = 0; index < 20; index += 1) {
+        const label = `${docId}-fact-${index}-`;
+        const quote = `${label}${'x'.repeat(300 - label.length)}`;
+        spans.push({ docId, from: body.length, to: body.length + quote.length, quote, category: 'factual' });
+        body = `${body}${quote}\n`;
+      }
+      setBody(state, docId, body);
+      extraction[docId] = JSON.stringify({ spans });
+    }
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    const refused = refusalOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-over-cap'),
+      params: { ...given.applyWith, extraction },
+    }, { turnId: 'mcp-turn' }));
+    expect(refused.code).toBe('limit-exceeded');
+    expect(refused.message).toContain('32,000-token response cap');
+    expect(refused.correctiveHint).toContain('narrow the scope');
+    expect(state.coherence?.runs ?? []).toEqual([]);
+    expect(state.coherence?.findings ?? []).toEqual([]);
+  });
+
+  it('refuses a scope over the twenty-document guard before a brief is minted', () => {
+    const state = project();
+    for (let index = 0; index < 19; index += 1) addDocument(state, { id: `n_REVIEW${String(index).padStart(4, '0')}`, parentId: 'manuscript', title: `Review ${index}`, body: `Fact ${index}.`, now: OPENED });
+    const { harness } = hostOf(state);
+    const refused = refusalOf(harness.external.call({ name: 'coherence.brief', callId: callId('coherence-over-guard'), params: { scope, categories: ['factual'] } }, { turnId: 'mcp-turn' }));
+    expect(refused.code).toBe('invalid-params');
+    expect(refused.message).toContain('20-document guard');
+    expect(refused.correctiveHint).toContain('one document at a time');
+  });
+
+  it('bounds parser notes before publishing and returning a completed review', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    const valid = (JSON.parse(verificationReply) as { verdicts: unknown[] }).verdicts[0];
+    const padded = JSON.stringify({ verdicts: [valid, ...Array.from({ length: 500 }, () => ({ pairId: 'unknown-pair' }))] });
+    const completed = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams, verification: [padded] });
+    expect(completed.ok).toBe(true);
+    const notes = state.coherence?.runs[0]?.notes ?? [];
+    expect(notes.join('\n').length).toBeLessThan(4300);
+    expect(notes.at(-1)).toContain('further parser notes were omitted');
+    expect(state.coherence?.findings).toHaveLength(1);
+  });
+
+  it('refuses malformed extraction and verification replies before anything is recorded', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    const malformed = refusalOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-bad-extraction'),
+      params: { ...given.applyWith, extraction: { ...extractionParams, [LANDING]: 'not json' } },
+    }, { turnId: 'mcp-turn' }));
+    expect(malformed.message).toContain('the reply is not JSON');
+
+    const badVerification = refusalOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-bad-verification'),
+      params: { ...given.applyWith, extraction: extractionParams, verification: ['not json'] },
+    }, { turnId: 'mcp-turn' }));
+    expect(badVerification.message).toContain('the reply is not JSON');
+    expect(state.coherence?.runs ?? []).toEqual([]);
+    expect(state.coherence?.findings ?? []).toEqual([]);
+  });
+
+  it('refuses a stale brief after a scoped document changes', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    setBody(state, STORM, `${getBody(state, STORM)}\nAgain.`);
+    const refused = refusalOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-stale'),
+      params: { ...given.applyWith, extraction: extractionParams },
+    }, { turnId: 'mcp-turn' }));
+    expect(refused.code).toBe('revision-conflict');
+    expect(refused.message).toContain('The Storm');
   });
 });

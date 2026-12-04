@@ -194,6 +194,61 @@ describe('the project’s rules at the server', () => {
     }
   });
 
+
+  it('asks only for the writing phase of a coherence apply, and refuses malformed verification first', async () => {
+    const root = await project([{ effect: 'ask', tool: 'coherence.apply', scope: { subtree: ACT_ONE }, access: 'write' }]);
+    const server = await startOver(root, true);
+    const asked: string[] = [];
+    const client = await connectClient(server.url, server.token, (params) => {
+      asked.push(JSON.stringify(params));
+      return { action: 'accept', content: { confirmed: true } };
+    });
+    try {
+      const briefResult = await client.callTool({ name: 'coherence.brief', arguments: { scope: { mode: 'full' }, categories: ['factual'] } });
+      expect(briefResult.isError).not.toBe(true);
+      const brief = resultJson(briefResult)['data'] as { applyWith: Record<string, unknown> };
+      const extraction = {
+        [OPEN]: JSON.stringify({ spans: [{ docId: OPEN, from: 0, to: 4, quote: 'Fog.', category: 'factual', note: 'weather' }] }),
+        [SECRET]: JSON.stringify({ spans: [{ docId: SECRET, from: 0, to: 51, quote: 'The keeper buried the ledger under the third stone.', category: 'factual', note: 'ledger place' }] }),
+      };
+      const before = folderBytes(root);
+      const extracted = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction } });
+      expect(extracted.isError, JSON.stringify(extracted.content)).not.toBe(true);
+      expect((resultJson(extracted)['data'] as { phase: string }).phase).toBe('verification');
+      expect(asked).toEqual([]);
+      expect(folderBytes(root)).toEqual(before);
+
+      const malformed = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: ['not json'] } });
+      expect(malformed.isError).toBe(true);
+      expect(JSON.stringify(resultJson(malformed))).toContain('the reply is not JSON');
+      expect(asked).toEqual([]);
+      expect(folderBytes(root)).toEqual(before);
+
+      const verification = JSON.stringify({
+        verdicts: [{
+          pairId: 'p1',
+          verdict: 'contradictory',
+          reasoning: 'The fog and the ledger burial cannot both be true.',
+          evidence: [
+            { docId: OPEN, from: 0, to: 4, quote: 'Fog.' },
+            { docId: SECRET, from: 0, to: 51, quote: 'The keeper buried the ledger under the third stone.' },
+          ],
+          factGroup: { entity: 'the keeper', attribute: 'ledger' },
+        }],
+      });
+      const applied = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: [verification] } });
+      expect(applied.isError, JSON.stringify(applied.content)).not.toBe(true);
+      expect(asked).toHaveLength(1);
+      const file = coherenceOnDisk(root);
+      expect(file.findings).toHaveLength(1);
+      expect(file.findings[0]?.evidence).toHaveLength(2);
+    } finally {
+      await client.close();
+      await server.close();
+      removeDir(root);
+    }
+  });
+
   it('keeps a read-denied chapter out of the tree, the overview, the resources and the prompts, and refuses a read of it', async () => {
     const root = await project([HIDE]);
     const server = await startOver(root, false);

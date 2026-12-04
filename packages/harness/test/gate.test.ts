@@ -128,7 +128,7 @@ describe('the tool-level permission matrix', () => {
       'timeline.edit',
       'vocabulary.upsert',
     ]);
-    expect(writeAuto.sort()).toEqual(['coherence.setFindingStatus', 'comic.letter', 'continuity.apply', 'filter.save', 'goal.save', 'meta.set', 'notes.append', 'pictures.annotate', 'pictures.attach', 'shots.annotate', 'synopsis.set']);
+    expect(writeAuto.sort()).toEqual(['coherence.apply', 'coherence.setFindingStatus', 'comic.letter', 'continuity.apply', 'filter.save', 'goal.save', 'meta.set', 'notes.append', 'pictures.annotate', 'pictures.attach', 'shots.annotate', 'synopsis.set']);
   });
 
   it('refuses every write-confirm tool when neither a plan nor a confirmation is present, and names the tool', async () => {

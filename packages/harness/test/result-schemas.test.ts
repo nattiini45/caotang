@@ -17,6 +17,7 @@ import { RESULT_CLOSED, RESULT_SPECS } from '../src/results.js';
 import { SYNOPSIS_RESULT_SPECS, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { PROMPT_RESULT_SPECS, promptToolEntries } from '../src/tools/prompt-external.js';
 import { continuityToolEntries } from '../src/tools/continuity-external.js';
+import { coherenceToolEntries } from '../src/tools/coherence-external.js';
 import { assertResult, resultFailures, withResultChecks } from '../src/testing.js';
 import { LANDING, clock, makeHarness, makeState, run, valueOf } from './fixtures.js';
 
@@ -26,10 +27,10 @@ vi.mock('@caotang/mcp-client', async (importOriginal) => {
 });
 
 const CALLABLE = TOOL_NAMES.filter((name) => name !== 'agent.plan');
-const ALL_RESULT_SPECS = { ...RESULT_SPECS, ...SYNOPSIS_RESULT_SPECS, ...PROMPT_RESULT_SPECS, ...Object.fromEntries([...continuityToolEntries()].map(([name, entry]) => [name, entry.kind === 'port' ? entry.result : undefined]).filter(([, result]) => result !== undefined)) };
+const ALL_RESULT_SPECS = { ...RESULT_SPECS, ...SYNOPSIS_RESULT_SPECS, ...PROMPT_RESULT_SPECS, ...Object.fromEntries([...continuityToolEntries(), ...coherenceToolEntries()].map(([name, entry]) => [name, entry.kind === 'port' ? entry.result : undefined]).filter(([, result]) => result !== undefined)) };
 
 describe('the registry declares a result for every callable row', () => {
-  const listing = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries()]) }).tools();
+  const listing = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries(), ...coherenceToolEntries()]) }).tools();
 
   it('gives each callable row a result spec and the schema derived from it, and the plan protocol none', () => {
     expect(Object.keys(ALL_RESULT_SPECS).sort()).toEqual([...CALLABLE].sort());
@@ -54,6 +55,8 @@ describe('the registry declares a result for every callable row', () => {
     expect(open).toEqual([
       'agent.delegate',
       'codex.import',
+      'coherence.apply',
+      'coherence.brief',
       'coherence.review',
       'coherence.scan',
       'coherence.setFindingStatus',
