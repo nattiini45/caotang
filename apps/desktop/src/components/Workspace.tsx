@@ -112,6 +112,7 @@ import {
 } from './actions.js';
 import { ChoiceDialog, ConfirmDialog, ReportChannel, ReportContext, useSession, type MenuAnchor, type StatusMessage } from './shared.js';
 import { hostedTargetFor } from '../app/hosted-target-registry.js';
+import { useProjectHall } from '../app/hall-model.js';
 import { OpenOnDesktop, useNarrow } from './narrow.js';
 import { railTabId } from './shell/ClassicShell.js';
 import { minimapDots } from './shell/minimap.js';
@@ -1056,10 +1057,18 @@ export function Workspace({
     showCenter(node?.type === 'document' || node?.type === 'dialogue' ? 'editor' : 'corkboard');
   };
 
+  const hall = useProjectHall(state.manifest.hall?.id, state.manifest.project.language ?? 'en');
+  const labels = state.manifest.codexTypeLabels ?? {};
   const review = session.coherenceReview.snapshot();
   const regions: ShellRegions = {
     documentKind: mediaView !== null && mediaNode !== undefined ? mediaKindOf(mediaNode) : activeDoc === null ? null : 'scene',
-    create: { target: newTargetNode?.title ?? null, make: makeNew },
+    create: {
+      target: newTargetNode?.title ?? null,
+      make: makeNew,
+      ...(hall?.prominence.newKinds === undefined ? {} : { order: hall.prominence.newKinds }),
+    },
+    ...(hall?.prominence.views === undefined ? {} : { viewOrder: hall.prominence.views }),
+    codexTypeLabels: labels,
     projectName: state.manifest.project.name,
     actions,
     view: {
@@ -1102,6 +1111,7 @@ export function Workspace({
         }}
         onAgentIntent={runAgentIntent}
         onNew={(kind) => makeNew(kind)}
+        {...(hall?.prominence.newKinds === undefined ? {} : { newOrder: hall.prominence.newKinds })}
       />
     ),
     binderFooter: <BinderFooter session={session} runtime={store} target={target} />,

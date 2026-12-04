@@ -35,7 +35,6 @@ import { isImeEnter } from '../app/keymap.js';
 import {
   NO_FILTER,
   POLICY_ORDER,
-  TYPE_LABELS,
   appearancesOf,
   groupByType,
   isFiltered,
@@ -43,6 +42,7 @@ import {
   policyHelp,
   policyLabel,
   totalsOf,
+  typeLabel,
   uniqueName,
   type CodexFilter,
 } from '../app/codex-model.js';
@@ -121,6 +121,11 @@ export function CodexPanel({ session, onOpenDocument, onAgentIntent, focus = nul
  * The list: search, chips, and the entries by type.
  * ------------------------------------------------------------------ */
 
+/** The project's own words for its codex types (halls.md §4.1); the stored type never changes. */
+function labelsOf(session: ProjectSession): Readonly<Record<string, string>> {
+  return session.state.manifest.codexTypeLabels ?? {};
+}
+
 function CodexList({
   session,
   entries,
@@ -143,7 +148,7 @@ function CodexList({
   const modern = isModern();
   const totals = totalsOf(session.state, session.mentions, entries);
   const visible = entries.filter((entry) => matchesFilter(entry, filter));
-  const groups = groupByType(visible, session.state.manifest.project.language);
+  const groups = groupByType(visible, session.state.manifest.project.language, labelsOf(session));
   const contentLang = session.state.manifest.project.language;
 
   const create = (): void => {
@@ -175,7 +180,7 @@ function CodexList({
             aria-pressed={filter.types.has(type)}
             onClick={() => setFilter({ ...filter, types: toggle(filter.types, type) })}
           >
-            {TYPE_LABELS[type] ?? type}
+            {typeLabel(type, labelsOf(session))}
           </button>
         ))}
       </div>
@@ -359,7 +364,7 @@ function CodexEntryEditor({
 
       <header className="codex-entry-head">
         <p className="eyebrow">
-          {TYPE_LABELS[entry.type] ?? entry.type} · {originLabel(entry)}
+          {typeLabel(entry.type, labelsOf(session))} · {originLabel(entry)}
         </p>
         <h2 className="codex-entry-title" lang={contentLang} dir="auto">{entry.name}</h2>
       </header>
@@ -378,7 +383,7 @@ function CodexEntryEditor({
         >
           {[...types].map((type) => (
             <option key={type} value={type}>
-              {TYPE_LABELS[type] ?? type}
+              {typeLabel(type, labelsOf(session))}
             </option>
           ))}
         </select>
