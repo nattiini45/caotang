@@ -22,7 +22,7 @@ import { PROMPT_TOOL_METADATA, createPromptBriefPorts, promptToolEntries } from 
 import { CONTINUITY_TOOL_METADATA, continuityToolEntries, createContinuityBriefPorts } from '../src/tools/continuity-external.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../src/tools/ports.js';
-import { checkedHarness, clock, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
+import { checkedHarness, CHAPTER_TWO, clock, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
 import { stagePromptDraft, stagePromptVariant } from '@caotang/video-prompt-pack';
 import { mockGateway } from './agent/gateway.js';
 import { steps, transcript } from './agent/scripts.js';
@@ -887,6 +887,19 @@ The boat was early.`);
     const stale = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'stale', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
     expect(stale.code).toBe('revision-conflict');
     expect(stale.message).toContain('"The Landing" has changed since the brief');
+  });
+
+  it('excludes a read-withheld document from a default scope before the rules evaluate, while an explicit scope still names it', () => {
+    const state = project();
+    addDocument(state, { id: 'n_SECRET0002', parentId: CHAPTER_TWO, title: 'The Hidden Ledger', body: 'The ledger is under the third stone.', now: OPENED });
+    const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'continuity.scan', scope: { subtree: CHAPTER_TWO }, access: 'read', source: 'project' }] }));
+    const given = briefOf(brief(harness, 'continuity.brief', {}).data) as Brief & { scope?: { id: string }[] };
+    expect(given.scope?.some((node) => node.id === FRIEND || node.id === 'n_SECRET0002')).toBe(false);
+    expect(JSON.stringify(given.messages)).not.toContain('third stone');
+    valueOf(harness.external.call({ name: 'continuity.apply', callId: 'default-withheld', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(state.coherence?.findings).toHaveLength(1);
+    const explicit = refusalOf(harness.external.call({ name: 'continuity.brief', callId: 'explicit-withheld', params: { scope: [FRIEND] } }, { turnId: 'mcp-turn' }));
+    expect(explicit.code).toBe('permission-denied');
   });
 
   it('holds a write-deny written for continuity.scan to the apply, and records nothing', () => {
