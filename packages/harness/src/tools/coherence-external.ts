@@ -47,7 +47,8 @@ import { param, toJsonSchema, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
 import { excludedBy, heldFile } from './coherence.js';
 import { BRIEF_REPLY_MAX_CHARS } from './ports.js';
-import { FRAMING, NO_NAMES, type BriefLedger, type BriefPortOptions } from './briefs.js';
+import { canonicalJson } from '../util.js';
+import { FRAMING, NO_NAMES, type BriefLedger, type BriefPortOptions, type BriefRecord } from './briefs.js';
 import type { CallParams, PortContext, PortEntry, PortToolName, ToolEntry, ToolPort } from '../types.js';
 
 const COHERENCE_APPLY_RESPONSE_CAP = 32_000;
@@ -350,7 +351,7 @@ function coherenceBriefPort({ ledger }: BriefPortOptions): ToolPort {
         })),
         expiresAt: new Date(record.expiresAt).toISOString(),
         framing: FRAMING,
-        reply: 'Write the extraction JSON reply for each document prompt in the shape outputSchema describes. Then call coherence.apply with applyWith, extraction set to an object from each docId to its exact reply text, and no verification. coherence.apply parses the extraction, forms the review pairs and returns the exact verification prompts and their output schema. Write those replies and call coherence.apply again with the same extraction and one verification reply per batch. Each reply over 16,384 characters is refused, never cut.',
+        reply: 'Write the extraction JSON reply for each document prompt in the shape outputSchema describes. Then call coherence.apply with applyWith, extraction set to an object from each docId to its exact reply text, and no verification. coherence.apply parses the extraction, forms the review pairs and returns the exact verification prompts and their output schema. Write those replies and call coherence.apply again with the applyWith the verification phase returned, the same extraction and one verification reply per batch. Each reply over 16,384 characters is refused, never cut.',
         applyWith,
         applyTool: 'coherence.apply',
         droppedContext: input.prompts.flatMap((prompt) => [...prompt.codexDropped, ...prompt.storyDropped]),
@@ -370,6 +371,8 @@ type VerificationBatch = {
 };
 
 type ApplyInput = {
+  readonly record: BriefRecord;
+  readonly extractionDigest: string;
   readonly built: ReviewContextInput;
   readonly extraction: ParsedExtraction;
   readonly batches: readonly VerificationBatch[];
@@ -480,9 +483,27 @@ function coherenceApplyInput(ledger: BriefLedger, params: CallParams, state: Pro
   }
   const extraction = parseExtractionReplies(built.value, params['extraction']);
   if (!extraction.ok) return failure(extraction.error);
+  const extractionDigest = textDigest(canonicalJson(params['extraction']));
+  const bound = record.inputDigests?.['extraction'];
+  if (params['verification'] !== undefined && bound === undefined) {
+    return failure(
+      refusal('invalid-params', 'this coherence brief has not formed verification prompts for its extraction, so nothing was written', {
+        correctiveHint: 'call coherence.apply with the extraction and no verification, then use the briefId that phase returns',
+        target: 'params.briefId',
+      }),
+    );
+  }
+  if (bound !== undefined && bound !== extractionDigest) {
+    return failure(
+      refusal('invalid-params', 'this coherence brief formed verification prompts for another extraction, so nothing was written', {
+        correctiveHint: 'use exactly the extraction object the verification phase returned in applyWith, or form verification prompts again from the original brief',
+        target: 'params.extraction',
+      }),
+    );
+  }
   const formed = verificationBatches(built.value, extraction.value.spans);
   if (!formed.ok) return failure(formed.error);
-  return ok({ built: built.value, extraction: extraction.value, ...formed.value });
+  return ok({ record, extractionDigest, built: built.value, extraction: extraction.value, ...formed.value });
 }
 
 function parseVerificationReplies(input: ApplyInput, raw: unknown): Result<{ verdicts: ParsedVerdict[]; notes: string[] }, CommandError> {
@@ -564,11 +585,22 @@ function coherenceApplyPort({ ledger, now }: BriefPortOptions): ToolPort {
     const input = coherenceApplyInput(ledger, params, context.state, context.withheld);
     if (!input.ok) return failure(input.error);
     if (params['verification'] === undefined) {
+      const prepared = input.value.record.inputDigests?.['extraction'] === input.value.extractionDigest
+        ? input.value.record
+        : ledger.mint({
+            kind: 'coherence',
+            focus: input.value.record.focus,
+            revision: input.value.record.revision,
+            revisions: input.value.built.revisions,
+            digest: input.value.built.digest,
+            variant: input.value.built.variant,
+            inputDigests: { extraction: input.value.extractionDigest },
+          });
       const data = {
         phase: 'verification',
         batches: input.value.batches.map((batch) => ({ batch: batch.index, pairIds: batch.pairIds, prompt: batch.prompt })),
         outputSchema: verificationOutputSchema(),
-        applyWith: { ...params, verification: input.value.batches.map(() => '') },
+        applyWith: { ...params, verification: input.value.batches.map(() => ''), briefId: prepared.id },
         notes: input.value.extraction.notes,
       };
       if (!fitsCap(data, COHERENCE_APPLY_RESPONSE_CAP)) {
@@ -700,9 +732,9 @@ const COHERENCE_ROWS = [
     risk: 'write-auto',
     undoable: false,
     response_token_cap: COHERENCE_APPLY_RESPONSE_CAP,
-    descriptionVersion: 1,
+    descriptionVersion: 2,
     description:
-      'Validate host-written extraction and verification replies for a coherence.brief. With extraction only, parse every reply and return the exact verification prompts, writing nothing. With verification too, validate every verdict and record the assembled findings and one llm review run in the findings inbox as derived state. The briefId must come from a coherence.brief for exactly this scope, categories and finding cap, and neither the documents nor the assembled context may have changed since. A malformed or unverifiable reply writes nothing. This never changes manuscript or codex text.',
+      'Validate host-written extraction and verification replies for a coherence.brief. With extraction only, parse every reply and return the exact verification prompts, writing nothing. With verification too, validate every verdict and record the assembled findings and one llm review run in the findings inbox as derived state. The briefId must be the one the extraction-only phase returned for exactly this extraction, scope, categories and finding cap, and neither the documents nor the assembled context may have changed since. A malformed or unverifiable reply writes nothing. This never changes manuscript or codex text.',
     surface: 'extension',
     load: 'deferred',
     externalOnly: true,

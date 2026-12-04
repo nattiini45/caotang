@@ -55,7 +55,7 @@ export interface BriefRecord {
   readonly variant?: string;
   /** Every focus revision of a multi-document brief, by document id. Single-focus briefs use `focus` and `revision`. */
   readonly revisions?: Readonly<Record<string, number>>;
-  /** Fingerprints of brief inputs a document revision does not cover, by document id. */
+  /** Fingerprints of brief inputs a document revision does not cover, by document id or by a kind-specific input name. */
   readonly inputDigests?: Readonly<Record<string, string>>;
   readonly expiresAt: number;
 }

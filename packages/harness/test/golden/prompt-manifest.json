@@ -377,8 +377,8 @@
   },
   {
     "id": "tool.coherence.apply",
-    "sha256": "448cb23b66e480dc68d83fd668cd6f0e2e783175998133453a97e49fd0fdbe1c",
-    "descriptionVersion": 1
+    "sha256": "5f60e37c1d6c2e66033ad03cb335ec99f7ba31d2c0448108367e1c989eb57d84",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.dialogue.brief",

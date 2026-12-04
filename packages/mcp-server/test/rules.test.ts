@@ -214,11 +214,12 @@ describe('the project’s rules at the server', () => {
       const before = folderBytes(root);
       const extracted = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction } });
       expect(extracted.isError, JSON.stringify(extracted.content)).not.toBe(true);
-      expect((resultJson(extracted)['data'] as { phase: string }).phase).toBe('verification');
+      const prepared = resultJson(extracted)['data'] as { phase: string; applyWith: Record<string, unknown> };
+      expect(prepared.phase).toBe('verification');
       expect(asked).toEqual([]);
       expect(folderBytes(root)).toEqual(before);
 
-      const malformed = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: ['not json'] } });
+      const malformed = await client.callTool({ name: 'coherence.apply', arguments: { ...prepared.applyWith, extraction, verification: ['not json'] } });
       expect(malformed.isError).toBe(true);
       expect(JSON.stringify(resultJson(malformed))).toContain('the reply is not JSON');
       expect(asked).toEqual([]);
@@ -236,7 +237,7 @@ describe('the project’s rules at the server', () => {
           factGroup: { entity: 'the keeper', attribute: 'ledger' },
         }],
       });
-      const applied = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: [verification] } });
+      const applied = await client.callTool({ name: 'coherence.apply', arguments: { ...prepared.applyWith, extraction, verification: [verification] } });
       expect(applied.isError, JSON.stringify(applied.content)).not.toBe(true);
       expect(asked).toHaveLength(1);
       const file = coherenceOnDisk(root);

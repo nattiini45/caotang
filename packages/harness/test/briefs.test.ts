@@ -1276,7 +1276,7 @@ describe('coherence.brief and coherence.apply', () => {
       name: 'coherence.apply',
       callId: callId('coherence-extracted'),
       params: { ...given.applyWith, extraction: extractionParams },
-    }, { turnId: 'mcp-turn' })).data as { phase: string; outputSchema: unknown; batches: { pairIds: string[]; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[] };
+    }, { turnId: 'mcp-turn' })).data as { phase: string; outputSchema: unknown; applyWith: Record<string, unknown>; batches: { pairIds: string[]; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[] };
     expect(extracted.phase).toBe('verification');
     expect(extracted.batches).toHaveLength(1);
     expect(extracted.outputSchema).toEqual(extracted.batches[0]?.prompt.jsonSchemaHint);
@@ -1286,7 +1286,7 @@ describe('coherence.brief and coherence.apply', () => {
     expect(state.coherence?.runs ?? []).toEqual([]);
     expect(state.coherence?.findings ?? []).toEqual([]);
 
-    const completed = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams, verification: [verificationReply] });
+    const completed = apply(harness, 'coherence.apply', { ...extracted.applyWith, extraction: extractionParams, verification: [verificationReply] });
     const data = valueOf(completed).data as { phase: string; runId: string; findingsUpserted: number; status: string };
     expect(data).toMatchObject({ phase: 'complete', findingsUpserted: 1, status: 'complete' });
     expect(state.coherence?.runs).toHaveLength(1);
@@ -1351,11 +1351,11 @@ describe('coherence.brief and coherence.apply', () => {
       name: 'coherence.apply',
       callId: callId('coherence-empty-prepare'),
       params: { ...given.applyWith, extraction: empty },
-    }, { turnId: 'mcp-turn' })).data as { phase: string; batches: unknown[] };
+    }, { turnId: 'mcp-turn' })).data as { phase: string; batches: unknown[]; applyWith: Record<string, unknown> };
     expect(prepared).toMatchObject({ phase: 'verification', batches: [] });
     expect(state.coherence?.runs ?? []).toEqual([]);
 
-    const completed = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: empty, verification: [] });
+    const completed = apply(harness, 'coherence.apply', { ...prepared.applyWith, extraction: empty, verification: [] });
     expect(valueOf(completed).data).toMatchObject({ phase: 'complete', findingsUpserted: 0, status: 'complete' });
     expect(state.coherence?.runs).toHaveLength(1);
     expect(state.coherence?.findings ?? []).toEqual([]);
@@ -1365,8 +1365,13 @@ describe('coherence.brief and coherence.apply', () => {
     const state = project();
     const { harness } = hostOf(state);
     const given = briefCoherence(harness);
+    const prepared = valueOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-incomplete-prepare'),
+      params: { ...given.applyWith, extraction: extractionParams },
+    }, { turnId: 'mcp-turn' })).data as { applyWith: Record<string, unknown> };
     const incomplete = JSON.stringify({ verdicts: [] });
-    const refused = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams, verification: [incomplete] });
+    const refused = apply(harness, 'coherence.apply', { ...prepared.applyWith, extraction: extractionParams, verification: [incomplete] });
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error.message).toContain('judged 0 of 1 pairs');
     expect(state.coherence?.runs ?? []).toEqual([]);
@@ -1418,12 +1423,45 @@ describe('coherence.brief and coherence.apply', () => {
     const given = briefCoherence(harness);
     const valid = (JSON.parse(verificationReply) as { verdicts: unknown[] }).verdicts[0];
     const padded = JSON.stringify({ verdicts: [valid, ...Array.from({ length: 500 }, () => ({ pairId: 'unknown-pair' }))] });
-    const completed = apply(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams, verification: [padded] });
+    const prepared = valueOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-notes-prepare'),
+      params: { ...given.applyWith, extraction: extractionParams },
+    }, { turnId: 'mcp-turn' })).data as { applyWith: Record<string, unknown> };
+    const completed = apply(harness, 'coherence.apply', { ...prepared.applyWith, extraction: extractionParams, verification: [padded] });
     expect(completed.ok).toBe(true);
     const notes = state.coherence?.runs[0]?.notes ?? [];
     expect(notes.join('\n').length).toBeLessThan(4300);
     expect(notes.at(-1)).toContain('further parser notes were omitted');
     expect(state.coherence?.findings).toHaveLength(1);
+  });
+
+  it('binds verification replies to the extraction that formed their prompts', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefCoherence(harness);
+    const direct = refusalOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-unprepared'),
+      params: { ...given.applyWith, extraction: extractionParams, verification: [verificationReply] },
+    }, { turnId: 'mcp-turn' }));
+    expect(direct.message).toContain('has not formed verification prompts');
+
+    const prepared = valueOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-binding-prepare'),
+      params: { ...given.applyWith, extraction: extractionParams },
+    }, { turnId: 'mcp-turn' })).data as { applyWith: Record<string, unknown> };
+    expect(prepared.applyWith['briefId']).not.toBe(given.briefId);
+    const substituted = { ...extractionParams, [STORM]: JSON.stringify({ spans: [] }) };
+    const wrong = refusalOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-wrong-extraction'),
+      params: { ...prepared.applyWith, extraction: substituted, verification: [verificationReply] },
+    }, { turnId: 'mcp-turn' }));
+    expect(wrong.message).toContain('another extraction');
+    expect(state.coherence?.runs ?? []).toEqual([]);
+    expect(state.coherence?.findings ?? []).toEqual([]);
   });
 
   it('refuses malformed extraction and verification replies before anything is recorded', () => {
@@ -1437,10 +1475,15 @@ describe('coherence.brief and coherence.apply', () => {
     }, { turnId: 'mcp-turn' }));
     expect(malformed.message).toContain('the reply is not JSON');
 
+    const prepared = valueOf(harness.external.call({
+      name: 'coherence.apply',
+      callId: callId('coherence-malformed-prepare'),
+      params: { ...given.applyWith, extraction: extractionParams },
+    }, { turnId: 'mcp-turn' })).data as { applyWith: Record<string, unknown> };
     const badVerification = refusalOf(harness.external.call({
       name: 'coherence.apply',
       callId: callId('coherence-bad-verification'),
-      params: { ...given.applyWith, extraction: extractionParams, verification: ['not json'] },
+      params: { ...prepared.applyWith, extraction: extractionParams, verification: ['not json'] },
     }, { turnId: 'mcp-turn' }));
     expect(badVerification.message).toContain('the reply is not JSON');
     expect(state.coherence?.runs ?? []).toEqual([]);

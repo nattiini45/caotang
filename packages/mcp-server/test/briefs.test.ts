@@ -392,6 +392,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
       const extracted = dataOf(await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction } })) as {
         phase: string;
         outputSchema: unknown;
+        applyWith: Record<string, unknown>;
         batches: { pairIds: string[]; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[];
       };
       expect(extracted.phase).toBe('verification');
@@ -403,7 +404,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
       expect(folderBytes(root)).toEqual(before);
       expect(asked).toEqual([]);
 
-      const malformed = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: ['not json'] } });
+      const malformed = await client.callTool({ name: 'coherence.apply', arguments: { ...extracted.applyWith, extraction, verification: ['not json'] } });
       expect(refusalText(malformed)).toContain('the reply is not JSON');
       expect(folderBytes(root)).toEqual(before);
       expect(asked).toEqual([]);
@@ -420,7 +421,9 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
           factGroup: { entity: 'Elena', attribute: 'arrival' },
         }],
       });
-      const done = dataOf(await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: [verification] } }));
+      const direct = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: [verification] } });
+      expect(refusalText(direct)).toContain('has not formed verification prompts');
+      const done = dataOf(await client.callTool({ name: 'coherence.apply', arguments: { ...extracted.applyWith, extraction, verification: [verification] } }));
       expect(done).toMatchObject({ phase: 'complete', status: 'complete', findingsUpserted: 1 });
       expect(asked).toEqual([]);
       const after = folderBytes(root);
