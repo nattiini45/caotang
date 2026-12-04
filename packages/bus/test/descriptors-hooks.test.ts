@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COMMAND_REGISTRY, HOOKS_MAX, HOOK_EVENTS, HOOK_EVENTS_RUN, isHookCheckId, isHookId, readHook } from '../src/index.js';
+import { COMMAND_REGISTRY, HOOKS_MAX, HOOK_EVENTS, HOOK_EVENTS_RUN, HOOK_TEXT_MAX, isHookCheckId, isHookId, readHook } from '../src/index.js';
 import { makeSnapshot } from './fixtures.js';
 
 const ID = 'h_7K2QX9M4A1';
@@ -49,6 +49,16 @@ describe('readHook', () => {
   it('declares and runs every lifecycle event of the spec', () => {
     expect(HOOK_EVENTS).toEqual(['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end']);
     expect(HOOK_EVENTS_RUN).toEqual(HOOK_EVENTS);
+  });
+
+  it('reads a deny check with its reason, and refuses a missing, blank or overlong reason and an unknown key', () => {
+    const deny = (check: Record<string, unknown>) => readHook({ ...DRAFT, handler: { kind: 'check', check } }, false);
+    expect(deny({ kind: 'deny', reason: 'Tutor mode: write it yourself.' })).toMatchObject({ ok: true, value: { handler: { kind: 'check', check: { kind: 'deny', reason: 'Tutor mode: write it yourself.' } } } });
+    expect(deny({ kind: 'deny', reason: 'x'.repeat(HOOK_TEXT_MAX) })).toMatchObject({ ok: true });
+    expect(deny({ kind: 'deny' })).toMatchObject({ ok: false, error: { target: 'check.reason' } });
+    expect(deny({ kind: 'deny', reason: '  ' })).toMatchObject({ ok: false, error: { target: 'check.reason' } });
+    expect(deny({ kind: 'deny', reason: 'x'.repeat(HOOK_TEXT_MAX + 1) })).toMatchObject({ ok: false, error: { target: 'check.reason' } });
+    expect(deny({ kind: 'deny', reason: 'No.', tools: ['doc.write'] })).toMatchObject({ ok: false });
   });
 
   it('refuses a handler that is not a check, and says a project file holds only checks', () => {
