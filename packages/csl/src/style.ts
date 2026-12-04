@@ -319,6 +319,10 @@ class Reader {
         const value = attr(child, name);
         if (value === undefined) continue;
         const values = value.split(/\s+/).filter(Boolean);
+        if (values.length === 0) {
+          this.refuse('missing-attribute', name, branchAt, `The ${name} condition has no value.`);
+          continue;
+        }
         if (name === 'variable' || name === 'is-numeric' || name === 'is-uncertain-date') for (const v of values) this.variable(v, branchAt);
         if (name === 'position') for (const v of values) if (!POSITIONS.includes(v)) this.refuse('unsupported-value', `position="${v}"`, branchAt, `"${v}" is not a CSL position.`);
         if (name === 'type') for (const v of values) if (!ITEM_TYPES.has(v)) this.refuse('unsupported-value', `type="${v}"`, branchAt, `"${v}" is not a CSL item type.`);
