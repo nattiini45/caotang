@@ -364,7 +364,9 @@ One design note from a critique on #418: on fresh Modern Home, the three-intent 
 - **The bottom ornament reorders** by `prominence.views` and never drops a view. `orderViews` already does exactly this, so this is the one wiring change in `Workspace`.
 - **The Codex view shows the hall's label** — `Sources`, `Terms`, `Parties` — in its heading and its type chips. Two of those words (`Sources`, `Terms`) are the real types' own names and need only translation; the rest come from `codexTypeLabels` and never touch the stored type.
 - **⋯ and the palette keep every entry**, ordered by `prominence.newKinds` and the hall's own prominence for the actions it names. Nothing is removed from either.
-- **Compile lists the hall's formats first.** Every format stays offered; the first group is the hall's. This is the smallest useful prominence item and the one a Study writer notices immediately.
+- **Compile lists the hall's formats first.** Every format stays offered; the hall's own formats lead each group of the compile dialog, in its order, and everything else follows in the base order (`ExportDialog`, `prominence.compileFormats`). This is the smallest useful prominence item and the one a Study writer notices immediately.
+- **Where the order comes from.** `app/hall-model.ts` fetches the project's definition once per session from `halls/<id>.json`, beside the app's own page, and parses it with `packages/halls` on demand. `Workspace` reads it and passes `prominence.views` and `prominence.newKinds` into the existing seams (`ShellRegions.viewOrder`, `ShellCreate.order`), and `Binder` passes the kinds into `newGroups`. A hall-less project fetches nothing and keeps every base order; a definition that is missing or refused leaves the base order rather than half-applying.
+- **The labels are the manifest's, not the definition's.** The definition proposes labels a starter writes; the project's `codexTypeLabels` are what every panel, filter and picker shows, through `typeLabel`.
 
 ### 6.2 Classic
 

@@ -371,6 +371,16 @@
     "descriptionVersion": 1
   },
   {
+    "id": "tool.coherence.brief",
+    "sha256": "8a2f2eea0c89ca8335aeef63f9bc01ba1629da44550867d11fa0dc9f21a9e8aa",
+    "descriptionVersion": 1
+  },
+  {
+    "id": "tool.coherence.apply",
+    "sha256": "5f60e37c1d6c2e66033ad03cb335ec99f7ba31d2c0448108367e1c989eb57d84",
+    "descriptionVersion": 2
+  },
+  {
     "id": "tool.dialogue.brief",
     "sha256": "73a9cab6abdfced893b47ca7caa2814b64fccb9559091e774b642d4588cc33b6",
     "descriptionVersion": 1

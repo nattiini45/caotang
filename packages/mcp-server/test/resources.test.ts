@@ -291,6 +291,8 @@ describe('what a log row changes', () => {
       expect(codex.updated).toEqual(expect.arrayContaining(['caotang://codex', `caotang://codex/${ELENA}`, `caotang://codex/${KESTREL}`]));
       // A declaration that touches only coherence.json still refreshes the timeline, and nothing else.
       expect(changeOf(state, [row('coherence.setSceneMeta', STORM)])).toEqual({ updated: ['caotang://timeline', 'caotang://timeline.csv'], listChanged: false });
+      expect(changeOf(state, [row('coherence.apply')])).toEqual({ updated: ['caotang://timeline', 'caotang://timeline.csv'], listChanged: false });
+      expect(changeOf(state, [row('continuity.apply')])).toEqual({ updated: ['caotang://timeline', 'caotang://timeline.csv'], listChanged: false });
       expect(changeOf(state, [row('view.setScroll', STORM), row('export.compile')])).toEqual({ updated: [], listChanged: false });
       // A folder has no body of its own.
       expect(changeOf(state, [row('doc.write', CHAPTER_ONE)]).updated).not.toContain(docUri(CHAPTER_ONE));

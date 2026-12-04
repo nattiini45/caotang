@@ -87,11 +87,11 @@ const PICTURE_LISTING: ReadonlySet<string> = new Set(['asset.import', 'asset.imp
  * coherence file, so they refresh `caotang://timeline` and `caotang://timeline.csv`. (`timeline.apply` needs no entry
  * here: it is not a `coherence.` command, so it reaches the project resources below and the timeline with them.)
  */
-const TIMELINE_ONLY: ReadonlySet<string> = new Set(['coherence.setSceneMeta', 'coherence.scan', 'coherence.setFindingStatus']);
+const TIMELINE_ONLY: ReadonlySet<string> = new Set(['coherence.setSceneMeta', 'coherence.scan', 'coherence.setFindingStatus', 'continuity.apply', 'coherence.apply']);
 
 /** The commands that change nothing a resource shows: the view's state, exports, the coherence file, external tools, skills. */
 function leavesResourcesAlone(command: string): boolean {
-  return /^(view|export|coherence|mcp|skill|recipe)\./u.test(command);
+  return /^(view|export|coherence|continuity|mcp|skill|recipe)\./u.test(command);
 }
 
 /**

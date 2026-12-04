@@ -348,7 +348,7 @@ describe('the model-call count', () => {
 
 describe('the phrase table', () => {
   it('has a phrase for every tool the app can plan, extension rows included', () => {
-    const hostOnly = new Set(['scene.brief', 'scene.apply', 'shots.brief', 'shots.apply', 'dialogue.brief', 'dialogue.apply', 'synopsis.brief', 'synopsis.apply', 'prompt.brief', 'prompt.apply', 'continuity.brief', 'continuity.apply']);
+    const hostOnly = new Set(['scene.brief', 'scene.apply', 'shots.brief', 'shots.apply', 'dialogue.brief', 'dialogue.apply', 'synopsis.brief', 'synopsis.apply', 'prompt.brief', 'prompt.apply', 'continuity.brief', 'continuity.apply', 'coherence.brief', 'coherence.apply']);
     const listed = makeHarness().tools().map((tool) => tool.name).filter((name) => !hostOnly.has(name));
     expect(listed.length).toBeGreaterThanOrEqual(26);
     for (const name of listed) {

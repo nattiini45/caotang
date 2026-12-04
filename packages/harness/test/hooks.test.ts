@@ -39,6 +39,7 @@ import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { createSynopsisBriefPorts, synopsisHookProse, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { promptHookProse, promptToolEntries } from '../src/tools/prompt-external.js';
 import { continuityHookProse, continuityToolEntries, createContinuityBriefPorts } from '../src/tools/continuity-external.js';
+import { coherenceHookProse, coherenceToolEntries, createCoherenceBriefPorts } from '../src/tools/coherence-external.js';
 import { CHAPTER_ONE, ENTRY, ENTRY_TWO, LANDING, OPENED, STORM, clock, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
 
 let ids = 0;
@@ -199,6 +200,20 @@ describe('the prose a call would write', () => {
     expect(() => proseOf('continuity.apply', { briefId: 'b', reply: escaped })).toThrow('the hook cannot read');
   });
 
+  it('reads a coherence.apply reply as the findings it records, never the raw JSON', () => {
+    const extraction = { 'n_BEACH00001': JSON.stringify({ spans: [{ docId: 'n_BEACH00001', from: 0, to: 4, quote: '\u0053uddenly fog.', category: 'factual', note: '\u0053uddenly extracted.', extra: '\u0053uddenly unknown.' }] }) };
+    const verification = [JSON.stringify({ verdicts: [{ pairId: 'p1', verdict: 'contradictory', reasoning: '\u0053uddenly inconsistent.', evidence: [], factGroup: { entity: 'Elena', attribute: 'arrival' }, extra: '\u0053uddenly ignored.' }] })];
+    const prose = coherenceHookProse({ briefId: 'b', extraction, verification });
+    expect(prose).toContain('Suddenly fog.');
+    expect(prose).toContain('Suddenly inconsistent.');
+    expect(prose).not.toContain('Suddenly extracted.');
+    expect(prose).not.toContain('Suddenly unknown.');
+    expect(prose).not.toContain('Suddenly ignored.');
+    expect(coherenceHookProse({ briefId: 'b', extraction: { 'n_BEACH00001': `\`\`\`json\n${extraction['n_BEACH00001']}\n\`\`\`` } })).toContain('Suddenly fog.');
+    expect(() => coherenceHookProse({ briefId: 'b', extraction: { 'n_BEACH00001': 'not json' } })).toThrow('the hook cannot read');
+    expect(() => proseOf('coherence.apply', { briefId: 'b', extraction, verification })).toThrow('the hook cannot read');
+  });
+
   it('is every string of an external tool\'s arguments', () => {
     expect(proseOf('mcp__s_ABC__write', { page: { title: 'T', blocks: ['a', 'b'] } })).toBe('T\na\nb');
   });
@@ -282,7 +297,7 @@ describe('the text a native write tool writes', () => {
     createHookRunner([pattern(['suddenly'], { onBlock: 'block', failClosed: true, ...over })], { state }).run({ event: 'tool.before', tool, params, affected: [] });
 
   it('lists a row for every write tool, and every free string of its params is read or set aside, so a new tool cannot go unguarded', () => {
-    const tools = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries()]) }).tools();
+    const tools = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries(), ...coherenceToolEntries()]) }).tools();
     const free = (schema: unknown, at: string, out: string[]): string[] => {
       if (typeof schema !== 'object' || schema === null) return out;
       const node = schema as Record<string, unknown>;
@@ -849,8 +864,8 @@ describe('a hook scoped to a draft tool', () => {
       state,
       ports: 'external',
       externalWrites: true,
-      externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createContinuityBriefPorts({ ledger, now: clock.now }) },
-      additionalEntries: new Map([...synopsisToolEntries(), ...continuityToolEntries()]),
+      externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createContinuityBriefPorts({ ledger, now: clock.now }), ...createCoherenceBriefPorts({ ledger, now: clock.now }) },
+      additionalEntries: new Map([...synopsisToolEntries(), ...continuityToolEntries(), ...coherenceToolEntries()]),
       clock: clock.now,
       hooks,
     });
@@ -896,6 +911,31 @@ describe('a hook scoped to a draft tool', () => {
     const applyWith = brief('continuity.brief', { scope: [LANDING], aspects: ['timeline'] });
     const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: '\u0053uddenly, the dates disagree.' }] });
     const error = refusalOf(run(harness, 'continuity.apply', { ...applyWith, reply }));
+    expect(codeOf(error)).toBe('hook_blocked');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+  });
+
+  it('also holds coherence.apply, reading decoded extraction and verification rather than their JSON escapes', () => {
+    const { state, harness, brief } = host([pattern(['suddenly'], { matcher: { tools: ['coherence.review'] }, onBlock: 'block' })]);
+    const applyWith = brief('coherence.brief', { scope: { mode: 'full' }, categories: ['factual'] });
+    const extraction = {
+      [LANDING]: JSON.stringify({ spans: [{ docId: LANDING, from: 0, to: 30, quote: 'The ferry was late, as always.', category: 'factual', note: 'ferry timing' }] }),
+      [STORM]: JSON.stringify({ spans: [{ docId: STORM, from: 12, to: 28, quote: 'The lamp failed.', category: 'factual', note: 'lamp state' }] }),
+    };
+    expect(run(harness, 'coherence.apply', { ...applyWith, extraction }).ok).toBe(true);
+    const verification = JSON.stringify({
+      verdicts: [{
+        pairId: 'p1',
+        verdict: 'contradictory',
+        reasoning: '\u0053uddenly, the dates disagree.',
+        evidence: [
+          { docId: LANDING, from: 0, to: 30, quote: 'The ferry was late, as always.' },
+          { docId: STORM, from: 12, to: 28, quote: 'The lamp failed.' },
+        ],
+        factGroup: { entity: 'Elena', attribute: 'arrival' },
+      }],
+    });
+    const error = refusalOf(run(harness, 'coherence.apply', { ...applyWith, extraction, verification: [verification] }));
     expect(codeOf(error)).toBe('hook_blocked');
     expect(state.coherence?.findings ?? []).toEqual([]);
   });

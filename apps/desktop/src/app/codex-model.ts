@@ -41,6 +41,11 @@ export const TYPE_LABELS: Readonly<Record<string, string>> = {
   authority: 'Authority',
 };
 
+/** A type's word in this project: the hall's own label when it set one (halls.md §4.1), else the type's name. The stored type never changes. */
+export function typeLabel(type: string, labels: Readonly<Record<string, string>> = {}): string {
+  return labels[type] ?? TYPE_LABELS[type] ?? type;
+}
+
 /** codex.md §5's four states, in the order §5 lists them. */
 export const POLICY_ORDER: readonly CodexIncludePolicy[] = ['always', 'detected', 'manual', 'never'];
 
@@ -101,7 +106,7 @@ export interface CodexGroup {
  * group the names are in alphabetical order in the project language (D9), case-insensitively and with numbers by value, so
  * the list reads top to bottom.
  */
-export function groupByType(entries: readonly CodexEntry[], projectLanguage?: string): CodexGroup[] {
+export function groupByType(entries: readonly CodexEntry[], projectLanguage?: string, labels: Readonly<Record<string, string>> = {}): CodexGroup[] {
   const names = namesCollator(projectLanguage);
   const rank = (type: string): number => {
     const at = CODEX_TYPE_ORDER.indexOf(type);
@@ -119,7 +124,7 @@ export function groupByType(entries: readonly CodexEntry[], projectLanguage?: st
     if (last !== undefined && last.type === entry.type) {
       last.entries.push(entry);
     } else {
-      groups.push({ type: entry.type, label: TYPE_LABELS[entry.type] ?? entry.type, entries: [entry] });
+      groups.push({ type: entry.type, label: typeLabel(entry.type, labels), entries: [entry] });
     }
   }
   return groups;

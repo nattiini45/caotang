@@ -93,6 +93,8 @@ export interface BinderProps {
   readonly onAgentIntent: (intent: string) => void;
   /** The one New (app/new-menu.ts): Classic's **New document ▾** lists it (#481). Modern's own **+ New** is in the top ornament. */
   readonly onNew?: (kind: NewKind) => void;
+  /** A hall's preferred order of the New kinds (halls.md §6.2); none keeps the base order, and nothing is removed. */
+  readonly newOrder?: readonly string[];
 }
 
 interface Hover {
@@ -111,7 +113,7 @@ type Picker =
 
 export function Binder(props: BinderProps): ReactNode {
   useLingui();
-  const { session, renaming, onRename, onAskDelete, onShowCenter, onOpened, onFocusSynopsis, onAgentIntent, onNew } = props;
+  const { session, renaming, onRename, onAskDelete, onShowCenter, onOpened, onFocusSynopsis, onAgentIntent, onNew, newOrder } = props;
   useSession(session);
   const narrow = useNarrow();
   const report = useReport();
@@ -710,7 +712,7 @@ export function Binder(props: BinderProps): ReactNode {
         <Menu
           label={t`New`}
           anchor={newMenu}
-          items={newGroups().flatMap((group, at) =>
+          items={newGroups(newOrder).flatMap((group, at) =>
             group.entries.map((entry, index) => ({
               key: entry.testId,
               label: entry.label,

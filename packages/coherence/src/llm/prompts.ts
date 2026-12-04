@@ -64,6 +64,11 @@ function extractionSchema(categories: readonly LlmCategory[]): Readonly<Record<s
   };
 }
 
+/** The Stage 1 reply contract for a category set. */
+export function extractionOutputSchema(categories: readonly LlmCategory[]): Readonly<Record<string, unknown>> {
+  return extractionSchema(categories);
+}
+
 /**
  * Stage 1, one call per document. The model gets the focus document's text with
  * its codex and story-so-far layers, and returns the statements that a later
@@ -153,6 +158,11 @@ function verificationSchema(): Readonly<Record<string, unknown>> {
       },
     },
   };
+}
+
+/** The Stage 2 reply contract. */
+export function verificationOutputSchema(): Readonly<Record<string, unknown>> {
+  return verificationSchema();
 }
 
 /**
