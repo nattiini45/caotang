@@ -139,6 +139,6 @@ cite
 <<===== CITATIONS =====<<
 
 >>===== RESULT =====>>
-cite 1: chap. 14-16
+cite 1: chaps. 14-16
 locale en-US
 <<===== RESULT =====<<

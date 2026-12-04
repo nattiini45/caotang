@@ -30,6 +30,9 @@ export function isNumeric(value: string | undefined): boolean {
 }
 
 function ordinalTerm(termOf: (name: string) => Term | undefined, value: number): string {
+  // A locale may spell 11th to 13th itself (`ordinal-11` …); only then does the generic term apply.
+  const teens = value % 100 >= 11 && value % 100 <= 13 ? termOf(`ordinal-${String(value % 100)}`)?.single : undefined;
+  if (teens !== undefined) return teens;
   if (value % 100 >= 11 && value % 100 <= 13) return termOf('ordinal')?.single ?? 'th';
   const byLast: Record<string, string> = { '1': 'ordinal-01', '2': 'ordinal-02', '3': 'ordinal-03' };
   const key = byLast[String(value % 10)];
@@ -96,7 +99,9 @@ export function formatRange(value: string, format: string | undefined): string {
   const aNum = Number(a);
   const bNum = Number(b);
   if (!Number.isInteger(aNum) || !Number.isInteger(bNum)) return `${a}–${b}`;
-  if (a.length !== b.length || aNum < 100 || aNum % 100 === 0 || aNum >= 1100) return `${a}–${b}`;
+  // Chicago writes the end in full when the widths differ, when the first number is a whole hundred, and otherwise keeps
+  // every digit from the first one that differs, two at the least (321–28, 1087–89, 11564–615).
+  if (a.length !== b.length || aNum % 100 === 0) return `${a}–${b}`;
   let i = 0;
   while (i < b.length - 2 && a[i] === b[i]) i += 1;
   return `${a}–${b.slice(i)}`;

@@ -148,17 +148,13 @@ function variableText(ctx: Context, name: string, form: 'long' | 'short'): strin
     return n === undefined ? undefined : String(n);
   }
   if (name === 'year-suffix') return ctx.citation?.yearSuffix;
-  if (name.endsWith('-short')) {
-    const base = ctx.item.fields[name.slice(0, -'-short'.length)];
-    if (base !== undefined) return base;
-  }
-  const value = ctx.item.fields[name];
-  if (value !== undefined) return value;
-  if (form === 'short') {
-    const short = ctx.item.fields[`${name}-short`];
+  // The short field comes first for a short request, whether the style asked for `title-short` or `title` with `form="short"`.
+  const base = name.endsWith('-short') ? name.slice(0, -'-short'.length) : name;
+  if (form === 'short' || name.endsWith('-short')) {
+    const short = ctx.item.fields[`${base}-short`];
     if (short !== undefined) return short;
   }
-  return undefined;
+  return ctx.item.fields[base];
 }
 
 function numericValue(ctx: Context, name: string): string | undefined {
@@ -242,8 +238,10 @@ function renderLabel(ctx: Context, node: LabelNode, nameCount = 1, asNameVariabl
   const variable = node.variable === 'locator' ? (ctx.citation?.locatorLabel ?? 'page') : node.variable ?? asNameVariable ?? 'page';
   const present = node.variable === undefined ? true : variablePresent(ctx, node.variable);
   if (node.variable !== undefined) noteCall(ctx, !present);
-  // A standalone label is about the value it names: `vol. 2` asks for the singular term, `vols. 2-3` the plural.
-  const count = asNameVariable === undefined ? countOf(ctx, variable, nameCount) : nameCount;
+  // A standalone label is about the value it names: `vol. 2` asks for the singular term, `vols. 2-3` the plural. A locator
+  // label counts the citation's locator, not the item's own page range.
+  const countSource = node.variable === 'locator' ? 'locator' : variable;
+  const count = asNameVariable === undefined ? countOf(ctx, countSource, nameCount) : nameCount;
   const isPlural = labelIsPlural(node.plural, count);
   const text = asNameVariable !== undefined && node.variable === undefined
     ? nameTerm(ctx, asNameVariable, isPlural, node.form)
@@ -274,7 +272,7 @@ function renderNumber(ctx: Context, node: NumberNode): Piece[] {
   const format = node.variable === 'page' || node.variable === 'locator' ? nameOption(undefined, 'page-range-format', ctx.optionSources) : undefined;
   const ranged = format === undefined ? raw : formatRange(raw, format);
   const text = node.form === 'numeric' ? ranged : formatNumberValue(ranged, node.form, (name, form) => termOf(ctx.locales, name, form));
-  return decorate([{ text, marks: NO_MARKS }], node.attrs);
+  return decorate([{ text, marks: NO_MARKS }], node.attrs, quotesOf(ctx));
 }
 
 function renderDateNode(ctx: Context, node: DateNode): Piece[] {
@@ -282,7 +280,7 @@ function renderDateNode(ctx: Context, node: DateNode): Piece[] {
   noteCall(ctx, date === undefined);
   if (date === undefined) return [];
   const locale: DateLocale = { dates: dateFormatsOf(ctx), term: (name, form) => termOf(ctx.locales, name, form) };
-  return renderDate(node, dateOf(date), locale);
+  return renderDate(node, dateOf(date), locale, quotesOf(ctx));
 }
 
 /**
@@ -335,7 +333,7 @@ function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
   const suppress = ctx.suppressAuthor === true && node.variables.includes('author');
   if (!suppress && ctx.authorSubstitute !== undefined && node.variables.includes('author') && (ctx.item.names['author'] ?? []).length > 0) {
     noteCall(ctx, false);
-    return decorate([{ text: ctx.authorSubstitute, marks: NO_MARKS }], node.attrs);
+    return decorate([{ text: ctx.authorSubstitute, marks: NO_MARKS }], node.attrs, quotesOf(ctx));
   }
   for (const variable of node.variables) {
     if (suppress && variable === 'author') continue;
@@ -359,7 +357,7 @@ function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
     const substituted = substituteFor(ctx, node);
     if (substituted.length === 0) return [];
     // A substitute takes the names node's formatting, and its label does not apply.
-    return decorate(substituted, node.attrs);
+    return decorate(substituted, node.attrs, quotesOf(ctx));
   }
   const withLabels: Piece[][] = [];
   groups.forEach((group, index) => {
@@ -369,7 +367,7 @@ function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
   });
   const body = joinPieces(withLabels, namesDelimiter);
   ctx.captureNames?.(textOf(body));
-  return decorate(body, node.attrs);
+  return decorate(body, node.attrs, quotesOf(ctx));
 }
 
 /**
@@ -405,7 +403,7 @@ function renderGroup(ctx: Context, node: { readonly children: readonly StyleNode
   ctx.groups.pop();
   if (frame.calls > 0 && frame.nonEmpty === 0) return [];
   if (parts.length === 0) return [];
-  return decorate(joinPieces(parts, node.attrs['delimiter'] ?? ''), node.attrs);
+  return decorate(joinPieces(parts, node.attrs['delimiter'] ?? ''), node.attrs, quotesOf(ctx));
 }
 
 function renderMacro(ctx: Context, name: string): Piece[] {

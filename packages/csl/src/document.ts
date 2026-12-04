@@ -5,6 +5,7 @@
  */
 
 import { textOf, type Piece } from './run.js';
+import { namesKey } from './names.js';
 import { localeSetFor, type LocaleSet, type LocaleSources } from './locale-set.js';
 import { decorateCluster, renderBibliographyEntry, renderCitation, renderCitationBody, sortEntries, type CitationOf, type Position } from './processor.js';
 import { termOf } from './locale-set.js';
@@ -113,6 +114,8 @@ export function renderDocument(style: Style, requests: readonly CitationRequest[
       ...(request.suppressAuthor === true ? { suppressAuthor: true } : {}),
       ...(numbers.has(request.item.id) ? { number: numbers.get(request.item.id) } : {}),
       ...(yearSuffixes.has(request.item.id) ? { yearSuffix: yearSuffixes.get(request.item.id) } : {}),
+      // A citation the pass disambiguated is the one `disambiguate="true"` branches render for.
+      ...(yearSuffixes.has(request.item.id) ? { disambiguate: true } : {}),
       ...(firstNotes.has(request.item.id) ? { firstNoteNumber: firstNotes.get(request.item.id) } : {}),
     };
     citations.push({
@@ -202,14 +205,10 @@ function renderBibliography(style: Style, requests: readonly CitationRequest[], 
   const out: RenderedEntry[] = [];
   let previousAuthors = '';
   for (const entry of sorted) {
-    let authors = '';
-    let pieces = renderBibliographyEntry(entry.item, {
-      ...render,
-      captureNames: (text) => {
-        if (authors === '') authors = text;
-      },
-    }).pieces;
-    if (substitute !== undefined && substitute !== '' && authors !== '' && authors === previousAuthors) {
+    // Two different authors can render the same short form (`Example`), so the comparison is of the names themselves.
+    const authors = namesKey(entry.item.names['author']);
+    let pieces = renderBibliographyEntry(entry.item, { ...render }).pieces;
+    if (substitute !== undefined && substitute !== '' && authors !== '[]' && authors !== '' && authors === previousAuthors) {
       // The dash stands where the author names would, not in front of the whole entry.
       pieces = renderBibliographyEntry(entry.item, { ...render, authorSubstitute: substitute }).pieces;
     }

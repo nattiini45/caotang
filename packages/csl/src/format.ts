@@ -59,8 +59,12 @@ export function applyCase(text: string, textCase: string | undefined): string {
 const PUNCTUATION = '.,;:!?';
 
 /** Whether `a` ends and `b` starts with the same punctuation mark, which CSL writes once (\`2nd ed.\` + \`. \` is \`2nd ed. \`). */
+const CLOSING_QUOTES = '\u201d\u2019"\'';
+
 function repeats(a: string, b: string): boolean {
-  const last = a.charAt(a.length - 1);
+  let trimmed = a;
+  while (trimmed !== '' && CLOSING_QUOTES.includes(trimmed.charAt(trimmed.length - 1))) trimmed = trimmed.slice(0, -1);
+  const last = trimmed.charAt(trimmed.length - 1);
   return last !== '' && last === b.charAt(0) && PUNCTUATION.includes(last);
 }
 
@@ -71,12 +75,30 @@ export interface QuoteSettings {
   readonly punctuationInQuote?: boolean;
 }
 
+/**
+ * `text-case` for a node the renderer has already built, applied to the whole of it: `capitalize-first` and `sentence` are
+ * about a passage's first word, so applying them piece by piece would capitalise (or lower) every child of a group.
+ */
+export function casePieces(pieces: readonly Piece[], textCase: string | undefined): Piece[] {
+  if (textCase === undefined) return [...pieces];
+  if (textCase !== 'capitalize-first' && textCase !== 'sentence') {
+    return pieces.map((piece) => ({ text: applyCase(piece.text, textCase), marks: piece.marks }));
+  }
+  const whole = pieces.map((piece) => piece.text).join('');
+  const changed = applyCase(whole, textCase);
+  let offset = 0;
+  return pieces.map((piece) => {
+    const segment = changed.slice(offset, offset + piece.text.length);
+    offset += piece.text.length;
+    return { text: segment, marks: piece.marks };
+  });
+}
+
 /** A style's formatting attributes made real, then its affixes: `prefix + quotes + content + quotes + suffix`, and empty in, empty out. */
 export function decorate(pieces: readonly Piece[], attrs: Attrs, quotes?: QuoteSettings): Piece[] {
   let out = [...pieces];
   if (out.length === 0) return out;
-  const textCase = attrs['text-case'];
-  if (textCase !== undefined) out = out.map((piece) => ({ text: applyCase(piece.text, textCase), marks: piece.marks }));
+  out = casePieces(out, attrs['text-case']);
   if (attrs['strip-periods'] === 'true') out = out.map((piece) => ({ text: piece.text.replace(/\./g, ''), marks: piece.marks }));
   out = markPieces(out, attrs);
   if (attrs['quotes'] === 'true' && quotes !== undefined) {
@@ -98,9 +120,13 @@ export function decorate(pieces: readonly Piece[], attrs: Attrs, quotes?: QuoteS
     const moveable = quotes?.punctuationInQuote === true && attrs['quotes'] === 'true' && last !== undefined && last.text.endsWith(quotes.close);
     if (moveable && last !== undefined && quotes !== undefined) {
       const match = /^([,.])(.*)$/s.exec(suffix);
-      if (match !== null) {
-        const quote = quotes.close;
-        out[out.length - 1] = { text: `${last.text.slice(0, -quote.length)}${match[1] ?? ''}${quote}`, marks: last.marks };
+      const quote = quotes.close;
+      const content = last.text.slice(0, -quote.length);
+      // The content may already end in that punctuation (`A title.` + `.`), and then it is written once.
+      if (match !== null && !content.endsWith(match[1] ?? '')) {
+        out[out.length - 1] = { text: `${content}${match[1] ?? ''}${quote}`, marks: last.marks };
+        rest = match[2] ?? '';
+      } else if (match !== null) {
         rest = match[2] ?? '';
       }
     }

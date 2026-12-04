@@ -80,12 +80,18 @@ function nameParts(name: CslName, options: { readonly form: string; readonly ini
   let given = options.form === 'short' ? '' : (name.given ?? '');
   const dropping = name['dropping-particle'] ?? '';
   if (options.initialize && given !== '') {
-    given = given
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((word) => (/^\p{Lu}/u.test(word) || (options.initializeWith === '' && /^\p{L}/u.test(word)) ? word.charAt(0).toLocaleUpperCase('en') + options.initializeWith : word))
-      .join('')
-      .trimEnd();
+    const initialiseWord = (word: string): string => {
+      if (!/^\p{Lu}/u.test(word) && !(options.initializeWith === '' && /^\p{L}/u.test(word))) return word;
+      // A hyphenated given name keeps both initials: `Jean-Luc` is `J.-L.`, not `J.`.
+      return word
+        .split('-')
+        .map((part, index) => (index === 0 ? part.charAt(0).toLocaleUpperCase('en') + options.initializeWith : `-${part.charAt(0).toLocaleUpperCase('en')}${options.initializeWith}`))
+        .join('')
+        // The initial before the hyphen keeps the hyphen against it (`J.-L.`), not after the initialisation mark.
+        .replace(/\s+-(?=\p{L})/gu, '-')
+        .trimEnd();
+    };
+    given = given.split(/\s+/).filter(Boolean).map(initialiseWord).join(' ').trimEnd();
   }
   const natural = options.asSortOrder ? given : [given, dropping].filter((part) => part !== '').join(' ');
   return { family, given: natural, literal: '' };
@@ -158,7 +164,11 @@ export function renderNames(names: readonly CslName[], node: NamesNode, context:
     } else {
       const term = node.etAl?.['term'] ?? 'et-al';
       const delimiterBefore = nameOption(node.etAl, 'delimiter-precedes-et-al', sources) ?? 'contextual';
-      const useDelimiter = delimiterBefore === 'always' || (delimiterBefore === 'contextual' && shownNames.length > 1);
+      const previousIndex = shownNames.length - 1;
+      const previousInverted = sortOrder === 'all' || (sortOrder === 'first' && previousIndex === 0);
+      const useDelimiter = delimiterBefore === 'always'
+        || (delimiterBefore === 'after-inverted-name' && previousInverted)
+        || (delimiterBefore === 'contextual' && shownNames.length > 1);
       pieces.push({ text: `${useDelimiter ? nameDelimiter : ' '}${term === 'et-al' ? (context.term('et-al')?.single ?? 'et al.') : term}`, marks: NO_MARKS });
     }
     return { pieces, shown: shownNames.length + (useLast ? 1 : 0), total: names.length };
@@ -167,8 +177,11 @@ export function renderNames(names: readonly CslName[], node: NamesNode, context:
   const andOption = nameOption(node.name, 'and', sources);
   if (shownNames.length > 1 && (andOption === 'text' || andOption === 'symbol')) {
     const delimiterBefore = nameOption(node.name, 'delimiter-precedes-last', sources) ?? 'contextual';
+    // `after-inverted-name` follows the name just before the last one, which is the one a separator would follow.
+    const previousIndex = shownNames.length - 2;
+    const previousInverted = sortOrder === 'all' || (sortOrder === 'first' && previousIndex === 0);
     const useDelimiter = delimiterBefore === 'always'
-      || (delimiterBefore === 'after-inverted-name' && sortOrder !== 'never')
+      || (delimiterBefore === 'after-inverted-name' && previousInverted)
       || (delimiterBefore === 'contextual' && shownNames.length > 2);
     const word = andWord(context, andOption === 'symbol');
     // The delimiter before the last name is the piece just before it.
@@ -178,6 +191,12 @@ export function renderNames(names: readonly CslName[], node: NamesNode, context:
     }
   }
   return { pieces, shown: shownNames.length, total: names.length };
+}
+
+/** A name list as a stable key, for comparing two items' authors by identity rather than by their rendered text. */
+export function namesKey(names: readonly CslName[] | undefined): string {
+  if (names === undefined) return '';
+  return JSON.stringify(names.map((name) => [name.literal ?? '', name.family ?? '', name.given ?? '', name['dropping-particle'] ?? '', name['non-dropping-particle'] ?? '', name.suffix ?? '']));
 }
 
 /** A `cs:label`'s plural decision: `contextual` follows the count, `always` and `never` do not. */

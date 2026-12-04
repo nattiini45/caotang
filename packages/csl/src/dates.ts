@@ -6,7 +6,7 @@
 import type { Term } from './locale.js';
 import type { Attrs, DateNode, DatePart } from './style.js';
 import type { CslDate } from './item.js';
-import { decorate } from './format.js';
+import { decorate, type QuoteSettings } from './format.js';
 import { NO_MARKS, type Piece } from './run.js';
 
 export interface DateLocale {
@@ -62,7 +62,8 @@ function formatPart(part: DatePart, value: number, locale: DateLocale): string {
   }
   if (form === 'ordinal') {
     // The day's own ordinal term first (`1st`, `2nd`, `3rd`), the 11th-to-13th exception next, then the generic term.
-    const specific = value % 100 >= 11 && value % 100 <= 13 ? undefined : locale.term(`ordinal-${String(value % 10).padStart(2, '0')}`)?.single;
+    const teens = value % 100 >= 11 && value % 100 <= 13 ? locale.term(`ordinal-${String(value % 100)}`)?.single : undefined;
+    const specific = teens ?? (value % 100 >= 11 && value % 100 <= 13 ? undefined : locale.term(`ordinal-${String(value % 10).padStart(2, '0')}`)?.single);
     return `${value}${specific ?? locale.term('ordinal')?.single ?? 'th'}`;
   }
   if (form === 'numeric-leading-zeros') return String(value).padStart(2, '0');
@@ -94,9 +95,9 @@ function joinPieces(a: readonly Piece[], b: readonly Piece[], delimiter: string)
  * A range is written once when every shown part agrees and as `start–end` when it does not, split at the finest part that
  * differs, as CSL 1.0.2 asks.
  */
-export function renderDate(node: DateNode, date: ReadDate, locale: DateLocale): Piece[] {
+export function renderDate(node: DateNode, date: ReadDate, locale: DateLocale, quotes?: QuoteSettings): Piece[] {
   if (date.literal !== undefined) {
-    return decorate([{ text: date.literal, marks: NO_MARKS }], node.attrs);
+    return decorate([{ text: date.literal, marks: NO_MARKS }], node.attrs, quotes);
   }
   const limit = limitedBy(node.attrs);
   const own = node.parts.length > 0 ? node.parts : undefined;
@@ -109,5 +110,5 @@ export function renderDate(node: DateNode, date: ReadDate, locale: DateLocale): 
     ? renderParts(kept, date, 'start', locale)
     : joinPieces(renderParts(kept, date, 'start', locale), renderParts(kept, date, 'end', locale), '–');
   if (body.length === 0) return [];
-  return decorate(body, node.attrs);
+  return decorate(body, node.attrs, quotes);
 }

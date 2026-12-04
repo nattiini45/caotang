@@ -68,17 +68,21 @@ mapped: **small caps become upper case** (which is what a small-caps setting loo
 **underline becomes `em`**, the house mark for emphasis. DIN 1505-2 is the only shipped style that asks for either.
 
 Formatting, text case, quotes, `strip-periods` and affixes apply as CSL orders them: `text-case` first, then
-`strip-periods`, then the style's marks, then the quotes, then the prefix and suffix. A doubled mark where two affixes meet
-(`2nd ed.` + `. `, `”` + `,`) is written once, as CSL's punctuation-in-quote and duplicate-punctuation rules ask. An empty
-render stays empty, affixes included.
+`strip-periods`, then the style's marks, then the quotes, then the prefix and suffix. `capitalize-first` and `sentence` act on
+the whole node rather than on each of its pieces, so a group's second child is not capitalised. A doubled mark where two
+affixes meet (`2nd ed.` + `. `, `”` + `,`) is written once, and under a locale with `punctuation-in-quote="true"` a suffix's
+comma or full stop moves inside the closing quote the node wrote — unless the content already ends in it. Every node kind
+that can carry affixes or quotes takes them, not only `cs:text`. An empty render stays empty, affixes included.
 
 §8 Names. `cs:names` with `cs:name`, `et-al`, `label` and `substitute`, with CSL 1.0.2's option inheritance: the `cs:name`
 attribute, then the `cs:names` node, then the section (`cs:citation` / `cs:bibliography`), then `cs:style`, then the
 locale's `cs:style-options`, then CSL's default. Initials follow `initialize-with` and only initialise a capitalised given
 name, `form="short"` drops the given name, `name-as-sort-order` writes `Family, Given`, the `and` term is the locale's `and`
-or its `symbol`, `delimiter-precedes-last` and `delimiter-precedes-et-al` decide the comma before it, `et-al-min` /
-`et-al-use-first` truncate (and their `subsequent` variants in a note style's later citations, beside `et-al-use-last`), and a
-name with only a `literal` part — an organisation — is kept whole. A `substitute` child that is a `cs:names` inherits the
+or its `symbol`, `delimiter-precedes-last` and `delimiter-precedes-et-al` decide the comma before it (and `after-inverted-name` follows the name
+just before the last one), `et-al-min` / `et-al-use-first` truncate (and their `subsequent` variants in a note style's later
+citations), `et-al-use-last` writes the last name after the delimiter and an ellipsis instead of the et-al term, `delimiter`
+and `sort-separator` are the list's and the inverted name's, a hyphenated given name keeps both initials (`J.-L.`), and a name
+with only a `literal` part — an organisation — is kept whole. A `substitute` child that is a `cs:names` inherits the
 parent's `cs:name`, `et-al` and `label` when it has none of its own, which is how a substituted author still gets the right
 form. A label whose term the locale leaves blank (`author` is blank in most locales) prints nothing, affixes included.
 
@@ -104,13 +108,16 @@ document-level rules live:
 
 - `citation-number` per item: from the `cs:citation` sort when the style sorts, otherwise the order items are first cited.
 - `position`: `ibid` when an item follows itself with no different locator, `ibid-with-locator` when the locator differs,
-  `subsequent` when it was cited earlier and `first` otherwise, for a `class="note"` style.
+  `near-note` when it was cited within the style's `near-note-distance` notes (CSL's default 5), `subsequent` for any other
+  repeat and `first` otherwise, for a `class="note"` style.
 - `first-reference-note-number`, from the note each item was first cited in.
 - A cluster: consecutive citations the writer wrote in one bracket share a `cluster`, are joined by the layout's delimiter
   and take the layout's affixes once — `(Author, 2020; Other, 2021)` — while a single citation keeps its own.
-- `disambiguate-add-year-suffix`: items whose rendered citation is identical take `a`, `b`, … in bibliography order.
-- The bibliography: deduplicated by item, sorted by the style's `cs:sort`, with `subsequent-author-substitute` replacing the
-  names of an entry whose author list repeats the one before.
+- `disambiguate-add-year-suffix`: items whose rendered citation is identical take `a`, `b`, … in bibliography order, and
+  those citations see `disambiguate="true"` so a style's disambiguation branch renders.
+- The bibliography: deduplicated by item, sorted by the style's `cs:sort`, with `subsequent-author-substitute` standing
+  where the names of an entry whose author list repeats the one before would be — compared by the names themselves, not their
+  rendered text, because two authors can both render as `Example`.
 
 What the document pass does not do is CSL's full disambiguation (`disambiguate-add-names` and `disambiguate-add-givenname`
 adding names one at a time until the citations differ). It is refused by name rather than approximated: a style asking for

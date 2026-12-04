@@ -166,7 +166,7 @@ cite
 <<===== CITATIONS =====<<
 
 >>===== RESULT =====>>
-cite 1: The made-up book p. 12-14
+cite 1: The made-up book pp. 12-14
 cite 2: A study of nothing sec. 7
 locale en-US
 <<===== RESULT =====<<
