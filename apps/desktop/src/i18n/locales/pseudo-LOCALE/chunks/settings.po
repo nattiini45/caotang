@@ -499,6 +499,11 @@ msgstr ""
 msgid "Also while Accept edits or Auto decides"
 msgstr ""
 
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Always refuse"
+msgstr ""
+
 #. Private Background model hook settings.
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "An after hook can warn you, but it cannot stop or undo the tool action."
@@ -1260,6 +1265,11 @@ msgstr ""
 #: apps/desktop/src/components/McpHookSettings.tsx
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "Event"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Every call to the tools this hook names fails, with your reason as the message. Name the tools above."
 msgstr ""
 
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
@@ -2136,6 +2146,11 @@ msgstr ""
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
 msgid "Reads run. Every write is refused and kept as a plan you can run later."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Reason"
 msgstr ""
 
 #. Interpolated values: cost, prompt, completion, requestsTotal
