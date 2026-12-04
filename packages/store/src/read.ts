@@ -171,6 +171,8 @@ const KNOWN_TOP_LEVEL = new Set([
   'disabledSkills',
   'macros',
   'agent',
+  'hall',
+  'codexTypeLabels',
   'timeline',
   'assets',
   'assetLinks',
