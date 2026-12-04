@@ -155,6 +155,7 @@ export const DECLARED_PARAMS: Readonly<Record<CommandName, readonly string[]>> =
   'hook.delete': ['hookId'],
   'codex.importBatch': ['entries', 'pages', 'parentId'],
   'binder.importTree': ['parentId', 'nodes', 'vocabulary', 'termColors', 'codex', 'pictures', 'goals'],
+  'hall.apply': ['hall', 'codexTypeLabels', 'nodes', 'vocabulary', 'recipes', 'instructions', 'hooks', 'filters', 'goal', 'codex'],
 };
 
 /** §9's three "various" rows, spelled out — asserted, not inferred. */

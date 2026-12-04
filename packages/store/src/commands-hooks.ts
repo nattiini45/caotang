@@ -38,7 +38,7 @@ function inverseCommand<N extends CommandName>(name: N, params: CommandParams[N]
 }
 
 /** A random hook id (`h_` and ten Crockford characters), unused in `taken`. Only drawn when the caller gave none. */
-function mintId(taken: ReadonlySet<string>): string {
+export function mintHookId(taken: ReadonlySet<string>): string {
   for (let attempt = 0; attempt < 16; attempt += 1) {
     const bytes = new Uint8Array(10);
     globalThis.crypto.getRandomValues(bytes);
@@ -75,7 +75,7 @@ function saveApply(clock: HookClock): HookApply<CommandParams['hook.save']> {
     if (existing === undefined && list.length >= HOOKS_MAX) {
       throw refusal('limit-exceeded', `a project holds at most ${HOOKS_MAX} hooks`, 'hook', 'delete a hook before saving another');
     }
-    const id = existing?.id ?? incoming.id ?? mintId(new Set(list.map((hook) => hook.id)));
+    const id = existing?.id ?? incoming.id ?? mintHookId(new Set(list.map((hook) => hook.id)));
     const next: ProjectHook = { ...structuredClone(incoming), id };
     if (existing !== undefined) {
       list[index] = next;

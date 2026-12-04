@@ -33,7 +33,7 @@ export interface AgentFilesClock {
 const bySlug = (a: MemoryFile, b: MemoryFile): number => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
 
 /** Puts `next` in the state and keeps the removals right: what it takes out is listed, and what it holds is not. `AGENTS.md` is read-only, so it is never listed. */
-function hold(state: ProjectState, next: AgentFiles): void {
+export function holdAgentFiles(state: ProjectState, next: AgentFiles): void {
   const before = new Set(Object.keys(agentFileTexts(state.agentFiles)));
   const after = new Set(Object.keys(agentFileTexts(next)));
   for (const path of before) if (!after.has(path) && path !== INSTRUCTIONS_FALLBACK) state.removedAgentFiles.add(path);
@@ -45,8 +45,8 @@ function instructionsApply(): AgentApply<ProjectSetInstructionsParams> {
   return (state, params, context: ApplyContext) => {
     const before = state.agentFiles;
     const created = before.instructions?.path !== INSTRUCTIONS_FILE;
-    hold(state, { ...before, instructions: { path: INSTRUCTIONS_FILE, text: params.text } });
-    context.undo.compensate(`restore ${INSTRUCTIONS_FILE}`, () => hold(state, before));
+    holdAgentFiles(state, { ...before, instructions: { path: INSTRUCTIONS_FILE, text: params.text } });
+    context.undo.compensate(`restore ${INSTRUCTIONS_FILE}`, () => holdAgentFiles(state, before));
     context.report({ affected: [], summary: `${created ? 'created' : 'changed'} ${INSTRUCTIONS_FILE}` });
     return { path: INSTRUCTIONS_FILE, created };
   };
@@ -67,8 +67,8 @@ function writeApply(clock: AgentFilesClock): AgentApply<MemoryWriteParams> {
       ...(agent && context.turnId !== undefined ? { sourceTurn: context.turnId } : {}),
     };
     const memory = [...before.memory.filter((held) => held.slug !== params.slug), note].sort(bySlug);
-    hold(state, { ...before, memory, index: memoryIndexOf(memory) });
-    context.undo.compensate(`restore the memory note “${params.title}”`, () => hold(state, before));
+    holdAgentFiles(state, { ...before, memory, index: memoryIndexOf(memory) });
+    context.undo.compensate(`restore the memory note “${params.title}”`, () => holdAgentFiles(state, before));
     context.report({ affected: [], summary: `${created ? 'saved' : 'updated'} the memory note “${params.title}”` });
     return { slug: params.slug, created, path: memoryPath(params.slug) };
   };
@@ -84,9 +84,9 @@ function forgetApply(): AgentApply<MemoryForgetParams> {
     const memory = before.memory.filter((held) => held.slug !== params.slug);
     // The index lists the notes that are left; with none left it goes too, as a project with no memory has no folder.
     const { index: _index, ...rest } = before;
-    hold(state, { ...rest, memory, declined, ...(memory.length === 0 ? {} : { index: memoryIndexOf(memory) }) });
+    holdAgentFiles(state, { ...rest, memory, declined, ...(memory.length === 0 ? {} : { index: memoryIndexOf(memory) }) });
     const title = note?.title ?? params.slug;
-    context.undo.compensate(`restore the memory note “${title}”`, () => hold(state, before));
+    context.undo.compensate(`restore the memory note “${title}”`, () => holdAgentFiles(state, before));
     context.report({ affected: [], summary: `forgot the memory note “${title}”` });
     return { slug: params.slug };
   };

@@ -44,6 +44,7 @@ import * as agentFileDescriptors from './descriptors-agent-files.js';
 import * as hookDescriptors from './descriptors-hooks.js';
 import * as codexImportDescriptors from './descriptors-codex-import.js';
 import * as importTreeDescriptors from './descriptors-import.js';
+import { hallApply } from './descriptors-halls.js';
 import * as macroDescriptors from './descriptors-macros.js';
 import { projectRestoreRun } from './descriptors-run-restore.js';
 import {
@@ -196,6 +197,7 @@ export function buildRegistry(): CommandRegistry {
     'codex.importBatch': { descriptor: codexImportDescriptors.codexImportBatch },
     // The commit of the shared import preview (import-preview.md §5). Descriptor only; the apply is the store's (`commands-import.ts`).
     'binder.importTree': { descriptor: importTreeDescriptors.binderImportTree },
+    'hall.apply': { descriptor: hallApply },
   };
 }
 

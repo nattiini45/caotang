@@ -183,6 +183,7 @@ export const FOOTPRINT_CLASS: Readonly<Record<CommandName, 'content' | 'move' | 
   'comic.derive': 'global',
   'comic.letter': 'global',
   'binder.importTree': 'global',
+  'hall.apply': 'global',
 };
 
 const FOOTPRINTS: Readonly<Record<'content' | 'move', FootprintOf>> = { content, move };

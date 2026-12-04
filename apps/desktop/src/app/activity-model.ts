@@ -121,6 +121,7 @@ export const COMMAND_TITLES: Readonly<Record<CommandName, MessageDescriptor>> = 
   'codex.importBatch': msg`Codex entries imported`,
   // The shared import preview's commit (import-preview.md §5).
   'binder.importTree': msg`Imported into the binder`,
+  'hall.apply': msg`Applied a hall`,
   // The writer's instructions and the agent's memory (context-assembly.md §2, layer LI).
   'project.setInstructions': msg`Instructions changed`,
   'memory.write': msg`Memory note saved`,

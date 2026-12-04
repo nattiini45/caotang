@@ -1,0 +1,222 @@
+/**
+ * `hall.apply` ([halls.md §5.1](docs/architecture/halls.md)): a hall's starter written into the project as one command and so one undo group. The
+ * params are a resolved plan: every string is already in the project's language, and `packages/halls` builds them from a definition and the
+ * project. The apply is the store's (`packages/store/src/commands-halls.ts`).
+ *
+ * **Additive only.** The apply never deletes, renames or moves. It skips a node whose parent already holds a sibling with that title, a term
+ * whose id the vocabulary holds, a recipe whose name is taken and a codex label the project already sets, so applying twice changes nothing.
+ *
+ * **Each part is validated by the command it stands for**: a recipe by `recipe.save`, a filter by `binder.saveFilter`, a goal by
+ * `project.saveGoal`, a hook by `hook.save`, a term by `vocabulary.upsert` and the instructions by `project.setInstructions`. So a hall can
+ * never write what the one command would refuse.
+ *
+ * **`agentRisk: 'never'`.** A hall is a structure and a vocabulary decision; the agent cannot apply, change or remove one (halls.md §5.1).
+ */
+
+import { CODEX_TYPES } from './codex-enums.js';
+import type { CommandDescriptor, ValidationSnapshot } from './command.js';
+import { projectSetInstructions } from './descriptors-agent-files.js';
+import { binderSaveFilter, projectSaveGoal, type ProjectGoalParams, type SavedFilterParams } from './descriptors-furniture.js';
+import { hookSave } from './descriptors-hooks.js';
+import { recipeSave, vocabularyUpsert } from './descriptors-project.js';
+import type { HookDraft } from './hook-rules.js';
+import { invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
+import { ok, type CommandError, type Result } from './result.js';
+import type { RecipeSaveParams, VocabularyUpsertParams } from './command.js';
+
+/** A node of the skeleton. `parent` is the index of an earlier folder in the same list; a node without one goes to the manuscript, or to research when `place` says so. */
+export interface HallApplyNode {
+  readonly type: 'folder' | 'document';
+  readonly title: string;
+  readonly parent?: number;
+  readonly place?: 'research';
+  /** The document the writer lands on after the apply (halls.md §2): its body, written once. */
+  readonly body?: string;
+}
+
+export interface HallApplyCodexEntry {
+  readonly type: string;
+  readonly name: string;
+  readonly description?: string;
+}
+
+export type HallApplyParams = {
+  readonly hall: { readonly id: string; readonly version: number; readonly starter?: string };
+  readonly codexTypeLabels?: Readonly<Record<string, string>>;
+  readonly nodes?: readonly HallApplyNode[];
+  readonly vocabulary?: readonly VocabularyUpsertParams[];
+  readonly recipes?: readonly RecipeSaveParams[];
+  readonly instructions?: string;
+  readonly hooks?: readonly HookDraft[];
+  readonly filters?: readonly SavedFilterParams[];
+  readonly goal?: ProjectGoalParams;
+  readonly codex?: readonly HallApplyCodexEntry[];
+};
+
+export const HALL_NODE_TITLE_MAX = 200;
+export const HALL_NODES_MAX = 200;
+export const HALL_CODEX_NAME_MAX = 120;
+export const HALL_CODEX_DESCRIPTION_MAX = 4_000;
+export const HALL_LABEL_MAX = 40;
+const HALL_ID = /^[a-z][a-z0-9-]{1,39}$/;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function list(raw: unknown, field: string): Result<readonly unknown[], CommandError> {
+  if (raw === undefined) return ok([]);
+  if (!Array.isArray(raw)) return invalid(`params.${field} must be a list, got ${showValue(raw)}`, undefined, field);
+  return ok(raw);
+}
+
+/** Runs a part through the descriptor of the command it stands for, naming the part in a refusal. */
+function through<P>(descriptor: CommandDescriptor<P>, params: unknown, snapshot: ValidationSnapshot, at: string): Result<P, CommandError> {
+  const read = descriptor.validate(params, snapshot);
+  if (read.ok) return read;
+  return { ok: false, error: { ...read.error, message: `${at}: ${read.error.message}`, target: at } };
+}
+
+function readNodes(raw: unknown): Result<HallApplyNode[], CommandError> {
+  const items = list(raw, 'nodes');
+  if (!items.ok) return items;
+  if (items.value.length > HALL_NODES_MAX) return limitExceeded(`params.nodes holds ${items.value.length} nodes, limit ${HALL_NODES_MAX}`, undefined, 'nodes');
+  const nodes: HallApplyNode[] = [];
+  for (const [index, item] of items.value.entries()) {
+    const at = `nodes[${index}]`;
+    if (!isRecord(item) || Object.keys(item).some((key) => !['type', 'title', 'parent', 'place', 'body'].includes(key))) {
+      return invalid(`${at} must be { type, title, parent?, place?, body? }`, undefined, at);
+    }
+    const type = item['type'];
+    if (type !== 'folder' && type !== 'document') return invalid(`${at}.type must be "folder" or "document"`, undefined, `${at}.type`);
+    const title = item['title'];
+    if (typeof title !== 'string' || title.trim() === '' || [...title].length > HALL_NODE_TITLE_MAX) {
+      return invalid(`${at}.title must be 1 to ${HALL_NODE_TITLE_MAX} characters`, undefined, `${at}.title`);
+    }
+    const parent = item['parent'];
+    if (parent !== undefined && (typeof parent !== 'number' || !Number.isInteger(parent) || parent < 0 || parent >= index || nodes[parent]?.type !== 'folder')) {
+      return invalid(`${at}.parent must be the index of an earlier folder`, undefined, `${at}.parent`);
+    }
+    const place = item['place'];
+    if (place !== undefined && (place !== 'research' || parent !== undefined)) return invalid(`${at}.place may only be "research", on a node with no parent`, undefined, `${at}.place`);
+    if (type === 'document' && parent === undefined && place !== 'research') {
+      return invalid(`${at} is a document directly under the manuscript`, 'put it in a folder, or place it in research', at);
+    }
+    const body = item['body'];
+    if (body !== undefined && (type !== 'document' || typeof body !== 'string')) return invalid(`${at}.body must be text, on a document`, undefined, `${at}.body`);
+    nodes.push({ type, title, ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...(body === undefined ? {} : { body }) });
+  }
+  return ok(nodes);
+}
+
+const TERM_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** The id of a term the vocabulary does not hold yet, or undefined for one it holds (an update, which the apply skips) or one with no id. */
+function newTermId(item: unknown, snapshot: ValidationSnapshot): Result<string, CommandError> | undefined {
+  if (!isRecord(item) || item['id'] === undefined) return undefined;
+  const id = item['id'];
+  if (typeof id !== 'string' || !TERM_ID.test(id)) return invalid('a vocabulary id must be 1 to 40 lowercase letters, digits or hyphens', undefined, 'vocabulary');
+  const terms = item['kind'] === 'label' ? snapshot.manifest.vocabulary.labels : snapshot.manifest.vocabulary.statuses;
+  return terms.some((term) => term.id === id) ? undefined : ok(id);
+}
+
+/** The snapshot as the apply will see it after its own terms: a filter or hook of the hall may name a status the hall adds. */
+function withAddedTerms(snapshot: ValidationSnapshot, terms: readonly VocabularyUpsertParams[]): ValidationSnapshot {
+  const add = (kind: 'status' | 'label', held: readonly { readonly id: string; readonly name?: string }[]) => [
+    ...held,
+    ...terms.filter((term) => term.kind === kind && term.id !== undefined && !held.some((h) => h.id === term.id)).map((term) => ({ id: term.id as string, name: term.name })),
+  ];
+  const { vocabulary } = snapshot.manifest;
+  return { ...snapshot, manifest: { ...snapshot.manifest, vocabulary: { statuses: add('status', vocabulary.statuses), labels: add('label', vocabulary.labels) } } };
+}
+
+export const hallApply: CommandDescriptor<HallApplyParams> = {
+  mutates: 'project',
+  agentRisk: 'never',
+  undo: 'compensable',
+  validate: (params: unknown, snapshot: ValidationSnapshot): Result<HallApplyParams, CommandError> => {
+    const p = requireDeclaredParams('hall.apply', params);
+    if (!p.ok) return p;
+    const hall = p.value['hall'];
+    if (!isRecord(hall) || Object.keys(hall).some((key) => !['id', 'version', 'starter'].includes(key))) return invalid('params.hall must be { id, version, starter? }', undefined, 'hall');
+    if (typeof hall['id'] !== 'string' || !HALL_ID.test(hall['id'])) return invalid('params.hall.id must be 2 to 40 lowercase letters, digits or hyphens', undefined, 'hall.id');
+    if (typeof hall['version'] !== 'number' || !Number.isInteger(hall['version']) || hall['version'] < 1) return invalid('params.hall.version must be a whole number of at least 1', undefined, 'hall.version');
+    const starter = hall['starter'];
+    if (starter !== undefined && (typeof starter !== 'string' || starter.length < 1 || starter.length > 40)) return invalid('params.hall.starter must be 1 to 40 characters', undefined, 'hall.starter');
+    const out: { -readonly [K in keyof HallApplyParams]: HallApplyParams[K] } = {
+      hall: { id: hall['id'], version: hall['version'], ...(starter === undefined ? {} : { starter }) },
+    };
+
+    const labels = p.value['codexTypeLabels'];
+    if (labels !== undefined) {
+      if (!isRecord(labels)) return invalid('params.codexTypeLabels must be an object of codex type to label', undefined, 'codexTypeLabels');
+      for (const [type, label] of Object.entries(labels)) {
+        if (!CODEX_TYPES.includes(type)) return invalid(`codexTypeLabels names "${type}", which is not a codex type`, undefined, `codexTypeLabels.${type}`);
+        if (typeof label !== 'string' || label.trim() === '' || label.length > HALL_LABEL_MAX) return invalid(`codexTypeLabels.${type} must be 1 to ${HALL_LABEL_MAX} characters`, undefined, `codexTypeLabels.${type}`);
+      }
+      out.codexTypeLabels = labels as Record<string, string>;
+    }
+
+    const nodes = readNodes(p.value['nodes']);
+    if (!nodes.ok) return nodes;
+    if (nodes.value.length > 0) out.nodes = nodes.value;
+
+    let withTerms = snapshot;
+    const parts = [
+      ['vocabulary', vocabularyUpsert, (v: unknown) => v],
+      ['recipes', recipeSave, (v: unknown) => v],
+      ['hooks', hookSave, (v: unknown) => ({ hook: v })],
+      ['filters', binderSaveFilter, (v: unknown) => ({ filter: v })],
+    ] as const;
+    for (const [field, descriptor, wrap] of parts) {
+      const items = list(p.value[field], field);
+      if (!items.ok) return items;
+      const read: unknown[] = [];
+      for (const [index, item] of items.value.entries()) {
+        const at = `${field}[${index}]`;
+        // A new term keeps the hall's id, which vocabulary.upsert reads as "update this one": it is checked as a new term, then given its id.
+        const newTerm = field === 'vocabulary' ? newTermId(item, snapshot) : undefined;
+        if (newTerm !== undefined && !newTerm.ok) return newTerm;
+        const checked = newTerm === undefined ? item : { ...(item as Record<string, unknown>), id: undefined };
+        const one = through(descriptor as CommandDescriptor<unknown>, wrap(checked), field === 'vocabulary' ? snapshot : withTerms, at);
+        if (!one.ok) return one;
+        const value = one.value as Record<string, unknown>;
+        read.push(field === 'hooks' ? value['hook'] : field === 'filters' ? value['filter'] : newTerm === undefined ? value : { ...value, id: newTerm.value });
+      }
+      if (read.length > 0) (out as Record<string, unknown>)[field] = read;
+      if (field === 'vocabulary') withTerms = withAddedTerms(snapshot, read as VocabularyUpsertParams[]);
+    }
+
+    const instructions = p.value['instructions'];
+    // Instructions the project already holds word for word are nothing to write; the apply skips them, as it skips any part already present.
+    if (instructions !== undefined && !(instructions === snapshot.agentFiles?.instructions?.text && snapshot.agentFiles.instructions.path === 'CAOTANG.md')) {
+      const read = through(projectSetInstructions, { text: instructions }, snapshot, 'instructions');
+      if (!read.ok) return read;
+      out.instructions = read.value.text;
+    }
+    const goal = p.value['goal'];
+    if (goal !== undefined) {
+      const read = through(projectSaveGoal, { goal }, snapshot, 'goal');
+      if (!read.ok) return read;
+      out.goal = read.value.goal;
+    }
+
+    const codex = list(p.value['codex'], 'codex');
+    if (!codex.ok) return codex;
+    const entries: HallApplyCodexEntry[] = [];
+    for (const [index, item] of codex.value.entries()) {
+      const at = `codex[${index}]`;
+      if (!isRecord(item) || Object.keys(item).some((key) => !['type', 'name', 'description'].includes(key))) return invalid(`${at} must be { type, name, description? }`, undefined, at);
+      if (typeof item['type'] !== 'string' || !CODEX_TYPES.includes(item['type'])) return invalid(`${at}.type must be a codex type`, `use one of: ${CODEX_TYPES.join(', ')}`, `${at}.type`);
+      const name = item['name'];
+      if (typeof name !== 'string' || name.trim() === '' || name.length > HALL_CODEX_NAME_MAX) return invalid(`${at}.name must be 1 to ${HALL_CODEX_NAME_MAX} characters`, undefined, `${at}.name`);
+      const description = item['description'];
+      if (description !== undefined && (typeof description !== 'string' || description.length > HALL_CODEX_DESCRIPTION_MAX)) {
+        return invalid(`${at}.description must be text of at most ${HALL_CODEX_DESCRIPTION_MAX} characters`, undefined, `${at}.description`);
+      }
+      entries.push({ type: item['type'], name, ...(description === undefined ? {} : { description }) });
+    }
+    if (entries.length > 0) out.codex = entries;
+    return ok(out);
+  },
+};
