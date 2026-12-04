@@ -1,0 +1,409 @@
+{
+  "hallVersion": 1,
+  "id": "study",
+  "version": 1,
+  "titles": {
+    "en": {
+      "name": "Study Hall",
+      "blurb": "Essays, Hausarbeiten and theses, with sources and citations in reach."
+    },
+    "de": {
+      "name": "Studierstube",
+      "blurb": "Essays, Hausarbeiten und Abschlussarbeiten, mit Quellen und Zitaten in Reichweite."
+    }
+  },
+  "prominence": {
+    "views": [
+      "write",
+      "codex",
+      "timeline",
+      "board",
+      "pictures"
+    ],
+    "newKinds": [
+      "chapter",
+      "scene",
+      "dialogue",
+      "screenplay",
+      "storyboard",
+      "comic"
+    ],
+    "compileFormats": [
+      "prose-pdf",
+      "docx",
+      "md",
+      "epub"
+    ]
+  },
+  "starters": [
+    {
+      "id": "thesis",
+      "titles": {
+        "en": {
+          "name": "Thesis",
+          "blurb": "Chapters, sources and terms, and a university submission recipe."
+        },
+        "de": {
+          "name": "Abschlussarbeit",
+          "blurb": "Kapitel, Quellen und Begriffe und eine Rezeptur für die Abgabe an der Universität."
+        }
+      },
+      "codexTypeLabels": {
+        "subplot": "Argument",
+        "character": "Person"
+      },
+      "codex": [
+        {
+          "type": "source",
+          "title": {
+            "en": "A source you already rely on",
+            "de": "Eine Quelle, auf die du dich schon stützt"
+          },
+          "description": {
+            "en": "Replace this line with the work you cite most.",
+            "de": "Ersetze diese Zeile durch das Werk, das du am häufigsten zitierst."
+          }
+        },
+        {
+          "type": "term",
+          "title": {
+            "en": "A term to define",
+            "de": "Ein Begriff zum Definieren"
+          },
+          "description": {
+            "en": "The words your thesis uses in one fixed sense go here, with their definition.",
+            "de": "Begriffe, die deine Arbeit in einer festen Bedeutung verwendet, gehören hierher, mit ihrer Definition."
+          }
+        }
+      ],
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Introduction",
+            "de": "Einleitung"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Research question",
+                "de": "Forschungsfrage"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Thesis statement",
+                "de": "Thesenpapier"
+              }
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "title": {
+            "en": "Main part",
+            "de": "Hauptteil"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Chapter 1",
+                "de": "Kapitel 1"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Chapter 2",
+                "de": "Kapitel 2"
+              }
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "title": {
+            "en": "Conclusion",
+            "de": "Fazit"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Conclusion",
+                "de": "Fazit"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "Sources and bibliography",
+            "de": "Quellen und Bibliografie"
+          }
+        }
+      ],
+      "statuses": [
+        {
+          "id": "draft",
+          "name": {
+            "en": "Draft",
+            "de": "Entwurf"
+          },
+          "color": "#8a8a8a"
+        },
+        {
+          "id": "revised",
+          "name": {
+            "en": "Revised",
+            "de": "Überarbeitet"
+          },
+          "color": "#4a90d9"
+        },
+        {
+          "id": "submitted",
+          "name": {
+            "en": "Submitted",
+            "de": "Abgegeben"
+          },
+          "color": "#3fa66a"
+        }
+      ],
+      "recipes": [
+        {
+          "name": {
+            "en": "University submission",
+            "de": "Abgabe Universität"
+          },
+          "format": "docx",
+          "includeRootIds": [
+            "manuscript"
+          ]
+        }
+      ],
+      "instructions": {
+        "en": "This is an academic thesis. Explain, question and check my reasoning; never write the prose for me. Cite a source for every claim about the literature, and say plainly when an answer rests on nothing I gave you.",
+        "de": "Dies ist eine wissenschaftliche Abschlussarbeit. Erkläre, hinterfrage und prüfe meine Argumentation; schreibe die Prosa nicht für mich. Belege jede Aussage zur Literatur mit einer Quelle und sage klar, wenn eine Antwort auf nichts beruht, was ich dir gegeben habe."
+      },
+      "rules": [
+        {
+          "effect": "ask",
+          "tool": "doc.write",
+          "note": "Ask before the agent changes the manuscript's text."
+        }
+      ],
+      "filters": [
+        {
+          "name": {
+            "en": "Unfinished chapters",
+            "de": "Unfertige Kapitel"
+          },
+          "criteria": {
+            "statusId": [
+              "draft"
+            ]
+          }
+        }
+      ],
+      "goal": {
+        "metric": "words",
+        "comparator": "at-least",
+        "target": 8000
+      },
+      "startHere": {
+        "title": {
+          "en": "Start here",
+          "de": "Hier anfangen"
+        },
+        "body": {
+          "en": "Three things before the first sentence.\n\n1. Write your research question on the *Research question* page.\n2. Put the reading you already have in the codex as sources.\n3. Check your institution's requirements against the university recipe.\n\nThis page is yours; delete it whenever you like.\n",
+          "de": "Drei Dinge vor dem ersten Satz.\n\n1. Schreibe deine Forschungsfrage auf die Seite *Forschungsfrage*.\n2. Lege die Lektüre, die du schon hast, als Quellen im Codex an.\n3. Gleiche die Vorgaben deiner Hochschule mit der Rezeptur für die Universität ab.\n\nDiese Seite gehört dir; lösche sie, wann immer du willst.\n"
+        }
+      }
+    },
+    {
+      "id": "essay",
+      "titles": {
+        "en": {
+          "name": "Essay",
+          "blurb": "An argument in three parts, with room for sources."
+        },
+        "de": {
+          "name": "Essay",
+          "blurb": "Ein Argument in drei Teilen, mit Platz für Quellen."
+        }
+      },
+      "codexTypeLabels": {
+        "subplot": "Argument"
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Essay",
+            "de": "Essay"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Introduction",
+                "de": "Einleitung"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Argument",
+                "de": "Argumentation"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Conclusion",
+                "de": "Schluss"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "Sources",
+            "de": "Quellen"
+          }
+        }
+      ],
+      "goal": {
+        "metric": "words",
+        "comparator": "about",
+        "target": 3000
+      }
+    },
+    {
+      "id": "hausarbeit",
+      "titles": {
+        "en": {
+          "name": "Hausarbeit",
+          "blurb": "A seminar paper: introduction, main part, conclusion and bibliography."
+        },
+        "de": {
+          "name": "Hausarbeit",
+          "blurb": "Eine Seminararbeit: Einleitung, Hauptteil, Fazit und Literaturverzeichnis."
+        }
+      },
+      "codexTypeLabels": {
+        "subplot": "Argument"
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Introduction",
+            "de": "Einleitung"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Introduction",
+                "de": "Einleitung"
+              }
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "title": {
+            "en": "Main part",
+            "de": "Hauptteil"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Section 1",
+                "de": "Abschnitt 1"
+              }
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "title": {
+            "en": "Conclusion",
+            "de": "Fazit"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Conclusion",
+                "de": "Fazit"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "Bibliography",
+            "de": "Literaturverzeichnis"
+          }
+        }
+      ],
+      "goal": {
+        "metric": "words",
+        "comparator": "about",
+        "target": 5000
+      }
+    },
+    {
+      "id": "reading-notes",
+      "titles": {
+        "en": {
+          "name": "Reading notes",
+          "blurb": "A place for sources and the notes you take on them."
+        },
+        "de": {
+          "name": "Lesenotizen",
+          "blurb": "Ein Ort für Quellen und die Notizen, die du dir dazu machst."
+        }
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Notes",
+            "de": "Notizen"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "First notes",
+                "de": "Erste Notizen"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "Reading list",
+            "de": "Leseliste"
+          }
+        }
+      ]
+    }
+  ]
+}

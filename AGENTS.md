@@ -77,6 +77,7 @@ packages/editor-audit/   editor audit trail
 packages/exporter/       compile/export (docx, epub, md, txt, fountain, fdx, pdf, ink)
 packages/furniture/      binder / corkboard furniture
 packages/gateway/        provider gateway (profiles, roles, endpoints)
+packages/halls/          hall definitions: reading hall.json and halls/index.json with a closed field set and the features' caps (pure)
 packages/harness/        the agent harness — its tools and its registry
 packages/import-rtf/    the RTF reader every RTF-based import shares (standalone .rtf/.rtfd and Scrivener's content.rtf): bytes → the import block list and its losses; no DOM, no dependencies
 packages/ids/           id helpers
