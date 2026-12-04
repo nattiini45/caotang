@@ -801,7 +801,7 @@ export function createHarness(options: HarnessOptions): Harness {
   /** The nodes a call names, or undefined when they cannot be worked out (and a scoped rule then fails closed). */
   const targetsOf = (meta: ToolMetadata, params: CallParams): CallTargets | undefined => {
     if (meta.targets === 'project') return NO_TARGETS;
-    const targets = meta.targets(params, state);
+    const targets = meta.targets(params, state, withheldFor(meta.name));
     if (!targets.ok) return undefined;
     if (meta.name !== 'text.search') return targets.value;
     const excluded = withheldFor(meta.name);

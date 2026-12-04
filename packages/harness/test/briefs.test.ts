@@ -13,15 +13,16 @@ import { describe, expect, it } from 'vitest';
 import { addDocument, getBody, getRevision, setBody, type ProjectState } from '@caotang/store';
 
 import { BRIEF_CAP, BRIEF_TTL_MS, briefRefusal, createAgentPorts, createAgentSession, createBriefLedger, createBriefPorts, createContextPort, createProductHarness, draftModeRefusal, metadataFor, mirroredToolNames, plannerTools, type Harness, type RulesProvider } from '../src/index.js';
-import { dialogueRole, sceneRole } from '../src/agent/drafting.js';
+import { continuityRole, dialogueRole, sceneRole } from '../src/agent/drafting.js';
 import { deriveRole, deriveUserText, storyboardOf } from '../src/agent/storyboard-model.js';
 import { heldBrief } from '../src/tools/briefs.js';
 import { withResultChecks } from '../src/testing.js';
 import { SYNOPSIS_TOOL_METADATA, createSynopsisBriefPorts, parseSynopsisReply, synopsisBriefRefusal, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { PROMPT_TOOL_METADATA, createPromptBriefPorts, promptToolEntries } from '../src/tools/prompt-external.js';
+import { CONTINUITY_TOOL_METADATA, continuityToolEntries, createContinuityBriefPorts } from '../src/tools/continuity-external.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../src/tools/ports.js';
-import { checkedHarness, clock, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
+import { checkedHarness, CHAPTER_TWO, clock, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
 import { stagePromptDraft, stagePromptVariant } from '@caotang/video-prompt-pack';
 import { mockGateway } from './agent/gateway.js';
 import { steps, transcript } from './agent/scripts.js';
@@ -44,8 +45,8 @@ function hostOf(state: ProjectState, rules?: RulesProvider, ledger = createBrief
     state,
     ports: 'external',
     externalWrites: true,
-    externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createPromptBriefPorts({ ledger }) },
-    additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
+    externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createPromptBriefPorts({ ledger }), ...createContinuityBriefPorts({ ledger, now: clock.now }) },
+    additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries()]),
     clock: clock.now,
     ...(rules === undefined ? {} : { rules }),
   }));
@@ -136,13 +137,14 @@ describe('the brief ledger', () => {
 describe('the registry column', () => {
   const rows = ALL_TOOL_METADATA.filter((meta) => meta.externalOnly === true).map((meta) => meta.name);
 
-  it('marks the host-model rows external-only, and the apply rows write-confirm', () => {
-    expect(rows).toEqual(['scene.brief', 'scene.apply', 'synopsis.brief', 'synopsis.apply', 'shots.brief', 'shots.apply', 'prompt.brief', 'prompt.apply', 'dialogue.brief', 'dialogue.apply']);
-    expect(rows.map((name) => ALL_TOOL_METADATA.find((meta) => meta.name === name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm']);
+  it('marks the host-model rows external-only, with continuity.apply the one write-auto apply', () => {
+    expect(rows).toEqual(['scene.brief', 'scene.apply', 'synopsis.brief', 'synopsis.apply', 'shots.brief', 'shots.apply', 'prompt.brief', 'prompt.apply', 'continuity.brief', 'continuity.apply', 'dialogue.brief', 'dialogue.apply']);
+    expect(rows.map((name) => ALL_TOOL_METADATA.find((meta) => meta.name === name)?.risk)).toEqual(['read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-confirm', 'read', 'write-auto', 'read', 'write-confirm']);
     for (const name of rows) expect(ALL_TOOL_METADATA.find((meta) => meta.name === name), name).toMatchObject({ surface: 'extension', load: 'deferred' });
     expect(metadataFor('scene.brief')?.mirrors).toBe('scene.draft');
     expect(SYNOPSIS_TOOL_METADATA.find((meta) => meta.name === 'synopsis.brief')?.mirrors).toBe('synopsis.fill');
     expect(PROMPT_TOOL_METADATA.find((meta) => meta.name === 'prompt.brief')?.mirrors).toEqual(['prompt.draft', 'prompt.variant']);
+    expect(CONTINUITY_TOOL_METADATA.find((meta) => meta.name === 'continuity.brief')?.mirrors).toBe('continuity.scan');
     expect(metadataFor('dialogue.apply')?.mirrors).toBe('dialogue.draft');
   });
 
@@ -179,13 +181,15 @@ describe('the registry column', () => {
   it('leaves the first-load rows unwired and keeps the host-only synopsis rows out where no host joins them', () => {
     const app = createProductHarness({ state: project(), ports: 'agent', externalPorts: createBriefPorts({ ledger: createBriefLedger() }) });
     const plain = createProductHarness({ state: project(), ports: 'external' });
-    const firstLoadRows = rows.filter((name) => !['synopsis.brief','synopsis.apply','prompt.brief','prompt.apply'].includes(name));
+    const firstLoadRows = rows.filter((name) => !['synopsis.brief','synopsis.apply','prompt.brief','prompt.apply','continuity.brief','continuity.apply'].includes(name));
     for (const harness of [app, plain]) {
       for (const name of firstLoadRows) expect(harness.tools().find((tool) => tool.name === name)?.wired, name).toBe(false);
       expect(harness.tools().find((tool) => tool.name === 'synopsis.brief')).toBeUndefined();
       expect(harness.tools().find((tool) => tool.name === 'synopsis.apply')).toBeUndefined();
       expect(harness.tools().find((tool) => tool.name === 'prompt.brief')).toBeUndefined();
       expect(harness.tools().find((tool) => tool.name === 'prompt.apply')).toBeUndefined();
+      expect(harness.tools().find((tool) => tool.name === 'continuity.brief')).toBeUndefined();
+      expect(harness.tools().find((tool) => tool.name === 'continuity.apply')).toBeUndefined();
     }
   });
 });
@@ -206,8 +210,10 @@ describe('a brief is what the in-app tool sends its model', () => {
     const gateway = await mockGateway([
       transcript(intent, [steps({ tool: step.tool, params: step.params, expect: 'the draft is written' })]),
       draftScript((req) => {
-        if (req.responseFormat === 'text' && userTextOf(req).includes(marker)) {
+        const responseFormat = step.tool === 'continuity.scan' ? req.responseFormat !== 'text' : req.responseFormat === 'text';
+        if (responseFormat && userTextOf(req).includes(marker)) {
           seen.push([...req.messages]);
+          if (step.tool === 'continuity.scan') return '{"findings":[]}';
           return step.tool === 'dialogue.draft' ? INK : 'Rain, then more rain.';
         }
         return undefined;
@@ -271,6 +277,17 @@ describe('a brief is what the in-app tool sends its model', () => {
     const data = briefOf(brief(harness, 'scene.brief', { doc: 'Harbour', instruction: 'More.', mode: 'continue' }).data);
     expect(textOf(data.messages[0]?.content ?? '').startsWith(sceneRole(undefined, 'screenplay', 'continue'))).toBe(true);
     expect(data.messages[0]?.content).toContain('Fountain');
+  });
+
+
+  it('continuity.brief: the messages are the ones continuity.scan sends', async () => {
+    const params = { scope: [LANDING, STORM], aspects: ['timeline'] };
+    const sent = await inApp({ tool: 'continuity.scan', params }, 'timeline');
+    const { harness } = hostOf(project());
+    const data = briefOf(brief(harness, 'continuity.brief', params).data);
+    expect(sameBytes(data.messages)).toEqual(sameBytes(sent));
+    expect(textOf(data.messages[0]?.content ?? '').startsWith(continuityRole(['timeline']))).toBe(true);
+    expect(data.applyWith).toEqual({ scope: [LANDING, STORM], aspects: ['timeline'], briefId: data.briefId });
   });
 });
 
@@ -763,6 +780,168 @@ describe('prompt.brief and prompt.apply', () => {
     const other = refusalOf(apply(harness, 'prompt.apply', { ...given.applyWith, variation: 'camera', reply: '{"alternatives":["a","b","c"]}', pick: 'a' }));
     expect(other.message).toContain('another shot, vendor, creative direction or variation');
     expect(snapshotOf(state)).toBe(afterDraft);
+  });
+});
+
+
+describe('continuity.brief and continuity.apply', () => {
+  const REPLY = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: 'The next chapter says the ferry was early.' }] });
+
+  it('briefs the default manuscript scope, returns the output contract, and applies checked findings into the findings inbox without writing the manuscript', () => {
+    const state = project();
+    const beforeBody = getBody(state, LANDING);
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { aspects: ['timeline'] }).data) as Brief & { outputSchema?: unknown; scope?: unknown };
+    expect(given.applyTool).toBe('continuity.apply');
+    expect(given.outputSchema).toMatchObject({ title: 'Continuity findings' });
+    expect(Array.isArray(given.scope)).toBe(true);
+    expect(given.applyWith).toMatchObject({ briefId: given.briefId, aspects: ['timeline'] });
+    const done = valueOf(harness.external.call({ name: 'continuity.apply', callId: 'continuity-apply', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(done.data).toMatchObject({ count: 1, aspects: ['timeline'] });
+    expect(done.data).toMatchObject({ findings: [{ aspect: 'timeline', severity: 'major' }] });
+    expect(getBody(state, LANDING)).toBe(beforeBody);
+    expect(state.coherence?.runs).toHaveLength(1);
+    expect(state.coherence?.runs[0]).toMatchObject({ kind: 'llm', checkIds: ['llm:timeline-plot'], status: 'complete' });
+    expect(state.coherence?.findings).toHaveLength(1);
+    expect(state.coherence?.findings[0]).toMatchObject({ checkId: 'llm:timeline-plot', type: 'timeline', severity: 'error', status: 'open', message: 'The next chapter says the ferry was early.' });
+    expect(state.coherence?.findings[0]?.evidence?.[0]).toMatchObject({ docId: LANDING, quote: 'The ferry was late', from: 0 });
+  });
+
+
+  it('upserts the same verified finding instead of duplicating it, and keeps a writer verdict on a redetection', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING], aspects: ['timeline'] }).data);
+    const apply = (callId: string) => valueOf(harness.external.call({ name: 'continuity.apply', callId, params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    apply('continuity-first');
+    apply('continuity-second');
+    expect(state.coherence?.runs).toHaveLength(2);
+    expect(state.coherence?.findings).toHaveLength(1);
+    expect(state.coherence?.findings[0]?.runId).toBe(state.coherence?.runs[1]?.id);
+    expect(state.coherence?.findings[0]?.createdByRunId).toBe(state.coherence?.runs[0]?.id);
+    const finding = state.coherence?.findings[0];
+    if (finding !== undefined) (finding as { status: string }).status = 'fixed';
+    apply('continuity-third');
+    expect(state.coherence?.findings).toHaveLength(1);
+    expect(state.coherence?.findings[0]?.status).toBe('fixed');
+    expect((state.coherence?.findings[0] as { redetections?: unknown[] } | undefined)?.redetections).toHaveLength(1);
+    expect(state.coherence?.runs).toHaveLength(3);
+  });
+
+  it('refuses an uncited document or a quote that is not verbatim before anything is recorded', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING], aspects: ['timeline'] }).data);
+    const wrongDoc = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'wrong-doc', params: { ...given.applyWith, reply: JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['Elsewhere'], quote: 'The ferry was late', note: 'x' }] }) } }, { turnId: 'mcp-turn' }));
+    expect(wrongDoc.message).toContain('not exactly one document in the scan scope');
+    const wrongQuote = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'wrong-quote', params: { ...given.applyWith, reply: JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing'], quote: 'not in the document', note: 'x' }] }) } }, { turnId: 'mcp-turn' }));
+    expect(wrongQuote.message).toContain('does not occur verbatim');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
+  });
+
+
+  it('deduplicates a repeated scope document and repeated citation before evidence is written', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING, LANDING], aspects: ['timeline'] }).data) as Brief & { scope?: unknown[] };
+    expect(given.scope).toHaveLength(2);
+    const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing', 'The Landing'], quote: 'The ferry was late', note: 'x' }] });
+    valueOf(harness.external.call({ name: 'continuity.apply', callId: 'deduped', params: { ...given.applyWith, reply } }, { turnId: 'mcp-turn' }));
+    expect(state.coherence?.findings).toHaveLength(1);
+    expect(state.coherence?.findings[0]?.evidence).toHaveLength(1);
+  });
+
+  it('refuses a quote verified in more than two cited documents before anything is recorded', () => {
+    const state = project();
+    setBody(state, STORM, `${getBody(state, STORM)}
+The ferry was late`);
+    setBody(state, FRIEND, 'The ferry was late');
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING, STORM, FRIEND], aspects: ['timeline'] }).data);
+    const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing', 'The Storm', 'The Friend'], quote: 'The ferry was late', note: 'x' }] });
+    const refused = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'too-much-evidence', params: { ...given.applyWith, reply } }, { turnId: 'mcp-turn' }));
+    expect(refused.message).toContain('more than two cited documents');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
+  });
+
+  it('refuses a finding outside the requested aspects or a quote repeated in its document before anything is recorded', () => {
+    const state = project();
+    setBody(state, LANDING, `${getBody(state, LANDING)}
+The ferry was late`);
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING], aspects: ['timeline'] }).data);
+    const wrongAspect = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'wrong-finding-aspect', params: { ...given.applyWith, reply: JSON.stringify({ findings: [{ aspect: 'characters', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: 'x' }] }) } }, { turnId: 'mcp-turn' }));
+    expect(wrongAspect.message).toContain('this brief did not ask for');
+    const repeated = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'repeated-quote', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(repeated.message).toContain('occurs more than once');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
+  });
+
+  it('refuses malformed JSON with the parser’s own message, and an unknown briefId', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING], aspects: ['timeline'] }).data);
+    const malformed = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'bad-json', params: { ...given.applyWith, reply: 'not json' } }, { turnId: 'mcp-turn' }));
+    expect(malformed.message).toBe('the continuity reply was not valid JSON, so no findings were recorded');
+    const unknown = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'unknown-brief', params: { ...given.applyWith, briefId: 'b_0000000000', reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(unknown.message).toContain('is not one this server holds');
+  });
+
+  it('refuses a changed scope or aspect list, and a document changed since the brief, before findings are accepted', () => {
+    const state = project();
+    const { harness } = hostOf(state);
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING], aspects: ['timeline'] }).data);
+    const wrongAspects = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'wrong-aspects', params: { ...given.applyWith, aspects: ['characters'], reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(wrongAspects.message).toContain('another continuity scope or aspect list');
+    setBody(state, LANDING, `${getBody(state, LANDING)}
+The boat was early.`);
+    const stale = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'stale', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(stale.code).toBe('revision-conflict');
+    expect(stale.message).toContain('"The Landing" has changed since the brief');
+  });
+
+  it('excludes a read-withheld document from a default scope before the rules evaluate, while an explicit scope still names it', () => {
+    const state = project();
+    addDocument(state, { id: 'n_SECRET0002', parentId: CHAPTER_TWO, title: 'The Hidden Ledger', body: 'The ledger is under the third stone.', now: OPENED });
+    const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'continuity.scan', scope: { subtree: CHAPTER_TWO }, access: 'read', source: 'project' }] }));
+    const given = briefOf(brief(harness, 'continuity.brief', {}).data) as Brief & { scope?: { id: string }[] };
+    expect(given.scope?.some((node) => node.id === FRIEND || node.id === 'n_SECRET0002')).toBe(false);
+    expect(JSON.stringify(given.messages)).not.toContain('third stone');
+    valueOf(harness.external.call({ name: 'continuity.apply', callId: 'default-withheld', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(state.coherence?.findings).toHaveLength(1);
+    const explicit = refusalOf(harness.external.call({ name: 'continuity.brief', callId: 'explicit-withheld', params: { scope: [FRIEND] } }, { turnId: 'mcp-turn' }));
+    expect(explicit.code).toBe('permission-denied');
+  });
+
+  it('keeps a write-deny in a default scope while read-withheld documents are left out', () => {
+    const state = project();
+    const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'continuity.scan', scope: { subtree: LANDING }, access: 'write', source: 'project' }] }));
+    const given = briefOf(brief(harness, 'continuity.brief', {}).data);
+    const refused = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'default-write-denied', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(refused.code).toBe('permission-denied');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
+  });
+
+  it('holds a write-deny written for continuity.scan to the apply, and records nothing', () => {
+    const state = project();
+    const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'continuity.scan', scope: { subtree: LANDING }, access: 'write', source: 'project' }] }));
+    const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING], aspects: ['timeline'] }).data);
+    const refused = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'write-denied', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(refused.code).toBe('permission-denied');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
+  });
+
+  it('refuses a scope over twenty documents before a brief is minted', () => {
+    const state = project();
+    for (let index = 0; index < 20; index += 1) addDocument(state, { id: `n_EXTRA${String(index).padStart(4, '0')}`, parentId: 'manuscript', title: `Extra ${index}`, body: 'x', now: OPENED });
+    const { harness } = hostOf(state);
+    const refused = refusalOf(harness.external.call({ name: 'continuity.brief', callId: 'too-many', params: {} }, { turnId: 'mcp-turn' }));
+    expect(refused.message).toContain('at most 20 documents');
   });
 });
 

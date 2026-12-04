@@ -19,6 +19,7 @@ import { withheldState } from '@caotang/context';
 import { briefRefusal, createBriefLedger, createBriefPorts, createProductHarness, metadataFor, type Harness, type TimelineProposal, type ToolOutcome } from '@caotang/harness';
 import { createSynopsisBriefPorts, synopsisBriefRefusal, synopsisMetadataFor, synopsisToolEntries } from '@caotang/harness/synopsis-external';
 import { createPromptBriefPorts, promptBriefRefusal, promptMetadataFor, promptToolEntries } from '@caotang/harness/prompt-external';
+import { continuityBriefRefusal, continuityMetadataFor, continuityToolEntries, createContinuityBriefPorts } from '@caotang/harness/continuity-external';
 import {
   MCP_VOICE,
   isCodexFileName,
@@ -240,12 +241,12 @@ export function externalTurn(turnId: string): string {
   return `mcp:${turnId}`;
 }
 
-/** The tools whose effect is on coherence.json: the scan appends a run, and the status change marks a finding fixed. */
-const COHERENCE_TOOLS: ReadonlySet<string> = new Set(['coherence.scan', 'coherence.setFindingStatus']);
+/** The tools whose effect is on coherence.json: the scan appends a run, a continuity apply appends one, and the status change marks a finding fixed. */
+const COHERENCE_TOOLS: ReadonlySet<string> = new Set(['coherence.scan', 'coherence.setFindingStatus', 'continuity.apply']);
 
 /** Whether a tool changes the project when it runs. A read never does, so a folder that changed does not stop one. */
 function changesProject(name: string): boolean {
-  const risk = (metadataFor(name) ?? synopsisMetadataFor(name) ?? promptMetadataFor(name))?.risk;
+  const risk = (metadataFor(name) ?? synopsisMetadataFor(name) ?? promptMetadataFor(name) ?? continuityMetadataFor(name))?.risk;
   return risk === 'write-auto' || risk === 'write-confirm';
 }
 
@@ -297,8 +298,8 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
     // the ledger holds the briefs it was handed, in memory only (agent-harness §3, "External-only rows").
     const briefs = createBriefLedger({ now: () => now().getTime() });
     const harness = createProductHarness({
-      externalPorts: { ...createBriefPorts({ ledger: briefs }), ...createSynopsisBriefPorts({ ledger: briefs }), ...createPromptBriefPorts({ ledger: briefs }) },
-      additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
+      externalPorts: { ...createBriefPorts({ ledger: briefs }), ...createSynopsisBriefPorts({ ledger: briefs }), ...createPromptBriefPorts({ ledger: briefs }), ...createContinuityBriefPorts({ ledger: briefs, now: () => now().getTime() }) },
+      additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries()]),
       state,
       registry: folder.registry,
       externalWrites: options.allowWrites,
@@ -454,6 +455,7 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
           ? briefRefusal(briefs, name, params as Record<string, unknown>, state, harness.withheld(name))
             ?? (name === 'synopsis.apply' ? synopsisBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
             ?? (name === 'prompt.apply' ? promptBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
+            ?? (name === 'continuity.apply' ? continuityBriefRefusal(briefs, params as Record<string, unknown>, state, harness.withheld(name)) : undefined)
           : undefined;
         if (stale !== undefined) return stale;
         if (name === 'timeline.edit') {

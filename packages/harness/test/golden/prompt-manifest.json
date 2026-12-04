@@ -361,6 +361,16 @@
     "descriptionVersion": 2
   },
   {
+    "id": "tool.continuity.brief",
+    "sha256": "5e929bc7e75660df11b8a63d58d0b28b9f00371d0e4e37c0c95c3fa1a99d32ab",
+    "descriptionVersion": 1
+  },
+  {
+    "id": "tool.continuity.apply",
+    "sha256": "8155ad11323a774f26e326a32770b38cbe65b3f19eb2ec2d457a761d950ec05d",
+    "descriptionVersion": 1
+  },
+  {
     "id": "tool.dialogue.brief",
     "sha256": "73a9cab6abdfced893b47ca7caa2814b64fccb9559091e774b642d4588cc33b6",
     "descriptionVersion": 1

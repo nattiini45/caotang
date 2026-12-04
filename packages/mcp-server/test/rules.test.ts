@@ -11,10 +11,10 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { addDocument, addFolder, createEmptyManifest, createProjectState, writeProject, type PermissionRule, type ProjectState } from '@caotang/store';
+import { addDocument, addFolder, createEmptyManifest, createProjectState, setBody, writeProject, type PermissionRule, type ProjectState } from '@caotang/store';
 
 import { NodeArtifactFs } from '../src/index.js';
-import { OPENED, acceptConfirm, connectClient, folderBytes, removeDir, resultJson, startOver, tempDir } from './support.js';
+import { OPENED, acceptConfirm, coherenceOnDisk, connectClient, folderBytes, removeDir, resultJson, startOver, tempDir } from './support.js';
 
 const ACT_ONE = 'n_ACT1ANE001';
 const ACT_TWO = 'n_ACT2TW0001';
@@ -112,6 +112,83 @@ describe('the project’s rules at the server', () => {
       expect(Object.values(folderBytes(root)).join('\n')).toContain('x');
     } finally {
       await yes.close();
+      await server.close();
+      removeDir(root);
+    }
+  });
+
+  it('refuses a stale continuity apply under an ask rule before the host is asked', async () => {
+    const root = await project([{ effect: 'ask', tool: 'continuity.apply' }]);
+    const server = await startOver(root, true);
+    const asked: string[] = [];
+    const client = await connectClient(server.url, server.token, (params) => {
+      asked.push(JSON.stringify(params));
+      return { action: 'accept', content: { confirmed: true } };
+    });
+    try {
+      const briefResult = await client.callTool({ name: 'continuity.brief', arguments: { scope: [OPEN], aspects: ['timeline'] } });
+      expect(briefResult.isError).not.toBe(true);
+      const brief = resultJson(briefResult)['data'] as { applyWith: Record<string, unknown> };
+      setBody(server.session.state, OPEN, 'Fog. The fog lifted before dawn.');
+      const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'minor', docs: ['The Open Scene'], quote: 'Fog.', note: 'The fog sequence is unclear.' }] });
+      const refused = await client.callTool({ name: 'continuity.apply', arguments: { ...brief.applyWith, reply } });
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(resultJson(refused))).toContain('has changed since the brief');
+      expect(asked).toEqual([]);
+      expect(server.session.state.coherence?.findings ?? []).toEqual([]);
+    } finally {
+      await client.close();
+      await server.close();
+      removeDir(root);
+    }
+  });
+
+  it('asks once for a verified continuity apply, then records the finding', async () => {
+    const root = await project([{ effect: 'ask', tool: 'continuity.apply' }]);
+    const server = await startOver(root, true);
+    const asked: string[] = [];
+    const client = await connectClient(server.url, server.token, (params) => {
+      asked.push(JSON.stringify(params));
+      return { action: 'accept', content: { confirmed: true } };
+    });
+    try {
+      const briefResult = await client.callTool({ name: 'continuity.brief', arguments: { scope: [OPEN], aspects: ['timeline'] } });
+      expect(briefResult.isError).not.toBe(true);
+      const brief = resultJson(briefResult)['data'] as { applyWith: Record<string, unknown> };
+      const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'minor', docs: ['The Open Scene'], quote: 'Fog.', note: 'The fog sequence is unclear.' }] });
+      const applied = await client.callTool({ name: 'continuity.apply', arguments: { ...brief.applyWith, reply } });
+      expect(applied.isError, JSON.stringify(applied.content)).not.toBe(true);
+      expect(asked).toHaveLength(1);
+      const file = coherenceOnDisk(root);
+      expect(file.findings).toHaveLength(1);
+      expect(file.findings[0]?.evidence).toHaveLength(1);
+    } finally {
+      await client.close();
+      await server.close();
+      removeDir(root);
+    }
+  });
+
+  it('refuses an unverifiable continuity reply under an ask rule before the host is asked', async () => {
+    const root = await project([{ effect: 'ask', tool: 'continuity.apply' }]);
+    const server = await startOver(root, true);
+    const asked: string[] = [];
+    const client = await connectClient(server.url, server.token, (params) => {
+      asked.push(JSON.stringify(params));
+      return { action: 'accept', content: { confirmed: true } };
+    });
+    try {
+      const briefResult = await client.callTool({ name: 'continuity.brief', arguments: { scope: [OPEN], aspects: ['timeline'] } });
+      expect(briefResult.isError).not.toBe(true);
+      const brief = resultJson(briefResult)['data'] as { applyWith: Record<string, unknown> };
+      const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'minor', docs: ['The Open Scene'], quote: 'not in the scene', note: 'x' }] });
+      const refused = await client.callTool({ name: 'continuity.apply', arguments: { ...brief.applyWith, reply } });
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(resultJson(refused))).toContain('does not occur verbatim');
+      expect(asked).toEqual([]);
+      expect(server.session.state.coherence?.findings ?? []).toEqual([]);
+    } finally {
+      await client.close();
       await server.close();
       removeDir(root);
     }

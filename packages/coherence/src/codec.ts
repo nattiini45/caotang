@@ -231,8 +231,8 @@ export function readFinding(raw: unknown): Read<Finding> {
   if (raw.expected !== undefined && typeof raw.expected !== 'string') return bad('finding.expected is not a string');
   const evidence = readEvidenceList(raw.evidence, 2);
   if (!evidence.ok) return bad(evidence.reason);
-  // §3: an llm finding carries exactly two passages (the verdict's pair). Codex-level and deterministic ones may carry fewer.
-  if (raw.class === 'llm' && evidence.value.length !== 2) return bad('an llm finding must carry exactly two passages');
+  // §3: an llm finding carries one or two passages (a continuity finding can cite one; a review verdict cites its pair). Codex-level and deterministic ones may carry fewer.
+  if (raw.class === 'llm' && evidence.value.length === 0) return bad('an llm finding must carry one or two passages');
   if (raw.reasoning !== undefined && typeof raw.reasoning !== 'string') return bad('finding.reasoning is not a string');
   const modelMeta = readModelMeta(raw.modelMeta);
   if (!modelMeta.ok) return bad(modelMeta.reason);

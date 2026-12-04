@@ -222,7 +222,7 @@ function promptProseOf(ref: unknown, out: string[]): void {
 export function proseOf(tool: string, params: CallParams, proposal?: unknown): string {
   const parts: string[] = [];
   if (tool.startsWith('mcp__')) leavesOf(params, parts);
-  else if (tool === 'synopsis.apply' || tool === 'prompt.apply') throw new Error(`the hook cannot read the text ${tool} writes`);
+  else if (tool === 'synopsis.apply' || tool === 'prompt.apply' || tool === 'continuity.apply') throw new Error(`the hook cannot read the text ${tool} writes`);
   else if (Object.hasOwn(WRITTEN_TEXT, tool)) for (const path of (WRITTEN_TEXT[tool] as WrittenText).read) valuesAt(params, path.split('.'), parts);
   else {
     unreadText(tool, params);
