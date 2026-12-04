@@ -580,10 +580,12 @@ export class AgentController {
     if (this.state === previous) return;
     const row = { at: this.clock(), from: previous.kind, event: event.type, to: this.state.kind };
     const turnId = this.runningTurnId ?? controllerTurn(previous)?.turnId ?? null;
-    if (turnId === null || turnId !== this.tracedTurnId) {
+    if (turnId === null) {
       this.startupTrace = this.busy ? [...this.startupTrace, row] : [];
       return;
     }
+    // A turn that began while traces were off keeps no rows: dropping them is not holding the tail of an unrecorded turn (#1032).
+    if (turnId !== this.tracedTurnId) return;
     for (const pending of [...this.startupTrace, row]) this.writeTrace({ kind: 'machine', turnId, machine: agentControllerTable.id, ...pending });
     this.startupTrace = [];
   }

@@ -81,9 +81,10 @@ test('with the setting off, no observer is attached and no sink is given, and th
   const attached: Array<unknown> = [];
   const trace = new TabTrace({ setObserver: (observe) => attached.push(observe) });
   trace.keep(true);
-  trace.store.write({ kind: 'turn.start', at: 0, turnId: 't.turn-1', intent: 'x' });
   expect(typeof attached[0]).toBe('function');
-  expect(trace.sink()).toBe(trace.store);
+  // The sink is the store behind the switch and the turn gate, so a turn's start written through it lands (#1032).
+  trace.sink()?.write({ kind: 'turn.start', at: 0, turnId: 't.turn-1', intent: 'x' });
+  expect(trace.store.turns().map((turn) => turn.turnId)).toEqual(['t.turn-1']);
 
   trace.keep(false);
   expect(attached[1]).toBeUndefined();
