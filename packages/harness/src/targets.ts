@@ -26,7 +26,7 @@ import type { CallTargets } from './rules.js';
 import type { CoreToolName } from './metadata.js';
 import type { CallParams } from './types.js';
 
-export type TargetsFn = (params: CallParams, state: ProjectState) => Result<CallTargets, CommandError>;
+export type TargetsFn = (params: CallParams, state: ProjectState, withheld?: ReadonlySet<string>) => Result<CallTargets, CommandError>;
 
 /** A row's targets: a function, or `'project'` when the call names no node. */
 export type ToolTargets = 'project' | TargetsFn;

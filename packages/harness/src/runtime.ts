@@ -801,16 +801,11 @@ export function createHarness(options: HarnessOptions): Harness {
   /** The nodes a call names, or undefined when they cannot be worked out (and a scoped rule then fails closed). */
   const targetsOf = (meta: ToolMetadata, params: CallParams): CallTargets | undefined => {
     if (meta.targets === 'project') return NO_TARGETS;
-    const targets = meta.targets(params, state);
+    const targets = meta.targets(params, state, withheldFor(meta.name));
     if (!targets.ok) return undefined;
-    const implicitContinuityScope = (meta.name === 'continuity.brief' || meta.name === 'continuity.apply') && params['scope'] === undefined;
-    if (meta.name !== 'text.search' && !implicitContinuityScope) return targets.value;
+    if (meta.name !== 'text.search') return targets.value;
     const excluded = withheldFor(meta.name);
-    return {
-      ...targets.value,
-      reads: targets.value.reads.filter((id) => !excluded.has(id)),
-      writes: implicitContinuityScope ? targets.value.writes.filter((id) => !excluded.has(id)) : targets.value.writes,
-    };
+    return { ...targets.value, reads: targets.value.reads.filter((id) => !excluded.has(id)) };
   };
   /** The verdict of the rules for a native tool call, and the call's targets (which name the operation of a compound call). */
   const verdictFor = (meta: ToolMetadata, params: CallParams): { readonly verdict: RuleVerdict; readonly targets?: CallTargets } => {

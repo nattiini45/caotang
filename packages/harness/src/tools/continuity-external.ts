@@ -88,22 +88,16 @@ function scopeDocs(state: ProjectState, params: CallParams, withheld: ReadonlySe
     }
     if (failures.length > 0) return failure(batchRefusal(failures, refs.length, 'fix every listed document and resend the call — nothing was written'));
   }
-  const unique: DocNode[] = [];
-  const seen = new Set<string>();
-  for (const node of scope) if (!seen.has(node.id)) {
-    seen.add(node.id);
-    unique.push(node);
-  }
-  if (unique.length > CONTINUITY_MAX_DOCS) {
+  if (scope.length > CONTINUITY_MAX_DOCS) {
     return failure(
       refusal(
         'invalid-params',
-        `continuity.scan checks at most ${CONTINUITY_MAX_DOCS} documents per call, and this scope holds ${unique.length}: split it into runs of at most ${CONTINUITY_MAX_DOCS} documents, one call each, and name each run in scope`,
+        `continuity.scan checks at most ${CONTINUITY_MAX_DOCS} documents per call, and this scope holds ${scope.length}: split it into runs of at most ${CONTINUITY_MAX_DOCS} documents, one call each, and name each run in scope`,
         { correctiveHint: 'split the scope into runs of at most 20 documents and brief each run', target: 'params.scope' },
       ),
     );
   }
-  return ok(unique);
+  return ok(scope);
 }
 
 function aspectsOf(params: CallParams): readonly string[] {
@@ -199,7 +193,12 @@ function continuityApplyInput(ledger: BriefLedger, params: CallParams, state: Pr
 
 function titleIndex(scope: readonly DocNode[]): Map<string, DocNode[]> {
   const byTitle = new Map<string, DocNode[]>();
-  for (const node of scope) byTitle.set(node.title, [...(byTitle.get(node.title) ?? []), node]);
+  const seen = new Set<string>();
+  for (const node of scope) {
+    if (seen.has(node.id)) continue;
+    seen.add(node.id);
+    byTitle.set(node.title, [...(byTitle.get(node.title) ?? []), node]);
+  }
   return byTitle;
 }
 
@@ -363,11 +362,11 @@ const CONTINUITY_ROWS = [
 ] as const;
 
 function continuityScopeTarget(access: 'reads' | 'both'): ToolTargets {
-  return (params, state) => {
+  return (params, state, withheld = NO_NAMES) => {
     const refs = Array.isArray(params['scope']) ? (params['scope'] as readonly string[]) : undefined;
     const ids: string[] = [];
     if (refs === undefined) {
-      ids.push(...descendantsOf(state, 'manuscript').filter(DOCUMENT).map((node) => node.id));
+      ids.push(...descendantsOf(state, 'manuscript').filter((node) => DOCUMENT(node) && !withheld.has(node.id)).map((node) => node.id));
     } else {
       for (const [index, reference] of refs.entries()) {
         const node = resolveNode(state, reference, DOCUMENT, 'document', `scope[${index}]`);

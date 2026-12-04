@@ -845,7 +845,7 @@ describe('continuity.brief and continuity.apply', () => {
     const state = project();
     const { harness } = hostOf(state);
     const given = briefOf(brief(harness, 'continuity.brief', { scope: [LANDING, LANDING], aspects: ['timeline'] }).data) as Brief & { scope?: unknown[] };
-    expect(given.scope).toHaveLength(1);
+    expect(given.scope).toHaveLength(2);
     const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing', 'The Landing'], quote: 'The ferry was late', note: 'x' }] });
     valueOf(harness.external.call({ name: 'continuity.apply', callId: 'deduped', params: { ...given.applyWith, reply } }, { turnId: 'mcp-turn' }));
     expect(state.coherence?.findings).toHaveLength(1);
@@ -900,6 +900,16 @@ The boat was early.`);
     expect(state.coherence?.findings).toHaveLength(1);
     const explicit = refusalOf(harness.external.call({ name: 'continuity.brief', callId: 'explicit-withheld', params: { scope: [FRIEND] } }, { turnId: 'mcp-turn' }));
     expect(explicit.code).toBe('permission-denied');
+  });
+
+  it('keeps a write-deny in a default scope while read-withheld documents are left out', () => {
+    const state = project();
+    const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'continuity.scan', scope: { subtree: LANDING }, access: 'write', source: 'project' }] }));
+    const given = briefOf(brief(harness, 'continuity.brief', {}).data);
+    const refused = refusalOf(harness.external.call({ name: 'continuity.apply', callId: 'default-write-denied', params: { ...given.applyWith, reply: REPLY } }, { turnId: 'mcp-turn' }));
+    expect(refused.code).toBe('permission-denied');
+    expect(state.coherence?.findings ?? []).toEqual([]);
+    expect(state.coherence?.runs ?? []).toEqual([]);
   });
 
   it('holds a write-deny written for continuity.scan to the apply, and records nothing', () => {
