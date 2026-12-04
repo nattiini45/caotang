@@ -1,0 +1,15 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <citation><layout><choose><if type="book thesis" match="any"><text variable="title" font-style="italic"/></if><else-if variable="container-title"><text variable="container-title"/></else-if><else><text variable="title"/></else></choose></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+citation: choose[if(any:type=book thesis)[text(variable:title){font-style=italic}] if(variable=container-title)[text(variable:container-title)] else[text(variable:title)]]
+<<===== RESULT =====<<

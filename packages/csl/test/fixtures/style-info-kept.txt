@@ -1,0 +1,17 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info><title>Made-up Style</title><id>http://example.org/made-up</id><link href="http://example.org/made-up" rel="self"/><author><name>Ada Example</name></author><rights license="http://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</rights></info>
+  <citation><layout><text variable="title"/></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+info Made-up Style | http://example.org/made-up | CC BY-SA 3.0 | self:http://example.org/made-up | author:Ada Example
+citation: text(variable:title)
+<<===== RESULT =====<<

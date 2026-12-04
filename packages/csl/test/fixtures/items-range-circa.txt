@@ -1,0 +1,30 @@
+>>===== MODE =====>>
+items
+<<===== MODE =====<<
+
+>>===== INPUT =====>>
+[
+ {
+  "id": "r2",
+  "type": "article-journal",
+  "container-title": "Journal of Nothing",
+  "issued": {
+   "date-parts": [
+    [
+     2001
+    ],
+    [
+     2003
+    ]
+   ],
+   "circa": true
+  },
+  "volume": "7",
+  "issue": "2"
+ }
+]
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+r2 article-journal issued(2001/2003 circa) volume=7 issue=2 container-title
+<<===== RESULT =====<<

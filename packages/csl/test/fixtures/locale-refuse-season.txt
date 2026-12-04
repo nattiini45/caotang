@@ -1,0 +1,26 @@
+>>===== MODE =====>>
+locale
+<<===== MODE =====<<
+
+>>===== LOCALE =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<locale xmlns="http://purl.org/net/xbiblio/csl" version="1.0" xml:lang="de-DE">
+  <style-options punctuation-in-quote="false"/>
+  <date form="text"><date-part name="day" suffix=". "/><date-part name="month" suffix=" "/><date-part name="season"/></date>
+  <terms>
+    <term name="and">und</term>
+    <term name="editor"><single>Herausgeber</single><multiple>Herausgeber</multiple></term>
+    <term name="editor" form="short"><single>Hrsg.</single><multiple>Hrsg.</multiple></term>
+    <term name="editor" form="verb">herausgegeben von</term>
+    <term name="page" form="short"><single>S.</single><multiple>S.</multiple></term>
+  </terms>
+</locale>
+<<===== LOCALE =====<<
+
+>>===== INPUT =====>>
+and
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+refused unsupported-value name="season" at locale[de-DE]/date[text]
+<<===== RESULT =====<<

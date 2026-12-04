@@ -1,0 +1,48 @@
+>>===== MODE =====>>
+items
+<<===== MODE =====<<
+
+>>===== INPUT =====>>
+[
+ {
+  "id": "kept",
+  "type": "book",
+  "author": [
+   {
+    "family": "Example",
+    "given": "Ada",
+    "suffix": "Jr.",
+    "comma-suffix": true
+   }
+  ]
+ },
+ {
+  "id": "prop",
+  "type": "book",
+  "author": [
+   {
+    "family": "Example",
+    "nickname": "Addy"
+   }
+  ]
+ },
+ {
+  "id": "circa",
+  "type": "book",
+  "issued": {
+   "date-parts": [
+    [
+     1900
+    ]
+   ],
+   "circa": "unknown"
+  }
+ }
+]
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+kept book author(Ada Example)
+refused invalid-item author at item[prop]
+refused unsupported-date issued.circa at item[circa]
+<<===== RESULT =====<<

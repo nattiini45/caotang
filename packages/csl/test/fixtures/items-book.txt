@@ -1,0 +1,39 @@
+>>===== MODE =====>>
+items
+<<===== MODE =====<<
+
+>>===== INPUT =====>>
+[
+ {
+  "id": "made-up-1",
+  "type": "book",
+  "title": "A Made-up Book",
+  "author": [
+   {
+    "family": "Example",
+    "given": "Ada"
+   },
+   {
+    "family": "Sample",
+    "given": "Ben",
+    "non-dropping-particle": "van"
+   }
+  ],
+  "issued": {
+   "date-parts": [
+    [
+     2021,
+     3,
+     4
+    ]
+   ]
+  },
+  "publisher": "Imaginary Press",
+  "edition": 2
+ }
+]
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+made-up-1 book author(Ada Example; Ben van Sample) issued(2021-3-4) edition=2 title publisher
+<<===== RESULT =====<<

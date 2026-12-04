@@ -1,0 +1,14 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <citation><sort><key variable="title"/></sort></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+refused missing-layout cs:citation at style/citation
+<<===== RESULT =====<<

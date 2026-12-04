@@ -1,0 +1,15 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <citation><layout><date variable="original-date" form="text"/><date variable="event-date" form="text"/><date variable="submitted" form="text"/></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+citation: date(original-date text) date(event-date text) date(submitted text)
+<<===== RESULT =====<<

@@ -1,0 +1,15 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <citation><layout><date variable="issued"><date-part name="day" form="ordinal" suffix=" "/><date-part name="month" form="long" suffix=" "/><date-part name="year"/></date></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+citation: date(issued: day{form=ordinal,suffix= },month{form=long,suffix= },year)
+<<===== RESULT =====<<
