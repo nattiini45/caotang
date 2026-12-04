@@ -499,6 +499,11 @@ msgstr "Erlaubte Status (durch Kommas getrennt)"
 msgid "Also while Accept edits or Auto decides"
 msgstr "Auch während Accept edits oder Auto entscheidet"
 
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Always refuse"
+msgstr "Immer verweigern"
+
 #. Private Background model hook settings.
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "An after hook can warn you, but it cannot stop or undo the tool action."
@@ -1261,6 +1266,11 @@ msgstr "Fehler"
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "Event"
 msgstr "Ereignis"
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Every call to the tools this hook names fails, with your reason as the message. Name the tools above."
+msgstr "Jeder Aufruf der Werkzeuge, die dieser Hook nennt, schlägt fehl, mit Ihrer Begründung als Meldung. Nennen Sie die Werkzeuge oben."
 
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
@@ -2137,6 +2147,11 @@ msgstr "Lesen"
 #: apps/desktop/src/components/AgentModeSettings.tsx
 msgid "Reads run. Every write is refused and kept as a plan you can run later."
 msgstr "Lesevorgänge werden ausgeführt. Jedes Schreiben wird verweigert und als Plan aufbewahrt, den Sie später ausführen können."
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Reason"
+msgstr "Begründung"
 
 #. Interpolated values: cost, prompt, completion, requestsTotal
 #: apps/desktop/src/components/UsagePanel.tsx

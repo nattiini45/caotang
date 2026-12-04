@@ -20,6 +20,7 @@ const blankCheck = (kind: HookCheck['kind']): HookCheck => {
     case 'coherence': return { kind, checks: ['pov.coverage'] };
     case 'status': return { kind, allowed: [] };
     case 'words': return { kind, min: 1 };
+    case 'deny': return { kind, reason: '' };
   }
 };
 const blankHook = (): HookDraft => ({ name: '', event: 'tool.before', enabled: true, handler: { kind: 'check', check: blankCheck('pattern') } });
@@ -109,7 +110,7 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
         <p className="settings-note"><Trans>Leave tools blank to match every tool. Use * for a wildcard. Export events use export.compile; save and turn events have no tool.</Trans></p>
         <datalist id="hook-tools">{TOOL_NAMES.map((tool) => <option key={tool} value={tool} />)}<option value="notes.append" /></datalist>
         <label><span><Trans>Check</Trans></span><select aria-label={t`Check`} value={check.kind} onChange={(event) => changeCheck(blankCheck(event.target.value as HookCheck['kind']))}>
-          <option value="pattern">{t`Words or phrases`}</option><option value="words">{t`Word count`}</option><option value="status">{t`Document status`}</option><option value="coherence">{t`Continuity checks`}</option>
+          <option value="pattern">{t`Words or phrases`}</option><option value="words">{t`Word count`}</option><option value="status">{t`Document status`}</option><option value="coherence">{t`Continuity checks`}</option><option value="deny">{t`Always refuse`}</option>
         </select></label>
         {check.kind === 'pattern' ? <>
           <p className="settings-note"><Trans>Patterns are literal whole words or phrases, not regular expressions.</Trans></p>
@@ -127,6 +128,10 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
         {check.kind === 'words' ? <>
           <label><span><Trans>Minimum words (optional)</Trans></span><input type="number" min={0} max={HOOK_WORDS_MAX} step={1} value={check.min ?? ''} onChange={(event) => changeCheck({ kind: 'words', ...(check.max === undefined ? {} : { max: check.max }), ...(event.target.value === '' ? {} : { min: Number(event.target.value) }) })} /></label>
           <label><span><Trans>Maximum words (optional)</Trans></span><input type="number" min={0} max={HOOK_WORDS_MAX} step={1} value={check.max ?? ''} onChange={(event) => changeCheck({ kind: 'words', ...(check.min === undefined ? {} : { min: check.min }), ...(event.target.value === '' ? {} : { max: Number(event.target.value) }) })} /></label>
+        </> : null}
+        {check.kind === 'deny' ? <>
+          <p className="settings-note"><Trans>Every call to the tools this hook names fails, with your reason as the message. Name the tools above.</Trans></p>
+          <label><span><Trans>Reason</Trans></span><input required maxLength={HOOK_TEXT_MAX} value={check.reason} onChange={(event) => changeCheck({ kind: 'deny', reason: event.target.value })} /></label>
         </> : null}
         {check.kind === 'status' ? <label><span><Trans>Allowed statuses (comma-separated)</Trans></span><input required defaultValue={check.allowed.join(', ')} list="hook-statuses" onChange={(event) => changeCheck({ ...check, allowed: listOf(event.target.value) })} /><datalist id="hook-statuses">{session.state.manifest.vocabulary.statuses.map((status) => <option key={status.id} value={status.name} />)}</datalist></label> : null}
         {check.kind === 'coherence' ? <>
