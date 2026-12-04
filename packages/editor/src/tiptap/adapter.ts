@@ -57,6 +57,7 @@
  *    the agent's text.
  */
 import { Editor } from '@tiptap/core';
+import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mapping } from '@tiptap/pm/transform';
 import { EditorState, NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
@@ -430,6 +431,22 @@ const textPosition = (doc: PmNode, pos: number): number => {
   return Selection.near($pos).from;
 };
 
+/**
+ * Puts a range into the browser's own selection, as ProseMirror's own `selectionToDOM` does, for the case it leaves out: a window
+ * whose editor is not focused yet, where the range has to be in the DOM before the writer's next keystroke extends it.
+ */
+const writeDomSelection = (view: EditorView, from: number, to: number): void => {
+  const dom = view.dom.ownerDocument.getSelection();
+  if (dom === null) return;
+  try {
+    const anchor = view.domAtPos(from);
+    const head = view.domAtPos(to);
+    dom.setBaseAndExtent(anchor.node, anchor.offset, head.node, head.offset);
+  } catch {
+    // A position the DOM cannot be asked for is not a range to write; the state's selection still holds it.
+  }
+};
+
 /** The store's status, in the shape the editor reports. */
 const toSaveStatus = (status: AutosaveStatus): EditorSaveStatus => ({
   state: status.state,
@@ -685,10 +702,34 @@ const createInstance = (
     publishLocal();
   };
 
+  /**
+   * The selection the writer can see, which is the browser's, not always the one ProseMirror last committed: the view adopts a DOM
+   * selection on its observer's turn, so a read in the same task as the keystroke would answer the range from before it (#1039).
+   * Mapping the DOM selection's ends through the view is the answer the observer would reach, asked for on demand.
+   */
+  const currentSelection = (): Selection => {
+    const view = editor.view;
+    // ProseMirror's own rule: the DOM is this editor's to read while it has focus. An unfocused editor's caret is the state's, and
+    // `revealRange` puts a restored range into the DOM as well, so the two agree whenever a reader asks.
+    if (!view.hasFocus()) return editor.state.selection;
+    const dom = view.dom.ownerDocument.getSelection();
+    if (dom === null || dom.anchorNode === null || dom.focusNode === null) return editor.state.selection;
+    if (!view.dom.contains(dom.anchorNode) || !view.dom.contains(dom.focusNode)) return editor.state.selection;
+    const committed = editor.state.selection;
+    try {
+      const anchor = view.posAtDOM(dom.anchorNode, dom.anchorOffset);
+      const head = view.posAtDOM(dom.focusNode, dom.focusOffset);
+      if (committed.anchor === anchor && committed.head === head) return committed;
+      return TextSelection.create(view.state.doc, anchor, head);
+    } catch {
+      return committed;
+    }
+  };
+
   /** §4's `getSelection`: body offsets, `null` when collapsed or when the range maps to nothing. */
   const getSelection = (): EditorSelection | null => {
     if (isDestroyed()) return null;
-    const selection = editor.state.selection;
+    const selection = currentSelection();
     if (selection.empty) return null;
     const map = projection();
     // The end takes the earlier run at a markup boundary, so the range stops before the markup
@@ -700,7 +741,7 @@ const createInstance = (
 
   const getCaret = (): KeptCaret | null => {
     if (isDestroyed()) return null;
-    const selection = editor.state.selection;
+    const selection = currentSelection();
     const map = projection();
     const from = bodyOffsetFromPmPos(map, toProjected(selection.from, 1), 'start');
     const to = selection.empty ? from : Math.max(from, bodyOffsetFromPmPos(map, toProjected(selection.to, -1), 'end'));
@@ -1088,6 +1129,10 @@ const createInstance = (
           .setSelection(TextSelection.create(live, textPosition(live, anchor), textPosition(live, head)))
           .scrollIntoView(),
       );
+      // ProseMirror writes its selection into the DOM only while the editor owns it, and a caret restored on a mount it has not been
+      // focused for is exactly the case it skips: the browser would keep its own caret at the old place, and the next keystroke
+      // would extend that instead of the range just restored (#1039). So the unfocused case writes the DOM itself.
+      if (!editor.view.hasFocus()) writeDomSelection(editor.view, editor.state.selection.anchor, editor.state.selection.head);
     },
 
     insertAtSelection: (text: string, laneOpts?: LaneOptions): void => {

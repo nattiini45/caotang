@@ -331,6 +331,10 @@ function DocumentEditor({
   // The selection the editor last reported, republished when a save lands so the strip's attach control sees a fresh dirty
   // flag. The visibility is read through a ref because the mount effect runs once per document.
   const lastSelection = useRef<EditorCaret | null>(null);
+  // The last range the writer made in this document, kept for the window that reopens it: closing a window hands focus to its close
+  // button, and the browser answers that by collapsing the selection to a bare caret, so the editor's caret at teardown is not
+  // always the one to bring back (#1039, window-manager §5.6).
+  const range = useRef<KeptCaret | null>(null);
   const visibleRef = useRef(visible);
 
   useEffect(() => {
@@ -441,6 +445,7 @@ function DocumentEditor({
             // The seam's `EditorSelection` is the offsets alone; the caret adds which document they belong to.
             const caret: EditorCaret | null = selection === null ? null : { docId, from: selection.from, to: selection.to, dirty: mounted?.hasUnsavedEdits() ?? false };
             lastSelection.current = caret;
+            if (caret !== null && caret.from !== caret.to) range.current = { from: caret.from, to: caret.to };
             publishSelection(mounted, caret);
           },
           agentEditMode: modeAtOpen,
@@ -474,7 +479,9 @@ function DocumentEditor({
       );
     return () => {
       alive = false;
-      const caret = keepsCaret ? (mounted?.getCaret() ?? null) : null;
+      // A range the writer made is what the window brings back; the editor's own caret answers only when they left a bare one.
+      const live = keepsCaret ? (mounted?.getCaret() ?? null) : null;
+      const caret = live !== null && live.from === live.to && range.current !== null ? range.current : live;
       if (caret !== null) keptCarets.set(caretKey, caret);
       // Teardown flushes the document's pending edit through the autosave (editor-engine §9).
       mounted?.destroy();
