@@ -1,6 +1,8 @@
 import type { Branch, Section, Style, StyleNode } from '../src/index.js';
 import type { CslDate, ItemsReadResult } from '../src/index.js';
 import type { Refusal } from '../src/index.js';
+import type { DocumentRender } from '../src/index.js';
+import { toRuns } from '../src/index.js';
 
 /** A one-line, stable outline of a node tree: what a fixture's RESULT compares against. */
 export function outlineNodes(nodes: readonly StyleNode[]): string {
@@ -72,5 +74,35 @@ export function outlineItems(result: ItemsReadResult): string {
     return parts.join(' ');
   });
   if (result.refusals.length > 0) lines.push(outlineRefusals(result.refusals));
+  return lines.join('\n');
+}
+
+/** Runs as one line, with the marks a `Run` carries written as `[em]…[/em]` and `[strong]…[/strong]`. */
+export function outlineRuns(runs: readonly { readonly text: string; readonly em?: boolean; readonly strong?: boolean }[]): string {
+  return runs.map((run) => {
+    let text = run.text;
+    if (run.strong === true) text = `[strong]${text}[/strong]`;
+    if (run.em === true) text = `[em]${text}[/em]`;
+    return text;
+  }).join('');
+}
+
+/** A document render: each cluster's citations, then the bibliography, as the fixture RESULT reads them. */
+export function outlineDocument(doc: DocumentRender): string {
+  const lines: string[] = [];
+  // A cluster's second and later citations render nothing of their own (their pieces are in the first), so the lines count
+  // clusters rather than requests, which is what a reader of the fixture wants to see.
+  let cluster = 0;
+  for (const citation of doc.citations) {
+    if (citation.pieces.length === 0) continue;
+    cluster += 1;
+    lines.push(`cite ${cluster}${citation.position === 'first' ? '' : ` ${citation.position}`}: ${outlineRuns(toRuns(citation.pieces))}`);
+  }
+  if (doc.bibliography.length > 0) {
+    lines.push('bibliography:');
+    for (const entry of doc.bibliography) lines.push(`  ${outlineRuns(toRuns(entry.pieces))}`);
+  }
+  lines.push(`locale ${doc.locale}${doc.fellBack ? ' (fell back)' : ''}`);
+  if (doc.unsupported.length > 0) lines.push(`unsupported: ${doc.unsupported.join(', ')}`);
   return lines.join('\n');
 }

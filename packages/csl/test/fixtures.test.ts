@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { lookupTerm, parseFixture, readItems, readLocale, readStyle, resolveLocaleTag, type Fixture } from '../src/index.js';
-import { outlineItems, outlineRefusals, outlineStyle } from './outline.js';
+import { lookupTerm, parseFixture, readItems, readLocale, readStyle, renderDocument, resolveLocaleTag, type CitationRequest, type Fixture } from '../src/index.js';
+import { outlineDocument, outlineItems, outlineRefusals, outlineStyle } from './outline.js';
 
 const dir = join(import.meta.dirname, 'fixtures');
 const files = readdirSync(dir).filter((f) => f.endsWith('.txt')).sort();
@@ -28,6 +28,27 @@ function run(fixture: Fixture): string {
         const term = lookupTerm([read.locale], name, form);
         return `${name} ${form}: ${term === undefined ? '(none)' : `${term.single} | ${term.multiple}`}`;
       }).join('\n');
+    }
+    case 'cite': {
+      const read = readStyle(section(fixture, 'CSL'));
+      if (!read.ok) return outlineRefusals(read.refusals);
+      const items = readItems(JSON.parse(section(fixture, 'INPUT')));
+      if (items.refusals.length > 0) return outlineRefusals(items.refusals);
+      const byId = new Map(items.items.map((item) => [item.id, item]));
+      const requests = (JSON.parse(section(fixture, 'CITATIONS')) as { id: string; locator?: string; label?: string; note?: number; cluster?: number }[]).map((request) => {
+        const item = byId.get(request.id);
+        if (item === undefined) throw new Error(`The fixture cites ${request.id}, which its INPUT does not define`);
+        const citation: CitationRequest = {
+          item,
+          ...(request.locator !== undefined ? { locator: request.locator } : {}),
+          ...(request.label !== undefined ? { locatorLabel: request.label } : {}),
+          ...(request.note !== undefined ? { note: request.note } : {}),
+          ...(request.cluster !== undefined ? { cluster: request.cluster } : {}),
+        };
+        return citation;
+      });
+      const locales = fixture.sections['LOCALE'] === undefined ? {} : { 'en-US': section(fixture, 'LOCALE') };
+      return outlineDocument(renderDocument(read.style, requests, { locales }));
     }
     case 'locale-tag':
       return section(fixture, 'INPUT').trim().split('\n').map((tag) => {

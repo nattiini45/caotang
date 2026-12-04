@@ -48,6 +48,8 @@ export interface NamesNode {
   readonly name?: Attrs;
   readonly etAl?: Attrs;
   readonly label?: LabelNode;
+  /** Whether the label came before the name in the style, as Chicago writes `edited by Editor, Eve`. */
+  readonly labelFirst: boolean;
   readonly substitute?: readonly StyleNode[];
   readonly attrs: Attrs;
 }
@@ -279,6 +281,7 @@ class Reader {
     let name: Attrs | undefined;
     let etAl: Attrs | undefined;
     let label: LabelNode | undefined;
+    let labelFirst = false;
     let substitute: StyleNode[] | undefined;
     for (const child of this.cslChildren(el, at)) {
       const childAt = `${at}/${child.local}`;
@@ -288,13 +291,16 @@ class Reader {
           name = this.attrsOf(child, childAt);
           break;
         case 'et-al': etAl = this.attrsOf(child, childAt); break;
-        case 'label': label = this.label(child, childAt); break;
+        case 'label':
+          label = this.label(child, childAt);
+          labelFirst = name === undefined;
+          break;
         case 'substitute': substitute = this.nodes(child, childAt); break;
         default: this.refuse('unknown-element', `cs:${child.local}`, childAt, `cs:${child.local} cannot appear in cs:names.`);
       }
     }
     return {
-      kind: 'names', variables,
+      kind: 'names', variables, labelFirst,
       ...(name !== undefined ? { name } : {}), ...(etAl !== undefined ? { etAl } : {}),
       ...(label !== undefined ? { label } : {}), ...(substitute !== undefined ? { substitute } : {}),
       attrs: this.attrsOf(el, at, ['variable']),
