@@ -974,6 +974,15 @@ importers:
         specifier: workspace:*
         version: link:../store
 
+  packages/halls:
+    dependencies:
+      '@caotang/bus':
+        specifier: workspace:*
+        version: link:../bus
+      '@caotang/store':
+        specifier: workspace:*
+        version: link:../store
+
   packages/harness:
     dependencies:
       '@caotang/bus':

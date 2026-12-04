@@ -1,0 +1,388 @@
+{
+  "hallVersion": 1,
+  "id": "professional",
+  "version": 1,
+  "titles": {
+    "en": {
+      "name": "Professional Hall",
+      "blurb": "Reports, proposals, grants and handbooks, with a starter for legal work."
+    },
+    "de": {
+      "name": "Amtsstube",
+      "blurb": "Berichte, Anträge, Förderanträge und Handbücher, mit einem Einstieg für juristische Arbeit."
+    }
+  },
+  "prominence": {
+    "views": [
+      "write",
+      "codex",
+      "board",
+      "timeline",
+      "pictures"
+    ],
+    "newKinds": [
+      "chapter",
+      "scene",
+      "dialogue",
+      "screenplay",
+      "storyboard",
+      "comic"
+    ],
+    "compileFormats": [
+      "docx",
+      "prose-pdf",
+      "md",
+      "html"
+    ]
+  },
+  "starters": [
+    {
+      "id": "report",
+      "titles": {
+        "en": {
+          "name": "Report",
+          "blurb": "Summary, findings and recommendations."
+        },
+        "de": {
+          "name": "Bericht",
+          "blurb": "Zusammenfassung, Ergebnisse und Empfehlungen."
+        }
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Report",
+            "de": "Bericht"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Summary",
+                "de": "Zusammenfassung"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Findings",
+                "de": "Ergebnisse"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Recommendations",
+                "de": "Empfehlungen"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "Appendix",
+            "de": "Anhang"
+          }
+        }
+      ],
+      "statuses": [
+        {
+          "id": "draft",
+          "name": {
+            "en": "Draft",
+            "de": "Entwurf"
+          },
+          "color": "#8a8a8a"
+        },
+        {
+          "id": "review",
+          "name": {
+            "en": "In review",
+            "de": "In Prüfung"
+          },
+          "color": "#d9a44a"
+        },
+        {
+          "id": "final",
+          "name": {
+            "en": "Final",
+            "de": "Final"
+          },
+          "color": "#3fa66a"
+        }
+      ],
+      "recipes": [
+        {
+          "name": {
+            "en": "Report",
+            "de": "Bericht"
+          },
+          "format": "docx",
+          "includeRootIds": [
+            "manuscript"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proposal",
+      "titles": {
+        "en": {
+          "name": "Proposal or grant",
+          "blurb": "Aims, approach, work plan and budget notes."
+        },
+        "de": {
+          "name": "Antrag oder Förderantrag",
+          "blurb": "Ziele, Vorgehen, Arbeitsplan und Notizen zum Budget."
+        }
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Proposal",
+            "de": "Antrag"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Aims",
+                "de": "Ziele"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Approach",
+                "de": "Vorgehen"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Work plan",
+                "de": "Arbeitsplan"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "Budget notes",
+            "de": "Budgetnotizen"
+          }
+        }
+      ]
+    },
+    {
+      "id": "handbook",
+      "titles": {
+        "en": {
+          "name": "Handbook",
+          "blurb": "Chapters of procedures and a glossary of terms."
+        },
+        "de": {
+          "name": "Handbuch",
+          "blurb": "Kapitel mit Abläufen und ein Glossar der Begriffe."
+        }
+      },
+      "codex": [
+        {
+          "type": "term",
+          "title": {
+            "en": "A term to define",
+            "de": "Ein Begriff zum Definieren"
+          }
+        }
+      ],
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Handbook",
+            "de": "Handbuch"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Introduction",
+                "de": "Einführung"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Procedures",
+                "de": "Abläufe"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contract-review",
+      "titles": {
+        "en": {
+          "name": "Contract review",
+          "blurb": "Parties, defined terms and issues, clause by clause."
+        },
+        "de": {
+          "name": "Vertragsprüfung",
+          "blurb": "Parteien, definierte Begriffe und Fragen, Klausel für Klausel."
+        }
+      },
+      "codexTypeLabels": {
+        "character": "Party",
+        "subplot": "Issue"
+      },
+      "codex": [
+        {
+          "type": "term",
+          "title": {
+            "en": "A defined term",
+            "de": "Ein definierter Begriff"
+          }
+        },
+        {
+          "type": "authority",
+          "title": {
+            "en": "A governing law",
+            "de": "Ein maßgebliches Gesetz"
+          }
+        }
+      ],
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Review",
+            "de": "Prüfung"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Summary",
+                "de": "Zusammenfassung"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Clause notes",
+                "de": "Anmerkungen zu Klauseln"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "The contract",
+            "de": "Der Vertrag"
+          }
+        }
+      ]
+    },
+    {
+      "id": "brief",
+      "titles": {
+        "en": {
+          "name": "Brief",
+          "blurb": "Facts, issues, argument and relief."
+        },
+        "de": {
+          "name": "Schriftsatz",
+          "blurb": "Sachverhalt, Fragen, Argumentation und Anträge."
+        }
+      },
+      "codexTypeLabels": {
+        "character": "Party",
+        "subplot": "Issue"
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Brief",
+            "de": "Schriftsatz"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Facts",
+                "de": "Sachverhalt"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Argument",
+                "de": "Rechtliche Würdigung"
+              }
+            },
+            {
+              "type": "document",
+              "title": {
+                "en": "Relief",
+                "de": "Anträge"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "filing",
+      "titles": {
+        "en": {
+          "name": "Filing",
+          "blurb": "A short filing with its exhibits listed apart."
+        },
+        "de": {
+          "name": "Eingabe",
+          "blurb": "Eine kurze Eingabe, ihre Anlagen gesondert aufgeführt."
+        }
+      },
+      "codexTypeLabels": {
+        "character": "Party"
+      },
+      "skeleton": [
+        {
+          "type": "folder",
+          "title": {
+            "en": "Filing",
+            "de": "Eingabe"
+          },
+          "children": [
+            {
+              "type": "document",
+              "title": {
+                "en": "Filing",
+                "de": "Eingabe"
+              }
+            }
+          ]
+        },
+        {
+          "type": "document",
+          "place": "research",
+          "title": {
+            "en": "Exhibits",
+            "de": "Anlagen"
+          }
+        }
+      ]
+    }
+  ]
+}
