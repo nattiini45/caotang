@@ -17,7 +17,8 @@ Entries are searchable lexically through `text.search` ([retrieval.md](retrieval
 ## 2. Data model
 
 ```ts
-type CodexType = 'character' | 'location' | 'object' | 'lore' | 'subplot' | 'other';
+type CodexType = 'character' | 'location' | 'object' | 'lore' | 'subplot' | 'other'
+  | 'source' | 'term' | 'authority';   // appended for halls (halls.md §4.3); never reordered; an entry of one is written at format v5
 
 interface CodexEntry {
   id: string;                    // "c_" + 10 chars Crockford base32 (same generator as node ids; collision-checked)

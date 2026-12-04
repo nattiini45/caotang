@@ -42,7 +42,7 @@ import type { CodexIncludePolicy } from './manifest.js';
 export const CODEX_INCLUDE_POLICIES = ['always', 'detected', 'manual', 'never'] as const;
 
 /** codex.md §2's closed `type` enum for v0.1 ("custom types = v0.2"). */
-export const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other'] as const;
+export const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other', 'source', 'term', 'authority'] as const;
 
 /** codex.md §2's closed `origin` enum. */
 export const CODEX_ORIGINS = ['manual', 'agent', 'import'] as const;

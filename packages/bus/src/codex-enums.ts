@@ -7,5 +7,5 @@
  * the enum test in `packages/store/test/commands-codex-import.test.ts` holds the two member lists together through both validators.
  */
 
-export const CODEX_TYPES: readonly string[] = ['character', 'location', 'object', 'lore', 'subplot', 'other'];
+export const CODEX_TYPES: readonly string[] = ['character', 'location', 'object', 'lore', 'subplot', 'other', 'source', 'term', 'authority'];
 export const CODEX_POLICIES: readonly string[] = ['always', 'detected', 'manual', 'never'];

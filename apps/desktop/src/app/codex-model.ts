@@ -36,6 +36,9 @@ export const TYPE_LABELS: Readonly<Record<string, string>> = {
   lore: 'Lore',
   subplot: 'Subplot',
   other: 'Other',
+  source: 'Source',
+  term: 'Term',
+  authority: 'Authority',
 };
 
 /** codex.md §5's four states, in the order §5 lists them. */

@@ -18,9 +18,17 @@ export const APP_ID = 'caotang';
 export const CODEX_DETAILS_FORMAT_VERSION = 2;
 export const CODEX_REFERENCES_FORMAT_VERSION = 3;
 export const CODEX_RELATIONS_FORMAT_VERSION = 4;
-export const FORMAT_VERSION = CODEX_RELATIONS_FORMAT_VERSION;
+/** halls.md §4.3: an entry of a type an older build would coerce to `other`. */
+export const CODEX_TYPES_FORMAT_VERSION = 5;
+export const FORMAT_VERSION = CODEX_TYPES_FORMAT_VERSION;
+
+/** The codex types appended after `other` (halls.md §4.3); a project holding one is written at v5. */
+const V5_CODEX_TYPES: ReadonlySet<string> = new Set(['source', 'term', 'authority']);
 
 export function requiredManifestVersion(manifest: Manifest): number {
+  if (manifest.codex?.some((entry) => V5_CODEX_TYPES.has(entry.type))) {
+    return Math.max(manifest.formatVersion, CODEX_TYPES_FORMAT_VERSION);
+  }
   if (manifest.codex?.some((entry) => (entry.relations?.length ?? 0) > 0)) {
     return Math.max(manifest.formatVersion, CODEX_RELATIONS_FORMAT_VERSION);
   }

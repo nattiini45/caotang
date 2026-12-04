@@ -176,6 +176,7 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
   const total = formatCount(contextMatches.length);
   const codexTypes: Readonly<Record<string, string>> = {
     character: t`Character`, location: t`Location`, object: t`Object`, lore: t`Lore`, subplot: t`Subplot`, other: t`Other`,
+    source: t`Source`, term: t`Term`, authority: t`Authority`,
   };
   const menuProps = { id: listId, role: 'listbox' };
   const options = <>

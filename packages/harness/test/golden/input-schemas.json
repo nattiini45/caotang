@@ -577,6 +577,9 @@
           "lore",
           "subplot",
           "other",
+          "source",
+          "term",
+          "authority",
           "all"
         ],
         "description": "Only entries of this type, or all.",
@@ -882,7 +885,10 @@
                 "object",
                 "lore",
                 "subplot",
-                "other"
+                "other",
+                "source",
+                "term",
+                "authority"
               ],
               "description": "The entry type."
             },
