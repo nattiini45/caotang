@@ -9,9 +9,9 @@
  * verbatim from the heading, and the page-number header layer from the paginator's pages.
  * Revision marks, locked pages and their colours are never emitted, since the model stores none.
  *
- * The scene-number attribute and the header element are the two encodings D11 calls
- * implementation-time residue. Their source read (Screenplain's FDX writer, rsdoiel/fdx) is not
- * complete, so both are unverified against a Final Draft file (a known gap).
+ * Scene numbers use the `Number` attribute, scene lengths the whole-page-and-eighths fraction,
+ * and the page-number layer the `HeaderAndFooter` encoding that Final Draft-written files carry.
+ * Verification inside Final Draft itself remains the fixture task tracked in issue #22.
  *
  * The reader (`fdx-xml.ts`) builds a tree in one forward pass, so it reads nested paragraphs as Final Draft writes
  * them and stays linear in the size of the file. Only a paragraph directly inside `<Content>` (or at the top of a
@@ -37,7 +37,7 @@ import {
 } from './fdx-extras.js';
 import { childElements, ownText, readXml, type XmlElement } from './fdx-xml.js';
 import { importFountainScript, type ImportedScript } from './import.js';
-import { paginate, sceneLengths } from './paginate.js';
+import { paginate, sceneLengths, type PageSize } from './paginate.js';
 import { parseFountain } from './parse.js';
 import { serialiseFountain } from './serialise.js';
 import type { FlatBlock } from './flat-block.js';
@@ -177,8 +177,8 @@ function noteText(note: XmlElement): string {
 
 /**
  * `SceneProperties Length` in eighths of a page. Final Draft writes eighths as a fraction (`2/8`) and a long scene as
- * whole pages and a fraction (`1 3/8`); `wholeIsPage` says whether a bare whole number is pages too (a file that writes
- * fractions) or a count of eighths (what Caotang's own export writes, `8`).
+ * whole pages and a fraction (`1 3/8`). `wholeIsPage` is false only for Caotang's pre-verification export,
+ * whose bare numbers counted eighths (`8`); Final Draft's bare numbers count whole pages (`1`).
  */
 export function lengthInEighths(value: string, wholeIsPage: boolean): number | null {
   const text = value.trim();
@@ -191,7 +191,17 @@ export function lengthInEighths(value: string, wholeIsPage: boolean): number | n
   return Number(mixed[1] ?? '0') * 8 + Math.round((Number(mixed[2]) * 8) / denominator);
 }
 
-const FRACTION = /\d\s*\/\s*\d/;
+/** True for the header only Caotang's pre-verification writer emitted; its lengths counted eighths in a bare number. */
+function usesLegacyLengthDialect(root: XmlElement): boolean {
+  const pending: XmlElement[] = [root];
+  while (pending.length > 0) {
+    const el = pending.pop() as XmlElement;
+    if (el.name === 'HeaderAndFooter' && el.attrs.FirstPage !== undefined) return true;
+    if (el.name === 'DynamicLabel' && el.attrs.Type === 'Page') return true;
+    for (const child of el.children) if (typeof child !== 'string') pending.push(child);
+  }
+  return false;
+}
 
 /** A paragraph being read, before the file-wide parts (the Length dialect, the notes list) are known. */
 interface DraftParagraph {
@@ -354,7 +364,7 @@ function readDocument(root: XmlElement): FdxDocument {
   // A container is read whole before the next one starts, so a nested Content is read after its siblings. FDX has one
   // Content; a fragment has none. Either way the order of paragraphs inside a container is the file's.
 
-  const wholeIsPage = drafts.some((d) => d.length !== null && FRACTION.test(d.length));
+  const wholeIsPage = !usesLegacyLengthDialect(root);
   // Offsets of each paragraph's first character, counting every run (hidden ones too) and one character between paragraphs.
   const starts: number[] = [];
   let offset = 0;
@@ -923,16 +933,30 @@ export interface FdxRenderResult {
   readonly notes: readonly string[];
 }
 
+export interface FdxRenderOptions extends FountainRenderOptions {
+  /** The paper the file's PageLayout declares. Letter when absent; pagination's line count is unchanged on A4 (#19). */
+  readonly pageSize?: PageSize;
+}
+
 /** One `<Paragraph>` line. `attrs` is a string of attributes, each with its leading space. */
 function paragraphXml(type: string, text: string, properties: string, attrs: string): string {
   return `<Paragraph Type="${type}"${attrs}>${properties}<Text>${escapeXml(text)}</Text></Paragraph>`;
+}
+
+/** `SceneProperties Length` as Final Draft writes it: eighths as a fraction, with whole pages before it. */
+function lengthText(lengthEighths: number): string {
+  const whole = Math.floor(lengthEighths / 8);
+  const eighths = lengthEighths % 8;
+  if (eighths === 0) return `${whole}`;
+  const fraction = `${eighths}/8`;
+  return whole === 0 ? fraction : `${whole} ${fraction}`;
 }
 
 /**
  * Renders the flattened blocks as an FDX document, to D11's emit set.
  * Annotations do not print, so each paragraph carries its printed text (`printedText`).
  */
-export function renderFdx(blocks: readonly FlatBlock[], opts: FountainRenderOptions): FdxRenderResult {
+export function renderFdx(blocks: readonly FlatBlock[], opts: FdxRenderOptions): FdxRenderResult {
   const fountain = renderFountain(blocks, opts);
   const parsed = parseFountain(fountain.text);
   // Pagination supplies the SceneProperties Length and Page, and the header's page numbers: D11 emits
@@ -945,13 +969,14 @@ export function renderFdx(blocks: readonly FlatBlock[], opts: FountainRenderOpti
   const titleXml: string[] = [];
   if (titleEntries !== undefined && titleEntries.type === 'title_page') {
     const paragraphs = Object.entries(titleEntries.entries).map(
-      ([key, value]) => `      ${paragraphXml('Action', `${key}: ${value}`, '', ' Alignment="Center"')}`,
+      ([key, value]) => `      ${paragraphXml('Title Paragraph', `${key}: ${value}`, '', ' Alignment="Center"')}`,
     );
     titleXml.push('  <TitlePage>', '    <Content>', ...paragraphs, '    </Content>', '  </TitlePage>');
   }
 
   const body: string[] = [];
   let scene = 0;
+  let hasSceneNumbers = false;
   let sequentialDual = false;
   for (const el of parsed.elements) {
     const text = 'text' in el ? printedText(el.text) : '';
@@ -960,9 +985,9 @@ export function renderFdx(blocks: readonly FlatBlock[], opts: FountainRenderOpti
         const length = lengths.get(scene);
         const printed = printedText(el.text);
         const number = sceneNumberOf(printed);
-        const properties = length !== undefined ? `<SceneProperties Length="${length.lengthEighths}" Page="${length.page}"/>` : '';
-        // The number is kept verbatim from the heading. Its attribute name is unverified (a known gap).
+        const properties = length !== undefined ? `<SceneProperties Length="${lengthText(length.lengthEighths)}" Page="${length.page}"/>` : '';
         const attrs = number !== null ? ` Number="${escapeXml(number)}"` : '';
+        if (number !== null) hasSceneNumbers = true;
         body.push(paragraphXml('Scene Heading', stripSceneNumber(printed), properties, attrs));
         scene += 1;
         break;
@@ -995,27 +1020,36 @@ export function renderFdx(blocks: readonly FlatBlock[], opts: FountainRenderOpti
     notes.push('Dual dialogue written as sequential paragraphs: the DualDialogue container is not emitted.');
   }
 
-  // The page-number layer (D11). Page 1 carries no number (screenplay.md §5.3), so the first numbered page is 2.
-  const firstNumbered = pages.find((page) => page.number >= 2)?.number ?? 2;
   const xml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>',
-    '<FinalDraft DocumentType="Script" Template="No" Version="3">',
-    ...titleXml,
+    '<FinalDraft DocumentType="Script" Template="No" Version="6">',
     '  <Content>',
     ...body.map((line) => `    ${line}`),
     '  </Content>',
-    `  <HeaderAndFooter FirstPage="${firstNumbered}">`,
+    '  <HeaderAndFooter FooterFirstPage="Yes" FooterVisible="No" HeaderFirstPage="No" HeaderVisible="Yes" StartingPage="1">',
     '    <Header>',
-    '      <Paragraph Alignment="Right"><DynamicLabel Type="Page"/></Paragraph>',
+    '      <Paragraph Alignment="Right"><DynamicLabel Type="Page #"/><Text>.</Text></Paragraph>',
     '    </Header>',
+    '    <Footer>',
+    '      <Paragraph Alignment="Right"/>',
+    '    </Footer>',
     '  </HeaderAndFooter>',
+    '  <PageLayout BottomMargin="72" BreakDialogueAndActionAtSentences="Yes" DocumentLeading="Normal" FooterMargin="36" HeaderMargin="36" InvisiblesColor="#808080808080" TopMargin="72" UsesSmartQuotes="Yes">',
+    opts.pageSize === 'A4' ? '    <PageSize Height="11.69" Width="8.27"/>' : '    <PageSize Height="11.00" Width="8.50"/>',
+    '  </PageLayout>',
+    ...titleXml,
+    ...(hasSceneNumbers ? [
+      '  <SceneNumberOptions LeftLocation="0.75" RightLocation="7.38" ShowNumbersOnLeft="Yes" ShowNumbersOnRight="Yes" NumberScheme="1A" AutoHideNumbersOnRight="No">',
+      '    <FontSpec AdornmentStyle="0" Font="Courier Final Draft" RevisionID="0" Size="12" Style=""/>',
+      '  </SceneNumberOptions>',
+    ] : []),
     '</FinalDraft>',
   ].join('\n');
   return { xml: `${xml}\n`, notes };
 }
 
 export interface FdxRenderer {
-  emit(blocks: readonly FlatBlock[], opts: FountainRenderOptions): Promise<Blob>;
+  emit(blocks: readonly FlatBlock[], opts: FdxRenderOptions): Promise<Blob>;
 }
 
 export function createFdxRenderer(): FdxRenderer {

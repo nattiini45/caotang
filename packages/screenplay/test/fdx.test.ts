@@ -42,6 +42,21 @@ describe('parseFdxParagraphs — the typed paragraphs of an FDX file', () => {
     expect(paragraphs[10]).toMatchObject({ container: 0 });
   });
 
+  it('reads a bare SceneProperties length as whole pages, as Final Draft writes it', () => {
+    const xml = '<Paragraph Type="Scene Heading"><SceneProperties Length="3" Page="1"/><Text>INT. HALL - DAY</Text></Paragraph>';
+    expect(parseFdxParagraphs(xml)[0]?.lengthEighths).toBe(24);
+  });
+
+  it('keeps the old Caotang eighth-count lengths on files carrying its invented header', () => {
+    const xml = [
+      '<FinalDraft DocumentType="Script" Template="No" Version="3">',
+      '<Content><Paragraph Type="Scene Heading"><SceneProperties Length="8" Page="1"/><Text>INT. HALL - DAY</Text></Paragraph></Content>',
+      '<HeaderAndFooter FirstPage="2"><Header><Paragraph><DynamicLabel Type="Page"/></Paragraph></Header></HeaderAndFooter>',
+      '</FinalDraft>',
+    ].join('');
+    expect(parseFdxParagraphs(xml)[0]?.lengthEighths).toBe(8);
+  });
+
   it('drops a paragraph whose closing tag is missing, as it always has', () => {
     const xml = [
       '<Paragraph Type="Scene Heading"><Text>INT. A - DAY</Text></Paragraph>',
@@ -156,9 +171,10 @@ describe('renderFdx — emit to the D11 set', () => {
   it('writes typed paragraphs, the SceneProperties from pagination, and never sections or synopses', () => {
     const { xml, notes } = renderFdx(blocksOf(SCRIPT_ONE_ACT), { title: 'The Lighthouse Keeper' });
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"')).toBe(true);
-    expect(xml).toContain('<FinalDraft DocumentType="Script"');
-    expect(xml).toContain('<Paragraph Type="Scene Heading"><SceneProperties Length="');
-    expect(xml).toContain('Page="1"/><Text>INT. HOUSE - DAY</Text>');
+    expect(xml).toContain('<FinalDraft DocumentType="Script" Template="No" Version="6">');
+    expect(xml).toContain('<Paragraph Type="Scene Heading"><SceneProperties Length="2/8" Page="1"/><Text>INT. HOUSE - DAY</Text></Paragraph>');
+    expect(xml).toContain('<SceneProperties Length="6/8" Page="1"/><Text>EXT. STREET - NIGHT</Text>');
+    expect(xml).toContain('<SceneProperties Length="1/8" Page="2"/><Text>INT. ROOM - CONTINUOUS</Text>');
     expect(xml).toContain('<Paragraph Type="Character"><Text>ELENA</Text></Paragraph>');
     expect(xml).toContain('<Paragraph Type="Transition"><Text>FADE OUT.</Text></Paragraph>');
     expect(xml).not.toContain('ACT ONE');
@@ -181,17 +197,32 @@ describe('renderFdx — emit to the D11 set', () => {
     ];
     const { xml, notes } = renderFdx(blocks, { title: 'Keeper', author: 'N. Attini' });
     expect(xml).toContain('<TitlePage>');
-    expect(xml).toContain('Title: Keeper');
+    expect(xml).toContain('<Paragraph Type="Title Paragraph" Alignment="Center"><Text>Title: Keeper</Text></Paragraph>');
+    expect(xml).not.toContain('<Paragraph Type="Action" Alignment="Center"><Text>Title: Keeper</Text></Paragraph>');
+    expect(xml.indexOf('</Content>')).toBeLessThan(xml.indexOf('<TitlePage>'));
     expect(xml).toContain('<Paragraph Type="Scene Heading" Number="24A">');
     expect(xml).toContain('<Text>INT. HALL - DAY</Text>');
     expect(xml).not.toContain('#24A#');
     expect(notes).toEqual([]);
   });
 
-  it('emits the page-number header from the paginator, numbered from page 2 (D11)', () => {
+  it('emits the page-number header Final Draft writes, hidden on page 1 and shown as “2.” from page 2', () => {
     const { xml } = renderFdx(blocksOf(SCRIPT_ONE_ACT), { title: 'T' });
-    expect(xml).toContain('<HeaderAndFooter FirstPage="2">');
-    expect(xml).toContain('<DynamicLabel Type="Page"/>');
+    expect(xml).toContain('<HeaderAndFooter FooterFirstPage="Yes" FooterVisible="No" HeaderFirstPage="No" HeaderVisible="Yes" StartingPage="1">');
+    expect(xml).toContain('<DynamicLabel Type="Page #"/><Text>.</Text>');
+    expect(xml).not.toContain('FirstPage="2"');
+    expect(xml).not.toContain('Type="Page"');
+  });
+
+  it('emits letter page layout, and scene-number options only when a scene carries a number', () => {
+    const plain = renderFdx(blocksOf(SCRIPT_ONE_ACT), { title: 'T' }).xml;
+    expect(plain).toContain('<PageLayout BottomMargin="72" BreakDialogueAndActionAtSentences="Yes" DocumentLeading="Normal" FooterMargin="36" HeaderMargin="36" InvisiblesColor="#808080808080" TopMargin="72" UsesSmartQuotes="Yes">');
+    expect(plain).toContain('<PageSize Height="11.00" Width="8.50"/>');
+    expect(renderFdx(blocksOf(SCRIPT_ONE_ACT), { title: 'T', pageSize: 'A4' }).xml).toContain('<PageSize Height="11.69" Width="8.27"/>');
+    expect(plain).not.toContain('<SceneNumberOptions');
+    const numbered = renderFdx([{ kind: 'scene', docId: 'd0', body: 'INT. HALL - DAY #2A#\n\nAction.', title: 'INT. HALL - DAY', number: 1 }], { title: 'T' }).xml;
+    expect(numbered).toContain('<SceneNumberOptions LeftLocation="0.75" RightLocation="7.38" ShowNumbersOnLeft="Yes" ShowNumbersOnRight="Yes" NumberScheme="1A" AutoHideNumbersOnRight="No">');
+    expect(numbered).toContain('<FontSpec AdornmentStyle="0" Font="Courier Final Draft" RevisionID="0" Size="12" Style=""/>');
   });
 
   it('prints a note or boneyard out of an action paragraph, and the text around it', () => {
@@ -236,7 +267,7 @@ const NUMBERED = [
   '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>',
   '<FinalDraft DocumentType="Script" Template="No" Version="3">',
   '  <Content>',
-  '    <Paragraph Type="Scene Heading" Number="2A"><SceneProperties Length="8" Page="1"/><Text>INT. HALL - DAY</Text></Paragraph>',
+  '    <Paragraph Type="Scene Heading" Number="2A"><SceneProperties Length="1" Page="1"/><Text>INT. HALL - DAY</Text></Paragraph>',
   '    <Paragraph Type="Action"><Text>Rain.</Text></Paragraph>',
   '    <Paragraph Type="Scene Heading"><Text>EXT. YARD - NIGHT</Text></Paragraph>',
   '    <Paragraph Type="Scene Heading" Number=" "><Text>INT. CELLAR - NIGHT</Text></Paragraph>',

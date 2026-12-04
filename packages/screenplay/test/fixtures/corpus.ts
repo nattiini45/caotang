@@ -176,7 +176,7 @@ export const FDX_SAMPLE = [
   '<FinalDraft DocumentType="Script" Template="No" Version="3">',
   '  <Content>',
   '    <Paragraph Type="Scene Heading">',
-  '      <SceneProperties Length="8" Page="1" Title="" />',
+  '      <SceneProperties Length="1" Page="1" Title="" />',
   '      <Text>INT. HOUSE - DAY</Text>',
   '    </Paragraph>',
   '    <Paragraph Type="Action">',

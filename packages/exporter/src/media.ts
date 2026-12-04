@@ -167,7 +167,7 @@ export interface MediaRequest {
   readonly identifier?: string;
   /** Reads Comic Neue and Bangers (`@caotang/font-comic-lettering`). Only `comic-pdf` reads it, and only when a balloon has text. */
   readonly loadComicFont?: ComicLetteringFontLoader;
-  /** The paper, A4 or US Letter (screenplay.md §5.3, storyboard.md §6). Absent is Letter for `pdf` and A4 for `contact-sheet-pdf`. Only those two read it. */
+  /** The paper, A4 or US Letter (screenplay.md §5.2–5.3, storyboard.md §6). Absent is each format’s own default. The screenplay PDF and FDX, prose PDF, contact sheet and timeline formats read it. */
   readonly pageSize?: PageSize;
   /** The screenplay PDF's Latin face (screenplay.md §5.3). Absent is Courier Prime. Only `pdf` reads it. */
   readonly scriptFont?: ScriptFont;
@@ -532,6 +532,7 @@ function fdxOutput(request: MediaRequest): MediaOutput {
     author: stripXmlIllegal(request.author),
     date: request.date,
     synopses: xmlSafeSynopses(synopsesOf(request.state)),
+    ...(request.pageSize === undefined ? {} : { pageSize: request.pageSize }),
   });
   return {
     files: [{ name: `${request.base}.fdx`, mimeType: FDX_MIME, text: rendered.xml }],

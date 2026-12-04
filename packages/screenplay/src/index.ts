@@ -140,6 +140,7 @@ export {
   type FdxImportedScript,
   type FdxParagraph,
   type FdxSegment,
+  type FdxRenderOptions,
   type FdxRenderResult,
   type FdxRenderer,
 } from './fdx.js';
