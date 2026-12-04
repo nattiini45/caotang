@@ -25,7 +25,7 @@ The word "preset" is never used in the interface: it already means provider pres
 | MCP server | Lists harness tools; `project.overview` is the shape a host reads; `.agents/skills/` travels in the folder and the bundle | A hall adds **no** tool and **no** command; MCP depth is only what the hall *writes* (**H8**). |
 | Imports | Every reader exists; `binder.importTree` commits a previewed tree as one undo group | The import destination question (#391) and hall-created skeletons share the same "additive only" rule. |
 | i18n | Per-chunk lazy catalogues (`chunk-catalogues.json`), `defaultTitleOf(kind, language)` for content titles, project language ≠ interface language (i18n §7.1) | Hall content follows **project language**; the few interface strings go in each chunk's own catalogue (#431). |
-| Bundle gate | First load **1,121,029 B gzip** measured today at `main` against a ceiling of **1,127,000** (5,971 B spare); `totalJs` 9,658,852 of 9,683,000; entry CSS 107,675 of 106,648+1%; `modernFirstLoadDelta` 37,000 fixed | A hall plan must fit in ~6 kB gzip of first load and take an explicit cap line when it needs more. See §3. |
+| Bundle gate | First load **1,124,631 B gzip** measured with the chooser against a ceiling of **1,127,000** (2,369 B spare); `totalJs` 9,689,103 of 9,786,000; entry CSS 107,675 of 106,648+1%; `modernFirstLoadDelta` 37,000 fixed | A hall plan must fit in what the first load has left, or take an explicit cap line naming the measurement. See §3. |
 
 Two facts worth stating because they cost phases if discovered late:
 
@@ -53,23 +53,26 @@ What a hall explicitly is **not**:
 
 The epic's own rule: **hall definitions are fetched static JSON, never imported**, and the chooser and the applier are lazy chunks. Here is what that means against the gate as it actually is today.
 
-**Measured at `main 97191895`** (`pnpm --filter @caotang/desktop build && node tools/check-bundle-size.mjs`):
+**Measured with the chooser landed** (H-4, `pnpm --filter @caotang/desktop build && node tools/check-bundle-size.mjs`), against the same build on `main`:
 
 | Line | Measured | Cap | Spare |
 |---|---|---|---|
-| First load (gzip) | 1,121,029 | 1,127,000 | **5,971 B** |
-| All JS (raw) | 9,658,852 | 9,683,000 | 24,148 B |
+| First load (gzip) | 1,124,631 | 1,127,000 | **2,369 B** |
+| All JS (raw) | 9,689,103 | 9,786,000 | 96,897 B |
 | Entry CSS (raw) | 107,675 | 106,648 × 1.01 = 107,714 | **39 B** |
+| `hall-chooser-lazy` (raw) | 15,791 | 15,950 | 159 B |
 | `modern-shell` (raw) | 54,583 | 70,000 | 15,417 B |
 | `window-manager` (raw) | — | 67,400 | — |
 | Modern first load over Classic | 30,400 B gzip | 37,000 | 6,600 B |
 
+`totalJs` moved from 9,683,000 to 9,786,000 with the chooser (the measurement plus about 1%), and the first-load ceiling did not move: what reaches the entry is Home's 171 B gzip lazy loader and nothing else, because the chips, their words and the apply are in the chunk.
+
 So the plan is shaped by three hard numbers, not by taste:
 
 1. **Hall JSON is an asset, never a module.** Each `hall.json` lives in `apps/desktop/public/halls/` and is fetched on demand, so it lives in *no* chunk and costs *no* JS cap line. Vite copies `public/` verbatim and never runs it through `assetsInlineLimit`, so no hall file can become a `data:` URL as long as nothing *imports* one; a module that imported a hall file would put it in a chunk, and that is the failure to guard. **#432 must assert this, not assume it**: the built `dist/halls/` holds every file, and no chunk carries hall JSON.
-2. **The two chunks are lazy, and each gets a named `BUDGET.lazy` cap** — the gate's own mechanism for pinning a split, which fails the build if the chunk goes missing, overruns, or leaks into the first load (this is exactly how `modern-shell` and `window-manager` are pinned). Working numbers, to be replaced by measurements in the slice that lands them: `hall-chooser` (buttons and starter lists) and `hall-apply` (preview and the commit) at 6,000 B raw each.
+2. **The chooser is one lazy chunk with a named `BUDGET.lazy` cap** — the gate's own mechanism for pinning a split, which fails the build if the chunk goes missing, overruns, or leaks into the first load (this is exactly how `modern-shell` and `window-manager` are pinned). The planned `hall-chooser`/`hall-apply` pair is one chunk, `hall-chooser-lazy`, at 15,791 B raw: the chips and starter lists and the apply travel together, because the create that uses the choice is the same gesture as the choice, and splitting them cost 4.5 kB more and still needed the definition parser in one of the two. H-5's Project details card is what would give the apply a second caller; when it lands it takes the second chunk.
 3. **The first load may grow by a few hundred bytes of English catalogue strings and must not grow otherwise.** The only first-load obligation is the *words* of the Project details line and the chooser's own copy, and i18n §3.3 requires a chunk's strings to sit in that chunk's catalogue — so even those should land in the two chunk catalogues, leaving `initialGzip` untouched. **If anything does reach the entry, it takes a `[delegated]` cap line naming the measurement**; the cap does not move because a feature wanted it.
-4. **`totalJs` moves by the two chunks** (~12 kB raw), which is 24,148 B of spare. That is the only cap that should move, and only after measurement.
+4. **`totalJs` moved by the chunk** (15.8 kB raw) and is now 9,786,000, the measurement plus about 1%. It is the only cap that moved; `initialGzip` did not.
 5. **Study and Professional never add weight to a Creative project's first load.** A writer who stays in Creative loads no hall JSON at all beyond the chooser's index. This is the point of the asset design and it is worth an assertion (#432) precisely because it is invisible when it breaks.
 
 **Where the definitions live.** Committed under `apps/desktop/public/halls/<id>.json` plus a `halls/index.json` listing `{id, version, starters, assetUrl}`. `public/` is served from the app's own origin, so `default-src 'self'` holds, the Electron `app://caotang` scheme serves it unchanged, and no CDN or network is involved. A later hosted or third-party hall is a different question and is not in this epic.
@@ -588,14 +591,14 @@ W-style, one PR-sized slice each, each closing the issues named. Build order, no
 | **H-1a The manifest keys** | `packages/store`: `hall` and `codexTypeLabels` on `Manifest`, the tolerant load (unknown id kept, unknown label key dropped with the `[delegated 2026-12-04]` notice), serializer order, validation. No UI. Tests: a hall-less manifest is byte-identical after a save; an unknown `hall.id` round-trips; a label never touches `entry.type`. | #416 | H-0 |
 | **H-1b The codex types** | The enum widening in all seven places (§4.3), appended after `other`, with `requiredManifestVersion` returning v5 for an entry of a new type. `TYPE_LABELS` and the catalogue strings for en/de; NovelCrafter's and Obsidian's private copies held to a subset by a test; `order.test.ts`'s element-for-element parity holds; new goldens for `codex.read` and the exporter. **This is the slice that re-scopes #421.** | #421 | H-0 |
 | **H-2 The definition reader and the catalogue** | `packages/halls` (new, pure): `HallDefinition` parsing with the closed field set, `hallVersion` refused by name, the caps, per-language fallback, skeleton placement, `codex` and `rules` fields. `halls/index.json` and the three definitions as files in `public/halls/`, which Vite copies verbatim and never inlines. A unit test per refusal. | part of #417 | H-1a, H-1b |
-| **H-3 The apply** | The single compound `hall.apply` command (H2) — additive planner plus commit as one compensable restore, `issuedBy: 'user'` only — and `packages/halls`' plan/commit split. The lazy `hall-apply` chunk with its named cap. Goldens: Study › Thesis onto an empty project, undo restores exactly; applying twice changes nothing. | #417 | H-2 |
+| **H-3 The apply** | The single compound `hall.apply` command (H2) — additive planner plus commit as one compensable restore, `issuedBy: 'user'` only — and `packages/halls`' plan/commit split. The lazy chunk's apply path with the chooser's named cap. Goldens: Study › Thesis onto an empty project, undo restores exactly; applying twice changes nothing. | #417 | H-2 |
 | **H-4 The chooser** | Home's *What are you writing?*: Blank first and default, three halls with starters, `halls/index.json` read lazily. The `hall-chooser` chunk and cap. e2e: Enter still makes a Blank project; each hall creates its skeleton; no first-load regression. | #418 | H-3 |
 | **H-5 Project details and the round trip** | The hall line, preview card, **Change hall**, **Add from another hall**, **Remove hall**, the replace-mine consent (H7, unchecked by default), and the offered-rules buttons (H3, writing nothing until clicked). e2e: apply → export a `.caotang` bundle → reopen on a build without halls → change → remove, asserting nothing lost. | #419, #433 | H-3 |
 | **H-6 Prominence and labels** | `orderViews`/`orderNewKinds` wired from the live definition at the composition root (H5), Compile's format order, Classic's menu order, and `codexTypeLabels` wherever a type name appears (panel, filters, inspector, exports). | #430, #420 | H-1a, H-5 |
 | **H-7a The `deny` hook check** | The fifth pure check: `hooks.md` §5 row, `hook-rules.ts` reader branch, `hooks.ts` runner branch, and a test for block-at-before / note-at-after. Small enough to review in one sitting, and it unblocks H-7b. | — (new; feeds #427) | — |
 | **H-7b The agent payload** | Tutor mode as Study's files (enabled hooks, offered rules), skill packs landing unreviewed with their review flow, and the suggested-checks banner reading the hall's suggestion while writing app settings. | #427, #429, #422 | H-7a, H-3 |
 | **H-8a The legibility layer** | `project.overview`'s `hall` line; the `hall.describe` read tool; the planner addendum in its untrusted envelope; the `caotang://hall` resource and the `hall.brief` prompt. The tests §7.4 lists. | — (feeds #416) | H-3, H-1b |
-| **H-8b The guard** | #432's assertions: hall JSON is an asset and not inlined; `hall-apply` and `hall-chooser` lazy, capped, absent from first load; first load unchanged; every format and view still present; a hall-less `project.overview` serializes byte-identically to today's. | #432 | H-4, H-6 |
+| **H-8b The guard** | #432's assertions: hall JSON is an asset and not inlined; the chooser lazy, capped, absent from first load; first load unchanged; every format and view still present; a hall-less `project.overview` serializes byte-identically to today's. | #432 | H-4, H-6 |
 | **H-9 i18n and the guide** | Hall content in the project language for en and de; the handful of interface strings; the Stube translator notes and `docs/i18n` record; the guide's hall section, including the tutor-is-not-proctoring sentence. | #431 | H-4 |
 | **H-10 The landing page** | One section per hall, Preview stated honestly; the README line only when Preview comes off (H9). | #434 | H-9 |
 | **H-11a The CSL package and the style reader** | `packages/csl`: the CSL-JSON item model, the style reader on `@caotang/import-read`'s XML reader, the locale-term loader, and the `refused by name` list for everything outside §8.1's subset. No rendering yet. Pure, with the fixture format and the first ~40 fixtures. | — (starts #426) | — |
@@ -659,7 +662,7 @@ Defaults the design takes for itself, not forks. None of them is worth a decisio
 2. **`hall` and `codexTypeLabels` sit after `agent`, before `timeline`** in the serializer, and are written only when present.
 3. **Hall content follows the project language**, not the interface language, exactly as content titles do (`defaultTitleOf`); a missing language falls back to `en` with a line in the preview.
 4. **Hall JSON lives in `apps/desktop/public/halls/`**, served from the app's own origin, excluded from asset inlining, so `default-src 'self'` and the Electron `app://caotang` scheme are untouched.
-5. **The two chunks are `hall-chooser` and `hall-apply`**, each with a named `BUDGET.lazy` cap; a hall adds no allow-list entry and no first-load module, and `initialGzip` does not move.
+5. **The chooser is `hall-chooser-lazy`**, with a named `BUDGET.lazy` cap (15,950 B); a hall adds no allow-list entry and no first-load module beyond Home's own lazy loader, and `initialGzip` does not move.
 6. **The apply is `issuedBy: 'user'` only** and no agent tool reaches it; the hall key is never written by a command the agent can call.
 7. **Skills from a hall land unreviewed**, waiting for the existing review and pin — the established posture for a shared project.
 8. **A hall never sets provider, key, theme, interface (Classic/Modern) or window behaviour**, and never carries a URL or credential.

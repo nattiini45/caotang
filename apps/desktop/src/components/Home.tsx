@@ -56,10 +56,13 @@ import { EncodingDialog } from './EncodingDialog.js';
 import { FirstRun } from './FirstRun.js';
 import { RecoveryDialog } from './RecoveryDialog.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
+import { interfaceLocale } from '../i18n/locale.js';
+import type { HallChoice } from '../halls/chooser-model.js';
 import './project-rename.css';
 import './home-opening.css';
 
 const NativeFolderControls = lazy(() => import('./NativeFolderControls.js'));
+const HallChooser = lazy(() => import('../halls/hall-chooser-lazy.js').then((module) => ({ default: module.HallChooser })));
 
 /** One lifecycle action, as a token: its busy line and its failure sentence are each one catalogue message. */
 type HomeAction =
@@ -125,6 +128,8 @@ export interface HomeProps {
 export function Home({ store, services, onOpened, onRunDemo, demoOpening = false, notices }: HomeProps): ReactNode {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [name, setName] = useState('');
+  /** The hall the writer picked; `null` is Blank, the default and what Enter makes (halls.md §5.3). */
+  const [hall, setHall] = useState<HallChoice | null>(null);
   const [busy, setBusy] = useState<{ readonly action: HomeAction; readonly control: string | null } | null>(null);
   const inFlight = useRef(false);
   /** The new project's name field, which the File menu's New project puts the cursor in. */
@@ -250,7 +255,10 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
       }
       const session = await createProject(store, name);
       setName('');
-      onOpened({ session, notices: [], droppedFields: [], copiedFrom: null });
+      // A hall that only set the manifest key and did nothing else would be worse than none: the create commits its apply here.
+      const noticed = hall === null ? [] : await (await import('../halls/hall-chooser-lazy.js')).applyChosenHall(session, hall);
+      setHall(null);
+      onOpened({ session, notices: noticed, droppedFields: [], copiedFrom: null });
     }, 'create');
   };
 
@@ -529,6 +537,9 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
               onChange={(event) => setName(event.target.value)}
             />
           </label>
+          <Suspense fallback={null}>
+            <HallChooser value={hall} onChange={setHall} disabled={blocked} language={interfaceLocale().split('-')[0] ?? 'en'} />
+          </Suspense>
           <button type="submit" className={`button is-primary${opening('creating', 'create') ? ' is-opening' : ''}`} disabled={blocked} aria-busy={opening('creating', 'create') || undefined}>
             <Trans>Create project</Trans>
           </button>

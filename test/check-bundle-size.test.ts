@@ -187,14 +187,15 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
   it('holds Modern’s caps in the real budget: 70 kB of JS and 98.3 kB of CSS after the storage banner’s own row, within 37 kB gzip of Classic', () => {
     expect(BUDGET.lazy?.['modern-shell']).toBe(70_000);
     expect(BUDGET.lazy?.['window-manager']).toBe(67_400);
+    expect(BUDGET.lazy?.['hall-chooser-lazy']).toBe(15_950);
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
-    expect(BUDGET.totalJs).toBe(9_683_000);
+    expect(BUDGET.totalJs).toBe(9_786_000);
   });
 
-  it('pins the approved ceilings: all JS 9,683,000 bytes and the first load 1,127,000 gzip', () => {
-    expect(BUDGET.totalJs).toBe(9_683_000);
+  it('pins the approved ceilings: all JS 9,786,000 bytes and the first load 1,127,000 gzip', () => {
+    expect(BUDGET.totalJs).toBe(9_786_000);
     expect(BUDGET.allow.index).toBeUndefined();
     expect(BUDGET.allow['app-shared']).toBe(812_000);
     expect(BUDGET.allow['package-shared']).toBe(535_000);
