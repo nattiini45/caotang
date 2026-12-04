@@ -60,6 +60,9 @@ async function openBook(page: Page, testInfo: TestInfo, spec: BookSpec): Promise
 }
 
 async function openTimeline(page: Page): Promise<Locator> {
+  // The agent drawer under the centre arrives with its own chunk, and its loading line takes more room than the drawer, so the
+  // timeline grows when it lands; a gesture measured before that lands short of where it aimed.
+  await expect(page.getByTestId('agent-panel')).toBeVisible();
   await page.locator('#center-timeline').click();
   const view = page.getByTestId('timeline-view');
   await expect(view).toBeVisible();

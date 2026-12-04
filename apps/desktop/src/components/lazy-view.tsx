@@ -54,8 +54,12 @@ export function lazyView<C extends ComponentType<never>>(load: () => Promise<{ r
 export interface LazyBoundaryProps {
   /** What is loading, in the words a sentence about it uses. Null leaves recovery to a primary boundary. */
   readonly label: string | null;
-  /** `pane` fills the place the view goes. `toast` is the status line at the bottom, for a dialog that opens over the page. */
-  readonly variant?: 'pane' | 'toast';
+  /**
+   * `pane` fills the place the view goes. `toast` is the status line at the bottom, for a dialog that opens over the page. `notice` is
+   * a notice row that often has nothing to say: it shows nothing while it loads, so the page under it does not move when it turns out
+   * empty, and a failed load is the status line.
+   */
+  readonly variant?: 'pane' | 'toast' | 'notice';
   /** For a `toast`: closes the thing that was being opened, so a failed load leaves nothing behind. */
   readonly onDismiss?: () => void;
   readonly children?: ReactNode;
@@ -80,7 +84,7 @@ export class LazyBoundary extends Component<LazyBoundaryProps, LazyBoundaryState
     const { label, variant = 'pane', onDismiss, children } = this.props;
     const { error, tries } = this.state;
     if (error === NO_ERROR) {
-      return <Suspense fallback={label === null ? null : <LoadingLine label={label} variant={variant} />}>{children}</Suspense>;
+      return <Suspense fallback={label === null || variant === 'notice' ? null : <LoadingLine label={label} variant={variant} />}>{children}</Suspense>;
     }
     // Not a failed load: this boundary has nothing to say about it, so it goes to the next one.
     if (!(error instanceof ChunkLoadError)) throw error;
@@ -105,7 +109,7 @@ export class LazyBoundary extends Component<LazyBoundaryProps, LazyBoundaryState
     const subject = capitalised(label);
     const title = retried ? t`${{ subject }} still could not be loaded` : t`${{ subject }} could not be loaded`;
     const reason = retried ? t`Reload the page to fetch it again.` : t`This can happen after an update, or when the connection drops.`;
-    if (variant === 'toast') {
+    if (variant !== 'pane') {
       return (
         <div className="status-line is-error" role="alert" {...panelState('error')}>
           <Icon name="error" label={t`Error`} />

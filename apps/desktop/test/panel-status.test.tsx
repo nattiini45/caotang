@@ -53,6 +53,19 @@ describe('panel status glyphs', () => {
     expect(html).not.toContain('aria-label="Error"');
   });
 
+  it('keeps a notice row empty while it loads, and names a failed load on the status line', () => {
+    const Pending = lazy(() => new Promise<never>(() => {}));
+    expect(markup(<div><LazyBoundary label="Browser storage" variant="notice"><Pending /></LazyBoundary></div>)).toBe('<div></div>');
+    expect(markup(<LazyBoundary label="Browser storage"><Pending /></LazyBoundary>)).toContain('Loading Browser storage…');
+    const boundary = new LazyBoundary({ label: 'Browser storage', variant: 'notice' });
+    boundary.state = { error: new ChunkLoadError('offline'), tries: 0 };
+    const html = markup(boundary.render());
+    expect(html).toContain('class="status-line is-error" role="alert"');
+    expect(html).toContain('Browser storage could not be loaded');
+    expect(html).toContain('Try again');
+    expect(html).toContain('Reload');
+  });
+
   it('keeps a secondary inline indicator empty during loading and after a chunk failure', () => {
     const Pending = lazy(() => new Promise<never>(() => {}));
     expect(markup(<p><LazyBoundary label={null}><Pending /></LazyBoundary></p>)).toBe('<p></p>');

@@ -1265,9 +1265,10 @@ export function Workspace({
           sample={sample}
         />
       ),
-    // A status region is a div: ARIA does not allow the role on an aside.
+    // A status region is a div: ARIA does not allow the role on an aside. The banner always says something, so its loading line holds
+    // its place; the picture notices are usually empty, so they hold none and the view under them does not jump.
     storageBanner: !hosted && (showStorageBanner || pictureFacts.pictureCount > 0) ? (
-      <LazyBoundary label={t`Browser storage`}>
+      <LazyBoundary label={t`Browser storage`} variant={showStorageBanner ? 'pane' : 'notice'}>
         <BrowserNotices onExport={exportBundleOffering} {...(showStorageBanner
           ? { narrow, durability, onDismiss: () => { dismissBannerForVisit(); setBannerDismissed(true); } }
           : { projectId: session.projectId, facts: pictureFacts, ...(browserFolderPicker ? { onSaveToFolder: saveToFolder } : {}) })} />
