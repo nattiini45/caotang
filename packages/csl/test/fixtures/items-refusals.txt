@@ -1,0 +1,92 @@
+>>===== MODE =====>>
+items
+<<===== MODE =====<<
+
+>>===== INPUT =====>>
+[
+ {
+  "id": "ok",
+  "type": "book",
+  "title": "Kept"
+ },
+ {
+  "id": "s",
+  "type": "book",
+  "issued": {
+   "season": 2,
+   "date-parts": [
+    [
+     2020
+    ]
+   ]
+  }
+ },
+ {
+  "id": "raw",
+  "type": "book",
+  "issued": {
+   "raw": "2020-01-01"
+  }
+ },
+ {
+  "id": "four",
+  "type": "book",
+  "issued": {
+   "date-parts": [
+    [
+     2020,
+     1,
+     1,
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "id": "month",
+  "type": "book",
+  "issued": {
+   "date-parts": [
+    [
+     2020,
+     14
+    ]
+   ]
+  }
+ },
+ {
+  "id": "t",
+  "type": "novelette"
+ },
+ {
+  "id": "n",
+  "type": "book",
+  "author": [
+   {
+    "nickname": "x"
+   }
+  ]
+ },
+ {
+  "id": "ok",
+  "type": "book"
+ },
+ {
+  "type": "book"
+ },
+ "not an item"
+]
+<<===== INPUT =====<<
+
+>>===== RESULT =====>>
+ok book title
+refused unsupported-date issued.season at item[s]
+refused unsupported-date issued.raw at item[raw]
+refused unsupported-date issued.date-parts at item[four]
+refused unsupported-date issued.date-parts at item[month]
+refused invalid-item type at item[t]
+refused invalid-item author at item[n]
+refused invalid-item id at item[ok]
+refused invalid-item id at item[8]
+refused invalid-item item at item[9]
+<<===== RESULT =====<<

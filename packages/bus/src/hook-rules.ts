@@ -42,12 +42,13 @@ export interface HookMatcher {
   readonly issuedBy?: (typeof HOOK_ISSUERS)[number];
 }
 
-/** The four pure checks. A pattern is a literal, whole-word text: no regular expression is stored or run. */
+/** The five pure checks. A pattern is a literal, whole-word text: no regular expression is stored or run. */
 export type HookCheck =
   | { readonly kind: 'coherence'; readonly checks: readonly string[]; readonly severityAtLeast?: (typeof HOOK_SEVERITIES)[number] }
   | { readonly kind: 'pattern'; readonly patterns: readonly { readonly match: string; readonly message: string }[] }
   | { readonly kind: 'status'; readonly allowed: readonly string[] }
-  | { readonly kind: 'words'; readonly min?: number; readonly max?: number };
+  | { readonly kind: 'words'; readonly min?: number; readonly max?: number }
+  | { readonly kind: 'deny'; readonly reason: string };
 
 export interface ProjectHook {
   /** "h_" + 10 Crockford base32, minted once. */
@@ -169,7 +170,7 @@ function readWords(raw: Record<string, unknown>): Result<HookCheck, CommandError
 }
 
 function readCheck(raw: unknown): Result<HookCheck, CommandError> {
-  if (!isPlainObject(raw)) return invalid('handler.check must be an object', 'give { "kind": "pattern" | "coherence" | "status" | "words", ... }', 'check');
+  if (!isPlainObject(raw)) return invalid('handler.check must be an object', 'give { "kind": "pattern" | "coherence" | "status" | "words" | "deny", ... }', 'check');
   switch (raw['kind']) {
     case 'coherence': {
       const stray = unknownKey(raw, ['kind', 'checks', 'severityAtLeast'], 'check');
@@ -211,8 +212,14 @@ function readCheck(raw: unknown): Result<HookCheck, CommandError> {
       const stray = unknownKey(raw, ['kind', 'min', 'max'], 'check');
       return stray ?? readWords(raw);
     }
+    case 'deny': {
+      const stray = unknownKey(raw, ['kind', 'reason'], 'check');
+      if (stray !== undefined) return stray;
+      const reason = textField(raw['reason'], 'check.reason', HOOK_TEXT_MAX, 'a reason that says why the call is refused');
+      return reason.ok ? ok({ kind: 'deny', reason: reason.value }) : reason;
+    }
     default:
-      return invalid(`check.kind ${typeof raw['kind'] === 'string' ? `"${raw['kind']}"` : 'is missing, and'} is not a check this build has`, 'use coherence, pattern, status or words', 'check.kind');
+      return invalid(`check.kind ${typeof raw['kind'] === 'string' ? `"${raw['kind']}"` : 'is missing, and'} is not a check this build has`, 'use coherence, pattern, status, words or deny', 'check.kind');
   }
 }
 

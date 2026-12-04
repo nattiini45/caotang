@@ -363,6 +363,20 @@ describe('agent.hooks round trip', () => {
     expect(loaded.notices.filter((n) => n.path.startsWith('agent'))).toEqual([]);
   });
 
+  it('keeps a deny hook through the folder, byte for byte', async () => {
+    const state = withHooks();
+    const deny = stored({ id: 'h_DENY000001', name: 'Tutor mode', matcher: { tools: ['scene.draft'] }, handler: { kind: 'check', check: { kind: 'deny', reason: 'Write this scene yourself.' } }, onBlock: 'block' });
+    state.manifest.agent = { ...state.manifest.agent, hooks: [...(state.manifest.agent?.hooks ?? []), JSON.parse(JSON.stringify(deny)) as ProjectHook] };
+    const fs = new MemoryArtifactFs();
+    await writeProject(fs, state, { now: OPENED });
+    const loaded = await readProject(fs);
+    expect(loaded.state.manifest.agent?.hooks?.[2]).toEqual(state.manifest.agent.hooks?.[2]);
+    expect(loaded.notices.filter((n) => n.path.startsWith('agent'))).toEqual([]);
+    const first = await fs.read('caotang.json');
+    await writeProject(fs, loaded.state, { now: OPENED });
+    expect(await fs.read('caotang.json')).toBe(first);
+  });
+
   it('keeps a hand-edited file loadable: a hostile hook is dropped, the good one stays, and the next save drops the bad one for good', async () => {
     const fs = new MemoryArtifactFs();
     await writeProject(fs, withHooks(), { now: OPENED });

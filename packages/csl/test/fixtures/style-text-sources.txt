@@ -1,0 +1,15 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <citation><layout><text variable="container-title" form="short"/><text term="and" form="symbol"/><text term="page" plural="true"/><text value="n.d."/></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+citation: text(variable:container-title/short) text(term:and/symbol) text(term:page/plural) text(value:"n.d.")
+<<===== RESULT =====<<

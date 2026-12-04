@@ -1,0 +1,17 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <locale xml:lang="de"><terms><term name="and">und</term><term name="editor" form="short"><single>Hrsg.</single><multiple>Hrsg.</multiple></term></terms></locale>
+  <citation><layout><text variable="title"/></layout></citation>
+</style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+class in-text
+locale de: and=und, editor/short=Hrsg.
+citation: text(variable:title)
+<<===== RESULT =====<<

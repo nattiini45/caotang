@@ -1,0 +1,11 @@
+>>===== MODE =====>>
+style
+<<===== MODE =====<<
+
+>>===== CSL =====>>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><citation><layout><choose/></layout></citation></style>
+<<===== CSL =====<<
+
+>>===== RESULT =====>>
+refused missing-attribute cs:if at style/citation/layout/choose
+<<===== RESULT =====<<

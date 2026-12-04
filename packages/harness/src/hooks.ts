@@ -462,6 +462,8 @@ function runCheck(check: HookCheck, input: HookInput, deps: HookDeps): Failure |
       return wordsCheck(check, input, deps);
     case 'coherence':
       return coherenceCheck(check, input, deps);
+    case 'deny':
+      return { reason: check.reason };
   }
 }
 

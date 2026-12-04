@@ -410,6 +410,17 @@ describe('the runner', () => {
     expect(late?.decision).toMatchObject({ action: 'context', text: expect.stringContaining('The step has already run; the writer can undo it.') });
   });
 
+  it('fails a deny check for the tools its matcher names: a block at tool.before, a note at tool.after', () => {
+    const deny = (over: Partial<ProjectHook> = {}) => check({ kind: 'deny', reason: 'Tutor mode: write this scene yourself.' }, { matcher: { tools: ['notes.append'] }, onBlock: 'block', ...over });
+    const [blocked] = runner([deny()]).run(input());
+    expect(blocked?.decision).toEqual({ action: 'block', reason: 'Tutor mode: write this scene yourself.' });
+    const [warned] = runner([deny({ onBlock: 'warn' })]).run(input());
+    expect(warned?.decision).toEqual({ action: 'warn', reason: 'Tutor mode: write this scene yourself.' });
+    expect(runner([deny()]).run(input({ tool: 'meta.set', params: {} }))).toEqual([]);
+    const [note] = runner([deny({ event: 'tool.after' })]).run(input({ event: 'tool.after' }));
+    expect(note?.decision).toMatchObject({ action: 'context', text: expect.stringContaining('Tutor mode: write this scene yourself.') });
+  });
+
   it('warns that the step was not checked when a check throws, and blocks only under failClosed', () => {
     const broken = check({ kind: 'coherence', checks: ['no.such-check'] }, { name: 'Broken', affected: undefined } as Partial<ProjectHook>);
     const withNode = input({ affected: [LANDING] });
