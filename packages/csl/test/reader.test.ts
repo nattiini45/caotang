@@ -22,6 +22,13 @@ describe('readStyle', () => {
     expect(readStyle(new TextEncoder().encode(csl)).ok).toBe(true);
   });
 
+  it('reads a deep chain of macros without overflowing the stack', () => {
+    const n = 20000;
+    const macros = Array.from({ length: n }, (_, i) => `<macro name="m${i}">${i + 1 < n ? `<text macro="m${i + 1}"/>` : '<text variable="title"/>'}</macro>`).join('');
+    const csl = `<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">${macros}<citation><layout><text macro="m0"/></layout></citation></style>`;
+    expect(readStyle(csl).ok).toBe(true);
+  });
+
   it('reports every refusal, not just the first', () => {
     const csl = '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><citation><layout><text variable="colour"/><names variable="author"><institution/></names></layout></citation></style>';
     const read = readStyle(csl);

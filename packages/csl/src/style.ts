@@ -334,6 +334,7 @@ class Reader {
       const match = this.oneOf(child, 'match', ENUMS['match'] ?? [], 'all', branchAt) as Branch['match'];
       branches.push({ match, conditions, children: this.nodes(child, branchAt) });
     });
+    if (children.length === 0) this.refuse('missing-attribute', 'cs:if', at, 'cs:choose needs at least a cs:if.');
     return { kind: 'choose', branches };
   }
 
@@ -458,17 +459,29 @@ export function readStyle(input: string | Uint8Array): StyleReadResult {
   }
   for (const [name, called] of calls) for (const c of called) if (!macros.has(c)) r.refuse('missing-macro', c, `style/macro[${name}]`, `The macro "${c}" is used but never defined.`);
   const state = new Map<string, 'visiting' | 'done'>();
-  const visit = (name: string): void => {
-    if (state.get(name) === 'done') return;
-    if (state.get(name) === 'visiting') {
-      r.refuse('macro-cycle', name, `style/macro[${name}]`, `The macro "${name}" calls itself, directly or through another macro.`);
-      return;
+  for (const start of macros.keys()) {
+    if (state.has(start)) continue;
+    state.set(start, 'visiting');
+    const stack: Array<{ name: string; next: Iterator<string> }> = [{ name: start, next: (calls.get(start) ?? new Set<string>()).values() }];
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1];
+      if (top === undefined) break;
+      const step = top.next.next();
+      if (step.done === true) {
+        state.set(top.name, 'done');
+        stack.pop();
+        continue;
+      }
+      const c = step.value;
+      if (!macros.has(c) || state.get(c) === 'done') continue;
+      if (state.get(c) === 'visiting') {
+        r.refuse('macro-cycle', c, `style/macro[${c}]`, `The macro "${c}" calls itself, directly or through another macro.`);
+        continue;
+      }
+      state.set(c, 'visiting');
+      stack.push({ name: c, next: (calls.get(c) ?? new Set<string>()).values() });
     }
-    state.set(name, 'visiting');
-    for (const c of calls.get(name) ?? []) if (macros.has(c)) visit(c);
-    state.set(name, 'done');
-  };
-  for (const name of macros.keys()) visit(name);
+  }
 
   if (r.refusals.length > 0 || citation === undefined) return { ok: false, refusals: r.refusals };
   return {
