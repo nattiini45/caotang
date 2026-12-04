@@ -315,6 +315,15 @@ export interface ProjectTimelineSettings {
   calendar?: Record<string, unknown>;
 }
 
+/** halls.md §4.1: the project's hall. `id` and `starter` may name a hall or starter a newer build defines; both are kept as written. */
+export interface ProjectHall {
+  id: string;
+  /** The hall definition's version applied last; an integer ≥ 1. */
+  version: number;
+  /** The starter inside the hall, 1–40 characters. */
+  starter?: string;
+}
+
 export interface Manifest {
   app: typeof APP_ID;
   formatVersion: number;
@@ -352,6 +361,16 @@ export interface Manifest {
    * is read from a file. Any other key under `agent` is kept as read and written back, so a newer build's key survives this build's save.
    */
   agent?: { rules?: PermissionRule[]; hooks?: ProjectHook[]; [other: string]: unknown };
+  /**
+   * additive in v1 (halls.md §4.1): the hall the writer chose and the version of its definition applied last. An id or starter this build
+   * does not know is kept as written. Absent = no hall; a hall-less project writes no key.
+   */
+  hall?: ProjectHall;
+  /**
+   * additive in v1 (halls.md §4.1): the writer's display word for a codex type, keyed by the type's canonical id. A label never changes
+   * the stored `entry.type`. A key that is not a codex type is dropped on load with a warning. Absent or empty writes no key.
+   */
+  codexTypeLabels?: Record<string, string>;
   /** additive in v1 (timeline.md §3.8): the lens and the custom calendar. Absent = the built-in day lens. */
   timeline?: ProjectTimelineSettings;
   /**

@@ -700,6 +700,18 @@ export function serializeManifest(
   if (hasAgentBlock(manifest.agent)) {
     parts.push(agentBlock(manifest.agent));
   }
+  if (manifest.hall !== undefined) {
+    const pairs: [string, string][] = [
+      ['id', str(manifest.hall.id, 'hall.id')],
+      ['version', scalar(manifest.hall.version, 'hall.version')],
+    ];
+    if (manifest.hall.starter !== undefined) pairs.push(['starter', str(manifest.hall.starter, 'hall.starter')]);
+    parts.push(`${INDENT}"hall": ${oneLine(pairs)},`);
+  }
+  if (manifest.codexTypeLabels !== undefined && Object.keys(manifest.codexTypeLabels).length > 0) {
+    const pairs = Object.entries(manifest.codexTypeLabels).map(([type, label]): [string, string] => [type, str(label, `codexTypeLabels.${type}`)]);
+    parts.push(`${INDENT}"codexTypeLabels": ${oneLine(pairs)},`);
+  }
   if (manifest.timeline !== undefined && (manifest.timeline.lens !== undefined || manifest.timeline.calendar !== undefined)) {
     parts.push(timelineSettings(manifest.timeline));
   }

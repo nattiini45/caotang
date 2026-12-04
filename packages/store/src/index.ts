@@ -14,6 +14,7 @@ export {
   type SavedFilter,
   type ProjectGoal,
   type ProjectTimelineSettings,
+  type ProjectHall,
   type ProjectHook,
   type ProjectMacro,
 } from './manifest.js';

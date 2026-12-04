@@ -442,6 +442,49 @@ function validateFields(
     warn('disabledSkills', 'expected a list of skill names; dropped, and every skill is on');
     delete (source as unknown as Record<string, unknown>)['disabledSkills'];
   }
+  // halls.md §4.1: the hall and the codex labels. A malformed value is dropped with a warning and never refused, because both are display
+  // and provenance only: the hall's effects are ordinary project data already in the tree. An unknown hall id or starter is kept.
+  const raw = source as unknown as Record<string, unknown>;
+  const hall = raw['hall'];
+  if (hall !== undefined) {
+    if (!isRecord(hall) || typeof hall['id'] !== 'string' || !/^[a-z][a-z0-9-]{1,39}$/.test(hall['id'])) {
+      warn('hall', 'expected { id, version, starter? } with an id of 2–40 lowercase letters, digits or hyphens; dropped, and the project has no hall');
+      delete raw['hall'];
+    } else if (typeof hall['version'] !== 'number' || !Number.isInteger(hall['version']) || hall['version'] < 1) {
+      warn('hall.version', 'expected a whole number of at least 1; dropped, and the project has no hall');
+      delete raw['hall'];
+    } else {
+      const starter = hall['starter'];
+      if (starter !== undefined && (typeof starter !== 'string' || starter.length < 1 || starter.length > 40)) {
+        warn('hall.starter', 'expected a string of 1–40 characters; dropped, and the hall is kept');
+        delete hall['starter'];
+      }
+      for (const name of Object.keys(hall)) {
+        if (name !== 'id' && name !== 'version' && name !== 'starter') {
+          warn(`hall.${name}`, 'unknown field; dropped on next save');
+          delete hall[name];
+        }
+      }
+    }
+  }
+  const labels = raw['codexTypeLabels'];
+  if (labels !== undefined) {
+    if (!isRecord(labels)) {
+      warn('codexTypeLabels', 'expected an object of codex type to label; dropped, and every type shows its own name');
+      delete raw['codexTypeLabels'];
+    } else {
+      for (const [type, label] of Object.entries(labels)) {
+        if (!(CODEX_TYPES as readonly string[]).includes(type)) {
+          warn(`codexTypeLabels.${type}`, 'not a codex type; dropped on next save');
+          delete labels[type];
+        } else if (typeof label !== 'string' || label.trim().length < 1 || label.length > 40) {
+          warn(`codexTypeLabels.${type}`, 'expected a label of 1–40 characters; dropped, and the type shows its own name');
+          delete labels[type];
+        }
+      }
+      if (Object.keys(labels).length === 0) delete raw['codexTypeLabels'];
+    }
+  }
   // timeline.md §3.8: the lens choice and the custom calendar. Anything malformed is dropped with a warning and the day lens is used, so a
   // bad setting never blocks a project from opening. A definition of a later version is kept whole: this build cannot read it, and the
   // timeline falls back to the day lens, but the next save must not delete a calendar a newer build wrote.
