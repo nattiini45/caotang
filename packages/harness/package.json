@@ -14,7 +14,8 @@
     "./testing": "./src/testing.ts",
     "./synopsis-external": "./src/tools/synopsis-external.ts",
     "./prompt-external": "./src/tools/prompt-external.ts",
-    "./continuity-external": "./src/tools/continuity-external.ts"
+    "./continuity-external": "./src/tools/continuity-external.ts",
+    "./coherence-external": "./src/tools/coherence-external.ts"
   },
   "dependencies": {
     "@caotang/bus": "workspace:*",

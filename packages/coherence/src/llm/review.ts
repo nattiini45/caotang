@@ -209,6 +209,15 @@ function promptFor(
   };
 }
 
+/** The extraction prompt one scoped document's Stage 1 call sends, exactly as computeReview builds it. */
+export function reviewExtractionPrompt(
+  scene: ScannedScene,
+  categories: readonly LlmCategory[],
+  context: ReviewContext,
+): ReturnType<typeof promptFor> {
+  return promptFor(scene, categories, context);
+}
+
 /**
  * The plan card's content. Pure: it reads the project and writes nothing, and
  * the same inputs always give the same plan.

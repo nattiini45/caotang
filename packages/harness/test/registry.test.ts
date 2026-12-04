@@ -11,12 +11,13 @@ import { TOOL_METADATA, TOOL_NAMES, createHarness } from '../src/index.js';
 import { synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { promptToolEntries } from '../src/tools/prompt-external.js';
 import { continuityToolEntries } from '../src/tools/continuity-external.js';
+import { coherenceToolEntries } from '../src/tools/coherence-external.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { makeHarness, makeState } from './fixtures.js';
 
 describe('the registry joins every tool to its metadata', () => {
   // The full outward registry: the first-load rows plus the host-only rows the MCP server joins.
-  const harness = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries()]) });
+  const harness = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries(), ...coherenceToolEntries()]) });
   const listing = harness.tools();
 
   it('returns the same listing for repeated reads, so a plan with many steps does not rebuild it per step', () => {
@@ -31,10 +32,10 @@ describe('the registry joins every tool to its metadata', () => {
   // the dialogue module's two (dialogue-narrative.md §7), which register because the module imports the bus and
   // not the harness. The spec's media-track count is twenty-three (14 + coherence 3 + storyboard 2 + prompt-pack 2 +
   // dialogue 2, agent-harness.md §10). The registry also carries doc.import, codex.import and tool.search, which that
-  // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the eight external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `synopsis.brief`, `synopsis.apply`, `shots.brief`, `shots.apply`, `dialogue.brief` and `dialogue.apply`, agent-harness §3), so it holds sixty-three.
-  it('lists all sixty-three rows, in the metadata table’s order', () => {
+  // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the eight external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `synopsis.brief`, `synopsis.apply`, `shots.brief`, `shots.apply`, `dialogue.brief` and `dialogue.apply`, agent-harness §3), so it holds sixty-five.
+  it('lists all sixty-five rows, in the metadata table’s order', () => {
     expect(listing.map((item) => item.name)).toEqual([...TOOL_NAMES]);
-    expect(listing).toHaveLength(63);
+    expect(listing).toHaveLength(65);
   });
 
   // Two of the coherence tools are wired to the engine by default (coherence.scan and
@@ -55,6 +56,8 @@ describe('the registry joins every tool to its metadata', () => {
         'continuity.apply',
         'continuity.brief',
         'continuity.scan',
+        'coherence.apply',
+        'coherence.brief',
         'coherence.review',
         'dialogue.apply',
         'dialogue.brief',
@@ -141,6 +144,8 @@ describe('the registry joins every tool to its metadata', () => {
       'prompt.apply',
       'continuity.brief',
       'continuity.apply',
+      'coherence.brief',
+      'coherence.apply',
       'dialogue.brief',
       'dialogue.apply',
       'notes.replace',
@@ -194,6 +199,10 @@ describe('the registry joins every tool to its metadata', () => {
     expect(firstLoad).not.toContain('synopsis.apply');
     expect(firstLoad).not.toContain('prompt.brief');
     expect(firstLoad).not.toContain('prompt.apply');
+    expect(firstLoad).not.toContain('continuity.brief');
+    expect(firstLoad).not.toContain('continuity.apply');
+    expect(firstLoad).not.toContain('coherence.brief');
+    expect(firstLoad).not.toContain('coherence.apply');
     expect(firstLoad).toHaveLength(57);
   });
 
