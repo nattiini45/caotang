@@ -558,7 +558,7 @@ export const comicScriptFromPagesResult = openResult('The script written from th
 /** A tool that can be called: every registry row but the plan protocol. */
 export type CallableToolName = Exclude<ToolName, 'agent.plan'>;
 /** The rows the first-load registry declares. Host-only rows join through `HarnessOptions.additionalEntries`. */
-export type CoreCallableToolName = Exclude<CallableToolName, 'synopsis.brief' | 'synopsis.apply' | 'prompt.brief' | 'prompt.apply'>;
+export type CoreCallableToolName = Exclude<CallableToolName, 'synopsis.brief' | 'synopsis.apply' | 'prompt.brief' | 'prompt.apply' | 'continuity.brief' | 'continuity.apply'>;
 
 /** Each callable row's result spec, keyed by tool name. A row left out is a compile error. */
 export const RESULT_SPECS = {

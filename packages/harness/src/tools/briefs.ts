@@ -37,7 +37,7 @@ export const BRIEF_TTL_MS = 30 * 60 * 1000;
 /** How many briefs the ledger holds. The oldest is let go first, so the memory a long-running server spends on them is bounded. */
 export const BRIEF_CAP = 64;
 
-export type BriefKind = 'scene' | 'synopsis' | 'dialogue' | 'shots' | 'prompt';
+export type BriefKind = 'scene' | 'synopsis' | 'dialogue' | 'shots' | 'prompt' | 'continuity';
 
 /** What a brief was made from, as the apply checks it. */
 export interface BriefRecord {
@@ -80,7 +80,7 @@ export interface BriefLedgerOptions {
 
 export const NO_NAMES: ReadonlySet<string> = new Set();
 
-const BRIEF_TOOL: Readonly<Record<BriefKind, string>> = { scene: 'scene.brief', synopsis: 'synopsis.brief', dialogue: 'dialogue.brief', shots: 'shots.brief', prompt: 'prompt.brief' };
+const BRIEF_TOOL: Readonly<Record<BriefKind, string>> = { scene: 'scene.brief', synopsis: 'synopsis.brief', dialogue: 'dialogue.brief', shots: 'shots.brief', prompt: 'prompt.brief', continuity: 'continuity.brief' };
 
 /** The ledger. Memory only: a restart forgets every brief, and the apply that names one says to ask again. */
 export function createBriefLedger(options: BriefLedgerOptions = {}): BriefLedger {
@@ -253,6 +253,8 @@ const wire = (messages: readonly { readonly role: string; readonly content: stri
 
 export interface BriefPortOptions {
   readonly ledger: BriefLedger;
+  /** Milliseconds since the epoch, for a port whose apply stamps derived state. The harness clock where the host supplies one. */
+  readonly now?: () => number;
 }
 
 /** `scene.brief`: the messages `scene.draft` would send, for the host's own model. Reads and mints; never saves. */

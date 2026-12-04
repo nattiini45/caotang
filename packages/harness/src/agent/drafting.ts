@@ -295,7 +295,7 @@ export const findingsParams: ObjectSpec = param.object(
 );
 
 /** The schema hint sent with the findings call. Derived from the spec above, so the two cannot drift. */
-const FINDINGS_HINT = { title: 'Continuity findings', description: 'Exactly one JSON object with a "findings" list.' } as const;
+export const CONTINUITY_FINDINGS_HINT = { title: 'Continuity findings', description: 'Exactly one JSON object with a "findings" list.' } as const;
 
 /** The parse of a findings reply: JSON, then the closed-set check. A failure names what to fix. */
 export function parseFindingsReply(content: string): Result<FindingsProposal, string> {
@@ -405,7 +405,7 @@ export async function fillSynopses(call: ModelCall, input: SynopsisInput): Promi
 /** The role text of a continuity check: the aspects, and the one JSON object the reply must be. */
 export function continuityRole(aspects: readonly string[]): string {
   const list = aspects.length === 0 ? FINDING_ASPECTS.join(', ') : aspects.join(', ');
-  return `${DRAFT_SYSTEM_PREFIX} Check the documents below for continuity problems in these aspects: ${list}. Reply with exactly one JSON object: {"findings": [{"aspect": "...", "severity": "info" | "minor" | "major", "docs": ["<title>"], "quote": "<verbatim span>", "note": "<what conflicts>"}]}. Reply {"findings": []} when there are none. ${FINDINGS_HINT.description}`;
+  return `${DRAFT_SYSTEM_PREFIX} Check the documents below for continuity problems in these aspects: ${list}. Reply with exactly one JSON object: {"findings": [{"aspect": "...", "severity": "info" | "minor" | "major", "docs": ["<title>"], "quote": "<verbatim span>", "note": "<what conflicts>"}]}. Reply {"findings": []} when there are none. ${CONTINUITY_FINDINGS_HINT.description}`;
 }
 
 /**
@@ -414,7 +414,7 @@ export function continuityRole(aspects: readonly string[]): string {
  * complete one, and the caller refuses it so the model can ask for less.
  */
 export async function scanContinuity(call: ModelCall, messages: readonly ChatMessage[]): Promise<Result<FindingsProposal, string>> {
-  const reply = await complete(call, messages, { jsonSchemaHint: FINDINGS_HINT });
+  const reply = await complete(call, messages, { jsonSchemaHint: CONTINUITY_FINDINGS_HINT });
   if (reply.cut) {
     return err('the continuity reply was cut off at the provider’s output limit, so no findings were recorded: check fewer documents in one call');
   }

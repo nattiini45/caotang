@@ -38,6 +38,7 @@ import { STAGED_PROSE, WRITTEN_TEXT } from '../src/hooks.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { createSynopsisBriefPorts, synopsisHookProse, synopsisToolEntries } from '../src/tools/synopsis-external.js';
 import { promptHookProse, promptToolEntries } from '../src/tools/prompt-external.js';
+import { continuityHookProse, continuityToolEntries, createContinuityBriefPorts } from '../src/tools/continuity-external.js';
 import { CHAPTER_ONE, ENTRY, ENTRY_TWO, LANDING, OPENED, STORM, clock, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
 
 let ids = 0;
@@ -191,6 +192,13 @@ describe('the prose a call would write', () => {
     expect(() => proseOf('synopsis.apply', { docs: ['n_BEACH00001'], briefId: 'b', reply: escaped, max_words: 50 })).toThrow('the hook cannot read');
   });
 
+  it('reads a continuity.apply reply as the findings it records, never the raw JSON', () => {
+    const escaped = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: '\u0053uddenly, the dates disagree.' }] });
+    expect(continuityHookProse({ briefId: 'b', reply: escaped })).toBe('The ferry was late\nSuddenly, the dates disagree.');
+    expect(() => continuityHookProse({ briefId: 'b', reply: 'not json' })).toThrow('the hook cannot read');
+    expect(() => proseOf('continuity.apply', { briefId: 'b', reply: escaped })).toThrow('the hook cannot read');
+  });
+
   it('is every string of an external tool\'s arguments', () => {
     expect(proseOf('mcp__s_ABC__write', { page: { title: 'T', blocks: ['a', 'b'] } })).toBe('T\na\nb');
   });
@@ -274,7 +282,7 @@ describe('the text a native write tool writes', () => {
     createHookRunner([pattern(['suddenly'], { onBlock: 'block', failClosed: true, ...over })], { state }).run({ event: 'tool.before', tool, params, affected: [] });
 
   it('lists a row for every write tool, and every free string of its params is read or set aside, so a new tool cannot go unguarded', () => {
-    const tools = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]) }).tools();
+    const tools = makeHarness({ additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries()]) }).tools();
     const free = (schema: unknown, at: string, out: string[]): string[] => {
       if (typeof schema !== 'object' || schema === null) return out;
       const node = schema as Record<string, unknown>;
@@ -830,8 +838,8 @@ describe('a hook scoped to a draft tool', () => {
       state,
       ports: 'external',
       externalWrites: true,
-      externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }) },
-      additionalEntries: synopsisToolEntries(),
+      externalPorts: { ...createBriefPorts({ ledger }), ...createSynopsisBriefPorts({ ledger }), ...createContinuityBriefPorts({ ledger, now: clock.now }) },
+      additionalEntries: new Map([...synopsisToolEntries(), ...continuityToolEntries()]),
       clock: clock.now,
       hooks,
     });
@@ -870,6 +878,15 @@ describe('a hook scoped to a draft tool', () => {
     expect(state.manifest.tree.find((node) => node.id === LANDING)?.synopsis).toBe('Elena returns to the island.');
     const clean = JSON.stringify({ items: [{ docId: LANDING, synopsis: 'The lamp failed.' }] });
     expect(run(harness, 'synopsis.apply', { ...applyWith, reply: clean }, { permission: { confirmed: true } }).ok).toBe(true);
+  });
+
+  it('also holds continuity.apply, reading the decoded findings rather than their JSON escapes', () => {
+    const { state, harness, brief } = host([pattern(['suddenly'], { matcher: { tools: ['continuity.scan'] }, onBlock: 'block' })]);
+    const applyWith = brief('continuity.brief', { scope: [LANDING], aspects: ['timeline'] });
+    const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: '\u0053uddenly, the dates disagree.' }] });
+    const error = refusalOf(run(harness, 'continuity.apply', { ...applyWith, reply }));
+    expect(codeOf(error)).toBe('hook_blocked');
+    expect(state.coherence?.findings ?? []).toEqual([]);
   });
 
   it('does not reach a row whose mirrored tool the matcher leaves out', () => {

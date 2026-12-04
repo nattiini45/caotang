@@ -115,6 +115,8 @@ export const TOOL_NAMES = [
   'shots.apply',
   'prompt.brief',
   'prompt.apply',
+  'continuity.brief',
+  'continuity.apply',
   'dialogue.brief',
   'dialogue.apply',
   // The allowlisted bus primitives (tools/primitive.ts), each a deferred extension row.
@@ -123,8 +125,8 @@ export const TOOL_NAMES = [
 
 export type ToolName = (typeof TOOL_NAMES)[number];
 
-/** The rows the app's first-load registry declares. The synopsis and prompt host-model pairs join only where a host exposes them. */
-export type CoreToolName = Exclude<ToolName, 'synopsis.brief' | 'synopsis.apply' | 'prompt.brief' | 'prompt.apply'>;
+/** The rows the app's first-load registry declares. The synopsis, prompt and continuity host-model pairs join only where a host exposes them. */
+export type CoreToolName = Exclude<ToolName, 'synopsis.brief' | 'synopsis.apply' | 'prompt.brief' | 'prompt.apply' | 'continuity.brief' | 'continuity.apply'>;
 
 /**
  * §3's `risk` column, plus `meta` for the one row that is protocol.

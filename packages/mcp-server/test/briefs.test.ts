@@ -113,17 +113,18 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     };
   });
 
-  it('lists the four briefs in every mode, and the four applies only with --allow-writes, behind a confirmation', async () => {
+  it('lists the five briefs in every mode, and the five applies only with --allow-writes', async () => {
     const ro = (await roClient.listTools()).tools;
-    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief']));
+    expect(ro.map((tool) => tool.name)).toEqual(expect.arrayContaining(['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief', 'continuity.brief']));
     expect(ro.map((tool) => tool.name)).not.toEqual(expect.arrayContaining(['scene.apply']));
-    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
+    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'continuity.apply', 'scene.draft', 'dialogue.draft', 'tool.search']) expect(ro.map((tool) => tool.name), name).not.toContain(name);
 
     const rw = (await rwClient.listTools()).tools;
     const byName = new Map(rw.map((tool) => [tool.name, tool]));
-    for (const name of ['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
-    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply']) {
-      expect(byName.get(name)?.description?.startsWith('Requires user confirmation.'), name).toBe(true);
+    for (const name of ['scene.brief', 'synopsis.brief', 'dialogue.brief', 'shots.brief', 'continuity.brief']) expect(byName.get(name)?.annotations?.readOnlyHint, name).toBe(true);
+    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply']) expect(byName.get(name)?.description?.startsWith('Requires user confirmation.'), name).toBe(true);
+    expect(byName.get('continuity.apply')?.description?.startsWith('Requires user confirmation.')).toBe(false);
+    for (const name of ['scene.apply', 'synopsis.apply', 'dialogue.apply', 'shots.apply', 'continuity.apply']) {
       expect(byName.get(name)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
     }
     for (const name of ['scene.draft', 'dialogue.draft', 'synopsis.fill', 'tool.search', 'agent.plan']) expect(byName.has(name), name).toBe(false);
@@ -332,6 +333,31 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     const varied = writable.session.state.manifest.tree.find((node) => node.id === shot?.id);
     expect(JSON.stringify(varied?.shot)).toContain('soft dawn light');
     expect(JSON.stringify(varied?.shot)).toContain('waits at the harbour');
+  });
+
+
+  it('records continuity findings over a real MCP client without asking for confirmation or writing the manuscript', async () => {
+    const before = folderBytes(writable.root);
+    const brief = dataOf(await rwClient.callTool({ name: 'continuity.brief', arguments: { scope: [LANDING, STORM], aspects: ['timeline'] } })) as unknown as Brief & { outputSchema?: unknown };
+    expect(brief.applyTool).toBe('continuity.apply');
+    expect(brief.applyWith).toEqual({ scope: [LANDING, STORM], aspects: ['timeline'], briefId: brief.briefId });
+    expect(brief.outputSchema).toMatchObject({ title: 'Continuity findings' });
+    expect(brief.messages.map((message) => message.content).join('\n')).toContain(LANDING_BODY);
+    asked.length = 0;
+    const malformed = await rwClient.callTool({ name: 'continuity.apply', arguments: { ...brief.applyWith, reply: 'not json' } });
+    expect(refusalText(malformed)).toContain('not valid JSON');
+    expect(folderBytes(writable.root)).toEqual(before);
+    const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: 'The next chapter says it was early.' }] });
+    const done = dataOf(await rwClient.callTool({ name: 'continuity.apply', arguments: { ...brief.applyWith, reply } }));
+    expect(done).toMatchObject({ count: 1, aspects: ['timeline'] });
+    expect(asked).toEqual([]);
+    const after = folderBytes(writable.root);
+    expect(after).not.toEqual(before);
+    for (const [path, text] of Object.entries(before)) if (path.startsWith('docs/')) expect(after[path], path).toBe(text);
+    const coherence = JSON.parse(readFileSync(join(writable.root, 'coherence.json'), 'utf8')) as { findings: { checkId: string; severity: string; evidence: { docId: string; quote: string }[] }[]; runs: { kind: string; checkIds: string[] }[] };
+    expect(coherence.runs.at(-1)).toMatchObject({ kind: 'llm', checkIds: ['llm:timeline-plot'] });
+    expect(coherence.findings.at(-1)).toMatchObject({ checkId: 'llm:timeline-plot', severity: 'error' });
+    expect(coherence.findings.at(-1)?.evidence[0]).toMatchObject({ docId: LANDING, quote: 'The ferry was late' });
   });
 
   it('refuses what scene.draft would refuse, with the in-app words, in a brief and in an apply', async () => {

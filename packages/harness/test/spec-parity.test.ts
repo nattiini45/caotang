@@ -151,6 +151,8 @@ describe('the metadata table as a whole', () => {
       'shots.apply',
       'prompt.brief',
       'prompt.apply',
+      'continuity.brief',
+      'continuity.apply',
       'dialogue.brief',
       'dialogue.apply',
       'notes.replace',

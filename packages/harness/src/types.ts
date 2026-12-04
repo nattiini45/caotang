@@ -233,6 +233,8 @@ export type PortToolName =
   | 'shots.apply'
   | 'prompt.brief'
   | 'prompt.apply'
+  | 'continuity.brief'
+  | 'continuity.apply'
   | 'scene.brief'
   | 'scene.apply'
   | 'dialogue.brief'
