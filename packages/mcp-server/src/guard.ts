@@ -21,6 +21,7 @@ import { checkPermission, hardDenyClass, isCommandName, type CommandError } from
 import { metadataFor } from '@caotang/harness';
 import { synopsisMetadataFor } from '@caotang/harness/synopsis-external';
 import { promptMetadataFor } from '@caotang/harness/prompt-external';
+import { continuityMetadataFor } from '@caotang/harness/continuity-external';
 
 export interface GuardPolicy {
   /** Whether write tools are exposed (`--allow-writes`). */
@@ -110,7 +111,7 @@ export function writeToolCall(message: unknown): { readonly name: string; readon
   if (!isRecord(message) || message['method'] !== 'tools/call') return undefined;
   const params = isRecord(message['params']) ? message['params'] : {};
   const name = typeof params['name'] === 'string' ? params['name'] : '';
-  const meta = metadataFor(name) ?? synopsisMetadataFor(name) ?? promptMetadataFor(name);
+  const meta = metadataFor(name) ?? synopsisMetadataFor(name) ?? promptMetadataFor(name) ?? continuityMetadataFor(name);
   if (meta === undefined || meta.risk === 'read' || meta.risk === 'meta') return undefined;
   return { name, risk: meta.risk };
 }
