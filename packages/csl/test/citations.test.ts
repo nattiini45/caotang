@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { findCitations, parseLocator, piecesToMarkdown } from '../src/index.js';
+
+describe('findCitations', () => {
+  it('reads a plain citation and its neighbours', () => {
+    const body = 'One claim [@example2020]. Another [@other2019, p. 12] and a third [@third].';
+    const marks = findCitations(body);
+    expect(marks.map((m) => [m.key, m.locator, m.locatorLabel])).toEqual([
+      ['example2020', undefined, undefined],
+      ['other2019', '12', 'page'],
+      ['third', undefined, undefined],
+    ]);
+    expect(body.slice(marks[0]?.start ?? 0, marks[0]?.end ?? 0)).toBe('[@example2020]');
+  });
+
+  it('reads the suppress-author form and a prefix', () => {
+    const [mark] = findCitations('As [-@example2020] and [see @other2019, chap. 3] say.');
+    expect(mark?.key).toBe('example2020');
+    expect(mark?.suppressAuthor).toBe(true);
+    const [second] = findCitations('[see @other2019, chap. 3]');
+    expect(second?.prefix).toBe('see');
+    expect(second?.locator).toBe('3');
+    expect(second?.locatorLabel).toBe('chapter');
+  });
+
+  it('leaves code alone', () => {
+    expect(findCitations('A span `[@nope]` and a fence:\n\n```\n[@alsonope]\n```\n\nbut [@yes] counts.')).toEqual([
+      expect.objectContaining({ key: 'yes' }),
+    ]);
+  });
+
+  it('ignores a bracket that is not a citation', () => {
+    expect(findCitations('[a link](https://example.org) and [@] and [not a key]')).toEqual([]);
+  });
+
+  it('reads an underscore, a colon and a slash in a key, which Zotero exports use', () => {
+    expect(findCitations('[@smith_2020:a/b]')[0]?.key).toBe('smith_2020:a/b');
+  });
+
+  it('reads a section sign as a locator label', () => {
+    expect(findCitations('[@example2020, §3]')[0]).toEqual(expect.objectContaining({ locator: '3', locatorLabel: 'section' }));
+  });
+});
+
+describe('parseLocator', () => {
+  it('keeps a locator the writer wrote when its label is one CSL does not know', () => {
+    expect(parseLocator('12')).toEqual({ locator: '12' });
+    expect(parseLocator('pp. 12-14')).toEqual({ locator: '12-14', label: 'page' });
+    expect(parseLocator('table 4')).toEqual({ locator: 'table 4' });
+  });
+});
+
+describe('piecesToMarkdown', () => {
+  it('writes italics and bold as Markdown and escapes what would otherwise become a mark', () => {
+    expect(piecesToMarkdown([{ text: 'An ' }, { text: 'Edited Volume', em: true }, { text: ' (p. 3)' }])).toBe('An *Edited Volume* (p. 3)');
+    expect(piecesToMarkdown([{ text: 'A * B' }])).toBe('A \\* B');
+    expect(piecesToMarkdown([{ text: 'see', strong: true }])).toBe('**see**');
+  });
+});

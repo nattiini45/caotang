@@ -18,3 +18,6 @@ export * from './numbers.js';
 export * from './dates.js';
 export * from './processor.js';
 export * from './document.js';
+export * from './citations.js';
+export * from './resolve.js';
+export * from './body.js';

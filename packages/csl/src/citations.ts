@@ -1,0 +1,125 @@
+/**
+ * The `[@key]` syntax (csl.md §13): finding the citations a body writes, and writing a rendered citation back as the Markdown
+ * the prose pipeline already reads. The body stays Markdown — a citation becomes inline Markdown, and a note-style citation
+ * becomes a footnote marker and its definition — so no renderer and no block kind changes.
+ */
+
+/** One citation a body writes. */
+export interface CitationMark {
+  /** The `[@` it starts at. */
+  readonly start: number;
+  /** Just past the `]`. */
+  readonly end: number;
+  /** The `bibliographyKey` the citation names. */
+  readonly key: string;
+  /** A locator the writer gave after a comma (`[@key, p. 12]`), and which it is. */
+  readonly locator?: string;
+  readonly locatorLabel?: string;
+  /** `-@key` asks for the author to be left out. */
+  readonly suppressAuthor: boolean;
+  /** Text before the key inside the bracket (`[@see @key]`), and text after the locator. */
+  readonly prefix?: string;
+  readonly suffix?: string;
+}
+
+const LOCATOR_LABELS: Readonly<Record<string, string>> = {
+  p: 'page', pp: 'page', page: 'page', pages: 'page',
+  chap: 'chapter', ch: 'chapter', chapter: 'chapter', chapters: 'chapter',
+  sec: 'section', section: 'section', sections: 'section',
+  para: 'paragraph', paragraph: 'paragraph', paragraphs: 'paragraph',
+  fig: 'figure', figure: 'figure', figures: 'figure',
+  n: 'note', note: 'note', notes: 'note',
+};
+
+/** A `[@key, p. 12]` locator: its label if the writer gave one, and the locator text itself. */
+export function parseLocator(text: string): { readonly locator: string; readonly label?: string } {
+  const trimmed = text.trim();
+  // A section sign is the label itself (`§3`, `§ 3`); a letter word is looked up in the table and left alone when unknown.
+  const section = /^\u00a7\s*(.+)$/u.exec(trimmed);
+  if (section !== null) return { locator: (section[1] ?? '').trim(), label: 'section' };
+  const match = /^([A-Za-z]+)\.?\s*(.+)$/u.exec(trimmed);
+  if (match === null) return { locator: trimmed };
+  const label = LOCATOR_LABELS[(match[1] ?? '').toLowerCase()];
+  if (label === undefined) return { locator: trimmed };
+  return { locator: (match[2] ?? '').trim(), label };
+}
+
+/**
+ * The citations in a Markdown body, in reading order. Code — a fenced block or a code span — is not a citation, because a
+ * writer documenting the syntax is not citing; a `[@` outside one is.
+ */
+export function findCitations(markdown: string): CitationMark[] {
+  const found: CitationMark[] = [];
+  let index = 0;
+  while (index < markdown.length) {
+    const char = markdown[index];
+    if (char === '`') {
+      // A code span runs to the next run of backticks of the same length; a fence to its closing fence.
+      const run = /^`+/.exec(markdown.slice(index))?.[0] ?? '`';
+      if (run.length >= 3 && (index === 0 || markdown[index - 1] === '\n')) {
+        const closing = markdown.indexOf(`\n${run}`, index);
+        index = closing === -1 ? markdown.length : closing + run.length + 1;
+        continue;
+      }
+      const closing = markdown.indexOf(run, index + run.length);
+      index = closing === -1 ? markdown.length : closing + run.length;
+      continue;
+    }
+    const mark = char === '[' ? readCitation(markdown, index) : null;
+    if (mark === null) {
+      index += 1;
+      continue;
+    }
+    found.push(mark);
+    index = mark.end;
+  }
+  return found;
+}
+
+function readCitation(markdown: string, start: number): CitationMark | null {
+  const close = markdown.indexOf(']', start);
+  if (close === -1) return null;
+  const inner = markdown.slice(start + 1, close);
+  // `[-@key]`, `[@key]`, `[@see @key, p. 12]` — one citation per bracket, which is what the Halls spec's syntax allows.
+  const match = /^(?<prefix>(?:[^@\n]*?))(?<suppress>-)?@(?<key>[A-Za-z0-9_:.#$%&+?<>~/-]+)(?<rest>(?:,[^@\n]*)?)$/u.exec(inner);
+  if (match === null) return null;
+  const groups = match.groups ?? {};
+  const key = groups['key'] ?? '';
+  if (key === '') return null;
+  const prefix = (groups['prefix'] ?? '').trim();
+  const rest = (groups['rest'] ?? '').replace(/^,/, '').trim();
+  const { locator, label } = rest === '' ? { locator: undefined, label: undefined } : parseLocator(rest);
+  return {
+    start,
+    end: close + 1,
+    key,
+    suppressAuthor: groups['suppress'] === '-',
+    ...(locator !== undefined && locator !== '' ? { locator } : {}),
+    ...(label !== undefined ? { locatorLabel: label } : {}),
+    ...(prefix !== '' ? { prefix } : {}),
+  };
+}
+
+/** The Markdown characters a piece's own text may not carry unescaped into an inline position. */
+function escapeInline(text: string): string {
+  return text.replace(/([\\`*_[\]<>])/g, '\\$1');
+}
+
+/**
+ * A rendered citation as inline Markdown. The prose pipeline parses this back into `Run[]`, so an italic or a bold mark
+ * survives as the same mark, and a footnote marker stays a footnote marker.
+ */
+export function piecesToMarkdown(pieces: readonly { readonly text: string; readonly em?: boolean; readonly strong?: boolean }[]): string {
+  // The marks are applied over a whole run of text, so adjacent pieces with the same marks are one span; a mark that starts
+  // or ends beside punctuation would be read as emphasis by accident, so the delimiters are escaped when the text is only
+  // whitespace.
+  return pieces
+    .map((piece) => {
+      const text = escapeInline(piece.text);
+      if (text.trim() === '') return text;
+      if (piece.strong === true) return `**${text}**`;
+      if (piece.em === true) return `*${text}*`;
+      return text;
+    })
+    .join('');
+}
