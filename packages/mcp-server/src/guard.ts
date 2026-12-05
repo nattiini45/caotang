@@ -112,6 +112,8 @@ export function writeToolCall(message: unknown): { readonly name: string; readon
   if (!isRecord(message) || message['method'] !== 'tools/call') return undefined;
   const params = isRecord(message['params']) ? message['params'] : {};
   const name = typeof params['name'] === 'string' ? params['name'] : '';
+  if (name === 'session.open' || name === 'session.discard') return { name, risk: 'write-auto' };
+  if (name === 'session.commit') return { name, risk: 'write-confirm' };
   const meta = metadataFor(name) ?? synopsisMetadataFor(name) ?? promptMetadataFor(name) ?? continuityMetadataFor(name) ?? coherenceMetadataFor(name);
   if (meta === undefined || meta.risk === 'read' || meta.risk === 'meta') return undefined;
   return { name, risk: meta.risk };
@@ -137,7 +139,10 @@ export function folderWrite(message: unknown, allowWrites: boolean): { readonly 
     return undefined;
   }
   const write = writeToolCall(message);
-  if (write !== undefined) return { name: write.name };
+  if (write !== undefined) {
+    if (write.name !== 'session.open' && write.name !== 'session.discard') return { name: write.name };
+    return undefined;
+  }
   if (!allowWrites || !isRecord(message) || message['method'] !== 'tools/call') return undefined;
   const params = isRecord(message['params']) ? message['params'] : {};
   const name = typeof params['name'] === 'string' ? params['name'] : '';

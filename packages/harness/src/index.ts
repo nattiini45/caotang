@@ -119,6 +119,7 @@ export {
 } from './macro.js';
 export { continuityTask, sceneTask } from './agent/scene-task.js';
 export { fitToWindow, type ClearedToolResult, type WindowBudget } from './agent/window.js';
+export { wordDiff, type NotesDiffSegment } from './word-diff.js';
 export {
   createAgentSession,
   type AgentSession,
