@@ -1,16 +1,11 @@
 /* The hall choice in Home's New project form (halls.md §5.3): a radio group of cards, Blank first. The form wraps (`.new-project` in
    styles.css), so the name field and the create button keep the row they had and the chips take one of their own under them: the
-   fieldset is ordered last and takes the full width, which is what lets a chip be a card rather than a squeezed caption. */
+   fieldset is the last thing in the form and takes the full width, which is what lets a chip be a card rather than a squeezed caption. */
 .hall-chooser {
-  order: 1;
   flex-basis: 100%;
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.new-project > button {
-  order: 0;
 }
 
 .hall-chooser legend {

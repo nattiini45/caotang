@@ -549,12 +549,14 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
               onChange={(event) => setName(event.target.value)}
             />
           </label>
-          <Suspense fallback={null}>
-            <HallChooser value={hall} onChange={setHall} disabled={blocked} language={interfaceLocale().split('-')[0] ?? 'en'} />
-          </Suspense>
           <button type="submit" className={`button is-primary${opening('creating', 'create') ? ' is-opening' : ''}`} disabled={blocked} aria-busy={opening('creating', 'create') || undefined}>
             <Trans>Create project</Trans>
           </button>
+          {/* After the button in the document as well as on screen, so a keyboard's Tab goes the way the page reads: the name, Create,
+              then the hall. The name row keeps its own line, which is what leaves it at the top of a phone's form (§5.3). */}
+          <Suspense fallback={null}>
+            <HallChooser value={hall} onChange={setHall} disabled={blocked} language={interfaceLocale().split('-')[0] ?? 'en'} />
+          </Suspense>
         </form>
       </section>
 

@@ -73,11 +73,12 @@ for (const width of [960, 1100]) {
       await expect(page.getByTestId('open-settings')).toBeFocused();
       // The same controls now read padded pseudo text, and no longer read their English source.
       await expect(page.locator('h1')).toContainText('⟦');
-      await expect(page.locator('.new-project label span')).toContainText('⟦');
+      // The name field's caption only: the hall chooser's own labels are inside the fieldset below it.
+      await expect(page.locator('.new-project > label > span')).toContainText('⟦');
       await expect(page.locator('.new-project button[type="submit"]')).toContainText('⟦');
       await expect(page.locator('.new-project button[type="submit"]')).not.toHaveText('Create project');
       // The form still works by keyboard: the name field, then the submit button.
-      await page.locator('.new-project input').focus();
+      await page.locator('.new-project > label > input').focus();
       await page.keyboard.press('Tab');
       await expect(page.locator('.new-project button[type="submit"]')).toBeFocused();
       expect(await fitsWidth(page)).toBe(true);

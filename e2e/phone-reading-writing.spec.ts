@@ -15,7 +15,7 @@ async function create(page: Page, shell: string, name = 'The Harbour'): Promise<
   }, shell);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.locator('.new-project input').fill(name);
+  await page.locator('.new-project > label > input').fill(name);
   await page.locator('.new-project button[type="submit"]').click();
   await expect(page.locator(shell === 'modern' ? '.modern-stage' : '.workspace')).toBeVisible();
   await waitForSaved(page);
