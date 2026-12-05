@@ -189,5 +189,5 @@ cap in `tools/check-bundle-size.mjs`; the styles and locales are fetched assets 
 the first load is the seam around the engine: the recipe option's validation and serializer, the codex `source` citation
 block's validator, loader and writer. The dialog's citation picker — its label, the six style names, the off row and its help
 sentence — travels in the export dialog's own catalogue (`chunks/export-dialog`, i18n.md §3.3), which is fetched with the
-dialog rather than with the first paint. On main 4d8d469a the whole seam measures 1,123,876 B gzip against the fixed
-ceiling of 1,127,000, 3,124 B spare; the dialog's catalogue is what frees that room (#1051, #1052).
+dialog rather than with the first paint. On main e86ecc24 the whole seam measures 1,125,771 B gzip against the fixed
+ceiling of 1,127,000, 1,229 B spare; the dialog's catalogue is what frees that room (#1051, #1052).

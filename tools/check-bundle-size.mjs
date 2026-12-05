@@ -477,8 +477,8 @@ export const BUDGET = {
   // and each needed the parser); the definition reader is shared with the shells rather than copied; the stylesheet travels with the chunk,
   // so the entry stylesheet does not move; and hall definitions are fetched assets, so no definition is in any chunk. The first load is
   // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. `totalJs`'s ceiling is the measurement plus about 1%. [bundle-raise rule 2026-12-04]
-  // The citation seam (H-11c, csl.md §14) does not move `totalJs`: with it the tree measures 9,779,100 bytes of all JS on main 4d8d469a,
-  // 6,900 under this ceiling, because the `csl` chunk (53,242 B raw) is the whole of what the engine adds and the seam's own code is
+  // The citation seam (H-11c, csl.md §14) does not move `totalJs`: with it the tree measures 9,785,122 bytes of all JS on main e86ecc24,
+  // 878 under this ceiling, because the `csl` chunk (53,242 B raw) is the whole of what the engine adds and the seam's own code is
   // smaller than the slack every change inherits. A cap moves when a change crosses it, not when the tree still fits.
   totalJs: 9_786_000,
   /**
