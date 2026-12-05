@@ -5,6 +5,7 @@ import {
   addDocument,
   createEmptyManifest,
   createProjectState,
+  deleteProject,
   readCoherenceFiles,
   readProjectState,
   readSourceFiles,
@@ -17,7 +18,7 @@ import {
   type RuntimeStore,
 } from '../src/index.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { ProjectNotFoundError, commitProject, openRuntimeStore, writeProjectState } from '../src/runtime/store.js';
+import { MAX_RUNTIME_DB_VERSION, ProjectNotFoundError, SOURCE_ARTIFACT_STORE, commitProject, openRuntimeStore, writeProjectState } from '../src/runtime/store.js';
 
 const OPENED = new Date('2026-12-05T10:00:00.000Z');
 const LATER = new Date('2026-12-05T11:00:00.000Z');
@@ -35,8 +36,8 @@ function fixtureProject(): ProjectState {
 }
 
 const opened: RuntimeStore[] = [];
-async function openStore(factory: MemoryIndexedDb): Promise<RuntimeStore> {
-  const store = await openRuntimeStore(factory, DB);
+async function openStore(factory: MemoryIndexedDb, name: string = DB): Promise<RuntimeStore> {
+  const store = await openRuntimeStore(factory, name);
   opened.push(store);
   return store;
 }
@@ -44,13 +45,16 @@ afterEach(() => {
   for (const store of opened.splice(0)) store.close();
 });
 
-describe('the source artifact set on the project row', () => {
+describe('the source artifact set in the runtime store', () => {
   it('reads as none for a project without sources and refuses a project the store does not hold', async () => {
     const store = await openStore(new MemoryIndexedDb());
     await expect(readSourceFiles(store, PROJECT)).rejects.toBeInstanceOf(ProjectNotFoundError);
     await expect(writeSourceFiles(store, PROJECT, { 'sources.json': SHELF })).rejects.toBeInstanceOf(ProjectNotFoundError);
+    expect(store.db.version).toBe(6);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
     await commitProject(store, { projectId: PROJECT, manifest: fixtureProject().manifest, now: OPENED });
     expect(await readSourceFiles(store, PROJECT)).toEqual({});
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
   });
 
   it('captures Node Buffer bytes at call time rather than aliasing their memory', async () => {
@@ -125,4 +129,72 @@ describe('the source artifact set on the project row', () => {
     await writeDocumentBody(store, { projectId: PROJECT, docId: 'n_7K2QX9M4A1', body: 'A changed scene.' });
     expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
   });
+
+  it('adds its artifact store to an existing runtime database and keeps the project readable', async () => {
+    const factory = new MemoryIndexedDb();
+    const name = 'caotang-sources-upgrade';
+    const manifest = fixtureProject().manifest;
+    await new Promise<void>((resolve, reject) => {
+      const request = factory.open(name, 6);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore('projects', { keyPath: 'id' });
+        db.createObjectStore('documents', { keyPath: ['projectId', 'id'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('sessions', { keyPath: ['projectId', 'index'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('snapshots', { keyPath: ['projectId', 'docId', 'revision'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('runs', { keyPath: 'runId' }).createIndex('byProject', 'projectId');
+        db.createObjectStore('runEvents', { keyPath: ['runId', 'seq'] }).createIndex('byRun', 'runId');
+        db.createObjectStore('agentSessions', { keyPath: ['projectId', 'sessionId'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('goalRuns', { keyPath: 'goalId' }).createIndex('byProject', 'projectId');
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(['projects'], 'readwrite');
+        tx.objectStore('projects').put({ id: PROJECT, manifest, storedAt: OPENED.toISOString() });
+        tx.onabort = () => reject(tx.error);
+        tx.oncomplete = () => { db.close(); resolve(); };
+      };
+    });
+
+    const store = await openStore(factory, name);
+    expect(store.db.version).toBe(6);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+    await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(true);
+    expect(store.db.version).toBeGreaterThan(6);
+    expect(store.db.version).toBeLessThanOrEqual(MAX_RUNTIME_DB_VERSION);
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+    expect((await readProjectState(store, PROJECT)).manifest.project.id).toBe(PROJECT);
+  });
+
+  it('drops a project’s artifact rows with the project', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    expect(await deleteProject(store, PROJECT)).toBe(true);
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = store.db.transaction([SOURCE_ARTIFACT_STORE], 'readonly').objectStore(SOURCE_ARTIFACT_STORE).count();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    expect(count).toBe(0);
+  });
+
+  it('never leaves artifact rows behind when deletion races the first artifact write', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF }).then(() => true, () => false);
+    const deleting = deleteProject(store, PROJECT);
+    expect(await writing).toBe(true);
+    expect(await deleting).toBe(true);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(true);
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = store.db.transaction([SOURCE_ARTIFACT_STORE], 'readonly').objectStore(SOURCE_ARTIFACT_STORE).count();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    expect(count).toBe(0);
+  });
+
 });
