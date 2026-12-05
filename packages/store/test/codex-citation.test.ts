@@ -12,6 +12,7 @@ import {
   createUndoStore,
   createViewState,
   execute,
+  type BusContext,
 } from '@caotang/bus';
 
 import {
