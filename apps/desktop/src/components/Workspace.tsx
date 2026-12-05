@@ -128,7 +128,12 @@ const PictureBoard = lazyView(() => import('../media/PictureBoard.js').then((mod
 const TimelineView = lazyView(() => import('./timeline/TimelineView.js').then((module) => ({ default: module.TimelineView })));
 const AgentPanel = lazyView(() => import('./AgentPanel.js').then((module) => ({ default: module.AgentPanel })));
 const WindowAgentPanel = lazyView(() => import('./shell/modern/window-agent.js'));
-const ExportDialog = lazyView(() => import('./ExportDialog.js').then((module) => ({ default: module.ExportDialog })));
+const ExportDialog = lazyView(async () => {
+  const module = await import('./ExportDialog.js');
+  // The dialog's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.
+  await module.exportDialogCatalogueReady;
+  return { default: module.ExportDialog };
+});
 // The Findings and Activity tabs carry the coherence review and the agent's turn reports, which the first screen does not read.
 const FindingsPanel = lazyView(() => import('./FindingsPanel.js').then((module) => ({ default: module.FindingsPanel })));
 const ActivityPanel = lazyView(() => import('./ActivityPanel.js').then((module) => ({ default: module.ActivityPanel })));

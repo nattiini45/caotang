@@ -44,5 +44,11 @@
       "apps/desktop/src/halls/HallChooser.tsx",
       "apps/desktop/src/halls/apply-hall.ts"
     ]
+  },
+  {
+    "name": "export-dialog",
+    "include": [
+      "apps/desktop/src/components/ExportDialog.tsx"
+    ]
   }
 ]
