@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 
 import { measureWork } from './support/measure-work.js';
 
+/** Compiles the pattern it is given inside the measured child, so the pattern travels as data rather than as source text. */
+const MATCH = `export function match(pattern: string, text: string) { return new RegExp(pattern, 'iu').test(text); }`;
+
 describe('the deterministic reader work counter', { timeout: 120_000 }, () => {
   it('counts nested loops, callback visits, and repeated native suffix searches', () => {
     const results = measureWork(`
@@ -31,16 +34,14 @@ describe('the deterministic reader work counter', { timeout: 120_000 }, () => {
   });
 
   it.each(['^a+a+b', 'a+b', '^a+\\s*(?<=a)a+b'])('detects polynomial backtracking in %s', (pattern) => {
-    const results = measureWork(`
-      export function match(text: string) { return new RegExp(${JSON.stringify(pattern)}, 'iu').test(text); }
-    `, [{ name: 'match', args: ['a'.repeat(32)] }, { name: 'match', args: ['a'.repeat(128)] }]);
+    const results = measureWork(MATCH, [{ name: 'match', args: [pattern, 'a'.repeat(32)] }, { name: 'match', args: [pattern, 'a'.repeat(128)] }]);
     expect(results.map(({ result }) => result)).toEqual([false, false]);
     expect(results[1]!.backtracks / results[0]!.backtracks).toBeGreaterThan(10);
   });
 
   it.each(['^a+a+b', 'a+a+b'])('refuses %s when it exhausts the linear work ceiling', (pattern) => {
-    expect(() => measureWork(`export function match(text: string) { return new RegExp(${JSON.stringify(pattern)}, 'iu').test(text); }`, [
-      { name: 'match', args: ['a'.repeat(1024)] },
+    expect(() => measureWork(MATCH, [
+      { name: 'match', args: [pattern, 'a'.repeat(1024)] },
     ])).toThrow('The regex work ceiling was exceeded');
   });
 

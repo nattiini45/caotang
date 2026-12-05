@@ -257,8 +257,11 @@ describe('macros[] on load', () => {
   it('drops a macro carrying __proto__, constructor or prototype keys, and pollutes nothing', () => {
     const text = JSON.stringify([stored()]);
     const proto = JSON.parse(text.replace('"expect":"The chapter is marked revised."', '"expect":"x","__proto__":{"polluted":true}')) as unknown;
-    const nested = JSON.parse(JSON.stringify([stored()]).replace('"status":"revised"', '"status":"revised"').replace('"text":', '"constructor":{"x":1},"text":')) as unknown;
-    const report = load([...(proto as unknown[]), ...(nested as unknown[])]);
+    const nested = JSON.parse(text.replace('"text":', '"constructor":{"x":1},"text":')) as unknown;
+    const withPrototype = text.replace('"default":"revised"', '"default":"revised","prototype":{"x":1}');
+    expect(withPrototype).not.toBe(text);
+    const prototype = JSON.parse(withPrototype) as unknown;
+    const report = load([...(proto as unknown[]), ...(nested as unknown[]), ...(prototype as unknown[])]);
     expect(report.ok).toBe(true);
     expect(report.manifest?.macros).toBeUndefined();
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
