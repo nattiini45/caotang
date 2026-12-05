@@ -23,6 +23,17 @@
         "completion": 100
       }
     },
+    "chunks/project-panel": {
+      "de": {
+        "total": 53,
+        "translated": 53,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 1,
+        "completion": 100
+      }
+    },
     "chunks/settings": {
       "de": {
         "total": 683,
@@ -47,12 +58,12 @@
     },
     "messages": {
       "de": {
-        "total": 5358,
-        "translated": 5358,
+        "total": 5309,
+        "translated": 5309,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
-        "sameAsEnglish": 113,
+        "sameAsEnglish": 112,
         "completion": 100
       }
     }

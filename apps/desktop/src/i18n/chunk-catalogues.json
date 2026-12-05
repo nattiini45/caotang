@@ -44,5 +44,13 @@
       "apps/desktop/src/halls/HallChooser.tsx",
       "apps/desktop/src/halls/apply-hall.ts"
     ]
+  },
+  {
+    "name": "project-panel",
+    "include": [
+      "apps/desktop/src/components/ProjectPanel.tsx",
+      "apps/desktop/src/components/HallDetails.tsx",
+      "apps/desktop/src/components/hall-details-model.ts"
+    ]
   }
 ]

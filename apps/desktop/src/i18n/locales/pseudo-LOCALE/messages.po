@@ -1782,11 +1782,6 @@ msgstr ""
 msgid "{extraction, plural, one {# model call} other {# model calls}} to read the documents, then up to {verification} to check their pairs. Up to {tokens} tokens (an estimate)."
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "{field, select, title {Title} author {Author} language {Language} other {ISBN}} was not saved. {message}"
-msgstr ""
-
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "{field} \"{shown}\" is not in the v1 list"
@@ -3223,11 +3218,6 @@ msgstr ""
 msgid "{synopsisCount, plural, one {# synopsis, shown before approval} other {# synopses, shown before approval}}"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "{target, plural, one {a goal of # word} other {a goal of # words}}"
-msgstr ""
-
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "{targetCount, plural, one {# document word target stays out in this version} other {# document word targets stay out in this version}}"
@@ -3986,21 +3976,6 @@ msgstr ""
 msgid "A container that is missing"
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "A cover image is set and goes into EPUB files. It is kept in this browser, so save the project to a folder to keep it with the project."
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "A cover image is set. It is kept in the project folder and goes into EPUB files."
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "A cover is set, but its image is not in this browser any more, so EPUB files have no cover. Choose it again."
-msgstr ""
-
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "A date could not be read in row {line}: {value}. Choose the date format it uses."
@@ -4153,11 +4128,6 @@ msgstr ""
 msgid "A gap in time"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "a goal"
-msgstr ""
-
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "A goal needs a whole number of characters above zero."
@@ -4205,11 +4175,6 @@ msgstr ""
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "A keyword is at most {limit} characters."
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "A language code such as en, de or en-GB. EPUB files declare it."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -5004,11 +4969,6 @@ msgstr ""
 msgid "Add footnote"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Add from this hall"
-msgstr ""
-
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Add goal"
@@ -5099,11 +5059,6 @@ msgstr ""
 msgid "Add the missing argument to run this command."
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Add this hall"
-msgstr ""
-
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Add thread"
@@ -5133,11 +5088,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.notesAppend.content"
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Added {hall}. Nothing already in the project was changed."
 msgstr ""
 
 #. Interpolated values: name
@@ -5175,11 +5125,6 @@ msgstr ""
 msgid "harness.progress.notesAppend.active"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Adding…"
-msgstr ""
-
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "Adds “{added}”"
@@ -5192,11 +5137,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Adds up to one Background model call per completed iteration, within the shared limits above."
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Adds:"
 msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
@@ -6118,11 +6058,6 @@ msgstr ""
 msgid "Audio: sound effects"
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Author"
-msgstr ""
-
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Author on the title page"
@@ -7025,11 +6960,6 @@ msgstr ""
 msgid "harness.progress.instructionsPropose.content"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Change hall"
-msgstr ""
-
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Change nothing"
@@ -7554,11 +7484,6 @@ msgstr ""
 #. Interpolated values: error, name
 #: apps/desktop/src/app/providers.ts
 msgid "Choose at least one model for this provider."
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Choose cover…"
 msgstr ""
 
 #. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
@@ -8406,16 +8331,6 @@ msgstr ""
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Cousine (like Courier New)"
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Cover"
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Cover image file"
 msgstr ""
 
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
@@ -9330,13 +9245,11 @@ msgstr ""
 #. Interpolated values: done, limit, total, used
 #. Interpolated values: name
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/app/agent-model.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/PlanCard.tsx
-#: apps/desktop/src/components/ProjectPanel.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
@@ -10135,11 +10048,6 @@ msgstr ""
 msgid "Every document meets its word bounds"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Every hall can be added to any project, and choosing another one adds its starting points beside what you already have."
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Every quick check is off in Settings, so this run would check nothing. Turn checks on in Settings › Coherence."
@@ -10178,11 +10086,6 @@ msgstr ""
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Everything is left out, so there is nothing to import. Tick at least one document or codex row."
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Everything this hall offers is already in the project, so nothing would be added."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
@@ -11268,11 +11171,6 @@ msgstr ""
 msgid "Half width"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Hall"
-msgstr ""
-
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.agentDelegate.bare.content"
@@ -11960,9 +11858,7 @@ msgstr ""
 msgid "harness.progress.picturesImport.active"
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/components/ProjectPanel.tsx
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Importing…"
 msgstr ""
@@ -12248,11 +12144,6 @@ msgstr ""
 #. Task offers. Interpolated values: name is a task's name, calls is the model-call cap.
 #: apps/desktop/src/components/TaskOffers.tsx
 msgid "is due."
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "ISBN"
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -12628,11 +12519,6 @@ msgstr ""
 msgid "Keep each one to {itemLimit} characters."
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Keep it"
-msgstr ""
-
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "Keep it with the text before chapter 1"
@@ -12891,11 +12777,6 @@ msgstr ""
 #. Interpolated values: name
 #: apps/desktop/src/components/VocabularyEditor.tsx
 msgid "Labels"
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Language"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -14533,11 +14414,6 @@ msgstr ""
 msgid "No codex entry is mentioned here."
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "No cover image. An EPUB without one is still valid."
-msgstr ""
-
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "no day"
@@ -14662,11 +14538,6 @@ msgstr ""
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "No grouping"
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "No hall: this project is Blank, and every tool is here."
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
@@ -15484,11 +15355,6 @@ msgstr ""
 msgid "gateway.localRefused"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Nothing is removed. Every page, recipe and word you already have stays where it is."
-msgstr ""
-
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "Nothing is written to the project until you apply. Applying is one step, and Undo takes it back."
@@ -16112,11 +15978,6 @@ msgstr ""
 
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "Optional, such as ally or rival."
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Optional. ISBN-10 or ISBN-13, with or without hyphens. It goes into EPUB files."
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -17072,11 +16933,9 @@ msgstr ""
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. Modern interface: Scene info, the inspector as a popover from the title capsule.
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/app/integrity-model.ts
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/components/ProjectPanel.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/import-preview/scrivener-source.ts
@@ -17767,11 +17626,6 @@ msgstr ""
 msgid "Reading the file took too long."
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Reading the halls…"
-msgstr ""
-
 #. Interpolated values: count, day, days, error
 #: apps/desktop/src/components/WritingHistory.tsx
 msgid "Reading the history…"
@@ -18197,16 +18051,6 @@ msgstr ""
 msgid "Remove context choice {name} ({id})"
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Remove cover"
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Remove hall…"
-msgstr ""
-
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Remove keyword {keyword}"
@@ -18269,11 +18113,6 @@ msgstr ""
 msgid "Remove the goal {sentence}"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Remove the hall"
-msgstr ""
-
 #. A button that removes one tag from a picture; the value is the tag text.
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Remove the tag {tag}"
@@ -18324,11 +18163,6 @@ msgstr ""
 msgid "Removed the hall"
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Removed the hall. Everything it made is still in the project."
-msgstr ""
-
 #. Interpolated values: fact
 #. js-lingui-explicit-id
 #: packages/store/src/commands-coherence.ts
@@ -18361,11 +18195,6 @@ msgstr ""
 msgid "Removes this task from the queue and Inbox. Published findings stay."
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Removing the hall forgets which hall this is and the words it gave your codex types. Every page, recipe and rule it made stays."
-msgstr ""
-
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/Home.tsx
 msgid "Removing the project"
@@ -18379,11 +18208,6 @@ msgstr ""
 #. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #: apps/desktop/src/media/PictureStorage.tsx
 msgid "Removing them cannot be undone. A file that still belongs to a picture is never removed. You can export without removing them."
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Removing…"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
@@ -18448,16 +18272,6 @@ msgstr ""
 #. Interpolated values: count, files
 #: apps/desktop/src/components/FolderChangeStatus.tsx
 msgid "Reopen the folder’s version"
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Replace cover…"
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Replace my agent instructions with this hall’s"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
@@ -20584,16 +20398,6 @@ msgstr ""
 msgid "Showing {shownScenes} of {totalScenes} scenes (the counts above are for all of them)."
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "Shown on the title page and in the EPUB and Word files. Leave it empty for none."
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Shows these codex types as:"
-msgstr ""
-
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "Sibling scenes overlap in time"
@@ -21010,11 +20814,6 @@ msgstr ""
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Start the scene. Your words are saved in this browser as you go."
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Start with a hall"
 msgstr ""
 
 #: apps/desktop/src/components/CodexDetails.tsx
@@ -22700,24 +22499,9 @@ msgstr ""
 msgid "The cover came in as a picture; setting it as the project’s cover is not part of this import."
 msgstr ""
 
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "The cover could not be read: {reason}"
-msgstr ""
-
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/lifecycle.ts
 msgid "the cover image is not available in this browser, so the bundle has no cover. A project kept in a folder has its cover there: open that folder, or choose the cover again in the project panel"
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "The cover is set and goes into EPUB files. It is kept in this browser, so save the project to a folder to keep it with the project."
-msgstr ""
-
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
-#: apps/desktop/src/components/ProjectPanel.tsx
-msgid "The cover is set. It is kept in the project folder and goes into EPUB files."
 msgstr ""
 
 #. Interpolated values: cue, sceneTitle
@@ -23229,16 +23013,6 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "the graph"
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "The hall was not applied. {reason}"
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "The hall was not removed. {reason}"
 msgstr ""
 
 #: apps/desktop/src/app/picture-transcoder.ts
@@ -25488,16 +25262,6 @@ msgstr ""
 msgid "This goal’s saved progress cannot be read by this version of Caotang."
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "This hall suggests these rules. Turn one on and it is added to your agent rules; nothing is turned on until you say so."
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "This hall's starting points could not be read, so nothing can be added from it."
-msgstr ""
-
 #. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
 #: apps/desktop/src/import-preview/highland-source.ts
 msgid "This Highland script becomes screenplay documents under its sections. Read what the import does not keep first."
@@ -25734,11 +25498,6 @@ msgstr ""
 msgid "This project has no documents to read."
 msgstr ""
 
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "This project has no hall to remove."
-msgstr ""
-
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "This project has no skills yet."
@@ -25873,11 +25632,6 @@ msgstr ""
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
 msgid "This role has no summary yet."
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "This rule is kept in your agent settings, where you can turn it on. Nothing was changed here."
 msgstr ""
 
 #. Interpolated values: id is the local run id; number is the step number; tool and status are recorded identifiers; detail is the recorded step detail; calls, reserved, prompt, completion, estimated and steps are counts; cost is recorded USD cost or unknown; active is milliseconds.
@@ -26359,10 +26113,8 @@ msgid "timestamps inside the words (karaoke timing) left out; the cue's own star
 msgstr ""
 
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
-#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
-#: apps/desktop/src/components/ProjectPanel.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Title"
 msgstr ""
@@ -27685,11 +27437,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Where the agent may write"
-msgstr ""
-
-#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
-#: apps/desktop/src/components/HallDetails.tsx
-msgid "Where to turn it on"
 msgstr ""
 
 #. Interpolated values: name

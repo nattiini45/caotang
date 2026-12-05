@@ -52,6 +52,8 @@ function coverSavedNotice(inFolder: boolean): string {
 }
 
 /** The project panel, rendered only while its request is open. It is a modal, so it is mounted on open and dropped on close. */
+export { projectPanelCatalogueReady } from './project-panel-catalogue.js';
+
 export function ProjectPanel({ session }: { session: ProjectSession }): ReactNode {
   const request = useDialogRequest();
   if (request === null || request.kind !== 'project') return null;
