@@ -146,6 +146,9 @@ export function parseSourcesFile(text: string): ParseSourcesResult {
     return { ok: false, declined: true, reason: 'the file is not JSON', code: 'not-json' };
   }
   if (!isRecord(value)) return { ok: false, declined: true, reason: 'the file is not a Caotang sources file', code: 'foreign' };
+  if (value['version'] === 1 && !('sources' in value) && !('annotations' in value)) {
+    return { ok: false, declined: true, reason: 'the file is not a Caotang sources file', code: 'foreign', formatVersion: value['version'] };
+  }
   if (value['version'] !== 1) {
     const newer = typeof value['version'] === 'number' && value['version'] > 1;
     return {

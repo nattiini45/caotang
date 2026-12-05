@@ -134,8 +134,8 @@ async function recoveredWithoutWrites(fs: SourcesArtifactFs, reason: string): Pr
       status: 'recovered',
       file: mutableFile(snapshot.parsed),
       parsed: snapshot.parsed,
-      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${reason}). It is not changed, and ${snapshot.path} is used instead.` }],
-      writable: true,
+      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${reason}). It is not changed, and ${snapshot.path} is used instead.` }, ...unreadableNotices(snapshot.parsed)],
+      writable: !unpreservable(snapshot.parsed),
     };
   }
   return {
@@ -187,8 +187,8 @@ export async function loadSources(fs: SourcesArtifactFs, options: LoadSourcesOpt
       status: 'recovered',
       file: mutableFile(snapshot.parsed),
       parsed: snapshot.parsed,
-      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${parsed.reason}). The unreadable file is kept as ${preservedAs}, and ${snapshot.path} is used instead.` }],
-      writable: true,
+      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${parsed.reason}). The unreadable file is kept as ${preservedAs}, and ${snapshot.path} is used instead.` }, ...unreadableNotices(snapshot.parsed)],
+      writable: !unpreservable(snapshot.parsed),
       preservedAs,
     };
   }
@@ -257,11 +257,14 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
     throw new SourceStorageError('read-only', 'sources.json was written by a newer Caotang while this one was open, and it cannot be saved over.');
   }
   if (!parsed.ok && parsed.code === 'foreign') {
-    throw new SourceStorageError('read-only', 'sources.json was replaced by a file that is not a Caotang sources file while this one was open, and it cannot be saved over.');
+    throw new SourceStorageError('read-only', 'sources.json is read-only because it was replaced by a file that is not a Caotang sources file while this one was open, and it cannot be saved over.');
   }
   if (!parsed.ok) {
     await fs.writeBytesAtomic(corruptSourcesFile(now), currentBytes);
     return;
+  }
+  if (unpreservable(parsed)) {
+    throw new SourceStorageError('read-only', 'sources.json is read-only because it was replaced by a shelf this one cannot save without dropping a value, and it cannot be saved over.');
   }
   const oldest = sourcesSnapshotFile(SOURCES_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);
