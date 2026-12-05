@@ -35,4 +35,21 @@ describe('hostile picture text is read in linear time', { timeout: 120_000 }, ()
     expect(measured[1]!.result).toEqual(dropUnresolvedPictures(blocks(LARGE), new Set(), new Map([['import:html-image-0-1', 'a.png']])).blocks);
     expectLinear(measured[0]!, measured[1]!);
   });
+
+  it('replaces exactly what the expression it replaced matched, on random picture text', () => {
+    const before = /!\[((?:\\.|[^\]\\])*)\]\((import:[A-Za-z0-9._/-]+)\)/g;
+    const alphabet = ['![', '!', '[', ']', '(', ')', '\\', '\n', 'a', '(import:r)', '](import:r)', '](import:s)'];
+    const targets = new Map([['import:r', 'r.png'], ['import:s', 's.png']]);
+    let seed = 7;
+    const next = (n: number): number => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % n;
+    };
+    for (let round = 0; round < 2_000; round++) {
+      const text = Array.from({ length: 1 + next(12) }, () => alphabet[next(alphabet.length)]).join('');
+      const expected = text.replace(before, (_whole, alt: string) => alt);
+      const [block] = dropUnresolvedPictures([{ kind: 'para', md: text, text }], new Set(), targets).blocks;
+      expect(block, JSON.stringify(text)).toMatchObject({ md: expected });
+    }
+  });
 });
