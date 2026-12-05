@@ -48,6 +48,7 @@ import {
   type ProjectState,
 } from '@caotang/store';
 
+import { createAgentSessionTable, type AgentSessionTable } from './agent-sessions.js';
 import { sourceWindow, type SourceWindow } from './attribution.js';
 import { createChangeFeed, type ChangeFeed } from './changes.js';
 import { ROUND_TTL_SECONDS } from './confirm.js';
@@ -106,6 +107,14 @@ function readablePictures(state: ProjectState, view: ProjectState, hidden: Reado
   return { ...linked, manifest: { ...linked.manifest, assets: (linked.manifest.assets ?? []).filter((record) => !held.has(record.id)) } };
 }
 
+/** The state a tool reads under the project's read rules, whether it is the live state or an overlay. */
+export function readableState(state: ProjectState, harness: Harness, use: 'resource' | 'prompt' | 'tool', mirrors: readonly string[] = []): ProjectState {
+  const hidden = new Set<string>();
+  const base = use === 'resource' ? ['mcp.resource'] : use === 'prompt' ? ['mcp.prompt'] : [];
+  for (const tool of [...base, ...mirrors]) for (const id of harness.withheld(tool)) hidden.add(id);
+  return readablePictures(state, withheldState(state, hidden), hidden);
+}
+
 export function notMadeError(name: string, error: FolderChangedError): CommandError {
   return {
     code: 'io-error',
@@ -136,6 +145,8 @@ export interface OpenProjectOptions {
   readonly create?: string;
   /** Whether external callers may change the project (`--allow-writes`). Off means read-only. */
   readonly allowWrites: boolean;
+  /** Whether a write without a session may run directly. Off unless the host explicitly opts in; session.commit is the default write path. */
+  readonly allowDirectWrites?: boolean;
   readonly now?: () => Date;
   /** Where a notice raised after the open is said (a refused write to coherence.json). Defaults to stderr, one line each. */
   readonly report?: (line: string) => void;
@@ -146,6 +157,8 @@ export interface ProjectSession {
   readonly fs: NodeArtifactFs;
   readonly state: ProjectState;
   readonly harness: Harness;
+  /** External agent sessions: staged copies of this project, in memory only. */
+  readonly agentSessions: AgentSessionTable;
   /**
    * The project as a host may read it outside a tool call: a resource or a prompt (agent-harness §4, Rules). The nodes a read rule
    * withholds from the agent are not in it, so a resource does not list or serve them and a prompt does not assemble them. `mirrors`
@@ -157,6 +170,7 @@ export interface ProjectSession {
   readable(use: 'resource' | 'prompt' | 'tool', mirrors?: readonly string[]): ProjectState;
   readonly exporter: ExporterService;
   readonly allowWrites: boolean;
+  readonly allowDirectWrites: boolean;
   /** Whether this open made the project, rather than finding one. */
   readonly created: boolean;
   /** Load notices the store raised while reading the folder: migrations, dropped fields, recovered files. */
@@ -298,18 +312,20 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
     // draft with Caotang's model, not the caller's. The brief/apply pairs are wired instead: the host's own model does the writing, and
     // the ledger holds the briefs it was handed, in memory only (agent-harness §3, "External-only rows").
     const briefs = createBriefLedger({ now: () => now().getTime() });
-    const harness = createProductHarness({
+    // The project's own rules (agent.rules) bind a host that connects here as they bind the agent in the app (agent-harness §4).
+    // The loader is the SDK's, so the server cannot disagree with `caotang agent` about a rule it cannot read: a rule the load dropped
+    // leaves them unreadable here too, since a warning about it has nowhere to go in this server.
+    const rules = await projectRules(fs, state);
+    const serverHarness = (harnessState: ProjectState): Harness => createProductHarness({
       externalPorts: { ...createBriefPorts({ ledger: briefs }), ...createSynopsisBriefPorts({ ledger: briefs }), ...createPromptBriefPorts({ ledger: briefs }), ...createContinuityBriefPorts({ ledger: briefs, now: () => now().getTime() }), ...createCoherenceBriefPorts({ ledger: briefs, now: () => now().getTime() }) },
       additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries(), ...continuityToolEntries(), ...coherenceToolEntries()]),
-      state,
+      state: harnessState,
       registry: folder.registry,
       externalWrites: options.allowWrites,
       ports: 'external',
-      // The project's own rules (agent.rules) bind a host that connects here as they bind the agent in the app (agent-harness §4).
-      // The loader is the SDK's, so the server cannot disagree with `caotang agent` about a rule it cannot read: a rule the load dropped
-      // leaves them unreadable here too, since a warning about it has nowhere to go in this server.
-      rules: await projectRules(fs, state),
+      rules,
     });
+    const harness = serverHarness(state);
     const window = sourceWindow(harness.log);
     const changes = createChangeFeed();
     // The folder changing under the server stops its writes for good, so it is announced once: a host that is subscribed reads again.
@@ -348,19 +364,33 @@ export async function openProject(options: OpenProjectOptions): Promise<ProjectS
       return held;
     };
 
+    const agentSessions = createAgentSessionTable(
+      {
+        state,
+        harness,
+        window,
+        assertWritable: () => {
+          if (folder.changed) throw folder.stoppedError(false);
+        },
+        save: async (before) => {
+          await saved(before, () => folder.persist());
+          await folder.persistCoherence();
+        },
+        now: () => now().getTime(),
+      },
+      (overlay) => serverHarness(overlay),
+    );
+
     return {
       root: folder.root,
       fs,
       state,
       harness,
-      readable: (use, mirrors = []) => {
-        const hidden = new Set<string>();
-        const base = use === 'resource' ? ['mcp.resource'] : use === 'prompt' ? ['mcp.prompt'] : [];
-        for (const tool of [...base, ...mirrors]) for (const id of harness.withheld(tool)) hidden.add(id);
-        return readablePictures(state, withheldState(state, hidden), hidden);
-      },
+      agentSessions,
+      readable: (use, mirrors = []) => readableState(state, harness, use, mirrors),
       exporter,
       allowWrites: options.allowWrites,
+      allowDirectWrites: options.allowDirectWrites ?? false,
       created: folder.created,
       notices: folder.notices,
       window,

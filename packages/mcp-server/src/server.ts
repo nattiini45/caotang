@@ -87,7 +87,7 @@ const INSTRUCTIONS =
   'This server cannot shrink a picture, so one over the size a message carries is refused with its size. ' +
   'A host that reads through tools reads it first with project.overview for the summary, then binder.read_tree for the structure, and doc.read for a document. ' +
   'Writes are exposed only when the project was started with --allow-writes. A write tool whose description starts with "Requires user confirmation." ' +
-  'asks the user to confirm it in the host before it changes anything. The other write tools apply at once. ' +
+  'asks the user to confirm it in the host before it changes anything. Writes are staged with session.open and committed once with session.commit unless this server was explicitly started for direct writes. ' +
   'A refused call says why, and the corrective step is in the refusal.';
 
 /** The instructions of a connection whose confirmations wait `roundMs`: they say how long, so a host can tell the user. */

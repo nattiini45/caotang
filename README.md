@@ -136,7 +136,7 @@ Caotang is static files: serve `apps/desktop/dist/` over HTTPS from the root of 
 
 ### Caotang as an MCP server
 
-Caotang can serve a project folder to another AI tool over the Model Context Protocol, read-only unless you allow writes, with each change that asks confirmed in the host. Build it with `pnpm --filter @caotang/mcp-server build`, pack the installable bundle with `pnpm --filter @caotang/mcp-server run pack`, or take the `.mcpb` from the latest release. [docs/REFERENCE.md](docs/REFERENCE.md#caotang-as-an-mcp-server) and [packages/mcp-server/README.md](packages/mcp-server/README.md) have the details.
+Caotang can serve a project folder to another AI tool over the Model Context Protocol, read-only unless you allow writes. External writes are staged in an agent session and committed as one reviewed change; a direct write outside a session is off unless explicitly enabled. Build it with `pnpm --filter @caotang/mcp-server build`, pack the installable bundle with `pnpm --filter @caotang/mcp-server run pack`, or take the `.mcpb` from the latest release. [docs/REFERENCE.md](docs/REFERENCE.md#caotang-as-an-mcp-server) and [packages/mcp-server/README.md](packages/mcp-server/README.md) have the details.
 
 ### Caotang from the command line
 

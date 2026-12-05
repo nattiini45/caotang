@@ -82,6 +82,8 @@ export const MCPB_NODE_FLAGS = Object.freeze(['--single-threaded']);
 /** The one switch a manifest must carry for writes: the setting it reads, and the variable it sets from it. */
 export const WRITE_SETTING = 'allow_writes';
 export const WRITE_VARIABLE = 'CAOTANG_MCP_ALLOW_WRITES';
+export const DIRECT_WRITE_SETTING = 'allow_direct_writes';
+export const DIRECT_WRITE_VARIABLE = 'CAOTANG_MCP_ALLOW_DIRECT_WRITES';
 
 /**
  * Every problem with a manifest for this bundle. An empty list means the manifest is one the bundle can run from. The
@@ -133,6 +135,9 @@ export function manifestProblems(manifest, bundle) {
   if (env[WRITE_VARIABLE] !== `\${user_config.${WRITE_SETTING}}`) {
     problems.push(`server.mcp_config.env.${WRITE_VARIABLE} must be "\${user_config.${WRITE_SETTING}}"`);
   }
+  if (env[DIRECT_WRITE_VARIABLE] !== `\${user_config.${DIRECT_WRITE_SETTING}}`) {
+    problems.push(`server.mcp_config.env.${DIRECT_WRITE_VARIABLE} must be "\${user_config.${DIRECT_WRITE_SETTING}}"`);
+  }
 
   const settings = isRecord(manifest['user_config']) ? manifest['user_config'] : {};
   const writes = isRecord(settings[WRITE_SETTING]) ? settings[WRITE_SETTING] : undefined;
@@ -142,6 +147,14 @@ export function manifestProblems(manifest, bundle) {
     if (writes['type'] !== 'boolean') problems.push(`user_config.${WRITE_SETTING}.type must be "boolean"`);
     if (writes['default'] !== false) problems.push(`user_config.${WRITE_SETTING}.default must be false: read-only until the user turns writes on`);
     if (writes['required'] === true) problems.push(`user_config.${WRITE_SETTING} must not be required`);
+  }
+  const directWrites = isRecord(settings[DIRECT_WRITE_SETTING]) ? settings[DIRECT_WRITE_SETTING] : undefined;
+  if (directWrites === undefined) {
+    problems.push(`user_config.${DIRECT_WRITE_SETTING} is required, so that direct writes are a setting the user deliberately chooses`);
+  } else {
+    if (directWrites['type'] !== 'boolean') problems.push(`user_config.${DIRECT_WRITE_SETTING}.type must be "boolean"`);
+    if (directWrites['default'] !== false) problems.push(`user_config.${DIRECT_WRITE_SETTING}.default must be false: writes stage in an agent session until the user turns direct writes on`);
+    if (directWrites['required'] === true) problems.push(`user_config.${DIRECT_WRITE_SETTING} must not be required`);
   }
   if (!isRecord(settings['project_folder']) || settings['project_folder']['type'] !== 'directory') {
     problems.push('user_config.project_folder must be a directory setting');

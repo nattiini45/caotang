@@ -32,6 +32,7 @@ describe('parseServeArgs', () => {
     expect(parseServeArgs(['serve', '--project', '/srv/books/a'])).toEqual({
       project: '/srv/books/a',
       allowWrites: false,
+      allowDirectWrites: false,
       port: DEFAULT_PORT,
       tokenEnv: 'CAOTANG_MCP_TOKEN',
       stdio: false,
@@ -40,8 +41,8 @@ describe('parseServeArgs', () => {
 
   it('reads every flag it names', () => {
     expect(
-      parseServeArgs(['serve', '--project', 'p', '--create', 'Book', '--allow-writes', '--port', '0', '--token-env', 'MY_TOKEN']),
-    ).toEqual({ project: 'p', create: 'Book', allowWrites: true, port: 0, tokenEnv: 'MY_TOKEN', stdio: false });
+      parseServeArgs(['serve', '--project', 'p', '--create', 'Book', '--allow-writes', '--direct-writes', '--port', '0', '--token-env', 'MY_TOKEN']),
+    ).toEqual({ project: 'p', create: 'Book', allowWrites: true, allowDirectWrites: true, port: 0, tokenEnv: 'MY_TOKEN', stdio: false });
   });
 
   it('reads --stdio with no port and no token', () => {

@@ -149,6 +149,8 @@ export async function startFixture(options: {
    * lets a test watch what the server admits, so it can hold a write in flight across a pause.
    */
   readonly gate?: boolean | WriteGate;
+  /** Tests that exercise the legacy direct-write path opt into it explicitly; the server default is off. */
+  readonly allowDirectWrites?: boolean;
 }): Promise<Fixture> {
   const root = tempDir(options.label);
   if (options.seed === true && options.writing === true) {
@@ -170,6 +172,7 @@ export async function startFixture(options: {
     root,
     ...(options.seed === true ? {} : { create: 'The Lighthouse Keeper' }),
     allowWrites: options.allowWrites,
+    allowDirectWrites: options.allowDirectWrites ?? true,
   });
   const token = testToken();
   const gate = options.gate === true ? createWriteGate() : typeof options.gate === 'object' ? options.gate : undefined;
@@ -198,8 +201,8 @@ export async function startFixture(options: {
 }
 
 /** A running server over a folder that already holds a project, as a restart would open it. `close` stops it and leaves the folder. */
-export async function startOver(root: string, allowWrites: boolean, report?: (line: string) => void): Promise<Fixture> {
-  const session = await openProject({ root, allowWrites, ...(report === undefined ? {} : { report }) });
+export async function startOver(root: string, allowWrites: boolean, report?: (line: string) => void, allowDirectWrites = true): Promise<Fixture> {
+  const session = await openProject({ root, allowWrites, allowDirectWrites, ...(report === undefined ? {} : { report }) });
   const token = testToken();
   const server = await startHttpServer(createToolRuntime(session), { port: 0, token });
   let stopped = false;
