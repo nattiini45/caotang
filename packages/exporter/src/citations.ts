@@ -14,19 +14,7 @@
 
 import type { ProjectState } from '@caotang/store';
 import type { CodexEntry } from '@caotang/store';
-import {
-  bibliographyMarkdown,
-  loadCitationStyle,
-  loadLocaleSources,
-  renderBodyCitations,
-  resolveBodies,
-  rewriteBody,
-  sourceIndex,
-  type CitationSource,
-  type MissingCitation,
-  type RenderedCitations,
-  type StyleFileReader,
-} from '@caotang/csl';
+import type { CitationSource, MissingCitation, RenderedCitations, StyleFileReader } from '@caotang/csl';
 
 import type { FlatBlock } from './types.js';
 import type { RenderInput } from './render-input.js';
@@ -133,6 +121,10 @@ export async function renderCompileCitations(
   blocks: readonly FlatBlock[],
   request: CitationRenderRequest,
 ): Promise<RenderedCompileCitations> {
+  // The engine is a chunk of its own (csl.md §14), so it is imported here rather than at the top of this module: a compile whose
+  // recipe names no citation style reaches this function and never runs this line, so such a project fetches no engine at all.
+  const { bibliographyMarkdown, loadCitationStyle, loadLocaleSources, renderBodyCitations, resolveBodies, rewriteBody, sourceIndex } =
+    await import('@caotang/csl');
   const notes: string[] = [];
   const loaded = await loadCitationStyle(request.plan.styleId, request.read);
   if (!loaded.ok) {
