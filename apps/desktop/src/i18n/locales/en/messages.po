@@ -17087,6 +17087,11 @@ msgstr "Read them"
 msgid "harness.progress.sessionHistory.content"
 msgstr "Read this role’s earlier turns"
 
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.hallDescribe.content"
+msgstr "Read what this project’s hall asks for"
+
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #: apps/desktop/src/app/agent-model.ts
 msgid "Reader agent"
@@ -17273,6 +17278,11 @@ msgstr "Reading the timeline"
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.sessionHistory.active"
 msgstr "Reading this role’s earlier turns"
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.hallDescribe.active"
+msgstr "Reading what this project’s hall asks for"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx

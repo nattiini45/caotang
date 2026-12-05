@@ -85,6 +85,11 @@ export function prepareProjectOverview(_params: CallParams, context: PrepareCont
     });
 
   const session = context.session?.();
+  // The hall in one line (halls.md §7.4): its id, its starting point and its own name in the project's language. A hall-less project sends no
+  // line, so its overview bytes are exactly what they were before halls existed.
+  const hallRow = state.manifest.hall;
+  const hallName = hallRow === undefined ? undefined : context.hallName?.(hallRow.id)?.name ?? hallRow.id;
+  const hall = hallRow === undefined ? undefined : { id: hallRow.id, name: hallName ?? hallRow.id, ...(hallRow.starter === undefined ? {} : { starter: hallRow.starter }) };
   // A goal has no name of its own (goals-progress §2.2): the name a reader sees is its target's title, which keeps this key.
   const goals = (state.manifest.goals ?? []).filter((goal) => !hidden.has(goal.nodeId)).map((goal) => ({
     id: goal.id,
@@ -104,6 +109,7 @@ export function prepareProjectOverview(_params: CallParams, context: PrepareCont
     savedFilters: state.manifest.filters?.length ?? 0,
     filters: (state.manifest.filters ?? []).map((filter) => ({ id: filter.id, name: filter.name })),
     goals,
+    ...(hall === undefined ? {} : { hall }),
     ...(withheld === 0 ? {} : { withheld }),
   });
 

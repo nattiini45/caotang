@@ -17,7 +17,7 @@
   },
   {
     "id": "planner.tools.native.all",
-    "sha256": "0aad5354e011d0854a47b5231bb39a8f6ffa853155b447da9808974cc30d43ac"
+    "sha256": "cc0757560245a2ca07beb38f89dd55a6ea714e617606058ce045865e4cb34dbb"
   },
   {
     "id": "compaction.system",
@@ -243,6 +243,11 @@
   {
     "id": "tool.skill.read",
     "sha256": "6bb4a0196c82713c4c03bb5c2eb4518891be2feb64f117eebbc3b2e4d4c492a2",
+    "descriptionVersion": 1
+  },
+  {
+    "id": "tool.hall.describe",
+    "sha256": "c8a3fe264bd7187a18f4caadda18157ba8a9625a0b98e8aac5bcbab29e7b1cc3",
     "descriptionVersion": 1
   },
   {

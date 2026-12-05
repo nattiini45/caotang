@@ -227,6 +227,8 @@ function comicBook(access: 'writes' | 'both'): TargetsFn {
 
 export const TOOL_TARGETS: Readonly<Record<CoreToolName, ToolTargets>> = {
   'project.overview': 'project',
+  // The hall describes the room, nameing no binder node: a read-deny on any of them does not cover it.
+  'hall.describe': 'project',
   'binder.read_tree': readTree,
   'doc.read': oneDoc('reads'),
   'notes.read': oneDoc('reads'),

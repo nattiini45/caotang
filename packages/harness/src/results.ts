@@ -97,6 +97,11 @@ export const projectOverviewResult = param.object(
       'The writing goals.',
       param.object('One goal.', { id: param.string('Its id.'), name: param.string('Its target\'s title.'), target: param.number('Its target.') }, ['id', 'name', 'target']),
     ),
+    hall: param.object(
+      'The hall the project started from, when it has one (halls.md §7.4).',
+      { id: param.string('Its id.'), name: param.string('Its name, in the writer’s language.'), starter: param.string('The starting point inside it, when one was chosen.') },
+      ['id', 'name'],
+    ),
     withheld: param.integer('How many nodes a rule keeps from the agent, when any.'),
   },
   ['title', 'empty', 'tree', 'vocabulary', 'totalWords', 'session', 'savedFilters', 'filters', 'goals'],
@@ -589,6 +594,15 @@ export const RESULT_SPECS = {
   'dialogue.table': DIALOGUE_TABLE_RESULT,
   'skill.load': skillLoadResult,
   'skill.read': skillReadResult,
+  'hall.describe': param.object(
+    'The project’s hall, described in plain words.',
+    {
+      hall: param.object('The hall the project started from.', { id: param.string('Its id.'), name: param.string('Its name, in the writer’s language.'), starter: param.string('The starting point inside it, when one was chosen.') }, ['id', 'name']),
+      text: param.string('What the hall is, what it asks of you here, and how it is stored.'),
+      omitted: param.list('Lines left out to stay inside the cap.', param.string('One line.')),
+    },
+    ['hall', 'text'],
+  ),
   'memory.read': memoryReadResult,
   'agent.delegate': agentDelegateResult,
   'session.history': sessionHistoryResult,
@@ -736,6 +750,8 @@ export interface ToolResults {
     readonly savedFilters: number;
     readonly filters: readonly { readonly id: string; readonly name: string }[];
     readonly goals: readonly { readonly id: string; readonly name: string; readonly target: number }[];
+    /** The hall the project started from, in one line (halls.md §7.4); absent for a hall-less project, whose overview bytes do not change. */
+    readonly hall?: { readonly id: string; readonly name: string; readonly starter?: string };
     readonly withheld?: number;
   };
   'binder.read_tree': {
@@ -895,6 +911,13 @@ export interface ToolResults {
     readonly locale: string | null;
     readonly table?: readonly Readonly<Record<string, unknown>>[];
     readonly csv?: string;
+  };
+  'hall.describe': {
+    readonly hall: { readonly id: string; readonly name: string; readonly starter?: string };
+    /** The briefing: what the hall is, what it asks of you here, and how it is stored. */
+    readonly text: string;
+    /** The lines the briefing left out to stay inside its cap, so nothing is dropped in silence. */
+    readonly omitted?: readonly string[];
   };
   'skill.load': { readonly skill: string; readonly label: string; readonly instructions: string; readonly allowedTools?: readonly string[]; readonly note?: string; readonly files?: readonly string[] };
   'skill.read': { readonly skill: string; readonly path: string; readonly text: string };
