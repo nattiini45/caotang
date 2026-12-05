@@ -708,10 +708,11 @@ const createInstance = (
    * Mapping the DOM selection's ends through the view is the answer the observer would reach, asked for on demand.
    */
   const currentSelection = (): Selection => {
+    // The browser's own selection is the truth while both of its ends are inside this editor, focused or not: ProseMirror takes the
+    // DOM selection on its observer's turn, so a read in the same task as a keystroke would answer the range from before it, and a
+    // window whose focus has moved to its close button still shows the caret the writer left (#1039). `revealRange` writes a
+    // restored range into the DOM as well, so the two agree whenever a reader asks.
     const view = editor.view;
-    // ProseMirror's own rule: the DOM is this editor's to read while it has focus. An unfocused editor's caret is the state's, and
-    // `revealRange` writes a restored range into the DOM as well, so the two agree whenever a reader asks.
-    if (!view.hasFocus()) return editor.state.selection;
     const dom = view.dom.ownerDocument.getSelection();
     if (dom === null || dom.anchorNode === null || dom.focusNode === null) return editor.state.selection;
     if (!view.dom.contains(dom.anchorNode) || !view.dom.contains(dom.focusNode)) return editor.state.selection;

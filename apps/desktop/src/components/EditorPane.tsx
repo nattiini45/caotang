@@ -432,7 +432,7 @@ function DocumentEditor({
       if (surface === null || dom === null || dom.anchorNode === null || !surface.contains(dom.anchorNode)) return;
       if (dom.focusNode === null || !surface.contains(dom.focusNode)) return;
       const caret = mounted.getCaret();
-      if (caret !== null && caret.from !== caret.to) range.current = { from: caret.from, to: caret.to };
+      if (caret !== null && caret.from !== caret.to) range.current = caret;
     };
     document.addEventListener('selectionchange', rememberRange);
     loadHistoryJournal(session.projectId, docId)
@@ -458,7 +458,8 @@ function DocumentEditor({
             // The seam's `EditorSelection` is the offsets alone; the caret adds which document they belong to.
             const caret: EditorCaret | null = selection === null ? null : { docId, from: selection.from, to: selection.to, dirty: mounted?.hasUnsavedEdits() ?? false };
             lastSelection.current = caret;
-            if (caret !== null && caret.from !== caret.to) range.current = { from: caret.from, to: caret.to };
+            const made = caret !== null && caret.from !== caret.to ? mounted?.getCaret() : null;
+            if (made !== null && made !== undefined) range.current = made;
             publishSelection(mounted, caret);
           },
           agentEditMode: modeAtOpen,
@@ -492,10 +493,8 @@ function DocumentEditor({
       );
     return () => {
       alive = false;
-      // A range the writer made is what the window brings back; the caret read now answers only when they left a bare one.
-      const live = keepsCaret ? (mounted?.getCaret() ?? null) : null;
-      const caret = live !== null && live.from === live.to && range.current !== null ? range.current : live;
-      if (caret !== null) keptCarets.set(caretKey, caret);
+      // What the window brings back is the last range the writer was seen in, taken while they were in the document (#1039).
+      if (keepsCaret && range.current !== null) keptCarets.set(caretKey, range.current);
       document.removeEventListener('selectionchange', rememberRange);
       // Teardown flushes the document's pending edit through the autosave (editor-engine §9).
       mounted?.destroy();
