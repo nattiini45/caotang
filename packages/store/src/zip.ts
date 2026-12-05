@@ -166,6 +166,17 @@ export const COHERENCE_FILE_NAME = 'coherence.json';
 /** agent-harness.md §12's file name, at the bundle root. The tasks module's own constant has the same value. */
 export const TASKS_FILE_NAME = 'tasks.json';
 
+/** sources-and-evidence.md §2.2's shelf file, at the bundle root. */
+export const SOURCES_FILE_NAME = 'sources.json';
+
+/** A saved source original or reading projection: flat, opaque-id, lower-case extension, with `.text.json` as the one compound suffix. */
+const SOURCE_ARTIFACT_PATH = /^sources\/s_[0-9A-HJKMNP-TV-Z]{10}\.(?:text\.json|[a-z0-9]{1,12})$/;
+
+function sourceArtifactPathProblem(path: string): string | undefined {
+  if (SOURCE_ARTIFACT_PATH.test(path)) return undefined;
+  return 'a source artifact path must be sources/<source id>.<extension> or sources/<source id>.text.json';
+}
+
 /** §7: "export is lossless both ways" — the round-trip the module exists for. */
 export interface ExportZipOptions {
   /** Stamped on `project.modifiedAt` and on every zip entry's mtime. */
@@ -195,6 +206,16 @@ export interface ExportZipOptions {
    * generations stay out, as the findings file's do. Absent means the project has none.
    */
   tasks?: string;
+  /**
+   * The project's source shelf, as text (sources-and-evidence.md §2.2): `sources.json` at the zip root. Its `.bak.N`
+   * generations and kept corrupt copies are recovery files and stay out of the bundle, as the findings file's do.
+   */
+  sources?: string;
+  /**
+   * The saved source originals and reading projections, keyed by their project-relative path under `sources/`, carried
+   * byte-for-byte. Only the flat opaque-id artifact names of §2.2 are accepted.
+   */
+  sourceFiles?: Readonly<Record<string, Uint8Array>>;
   /** Override the bundle filename stem. Defaults to `manifest.project.name`. */
   projectName?: string;
   /** Override the snapshot depth (tests). Defaults to {@link SNAPSHOT_COUNT}. */
@@ -398,6 +419,11 @@ export async function exportProjectZip(
     }
     await fs.writeBytesAtomic(path, bytes);
   }
+  for (const [path, bytes] of Object.entries(options.sourceFiles ?? {})) {
+    const problem = sourceArtifactPathProblem(path);
+    if (problem !== undefined) throw new Error(`${problem}, so "${path}" is not written into the bundle`);
+    await fs.writeBytesAtomic(path, bytes);
+  }
 
   // §7's ToC. It lives in `exports/` — outside the tree, so it is never a
   // document — and it is generated *after* the write so `order` and the
@@ -420,6 +446,9 @@ export async function exportProjectZip(
   }
   if (options.tasks !== undefined) {
     await fs.writeAtomic(TASKS_FILE_NAME, options.tasks);
+  }
+  if (options.sources !== undefined) {
+    await fs.writeAtomic(SOURCES_FILE_NAME, options.sources);
   }
 
   // Text and binary are read apart, because the text view is typed as strings and a binary file is carried as its bytes.
@@ -521,6 +550,10 @@ export interface ImportZipResult {
    * this is the same set as a map, which is what the project's asset store takes back on import (epub-metadata.md, cover).
    */
   assets: Record<string, Uint8Array>;
+  /** The bundle's `sources.json`, when its bytes are UTF-8 text. A damaged shelf stays in `fs` for the ordinary recovery path. */
+  sources?: string;
+  /** The bundle's saved source originals and reading projections, by project-relative path, byte-for-byte. */
+  sourceFiles: Record<string, Uint8Array>;
 }
 
 /**
@@ -586,6 +619,8 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
 
   const fs = new MemoryArtifactFs();
   const assets: Record<string, Uint8Array> = {};
+  const sourceFiles: Record<string, Uint8Array> = {};
+  let sources: string | undefined;
   for (const name of names) {
     if (name.endsWith('/')) continue; // directory entry: the files carry the shape
     const contents = entries[name];
@@ -594,7 +629,10 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
     // An asset is an image, so it is written as its bytes whatever they happen to decode to.
     const isAsset = name.startsWith(`${ASSETS_DIR}/`);
     if (isAsset) assets[name] = contents.slice();
-    const text = isAsset ? undefined : textOf(contents);
+    const isSourceArtifact = sourceArtifactPathProblem(name) === undefined;
+    if (isSourceArtifact) sourceFiles[name] = contents.slice();
+    const text = isAsset || isSourceArtifact ? undefined : textOf(contents);
+    if (name === SOURCES_FILE_NAME) sources = textOf(contents);
     if (text !== undefined) await fs.writeAtomic(name, text);
     else await fs.writeBytesAtomic(name, contents);
   }
@@ -626,6 +664,8 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
     sessions: parsed.records,
     sessionsSkipped: parsed.skipped,
     assets,
+    sources,
+    sourceFiles,
   };
 }
 
