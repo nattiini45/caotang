@@ -542,6 +542,13 @@ const CASES: readonly Case[] = [
     digestMentions: 'saved the hook "No suddenly"',
   },
   { name: 'hook.delete', params: { hookId: 'h_FXTRE00001' }, titles: [], digestMentions: 'deleted the hook "No suddenly"', hook: true },
+  // A hall's starter (halls.md §5.1): the folders it makes are the affected nodes, and the digest names the hall.
+  {
+    name: 'hall.apply',
+    params: { hall: { id: 'study', version: 1 }, nodes: [{ type: 'folder', title: 'Introduction' }] },
+    titles: ['Introduction'],
+    digestMentions: 'applied the study hall',
+  },
   // The picture registry's one apply that needs no port (pictures.md §2.4). A picture is not in the binder, so it names no node.
   {
     name: 'asset.setMeta',

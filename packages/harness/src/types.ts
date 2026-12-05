@@ -204,6 +204,8 @@ export type PortToolName =
   | 'continuity.scan'
   | 'coherence.scan'
   | 'coherence.review'
+  | 'coherence.brief'
+  | 'coherence.apply'
   | 'coherence.setFindingStatus'
   // The Tier-2 gateway (extensibility §5), and the storyboard and prompt-pack modules' tools. The
   // two model-backed kinds stay unwired until an app supplies their ports (see runtime.ts).

@@ -70,7 +70,7 @@ function inverseWithStamps<N extends CommandName>(
 }
 
 /** A random furniture id (`q_` or `g_` and ten Crockford characters), unused in `taken`. Only drawn when the caller gave none. */
-function mintId(prefix: 'q' | 'g', taken: ReadonlySet<string>): string {
+export function mintFurnitureId(prefix: 'q' | 'g', taken: ReadonlySet<string>): string {
   for (let attempt = 0; attempt < 16; attempt += 1) {
     const bytes = new Uint8Array(10);
     globalThis.crypto.getRandomValues(bytes);
@@ -136,7 +136,7 @@ export function furnitureApplies(clock: FurnitureClock, restore: RestoreTable): 
       throw limitRefusal('saved filters', 'saved filter', SAVED_FILTERS_LIMIT, 'binder.saveFilter');
     }
 
-    const id = existing?.id ?? incoming.id ?? mintId('q', new Set(list.map((filter) => filter.id)));
+    const id = existing?.id ?? incoming.id ?? mintFurnitureId('q', new Set(list.map((filter) => filter.id)));
     const now = new Date(clock.now()).toISOString();
     // An inverse puts back the timestamps its forward command replaced; a forward command finds none and takes the clock.
     const restored = restore.recall(context.commandId);
@@ -216,7 +216,7 @@ export function furnitureApplies(clock: FurnitureClock, restore: RestoreTable): 
       throw limitRefusal('goals', 'goal', GOALS_LIMIT, 'project.saveGoal');
     }
 
-    const id = existing?.id ?? incoming.id ?? mintId('g', new Set(list.map((goal) => goal.id)));
+    const id = existing?.id ?? incoming.id ?? mintFurnitureId('g', new Set(list.map((goal) => goal.id)));
     const now = new Date(clock.now()).toISOString();
     const restored = restore.recall(context.commandId);
     const next: ProjectGoal = {

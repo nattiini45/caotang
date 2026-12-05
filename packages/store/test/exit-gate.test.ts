@@ -839,6 +839,9 @@ describe('§10 — the permission matrix, over the registry that implements the 
       // The writer's codex batch import (codex.md §7.1): one entry citing a research page the same command makes.
       case 'codex.importBatch':
         return { entries: [{ name: 'Harbourmaster', page: 0, cite: { from: 0, to: 13, quote: 'Harbourmaster' } }], pages: [{ title: 'Harbourmaster', body: 'Harbourmaster of the island.' }] };
+      // A hall's starter is the writer's own choice (halls.md §5.1).
+      case 'hall.apply':
+        return { hall: { id: 'study', version: 1 }, nodes: [{ type: 'folder', title: 'Introduction' }] };
       case 'memory.forget':
         state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };
         return { slug: 'style-dialogue' };
@@ -856,6 +859,7 @@ describe('§10 — the permission matrix, over the registry that implements the 
       'codex.importBatch',
       'editor.insert',
       'editor.replaceRange',
+      'hall.apply',
       'hook.delete',
       'hook.save',
       'macro.delete',

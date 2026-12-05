@@ -53,6 +53,7 @@ import type {
 import type { AssetTranscribeParams } from './descriptors-transcription.js';
 import type { AssetLink, ReadAssetLink, ReadAssetRecord } from '@caotang/pictures';
 import type { ImportTreeParams } from './descriptors-import.js';
+import type { HallApplyParams } from './descriptors-halls.js';
 import type { ScriptSetEpisodeMetaParams, ScriptSetShowMetaParams } from './descriptors-av-script.js';
 import type { RecipeScriptFont, SceneNumbersOption } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
@@ -233,6 +234,9 @@ export const COMMAND_NAMES = [
   // The commit of the shared import preview (import-preview.md §5): a whole proposed tree, its notes, vocabulary terms, codex rows and
   // pictures as one undo group. `agentRisk: 'never'`; its descriptor is `descriptors-import.ts`, its apply the store's (`commands-import.ts`).
   'binder.importTree',
+  // A hall's starter written into the project (halls.md §5.1): skeleton, vocabulary, labels, recipes, instructions, hooks, filters, a goal and codex
+  // entries as one undo group. `agentRisk: 'never'`; its descriptor is `descriptors-halls.ts`, its apply the store's (`commands-halls.ts`).
+  'hall.apply',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -759,6 +763,7 @@ export interface CommandParams {
   'hook.delete': HookDeleteParams;
   'codex.importBatch': CodexImportBatchParams;
   'binder.importTree': ImportTreeParams;
+  'hall.apply': HallApplyParams;
 }
 
 /**

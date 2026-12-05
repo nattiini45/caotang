@@ -50,6 +50,7 @@ describe('guardMessage', () => {
     const refused = guardMessage(call('coherence.scan'), paused);
     expect(guardMessage(call('synopsis.apply'), paused)?.result.structuredContent.error.code).toBe('permission-denied');
     expect(guardMessage(call('continuity.apply'), paused)?.result.structuredContent.error.code).toBe('permission-denied');
+    expect(guardMessage(call('coherence.apply'), paused)?.result.structuredContent.error.code).toBe('permission-denied');
     expect(refused?.result.structuredContent.error.code).toBe('permission-denied');
     expect(refused?.result.structuredContent.error.message).toContain('Caotang for desktop is saving to this folder');
     // A read that writes nothing is never refused by the pause, on either server.

@@ -37,7 +37,7 @@ export const BRIEF_TTL_MS = 30 * 60 * 1000;
 /** How many briefs the ledger holds. The oldest is let go first, so the memory a long-running server spends on them is bounded. */
 export const BRIEF_CAP = 64;
 
-export type BriefKind = 'scene' | 'synopsis' | 'dialogue' | 'shots' | 'prompt' | 'continuity';
+export type BriefKind = 'scene' | 'synopsis' | 'dialogue' | 'shots' | 'prompt' | 'continuity' | 'coherence';
 
 /** What a brief was made from, as the apply checks it. */
 export interface BriefRecord {
@@ -55,7 +55,7 @@ export interface BriefRecord {
   readonly variant?: string;
   /** Every focus revision of a multi-document brief, by document id. Single-focus briefs use `focus` and `revision`. */
   readonly revisions?: Readonly<Record<string, number>>;
-  /** Fingerprints of brief inputs a document revision does not cover, by document id. */
+  /** Fingerprints of brief inputs a document revision does not cover, by document id or by a kind-specific input name. */
   readonly inputDigests?: Readonly<Record<string, string>>;
   readonly expiresAt: number;
 }
@@ -80,7 +80,7 @@ export interface BriefLedgerOptions {
 
 export const NO_NAMES: ReadonlySet<string> = new Set();
 
-const BRIEF_TOOL: Readonly<Record<BriefKind, string>> = { scene: 'scene.brief', synopsis: 'synopsis.brief', dialogue: 'dialogue.brief', shots: 'shots.brief', prompt: 'prompt.brief', continuity: 'continuity.brief' };
+const BRIEF_TOOL: Readonly<Record<BriefKind, string>> = { scene: 'scene.brief', synopsis: 'synopsis.brief', dialogue: 'dialogue.brief', shots: 'shots.brief', prompt: 'prompt.brief', continuity: 'continuity.brief', coherence: 'coherence.brief' };
 
 /** The ledger. Memory only: a restart forgets every brief, and the apply that names one says to ask again. */
 export function createBriefLedger(options: BriefLedgerOptions = {}): BriefLedger {

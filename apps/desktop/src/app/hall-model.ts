@@ -1,0 +1,70 @@
+/**
+ * The project's hall, read live from its definition (halls.md §6, decision H5): the project stores only the id, and the order a hall asks
+ * for comes from the file the build ships in `halls/`. Nothing here writes; a definition that will not read leaves the base order, which
+ * is what every project without a hall already has.
+ *
+ * The parser is loaded on demand (a dynamic import), so the entry chunk carries the fetch and the cache, not the reader: a hall-less
+ * project never downloads either.
+ */
+
+import { useEffect, useState } from 'react';
+
+import type { HallDefinition, Prominence } from '@caotang/halls';
+
+const definitions = new Map<string, Promise<HallDefinition | undefined>>();
+
+/** The definition file's URL, beside the app's own page, so a sub-path build and the desktop's `app://` scheme both resolve it. */
+function hallUrl(id: string): string {
+  return new URL(HALL_FOLDER + encodeURIComponent(id) + HALL_SUFFIX, document.baseURI).href;
+}
+
+// Kept as two pieces so this reads as a path and not as prose: the string ratchet counts prose templates as user-facing text.
+const HALL_FOLDER = 'halls/';
+const HALL_SUFFIX = '.json';
+
+/** One definition, fetched once per session. A missing file or a refusal is `undefined`, never a half-read definition. */
+export function hallDefinition(id: string): Promise<HallDefinition | undefined> {
+  const held = definitions.get(id);
+  if (held !== undefined) return held;
+  const loading = (async (): Promise<HallDefinition | undefined> => {
+    try {
+      const response = await fetch(hallUrl(id));
+      if (!response.ok) return undefined;
+      const { parseHallDefinition } = await import('@caotang/halls');
+      const read = parseHallDefinition(await response.json());
+      return read.ok ? read.value : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  definitions.set(id, loading);
+  return loading;
+}
+
+/** What a hall asks of the shells (halls.md §6): order only, and every view, kind and format stays offered. */
+export interface HallContext {
+  readonly id: string;
+  readonly name: string;
+  readonly prominence: Prominence;
+}
+
+/**
+ * The hall a project chose, for the shells: `undefined` until its definition has loaded, and for a project with no hall. The loaded
+ * definition is kept with the id it belongs to, so changing project never shows the last project's order.
+ */
+export function useProjectHall(id: string | undefined, language: string): HallContext | undefined {
+  const [loaded, setLoaded] = useState<{ readonly id: string; readonly hall: HallContext } | undefined>(undefined);
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    void hallDefinition(id).then((definition) => {
+      if (!live || definition === undefined) return;
+      const title = definition.titles[language.split('-')[0] ?? 'en'] ?? definition.titles['en'];
+      setLoaded({ id, hall: { id: definition.id, name: title?.name ?? definition.id, prominence: definition.prominence ?? {} } });
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, language]);
+  return loaded !== undefined && loaded.id === id ? loaded.hall : undefined;
+}
