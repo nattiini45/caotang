@@ -480,7 +480,7 @@ export function parseFdxTitlePage(xml: string): Record<string, string> | null {
 function titlePageEntries(root: XmlElement): Record<string, string> | null {
   const page = titlePageOf(root);
   if (page === null) return null;
-  const entries: Record<string, string> = {};
+  const entries: Record<string, string> = Object.create(null) as Record<string, string>;
   const add = (key: string, value: string): void => {
     entries[key] = key in entries ? `${entries[key]}\n${value}` : value;
   };

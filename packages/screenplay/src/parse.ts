@@ -95,7 +95,7 @@ function characterElement(raw: string, forced: boolean): ScreenplayElement {
 
 /** Title-page entries run from the first line to the first blank line; indented lines continue a value. */
 function readTitlePage(lines: readonly Line[]): { entries: Record<string, string>; end: number; next: number } {
-  const entries: Record<string, string> = {};
+  const entries: Record<string, string> = Object.create(null) as Record<string, string>;
   let key: string | null = null;
   let end = 0;
   let i = 0;
