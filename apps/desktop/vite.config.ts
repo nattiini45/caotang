@@ -146,6 +146,11 @@ function vendorChunkOf(id: string): string | null {
 }
 
 
+/** The shared XML reader's own chunk (#268), for every package that reads a style, a project file or an import. */
+function xmlReaderChunkOf(id: string): string | null {
+  return /[\\/]packages[\\/]import-read[\\/]src[\\/]xml\.ts$/.test(id.replaceAll('\\', '/')) ? 'xml' : null;
+}
+
 /** The worker entries stay out of the application startup layer: a module Worker must never execute the shell to reach one shared helper. */
 function workerEntryChunkOf(id: string): string | null {
   const path = id.replaceAll('\\', '/');
@@ -243,6 +248,11 @@ export default defineConfig(({ command, mode }) => ({
         // make a Worker evaluate the application shell, the editor pipeline or the DOM preloader.
         codeSplitting: {
           groups: [
+            // The shared XML reader keeps its own lazy chunk (#268) whichever importer reaches it: the Final Draft import, the
+            // citation engine's style files, a project file. Without this group it is captured by a vendor chunk when a package
+            // other than the importer imports it, and the prod check that it is fetched on use fails. It stays out of the
+            // startup layers for the same reason.
+            { name: xmlReaderChunkOf, debugName: 'xml-reader', priority: 35 },
             { name: vendorChunkOf, debugName: 'vendor', priority: 20 },
             { name: workerEntryChunkOf, debugName: 'worker-entries', priority: 30, includeDependenciesRecursively: false },
             {

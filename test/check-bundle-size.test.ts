@@ -203,7 +203,7 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
   });
 
   it('caps the citation engine’s own lazy chunk, which no first load reaches (csl.md §14)', () => {
-    expect(BUDGET.lazy?.csl).toBe(64_600);
+    expect(BUDGET.lazy?.csl).toBe(53_500);
   });
 });
 

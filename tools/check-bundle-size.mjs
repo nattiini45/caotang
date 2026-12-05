@@ -462,12 +462,13 @@ export const BUDGET = {
   // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
   // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
   // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
-  // H-11c (csl.md §14), measured at 9,749,792 bytes on the rebase onto main after H-3 and H-6: the new on-use `csl` chunk is
-  // 64.1 kB raw (20.7 kB gzip) of the 67.6 kB this change adds over main's 9,682.1 kB, and the rest is the export seam in
-  // `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB) and the `vendor-store` growth above. Optimisations checked: the
+  // H-11c (csl.md §14), measured at 9,749,880 bytes on the rebase onto main after H-3 and H-6: the new on-use `csl` chunk is
+  // 52.9 kB raw (16.9 kB gzip) of the 67.8 kB this change adds over main's 9,682.1 kB, and the rest is the export seam in
+  // `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB), the `vendor-store` growth above and the shared `xml` reader,
+  // which the engine reads its style and locale files through and which keeps a chunk of its own. Optimisations checked: the
   // engine is a chunk of its own loaded only when a compile resolves a style (never by the entry, and the style files are fetched
-  // assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. The ceiling stays at H-11c's first
-  // measurement plus about 1%, rounded up to the thousand, which covers this one. [bundle-raise rule 2026-12-04]
+  // assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. The ceiling is that measurement plus
+  // about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
   totalJs: 9_828_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
@@ -477,11 +478,11 @@ export const BUDGET = {
   // `window-manager` is the windowed desktop (window-manager.md §11): 59.7 kB raw measured at #986, capped at that plus about 10%.
   // W-2 (#987) adds the saved layout and the chunk now carries its own English catalogue (i18n.md §3.3): 66.7 kB raw, capped at that plus about 1%.
   // `csl` is the citation engine (csl.md §14, halls.md §8.1): the style reader, the processor, the item model and the `[@key]` seam,
-  // 64,136 bytes raw measured at H-11c on the rebase onto main (20.7 kB gzip), loaded only when a compile's recipe names a citation
-  // style. The six style files
+  // 52,942 bytes raw measured at H-11c on the rebase onto main (16.9 kB gzip), loaded only when a compile's recipe names a citation
+  // style. It reads a style through the shared `xml` chunk rather than carrying the reader, which is 11,251 bytes of its own. The six style files
   // and the two locale files are fetched assets rather than JavaScript, so they touch no cap. The cap is that measurement plus about
   // 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, csl: 64_600 },
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, csl: 53_500 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox
