@@ -23,6 +23,7 @@ import {
 } from '@caotang/pdf-fonts';
 import { NOTO_COLOUR_EMOJI_BYTES } from '../../pdf-fonts/src/coverage/noto-colour-emoji-coverage.js';
 import { cjkFontCandidates, emojiFontCandidates } from '@caotang/pdf-fonts/node-loader';
+import { styleFileCandidates } from '@caotang/csl/node';
 import { WEBP_DECODER_FILE, webpDecoderCandidates } from '@caotang/exporter/picture-transcoder-node';
 
 import {
@@ -406,7 +407,7 @@ describe('staging and packing', () => {
     }
   });
 
-  it('packs a bundle through the pinned CLI, and the archive unpacks to the same four files, the two fonts and the WebP decoder, with the same notices', () => {
+  it('packs a bundle through the pinned CLI, and the archive unpacks to the same four files, the two fonts, the WebP decoder and the citation style set, with the same notices', () => {
     const outDir = tempDir('pack-run');
     const unpacked = tempDir('pack-unpacked');
     try {
@@ -420,6 +421,8 @@ describe('staging and packing', () => {
       });
       const decoder = join(outDir, WEBP_DECODER_FILE);
       writeFileSync(decoder, 'fixture decoder');
+      const style = join(outDir, 'apa.csl');
+      writeFileSync(style, '<style>fixture</style>');
       const { bundle, info } = packBundle({
         outDir,
         serverBundle,
@@ -429,6 +432,7 @@ describe('staging and packing', () => {
         license: join(REPO_ROOT, 'LICENSE'),
         fonts,
         serverFiles: [decoder],
+        styleFiles: [style],
       });
       expect(bundle).toBe(join(outDir, 'caotang-mcp-0.1.0.mcpb'));
       expect(existsSync(bundle)).toBe(true);
@@ -438,9 +442,11 @@ describe('staging and packing', () => {
       for (const file of [BUNDLE_ENTRY, 'manifest.json', 'THIRD-PARTY-NOTICES.md', 'LICENSE']) {
         expect(existsSync(join(unpacked, file)), `${file} is in the bundle`).toBe(true);
       }
-      for (const file of ['server/fonts/NotoSansMonoCJKsc-Regular.woff', 'server/fonts/NotoEmoji-Regular.woff', 'server/webp_dec.wasm']) {
+      for (const file of ['server/fonts/NotoSansMonoCJKsc-Regular.woff', 'server/fonts/NotoEmoji-Regular.woff', 'server/webp_dec.wasm', 'server/csl/styles/apa.csl']) {
         expect(existsSync(join(unpacked, file)), `${file} is in the bundle`).toBe(true);
       }
+      // The installed server finds the style set where its reader looks first (csl.md §14, `@caotang/csl/node`).
+      expect(readFileSync(styleFileCandidates('styles/apa.csl', pathToFileURL(join(unpacked, BUNDLE_ENTRY)).href)[0] ?? '', 'utf8')).toBe('<style>fixture</style>');
       // The installed server finds them where its loader looks first.
       expect(readFileSync(cjkFontCandidates(pathToFileURL(join(unpacked, BUNDLE_ENTRY)).href)[0] ?? '', 'utf8')).toBe(`fixture ${CJK_FONT_FILE}`);
       expect(readFileSync(emojiFontCandidates(pathToFileURL(join(unpacked, BUNDLE_ENTRY)).href)[0] ?? '', 'utf8')).toBe(`fixture ${EMOJI_FONT_FILE}`);

@@ -8,6 +8,7 @@ export {
   type NodeType,
   type VocabularyTerm,
   type Derived,
+  type CodexCitation,
   type CodexEntry,
   type CodexIncludePolicy,
   type CodexSource,

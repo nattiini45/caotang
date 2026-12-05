@@ -93,6 +93,11 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         break;
     }
   });
+  // The bibliography the compile's citations produced (csl.md §14), at the book's end under its own heading. Empty when the recipe
+  // names no style or nothing was cited, which is every compile that shipped before citations.
+  if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
+    lines.push(`# ${input.bibliography.heading}`, '', input.bibliography.markdown, '');
+  }
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
@@ -179,5 +184,15 @@ export function renderText(input: RenderInput): string {
     }
   });
   flushNotes();
+  if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
+    lines.push(input.bibliography.heading.toUpperCase(), '');
+    // A bibliography entry is a paragraph of Markdown, so it goes through the prose model, which drops the marks a plain-text file
+    // has no way to carry and keeps the words.
+    for (const paragraph of input.bibliography.markdown.split(/\n{2,}/)) {
+      const parsed = parseProse(paragraph);
+      const text = plainProse(parsed.blocks, separator, pictures, (noteId) => mark(parsed.notes, noteId)).trim();
+      if (text !== '') lines.push(text, '');
+    }
+  }
   return `${lines.join('\n').trimEnd()}\n`;
 }

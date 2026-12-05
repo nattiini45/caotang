@@ -171,7 +171,7 @@ import {
   type ProjectState,
 } from './state.js';
 import { loadComicBook } from '@caotang/comic';
-import type { CodexEntry, CodexIncludePolicy, TreeNode } from './manifest.js';
+import type { CodexCitation, CodexEntry, CodexIncludePolicy, TreeNode } from './manifest.js';
 import { projectCommandRegistrations, type ProjectAssetPort } from './commands-project.js';
 import { assetIdsInText, type UndoRetentionLedger } from './picture-retention.js';
 import { pictureCommandRegistrations } from './commands-pictures.js';
@@ -1189,6 +1189,20 @@ export function createProjectCommandRegistry(
     else entry.details = Object.fromEntries(details);
   }
 
+  /**
+   * A `source` entry's citation fields, patched by key with `null` clearing one (halls.md §4.3, csl.md §14). An entry left with no
+   * field at all loses the object, so a source whose line the writer cleared is byte-identical to one that never had a line.
+   */
+  function applyCodexCitation(entry: CodexEntry, changes: NonNullable<CodexUpsertParams['entries'][number]['citation']>): void {
+    const next: Record<string, unknown> = { ...(entry.citation ?? {}) };
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) delete next[key];
+      else if (value !== undefined) next[key] = key === 'authors' ? [...(value as string[])] : value;
+    }
+    if (Object.keys(next).length === 0) delete entry.citation;
+    else entry.citation = next as CodexCitation;
+  }
+
   function applyCodexRelations(entry: CodexEntry, edits: readonly CodexRelationEdit[]): void {
     const relations = [...(entry.relations ?? [])];
     const taken = new Set(relations.flatMap((value) => codexRelationId(value) ?? []));
@@ -1257,6 +1271,9 @@ export function createProjectCommandRegistry(
       keywords: [...entry.keywords],
       sources: entry.sources.map((source) => ({ ...source })),
       ...(entry.visualRefs === undefined ? {} : { visualRefs: [...entry.visualRefs] }),
+      ...(entry.citation === undefined
+        ? {}
+        : { citation: { ...entry.citation, ...(entry.citation.authors === undefined ? {} : { authors: [...entry.citation.authors] }) } }),
       ...(entry.relations === undefined ? {} : { relations: entry.relations.map((relation) => ({ ...(relation as Record<string, unknown>) })) }),
     };
   }
@@ -1389,6 +1406,9 @@ export function createProjectCommandRegistry(
       if (op.exclude !== undefined) entry.exclude = [...op.exclude];
       if (op.keywords !== undefined) entry.keywords = [...op.keywords];
       if (op.visualRefs !== undefined) entry.visualRefs = [...new Set(op.visualRefs)];
+      // `citation: null` on its own clears the whole line; a patch clears the keys it names with `null` (halls.md §4.3).
+      if (op.citation === null) delete entry.citation;
+      else if (op.citation !== undefined) applyCodexCitation(entry, op.citation);
       if (op.details !== undefined) applyCodexDetails(entry, op.details);
       if (op.referenceEdits !== undefined) applyCodexReferences(entry, op.referenceEdits);
       if (op.relationEdits !== undefined) applyCodexRelations(entry, op.relationEdits);
@@ -1430,6 +1450,7 @@ export function createProjectCommandRegistry(
           if (!('updatedAt' in before)) delete entry.updatedAt;
           // The same rule for `visualRefs`: an update that adds the list leaves a key a copy that never had one cannot remove.
           if (!('visualRefs' in before)) delete entry.visualRefs;
+          if (!('citation' in before)) delete entry.citation;
           if (!('details' in before)) delete entry.details;
           if (!('references' in before)) delete entry.references;
           if (!('relations' in before)) delete entry.relations;

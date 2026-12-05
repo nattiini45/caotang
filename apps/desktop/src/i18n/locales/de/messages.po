@@ -3896,6 +3896,11 @@ msgstr "Ein Stapel umfasst höchstens {TIMELINE_OPS_MAX} Änderungen"
 msgid "A binder document or folder"
 msgstr "Ein Dokument oder Ordner im Binder"
 
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "A body's [@key] becomes a citation in the style you pick, and the works it cites are listed under a bibliography at the end. A key that names no source entry is named in the compile log."
+msgstr "Ein [@key] im Text wird zu einem Zitat im gewählten Stil, und die zitierten Werke stehen am Ende unter einer Bibliografie. Ein Schlüssel, der keine Quellenangabe benennt, wird im Kompilierprotokoll genannt."
+
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #: apps/desktop/src/components/AgentQueue.tsx
 msgid "A card is waiting for your decision. Your note: <0><1/></0>"
@@ -5651,6 +5656,11 @@ msgstr "AO3-Download"
 msgid "AO3 safety"
 msgstr "AO3-Sicherheit"
 
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "APA"
+msgstr "APA"
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "App settings are unavailable. The folder copy was not enabled."
@@ -7322,6 +7332,16 @@ msgstr "Prüfungen, die bestehen müssen"
 msgid "Checks: {categories}. At most {findings} findings are kept."
 msgstr "Prüfpunkte: {categories}. Höchstens {findings} Feststellungen werden behalten."
 
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Chicago, author and date in the text"
+msgstr "Chicago, Verfasser und Jahr im Text"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Chicago, notes and a bibliography"
+msgstr "Chicago, Anmerkungen und eine Bibliografie"
+
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Choice"
 msgstr "Wahlmöglichkeit"
@@ -7601,6 +7621,11 @@ msgstr "kreisförmig"
 #: apps/desktop/src/app/findings-model.ts
 msgid "Circular"
 msgstr "Kreisförmig"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Citations and bibliography"
+msgstr "Zitate und Bibliografie"
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
@@ -9069,6 +9094,11 @@ msgstr "Gestorben"
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "Diff against the approved text of {file}:"
 msgstr "Diff gegen den genehmigten Text von {file}:"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "DIN 1505-2"
+msgstr "DIN 1505-2"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
@@ -11235,6 +11265,11 @@ msgstr "Arbeit wird an den Agenten {agent} übergeben"
 msgid "Handwriting transcribed"
 msgstr "Handschrift transkribiert"
 
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Harvard (Cite Them Right)"
+msgstr "Harvard (Cite Them Right)"
+
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
 #: apps/desktop/src/components/timeline/TimelineMedia.tsx
 msgid "has {list}"
@@ -12893,6 +12928,11 @@ msgstr "Grund erfahren"
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Learns"
 msgstr "Lernt"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Leave [@key] as written"
+msgstr "[@key] unverändert lassen"
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -16067,6 +16107,11 @@ msgstr "Ursprüngliches Ergebnis: <0/>"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Original text"
 msgstr "Ursprünglicher Text"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "OSCOLA"
+msgstr "OSCOLA"
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts

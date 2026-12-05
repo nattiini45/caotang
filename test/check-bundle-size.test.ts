@@ -190,16 +190,20 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
-    expect(BUDGET.totalJs).toBe(9_683_000);
+    expect(BUDGET.totalJs).toBe(9_828_000);
   });
 
-  it('pins the approved ceilings: all JS 9,683,000 bytes and the first load 1,127,000 gzip', () => {
-    expect(BUDGET.totalJs).toBe(9_683_000);
+  it('pins the approved ceilings: all JS 9,828,000 bytes and the first load 1,127,000 gzip', () => {
+    expect(BUDGET.totalJs).toBe(9_828_000);
     expect(BUDGET.allow.index).toBeUndefined();
     expect(BUDGET.allow['app-shared']).toBe(812_000);
     expect(BUDGET.allow['package-shared']).toBe(535_000);
     expect(BUDGET.allow['vendor-store']).toBe(736_000);
     expect(BUDGET.initialGzip).toBe(1_127_000);
+  });
+
+  it('caps the citation engine’s own lazy chunk, which no first load reaches (csl.md §14)', () => {
+    expect(BUDGET.lazy?.csl).toBe(64_600);
   });
 });
 

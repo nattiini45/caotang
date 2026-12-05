@@ -17,11 +17,12 @@
  * marking a v1 artifact v2 only if it emits codex data a v1-only build would lose.
  */
 
-import { CHAR_LIMIT_MAX, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, PICTURE_MODES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, type HookCheck, type ProjectHook, type ProjectMacro } from '@caotang/bus';
+import { CHAR_LIMIT_MAX, CITATION_STYLE_IDS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, PICTURE_MODES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, type HookCheck, type ProjectHook, type ProjectMacro } from '@caotang/bus';
 import type { PermissionRule } from './agent-rules.js';
 import { jsonValueProblem } from './json-value.js';
 import { requiredManifestVersion } from './manifest.js';
 import type {
+  CodexCitation,
   CodexEntry,
   Derived,
   ExportRecipe,
@@ -245,6 +246,18 @@ function source(source: CodexEntry['sources'][number]): string {
   return oneLine(fields);
 }
 
+/** A `source` entry's bibliography line (halls.md §4.3, csl.md §14), each key written only when it is set. */
+function citationFields(citation: CodexCitation): [string, string][] {
+  const fields: [string, string][] = [];
+  if (typeof citation.bibliographyKey === 'string') fields.push(['bibliographyKey', str(citation.bibliographyKey, 'codex.citation.bibliographyKey')]);
+  if (typeof citation.type === 'string') fields.push(['type', str(citation.type, 'codex.citation.type')]);
+  if (citation.authors !== undefined && citation.authors.length > 0) fields.push(['authors', inlineArray(citation.authors, 'codex.citation.authors')]);
+  if (typeof citation.year === 'number') fields.push(['year', scalar(citation.year, 'codex.citation.year')]);
+  if (typeof citation.title === 'string') fields.push(['title', str(citation.title, 'codex.citation.title')]);
+  if (typeof citation.publisher === 'string') fields.push(['publisher', str(citation.publisher, 'codex.citation.publisher')]);
+  return fields;
+}
+
 function codexEntry(c: CodexEntry): string {
   const pairs: [string, string][] = [
     ['id', str(c.id, 'codex.id')],
@@ -261,6 +274,9 @@ function codexEntry(c: CodexEntry): string {
     ...(c.visualRefs === undefined || c.visualRefs.length === 0
       ? []
       : [['visualRefs', inlineArray(c.visualRefs, 'codex.visualRefs')] as [string, string]]),
+    ...(c.citation === undefined || Object.keys(c.citation).length === 0
+      ? []
+      : [['citation', oneLine(citationFields(c.citation))] as [string, string]]),
     ['origin', str(c.origin, 'codex.origin')],
     ['sources', objectArray(c.sources.map(source), 2)],
   ];
@@ -561,6 +577,9 @@ function recipeOptions(o: NonNullable<ExportRecipe['options']>): string {
   if (typeof o.css === 'string') pairs.push(['css', str(o.css, 'recipe.options.css')]);
   if (typeof o.siteUrl === 'string') pairs.push(['siteUrl', str(o.siteUrl, 'recipe.options.siteUrl')]);
   if (o.pdfProfile === 'pdfa-2u') pairs.push(['pdfProfile', str(o.pdfProfile, 'recipe.options.pdfProfile')]);
+  if (typeof o.citationStyle === 'string' && (CITATION_STYLE_IDS as readonly string[]).includes(o.citationStyle)) {
+    pairs.push(['citationStyle', str(o.citationStyle, 'recipe.options.citationStyle')]);
+  }
   return pairs.length === 0 ? '{}' : oneLine(pairs);
 }
 

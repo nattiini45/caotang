@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Compile pipeline — select, flatten, render, emit (exporter.md §2–§4) with the DOCX and EPUB renderers (§3, §3a) and the media-track formats (the one-source compile)",
+  "description": "Compile pipeline \u2014 select, flatten, render, emit (exporter.md \u00a72\u2013\u00a74) with the DOCX and EPUB renderers (\u00a73, \u00a73a) and the media-track formats (the one-source compile)",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -18,6 +18,7 @@
     "@caotang/bus": "workspace:*",
     "@caotang/coherence": "workspace:*",
     "@caotang/comic": "workspace:*",
+    "@caotang/csl": "workspace:*",
     "@caotang/dialogue": "workspace:*",
     "@caotang/i18n": "workspace:*",
     "@caotang/machine": "workspace:*",

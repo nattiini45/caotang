@@ -108,7 +108,7 @@ function packageOf(id: string): string | undefined {
 }
 
 /** The source of the workspace packages whose modules have no effect on import (matched on the resolved path, either separator). */
-const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|context|exporter|coherence|bus|store|codex|dialogue|storyboard|skills|pictures|comic|timeline|video-prompt-pack|pdf-fonts|screenplay|ids|retrieval)[\\/]src[\\/]/;
+const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|context|exporter|coherence|bus|store|codex|dialogue|storyboard|skills|pictures|comic|timeline|video-prompt-pack|pdf-fonts|screenplay|ids|retrieval|csl)[\\/]src[\\/]/;
 
 const EDITOR_PACKAGES = new Set(['linkifyjs', 'orderedmap', 'rope-sequence']);
 const MARKDOWN_PACKAGES = new Set([
@@ -133,6 +133,9 @@ function vendorChunkOf(id: string): string | null {
   // The shared import commit is fetched on use.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-import\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]/.test(path)) return 'vendor-store';
+  // The citation engine (csl.md §14) in a chunk of its own, loaded only when a compile resolves a style, so a project that never
+  // cites never downloads it and its own cap can move without touching the exporter's.
+  if (/[\\/]packages[\\/]csl[\\/]src[\\/]/.test(path)) return 'csl';
   const name = packageOf(id);
   if (name === undefined) return null;
   if (name === 'react' || name === 'react-dom' || name === 'scheduler') return 'vendor-react';

@@ -40,6 +40,21 @@ export const BUNDLE_ENTRY = 'server/caotang-mcp.mjs';
 export const BUNDLE_MANIFEST = 'manifest.json';
 export const BUNDLE_NOTICES = 'THIRD-PARTY-NOTICES.md';
 export const BUNDLE_LICENSE = 'LICENSE';
+/**
+ * The citation style set: the six styles and the two locale files, each staged under `server/csl/<path>` so the reader's first place
+ * finds it (`@caotang/csl/node`).
+ */
+export const STYLE_FILES = [
+  'styles/apa.csl',
+  'styles/chicago-author-date.csl',
+  'styles/chicago-notes-bibliography.csl',
+  'styles/din-1505-2.csl',
+  'styles/harvard-cite-them-right.csl',
+  'styles/oscola.csl',
+  'styles/locales/locales-en-US.xml',
+  'styles/locales/locales-de-DE.xml',
+];
+
 /** The folder of the PDF fallback fonts, beside the server bundle. */
 export const BUNDLE_FONTS = 'server/fonts';
 /** The folder of the files the server reads beside its bundle: the WebP decoder. */
@@ -138,7 +153,7 @@ export function manifestProblems(manifest, bundle) {
  * Writes the staged bundle folder. The bundle and the notices are copied in; the manifest is checked before it is copied,
  * so a wrong manifest never reaches the staging folder.
  *
- * @param {{ outDir: string; serverBundle: string; manifestPath: string; version: string; notices: string; license: string; fonts?: readonly string[]; serverFiles?: readonly string[]; nodeRange?: string }} input
+ * @param {{ outDir: string; serverBundle: string; manifestPath: string; version: string; notices: string; license: string; fonts?: readonly string[]; serverFiles?: readonly string[]; styleFiles?: readonly string[]; nodeRange?: string }} input
  * @returns {{ staging: string; files: string[] }}
  */
 export function stageBundle(input) {
@@ -159,6 +174,18 @@ export function stageBundle(input) {
     const staged = `${BUNDLE_FONTS}/${basename(font)}`;
     mkdirSync(join(staging, BUNDLE_FONTS), { recursive: true });
     copyFileSync(font, join(staging, staged));
+    files.push(staged);
+  }
+  // The citation style set, under the paths its reader asks for: `server/csl/styles/apa.csl`.
+  for (const file of input.styleFiles ?? []) {
+    // The path the reader asks for, under `server/csl/`: a file the set's own folder holds keeps its subpath
+    // (`styles/locales/locales-en-US.xml`), and anything else is staged by its name.
+    const normalized = file.replaceAll('\\', '/');
+    const at = normalized.lastIndexOf('/styles/');
+    const relative = at === -1 ? basename(normalized) : normalized.slice(at + '/styles/'.length);
+    const staged = `${BUNDLE_SERVER}/csl/styles/${relative}`;
+    mkdirSync(dirname(join(staging, staged)), { recursive: true });
+    copyFileSync(file, join(staging, staged));
     files.push(staged);
   }
   // The files the server reads beside its bundle, each under its own name.
@@ -268,6 +295,9 @@ async function main() {
     notices,
     license: join(REPO_ROOT, 'LICENSE'),
     serverFiles: [createRequire(import.meta.url).resolve('@jsquash/webp/codec/dec/webp_dec.wasm')],
+    // The citation style set (csl.md §14) under its own folder, where `@caotang/csl/node` reads it from first. The styles and locale
+    // files are CC BY-SA 3.0 data and their attribution is in the bundle's notices, which the packed manifest carries.
+    styleFiles: STYLE_FILES.map((path) => createRequire(import.meta.url).resolve(`@caotang/csl/${path}`)),
     fonts: [
       createRequire(import.meta.url).resolve('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Regular.woff'),
       createRequire(import.meta.url).resolve('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Regular-common.woff'),

@@ -10,6 +10,7 @@ import type { ProjectState } from '@caotang/store';
 
 import { createComicRasterizer } from '../media/comic-raster.js';
 import { browserRasterHost } from '../media/comic-raster-host.js';
+import { readCitationStyle } from './citation-styles.js';
 import { coherenceReportWords } from './coherence-report-words.js';
 import { loadArabicFontOverHttp, loadCjkBoldFontOverHttp, loadCjkFontOverHttp, loadColourEmojiOverHttp, loadComicLetteringFontOverHttp, loadEmojiFontOverHttp, loadHebrewFontOverHttp, loadIndicFontsOverHttp } from './fallback-fonts.js';
 import { processPictureInBrowser, transcodePictureInBrowser } from './picture-transcoder.js';
@@ -64,5 +65,7 @@ export function exporterFor(
     processPicture: processPictureInBrowser,
     // The coherence report's words follow the interface language at the moment of the compile.
     reportWords: coherenceReportWords,
+    // The six citation styles and their locale files, fetched from this origin only when a compile's recipe names one (csl.md §14).
+    readCitationStyle,
   });
 }

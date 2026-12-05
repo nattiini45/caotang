@@ -31,6 +31,7 @@ import {
   requireStringArray,
   showValue,
 } from './params.js';
+import { CITATION_STYLE_IDS, isCitationStyleId } from './citation-styles.js';
 import { EXPORT_FORMATS } from './descriptors.js';
 import { recipeNameMissing } from './recipe-names.js';
 
@@ -81,7 +82,7 @@ export const METADATA_PATCH_KEYS = ['author', 'language', 'isbn', 'coverAssetId'
  * `teleprompterWidth` the teleprompter's wrap, av-script.md §5; `frontMatter`, `htmlMode` and `css` are the
  * HTML article's options, web-publishing.md §3).
  */
-const RECIPE_OPTION_KEYS = ['titlePage', 'toc', 'author', 'charLimit', 'sceneNumbers', 'continued', 'pageSize', 'scriptFont', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'contentsLabel', 'pictures', 'epubImageMaxPx', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'notes', 'teleprompterWidth', 'frontMatter', 'htmlMode', 'css', 'siteUrl', 'pdfProfile'] as const;
+const RECIPE_OPTION_KEYS = ['titlePage', 'toc', 'author', 'charLimit', 'sceneNumbers', 'continued', 'pageSize', 'scriptFont', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'contentsLabel', 'pictures', 'epubImageMaxPx', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'notes', 'teleprompterWidth', 'frontMatter', 'htmlMode', 'css', 'siteUrl', 'pdfProfile', 'citationStyle'] as const;
 
 /** The HTML article's two shapes (web-publishing.md §3): a full document, or the fragment a site template hosts. */
 export const HTML_MODES = ['standalone', 'fragment'] as const;
@@ -329,6 +330,17 @@ function recipeOptionsOf(value: unknown): Result<RecipeOptionsParams | undefined
       return invalid(`params.options.pdfProfile must be "pdfa-2u", got ${showValue(pdfProfile)}`, undefined, 'options.pdfProfile');
     }
     typed.pdfProfile = pdfProfile;
+  }
+  const citationStyle = value['citationStyle'];
+  if (citationStyle !== undefined) {
+    if (!isCitationStyleId(citationStyle)) {
+      return invalid(
+        `params.options.citationStyle must be one of ${CITATION_STYLE_IDS.join(', ')}, got ${showValue(citationStyle)}`,
+        `pass one of ${CITATION_STYLE_IDS.join(', ')}, or leave it out and the citations keep their [@key] brackets`,
+        'options.citationStyle',
+      );
+    }
+    typed.citationStyle = citationStyle;
   }
   return ok(typed);
 }

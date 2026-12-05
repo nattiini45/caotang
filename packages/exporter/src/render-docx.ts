@@ -202,6 +202,18 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
     }
   }
 
+  // The bibliography the compile's citations produced (csl.md §14): a Heading 1 of its own and the entries under it. Each entry is a
+  // paragraph of Markdown, so it goes through the same prose model the bodies do and keeps its italics.
+  if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
+    children.push(
+      new docx.Paragraph({ heading: headingLevel(docx, 1), pageBreakBefore: true, children: [new docx.TextRun(stripXmlIllegal(input.bibliography.heading))] }),
+    );
+    for (const paragraph of input.bibliography.markdown.split(/\n{2,}/)) {
+      const parsed = parseProse(paragraph);
+      for (const prose of parsed.blocks) children.push(...proseParagraphs(docx, prose, 0, input.figures));
+    }
+  }
+
   const notesRecord = (record: Map<number, Docx.Paragraph[]>): Record<string, { readonly children: readonly Docx.Paragraph[] }> | undefined =>
     record.size === 0 ? undefined : Object.fromEntries([...record].map(([id, children]) => [String(id), { children }]));
 

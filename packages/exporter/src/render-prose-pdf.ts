@@ -578,6 +578,20 @@ function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbers['num
       case 'separator':
         line({ kind: 'line', text: separator, col: 0, centred: true, notes: [] });
         break;
+      case 'bibliography': {
+        // The compile's bibliography (csl.md §14): a page of its own, a chapter-style heading and the entries as body paragraphs. Each
+        // entry is Markdown, so it takes the same flow the bodies do and keeps its italics.
+        page();
+        for (let i = 0; i < PROSE_LAYOUT.chapterRow; i++) blank();
+        para([{ text: block.heading.toUpperCase() }], new Map(), [0], true, 'H1');
+        blank();
+        for (const paragraph of block.markdown.split(/\n{2,}/)) {
+          const parsed = parseProse(paragraph);
+          blocksFlow(parsed.blocks, parsed.notes, 0);
+          blank();
+        }
+        break;
+      }
       case 'backmatter':
         break;
     }

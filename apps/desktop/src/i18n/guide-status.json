@@ -120,7 +120,7 @@
           "anchor": "hooks"
         },
         "export": {
-          "hash": "4d77e17e",
+          "hash": "a666a968",
           "anchor": "export"
         },
         "caotang-for-desktop": {
@@ -142,6 +142,10 @@
         "keyboard": {
           "hash": "df4fccdd",
           "anchor": "tastatur"
+        },
+        "attaching-your-writing-in-an-ai-tool": {
+          "hash": "a233100f",
+          "anchor": "eigene-texte-in-einem-ki-werkzeug-anhängen"
         },
         "bringing-existing-writing-in-through-the-mcp-server": {
           "hash": "e7e96b17",

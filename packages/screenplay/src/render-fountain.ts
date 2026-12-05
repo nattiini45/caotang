@@ -112,6 +112,11 @@ export function renderFountain(blocks: readonly FlatBlock[], opts: FountainRende
         break;
       case 'separator':
         break;
+      case 'bibliography':
+        // A screenplay never gets one (the prose plan appends it), so reaching here would be a caller's defect; the note says so
+        // rather than dropping it silently.
+        notes.push('Bibliography skipped: a screenplay has no bibliography.');
+        break;
       case 'backmatter':
         notes.push('Back matter skipped: a screenplay has no back matter.');
         break;

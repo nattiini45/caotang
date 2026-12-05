@@ -12,6 +12,7 @@ import type { CodexDetailChanges, CodexDetailField } from './codex-details.js';
 import type { CodexReferenceEdit } from './codex-references.js';
 import type { CodexRelationEdit } from './codex-relations.js';
 import type { ActivityReport } from './activity-log.js';
+import type { CitationStyleId } from './citation-styles.js';
 import type { CoherenceStatusName, ScenePatch, SceneMetaRecord } from './coherence.js';
 import type {
   BinderDeleteFilterParams,
@@ -919,6 +920,19 @@ export type CodexSourceCitation = {
   extractedAt: string;
 };
 
+/**
+ * A `source` entry's citation fields, as `codex.upsert` patches them (halls.md §4.3, csl.md §14): the same keys the entry stores,
+ * each `null` meaning "clear it". `bibliographyKey` is the one a `[@key]` resolves to.
+ */
+export type CodexCitationChanges = {
+  bibliographyKey?: string | null;
+  type?: string | null;
+  authors?: string[] | null;
+  year?: number | null;
+  title?: string | null;
+  publisher?: string | null;
+};
+
 export type CodexUpsertOp = {
   action: 'create' | 'update';
   id?: string;
@@ -935,6 +949,8 @@ export type CodexUpsertOp = {
   sources?: CodexSourceCitation[];
   /** video-prompt-pack.md §3: the asset ids of the entry's visual references. An update replaces the list. */
   visualRefs?: string[];
+  /** halls.md §4.3, csl.md §14: the bibliography line a `source` entry is cited by. An update patches the keys it names, and `null` clears one. */
+  citation?: CodexCitationChanges | null;
   details?: CodexDetailChanges;
   referenceEdits?: CodexReferenceEdit[];
   relationEdits?: CodexRelationEdit[];
@@ -1241,6 +1257,11 @@ export type RecipeOptionsParams = {
   siteUrl?: string;
   /** `pdfa-2u` writes the prose PDF as PDF/A-2u (exporter.md §3). Absent: a plain PDF. Only `prose-pdf` reads it. */
   pdfProfile?: 'pdfa-2u';
+  /**
+   * The citation style a compile renders the bodies' `[@key]` citations in (csl.md §14, halls.md §8.1): one of the shipped
+   * styles. Absent: the brackets are left as the writer wrote them and no bibliography is written.
+   */
+  citationStyle?: CitationStyleId;
 };
 
 /**

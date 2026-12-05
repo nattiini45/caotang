@@ -331,6 +331,19 @@ const PATCH_KEYS = ['status', 'label', 'keywords_add', 'keywords_remove', 'style
  * survives as the narrowing it was written for — a defence in depth against a
  * `validateCodexOp` that forgot a field, not the thing enforcing the set.
  */
+/** csl.md §14: a key a `[@key]` can name, which is the character set the bracket syntax reads. */
+const CITATION_KEY_PATTERN = /^[A-Za-z0-9_:.#$%&+?<>~/-]+$/;
+/** The fields a `source` entry's citation carries (halls.md §4.3). */
+const CITATION_FIELDS = ['bibliographyKey', 'type', 'authors', 'year', 'title', 'publisher'] as const;
+/** The CSL item types a codex `source` entry may declare (csl.md §14): the ones the halls' styles render. */
+const CITATION_ITEM_TYPES: readonly string[] = ['book', 'article-journal', 'chapter', 'report', 'thesis', 'webpage', 'legal_case', 'legislation'];
+/** A source's author list, and the length of one name or one title. */
+const CITATION_AUTHORS_MAX = 20;
+const CITATION_TEXT_MAX = 300;
+/** The years a citation may carry: a printing year, never a future one far enough away to be a typo for something else. */
+const CITATION_YEAR_MIN = 1;
+const CITATION_YEAR_MAX = 2200;
+
 const CODEX_OP_KEYS = [
   'action',
   'id',
@@ -349,6 +362,8 @@ const CODEX_OP_KEYS = [
   'sources',
   // The asset ids an entry's pack references carry (video-prompt-pack.md §3, A5). An update replaces the list, as `aliases` does.
   'visualRefs',
+  // The bibliography line a `source` entry is cited by (halls.md §4.3, csl.md §14): one `[@key]` resolves to it.
+  'citation',
   'details',
   'referenceEdits',
   'relationEdits',
@@ -1527,6 +1542,76 @@ function validateCodexOp(
   const caseSensitive = op['caseSensitive'];
   if (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') {
     push(invalid(`caseSensitive must be a boolean, got ${typeof caseSensitive}`, undefined, 'caseSensitive'));
+  }
+
+  // halls.md §4.3, csl.md §14: a `source` entry's bibliography line. Each key is the type the entry stores, and `null` clears it, as a
+  // details patch does. Only the shape and the lengths are checked here; whether the style can render a given item type is the
+  // compile's business, and it says so rather than refusing the entry.
+  const citation = op['citation'];
+  if (citation !== undefined && citation !== null) {
+    if (!isRecord(citation)) {
+      push(invalid('citation must be an object of the fields it sets, or null to clear them', undefined, 'citation'));
+    } else {
+      const undeclaredCitation = Object.keys(citation).filter((key) => !(CITATION_FIELDS as readonly string[]).includes(key));
+      if (undeclaredCitation.length > 0) {
+        push(invalid(
+          `${undeclaredCitation.map((key) => `"${key}"`).join(', ')} ${undeclaredCitation.length === 1 ? 'is' : 'are'} not a citation field`,
+          `a source's citation carries only: ${CITATION_FIELDS.join(', ')}`,
+          `citation.${undeclaredCitation[0]}`,
+        ));
+      }
+      const key = citation['bibliographyKey'];
+      if (key !== undefined && key !== null) {
+        if (typeof key !== 'string' || key.trim() === '') {
+          push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(key)}`, 'a key is what [@key] names, so it cannot be blank', 'citation.bibliographyKey'));
+        } else if (!CITATION_KEY_PATTERN.test(key.trim())) {
+          push(invalid(
+            `citation.bibliographyKey "${key}" holds a character a citation cannot name`,
+            'a key is letters, digits and _ : . # $ % & + ? < > ~ / - only, so it can be written inside [@key]',
+            'citation.bibliographyKey',
+          ));
+        }
+      }
+      const type = citation['type'];
+      if (type !== undefined && type !== null && (typeof type !== 'string' || !CITATION_ITEM_TYPES.includes(type))) {
+        push(invalid(
+          `citation.type must be one of ${CITATION_ITEM_TYPES.join(', ')}, got ${showValue(type)}`,
+          `pass one of ${CITATION_ITEM_TYPES.join(', ')}, or leave it out for book`,
+          'citation.type',
+        ));
+      }
+      const authors = citation['authors'];
+      if (authors !== undefined && authors !== null) {
+        if (!Array.isArray(authors) || authors.some((author) => typeof author !== 'string')) {
+          push(invalid('citation.authors must be a list of names, or null to clear it', undefined, 'citation.authors'));
+        } else if (authors.length > CITATION_AUTHORS_MAX) {
+          push(limitExceeded(`citation.authors holds ${authors.length} names, limit ${CITATION_AUTHORS_MAX}`, 'cite the names that carry the work, not every contributor', 'citation.authors'));
+        } else {
+          for (const [i, author] of authors.entries()) {
+            if ((author as string).trim() === '') push(invalid(`citation.authors[${i}] is blank`, 'an author is a name; drop the row instead', `citation.authors[${i}]`));
+            else if ([...(author as string)].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.authors[${i}] is longer than ${CITATION_TEXT_MAX} characters`, undefined, `citation.authors[${i}]`));
+          }
+        }
+      }
+      const year = citation['year'];
+      if (year !== undefined && year !== null) {
+        if (!Number.isSafeInteger(year) || (year as number) < CITATION_YEAR_MIN || (year as number) > CITATION_YEAR_MAX) {
+          push(invalid(
+            `citation.year must be a whole year from ${CITATION_YEAR_MIN} to ${CITATION_YEAR_MAX}, got ${showValue(year)}`,
+            undefined,
+            'citation.year',
+          ));
+        }
+      }
+      for (const text of ['title', 'publisher'] as const) {
+        const value = citation[text];
+        if (value === undefined || value === null) continue;
+        if (typeof value !== 'string') push(invalid(`citation.${text} must be a string or null, got ${showValue(value)}`, undefined, `citation.${text}`));
+        else if ([...value].length > CITATION_TEXT_MAX) {
+          push(limitExceeded(`citation.${text} is ${[...value].length} characters, limit ${CITATION_TEXT_MAX}`, undefined, `citation.${text}`));
+        }
+      }
+    }
   }
 
   // codex.md §2: exclude ≤ 20 phrases, each 1–64 chars — the same shape as

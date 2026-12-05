@@ -17,6 +17,7 @@
     "@caotang/bus": "workspace:*",
     "@caotang/coherence": "workspace:*",
     "@caotang/context": "workspace:*",
+    "@caotang/csl": "workspace:*",
     "@caotang/exporter": "workspace:*",
     "@caotang/font-comic-lettering": "workspace:*",
     "@caotang/font-noto-arabic": "workspace:*",

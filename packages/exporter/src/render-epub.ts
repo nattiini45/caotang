@@ -223,6 +223,16 @@ function buildSections(input: RenderInput): Section[] {
     current.blocks.push(block);
   }
   if (sections.length === 0) sections.push({ heading: headingOf(input.title), level: 1, part: false, blocks: [] });
+  // The bibliography is a section of the book's end (csl.md §14): a file of its own after the last chapter, so a reading system's
+  // navigation carries it and a reader can reach it from the contents list.
+  if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
+    sections.push({
+      heading: input.bibliography.heading,
+      level: 1,
+      part: false,
+      blocks: [{ kind: 'bibliography', heading: input.bibliography.heading, markdown: input.bibliography.markdown }],
+    });
+  }
 
   return sections.map((section, index) => ({
     file: `chapter-${String(index + 1).padStart(3, '0')}.xhtml`,
@@ -463,6 +473,16 @@ function sectionXhtml(input: EpubInput, section: Section, bookNotes: BookNotes):
     noterefXhtml(bookNotes.ref(defs, noteId, sectionNotes, section.file));
   for (const block of section.blocks) {
     switch (block.kind) {
+      case 'bibliography': {
+        // The bibliography the compile's citations produced (csl.md §14): a heading and its entries, each a paragraph of Markdown
+        // through the same prose model the bodies take.
+        body.push(`  <h2>${escapeXml(block.heading)}</h2>`);
+        for (const paragraph of block.markdown.split(/\n{2,}/)) {
+          const parsed = parseProse(paragraph);
+          for (const prose of parsed.blocks) body.push(...indent(proseXhtml(prose, input.template.separator.plain, input.figures)));
+        }
+        break;
+      }
       case 'scene': {
         const title = block.docId === section.headedBy ? undefined : sectionTitle(block, words.untitled);
         if (title !== undefined) body.push(`  <h2>${escapeXml(title)}</h2>`);

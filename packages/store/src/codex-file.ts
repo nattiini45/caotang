@@ -23,7 +23,7 @@
 import { emitFlowSequence, emitScalar, parseFrontMatterFields, FrontMatterError } from './frontmatter.js';
 import { isCodexDetailObject } from '@caotang/bus';
 import { jsonValueProblem } from './json-value.js';
-import type { CodexIncludePolicy, CodexSource } from './manifest.js';
+import type { CodexCitation, CodexIncludePolicy, CodexSource } from './manifest.js';
 // §2's coercions live in one module and both surfaces call it.
 // Before this, `coercePolicy`/`coerceType` were private to this file and the
 // manifest path had its own (none) — the two-records-of-one-fact shape, one
@@ -52,6 +52,8 @@ export interface CodexFrontMatter {
   keywords: string[];
   /** video-prompt-pack.md §3: the entry's visual reference asset ids. Absent reads as none, and the key is written only when there are some. */
   visualRefs?: string[];
+  /** halls.md §4.3, csl.md §14: a `source` entry's bibliography line. Absent reads as none, and the key is written only when there is one. */
+  citation?: CodexCitation;
   details?: Record<string, unknown>;
   references?: unknown[];
   relations?: unknown[];
@@ -96,6 +98,7 @@ const KEY_ORDER = [
   'attachments',
   'keywords',
   'visualRefs',
+  'citation',
   'origin',
   'sources',
   'details',
@@ -187,6 +190,20 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
     }
     if (details === undefined) coercions.push('front matter details must be a JSON object; details were not recovered');
   }
+  // The citation line is one JSON object in a quoted scalar, as `details` is: a field the file holds and this build cannot read is
+  // said, and the rest of the line is kept, because the line is the writer's bibliography entry.
+  let citation: CodexCitation | undefined;
+  if (fields.has('citation')) {
+    try {
+      const parsed: unknown = JSON.parse(scalar('citation') ?? 'null');
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) && jsonValueProblem(parsed, 'citation') === undefined) {
+        citation = parsed as CodexCitation;
+      }
+    } catch {
+      citation = undefined;
+    }
+    if (citation === undefined) coercions.push('front matter citation must be a JSON object; the citation line was not recovered');
+  }
   let references: unknown[] | undefined;
   if (fields.has('references')) {
     try {
@@ -221,6 +238,7 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
       keywords: list('keywords'),
       // Present only when the file names some, so a file written before visual references reads with the key absent.
       ...(fields.has('visualRefs') ? { visualRefs: list('visualRefs') } : {}),
+      ...(citation === undefined ? {} : { citation }),
       ...(details === undefined ? {} : { details }),
       ...(references === undefined ? {} : { references }),
       ...(relations === undefined ? {} : { relations }),
@@ -314,6 +332,7 @@ export function formatCodexFrontMatter(fm: CodexFrontMatter): string {
   if (fm.origin !== undefined) values.origin = emitScalar(fm.origin);
   if (fm.sources !== undefined && fm.sources.length > 0) values.sources = emitSources(fm.sources);
   if (fm.visualRefs !== undefined && fm.visualRefs.length > 0) values.visualRefs = emitFlowSequence(fm.visualRefs);
+  if (fm.citation !== undefined && Object.keys(fm.citation).length > 0) values.citation = JSON.stringify(JSON.stringify(fm.citation));
   if (fm.details !== undefined) values.details = JSON.stringify(JSON.stringify(fm.details));
   if (fm.references !== undefined && fm.references.length > 0) values.references = JSON.stringify(JSON.stringify(fm.references));
   if (fm.relations !== undefined && fm.relations.length > 0) values.relations = JSON.stringify(JSON.stringify(fm.relations));

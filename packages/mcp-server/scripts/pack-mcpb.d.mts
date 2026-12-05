@@ -4,6 +4,8 @@ export const BUNDLE_ENTRY: string;
 export const BUNDLE_MANIFEST: string;
 export const BUNDLE_NOTICES: string;
 export const BUNDLE_LICENSE: string;
+/** The citation style set: the six styles and the two locale files, by their package paths. */
+export const STYLE_FILES: readonly string[];
 /** The folder of the PDF fallback fonts in the bundle, beside the server entry point. */
 export const BUNDLE_FONTS: string;
 /** The folder of the files the server reads beside its bundle (the WebP decoder), which is the folder of the entry point. */
@@ -38,6 +40,11 @@ export interface StageInput {
   readonly fonts?: readonly string[];
   /** Files to stage in BUNDLE_SERVER, each under its own name: `webp_dec.wasm`, the contact sheet's WebP decoder. */
   readonly serverFiles?: readonly string[];
+  /**
+   * The citation style set (csl.md §14), staged under `server/csl/styles/` at the path `@caotang/csl/node` asks for. A file from the
+   * package's own `styles/` folder keeps its subpath (`styles/locales/locales-en-US.xml`); anything else is staged by its name.
+   */
+  readonly styleFiles?: readonly string[];
   /** The CJK fallback font the build put beside the bundle, staged as `server/fonts/`. Absent: the bundle has no font. */
   readonly cjkFont?: string;
   /** The emoji fallback font the build put beside the bundle, staged as `server/fonts/`. Absent: the bundle has no emoji font. */

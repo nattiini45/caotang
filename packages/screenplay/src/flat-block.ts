@@ -23,4 +23,7 @@ export type FlatBlock =
   // `style` is the scene's export style (exporter.md §2), present only when it is not `normal`.
   | { readonly kind: 'scene'; readonly docId: string; readonly body: string; readonly title: string; readonly number: number; readonly style?: string }
   | { readonly kind: 'separator' }
+  // The bibliography a prose compile's citations produced (csl.md §14). Declared here because the two block shapes must agree, and a
+  // screenplay never writes one: the prose plan appends it, and no screenplay renderer reads it.
+  | { readonly kind: 'bibliography'; readonly heading: string; readonly markdown: string }
   | { readonly kind: 'backmatter'; readonly bmKind: 'about-author' | 'custom'; readonly docId?: string };

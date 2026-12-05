@@ -32,7 +32,7 @@ import {
   type AppliedMigration,
   type FormatContext,
 } from './migrations.js';
-import { CALENDAR_JSON_MAX_CHARS, CHAR_LIMIT_MAX, CRITERIA_KEYS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, HOOKS_MAX, HOOK_EVENTS_RUN, MACROS_MAX, PICTURE_MODES, PUBLISH_FIELD_NAMES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, SCENE_STYLES, filterNameFits, publishFieldValueOk, readHook, readMacro } from '@caotang/bus';
+import { CALENDAR_JSON_MAX_CHARS, CHAR_LIMIT_MAX, CITATION_STYLE_IDS, CRITERIA_KEYS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, HOOKS_MAX, HOOK_EVENTS_RUN, MACROS_MAX, PICTURE_MODES, PUBLISH_FIELD_NAMES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, SCENE_STYLES, filterNameFits, publishFieldValueOk, readHook, readMacro } from '@caotang/bus';
 // The shapes the bus names for the furniture commands. The *values* the bus
 // refuses at the command boundary are restated below, for the load; the types
 // are the bus's own, so a value the bus does not know cannot be listed here.
@@ -214,8 +214,14 @@ function isRecipeOptions(v: unknown): boolean {
     (o['htmlMode'] === undefined || o['htmlMode'] === 'standalone' || o['htmlMode'] === 'fragment') &&
     (o['css'] === undefined || typeof o['css'] === 'string') &&
     (o['siteUrl'] === undefined || typeof o['siteUrl'] === 'string') &&
-    (o['pdfProfile'] === undefined || o['pdfProfile'] === 'pdfa-2u')
+    (o['pdfProfile'] === undefined || o['pdfProfile'] === 'pdfa-2u') &&
+    (o['citationStyle'] === undefined || isCitationStyle(o['citationStyle']))
   );
+}
+
+/** The citation style a recipe names (csl.md §14): one the bus accepts, from its own export, so a style the build gains is kept here too. */
+function isCitationStyle(v: unknown): v is (typeof CITATION_STYLE_IDS)[number] {
+  return typeof v === 'string' && (CITATION_STYLE_IDS as readonly string[]).includes(v);
 }
 
 /**
@@ -1162,6 +1168,39 @@ function validateCodex(
       warn(`${at}.relations`, 'expected a JSON list; entry relations were ignored');
       delete entryNode.relations;
     }
+    // halls.md §4.3, csl.md §14: a `source` entry's bibliography line. Shape only: a field of the wrong type is dropped with a
+    // warning rather than failing the load, because an entry is a writer's record and a line the reader cannot read is not a
+    // reason to refuse the project. The key still names nothing, so the compile reports it as a citation key it cannot find.
+    const citation = entryNode.citation;
+    if (citation !== undefined && citation !== null) {
+      if (typeof citation !== 'object' || Array.isArray(citation) || jsonValueProblem(citation) !== undefined) {
+        warn(`${at}.citation`, 'expected a JSON object; the citation line was ignored');
+        delete entryNode.citation;
+      } else {
+        const c = citation as Record<string, unknown>;
+        for (const field of ['bibliographyKey', 'type', 'title', 'publisher'] as const) {
+          const value = c[field];
+          if (value !== undefined && value !== null && typeof value !== 'string') {
+            warn(`${at}.citation.${field}`, 'expected a string; the field was ignored');
+            delete c[field];
+          }
+        }
+        if (c['year'] !== undefined && c['year'] !== null && (typeof c['year'] !== 'number' || !Number.isSafeInteger(c['year']))) {
+          warn(`${at}.citation.year`, 'expected a whole year; the field was ignored');
+          delete c['year'];
+        }
+        const authors = c['authors'];
+        if (authors !== undefined && authors !== null) {
+          if (!Array.isArray(authors) || authors.some((author) => typeof author !== 'string')) {
+            warn(`${at}.citation.authors`, 'expected a list of names; the field was ignored');
+            delete c['authors'];
+          }
+        }
+        // A line every field of which was dropped is no line: omitted, so an entry is byte-identical to one that never had one.
+        if (Object.keys(c).length === 0) delete entryNode.citation;
+      }
+    }
+
     const visualRefs = entryNode.visualRefs;
     if (visualRefs !== undefined) {
       if (!Array.isArray(visualRefs)) {

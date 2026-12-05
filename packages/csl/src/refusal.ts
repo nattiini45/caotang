@@ -12,7 +12,12 @@ export type RefusalCode =
   | 'macro-cycle'
   | 'missing-layout'
   | 'invalid-item'
-  | 'unsupported-date';
+  | 'unsupported-date'
+  // The shipped style set (csl.md §14): an id this build does not hold, a file the host cannot read, or a file whose class
+  // disagrees with the table's.
+  | 'unknown-style'
+  | 'style-unreadable'
+  | 'style-mismatch';
 
 export interface Refusal {
   readonly code: RefusalCode;

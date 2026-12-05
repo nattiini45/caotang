@@ -30,7 +30,7 @@ import {
 } from '@caotang/exporter';
 import { loadComicPage } from '@caotang/comic';
 import { loadZipEngine } from '@caotang/store';
-import { CHAR_LIMIT_MAX, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, type HtmlModeOption, type RecipeScriptFont, type SceneNumbersOption } from '@caotang/bus';
+import { CHAR_LIMIT_MAX, CITATION_STYLE_IDS, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, type CitationStyleId, type HtmlModeOption, type RecipeScriptFont, type SceneNumbersOption } from '@caotang/bus';
 
 import { saveExportFile } from '../app/native-save.js';
 import { exportCompileMachine, exportReadinessMachine, type CompileEvent, type CompileState } from '../app/export-dialog-model.js';
@@ -250,6 +250,8 @@ interface ShownOptions {
   readonly notes: 'footnote' | 'endnote';
   /** The prose PDF's conformance profile; `undefined` is a plain PDF (exporter.md §3). */
   readonly pdfProfile: 'pdfa-2u' | undefined;
+  /** The citation style the prose formats render the bodies' `[@key]` citations in; `undefined` leaves them as the writer wrote them (csl.md §14). */
+  readonly citationStyle: CitationStyleId | undefined;
 }
 
 /** The picture modes, in the words the dialog shows. */
@@ -294,6 +296,28 @@ const SCRIPT_FONT_LABELS: Readonly<Record<RecipeScriptFont, string>> = {
   },
   get cousine() {
     return t`Cousine (like Courier New)`;
+  },
+};
+
+/** The citation styles, in the words the dialog shows (csl.md §14). A style's own title is the style's name, not translated. */
+const CITATION_STYLE_LABELS: Readonly<Record<CitationStyleId, string>> = {
+  get apa() {
+    return t`APA`;
+  },
+  get 'chicago-author-date'() {
+    return t`Chicago, author and date in the text`;
+  },
+  get 'chicago-notes-bibliography'() {
+    return t`Chicago, notes and a bibliography`;
+  },
+  get 'din-1505-2'() {
+    return t`DIN 1505-2`;
+  },
+  get 'harvard-cite-them-right'() {
+    return t`Harvard (Cite Them Right)`;
+  },
+  get oscola() {
+    return t`OSCOLA`;
   },
 };
 
@@ -382,6 +406,7 @@ function shownOptionsOf(recipe: ExportRecipe | undefined): ShownOptions {
     pictures: shownPictureOptionsOf(recipe?.options),
     notes: recipe?.options?.notes ?? 'footnote',
     pdfProfile: recipe?.options?.pdfProfile,
+    citationStyle: recipe?.options?.citationStyle,
   };
 }
 
@@ -523,6 +548,7 @@ export function ExportDialog({
         ...(next.colourEmoji === undefined ? {} : { colourEmoji: next.colourEmoji }),
         ...(next.notes === 'footnote' ? {} : { notes: next.notes }),
         ...(next.pdfProfile === undefined ? {} : { pdfProfile: next.pdfProfile }),
+        ...(next.citationStyle === undefined ? {} : { citationStyle: next.citationStyle }),
       },
     });
     if (outcome.ok) setNotice(null);
@@ -568,6 +594,7 @@ export function ExportDialog({
         ...(shown.colourEmoji === undefined ? {} : { colourEmoji: shown.colourEmoji }),
         ...(shown.notes === 'footnote' ? {} : { notes: shown.notes }),
         ...(shown.pdfProfile === undefined ? {} : { pdfProfile: shown.pdfProfile }),
+        ...(shown.citationStyle === undefined ? {} : { citationStyle: shown.citationStyle }),
       },
     });
     if (outcome.ok) {
@@ -867,6 +894,29 @@ export function ExportDialog({
                     </option>
                   ))}
                 </select>
+              </label>
+            ) : null}
+            {format === 'md' || format === 'docx' || format === 'epub' || format === 'txt' || format === 'prose-pdf' ? (
+              <label className="export-field">
+                <span className="export-option-label"><Trans>Citations and bibliography</Trans></span>
+                <select
+                  value={shown.citationStyle ?? ''}
+                  onChange={(event) => {
+                    const picked = event.target.value;
+                    const style = CITATION_STYLE_IDS.find((id) => id === picked);
+                    saveOptions({ ...shown, citationStyle: style });
+                  }}
+                >
+                  <option value="">{t`Leave [@key] as written`}</option>
+                  {CITATION_STYLE_IDS.map((id) => (
+                    <option key={id} value={id}>
+                      {CITATION_STYLE_LABELS[id]}
+                    </option>
+                  ))}
+                </select>
+                <p className="export-option-help">
+                  <Trans>A body's [@key] becomes a citation in the style you pick, and the works it cites are listed under a bibliography at the end. A key that names no source entry is named in the compile log.</Trans>
+                </p>
               </label>
             ) : null}
             {format === 'dialogue-csv' || format === 'dialogue-xlsx' ? (
