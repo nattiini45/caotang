@@ -68,7 +68,37 @@ describe('the hall briefing', () => {
         enabled: false,
       }],
     };
-    expect(describeHall(state, STUDY_NAME)?.text).toContain('A hook that is switched off refuses every tool: No drafting.');
+    expect(describeHall(state, STUDY_NAME)?.text).toContain('A hook that is switched off refuses every tool call: No drafting.');
+  });
+
+  it('says a hook that only warns, and a hook on another event, do what they actually do rather than refusing tools', () => {
+    // `onBlock` is `warn` unless the writer set `block` (hooks.md §2), and only `tool.before` can refuse: a briefing that told the model
+    // either of these refuses a call would be describing a block the harness will never deliver.
+    const state = project();
+    state.manifest.agent = {
+      hooks: [
+        {
+          id: 'h_GATE000003',
+          name: 'Warn about drafting',
+          event: 'tool.before',
+          matcher: { tools: ['scene.draft'] },
+          handler: { kind: 'check', check: { kind: 'deny', reason: 'This project explains.' } },
+          enabled: true,
+        },
+        {
+          id: 'h_GATE000004',
+          name: 'Check the export',
+          event: 'export.before',
+          handler: { kind: 'check', check: { kind: 'deny', reason: 'Export only what the writer approved.' } },
+          onBlock: 'block',
+          enabled: true,
+        },
+      ],
+    };
+    const text = describeHall(state, STUDY_NAME)?.text ?? '';
+    expect(text).toContain('A hook warns about scene.draft: This project explains.');
+    expect(text).toContain('A hook refuses every export: Export only what the writer approved.');
+    expect(text).not.toContain('refuses scene.draft');
   });
 
   it('stays within its cap and lists what it left out', () => {
@@ -103,7 +133,7 @@ describe('the hall briefing', () => {
     expect(text).toContain("`caotang.json` holds the hall's id");
     const all = [
       '- The writer wrote standing instructions for you; they arrive with every request.',
-      ...(state.manifest.agent?.hooks ?? []).map((hook) => `- A hook refuses every tool: ${(hook.handler as { check: { reason: string } }).check.reason}`),
+      ...(state.manifest.agent?.hooks ?? []).map((hook) => `- A hook refuses every tool call: ${(hook.handler as { check: { reason: string } }).check.reason}`),
       ...(state.manifest.recipes ?? []).map((recipe) => `- A saved export recipe, “${recipe.name}” (${recipe.format}), is the one to compile with unless the writer says otherwise.`),
       ...Object.entries(state.manifest.codexTypeLabels ?? {}).map(([type, label]) => `- A codex entry of type “${type}” is shown to the writer as “${label}”.`),
     ];
