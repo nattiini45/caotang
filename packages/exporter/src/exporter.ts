@@ -45,7 +45,9 @@ import { SCENE_STYLE_ROWS, droppedStyleNotes, type SceneStyleRow } from './scene
 import { imageSizeOf } from './image-size.js';
 import type { CoherenceReportWords } from './coherence-report.js';
 import { renderMedia, type MediaFile } from './media.js';
-import { boilerplateFor } from './boilerplate.js';
+import { bibliographyHeading, boilerplateFor } from './boilerplate.js';
+import { citationPlanOf, readsCitations, renderCompileCitations, rewriteInputBlocks, type CitationPlan } from './citations.js';
+import type { StyleFileReader } from '@caotang/csl';
 import { renderDocx, DOCX_MIME } from './render-docx.js';
 import { renderEpub, EPUB_MIME, type EpubCover, type EpubInput } from './render-epub.js';
 import { XLSX_MIME } from './render-xlsx.js';
@@ -187,6 +189,12 @@ export interface ExporterOptions {
    * report (i18n.md §7.1). Absent is English, which every headless host keeps; the JSON report and the project's own text are never affected.
    */
   readonly reportWords?: () => CoherenceReportWords;
+  /**
+   * Reads one file of the citation style set (csl.md §14), at a path relative to `@caotang/csl`'s package root: `styles/apa.csl`,
+   * `styles/locales/locales-en-US.xml`. The app fetches them from its own origin, Node reads them from the package. Without it a
+   * compile whose recipe names a citation style still writes, and its log says the style could not be read.
+   */
+  readonly readCitationStyle?: StyleFileReader;
 }
 
 /** A bus export command as a caller dispatches it: its name, and the params the bus validated for it. */
@@ -361,6 +369,11 @@ export function recipesOf(state: ProjectState): readonly ExportRecipe[] {
 
 export function createExporter(options: ExporterOptions): ExporterService {
   const clock = options.clock ?? systemClock;
+  /**
+   * The citation style set's files, read through the host's reader. A host that passes none gets a reader that fails for every path,
+   * so a compile whose recipe names a style still writes and its log names the file it could not read — never a thrown compile.
+   */
+  const citationFileReader: StyleFileReader = options.readCitationStyle ?? ((path) => Promise.reject(new Error(`${path} cannot be read: this host gives the exporter no citation style reader`)));
   const readAsset = options.readAsset ?? ((path: string) => readArtifactBytes(options.artifacts, path));
   const emitter: Emitter = createEmitter({
     artifacts: options.artifacts,
@@ -489,6 +502,11 @@ export function createExporter(options: ExporterOptions): ExporterService {
     const pictures = picturesPlanOf(state, request, flat.blocks, request.base);
     notes.push(...pictures.notes);
 
+    // The bodies' `[@key]` citations (csl.md §14): the recipe names one style, the plan records it with the codex's sources, and
+    // the render resolves them. A recipe that names none, or a compile whose bodies write no `[@`, keeps every body's bytes and
+    // never loads the style set.
+    const citations = readsCitations(request.format) ? citationPlanOf(state, request.options.citationStyle, flat.blocks, metadata.language) : undefined;
+
     const boilerplate = boilerplateFor(metadata.language, { contents: request.options.contentsLabel });
     const input: RenderInput = {
       blocks: flat.blocks,
@@ -549,7 +567,22 @@ export function createExporter(options: ExporterOptions): ExporterService {
       notes,
     };
 
-    return { kind: 'prose', format: request.format, input, flat, entry, title, epub, html, feed, prosePdf, at: request.at, base: request.base, pictures: pictures.plan };
+    return {
+      kind: 'prose',
+      format: request.format,
+      input,
+      flat,
+      entry,
+      title,
+      epub,
+      html,
+      feed,
+      prosePdf,
+      at: request.at,
+      base: request.base,
+      pictures: pictures.plan,
+      ...(citations === undefined ? {} : { citations }),
+    };
   };
 
   /**
@@ -942,7 +975,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
           },
         ];
       }
-      const files: RenderedFile[] = [{ name: proseName, mimeType: EXPORT_MIME[compiled.format], render: () => renderProse(compiled) }];
+      const files: RenderedFile[] = [{ name: proseName, mimeType: EXPORT_MIME[compiled.format], render: () => renderProse(compiled, citationFileReader) }];
       if (compiled.format === 'md' && compiled.pictures?.mode === 'copy') {
         for (const file of usedAssetFilesOf(compiled.flat.blocks)) {
           files.push({
@@ -1111,11 +1144,12 @@ function ensureFigurePack(compiled: ProsePlan): Promise<FigurePack> {
  * renderer with the input; what resolution learns (a missing file, a missing alt, the export's image weight and its
  * five heaviest pictures) goes into the notes, which land in the compile log.
  */
-async function renderProse(compiled: ProsePlan): Promise<RenderedContents> {
+async function renderProse(compiled: ProsePlan, readCitationStyle: StyleFileReader): Promise<RenderedContents> {
   const notes: string[] = [];
   const pack = await ensureFigurePack(compiled);
   notes.push(...pack.notes);
-  const input: RenderInput = { ...compiled.input, figures: pack };
+  const cited = await citedInput(compiled, notes, readCitationStyle);
+  const input: RenderInput = { ...cited, figures: pack };
   switch (compiled.format) {
     case 'md':
       return { contents: renderMarkdown(input, notes), notes };
@@ -1130,6 +1164,32 @@ async function renderProse(compiled: ProsePlan): Promise<RenderedContents> {
     default:
       throw new Error(`"${compiled.format}" is not a prose format, so it has no prose renderer`);
   }
+}
+
+/**
+ * The compile's scenes with their `[@key]` citations rendered (csl.md §14), and the bibliography the format appends. The style and
+ * its locale files are loaded through the host's reader once, and every format then sees the same bodies — so a note style's
+ * markers are the footnote definitions the prose pipeline reads back, whichever file is written.
+ *
+ * A compile with no citation style, or whose bodies write no citation, is handed back unchanged and the `csl` package is never
+ * loaded.
+ */
+async function citedInput(compiled: ProsePlan, notes: string[], readCitationStyle: StyleFileReader): Promise<RenderInput> {
+  const plan = compiled.citations;
+  if (plan === undefined) return compiled.input;
+  const rendered = await renderCompileCitations(compiled.input.blocks, {
+    plan,
+    read: readCitationStyle,
+    // A note style's markers number through the book, and the notes the bodies already carry come first.
+    firstNote: 1,
+  });
+  notes.push(...rendered.notes);
+  if (rendered.bibliography === '') return rewriteInputBlocks(compiled.input, rendered.bodies);
+  const boilerplate = compiled.input.boilerplate ?? boilerplateFor(undefined);
+  return rewriteInputBlocks(compiled.input, rendered.bodies, {
+    heading: bibliographyHeading(boilerplate),
+    markdown: rendered.bibliography,
+  });
 }
 
 /** The prose PDF's render: the fonts load now, the layout the plan kept is recomputed against the measured text. */
@@ -1273,6 +1333,8 @@ interface ProsePlan extends PlanCommon {
   readonly feed?: FeedPlan;
   /** Present for the prose PDF only: its recipe options and the layout the plan computed (exporter.md §3). */
   readonly prosePdf?: ProsePdfPlan;
+  /** Present when the recipe names a citation style and a body writes `[@key]` (csl.md §14). */
+  readonly citations?: CitationPlan;
 }
 
 /** The prose PDF's planned half: the recipe options it reads and the layout the plan's gate refused or accepted. */

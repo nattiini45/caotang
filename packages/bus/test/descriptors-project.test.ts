@@ -278,6 +278,33 @@ describe('recipe.save', () => {
     ).toMatchObject({ ok: false, target: 'options.toc' });
   });
 
+  // csl.md §14: the citation style a recipe's compiles render the bodies' `[@key]` brackets in. An id this build does not ship is
+  // refused with the list, rather than dropped and silently compiling without citations.
+  it('keeps a citation style this build ships, and refuses one it does not, naming the list', () => {
+    const save = (citationStyle: unknown) =>
+      check(projectCommands.recipeSave.validate, {
+        name: 'Thesis',
+        includeRootIds: [MANUSCRIPT],
+        format: 'docx',
+        options: { citationStyle },
+      });
+    expect(save('apa')).toEqual({
+      ok: true,
+      value: { name: 'Thesis', includeRootIds: [MANUSCRIPT], format: 'docx', options: { citationStyle: 'apa' } },
+    });
+    for (const id of ['chicago-notes-bibliography', 'din-1505-2', 'harvard-cite-them-right', 'oscola', 'chicago-author-date']) {
+      expect(save(id), id).toMatchObject({ ok: true });
+    }
+    for (const bad of ['harvard1', 'APA', 'Chicago', '', 3, null]) {
+      const refused = save(bad);
+      expect(refused, String(bad)).toMatchObject({ ok: false, target: 'options.citationStyle' });
+      if (!refused.ok) {
+        expect(refused.message).toContain('apa');
+        expect(refused.message).toContain('chicago-notes-bibliography');
+      }
+    }
+  });
+
   // dialogue-narrative.md §4: the dialogue table's character limit is a recipe option, a whole number from one to the bus's cap.
   it('keeps a character limit the dialogue table reads, and refuses one that is not a whole number in range', () => {
     const save = (charLimit: unknown) =>

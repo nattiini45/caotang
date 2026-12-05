@@ -79,6 +79,30 @@ export const BUNDLED_ASSETS = Object.freeze([
     shippedAs: 'packages/screenplay/src/fonts/cousine-regular.ts',
     licenseFile: 'packages/screenplay/src/fonts/OFL-Cousine.txt',
   }),
+  // halls.md §8.1, csl.md §14: the six citation styles and the two locale files a compile renders citations with. They ship as data,
+  // never as code, and the licence asks for a mention of the CSL project with a link to https://citationstyles.org/ and for the
+  // authors' and contributors' listings the style files themselves carry — both of which this entry's own text and the files hold.
+  Object.freeze({
+    name: 'Citation Style Language styles (APA, Chicago author-date, Chicago notes and bibliography, DIN 1505-2, Cite Them Right Harvard, OSCOLA)',
+    version: 'citation-style-language/styles, master at import',
+    license: 'CC-BY-SA-3.0',
+    repository: 'https://github.com/citation-style-language/styles',
+    shippedAs: 'packages/csl/styles/apa.csl',
+    licenseFile: 'packages/csl/styles/LICENSE-CC-BY-SA-3.0.txt',
+    homePage: 'https://citationstyles.org/',
+    note:
+      'The files are unmodified copies from the repository, so each one still carries its own `cs:info` block: the style\'s title and ' +
+      'the authors and contributors who wrote it, exactly as the licence requires them to be kept.',
+  }),
+  Object.freeze({
+    name: 'Citation Style Language locales (en-US and de-DE term sets)',
+    version: 'citation-style-language/locales, master at import',
+    license: 'CC-BY-SA-3.0',
+    repository: 'https://github.com/citation-style-language/locales',
+    shippedAs: 'packages/csl/styles/locales/locales-en-US.xml',
+    licenseFile: 'packages/csl/styles/LICENSE-CC-BY-SA-3.0.txt',
+    homePage: 'https://citationstyles.org/',
+  }),
   Object.freeze({
     name: 'inklewriter-to-ink (Inklewriter JSON to Ink converter)',
     version: 'f62fcfd51d3391ba8ad4c7192778451d9f6769b7',
@@ -346,8 +370,19 @@ export function renderNotices(packages, { filters = SHIPPED_FILTERS, assets = []
       lines.push('');
       lines.push(`### ${asset.name} ${asset.version}`);
       lines.push('');
-      lines.push(`License: ${asset.license}. Source: ${asset.repository}. Shipped as \`${asset.shippedAs}\`.`);
+      // An asset whose licence asks for a specific attribution gets its own sentence under the licence line. The CSL project's
+      // licences require "a clear mention of the CSL project and a link to https://citationstyles.org/", and the files keep their
+      // authors' and contributors' own listings (halls.md §8.1).
+      lines.push(
+        asset.homePage === undefined
+          ? `License: ${asset.license}. Source: ${asset.repository}. Shipped as \`${asset.shippedAs}\`.`
+          : `License: ${asset.license}. Source: ${asset.repository}. Shipped as \`${asset.shippedAs}\`. The Citation Style Language project: ${asset.homePage}.`,
+      );
       lines.push('');
+      if (asset.note !== undefined) {
+        lines.push(asset.note);
+        lines.push('');
+      }
       const fence = fenceFor(asset.text);
       lines.push(`${fence}text`);
       lines.push(asset.text.replace(/\n+$/, ''));

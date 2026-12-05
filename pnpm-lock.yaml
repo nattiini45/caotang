@@ -243,6 +243,9 @@ importers:
       '@caotang/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
+      '@caotang/csl':
+        specifier: workspace:*
+        version: link:../../packages/csl
       '@caotang/dialogue':
         specifier: workspace:*
         version: link:../../packages/dialogue
@@ -875,6 +878,9 @@ importers:
       '@caotang/comic':
         specifier: workspace:*
         version: link:../comic
+      '@caotang/csl':
+        specifier: workspace:*
+        version: link:../csl
       '@caotang/dialogue':
         specifier: workspace:*
         version: link:../dialogue
@@ -1319,6 +1325,9 @@ importers:
       '@caotang/context':
         specifier: workspace:*
         version: link:../context
+      '@caotang/csl':
+        specifier: workspace:*
+        version: link:../csl
       '@caotang/exporter':
         specifier: workspace:*
         version: link:../exporter
@@ -1552,6 +1561,9 @@ importers:
       '@caotang/coherence':
         specifier: workspace:*
         version: link:../coherence
+      '@caotang/csl':
+        specifier: workspace:*
+        version: link:../csl
       '@caotang/exporter':
         specifier: workspace:*
         version: link:../exporter

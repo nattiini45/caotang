@@ -108,7 +108,7 @@ function packageOf(id: string): string | undefined {
 }
 
 /** The source of the workspace packages whose modules have no effect on import (matched on the resolved path, either separator). */
-const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|context|exporter|coherence|bus|store|codex|dialogue|storyboard|skills|pictures|comic|timeline|video-prompt-pack|pdf-fonts|screenplay|ids|retrieval)[\\/]src[\\/]/;
+const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|context|exporter|coherence|bus|store|codex|dialogue|storyboard|skills|pictures|comic|timeline|video-prompt-pack|pdf-fonts|screenplay|ids|retrieval|csl)[\\/]src[\\/]/;
 
 const EDITOR_PACKAGES = new Set(['linkifyjs', 'orderedmap', 'rope-sequence']);
 const MARKDOWN_PACKAGES = new Set([
@@ -133,6 +133,9 @@ function vendorChunkOf(id: string): string | null {
   // The shared import commit is fetched on use.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-import\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]/.test(path)) return 'vendor-store';
+  // The citation engine (csl.md §14) in a chunk of its own. The exporter imports it dynamically, so a compile that names no style or
+  // cites nothing never downloads it, and its own cap can move without touching the exporter's.
+  if (/[\\/]packages[\\/]csl[\\/]src[\\/]/.test(path)) return 'csl';
   const name = packageOf(id);
   if (name === undefined) return null;
   if (name === 'react' || name === 'react-dom' || name === 'scheduler') return 'vendor-react';
@@ -142,6 +145,11 @@ function vendorChunkOf(id: string): string | null {
   return null;
 }
 
+
+/** The shared XML reader's own chunk (#268), for every package that reads a style, a project file or an import. */
+function xmlReaderChunkOf(id: string): string | null {
+  return /[\\/]packages[\\/]import-read[\\/]src[\\/]xml\.ts$/.test(id.replaceAll('\\', '/')) ? 'xml' : null;
+}
 
 /** The worker entries stay out of the application startup layer: a module Worker must never execute the shell to reach one shared helper. */
 function workerEntryChunkOf(id: string): string | null {
@@ -240,6 +248,11 @@ export default defineConfig(({ command, mode }) => ({
         // make a Worker evaluate the application shell, the editor pipeline or the DOM preloader.
         codeSplitting: {
           groups: [
+            // The shared XML reader keeps its own lazy chunk (#268) whichever importer reaches it: the Final Draft import, the
+            // citation engine's style files, a project file. Without this group it is captured by a vendor chunk when a package
+            // other than the importer imports it, and the prod check that it is fetched on use fails. It stays out of the
+            // startup layers for the same reason.
+            { name: xmlReaderChunkOf, debugName: 'xml-reader', priority: 35 },
             { name: vendorChunkOf, debugName: 'vendor', priority: 20 },
             { name: workerEntryChunkOf, debugName: 'worker-entries', priority: 30, includeDependenciesRecursively: false },
             {

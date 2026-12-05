@@ -6,7 +6,7 @@
  * unknown-tolerant rules that make them safe.
  */
 
-import type { CodexDetailField, ProjectHook, ProjectMacro, RecipeScriptFont, SceneNumbersOption } from '@caotang/bus';
+import type { CitationStyleId, CodexDetailField, ProjectHook, ProjectMacro, RecipeScriptFont, SceneNumbersOption } from '@caotang/bus';
 
 import type { AssetRecord, ReadAssetLink, ReadAssetRecord } from '@caotang/pictures';
 
@@ -127,6 +127,11 @@ export interface ExportRecipeOptions {
   siteUrl?: string;
   /** `pdfa-2u` writes the prose PDF as PDF/A-2u (exporter.md §3): XMP metadata, an sRGB output intent, Unicode maps and a structure tree. Absent = a plain PDF. Only `prose-pdf` reads it. */
   pdfProfile?: 'pdfa-2u';
+  /**
+   * The citation style this recipe's compiles render the bodies' `[@key]` citations in (csl.md §14, halls.md §8.1). Absent: a body's
+   * brackets stay as the writer wrote them, and no bibliography is written.
+   */
+  citationStyle?: CitationStyleId;
 }
 
 /**
@@ -237,6 +242,24 @@ export interface CodexSource {
   extractedAt?: string;
 }
 
+/**
+ * A `source` entry's bibliography line (halls.md §4.3, csl.md §14): what `[@key]` resolves to before the source shelf exists.
+ * Every field is the writer's, and an absent one is left out of the rendered citation rather than invented.
+ */
+export interface CodexCitation {
+  /** The key a `[@key]` names. Absent: the entry is not cited by key, and no `[@` resolves to it. */
+  bibliographyKey?: string;
+  /** CSL's item type for the work (`book`, `article-journal`, `chapter`, `report`, `thesis`, `webpage`, `legal_case`, `legislation`). Absent: `book`. */
+  type?: string;
+  /** The authors, `"Ada Example"` or `"Example, Ada"`, and `"{An Organisation}"` for a name that is whole. */
+  authors?: string[];
+  /** The year of publication. */
+  year?: number;
+  /** The work's own title, when the entry's name is not it. Fallback: the entry's `name`. */
+  title?: string;
+  publisher?: string;
+}
+
 export interface CodexEntry {
   id: string;
   name: string;
@@ -254,6 +277,11 @@ export interface CodexEntry {
    * mentions this entry. Additive in format v1; absent reads as none, and the serializer omits the key when there are none.
    */
   visualRefs?: string[];
+  /**
+   * The citation fields a `source` entry carries (halls.md §4.3, csl.md §14): the bibliography line `[@key]` resolves to. They are
+   * additive in format v1 and absent on every other type, so an entry that is not a source is byte-identical to before.
+   */
+  citation?: CodexCitation;
   details?: Record<string, unknown>;
   references?: unknown[];
   /** codex.md §2.3: outgoing relations to other entries, each `{ id, targetId, label? }`. */

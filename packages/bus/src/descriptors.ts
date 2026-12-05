@@ -31,9 +31,11 @@
 
 import { err, ok, type CommandError, type Result } from './result.js';
 import { PUBLISH_FIELD_NAMES, SCENE_STYLES } from './command.js';
+import { CITATION_AUTHORS_MAX, CITATION_FIELDS, CITATION_ITEM_TYPES, CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import {
   CODEX_DETAIL_FIELDS_MAX,
   CODEX_DETAIL_FIELDS_PER_TYPE_MAX,
+  CODEX_DETAIL_TEXT_MAX,
   isCodexDetailObject,
   matchesCodexDetail,
   readCodexDetailField,
@@ -331,6 +333,9 @@ const PATCH_KEYS = ['status', 'label', 'keywords_add', 'keywords_remove', 'style
  * survives as the narrowing it was written for — a defence in depth against a
  * `validateCodexOp` that forgot a field, not the thing enforcing the set.
  */
+/** csl.md §14: a key a `[@key]` can name, which is the character set the bracket syntax reads. */
+const CITATION_KEY_PATTERN = /^[A-Za-z0-9_:.#$%&+?<>~/-]+$/;
+
 const CODEX_OP_KEYS = [
   'action',
   'id',
@@ -349,6 +354,8 @@ const CODEX_OP_KEYS = [
   'sources',
   // The asset ids an entry's pack references carry (video-prompt-pack.md §3, A5). An update replaces the list, as `aliases` does.
   'visualRefs',
+  // The bibliography line a `source` entry is cited by (halls.md §4.3, csl.md §14): one `[@key]` resolves to it.
+  'citation',
   'details',
   'referenceEdits',
   'relationEdits',
@@ -1527,6 +1534,52 @@ function validateCodexOp(
   const caseSensitive = op['caseSensitive'];
   if (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') {
     push(invalid(`caseSensitive must be a boolean, got ${typeof caseSensitive}`, undefined, 'caseSensitive'));
+  }
+
+  // halls.md §4.3, csl.md §14: a `source` entry's bibliography line, each field checked against the type the entry stores and `null`
+  // clearing it, as a details patch does. Only shape and length are checked here; whether a style can render an item type is the
+  // compile's business, and it says so rather than refusing the entry.
+  const citation = op['citation'];
+  if (citation !== undefined && citation !== null) {
+    if (!isRecord(citation)) {
+      push(invalid('citation must be an object of the fields it sets, or null to clear them', undefined, 'citation'));
+    } else {
+      const textFields = { bibliographyKey: CITATION_KEY_PATTERN, type: CITATION_ITEM_TYPES, title: null, publisher: null } as const;
+      const undeclared = Object.keys(citation).filter((field) => !(CITATION_FIELDS as readonly string[]).includes(field));
+      if (undeclared.length > 0) {
+        push(invalid(
+          `${undeclared.map((field) => `"${field}"`).join(', ')} ${undeclared.length === 1 ? 'is' : 'are'} not a citation field`,
+          `a source's citation carries only: ${CITATION_FIELDS.join(', ')}`,
+          `citation.${undeclared[0]}`,
+        ));
+      }
+      // The four fields written as a string, each against the marker in `textFields`; `year` and `authors` are below.
+      for (const [field, marker] of Object.entries(textFields)) {
+        const value = citation[field];
+        const at = `citation.${field}`;
+        if (typeof value !== 'string') {
+          if (value !== undefined && value !== null) push(invalid(`citation.${field} must be a string or null, got ${showValue(value)}`, undefined, at));
+        } else if (marker === CITATION_ITEM_TYPES) {
+          if (!CITATION_ITEM_TYPES.includes(value)) push(invalid(`citation.type must be one of ${CITATION_ITEM_TYPES.join(', ')}, got ${showValue(value)}`, 'leave it out for book', at));
+        } else if (marker === CITATION_KEY_PATTERN) {
+          if (value.trim() === '') push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(value)}`, undefined, at));
+          else if (!CITATION_KEY_PATTERN.test(value.trim())) push(invalid(`citation.bibliographyKey "${value}" holds a character a citation cannot name`, 'a key uses letters, digits and _ : . # $ % & + ? < > ~ / - only', at));
+        } else if ([...value].length > CODEX_DETAIL_TEXT_MAX) push(limitExceeded(`citation.${field} is ${[...value].length} characters, limit ${CODEX_DETAIL_TEXT_MAX}`, undefined, at));
+      }
+      const year = citation['year'];
+      if (year !== undefined && year !== null && (!Number.isSafeInteger(year) || (year as number) < CITATION_YEAR_MIN || (year as number) > CITATION_YEAR_MAX)) {
+        push(invalid(`citation.year must be a whole year from ${CITATION_YEAR_MIN} to ${CITATION_YEAR_MAX}, got ${showValue(year)}`, undefined, 'citation.year'));
+      }
+      const authors = citation['authors'];
+      if (authors !== undefined && authors !== null) {
+        if (!Array.isArray(authors) || authors.some((author) => typeof author !== 'string')) push(invalid('citation.authors must be a list of names, or null to clear it', undefined, 'citation.authors'));
+        else if (authors.length > CITATION_AUTHORS_MAX) push(limitExceeded(`citation.authors holds ${authors.length} names, limit ${CITATION_AUTHORS_MAX}`, 'cite only the names that matter', 'citation.authors'));
+        else authors.forEach((author, i) => {
+          if (author.trim() === '') push(invalid(`citation.authors[${i}] is blank`, 'drop the blank name', `citation.authors[${i}]`));
+          else if ([...author].length > CODEX_DETAIL_TEXT_MAX) push(limitExceeded(`citation.authors[${i}] is longer than ${CODEX_DETAIL_TEXT_MAX} characters`, undefined, `citation.authors[${i}]`));
+        });
+      }
+    }
   }
 
   // codex.md §2: exclude ≤ 20 phrases, each 1–64 chars — the same shape as

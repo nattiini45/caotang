@@ -30,6 +30,7 @@ import { resolve } from 'node:path';
 
 import { ApplyRefusal } from '@caotang/bus';
 import { COHERENCE_FILE, loadCoherence, reconcileCoherence, saveCoherence, type CoherenceFile, type LoadResult, type SceneMeta } from '@caotang/coherence';
+import { citationStyleReaderInNode } from '@caotang/csl/node';
 import { assetRecordsOf, createExporter, exportMetadataOf, type ExporterService } from '@caotang/exporter';
 import { transcodePictureInNode } from '@caotang/exporter/picture-transcoder-node';
 import { processPictureInNode } from '@caotang/exporter/picture-process-node';
@@ -449,6 +450,8 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
       transcodePicture: transcodePictureInNode,
       // The prose figures' profiles (pictures.md §4): Node's codecs, so no browser canvas is needed for EPUB and DOCX figures.
       processPicture: processPictureInNode,
+      // The six shipped citation styles and their locale files, read from this package (csl.md §14).
+      readCitationStyle: citationStyleReaderInNode(),
     });
     await exporter.ready();
 

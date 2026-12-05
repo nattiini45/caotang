@@ -196,6 +196,11 @@ export type FlatBlock =
   // scene has the same block it always had.
   | { readonly kind: 'scene'; readonly docId: string; readonly body: string; readonly title: string; readonly number: number; readonly style?: string }
   | { readonly kind: 'separator' }
+  /**
+   * The bibliography a compile's citations produced (csl.md §14). A block of the render input rather than of the flatten: it is the
+   * compile's own output, appended after the last scene so every format writes it at the book's end in its own idiom.
+   */
+  | { readonly kind: 'bibliography'; readonly heading: string; readonly markdown: string }
   | { readonly kind: 'backmatter'; readonly bmKind: 'about-author' | 'custom'; readonly docId?: string };
 
 /**

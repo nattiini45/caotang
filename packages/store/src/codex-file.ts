@@ -23,7 +23,7 @@
 import { emitFlowSequence, emitScalar, parseFrontMatterFields, FrontMatterError } from './frontmatter.js';
 import { isCodexDetailObject } from '@caotang/bus';
 import { jsonValueProblem } from './json-value.js';
-import type { CodexIncludePolicy, CodexSource } from './manifest.js';
+import type { CodexCitation, CodexIncludePolicy, CodexSource } from './manifest.js';
 // §2's coercions live in one module and both surfaces call it.
 // Before this, `coercePolicy`/`coerceType` were private to this file and the
 // manifest path had its own (none) — the two-records-of-one-fact shape, one
@@ -52,6 +52,8 @@ export interface CodexFrontMatter {
   keywords: string[];
   /** video-prompt-pack.md §3: the entry's visual reference asset ids. Absent reads as none, and the key is written only when there are some. */
   visualRefs?: string[];
+  /** halls.md §4.3, csl.md §14: a `source` entry's bibliography line. Absent reads as none, and the key is written only when there is one. */
+  citation?: CodexCitation;
   details?: Record<string, unknown>;
   references?: unknown[];
   relations?: unknown[];
@@ -96,6 +98,7 @@ const KEY_ORDER = [
   'attachments',
   'keywords',
   'visualRefs',
+  'citation',
   'origin',
   'sources',
   'details',
@@ -176,17 +179,22 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
     }
   }
   const sources = parseSources(scalar('sources'), coercions);
-  let details: Record<string, unknown> | undefined;
-  if (fields.has('details')) {
-    const rawDetails = scalar('details');
+  // `details` and a `source` entry's `citation` line are each one JSON object in a quoted scalar: a field the file holds and this
+  // build cannot read is said, and the rest of the object is kept, because it is the writer's own record.
+  const objectField = <T>(name: string, accept: (value: unknown) => boolean): T | undefined => {
+    if (!fields.has(name)) return undefined;
+    let value: T | undefined;
     try {
-      const parsed: unknown = JSON.parse(rawDetails ?? 'null');
-      if (isCodexDetailObject(parsed) && jsonValueProblem(parsed, 'details') === undefined) details = parsed;
+      const parsed: unknown = JSON.parse(scalar(name) ?? 'null');
+      if (accept(parsed) && jsonValueProblem(parsed, name) === undefined) value = parsed as T;
     } catch {
-      details = undefined;
+      value = undefined;
     }
-    if (details === undefined) coercions.push('front matter details must be a JSON object; details were not recovered');
-  }
+    if (value === undefined) coercions.push(`front matter ${name} must be a JSON object; ${name} was not recovered`);
+    return value;
+  };
+  const details = objectField<Record<string, unknown>>('details', isCodexDetailObject);
+  const citation = objectField<CodexCitation>('citation', (value): value is CodexCitation => typeof value === 'object' && value !== null && !Array.isArray(value));
   let references: unknown[] | undefined;
   if (fields.has('references')) {
     try {
@@ -221,6 +229,7 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
       keywords: list('keywords'),
       // Present only when the file names some, so a file written before visual references reads with the key absent.
       ...(fields.has('visualRefs') ? { visualRefs: list('visualRefs') } : {}),
+      ...(citation === undefined ? {} : { citation }),
       ...(details === undefined ? {} : { details }),
       ...(references === undefined ? {} : { references }),
       ...(relations === undefined ? {} : { relations }),
@@ -314,6 +323,7 @@ export function formatCodexFrontMatter(fm: CodexFrontMatter): string {
   if (fm.origin !== undefined) values.origin = emitScalar(fm.origin);
   if (fm.sources !== undefined && fm.sources.length > 0) values.sources = emitSources(fm.sources);
   if (fm.visualRefs !== undefined && fm.visualRefs.length > 0) values.visualRefs = emitFlowSequence(fm.visualRefs);
+  if (fm.citation !== undefined && Object.keys(fm.citation).length > 0) values.citation = JSON.stringify(JSON.stringify(fm.citation));
   if (fm.details !== undefined) values.details = JSON.stringify(JSON.stringify(fm.details));
   if (fm.references !== undefined && fm.references.length > 0) values.references = JSON.stringify(JSON.stringify(fm.references));
   if (fm.relations !== undefined && fm.relations.length > 0) values.relations = JSON.stringify(JSON.stringify(fm.relations));

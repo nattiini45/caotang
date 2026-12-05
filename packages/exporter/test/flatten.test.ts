@@ -26,6 +26,8 @@ function kinds(blocks: readonly FlatBlock[]): string[] {
         return `scene:${block.number}:${block.title}`;
       case 'separator':
         return 'separator';
+      case 'bibliography':
+        return `bibliography:${block.heading}`;
       case 'backmatter':
         return `backmatter:${block.bmKind}`;
     }

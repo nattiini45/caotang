@@ -36,6 +36,11 @@ msgstr "A4"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
+msgid "APA"
+msgstr "APA"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
 msgid "At the end of the book"
 msgstr "At the end of the book"
 
@@ -91,6 +96,16 @@ msgstr "Character limit for each line"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
+msgid "Chicago, author–date"
+msgstr "Chicago, author–date"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Chicago, notes"
+msgstr "Chicago, notes"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
 msgid "Choose a vendor template"
 msgstr "Choose a vendor template"
 
@@ -98,6 +113,11 @@ msgstr "Choose a vendor template"
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Choose a vendor template first: a prompt pack recipe is written for one."
 msgstr "Choose a vendor template first: a prompt pack recipe is written for one."
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Citations"
+msgstr "Citations"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -186,6 +206,16 @@ msgstr "Dialogue table (.xlsx)"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
+msgid "DIN 1505-2"
+msgstr "DIN 1505-2"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Each [@key] becomes a citation in this style, and the works it cites are listed at the end. A key that names no source is named in the compile log."
+msgstr "Each [@key] becomes a citation in this style, and the works it cites are listed at the end. A key that names no source is named in the compile log."
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
 msgid "Each shot as a card with its picture, number, camera details and action, with the animatic total on every page."
 msgstr "Each shot as a card with its picture, number, camera details and action, with the animatic total on every page."
 
@@ -252,6 +282,11 @@ msgstr "Fountain (.fountain)"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
+msgid "Harvard"
+msgstr "Harvard"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
 msgid "Ink story (.ink.json)"
 msgstr "Ink story (.ink.json)"
 
@@ -269,6 +304,11 @@ msgstr "Keep the pictures’ private details, such as where they were taken"
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Keep WebP pictures as they are (for Apple Books; other readers may show them blank)"
 msgstr "Keep WebP pictures as they are (for Apple Books; other readers may show them blank)"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Leave [@key] as written"
+msgstr "Leave [@key] as written"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -364,6 +404,11 @@ msgstr "One row per speakable line — line id, segment, speaker, text, duration
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Only “{title}”"
 msgstr "Only “{title}”"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "OSCOLA"
+msgstr "OSCOLA"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.

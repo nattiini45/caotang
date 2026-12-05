@@ -22,6 +22,8 @@ export interface Boilerplate {
   readonly cover: string;
   /** The heading of a notes section: plain text's `NOTES` line and the EPUB endnotes file's title. */
   readonly notes: string;
+  /** The heading a compile writes over the bibliography its citations produce (csl.md §14). */
+  readonly bibliography: string;
 }
 
 const ENGLISH: Boilerplate = {
@@ -32,6 +34,7 @@ const ENGLISH: Boilerplate = {
   beginReading: 'Begin Reading',
   cover: 'Cover',
   notes: 'Notes',
+  bibliography: 'Bibliography',
 };
 
 /**
@@ -48,6 +51,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Textbeginn',
     cover: 'Umschlag',
     notes: 'Anmerkungen',
+    bibliography: 'Literaturverzeichnis',
   },
   fr: {
     contents: 'Table des matières',
@@ -57,6 +61,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Commencer la lecture',
     cover: 'Couverture',
     notes: 'Notes',
+    bibliography: 'Bibliographie',
   },
   es: {
     contents: 'Contenido',
@@ -66,6 +71,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Empezar a leer',
     cover: 'Portada',
     notes: 'Notas',
+    bibliography: 'Bibliografía',
   },
   it: {
     contents: 'Indice',
@@ -75,6 +81,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Inizia a leggere',
     cover: 'Copertina',
     notes: 'Note',
+    bibliography: 'Bibliografia',
   },
   pt: {
     contents: 'Conteúdo',
@@ -84,6 +91,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Começar a ler',
     cover: 'Capa',
     notes: 'Notas',
+    bibliography: 'Bibliografia',
   },
   nl: {
     contents: 'Inhoud',
@@ -93,6 +101,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Begin met lezen',
     cover: 'Omslag',
     notes: 'Notities',
+    bibliography: 'Bibliografie',
   },
   sv: {
     contents: 'Innehåll',
@@ -102,6 +111,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Börja läsa',
     cover: 'Omslag',
     notes: 'Noter',
+    bibliography: 'Litteraturförteckning',
   },
   pl: {
     contents: 'Spis treści',
@@ -111,6 +121,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Zacznij czytać',
     cover: 'Okładka',
     notes: 'Przypisy',
+    bibliography: 'Bibliografia',
   },
   cs: {
     contents: 'Obsah',
@@ -120,6 +131,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Začít číst',
     cover: 'Obálka',
     notes: 'Poznámky',
+    bibliography: 'Bibliografie',
   },
   tr: {
     contents: 'İçindekiler',
@@ -129,6 +141,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Okumaya başla',
     cover: 'Kapak',
     notes: 'Notlar',
+    bibliography: 'Kaynakça',
   },
   ru: {
     contents: 'Содержание',
@@ -138,6 +151,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Начать чтение',
     cover: 'Обложка',
     notes: 'Примечания',
+    bibliography: 'Список литературы',
   },
   uk: {
     contents: 'Зміст',
@@ -147,6 +161,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'Почати читання',
     cover: 'Обкладинка',
     notes: 'Примітки',
+    bibliography: 'Список літератури',
   },
   ja: {
     contents: '目次',
@@ -156,6 +171,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: '本文へ',
     cover: '表紙',
     notes: '脚注',
+    bibliography: '参考文献',
   },
   ko: {
     contents: '목차',
@@ -165,6 +181,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: '본문으로',
     cover: '표지',
     notes: '각주',
+    bibliography: '참고 문헌',
   },
   zh: {
     contents: '目录',
@@ -174,6 +191,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: '开始阅读',
     cover: '封面',
     notes: '注释',
+    bibliography: '参考文献',
   },
   'zh-hant': {
     contents: '目錄',
@@ -183,6 +201,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: '開始閱讀',
     cover: '封面',
     notes: '註釋',
+    bibliography: '參考文獻',
   },
   ar: {
     contents: 'المحتويات',
@@ -192,6 +211,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'ابدأ القراءة',
     cover: 'الغلاف',
     notes: 'حواش',
+    bibliography: 'المراجع',
   },
   he: {
     contents: 'תוכן עניינים',
@@ -201,6 +221,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'התחל לקרוא',
     cover: 'כריכה',
     notes: 'הערות שוליים',
+    bibliography: 'ביבליוגרפיה',
   },
   hi: {
     contents: 'विषय-सूची',
@@ -210,6 +231,7 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     beginReading: 'पढ़ना शुरू करें',
     cover: 'आवरण',
     notes: 'टिप्पणियाँ',
+    bibliography: 'ग्रंथ-सूची',
   },
 };
 
@@ -228,6 +250,11 @@ export function boilerplateFor(language: string | undefined, overrides?: { reado
   const base = TABLE[keyOf(language ?? 'en')] ?? ENGLISH;
   const contents = overrides?.contents?.trim() ?? '';
   return contents === '' ? base : { ...base, contents };
+}
+
+/** The heading a bibliography is written under, in the project language (csl.md §14). */
+export function bibliographyHeading(boilerplate: Boilerplate): string {
+  return boilerplate.bibliography;
 }
 
 /** A chapter heading for a folder with no title, from the language's pattern: "Kapitel 3", "第3章". */

@@ -98,6 +98,13 @@ export const BUDGET = {
     // validator ships; the definitions themselves are fetched files and the planner is not in this chunk. What is left is the apply, one
     // restore and the activity summary. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
     'vendor-store': 736_000,
+    // H-11c (csl.md §14) adds the citation style a recipe names and the `citation` block a codex `source` entry carries — the recipe
+    // option's validation and serializer, five new `codex.upsert` citation fields with their refusals, and the load's tolerant read of
+    // the line. Measured at 733.6 kB raw (733,566 bytes) on the rebase onto main after H-3 and H-6, inside H-3's 736.0 kB cap with
+    // about 0.3% to spare, so that cap does not move. It is here because a project file's fields are validated and serialized before
+    // anything is compiled. Optimisations tried: the citation engine itself is its own on-use `csl` chunk, so none of its 63.9 kB is
+    // here; the style id list is six strings rather than an import of `@caotang/csl`'s table; nothing in this chunk is a reader or a
+    // renderer. [bundle-raise rule 2026-12-04]
   },
   /** The first load, gzip: the entry chunk and the chunks index.html loads with it. */
   // 772.4 kB measured with Colour emoji, against 769.1 kB before it; 779.3 kB with Colour emoji and Agent rules together (Wave 14); 786.4 kB with the agent run log and resume.
@@ -455,15 +462,31 @@ export const BUDGET = {
   // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
   // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
   // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
+  // H-11c (csl.md §14), measured at 9,760,265 bytes on the merge of main after H-3, H-6 and H-4 (H-4 alone measured 9,691,500
+  // with its raise to 9,786,000): the new on-use `csl` chunk is 53.2 kB raw (17.0 kB gzip) of the 68.8 kB this change adds, and
+  // the rest is the export seam in `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB) and the `vendor-store` growth
+  // above with the shared `xml` reader, which the engine reads its style and locale files through and which keeps a chunk of its
+  // own. Optimisations checked: the engine is a chunk of its own that the exporter imports dynamically rather than statically, so a
+  // compile whose recipe names no citation style never fetches it (and it is never in the entry; the style files are fetched assets,
+  // not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. One
+  // ceiling: H-4's 9,786,000 already covers the merged tree, which measures 9,779,100 bytes of all JS (6,900 under it), so H-11c
+  // moves no ceiling here. [bundle-raise rule 2026-12-04]
   // The hall chooser (halls.md §5.3, #418) measured at 9,691,500 bytes with its review fixes: the `hall-chooser-lazy` chunk (6,773 B raw)
   // holds the chips, its own catalogue and the one `hall.apply` its create commits, and it reads a definition through `app/hall-model.ts`,
   // the reader the shells' live order already uses, so there is one definition reader and not two (that reader's parser is in the shared
   // `src` chunk). Optimisations tried first: the chooser and its apply are one chunk behind one lazy import (two chunks cost 4.5 kB more
   // and each needed the parser); the definition reader is shared with the shells rather than copied; the stylesheet travels with the chunk,
   // so the entry stylesheet does not move; and hall definitions are fetched assets, so no definition is in any chunk. The first load is
-  // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. The ceiling is the measurement plus
-  // about 1%. [bundle-raise rule 2026-12-04]
-  totalJs: 9_786_000,
+  // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. `totalJs`'s ceiling is the measurement plus about 1%. [bundle-raise rule 2026-12-04]
+  // The citation engine becomes its own chunk (H-11c, csl.md §14): all JS measures 9,786,802 bytes on main e86ecc24, 802 over the
+  // 9,786,000 H-4 set, so this change crosses a ceiling and moves it to the measurement plus about 1% (9,884,670) rounded up to the
+  // thousand: 9,885,000. What crossed it is the engine's own import seam. The exporter used to import the engine statically, so the
+  // chunk rode along with every compile and the engine's code was shared with the `exporter` chunk; importing it inside the render
+  // (`renderCompileCitations`) puts the whole engine in its own chunk (+1,332 B there, +447 in `exporter`), which is what the spec
+  // claims and what the review found it did not do. Optimisations checked before the raise: the barrel's dynamic import pulls no
+  // re-export graph (the chunk holds the engine and no fixture corpus, no `node:fs`, no test data), and the seam's own code is
+  // smaller than the slack every change inherits. [bundle-raise rule 2026-12-04]
+  totalJs: 9_885_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
@@ -471,11 +494,17 @@ export const BUDGET = {
    */
   // `window-manager` is the windowed desktop (window-manager.md §11): 59.7 kB raw measured at #986, capped at that plus about 10%.
   // W-2 (#987) adds the saved layout and the chunk now carries its own English catalogue (i18n.md §3.3): 66.7 kB raw, capped at that plus about 1%.
+  // `csl` is the citation engine (csl.md §14, halls.md §8.1): the style reader, the processor, the item model and the `[@key]` seam,
+  // 54,574 bytes raw measured at H-11c on main e86ecc24 (17.4 kB gzip), fetched only by a compile whose recipe names a citation style.
+  // It reads a style through the shared `xml` chunk rather than carrying the reader, which is 11,251 bytes of its own. The six style
+  // files and the two locale files are fetched assets rather than JavaScript, so they touch no cap. Its first measurement was 53,242
+  // with the engine shared into the `exporter` chunk; importing it dynamically to honour the spec moved the whole engine here. The cap
+  // is that measurement plus about 1% (55,120), rounded up to the thousand. [bundle-raise rule 2026-12-04]
   // `hall-chooser-lazy` is the hall chooser (halls.md §5.3): the chips, its catalogue and the one `hall.apply` its create commits, 6,773 B
   // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
   // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared
   // `src` chunk rather than in a second copy here; the cap is the measurement plus about 1%.
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840 },
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

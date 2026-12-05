@@ -11,6 +11,7 @@ import { boilerplateFor, generatedChapterHeading, type Boilerplate } from './boi
 import type { FlatBlock } from './types.js';
 import type { FigurePack } from './figures.js';
 import type { PictureExportMode } from './types.js';
+import type { BibliographyBlock } from './citations.js';
 
 export interface RenderInput {
   readonly blocks: readonly FlatBlock[];
@@ -47,6 +48,12 @@ export interface RenderInput {
   readonly assetsDir?: string;
   /** The resolved figures of this compile, keyed by the destination as written. The renderers look placements up here. */
   readonly figures?: FigurePack;
+  /**
+   * The bibliography the compile's citations produced (csl.md §14): its heading, in the project's language, and its entries as
+   * Markdown paragraphs, already in the style's order. Absent when the recipe names no citation style or no body cites anything,
+   * which is every compile that shipped before citations.
+   */
+  readonly bibliography?: BibliographyBlock;
 }
 
 /** The heading the contents list carries. */

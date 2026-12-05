@@ -86,7 +86,7 @@ Pretty-printed JSON, 2-space indent, keys in the fixed order shown below (stable
 }
 ```
 
-> The `codex[]` array (data model, policies, detection, write path: [architecture/codex.md](codex.md)) is **additive in format v1** — no `formatVersion` bump (no wild artifacts exist before implementation; versioning starts at first release). Loaders tolerant of its absence; entries absent = empty codex. Codex provenance fields (`origin`, `sources` — codex.md §2) are additive the same way; loaders tolerate their absence (missing `origin` = `'manual'`).
+> The `codex[]` array (data model, policies, detection, write path: [architecture/codex.md](codex.md)) is **additive in format v1** — no `formatVersion` bump (no wild artifacts exist before implementation; versioning starts at first release). Loaders tolerant of its absence; entries absent = empty codex. Codex provenance fields (`origin`, `sources` — codex.md §2) are additive the same way; loaders tolerate their absence (missing `origin` = `'manual'`). A `source` entry's `citation` block (halls.md §4.3, csl.md §14 — `bibliographyKey`, `type`, `authors`, `year`, `title`, `publisher`) is additive the same way: absent reads as no bibliography line, a field of the wrong type is dropped with a load warning, and the key is written only when there is a line.
 
 > **Typed codex details:** optional `codexDetailFields[]` defines fields per entry type, and each entry's optional `details` holds its values ([codex.md](codex.md) §2.1). Invalid definitions and non-object detail values are ignored with a load warning; unknown keys within a valid details object are preserved on save.
 

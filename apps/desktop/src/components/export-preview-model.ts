@@ -59,6 +59,10 @@ export function draftListing(blocks: readonly FlatBlock[], cap: number = PREVIEW
       case 'separator':
         rows.push({ kind: 'break', key: `b${index}` });
         return;
+      case 'bibliography':
+        // The compile's own output (csl.md §14) shows as its heading, at the end of the Draft's rows.
+        rows.push({ kind: 'chapter', key: `c${index}`, title: block.heading, level: 1, number: 0, part: false });
+        return;
       case 'backmatter':
         return;
     }

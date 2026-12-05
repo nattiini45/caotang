@@ -323,6 +323,15 @@ function substituteFor(ctx: Context, node: NamesNode): Piece[] {
   return [];
 }
 
+/**
+ * Whether a names node is where the author would be printed: its own variables name `author`, or its substitutes do, as APA's
+ * in-text names node on `composer` reaches the author through `<substitute><names variable="author"/></substitute>`.
+ */
+function carriesAuthorName(node: NamesNode): boolean {
+  if (node.variables.includes('author')) return true;
+  return (node.substitute ?? []).some((candidate) => candidate.kind === 'names' && carriesAuthorName(candidate));
+}
+
 function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
   const sources = attrsOfOptions(node.attrs, ...ctx.optionSources);
   // `cs:names names-delimiter` separates the lists of one node (author; editor); `cs:name delimiter` separates names.
@@ -330,7 +339,7 @@ function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
   const subsequent = ctx.position !== 'first';
   const groups: Piece[][] = [];
   const labelGroups: Piece[][] = [];
-  const suppress = ctx.suppressAuthor === true && node.variables.includes('author');
+  const suppress = ctx.suppressAuthor === true && carriesAuthorName(node);
   if (!suppress && ctx.authorSubstitute !== undefined && node.variables.includes('author') && (ctx.item.names['author'] ?? []).length > 0) {
     noteCall(ctx, false);
     return decorate([{ text: ctx.authorSubstitute, marks: NO_MARKS }], node.attrs, quotesOf(ctx));
@@ -354,6 +363,9 @@ function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
     }
   }
   if (groups.length === 0) {
+    // A suppressed author is left out, not replaced: CSL's substitute stands in for names the item has, and `suppress-author`
+    // asks for no names at all, so APA's `author-short` does not fall back to the title behind `[-@key]`.
+    if (suppress) return [];
     const substituted = substituteFor(ctx, node);
     if (substituted.length === 0) return [];
     // A substitute takes the names node's formatting, and its label does not apply.

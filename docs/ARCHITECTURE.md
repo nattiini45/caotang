@@ -82,8 +82,13 @@ Each module: responsibility → owns → key surfaces → spec. Dependencies flo
 
 ### 2.8 `exporter` 📐
 - **Responsibility:** compile — select binder subset → flatten → render → emit, to Markdown, plain text, Word (`docx`, lazy-loaded) and EPUB 3.3, plus the media formats; saved recipes.
-- **Owns:** compile pipeline, render templates.
-- **Spec:** [architecture/exporter.md](architecture/exporter.md), [architecture/epub-metadata.md](architecture/epub-metadata.md).
+- **Owns:** compile pipeline, render templates, and the citation seam: a recipe's `citationStyle`, the bodies' `[@key]` rewritten in place, and the bibliography block each prose renderer writes at the book's end.
+- **Spec:** [architecture/exporter.md](architecture/exporter.md), [architecture/epub-metadata.md](architecture/epub-metadata.md), and [architecture/csl.md](architecture/csl.md) for the citation engine the seam calls.
+
+### 2.8a `csl` 📐
+- **Responsibility:** Caotang's own engine for a closed subset of CSL 1.0.2 — the CSL-JSON item model, the style reader on the shared XML reader, the locale terms, the processor, and the render to the exporter's `Run[]` — plus the compile's seam: `[@key]`, the six shipped style ids and the body rewrite.
+- **Owns:** `packages/csl` (pure: no DOM, no network, no store), and the six CC BY-SA style files and two locale files in `packages/csl/styles/` as fetched data with their attribution in `THIRD-PARTY-NOTICES.md`.
+- **Spec:** [architecture/csl.md](architecture/csl.md); [architecture/halls.md](architecture/halls.md) §8.1 for the styles the halls ship.
 
 ### 2.9 `settings` 📐
 - **Responsibility:** provider profiles, editor preferences, session targets, theme (light/dark), data and persistence state, context budgets, MCP servers.

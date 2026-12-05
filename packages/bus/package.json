@@ -11,9 +11,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@caotang/machine": "workspace:*",
     "@caotang/comic": "workspace:*",
     "@caotang/i18n": "workspace:*",
+    "@caotang/machine": "workspace:*",
     "@caotang/pictures": "workspace:*",
     "@caotang/skills": "workspace:*"
   },

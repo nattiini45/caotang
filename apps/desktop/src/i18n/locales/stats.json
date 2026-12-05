@@ -2,24 +2,24 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6026,
-      "translated": 6026,
+      "total": 6035,
+      "translated": 6035,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
-      "sameAsEnglish": 128,
+      "sameAsEnglish": 132,
       "completion": 100
     }
   },
   "catalogues": {
     "chunks/export-dialog": {
       "de": {
-        "total": 149,
-        "translated": 149,
+        "total": 158,
+        "translated": 158,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
-        "sameAsEnglish": 10,
+        "sameAsEnglish": 14,
         "completion": 100
       }
     },

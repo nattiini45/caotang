@@ -8,12 +8,25 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts",
+    "./styles/apa.csl": "./styles/apa.csl",
+    "./styles/chicago-author-date.csl": "./styles/chicago-author-date.csl",
+    "./styles/chicago-notes-bibliography.csl": "./styles/chicago-notes-bibliography.csl",
+    "./styles/din-1505-2.csl": "./styles/din-1505-2.csl",
+    "./styles/harvard-cite-them-right.csl": "./styles/harvard-cite-them-right.csl",
+    "./styles/oscola.csl": "./styles/oscola.csl",
+    "./styles/locales/locales-en-US.xml": "./styles/locales/locales-en-US.xml",
+    "./styles/locales/locales-de-DE.xml": "./styles/locales/locales-de-DE.xml"
   },
   "dependencies": {
     "@caotang/import-read": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
-  }
+  },
+  "files": [
+    "src",
+    "styles"
+  ]
 }
