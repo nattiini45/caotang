@@ -121,6 +121,39 @@ describe('external agent sessions over a real MCP client', () => {
     expect(live?.notes).toContain('A note on the created scene.');
   });
 
+  it('does not redirect a moved session-created node to a node created in the same replayed batch', async () => {
+    const opened = result(await client.callTool({ name: 'session.open', arguments: { purpose: 'Move and create' } }));
+    const session = String(opened['session']);
+    const folderBatch = result(await client.callTool({
+      name: 'binder.restructure',
+      arguments: { session, ops: [{ action: 'create', parent: 'manuscript', type: 'folder', title: 'Holding' }] },
+    }));
+    const folderId = ((folderBatch['affected'] as { nodeId: string }[])[0] ?? {}).nodeId;
+    const imported = dataOf(result(await client.callTool({
+      name: 'doc.import',
+      arguments: { session, parent: folderId, title: 'Moved Scene', body: 'Moved body.' },
+    }))) as never as { doc: { id: string } };
+    const sceneId = imported.doc.id;
+    const mixed = await client.callTool({
+      name: 'binder.restructure',
+      arguments: {
+        session,
+        ops: [
+          { action: 'move', node: sceneId, newParent: CHAPTER_ONE, index: 0 },
+          { action: 'create', parent: folderId, type: 'document', title: 'Created Decoy' },
+        ],
+      },
+    });
+    expect(mixed.isError, JSON.stringify(mixed.content)).not.toBe(true);
+    const note = await client.callTool({ name: 'notes.append', arguments: { session, doc: sceneId, text: 'note for the moved scene' } });
+    expect(note.isError, JSON.stringify(note.content)).not.toBe(true);
+    result(await client.callTool({ name: 'session.commit', arguments: { session } }));
+    const moved = fixture.session.state.manifest.tree.find((node) => node.title === 'Moved Scene');
+    const decoy = fixture.session.state.manifest.tree.find((node) => node.title === 'Created Decoy');
+    expect(moved?.notes).toContain('note for the moved scene');
+    expect(decoy?.notes ?? '').not.toContain('note for the moved scene');
+  });
+
   it('refuses a conflicting commit and names the document', async () => {
     const opened = result(await client.callTool({ name: 'session.open', arguments: { purpose: 'Conflict' } }));
     const session = String(opened['session']);

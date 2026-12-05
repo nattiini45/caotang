@@ -26,6 +26,8 @@ export interface StagedCall {
   readonly params: Readonly<Record<string, unknown>>;
   readonly callId: string;
   readonly affected: readonly string[];
+  /** Binder node ids this call itself minted in the overlay, in affected order. */
+  readonly createdNodes: readonly string[];
   /** Entry ids the call's own result said it created (codex.write's `created`), in their result order. */
   readonly created: readonly string[];
 }
@@ -388,6 +390,7 @@ export function createAgentSessionTable(
         return err(refusal('limit-exceeded', `an agent session can stage at most ${STAGED_MAX} write calls, and this one already holds ${STAGED_MAX}. Nothing was written.`, name, 'commit or discard the session before making more changes')) as ToolOutcome;
       }
       const turn = `session:${id}`;
+      const beforeNodeIds = new Set(session.overlay.manifest.tree.map((node) => node.id));
       const outcome = session.harness.call({ name, callId, params }, { turnId: turn, permission: { confirmed: true } });
       session.harness.endTurn(turn);
       if (write && outcome.ok) {
@@ -396,6 +399,7 @@ export function createAgentSessionTable(
           params: structuredClone(params) as Readonly<Record<string, unknown>>,
           callId,
           affected: outcome.value.affected.map((entry) => entry.nodeId),
+          createdNodes: outcome.value.affected.map((entry) => entry.nodeId).filter((affectedId) => !beforeNodeIds.has(affectedId)),
           created: stringsOf((outcome.value.data as Record<string, unknown> | undefined)?.['created']),
         });
       }
@@ -437,12 +441,16 @@ export function createAgentSessionTable(
           if (outcome.ok) {
             // Creation commands mint fresh ids again on replay. Map them by the nodes the two runs reported, so a later staged
             // call that targets the overlay's id targets the live node instead. Existing-node ids never enter the map.
-            const oldNodes = unique(call.affected.filter((affectedId) => !beforeNodeIds.has(affectedId)));
+            const oldNodes = unique(call.createdNodes);
             const newNodes = unique(outcome.value.affected.map((entry) => entry.nodeId).filter((affectedId) => !beforeNodeIds.has(affectedId)));
-            for (let index = 0; index < Math.min(oldNodes.length, newNodes.length); index += 1) {
-              const oldId = oldNodes[index];
-              const newId = newNodes[index];
-              if (oldId !== undefined && newId !== undefined) ids.set(oldId, newId);
+            // Pair only a complete, ordered creation list. A count mismatch means the live run created a different shape;
+            // leaving the overlay id unmapped makes a later use fail loudly instead of redirecting it to a guessed node.
+            if (oldNodes.length === newNodes.length) {
+              for (let index = 0; index < oldNodes.length; index += 1) {
+                const oldId = oldNodes[index];
+                const newId = newNodes[index];
+                if (oldId !== undefined && newId !== undefined) ids.set(oldId, newId);
+              }
             }
             const created = stringsOf((outcome.value.data as Record<string, unknown> | undefined)?.['created']);
             for (let index = 0; index < Math.min(call.created.length, created.length); index += 1) {
