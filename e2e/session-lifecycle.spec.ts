@@ -127,7 +127,7 @@ for (const shell of ['classic', 'modern'] as const) {
       });
 
       test('the pressed project button keeps its visible progress inside the viewport', { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
-        await page.locator('.new-project input').fill('Visible opening');
+        await page.locator('.new-project > label > input').fill('Visible opening');
         await page.locator('.new-project button').click();
         await expect(page.locator('.home')).toHaveCount(0);
         await waitForSaved(page);

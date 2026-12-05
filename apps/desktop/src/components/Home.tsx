@@ -56,10 +56,14 @@ import { EncodingDialog } from './EncodingDialog.js';
 import { FirstRun } from './FirstRun.js';
 import { RecoveryDialog } from './RecoveryDialog.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
+import { interfaceLocale } from '../i18n/locale.js';
+import type { HallChoice } from '../halls/chooser-model.js';
+import type { ProjectSession } from '../app/session.js';
 import './project-rename.css';
 import './home-opening.css';
 
 const NativeFolderControls = lazy(() => import('./NativeFolderControls.js'));
+const HallChooser = lazy(() => import('../halls/hall-chooser-lazy.js').then((module) => ({ default: module.HallChooser })));
 
 /** One lifecycle action, as a token: its busy line and its failure sentence are each one catalogue message. */
 type HomeAction =
@@ -125,6 +129,8 @@ export interface HomeProps {
 export function Home({ store, services, onOpened, onRunDemo, demoOpening = false, notices }: HomeProps): ReactNode {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [name, setName] = useState('');
+  /** The hall the writer picked; `null` is Blank, the default and what Enter makes (halls.md §5.3). */
+  const [hall, setHall] = useState<HallChoice | null>(null);
   const [busy, setBusy] = useState<{ readonly action: HomeAction; readonly control: string | null } | null>(null);
   const inFlight = useRef(false);
   /** The new project's name field, which the File menu's New project puts the cursor in. */
@@ -241,16 +247,30 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
     event.preventDefault();
     if (newProjectIme.takesSubmit()) return;
     void run('creating', async () => {
+      // A hall that only set the manifest key and did nothing else would be worse than none, so the create applies it here — on the
+      // browser path and the folder path alike, since the chips show in both forms.
+      const chosen = hall;
+      const apply = async (session: ProjectSession): Promise<readonly string[]> =>
+        chosen === null ? [] : await (await import('../halls/hall-chooser-lazy.js')).applyChosenHall(session, chosen);
       if (native) {
         const folder = await pickNativeFolder('empty');
         if (folder === null) return;
-        settleOpen(await createNativeProject(store, folder, name));
-        setName('');
+        const outcome = await createNativeProject(store, folder, name);
+        if (outcome.kind === 'opened') {
+          const notices = await apply(outcome.opened.session);
+          setName('');
+          setHall(null);
+          settleOpen({ ...outcome, opened: { ...outcome.opened, notices: [...outcome.opened.notices, ...notices] } });
+          return;
+        }
+        settleOpen(outcome);
         return;
       }
       const session = await createProject(store, name);
       setName('');
-      onOpened({ session, notices: [], droppedFields: [], copiedFrom: null });
+      const noticed = await apply(session);
+      setHall(null);
+      onOpened({ session, notices: noticed, droppedFields: [], copiedFrom: null });
     }, 'create');
   };
 
@@ -532,6 +552,11 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
           <button type="submit" className={`button is-primary${opening('creating', 'create') ? ' is-opening' : ''}`} disabled={blocked} aria-busy={opening('creating', 'create') || undefined}>
             <Trans>Create project</Trans>
           </button>
+          {/* After the button in the document as well as on screen, so a keyboard's Tab goes the way the page reads: the name, Create,
+              then the hall. The name row keeps its own line, which is what leaves it at the top of a phone's form (§5.3). */}
+          <Suspense fallback={null}>
+            <HallChooser value={hall} onChange={setHall} disabled={blocked} language={interfaceLocale().split('-')[0] ?? 'en'} />
+          </Suspense>
         </form>
       </section>
 

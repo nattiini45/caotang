@@ -43,7 +43,7 @@ for (const language of ['de', 'ar-XB']) {
     await expect(page.locator('html')).toHaveAttribute('lang', language);
     await expect(page.locator('html')).toHaveAttribute('dir', language === 'de' ? 'ltr' : 'rtl');
     await settings.locator('.settings-head button').click();
-    await page.locator('.new-project input').fill('Harbour Notes');
+    await page.locator('.new-project > label > input').fill('Harbour Notes');
     await page.locator('.new-project button[type="submit"]').click();
     const banner = page.getByTestId('storage-banner');
     if (await banner.isVisible()) await banner.getByRole('button').last().click();
