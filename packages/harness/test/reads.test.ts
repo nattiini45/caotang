@@ -277,3 +277,59 @@ describe('notes.read', () => {
     expect(error.message).toContain('is a folder, not a document');
   });
 });
+
+describe('project.overview’s hall line (halls.md §7.4)', () => {
+  it('sends no line for a hall-less project, so its overview is unchanged', () => {
+    const data = valueOf(run(makeHarness({}, makeState()), 'project.overview', {})).data as unknown as Record<string, unknown>;
+    expect('hall' in data).toBe(false);
+  });
+
+  it('names the hall, its starting point and the writer’s word for it', () => {
+    const state = makeState();
+    state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
+    const harness = makeHarness({ hallName: (id) => (id === 'study' ? { id, name: 'Studierstube', starter: 'thesis' } : undefined) }, state);
+    const data = valueOf(run(harness, 'project.overview', {})).data as unknown as { hall?: { id: string; name: string; starter?: string } };
+    expect(data.hall).toEqual({ id: 'study', name: 'Studierstube', starter: 'thesis' });
+  });
+
+  it('shows the id when the host knows no definition for it, rather than dropping the line', () => {
+    const state = makeState();
+    state.manifest.hall = { id: 'attic', version: 1 };
+    const data = valueOf(run(makeHarness({}, state), 'project.overview', {})).data as unknown as { hall?: { id: string; name: string } };
+    expect(data.hall).toEqual({ id: 'attic', name: 'attic' });
+  });
+});
+
+describe('hall.describe (halls.md §7.4)', () => {
+  it('refuses a project with no hall, and writes nothing', () => {
+    const state = makeState();
+    const before = snapshotOf(state);
+    const refused = refusalOf(run(makeHarness({}, state), 'hall.describe', {}));
+    expect(refused.code).toBe('not-found');
+    expect(snapshotOf(state)).toEqual(before);
+  });
+
+  it('describes the hall from the project’s live state, and a hook the writer deleted is gone', () => {
+    const state = makeState();
+    state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
+    state.manifest.agent = {
+      hooks: [{
+        id: 'h_GATE000001',
+        name: 'Review the prose, never write it',
+        event: 'tool.before',
+        matcher: { tools: ['scene.draft'] },
+        handler: { kind: 'check', check: { kind: 'deny', reason: 'This project explains; it does not draft.' } },
+        onBlock: 'block',
+        enabled: true,
+      }],
+    };
+    const harness = makeHarness({ hallName: () => ({ id: 'study', name: 'Study Hall', starter: 'thesis' }) }, state);
+    const data = valueOf(run(harness, 'hall.describe', {})).data as unknown as { hall: { name: string }; text: string };
+    expect(data.hall.name).toBe('Study Hall');
+    expect(data.text).toContain('A hook refuses scene.draft: This project explains; it does not draft.');
+
+    state.manifest.agent = { hooks: [] };
+    const again = valueOf(run(harness, 'hall.describe', {})).data as unknown as { text: string };
+    expect(again.text).not.toContain('A hook');
+  });
+});

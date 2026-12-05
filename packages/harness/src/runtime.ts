@@ -153,6 +153,7 @@ import type {
   ActivitySource,
   AsyncToolPort,
   CallParams,
+  HallNameSource,
   CommandDone,
   NativeEntry,
   PortContext,
@@ -191,6 +192,12 @@ export interface HarnessOptions {
    * which needs an approval only the app can give.
    */
   readonly externalWrites?: boolean;
+  /**
+   * The project's hall, named from the definition the host holds (halls.md §7.4). The harness never fetches a definition: the app already loads
+   * one for the shells, and an embedding host resolves it from wherever it keeps them. Absent, a hall is named by its id, and a hall-less project
+   * is unaffected.
+   */
+  readonly hallName?: HallNameSource;
   /**
    * The app's MCP client, when it has one (extensibility §3). With it, `tool.search` searches its servers, and an
    * external tool the turn has loaded is callable through `callExternal`, which runs `mcp.invoke`. Without it,
@@ -1040,6 +1047,7 @@ export function createHarness(options: HarnessOptions): Harness {
       writes,
       ...(proposal === undefined || proposal === null ? {} : { proposal }),
       withheld,
+      ...(options.hallName === undefined ? {} : { hallName: options.hallName }),
     });
     // A reference that matches several nodes lists them; the ones a read rule withholds are not named (the plan's preflight comes through here too).
     if (!prepared.ok) return failure(withoutWithheld(prepared.error, withheld)) as Result<Prepared, CommandError>;

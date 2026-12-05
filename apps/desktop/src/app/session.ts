@@ -162,6 +162,9 @@ import { hostRetentionRoots } from './picture-retention-host.js';
 import { PendingJournal, type PendingFailure } from './pending-journal.js';
 import { browserStorage } from './unsent-copy.js';
 import type { TabStop } from './tab-stop.js';
+import { i18n } from '@lingui/core';
+
+import { hallNameOf } from './hall-model.js';
 import { aggregateSaveState, channelSource, SaveChannel, type SaveChannelName, type SaveSource, type SaveState } from './save-channel.js';
 export type { SaveState } from './save-channel.js';
 
@@ -650,6 +653,11 @@ export class ProjectSession {
         ...(this.harnessOptions.modelHooks === undefined ? {} : { modelHooks: () => this.harnessOptions.modelHooks?.(this.projectId) ?? [] }),
         ...(this.harnessOptions.presentAssets === undefined ? {} : { presentAssets: this.harnessOptions.presentAssets }),
         ...(this.harnessOptions.coherence === undefined ? {} : { coherence: this.harnessOptions.coherence }),
+        // The hall's own name, in the writer's language, from the definition the app already fetches: the harness never carries definitions,
+        // and until one arrives the hall is named by its id rather than not at all (halls.md §7.4).
+        ...(this.state.manifest.hall === undefined
+          ? {}
+          : { hallName: (id: string) => (id === this.state.manifest.hall?.id ? hallNameOf(id, i18n.locale ?? 'en') : undefined) }),
       });
       this.harnessRuntime = runtime;
       if (this.handle.getSnapshot().kind === 'closing' || this.handle.getSnapshot().kind === 'closed') runtime.dispose();

@@ -1459,6 +1459,13 @@
     ],
     "additionalProperties": false
   },
+  "hall.describe": {
+    "type": "object",
+    "description": "No parameters: the description of the project’s hall.",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
   "memory.read": {
     "type": "object",
     "description": "The memory note to read, or nothing to list what the project keeps.",

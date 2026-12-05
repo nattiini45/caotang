@@ -1018,6 +1018,9 @@ importers:
       '@caotang/gateway':
         specifier: workspace:*
         version: link:../gateway
+      '@caotang/halls':
+        specifier: workspace:*
+        version: link:../halls
       '@caotang/i18n':
         specifier: workspace:*
         version: link:../i18n

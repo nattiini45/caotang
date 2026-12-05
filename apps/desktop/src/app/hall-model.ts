@@ -13,6 +13,12 @@ import type { HallDefinition, Prominence } from '@caotang/halls';
 
 const definitions = new Map<string, Promise<HallDefinition | undefined>>();
 
+/**
+ * The definitions that have finished loading, kept synchronously so the agent's harness can name a hall without awaiting anything (it is built
+ * inside a promise that a turn waits on, and a name is not worth a second fetch). The writer's language is applied where the name is read.
+ */
+const loadedDefinitions = new Map<string, HallDefinition>();
+
 /** The definition file's URL, beside the app's own page, so a sub-path build and the desktop's `app://` scheme both resolve it. */
 function hallUrl(id: string): string {
   return new URL(HALL_FOLDER + encodeURIComponent(id) + HALL_SUFFIX, document.baseURI).href;
@@ -32,13 +38,26 @@ export function hallDefinition(id: string): Promise<HallDefinition | undefined> 
       if (!response.ok) return undefined;
       const { parseHallDefinition } = await import('@caotang/halls');
       const read = parseHallDefinition(await response.json());
-      return read.ok ? read.value : undefined;
+      if (!read.ok) return undefined;
+      loadedDefinitions.set(id, read.value);
+      return read.value;
     } catch {
       return undefined;
     }
   })();
   definitions.set(id, loading);
   return loading;
+}
+
+/**
+ * A hall's name in one interface language, from the definition if it has loaded and its id otherwise, which is what `hall.describe` and
+ * `project.overview` show until a fetch lands. A hall-less project names nothing.
+ */
+export function hallNameOf(id: string, language: string): { readonly id: string; readonly name: string; readonly starter?: string } {
+  const definition = loadedDefinitions.get(id);
+  const base = language.split('-')[0] ?? 'en';
+  const title = definition?.titles[base] ?? definition?.titles['en'];
+  return { id, name: title?.name ?? id };
 }
 
 /** What a hall asks of the shells (halls.md §6): order only, and every view, kind and format stays offered. */

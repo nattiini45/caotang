@@ -6,7 +6,7 @@
  */
 
 import type { ActivityLog, CommandRegistry, UndoStore } from '@caotang/bus';
-import { createPictureOutbox, createProductHarness, picturePorts, withReviewLanguages, type Harness, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
+import { createPictureOutbox, createProductHarness, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
 import { createImageStager, type ImageStager, type McpClient } from '@caotang/mcp-client';
 import type { ProjectState, RetryableAssetStaging } from '@caotang/store';
 
@@ -39,6 +39,8 @@ export interface HarnessHost {
   readonly modelHooks?: () => readonly ModelHook[];
   readonly presentAssets?: () => ReadonlySet<string>;
   readonly coherence?: SessionCoherence;
+  /** The project's hall, named in the interface language for `hall.describe` and `project.overview` (halls.md §7.4). */
+  readonly hallName?: HarnessOptions['hallName'];
 }
 
 /** A project's harness with the pieces made beside it that the session and the agent loop reach. */
@@ -83,6 +85,7 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
     ...(host.mcpHooks === undefined ? {} : { mcpHooks: host.mcpHooks }),
     ...(host.modelHooks === undefined ? {} : { modelHooks: host.modelHooks }),
     ...(host.presentAssets === undefined ? {} : { presentAssets: host.presentAssets }),
+    ...(host.hallName === undefined ? {} : { hallName: host.hallName }),
     // The agent's coherence scans read the writer's Coherence settings, and its review runs through the app's model
     // (coherence.md §5.3). The settings and the model are read at each call. The factory adds the dialogue facts and the review context.
     ...(coherence === undefined

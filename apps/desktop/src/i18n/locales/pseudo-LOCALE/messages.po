@@ -17087,6 +17087,11 @@ msgstr ""
 msgid "harness.progress.sessionHistory.content"
 msgstr ""
 
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.hallDescribe.content"
+msgstr ""
+
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #: apps/desktop/src/app/agent-model.ts
 msgid "Reader agent"
@@ -17272,6 +17277,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.sessionHistory.active"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.hallDescribe.active"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message

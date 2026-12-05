@@ -58,6 +58,7 @@ import { delegateParams } from './delegate.js';
 import { sessionHistoryParams } from './session-history.js';
 import { textSearchParams } from './text-search.js';
 import { memoryReadParams, prepareMemoryRead } from './memory.js';
+import { hallDescribeParams, prepareHallDescribe } from './hall.js';
 import { skillLoadParams, skillReadParams } from './skills.js';
 import { prepareTimelineRead, timelineReadParams } from './timeline-read.js';
 import { PICTURE_DEFINITIONS } from './pictures.js';
@@ -112,6 +113,8 @@ const DEFINITIONS: Readonly<Record<CoreToolName, Definition>> = {
   'skill.read': portDefinition('skill.read', skillReadParams),
   // The writer's instructions and the agent's memory notes (context-assembly.md §2, layer LI).
   'memory.read': { kind: 'native', params: memoryReadParams, prepare: prepareMemoryRead },
+  // The project's hall, described from its live state (halls.md §7.4).
+  'hall.describe': { kind: 'native', params: hallDescribeParams, prepare: prepareHallDescribe },
   // Delegation to a built-in helper agent (agent-harness §2): the loop answers it; the port is the answer outside a turn.
   'agent.delegate': portDefinition('agent.delegate', delegateParams),
   'session.history': portDefinition('session.history', sessionHistoryParams),

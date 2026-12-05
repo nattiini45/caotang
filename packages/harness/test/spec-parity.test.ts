@@ -128,6 +128,7 @@ describe('the metadata table as a whole', () => {
       'dialogue.table',
       'skill.load',
       'skill.read',
+      'hall.describe',
       'memory.read',
       'agent.delegate',
       'text.search',

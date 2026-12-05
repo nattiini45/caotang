@@ -9,5 +9,7 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["vitest.config.ts", "playwright.config.ts", "lingui.config.ts", "e2e/**/*.ts"]
+  // The Playwright specs import app modules, so this program reaches the app's source too. That source imports compiled `.po` catalogues, whose
+  // module declaration lives beside them, so it is included here as well or this check reports a missing module the app's own program resolves.
+  "include": ["vitest.config.ts", "playwright.config.ts", "lingui.config.ts", "e2e/**/*.ts", "apps/desktop/src/i18n/po.d.ts"]
 }
