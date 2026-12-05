@@ -1,5 +1,5 @@
 /**
- * Issue #1053: a URL's `pathname` is not a filesystem path. On Windows `new URL('./x', import.meta.url).pathname` is
+ * Issue #1053: a URL's `pathname` is not a filesystem path. On Windows the pathname of a URL built from `import.meta.url` is
  * `/D:/a/...`, which Node resolves to `D:\D:\a\...`, so a test that reads fixtures that way passes on Linux and macOS and
  * fails only on the Windows leg. `fileURLToPath` from `node:url` is the portable conversion, and this test fails on any
  * source file that reads `.pathname` off a URL built from `import.meta.url`.
