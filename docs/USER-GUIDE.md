@@ -39,7 +39,7 @@ Binder, Findings, Activity and Trace pair their state words with a symbol and ex
 
 The Binder's fixed section names follow your interface language: **Manuskript** and **Recherche** in German. Your folder and document titles stay as written, and switching the interface language changes no stored project title.
 
-- **Create.** On the projects screen, type a name under **New project**, then choose **Create project**.
+- **Create.** On the projects screen, type a name under **New project**, pick what you are writing if you want a starting point, then choose **Create project**. See [Choosing a hall](#choosing-a-hall) for what that adds.
 - **Open.** Choose **Open** next to a project under **Projects in this browser**.
 - **Read an account project.** If the shell opens an account project in **Read only** mode, the Binder opens saved scenes and script source without loading or sending the edits waiting on this browser. Links appear as text and pictures show their descriptions; the editing tools, Codex and picture library aren't part of the reader. Close and reopen the project to read a newer copy.
 - **What an open says.** When a project or folder opens, Caotang says what it noted, in whole sentences. A field the file carries that Caotang does not use is named once, with its count, and the next save drops it. Smaller things are counted, so the note stays short. A document whose file is not UTF-8 pauses the open on a review: each file is named with the encoding its bytes look like, a preview you can check, and the choice to convert it or leave it as it is. Converting first saves the original bytes beside the project under `.caotang-backup/`. On a close call you can ask the AI — it reads a short excerpt through the Background role, and only suggests a reading.
@@ -49,6 +49,17 @@ The Binder's fixed section names follow your interface language: **Manuskript** 
 - **Remove.** **Remove** takes a project out of this browser. Export a bundle first if you may want it again. A folder you saved the project to is not touched.
 - **Project details.** Choose the project's name in the toolbar. The title, author, language, ISBN and cover are set there. The author shows on the title page of Word and EPUB files, and the language, ISBN and cover go into EPUB files. The cover is kept in this browser, and also in the project folder when you save to one. Export a bundle to keep a copy. If the browser refuses storage, a cover lasts only while the tab is open. Use **Choose cover…**, **Replace cover…** or **Remove cover**. A cover is added as any picture is (see **What happens to a picture you add** under Storyboards): a photo's location is removed first.
 - **A project that will not open.** If a folder's or a bundle's project file will not load, Caotang offers to rebuild the project from its documents. It asks first, and it says what the rebuild would lose. A project file that names another app, or a format newer than this version of Caotang reads, is refused instead: Caotang says so, writes nothing, and offers no rebuild.
+
+### Choosing a hall
+
+A **hall** is a suggested starting point, made of things you own: a binder skeleton, a few statuses, your own words for a few codex types, an export recipe, a start-here page, and — for Study — a tutor and a citation skill. It is not a mode. It gates nothing, hides nothing, and every tool, view and format stays available in every project.
+
+- **Blank stays first and is the default.** Pressing Enter on the name makes a Blank project, which is what Caotang always made. The three halls are **Creative** (fiction, screenplays, comics), **Study** (essays, Hausarbeiten, theses) and **Professional** (reports, proposals, handbooks; Legal is a starter inside it). Each has starters: Study's are Thesis, Essay, Hausarbeit and Reading notes.
+- **What choosing one does.** The project opens with the starter's skeleton, its words for codex types, its recipe and its start-here page already in it. Everything about a hall is add-only: nothing is renamed, and nothing you already wrote is touched. Applying a hall twice changes nothing the second time.
+- **Change it later.** Project details shows the hall the project has, what **Change hall** would add, and **Remove hall**. Changing the hall adds the new starter's things beside what you have and removes nothing; removing the hall forgets which hall the project is and keeps every page, recipe and rule it made.
+- **Study's tutor.** A Study project's agent explains, asks back and checks your reasoning; it does not write your prose. It is one switch: **Settings › Agent › Hooks**, where you can turn the tutor off and let the agent draft. Nothing about it leaves your machine, and it is not proctoring — there is nothing to report to anyone.
+- **Checks a hall suggests.** A hall may suggest a few coherence checks. The Findings tab offers them once, with **Use them** and **Not now**; whichever you pick, the checks a scan runs stay your setting, and **Not now** closes the question for that project rather than asking again.
+- **What a hall never does.** It never sets your provider, key, theme, interface or window layout, never carries a link or a credential, and never writes a permission rule: a rule a hall suggests is a button that changes nothing until you press it.
 
 ## The binder
 

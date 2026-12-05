@@ -34,7 +34,7 @@ Das Undo Ihrer Eingabe in einer Szene übersteht ein erneutes Laden (das Redo vi
 Sagt die Speicherzeile eines Dokuments **Für dieses Dokument ist bereits neuerer Text gespeichert.**, hat sich seine gespeicherte Version geändert, bevor diese Änderungen gespeichert werden konnten. Ihre Worte bleiben in diesem Tab. Kopieren Sie den ungespeicherten Text vor dem Neuladen an einen sicheren Ort; ein Bundle kann nur die gespeicherte Version enthalten; erneutes Tippen löst eine alte Dokumentversion nicht von selbst. Der Hinweis bleibt sichtbar, während Sie tippen und während ein späteres Speichern versucht wird, bis der Revisionsfehler behoben ist. Diese Meldung ist etwas anderes als ein Speicherfehler und als der Hinweis, dass ein anderer Tab das ganze Projekt am Speichern gehindert hat. Sie erscheint auf Englisch und auf Deutsch für Prosa, Drehbücher und Ink.
 
 ## Projekte
-<!-- source: d320c708 -->
+<!-- source: 7639155a -->
 
 Lange Dialoge und Seitenleisten lassen den Inhalt an den Kanten weich auslaufen, an denen noch weitergescrollt werden kann. Auf einem Smartphone lassen sich die Bereichsnamen in den Einstellungen seitlich scrollen; beide Enden zeigen denselben Hinweis. Reduzierte Transparenz, höherer Kontrast und erzwungene Farben schalten diese dekorativen Verläufe aus; Scrollen funktioniert weiterhin. Die Registerkarten der modernen Seitenleiste behalten ihre vollständigen Namen und wechseln bei längeren Übersetzungen oder größerer Schrift in eine weitere Zeile.
 
@@ -42,7 +42,7 @@ Binder, Feststellungen, Aktivität und Ablauf ergänzen ihre Zustandsmeldungen d
 
 Die festen Abschnittsnamen des Binders folgen der Oberflächensprache: **Manuskript** und **Recherche** auf Deutsch. Ihre Ordner- und Dokumenttitel bleiben wie geschrieben; ein Sprachwechsel ändert keinen gespeicherten Projekttitel.
 
-- **Anlegen.** Geben Sie auf dem Projektbildschirm unter **Neues Projekt** einen Namen ein und wählen Sie dann **Projekt erstellen**.
+- **Anlegen.** Geben Sie auf dem Projektbildschirm unter **Neues Projekt** einen Namen ein, wählen Sie bei Bedarf einen Ausgangspunkt und dann **Projekt erstellen**. Was das hinzufügt, steht unter [Eine Stube wählen](#eine-stube-wählen).
 - **Öffnen.** Wählen Sie **Offen** neben einem Projekt unter **Projekte in diesem Browser**.
 - **Ein Kontoprojekt lesen.** Öffnet die umgebende Anwendung ein Kontoprojekt im Modus **Nur lesen**, können Sie im Binder gespeicherte Szenen und Skriptquelltext öffnen. Ausstehende Änderungen in diesem Browser werden weder geladen noch gesendet. Links erscheinen als Text, Bilder als Beschreibungen. Bearbeitungswerkzeuge, Codex und Bildbibliothek stehen in dieser Ansicht nicht zur Verfügung. Schließen und öffnen Sie das Projekt erneut, um einen neueren Stand zu lesen.
 - **Was ein Öffnen meldet.** Wenn ein Projekt oder ein Ordner geöffnet wird, sagt Caotang in ganzen Sätzen, was es vermerkt hat. Ein Feld, das die Datei trägt und das Caotang nicht verwendet, wird einmal mit seiner Anzahl genannt, und beim nächsten Speichern fällt es weg. Kleinere Dinge werden nur gezählt, damit die Meldung kurz bleibt. Ein Dokument, dessen Datei nicht UTF-8 ist, pausiert das Öffnen bei einer Prüfung: Jede Datei wird mit der Kodierung genannt, nach der ihre Bytes aussehen, dazu eine Vorschau, die Sie prüfen können, und die Wahl, sie zu konvertieren oder so zu lassen, wie sie ist. Beim Konvertieren werden zuerst die Original-Bytes neben dem Projekt unter `.caotang-backup/` gesichert. Bei einem knappen Entscheid können Sie die KI fragen — sie liest über die Rolle Background einen kurzen Ausschnitt und schlägt nur eine Lesart vor.
@@ -52,6 +52,18 @@ Die festen Abschnittsnamen des Binders folgen der Oberflächensprache: **Manuskr
 - **Entfernen.** **Entfernen** nimmt ein Projekt aus diesem Browser heraus. Exportieren Sie zuerst ein Bundle, falls Sie es noch einmal brauchen könnten. Ein Ordner, in den Sie das Projekt gespeichert haben, bleibt unberührt.
 - **Projektdetails.** Wählen Sie den Namen des Projekts in der Symbolleiste. Dort stellen Sie Titel, Autor, Sprache, ISBN und Cover ein. Der Autor erscheint auf der Titelseite von Word- und EPUB-Dateien, und Sprache, ISBN und Cover fließen in EPUB-Dateien ein. Das Cover wird in diesem Browser verwahrt und auch im Projektordner, wenn Sie in einen speichern. Exportieren Sie ein Bundle, um eine Kopie zu behalten. Weigert sich der Browser, Speicher zuzusagen, hält ein Cover nur, solange der Tab geöffnet ist. Verwenden Sie **Titelbild wählen…**, **Cover ersetzen…** oder **Titelbild entfernen**. Ein Cover wird wie jedes andere Bild hinzugefügt (siehe **Was mit einem hinzugefügten Bild geschieht** unter Storyboards): Die Standortdaten eines Fotos werden zuerst entfernt.
 - **Ein Projekt, das sich nicht öffnet.** Lässt sich die Projektdatei eines Ordners oder eines Bundles nicht laden, bietet Caotang an, das Projekt aus seinen Dokumenten neu aufzubauen. Es fragt zuerst und sagt, was der Neuaufbau kosten würde. Eine Projektdatei, die eine andere App nennt, oder ein Format, das neuer ist, als diese Version von Caotang lesen kann, wird stattdessen abgelehnt: Caotang sagt das, schreibt nichts und bietet keinen Neuaufbau an.
+
+### Eine Stube wählen
+<!-- source: d11aaa69 -->
+
+Eine **Stube** ist ein vorgeschlagener Ausgangspunkt aus Dingen, die Ihnen gehören: ein Grundgerüst im Binder, einige Status, Ihre eigenen Wörter für einige Codex-Typen, eine Export-Rezeptur, eine Startseite und — bei Studium — ein Tutor und eine Zitierfähigkeit. Sie ist kein Modus. Sie schaltet nichts frei, verbirgt nichts, und jedes Werkzeug, jede Ansicht und jedes Format bleibt in jedem Projekt verfügbar.
+
+- **Leer bleibt zuerst und ist die Vorgabe.** Ein Druck auf die Eingabetaste im Namensfeld legt ein leeres Projekt an, so wie Caotang es immer getan hat. Die drei Stuben sind **Kreativ** (Prosa, Drehbücher, Comics), **Studium** (Essays, Hausarbeiten, Abschlussarbeiten) und **Amt** (Berichte, Anträge, Handbücher; Recht ist ein Ausgangspunkt darin). Jede hat Ausgangspunkte: bei Studium sind es Abschlussarbeit, Essay, Hausarbeit und Lesenotizen.
+- **Was die Wahl bewirkt.** Das Projekt öffnet mit dem Grundgerüst des Ausgangspunkts, seinen Wörtern für Codex-Typen, seiner Rezeptur und seiner Startseite. Alles an einer Stube fügt nur hinzu: Nichts wird umbenannt, und nichts, was Sie schon geschrieben haben, wird berührt. Zweimal angewendet ändert sie beim zweiten Mal nichts.
+- **Später ändern.** Die Projektdetails zeigen die Stube des Projekts, was **Stube wechseln** hinzufügen würde, und **Stube entfernen**. Ein Wechsel fügt die Dinge des neuen Ausgangspunkts neben Ihre eigenen und entfernt nichts; das Entfernen vergisst, welche Stube das Projekt ist, und behält jede Seite, jede Rezeptur und jede Regel, die sie angelegt hat.
+- **Der Tutor bei Studium.** Der Agent eines Studium-Projekts erklärt, fragt zurück und prüft Ihre Argumentation; er schreibt Ihre Prosa nicht. Er ist ein Schalter: **Einstellungen › Agent › Hooks**, wo Sie den Tutor ausschalten und den Agenten schreiben lassen können. Nichts davon verlässt Ihren Rechner, und es ist keine Aufsicht — es gibt niemanden, dem etwas gemeldet würde.
+- **Prüfungen, die eine Stube vorschlägt.** Eine Stube kann einige Kohärenzprüfungen vorschlagen. Der Feststellungsbereich bietet sie einmal an, mit **Einschalten** und **Jetzt nicht**; so oder so bleiben die Prüfungen eines Durchlaufs Ihre Einstellung, und **Jetzt nicht** schließt die Frage für dieses Projekt, statt sie erneut zu stellen.
+- **Was eine Stube nie tut.** Sie setzt nie Ihren Anbieter, Schlüssel, Ihr Thema, Ihre Oberfläche oder Ihr Fensterlayout, sie trägt keinen Link und keine Zugangsdaten, und sie schreibt nie eine Berechtigungsregel: Eine vorgeschlagene Regel ist eine Schaltfläche, die nichts ändert, bis Sie sie drücken.
 
 ## Der Binder
 <!-- source: 8d367f45 -->
@@ -926,7 +938,7 @@ Ein Tastenkürzel folgt dem Buchstaben, den Ihr Tastaturlayout ausgibt, und fäl
 Die Tabs links (**Binder**, **Kodex**, **Aktivität** und **Feststellungen**) und die Schaltflächen **Editor**, **Pinnwand** und **Zeitachse** nehmen die Pfeiltasten sowie Pos1 und Ende entgegen. In einem Menü bewegen die Pfeiltasten zwischen den Einträgen, und Enter oder die Leertaste wählt einen aus.
 
 ## Eigene Texte in einem KI-Werkzeug anhängen
-<!-- source: de65d309 -->
+<!-- source: a233100f -->
 
 Ein KI-Werkzeug, das mit dem MCP-Server verbunden ist, kann Ihre Dokumente, die Notizen eines Dokuments und Ihre Kodex-Einträge als Ressourcen an eine Konversation anhängen. In Claude Code tippen Sie `@` und wählen `caotang`; in Cursor verwenden Sie die Ressourcenauswahl. Was Sie anhängen, ist der ganze Text, keine gekürzte Kopie. Ein Dokument über 2 MiB wird abgelehnt und sagt das, und es wird niemals gekürzt.
 

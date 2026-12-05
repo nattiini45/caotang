@@ -12,8 +12,12 @@
           "anchor": "ihre-arbeit-und-wo-sie-lebt"
         },
         "projects": {
-          "hash": "d320c708",
+          "hash": "7639155a",
           "anchor": "projekte"
+        },
+        "choosing-a-hall": {
+          "hash": "d11aaa69",
+          "anchor": "eine-stube-wählen"
         },
         "the-binder": {
           "hash": "8d367f45",
@@ -142,6 +146,10 @@
         "keyboard": {
           "hash": "df4fccdd",
           "anchor": "tastatur"
+        },
+        "attaching-your-writing-in-an-ai-tool": {
+          "hash": "a233100f",
+          "anchor": "eigene-texte-in-einem-ki-werkzeug-anhängen"
         },
         "bringing-existing-writing-in-through-the-mcp-server": {
           "hash": "e7e96b17",
