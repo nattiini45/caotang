@@ -1181,23 +1181,19 @@ function validateCodex(
         delete entryNode.citation;
       } else {
         const c = citation as Record<string, unknown>;
-        for (const field of ['bibliographyKey', 'type', 'title', 'publisher'] as const) {
+        // Each field against the shape it is written as, so one table carries the six and their three messages.
+        for (const [field, fits, expected] of [
+          ['bibliographyKey', (value: unknown) => typeof value === 'string', 'a string'],
+          ['type', (value: unknown) => typeof value === 'string', 'a string'],
+          ['title', (value: unknown) => typeof value === 'string', 'a string'],
+          ['publisher', (value: unknown) => typeof value === 'string', 'a string'],
+          ['year', (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value), 'a whole year'],
+          ['authors', (value: unknown) => Array.isArray(value) && value.every((author) => typeof author === 'string'), 'a list of names'],
+        ] as const) {
           const value = c[field];
-          if (value !== undefined && value !== null && typeof value !== 'string') {
-            warn(`${at}.citation.${field}`, 'expected a string; the field was ignored');
-            delete c[field];
-          }
-        }
-        if (c['year'] !== undefined && c['year'] !== null && (typeof c['year'] !== 'number' || !Number.isSafeInteger(c['year']))) {
-          warn(`${at}.citation.year`, 'expected a whole year; the field was ignored');
-          delete c['year'];
-        }
-        const authors = c['authors'];
-        if (authors !== undefined && authors !== null) {
-          if (!Array.isArray(authors) || authors.some((author) => typeof author !== 'string')) {
-            warn(`${at}.citation.authors`, 'expected a list of names; the field was ignored');
-            delete c['authors'];
-          }
+          if (value === undefined || value === null || fits(value)) continue;
+          warn(`${at}.citation.${field}`, `expected ${expected}; the field was ignored`);
+          delete c[field];
         }
         // A line every field of which was dropped is no line: omitted, so an entry is byte-identical to one that never had one.
         if (Object.keys(c).length === 0) delete entryNode.citation;

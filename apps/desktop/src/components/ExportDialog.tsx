@@ -915,7 +915,7 @@ export function ExportDialog({
                   ))}
                 </select>
                 <p className="export-option-help">
-                  <Trans>A body's [@key] becomes a citation in the style you pick, and the works it cites are listed under a bibliography at the end. A key that names no source entry is named in the compile log.</Trans>
+                  <Trans>Each [@key] becomes a citation in this style, and the works it cites are listed at the end. A key that names no source is named in the compile log.</Trans>
                 </p>
               </label>
             ) : null}

@@ -3896,11 +3896,6 @@ msgstr "a batch takes at most {TIMELINE_OPS_MAX} changes"
 msgid "A binder document or folder"
 msgstr "A binder document or folder"
 
-#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/components/ExportDialog.tsx
-msgid "A body's [@key] becomes a citation in the style you pick, and the works it cites are listed under a bibliography at the end. A key that names no source entry is named in the compile log."
-msgstr "A body's [@key] becomes a citation in the style you pick, and the works it cites are listed under a bibliography at the end. A key that names no source entry is named in the compile log."
-
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #: apps/desktop/src/components/AgentQueue.tsx
 msgid "A card is waiting for your decision. Your note: <0><1/></0>"
@@ -9570,6 +9565,11 @@ msgstr "Duration in days"
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Duration, seconds"
 msgstr "Duration, seconds"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
+msgid "Each [@key] becomes a citation in this style, and the works it cites are listed at the end. A key that names no source is named in the compile log."
+msgstr "Each [@key] becomes a citation in this style, and the works it cites are listed at the end. A key that names no source is named in the compile log."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx

@@ -1544,72 +1544,47 @@ function validateCodexOp(
     push(invalid(`caseSensitive must be a boolean, got ${typeof caseSensitive}`, undefined, 'caseSensitive'));
   }
 
-  // halls.md §4.3, csl.md §14: a `source` entry's bibliography line. Each key is the type the entry stores, and `null` clears it, as a
-  // details patch does. Only the shape and the lengths are checked here; whether the style can render a given item type is the
+  // halls.md §4.3, csl.md §14: a `source` entry's bibliography line, each field checked against the type the entry stores and `null`
+  // clearing it, as a details patch does. Only shape and length are checked here; whether a style can render an item type is the
   // compile's business, and it says so rather than refusing the entry.
   const citation = op['citation'];
   if (citation !== undefined && citation !== null) {
     if (!isRecord(citation)) {
       push(invalid('citation must be an object of the fields it sets, or null to clear them', undefined, 'citation'));
     } else {
-      const undeclaredCitation = Object.keys(citation).filter((key) => !(CITATION_FIELDS as readonly string[]).includes(key));
-      if (undeclaredCitation.length > 0) {
+      const undeclared = Object.keys(citation).filter((field) => !(CITATION_FIELDS as readonly string[]).includes(field));
+      if (undeclared.length > 0) {
         push(invalid(
-          `${undeclaredCitation.map((key) => `"${key}"`).join(', ')} ${undeclaredCitation.length === 1 ? 'is' : 'are'} not a citation field`,
+          `${undeclared.map((field) => `"${field}"`).join(', ')} ${undeclared.length === 1 ? 'is' : 'are'} not a citation field`,
           `a source's citation carries only: ${CITATION_FIELDS.join(', ')}`,
-          `citation.${undeclaredCitation[0]}`,
+          `citation.${undeclared[0]}`,
         ));
       }
-      const key = citation['bibliographyKey'];
-      if (key !== undefined && key !== null) {
-        if (typeof key !== 'string' || key.trim() === '') {
-          push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(key)}`, 'a key is what [@key] names, so it cannot be blank', 'citation.bibliographyKey'));
-        } else if (!CITATION_KEY_PATTERN.test(key.trim())) {
-          push(invalid(
-            `citation.bibliographyKey "${key}" holds a character a citation cannot name`,
-            'a key is letters, digits and _ : . # $ % & + ? < > ~ / - only, so it can be written inside [@key]',
-            'citation.bibliographyKey',
-          ));
-        }
+      const textFields = { bibliographyKey: CITATION_KEY_PATTERN, type: CITATION_ITEM_TYPES, title: null, publisher: null } as const;
+      for (const [field, expect] of Object.entries(textFields)) {
+        const value = citation[field];
+        if (value === undefined || value === null) continue;
+        const at = `citation.${field}`;
+        if (typeof value !== 'string') push(invalid(`citation.${field} must be a string or null, got ${showValue(value)}`, undefined, at));
+        else if (expect === CITATION_ITEM_TYPES) {
+          if (!CITATION_ITEM_TYPES.includes(value)) push(invalid(`citation.type must be one of ${CITATION_ITEM_TYPES.join(', ')}, got ${showValue(value)}`, 'leave it out for book', at));
+        } else if (expect === CITATION_KEY_PATTERN) {
+          if (value.trim() === '') push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(value)}`, 'a key is what [@key] names, so it cannot be blank', at));
+          else if (!CITATION_KEY_PATTERN.test(value.trim())) push(invalid(`citation.bibliographyKey "${value}" holds a character a citation cannot name`, 'a key is letters, digits and _ : . # $ % & + ? < > ~ / - only, so it can be written inside [@key]', at));
+        } else if ([...value].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.${field} is ${[...value].length} characters, limit ${CITATION_TEXT_MAX}`, undefined, at));
       }
-      const type = citation['type'];
-      if (type !== undefined && type !== null && (typeof type !== 'string' || !CITATION_ITEM_TYPES.includes(type))) {
-        push(invalid(
-          `citation.type must be one of ${CITATION_ITEM_TYPES.join(', ')}, got ${showValue(type)}`,
-          `pass one of ${CITATION_ITEM_TYPES.join(', ')}, or leave it out for book`,
-          'citation.type',
-        ));
+      const year = citation['year'];
+      if (year !== undefined && year !== null && (!Number.isSafeInteger(year) || (year as number) < CITATION_YEAR_MIN || (year as number) > CITATION_YEAR_MAX)) {
+        push(invalid(`citation.year must be a whole year from ${CITATION_YEAR_MIN} to ${CITATION_YEAR_MAX}, got ${showValue(year)}`, undefined, 'citation.year'));
       }
       const authors = citation['authors'];
       if (authors !== undefined && authors !== null) {
-        if (!Array.isArray(authors) || authors.some((author) => typeof author !== 'string')) {
-          push(invalid('citation.authors must be a list of names, or null to clear it', undefined, 'citation.authors'));
-        } else if (authors.length > CITATION_AUTHORS_MAX) {
-          push(limitExceeded(`citation.authors holds ${authors.length} names, limit ${CITATION_AUTHORS_MAX}`, 'cite the names that carry the work, not every contributor', 'citation.authors'));
-        } else {
-          for (const [i, author] of authors.entries()) {
-            if ((author as string).trim() === '') push(invalid(`citation.authors[${i}] is blank`, 'an author is a name; drop the row instead', `citation.authors[${i}]`));
-            else if ([...(author as string)].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.authors[${i}] is longer than ${CITATION_TEXT_MAX} characters`, undefined, `citation.authors[${i}]`));
-          }
-        }
-      }
-      const year = citation['year'];
-      if (year !== undefined && year !== null) {
-        if (!Number.isSafeInteger(year) || (year as number) < CITATION_YEAR_MIN || (year as number) > CITATION_YEAR_MAX) {
-          push(invalid(
-            `citation.year must be a whole year from ${CITATION_YEAR_MIN} to ${CITATION_YEAR_MAX}, got ${showValue(year)}`,
-            undefined,
-            'citation.year',
-          ));
-        }
-      }
-      for (const text of ['title', 'publisher'] as const) {
-        const value = citation[text];
-        if (value === undefined || value === null) continue;
-        if (typeof value !== 'string') push(invalid(`citation.${text} must be a string or null, got ${showValue(value)}`, undefined, `citation.${text}`));
-        else if ([...value].length > CITATION_TEXT_MAX) {
-          push(limitExceeded(`citation.${text} is ${[...value].length} characters, limit ${CITATION_TEXT_MAX}`, undefined, `citation.${text}`));
-        }
+        if (!Array.isArray(authors) || authors.some((author) => typeof author !== 'string')) push(invalid('citation.authors must be a list of names, or null to clear it', undefined, 'citation.authors'));
+        else if (authors.length > CITATION_AUTHORS_MAX) push(limitExceeded(`citation.authors holds ${authors.length} names, limit ${CITATION_AUTHORS_MAX}`, 'cite the names that carry the work, not every contributor', 'citation.authors'));
+        else authors.forEach((author, i) => {
+          if (author.trim() === '') push(invalid(`citation.authors[${i}] is blank`, 'an author is a name; drop the row instead', `citation.authors[${i}]`));
+          else if ([...author].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.authors[${i}] is longer than ${CITATION_TEXT_MAX} characters`, undefined, `citation.authors[${i}]`));
+        });
       }
     }
   }

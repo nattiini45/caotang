@@ -336,7 +336,7 @@ function recipeOptionsOf(value: unknown): Result<RecipeOptionsParams | undefined
     if (!isCitationStyleId(citationStyle)) {
       return invalid(
         `params.options.citationStyle must be one of ${CITATION_STYLE_IDS.join(', ')}, got ${showValue(citationStyle)}`,
-        `pass one of ${CITATION_STYLE_IDS.join(', ')}, or leave it out and the citations keep their [@key] brackets`,
+        'leave it out and the citations keep their [@key] brackets',
         'options.citationStyle',
       );
     }

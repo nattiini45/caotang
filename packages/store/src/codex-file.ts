@@ -190,7 +190,7 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
     } catch {
       value = undefined;
     }
-    if (value === undefined) coercions.push(`front matter ${name} must be a JSON object; ${name === 'citation' ? 'the citation line' : name} ${name === 'citation' ? 'was' : 'were'} not recovered`);
+    if (value === undefined) coercions.push(`front matter ${name} must be a JSON object; ${name} was not recovered`);
     return value;
   };
   const details = objectField<Record<string, unknown>>('details', isCodexDetailObject);

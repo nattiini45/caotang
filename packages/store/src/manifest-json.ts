@@ -247,16 +247,10 @@ function source(source: CodexEntry['sources'][number]): string {
 }
 
 /** A `source` entry's bibliography line (halls.md §4.3, csl.md §14), each key written only when it is set. */
-function citationFields(citation: CodexCitation): [string, string][] {
-  const fields: [string, string][] = [];
-  if (typeof citation.bibliographyKey === 'string') fields.push(['bibliographyKey', str(citation.bibliographyKey, 'codex.citation.bibliographyKey')]);
-  if (typeof citation.type === 'string') fields.push(['type', str(citation.type, 'codex.citation.type')]);
-  if (citation.authors !== undefined && citation.authors.length > 0) fields.push(['authors', inlineArray(citation.authors, 'codex.citation.authors')]);
-  if (typeof citation.year === 'number') fields.push(['year', scalar(citation.year, 'codex.citation.year')]);
-  if (typeof citation.title === 'string') fields.push(['title', str(citation.title, 'codex.citation.title')]);
-  if (typeof citation.publisher === 'string') fields.push(['publisher', str(citation.publisher, 'codex.citation.publisher')]);
-  return fields;
-}
+const citationFields = (citation: CodexCitation): [string, string][] =>
+  (Object.entries(citation) as [keyof CodexCitation, unknown][])
+    .filter(([key, value]) => (key === 'authors' ? Array.isArray(value) && value.length > 0 : key === 'year' ? typeof value === 'number' : typeof value === 'string'))
+    .map(([key, value]) => [key, key === 'authors' ? inlineArray(value as string[], `codex.citation.${key}`) : key === 'year' ? scalar(value as number, `codex.citation.${key}`) : str(value as string, `codex.citation.${key}`)]);
 
 function codexEntry(c: CodexEntry): string {
   const pairs: [string, string][] = [
