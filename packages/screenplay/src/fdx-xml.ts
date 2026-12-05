@@ -77,7 +77,7 @@ function isSpace(ch: string | undefined): boolean {
 
 /** Reads `name="value"` and `name='value'` pairs from the inside of a start tag. */
 function attributesOf(source: string, from: number, to: number): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null) as Record<string, string>;
   let at = from;
   while (at < to) {
     while (at < to && (isSpace(source[at]) || source[at] === '/')) at += 1;
