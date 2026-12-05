@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { openFolder, type ImportArchive } from '@caotang/import-read/zip';
 
@@ -30,7 +31,7 @@ function flatten(nodes: readonly ScrivenerNode[]): ScrivenerNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children)]);
 }
 
-const fixture = new URL('./fixtures/ScrivenerTesting.scriv', import.meta.url).pathname;
+const fixture = fileURLToPath(new URL('./fixtures/ScrivenerTesting.scriv', import.meta.url));
 
 describe('readScrivener', () => {
   it('reads a Scrivener 3 binder with nested folders, text, metadata and losses', async () => {
