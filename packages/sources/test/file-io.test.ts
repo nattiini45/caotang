@@ -190,13 +190,16 @@ describe('sources.json artifact storage', () => {
     expect(result.notices[0]?.code).toBe('foreign-file');
   });
 
-  it('loads a non-list shelf field read-only because saving it would drop the value', async () => {
+  it('loads a non-list shelf field but refuses its save because saving it would drop the value', async () => {
     const fs = new MemoryFs();
     fs.files.set('sources.json', JSON.stringify({ version: 1, sources: { future: true }, annotations: [] }));
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'loaded', writable: false });
     expect(result.notices[0]?.message).toMatch(/not a list/);
-    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'unpreservable' });
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: expect.not.stringMatching(/read-only/),
+    });
   });
 
   it('keeps a restored snapshot read-only when its shelf field is not a list', async () => {
@@ -243,14 +246,17 @@ describe('sources.json artifact storage', () => {
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
   });
 
-  it('loads a non-list annotations field read-only because saving it would drop the value', async () => {
+  it('loads a non-list annotations field but refuses its save because saving it would drop the value', async () => {
     const fs = new MemoryFs();
     const original = JSON.stringify({ version: 1, sources: [], annotations: { future: true } });
     fs.files.set('sources.json', original);
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'loaded', writable: false });
     expect(result.notices[0]?.message).toMatch(/not a list/);
-    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'unpreservable' });
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: expect.not.stringMatching(/read-only/),
+    });
     expect(fs.files.get('sources.json')).toBe(original);
   });
 });
