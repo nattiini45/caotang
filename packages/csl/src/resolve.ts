@@ -10,6 +10,7 @@ import { findCitations, type CitationMark } from './citations.js';
 import { renderDocument, type CitationRequest, type DocumentRender } from './document.js';
 import type { LocaleSources } from './locale-set.js';
 import type { Style } from './style.js';
+import { ITEM_TYPES } from './vocabulary.js';
 
 /** One codex `source` entry as the citation engine sees it. */
 export interface CitationSource {
@@ -72,11 +73,20 @@ function nameOf(text: string): CslName {
   return { family, given: words.slice(0, -1).join(' ') };
 }
 
+/**
+ * The CSL type a source's own type becomes. A name the codex table maps is mapped; a CSL type the codex offers as it stands
+ * is kept, so a legal source's branch in a style can fire; anything else is a book, which is what the codex's default is.
+ */
+function cslTypeOf(source: CitationSource): string {
+  const written = String(source['genre'] ?? source.type ?? 'book');
+  return CSL_TYPE_FOR_CODEX[written] ?? (ITEM_TYPES.has(written) ? written : 'book');
+}
+
 /** The CSL-JSON one entry becomes; the item model reads it back, so one refusal path covers both a file and the codex. */
 function itemJsonOf(source: CitationSource): Record<string, unknown> {
   const item: Record<string, unknown> = {
     id: source.bibliographyKey ?? source.entryId,
-    type: CSL_TYPE_FOR_CODEX[String(source['genre'] ?? source.type ?? 'book')] ?? (source.type === 'article-journal' ? 'article-journal' : 'book'),
+    type: cslTypeOf(source),
     title: source.title ?? source.name,
   };
   const authors = (source.authors ?? []).filter((author) => author.trim() !== '').map(nameOf);

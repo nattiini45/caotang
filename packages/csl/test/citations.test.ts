@@ -78,6 +78,17 @@ describe('findCitations and code', () => {
     expect(findCitations('```\n[@key]\n```\nthen [@other]').map((mark) => mark.key)).toEqual(['other']);
   });
 
+  it('closes a fence on a line of its own backticks, even a longer one, and never leaves stray backticks', () => {
+    // A closing fence may be longer than its opener; the whole of it is consumed, so the text after it is read.
+    expect(findCitations('```\n[@a]\n````\nthen [@b]').map((mark) => mark.key)).toEqual(['b']);
+    // A shorter run does not close a longer opener, so its contents stay code.
+    expect(findCitations('````\n[@a]\n```\nthen [@b]').map((mark) => mark.key)).toEqual([]);
+    // A line that opens with backticks but carries text after them is a code span, never a fence: the body after it is read.
+    expect(findCitations('```code``` and [@a]\n').map((mark) => mark.key)).toEqual(['a']);
+    // A line of backticks with text after it closes nothing, so the block runs on to the next real fence.
+    expect(findCitations('```\n[@a]\n``` x\n[@c]\n```\nthen [@b]').map((mark) => mark.key)).toEqual(['b']);
+  });
+
   it('leaves a bracket that holds two keys as the writer wrote it, since this build reads one citation per bracket', () => {
     expect(findCitations('[@a @b]')).toEqual([]);
     expect(findCitations('[@a; @b]')).toEqual([]);

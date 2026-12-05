@@ -462,13 +462,15 @@ export const BUDGET = {
   // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
   // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
   // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
-  // H-11c (csl.md §14), measured at 9,759,962 bytes on the merge of main after H-3, H-6 and H-4 (H-4's own measurement was
-  // 9,691,500): the new on-use `csl` chunk is 52.9 kB raw (16.9 kB gzip) of the 68.5 kB this change adds, and the rest is the
-  // export seam in `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB), the `vendor-store` growth above and the shared
-  // `xml` reader, which the engine reads its style and locale files through and which keeps a chunk of its own. Optimisations
-  // checked: the engine is a chunk of its own loaded only when a compile resolves a style (never by the entry, and the style files
-  // are fetched assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. One ceiling for the
-  // merged tree, H-11c's measurement plus about 1%, rounded up to the thousand, which also covers H-4's. [bundle-raise rule 2026-12-04]
+  // H-11c (csl.md §14), measured at 9,760,265 bytes on the merge of main after H-3, H-6 and H-4 (H-4 alone measured 9,691,500
+  // with its raise to 9,786,000): the new on-use `csl` chunk is 53.2 kB raw (17.0 kB gzip) of the 68.8 kB this change adds, and
+  // the rest is the export seam in `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB) and the `vendor-store` growth
+  // above with the shared `xml` reader, which the engine reads its style and locale files through and which keeps a chunk of its
+  // own. Optimisations checked: the engine is a chunk of its own loaded only when a compile resolves a style (never by the entry,
+  // and the style files are fetched assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. One
+  // ceiling covers the merged tree: H-11c's 9,760,265 plus about 1% is 9,857,868, rounded down to the thousand, 9,857,000; the
+  // 9,828,000 written is H-4's 9,786,000 plus about 1% (9,883,860) rounded down, which is larger and already agreed, so it is kept
+  // rather than lowered under a sibling's raise. [bundle-raise rule 2026-12-04]
   // The hall chooser (halls.md §5.3, #418) measured at 9,691,500 bytes with its review fixes: the `hall-chooser-lazy` chunk (6,773 B raw)
   // holds the chips, its own catalogue and the one `hall.apply` its create commits, and it reads a definition through `app/hall-model.ts`,
   // the reader the shells' live order already uses, so there is one definition reader and not two (that reader's parser is in the shared
@@ -486,10 +488,10 @@ export const BUDGET = {
   // `window-manager` is the windowed desktop (window-manager.md §11): 59.7 kB raw measured at #986, capped at that plus about 10%.
   // W-2 (#987) adds the saved layout and the chunk now carries its own English catalogue (i18n.md §3.3): 66.7 kB raw, capped at that plus about 1%.
   // `csl` is the citation engine (csl.md §14, halls.md §8.1): the style reader, the processor, the item model and the `[@key]` seam,
-  // 52,942 bytes raw measured at H-11c on the rebase onto main (16.9 kB gzip), loaded only when a compile's recipe names a citation
-  // style. It reads a style through the shared `xml` chunk rather than carrying the reader, which is 11,251 bytes of its own. The six style files
-  // and the two locale files are fetched assets rather than JavaScript, so they touch no cap. The cap is that measurement plus about
-  // 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
+  // 53,242 bytes raw measured at H-11c on the merge with main (17.0 kB gzip), loaded only when a compile's recipe names a citation
+  // style. It reads a style through the shared `xml` chunk rather than carrying the reader, which is 11,251 bytes of its own. The six
+  // style files and the two locale files are fetched assets rather than JavaScript, so they touch no cap. The cap is that measurement
+  // plus about 1% (53,774), rounded up to the thousand. [bundle-raise rule 2026-12-04]
   // `hall-chooser-lazy` is the hall chooser (halls.md §5.3): the chips, its catalogue and the one `hall.apply` its create commits, 6,773 B
   // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
   // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared

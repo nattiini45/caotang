@@ -62,14 +62,20 @@ export function findCitations(markdown: string): CitationMark[] {
   while (index < markdown.length) {
     const char = markdown[index];
     if (char === '`') {
-      // A code span runs to the next run of backticks of the same length; a fence to its closing fence.
+      // A code span runs to the next run of backticks of the same length; a fence to its closing fence, which is a line that
+      // holds a run of at least the opener's length and nothing after it.
       const run = /^`+/.exec(markdown.slice(index))?.[0] ?? '`';
-      if (run.length >= 3 && (index === 0 || markdown[index - 1] === '\n')) {
+      const atLineStart = index === 0 || markdown[index - 1] === '\n';
+      // Text after an opener on its own line is not an info string here: such a line is a code span, not a fence, so a writer's
+      // inline example never opens one.
+      const lineEnd = markdown.indexOf('\n', index);
+      const alone = (lineEnd === -1 ? markdown.slice(index + run.length) : markdown.slice(index + run.length, lineEnd)).trim() === '';
+      if (run.length >= 3 && atLineStart && alone) {
         // A fence opens only when its closing fence is there: an inline run of three backticks at the start of a line is a code
         // span, and reading it as an unclosed fence would skip the rest of the body and its citations.
-        const closing = markdown.indexOf(`\n${run}`, index);
+        const closing = closingFence(markdown, index + run.length, run.length);
         if (closing !== -1) {
-          index = closing + run.length + 1;
+          index = closing;
           continue;
         }
       }
@@ -86,6 +92,24 @@ export function findCitations(markdown: string): CitationMark[] {
     index = mark.end;
   }
   return found;
+}
+
+/**
+ * The offset just past the line that closes a fence opened with `length` backticks, or -1 when no line closes it. A closing
+ * fence is a line of backticks at least as long as the opener, twice the opener's length at most (CommonMark: a longer run
+ * closes a shorter fence, but a body that keeps opening and closing beyond that is treated as an open fence, so its code
+ * stays code).
+ */
+function closingFence(markdown: string, from: number, length: number): number {
+  let line = markdown.indexOf('\n', from - 1);
+  while (line !== -1) {
+    const start = line + 1;
+    const end = markdown.indexOf('\n', start);
+    const text = (end === -1 ? markdown.slice(start) : markdown.slice(start, end)).trimEnd();
+    if (text.length >= length && text.length <= length * 2 && /^`+$/.test(text)) return end === -1 ? markdown.length : end;
+    line = end;
+  }
+  return -1;
 }
 
 function readCitation(markdown: string, start: number): CitationMark | null {

@@ -84,6 +84,15 @@ describe('sourceIndex', () => {
     expect(index.byKey.size).toBe(0);
   });
 
+  it('keeps any CSL item type the codex writes as it stands, and falls back to book only for a name that is neither', () => {
+    const index = sourceIndex([
+      { entryId: 'c_soft', name: 'A made-up program', bibliographyKey: 'soft2022', type: 'software' },
+      { entryId: 'c_odd', name: 'A made-up thing', bibliographyKey: 'odd2023', type: 'made-up-type' },
+    ]);
+    expect(index.byKey.get('soft2022')?.type).toBe('software');
+    expect(index.byKey.get('odd2023')?.type).toBe('book');
+  });
+
   it('keeps a source stored with a CSL-native legal type as that type, so a legal style’s branch can fire', () => {
     const index = sourceIndex([
       { entryId: 'c_case', name: 'A made-up case', bibliographyKey: 'case2020', type: 'legal_case' },
