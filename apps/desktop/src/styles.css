@@ -2373,6 +2373,7 @@ dialog.confirm:has(.folder-file-preview) {
 
 .new-project {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
 }

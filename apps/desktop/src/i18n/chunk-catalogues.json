@@ -36,5 +36,13 @@
       "apps/desktop/src/components/shell/windows/window-frame.tsx",
       "apps/desktop/src/components/shell/windows/home-desktop.tsx"
     ]
+  },
+  {
+    "name": "hall-chooser",
+    "include": [
+      "apps/desktop/src/halls/hall-chooser-lazy.tsx",
+      "apps/desktop/src/halls/HallChooser.tsx",
+      "apps/desktop/src/halls/apply-hall.ts"
+    ]
   }
 ]

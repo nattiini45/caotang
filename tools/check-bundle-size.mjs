@@ -462,13 +462,21 @@ export const BUDGET = {
   // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
   // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
   // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
-  // H-11c (csl.md §14), measured at 9,749,880 bytes on the rebase onto main after H-3 and H-6: the new on-use `csl` chunk is
+  // H-11c (csl.md §14), measured at 9,749,880 bytes on the rebase onto main after H-3, H-6 and H-4: the new on-use `csl` chunk is
   // 52.9 kB raw (16.9 kB gzip) of the 67.8 kB this change adds over main's 9,682.1 kB, and the rest is the export seam in
   // `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB), the `vendor-store` growth above and the shared `xml` reader,
   // which the engine reads its style and locale files through and which keeps a chunk of its own. Optimisations checked: the
   // engine is a chunk of its own loaded only when a compile resolves a style (never by the entry, and the style files are fetched
   // assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. The ceiling is that measurement plus
   // about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
+  // The hall chooser (halls.md §5.3, #418) measured at 9,691,500 bytes with its review fixes: the `hall-chooser-lazy` chunk (6,773 B raw)
+  // holds the chips, its own catalogue and the one `hall.apply` its create commits, and it reads a definition through `app/hall-model.ts`,
+  // the reader the shells' live order already uses, so there is one definition reader and not two (that reader's parser is in the shared
+  // `src` chunk). Optimisations tried first: the chooser and its apply are one chunk behind one lazy import (two chunks cost 4.5 kB more
+  // and each needed the parser); the definition reader is shared with the shells rather than copied; the stylesheet travels with the chunk,
+  // so the entry stylesheet does not move; and hall definitions are fetched assets, so no definition is in any chunk. The first load is
+  // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. The ceiling is the measurement plus
+  // about 1%. [bundle-raise rule 2026-12-04]
   totalJs: 9_828_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
@@ -482,7 +490,11 @@ export const BUDGET = {
   // style. It reads a style through the shared `xml` chunk rather than carrying the reader, which is 11,251 bytes of its own. The six style files
   // and the two locale files are fetched assets rather than JavaScript, so they touch no cap. The cap is that measurement plus about
   // 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, csl: 53_500 },
+  // `hall-chooser-lazy` is the hall chooser (halls.md §5.3): the chips, its catalogue and the one `hall.apply` its create commits, 6,773 B
+  // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
+  // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared
+  // `src` chunk rather than in a second copy here; the cap is the measurement plus about 1%.
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 53_500 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

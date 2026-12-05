@@ -85,6 +85,10 @@ export interface CaotangTestHook {
   codex(): readonly { readonly id: string; readonly name: string; readonly type: string; readonly attachments: readonly string[]; readonly visualRefs?: readonly string[]; readonly relations?: readonly { readonly targetId: string }[] }[];
   /** Timeline declarations by document id, as the coherence file holds them. */
   sceneMeta(): Readonly<Record<string, unknown>>;
+  /** The hall the manifest holds (halls.md §4.1), or `null` for a project that has none. */
+  hall(): { readonly id: string; readonly version: number; readonly starter?: string } | null;
+  /** The project's own words for codex types (halls.md §4.1). */
+  codexTypeLabels(): Readonly<Record<string, string>>;
 }
 
 export interface PicturesRow {
@@ -158,6 +162,11 @@ export function installTestHook(current: () => ProjectSession | null): void {
     projectId: () => current()?.projectId ?? null,
     codex: () => (current()?.state.manifest.codex ?? []).map((entry) => ({ id: entry.id, name: entry.name, type: entry.type, attachments: [...entry.attachments], ...(entry.visualRefs === undefined ? {} : { visualRefs: [...entry.visualRefs] }), ...(entry.relations === undefined ? {} : { relations: (entry.relations as readonly { targetId: string }[]).map((relation) => ({ targetId: relation.targetId })) }) })),
     sceneMeta: () => ({ ...(current()?.state.coherence?.sceneMeta ?? {}) }),
+    hall: () => {
+      const hall = current()?.state.manifest.hall;
+      return hall === undefined ? null : { id: hall.id, version: hall.version, ...(hall.starter === undefined ? {} : { starter: hall.starter }) };
+    },
+    codexTypeLabels: () => ({ ...(current()?.state.manifest.codexTypeLabels ?? {}) }),
     pictures: () => {
       const manifest = current()?.state.manifest;
       return {

@@ -1,0 +1,88 @@
+/* The hall choice in Home's New project form (halls.md §5.3): a radio group of cards, Blank first. The form wraps (`.new-project` in
+   styles.css), so the name field and the create button keep the row they had and the chips take one of their own under them: the
+   fieldset is the last thing in the form and takes the full width, which is what lets a chip be a card rather than a squeezed caption. */
+.hall-chooser {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hall-chooser legend {
+  padding: 0;
+  margin-block-end: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.hall-chooser-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.hall-chip {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  cursor: pointer;
+}
+
+.hall-chip.is-chosen {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The radio is invisible and covers the card, so the card is the control the writer aims at and the target size is the card's, not a
+   pushed-away dot's (WCAG 2.5.8); the card's own ring shows the keyboard focus. */
+.hall-chip input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.hall-chip:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Classic's `label > span` is a small muted caption above its field, and Modern's control kit sets a label row's own line box; a chip's
+   name and its detail are the two lines of one card, so both are stated here rather than inherited from either. The name takes the
+   shell's own label size, which is what makes a chip read as one control in Classic and in Modern. */
+.hall-chip > .hall-chip-name {
+  display: block;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.hall-chip > .hall-chip-detail {
+  display: block;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.hall-starter {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
+.hall-note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  max-inline-size: 66ch;
+}

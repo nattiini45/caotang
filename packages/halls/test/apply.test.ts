@@ -116,6 +116,18 @@ describe('hall.apply', () => {
     expect(plan.params.nodes?.[0]?.title).toBe('Introduction');
   });
 
+  it('names the page the writer reads first, and only when the starter has one', () => {
+    const thesis = thesisPlan('en');
+    expect(thesis.startHereTitle).toBe('Start here');
+    // It is the last node of the plan, placed in research, so the caller finds the node the command reported by its index.
+    const last = thesis.params.nodes?.at(-1);
+    expect([last?.type, last?.title, last?.place]).toEqual(['document', 'Start here', 'research']);
+    expect(last?.body).toContain('Write your research question');
+    const essay = planHallApply(hall('study'), 'essay', { language: 'en', hasInstructions: false });
+    if (!essay.ok) throw new Error(essay.message);
+    expect(essay.plan.startHereTitle).toBeUndefined();
+  });
+
   it('is refused to the agent', () => {
     const b = bus('en-US');
     const before = bytes(b.state);

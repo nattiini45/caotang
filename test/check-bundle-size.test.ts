@@ -187,6 +187,8 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
   it('holds Modern’s caps in the real budget: 70 kB of JS and 98.3 kB of CSS after the storage banner’s own row, within 37 kB gzip of Classic', () => {
     expect(BUDGET.lazy?.['modern-shell']).toBe(70_000);
     expect(BUDGET.lazy?.['window-manager']).toBe(67_400);
+    expect(BUDGET.lazy?.['hall-chooser-lazy']).toBe(6_840);
+    expect(BUDGET.lazy?.csl).toBe(53_500);
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
@@ -200,10 +202,6 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.allow['package-shared']).toBe(535_000);
     expect(BUDGET.allow['vendor-store']).toBe(736_000);
     expect(BUDGET.initialGzip).toBe(1_127_000);
-  });
-
-  it('caps the citation engine’s own lazy chunk, which no first load reaches (csl.md §14)', () => {
-    expect(BUDGET.lazy?.csl).toBe(53_500);
   });
 });
 
