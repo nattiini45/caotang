@@ -264,7 +264,7 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
     return;
   }
   if (unpreservable(parsed)) {
-    throw new SourceStorageError('read-only', 'sources.json is read-only because it was replaced by a shelf this one cannot save without dropping a value, and it cannot be saved over.');
+    throw new SourceStorageError('unpreservable', 'sources.json was replaced by a shelf this one cannot save without dropping a value, and it cannot be saved over.');
   }
   const oldest = sourcesSnapshotFile(SOURCES_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);

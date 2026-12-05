@@ -214,7 +214,10 @@ describe('sources.json artifact storage', () => {
     const loaded = await loadSources(fs);
     const nonList = JSON.stringify({ version: 1, sources: [], annotations: { future: true } });
     fs.files.set('sources.json', nonList);
-    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: expect.not.stringMatching(/read-only/),
+    });
     expect(fs.files.get('sources.json')).toBe(nonList);
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
   });
@@ -247,7 +250,7 @@ describe('sources.json artifact storage', () => {
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'loaded', writable: false });
     expect(result.notices[0]?.message).toMatch(/not a list/);
-    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'unpreservable' });
     expect(fs.files.get('sources.json')).toBe(original);
   });
 });
