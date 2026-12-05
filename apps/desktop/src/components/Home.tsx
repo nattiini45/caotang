@@ -58,6 +58,7 @@ import { RecoveryDialog } from './RecoveryDialog.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
 import { interfaceLocale } from '../i18n/locale.js';
 import type { HallChoice } from '../halls/chooser-model.js';
+import type { ProjectSession } from '../app/session.js';
 import './project-rename.css';
 import './home-opening.css';
 
@@ -246,17 +247,28 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
     event.preventDefault();
     if (newProjectIme.takesSubmit()) return;
     void run('creating', async () => {
+      // A hall that only set the manifest key and did nothing else would be worse than none, so the create applies it here — on the
+      // browser path and the folder path alike, since the chips show in both forms.
+      const chosen = hall;
+      const apply = async (session: ProjectSession): Promise<readonly string[]> =>
+        chosen === null ? [] : await (await import('../halls/hall-chooser-lazy.js')).applyChosenHall(session, chosen);
       if (native) {
         const folder = await pickNativeFolder('empty');
         if (folder === null) return;
-        settleOpen(await createNativeProject(store, folder, name));
-        setName('');
+        const outcome = await createNativeProject(store, folder, name);
+        if (outcome.kind === 'opened') {
+          const notices = await apply(outcome.opened.session);
+          setName('');
+          setHall(null);
+          settleOpen({ ...outcome, opened: { ...outcome.opened, notices: [...outcome.opened.notices, ...notices] } });
+          return;
+        }
+        settleOpen(outcome);
         return;
       }
       const session = await createProject(store, name);
       setName('');
-      // A hall that only set the manifest key and did nothing else would be worse than none: the create commits its apply here.
-      const noticed = hall === null ? [] : await (await import('../halls/hall-chooser-lazy.js')).applyChosenHall(session, hall);
+      const noticed = await apply(session);
       setHall(null);
       onOpened({ session, notices: noticed, droppedFields: [], copiedFrom: null });
     }, 'create');

@@ -664,7 +664,7 @@ Defaults the design takes for itself, not forks. None of them is worth a decisio
 2. **`hall` and `codexTypeLabels` sit after `agent`, before `timeline`** in the serializer, and are written only when present.
 3. **Hall content follows the project language**, not the interface language, exactly as content titles do (`defaultTitleOf`); a missing language falls back to `en` with a line in the preview.
 4. **Hall JSON lives in `apps/desktop/public/halls/`**, served from the app's own origin, excluded from asset inlining, so `default-src 'self'` and the Electron `app://caotang` scheme are untouched.
-5. **The chooser is `hall-chooser-lazy`**, with a named `BUDGET.lazy` cap (15,950 B); a hall adds no allow-list entry and no first-load module beyond Home's own lazy loader, and `initialGzip` does not move.
+5. **The chooser is `hall-chooser-lazy`**, with a named `BUDGET.lazy` cap (6,650 B); a hall adds no allow-list entry and no first-load module beyond Home's own lazy loader, and `initialGzip` does not move.
 6. **The apply is `issuedBy: 'user'` only** and no agent tool reaches it; the hall key is never written by a command the agent can call.
 7. **Skills from a hall land unreviewed**, waiting for the existing review and pin — the established posture for a shared project.
 8. **A hall never sets provider, key, theme, interface (Classic/Modern) or window behaviour**, and never carries a URL or credential.

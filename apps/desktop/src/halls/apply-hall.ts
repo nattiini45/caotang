@@ -13,7 +13,7 @@ import { planHallApply } from '@caotang/halls';
 import type { ProjectSession } from '../app/session.js';
 import { hallDefinition, type HallChoice } from './chooser-model.js';
 
-/* lingui-set comment="Interpolated values: hall is the hall's own id, as the definition file names it. The other two sentences are whole on their own." */
+/* lingui-set comment="Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own." */
 
 export async function applyHall(session: ProjectSession, choice: HallChoice): Promise<readonly string[]> {
   const definition = await hallDefinition(choice.hallId);
@@ -24,7 +24,9 @@ export async function applyHall(session: ProjectSession, choice: HallChoice): Pr
     language: session.state.manifest.project.language ?? 'en',
     hasInstructions: session.state.agentFiles.instructions !== undefined,
   });
-  if (!plan.ok) return [plan.message];
+  // A refusal from the planner is an internal sentence about the definition (`the study hall has no starter "thesis"`); the writer gets
+  // their own line, and the plan's reason stays out of the interface.
+  if (!plan.ok) return [t`This hall's starting points could not be read, so this project starts Blank. Everything else works as it always does.`];
   const outcome = session.dispatch('hall.apply', plan.plan.params);
   if (!outcome.ok) return [outcome.error.message];
   // The writer lands on the page the starter asks them to read first (halls.md §2): the apply plans it last, so its index names the node the

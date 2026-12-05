@@ -23,7 +23,7 @@ msgstr "Die eigenen Einstiegspunkte."
 msgid "Nothing but the folder; every tool is there."
 msgstr "Nur das Projekt, sonst nichts; jedes Werkzeug ist da."
 
-#. Interpolated values: hall is the hall's own id, as the definition file names it. The other two sentences are whole on their own.
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
 #: apps/desktop/src/halls/apply-hall.ts
 msgid "Some of this hall's text is not in your project's language yet, so English was used there."
 msgstr "Ein Teil des Textes dieser Stube liegt noch nicht in der Sprache deines Projekts vor, deshalb steht dort Englisch."
@@ -32,7 +32,7 @@ msgstr "Ein Teil des Textes dieser Stube liegt noch nicht in der Sprache deines 
 msgid "Starting point"
 msgstr "Einstiegspunkt"
 
-#. Interpolated values: hall is the hall's own id, as the definition file names it. The other two sentences are whole on their own.
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
 #: apps/desktop/src/halls/apply-hall.ts
 msgid "The {hall} hall could not be read, so this project starts Blank. Everything else works as it always does."
 msgstr "Die Stube {hall} konnte nicht gelesen werden, deshalb beginnt dieses Projekt leer. Alles andere funktioniert wie gewohnt."
@@ -41,7 +41,12 @@ msgstr "Die Stube {hall} konnte nicht gelesen werden, deshalb beginnt dieses Pro
 msgid "The halls could not be read, so a Blank project is what this makes. Settings still works, and nothing is lost."
 msgstr "Die Stuben konnten nicht gelesen werden, deshalb entsteht ein leeres Projekt. Die Einstellungen funktionieren weiter, und nichts geht verloren."
 
-#. Interpolated values: hall is the hall's own id, as the definition file names it. The other two sentences are whole on their own.
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
+#: apps/desktop/src/halls/apply-hall.ts
+msgid "This hall's starting points could not be read, so this project starts Blank. Everything else works as it always does."
+msgstr "Die Einstiegspunkte dieser Stube konnten nicht gelesen werden, deshalb beginnt dieses Projekt leer. Alles andere funktioniert wie gewohnt."
+
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
 #: apps/desktop/src/halls/apply-hall.ts
 msgid "This project already had agent instructions, so the hall's own were not written."
 msgstr "Dieses Projekt hatte schon Anweisungen für den Agenten, deshalb wurden die der Stube nicht geschrieben."
