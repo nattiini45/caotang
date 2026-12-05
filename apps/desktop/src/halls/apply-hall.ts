@@ -16,7 +16,7 @@ import { hallDefinition, type HallChoice } from './chooser-model.js';
 /* lingui-set comment="Interpolated values: hall is the hall's own id, as the definition file names it. The other two sentences are whole on their own." */
 
 export async function applyHall(session: ProjectSession, choice: HallChoice): Promise<readonly string[]> {
-  const definition = await hallDefinition(`${choice.hallId}.json`);
+  const definition = await hallDefinition(choice.hallId);
   if (definition === undefined) {
     return [t`The ${{ hall: choice.hallId }} hall could not be read, so this project starts Blank. Everything else works as it always does.`];
   }

@@ -25,7 +25,7 @@ The word "preset" is never used in the interface: it already means provider pres
 | MCP server | Lists harness tools; `project.overview` is the shape a host reads; `.agents/skills/` travels in the folder and the bundle | A hall adds **no** tool and **no** command; MCP depth is only what the hall *writes* (**H8**). |
 | Imports | Every reader exists; `binder.importTree` commits a previewed tree as one undo group | The import destination question (#391) and hall-created skeletons share the same "additive only" rule. |
 | i18n | Per-chunk lazy catalogues (`chunk-catalogues.json`), `defaultTitleOf(kind, language)` for content titles, project language ≠ interface language (i18n §7.1) | Hall content follows **project language**; the few interface strings go in each chunk's own catalogue (#431). |
-| Bundle gate | First load **1,124,631 B gzip** measured with the chooser against a ceiling of **1,127,000** (2,369 B spare); `totalJs` 9,689,103 of 9,786,000; entry CSS 107,675 of 106,648+1%; `modernFirstLoadDelta` 37,000 fixed | A hall plan must fit in what the first load has left, or take an explicit cap line naming the measurement. See §3. |
+| Bundle gate | First load **1,125,079 B gzip** measured with the chooser against a ceiling of **1,127,000** (1,921 B spare); `totalJs` 9,690,987 of 9,786,000; entry CSS 107,675 of 106,648+1%; `modernFirstLoadDelta` 37,000 fixed | A hall plan must fit in what the first load has left, or take an explicit cap line naming the measurement. See §3. |
 
 Two facts worth stating because they cost phases if discovered late:
 
@@ -57,22 +57,22 @@ The epic's own rule: **hall definitions are fetched static JSON, never imported*
 
 | Line | Measured | Cap | Spare |
 |---|---|---|---|
-| First load (gzip) | 1,124,631 | 1,127,000 | **2,369 B** |
-| All JS (raw) | 9,689,103 | 9,786,000 | 96,897 B |
+| First load (gzip) | 1,125,079 | 1,127,000 | **1,921 B** |
+| All JS (raw) | 9,690,987 | 9,786,000 | 95,013 B |
 | Entry CSS (raw) | 107,675 | 106,648 × 1.01 = 107,714 | **39 B** |
-| `hall-chooser-lazy` (raw) | 15,791 | 15,950 | 159 B |
+| `hall-chooser-lazy` (raw) | 6,576 | 6,650 | 74 B |
 | `modern-shell` (raw) | 54,583 | 70,000 | 15,417 B |
 | `window-manager` (raw) | — | 67,400 | — |
 | Modern first load over Classic | 30,400 B gzip | 37,000 | 6,600 B |
 
-`totalJs` moved from 9,683,000 to 9,786,000 with the chooser (the measurement plus about 1%), and the first-load ceiling did not move: what reaches the entry is Home's 171 B gzip lazy loader and nothing else, because the chips, their words and the apply are in the chunk.
+`totalJs` moved from 9,683,000 to 9,786,000 with the chooser (the measurement plus about 1%), and the first-load ceiling did not move: what reaches the entry is Home's lazy loader and nothing else, because the chips, their words and the apply are in the chunk. The definition parser is not in this chunk: the chooser and the shells' live order read a definition through `app/hall-model.ts`, one reader, whose parser sits in the shared `src` chunk the shells already load.
 
 So the plan is shaped by three hard numbers, not by taste:
 
 1. **Hall JSON is an asset, never a module.** Each `hall.json` lives in `apps/desktop/public/halls/` and is fetched on demand, so it lives in *no* chunk and costs *no* JS cap line. Vite copies `public/` verbatim and never runs it through `assetsInlineLimit`, so no hall file can become a `data:` URL as long as nothing *imports* one; a module that imported a hall file would put it in a chunk, and that is the failure to guard. **#432 must assert this, not assume it**: the built `dist/halls/` holds every file, and no chunk carries hall JSON.
-2. **The chooser is one lazy chunk with a named `BUDGET.lazy` cap** — the gate's own mechanism for pinning a split, which fails the build if the chunk goes missing, overruns, or leaks into the first load (this is exactly how `modern-shell` and `window-manager` are pinned). The planned `hall-chooser`/`hall-apply` pair is one chunk, `hall-chooser-lazy`, at 15,791 B raw: the chips and starter lists and the apply travel together, because the create that uses the choice is the same gesture as the choice, and splitting them cost 4.5 kB more and still needed the definition parser in one of the two. H-5's Project details card is what would give the apply a second caller; when it lands it takes the second chunk.
+2. **The chooser is one lazy chunk with a named `BUDGET.lazy` cap** — the gate's own mechanism for pinning a split, which fails the build if the chunk goes missing, overruns, or leaks into the first load (this is exactly how `modern-shell` and `window-manager` are pinned). The planned `hall-chooser`/`hall-apply` pair is one chunk, `hall-chooser-lazy`, at 6,576 B raw: the chips and starter lists and the apply travel together, because the create that uses the choice is the same gesture as the choice, and splitting them cost 4.5 kB more and still needed the definition parser in one of the two. It reads the definition through `app/hall-model.ts`, the reader the shells use, so there is one definition reader and not two. H-5's Project details card is what would give the apply a second caller; when it lands it takes the second chunk.
 3. **The first load may grow by a few hundred bytes of English catalogue strings and must not grow otherwise.** The only first-load obligation is the *words* of the Project details line and the chooser's own copy, and i18n §3.3 requires a chunk's strings to sit in that chunk's catalogue — so even those should land in the two chunk catalogues, leaving `initialGzip` untouched. **If anything does reach the entry, it takes a `[delegated]` cap line naming the measurement**; the cap does not move because a feature wanted it.
-4. **`totalJs` moved by the chunk** (15.8 kB raw) and is now 9,786,000, the measurement plus about 1%. It is the only cap that moved; `initialGzip` did not.
+4. **`totalJs` moved by the chooser** and is now 9,786,000, the measurement plus about 1%. It is the only cap that moved; `initialGzip` did not.
 5. **Study and Professional never add weight to a Creative project's first load.** A writer who stays in Creative loads no hall JSON at all beyond the chooser's index. This is the point of the asset design and it is worth an assertion (#432) precisely because it is invisible when it breaks.
 
 **Where the definitions live.** Committed under `apps/desktop/public/halls/<id>.json` plus a `halls/index.json` listing `{id, version, starters, assetUrl}`. `public/` is served from the app's own origin, so `default-src 'self'` holds, the Electron `app://caotang` scheme serves it unchanged, and no CDN or network is involved. A later hosted or third-party hall is a different question and is not in this epic.

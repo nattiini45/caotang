@@ -1,8 +1,13 @@
 /**
- * The chooser's data ([halls.md §5.3](../../../docs/architecture/halls.md)): `halls/index.json`, fetched once per session and read with
- * `packages/halls`. The reader comes in with the chooser chunk, so a writer who never opens New project downloads neither.
+ * The chooser's data ([halls.md §5.3](../../../docs/architecture/halls.md)): `halls/index.json` for the list, and the project's own
+ * definition reader for a hall the writer picks. Both are fetched files, never imports, so no definition is in any chunk and nothing is
+ * downloaded until the writer opens New project or the project already has a hall.
  */
-import { parseHallDefinition, parseHallIndex, type HallDefinition, type HallIndexEntry } from '@caotang/halls';
+import { parseHallIndex, type HallIndexEntry } from '@caotang/halls';
+
+import { hallDefinition } from '../app/hall-model.js';
+
+export { hallDefinition };
 
 let index: Promise<readonly HallIndexEntry[]> | undefined;
 
@@ -22,26 +27,6 @@ export function hallIndex(): Promise<readonly HallIndexEntry[]> {
     }
   })();
   return index;
-}
-
-const definitions = new Map<string, Promise<HallDefinition | undefined>>();
-
-/** One definition, fetched when the writer picks that hall; a refusal or a missing file is `undefined`. */
-export function hallDefinition(url: string): Promise<HallDefinition | undefined> {
-  const held = definitions.get(url);
-  if (held !== undefined) return held;
-  const loading = (async () => {
-    try {
-      const response = await fetch(new URL(`halls/${url}`, document.baseURI).href);
-      if (!response.ok) return undefined;
-      const read = parseHallDefinition(await response.json());
-      return read.ok ? read.value : undefined;
-    } catch {
-      return undefined;
-    }
-  })();
-  definitions.set(url, loading);
-  return loading;
 }
 
 /** What the writer picked: a hall, and a starter inside it (absent means the hall's default). */
