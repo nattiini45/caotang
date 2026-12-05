@@ -19,7 +19,7 @@ export type ParseSourcesResult =
       readonly unreadableAnnotations: readonly UnreadableEntry[];
       readonly serialize: () => string;
     }
-  | { readonly ok: false; readonly declined: true; readonly reason: string };
+  | { readonly ok: false; readonly declined: true; readonly reason: string; readonly code: 'not-json' | 'newer-format' | 'wrong-shape'; readonly formatVersion?: unknown };
 
 const SOURCE_ID = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
 const ANNOTATION_ID = /^h_[0-9A-HJKMNP-TV-Z]{10}$/;
@@ -145,9 +145,19 @@ export function parseSourcesFile(text: string): ParseSourcesResult {
   try {
     value = JSON.parse(text);
   } catch {
-    return { ok: false, declined: true, reason: 'the file is not JSON' };
+    return { ok: false, declined: true, reason: 'the file is not JSON', code: 'not-json' };
   }
-  if (!isRecord(value) || value['version'] !== 1) return { ok: false, declined: true, reason: 'the file is not a version-1 sources file' };
+  if (!isRecord(value)) return { ok: false, declined: true, reason: 'the file is not a version-1 sources file', code: 'wrong-shape' };
+  if (value['version'] !== 1) {
+    const newer = typeof value['version'] === 'number' && value['version'] > 1;
+    return {
+      ok: false,
+      declined: true,
+      reason: 'the file is not a version-1 sources file',
+      code: newer ? 'newer-format' : 'wrong-shape',
+      formatVersion: value['version'],
+    };
+  }
   const sources = readEntries(value['sources'], validSource);
   const annotations = readEntries(value['annotations'], validAnnotation);
   return {
