@@ -17,7 +17,7 @@
 | UI behaviour | `@ui-sdk/core` and `@ui-sdk/react` 0.1.0-beta.1 pinned; ships `resizable`, `toolbar`, `menu`, `tabs`, `toast`, `dialog`; **no window, no draggable frame, no taskbar** | Window frame, move and resize are built from `@ui-sdk/core` behaviours (skill path 2). Gap to report upstream. |
 | Electron | `apps/desktop-shell`: one main `BrowserWindow` plus the account window; native menus and tray | The OS-in-app runs inside the single renderer window (W5). |
 | State machines | `packages/machine` with typed transition tables and exhaustive checks | Window lifecycle goes there (§9), not XState. |
-| Bundle | First-load gzip ceiling 1,128,000 B (the current cap in `check-bundle-size.mjs`) | The manager core must fit; every window body is a lazy chunk (§11). |
+| Bundle | First-load gzip ceiling 1,127,000 B (the current cap in `check-bundle-size.mjs`) | The manager core must fit; every window body is a lazy chunk (§11). |
 
 ## 1. Goals and non-goals
 
@@ -29,7 +29,7 @@
 - G5. The **agent exists without a project** (D3): the first window on the empty desktop, able to answer and help set up a project.
 - G6. Layout **persists per project** and restores on reopen; the no-project desktop keeps its own layout.
 - G7. **No big-bang rewrite**: Classic and Modern keep working; windowing arrives as a mode of Modern, view by view.
-- G8. First load stays under 1,128,000 B gzip; window bodies load lazily.
+- G8. First load stays under 1,127,000 B gzip; window bodies load lazily.
 
 **Non-goals**
 - No multiple native OS windows in v1 (W5 decides later).
@@ -284,7 +284,7 @@ Revisit only if the window manager gains cross-window workflows with approval or
 
 ## 11. Performance
 
-- **First load** (Classic, or Modern with the switch off): unchanged, and its 1,128,000 B gzip ceiling never moves. The `windows` package, the frame and the taskbar load in the on-use `window-manager` chunk only while the switch is on in a wide window (59.7 kB raw, 18.7 kB gzip at W-1; `BUDGET.lazy` caps it at 66 kB and keeps it out of the first load). The window chords live in `app/window-keys.ts`, not `keymap.ts`, so they load with the chunk. Modern's own first load is already measured separately (`modernFirstLoadDelta`); the windowed desktop adds this chunk on demand on top of it.
+- **First load** (Classic, or Modern with the switch off): unchanged, and its 1,127,000 B gzip ceiling never moves. The `windows` package, the frame and the taskbar load in the on-use `window-manager` chunk only while the switch is on in a wide window (59.7 kB raw, 18.7 kB gzip at W-1; `BUDGET.lazy` caps it at 66 kB and keeps it out of the first load). The window chords live in `app/window-keys.ts`, not `keymap.ts`, so they load with the chunk. Modern's own first load is already measured separately (`modernFirstLoadDelta`); the windowed desktop adds this chunk on demand on top of it.
 - **Window bodies are lazy**: each kind maps to an existing or new lazy chunk; a window shows a skeleton frame at its rect immediately (no layout shift) and fills when the chunk resolves. Restoring a project with eight windows loads only visible (non-minimised) bodies; minimised bodies load on restore.
 - **Editors**: each document window is one editor instance. Cap at **6 mounted editors** (W9); beyond that the least recently focused minimised document unmounts its editor and remounts on restore; its caret or selection comes back in the same tab, its scroll does not (W-6, §5.9). An editor on screen is never unmounted by the cap.
 - **Drag/resize**: transform-only during the gesture, `content-visibility: auto` on window bodies, `contain: layout paint` on each frame; resize commits a new width only on pointer-up for documents (live width during drag uses a scaled snapshot) — measured INP target < 100 ms on a 4×-throttled CPU.

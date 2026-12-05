@@ -269,18 +269,7 @@ export const BUDGET = {
   // Import activity summaries in the interface language (#951) measure 1,126,150 bytes gzip on main 6de650b5 (#921/#927/#928), +302 over that
   // main's 1,125,848. Named: the compiled English catalogue's four plural import digests, which must precede first paint (i18n.md §3.3);
   // the bus keeps only a reference object, and the panel and export render it through the existing ref path. [delegated 2026-12-01]
-  // Citation styles in the export seam (H-11c, csl.md §14) measure 1,127,958 bytes gzip on the merge of main 307398e1 (H-8b), +1,303 over
-  // that main's 1,126,655. Named: the recipe option's validation and serializer, the codex `source` citation block's validator, loader and
-  // writer, and the export dialog's citation label, six style names and its picker in the compiled English catalogue, which must precede
-  // first paint (i18n.md §3.3). Optimisations tried first: the details and citation patchers are one keyed patcher, the citation line reads
-  // and writes through the `details` block's JSON-object reader rather than a second copy, its field list and the shapes each field is
-  // written in are one table in the bus that the command's validator and the loader both read, its text limits reuse
-  // `CODEX_DETAIL_TEXT_MAX`, and its refusals name the field through one variable, which together recovered about 150 B. Shorter copy was
-  // tried and rejected: at this size a shortened sentence measured within ±40 B either way, so the sentence a writer reads stays. The
-  // ceiling is 1,128,000, the figure granted for this change; #1051 takes the export dialog out of the first-load graph as a lazy
-  // chunk with its own catalogue, which is the path back to 1,127,000. Fixed at 1,128,000: no later change raises it again.
-  // [owner 2026-12-05]
-  initialGzip: 1_128_000,
+  initialGzip: 1_127_000,
   /** All JS, raw. */
   // 5,168.5 kB measured with upstream fontkit 2.0.4 (browser-module, 356 kB, loaded on use for Devanagari text) and the Indic shaper, which is
   // about 280 kB of it; the ceiling is that plus about 5%. 5,824.3 kB measured with Cousine Regular (396 kB, loaded on use for the screenplay PDF font choice, #19).
@@ -488,9 +477,7 @@ export const BUDGET = {
   // `src` chunk). Optimisations tried first: the chooser and its apply are one chunk behind one lazy import (two chunks cost 4.5 kB more
   // and each needed the parser); the definition reader is shared with the shells rather than copied; the stylesheet travels with the chunk,
   // so the entry stylesheet does not move; and hall definitions are fetched assets, so no definition is in any chunk. The first load is
-  // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. The citation seam raised that
-  // ceiling once, to 1,128,000 (docs/decisions.d/2026-12-05-citation-first-load-ceiling.md), and it never moves again. `totalJs`'s
-  // ceiling is the measurement plus about 1%. [bundle-raise rule 2026-12-04]
+  // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. `totalJs`'s ceiling is the measurement plus about 1%. [bundle-raise rule 2026-12-04]
   totalJs: 9_828_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`

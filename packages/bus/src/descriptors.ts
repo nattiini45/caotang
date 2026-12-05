@@ -31,7 +31,7 @@
 
 import { err, ok, type CommandError, type Result } from './result.js';
 import { PUBLISH_FIELD_NAMES, SCENE_STYLES } from './command.js';
-import { CITATION_AUTHORS_MAX, CITATION_FIELD_SHAPES, CITATION_FIELDS, CITATION_ITEM_TYPES, CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
+import { CITATION_AUTHORS_MAX, CITATION_FIELDS, CITATION_ITEM_TYPES, CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import {
   CODEX_DETAIL_FIELDS_MAX,
   CODEX_DETAIL_FIELDS_PER_TYPE_MAX,
@@ -1544,6 +1544,7 @@ function validateCodexOp(
     if (!isRecord(citation)) {
       push(invalid('citation must be an object of the fields it sets, or null to clear them', undefined, 'citation'));
     } else {
+      const textFields = { bibliographyKey: CITATION_KEY_PATTERN, type: CITATION_ITEM_TYPES, title: null, publisher: null } as const;
       const undeclared = Object.keys(citation).filter((field) => !(CITATION_FIELDS as readonly string[]).includes(field));
       if (undeclared.length > 0) {
         push(invalid(
@@ -1552,16 +1553,15 @@ function validateCodexOp(
           `citation.${undeclared[0]}`,
         ));
       }
-      // The four fields written as a string, each against the shape it carries; `year` and `authors` are below.
-      for (const field of CITATION_FIELDS) {
+      // The four fields written as a string, each against the marker in `textFields`; `year` and `authors` are below.
+      for (const [field, marker] of Object.entries(textFields)) {
         const value = citation[field];
         const at = `citation.${field}`;
         if (typeof value !== 'string') {
-          const [, expected] = CITATION_FIELD_SHAPES[field];
-          if (value !== undefined && value !== null) push(invalid(`citation.${field} must be ${expected} or null, got ${showValue(value)}`, undefined, at));
-        } else if (field === 'type') {
+          if (value !== undefined && value !== null) push(invalid(`citation.${field} must be a string or null, got ${showValue(value)}`, undefined, at));
+        } else if (marker === CITATION_ITEM_TYPES) {
           if (!CITATION_ITEM_TYPES.includes(value)) push(invalid(`citation.type must be one of ${CITATION_ITEM_TYPES.join(', ')}, got ${showValue(value)}`, 'leave it out for book', at));
-        } else if (field === 'bibliographyKey') {
+        } else if (marker === CITATION_KEY_PATTERN) {
           if (value.trim() === '') push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(value)}`, undefined, at));
           else if (!CITATION_KEY_PATTERN.test(value.trim())) push(invalid(`citation.bibliographyKey "${value}" holds a character a citation cannot name`, 'a key uses letters, digits and _ : . # $ % & + ? < > ~ / - only', at));
         } else if ([...value].length > CODEX_DETAIL_TEXT_MAX) push(limitExceeded(`citation.${field} is ${[...value].length} characters, limit ${CODEX_DETAIL_TEXT_MAX}`, undefined, at));

@@ -25,7 +25,7 @@ The word "preset" is never used in the interface: it already means provider pres
 | MCP server | Lists harness tools; `project.overview` is the shape a host reads; `.agents/skills/` travels in the folder and the bundle | A hall adds **no** tool and **no** command; MCP depth is only what the hall *writes* (**H8**). |
 | Imports | Every reader exists; `binder.importTree` commits a previewed tree as one undo group | The import destination question (#391) and hall-created skeletons share the same "additive only" rule. |
 | i18n | Per-chunk lazy catalogues (`chunk-catalogues.json`), `defaultTitleOf(kind, language)` for content titles, project language ≠ interface language (i18n §7.1) | Hall content follows **project language**; the few interface strings go in each chunk's own catalogue (#431). |
-| Bundle gate | First load **1,125,079 B gzip** measured with the chooser against a ceiling of **1,128,000** (2,921 B spare); `totalJs` 9,691,500 of 9,786,000; entry CSS 107,675 of 106,648+1%; `modernFirstLoadDelta` 37,000 fixed | A hall plan must fit in what the first load has left, or take an explicit cap line naming the measurement. See §3. |
+| Bundle gate | First load **1,125,079 B gzip** measured with the chooser against a ceiling of **1,127,000** (1,921 B spare); `totalJs` 9,691,500 of 9,786,000; entry CSS 107,675 of 106,648+1%; `modernFirstLoadDelta` 37,000 fixed | A hall plan must fit in what the first load has left, or take an explicit cap line naming the measurement. See §3. |
 
 Two facts worth stating because they cost phases if discovered late:
 
@@ -57,7 +57,7 @@ The epic's own rule: **hall definitions are fetched static JSON, never imported*
 
 | Line | Measured | Cap | Spare |
 |---|---|---|---|
-| First load (gzip) | 1,125,079 | 1,128,000 | **2,921 B** |
+| First load (gzip) | 1,125,079 | 1,127,000 | **1,921 B** |
 | All JS (raw) | 9,691,500 | 9,786,000 | 94,500 B |
 | Entry CSS (raw) | 107,675 | 106,648 × 1.01 = 107,714 | **39 B** |
 | `hall-chooser-lazy` (raw) | 6,773 | 6,840 | 67 B |
