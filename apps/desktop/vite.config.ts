@@ -167,6 +167,7 @@ function workerSharedChunkOf(id: string): string | null {
   // `xml.ts` keeps the shared XML reader's own lazy chunk (#268); the archive and text readers are the pieces the Worker shares.
   if (/[\\/]packages[\\/]import-core[\\/]src[\\/]/.test(path) || /[\\/]packages[\\/]import-read[\\/]src[\\/](?:index|text|zip)\.ts$/.test(path)) return 'worker-import';
   if (path.endsWith('/apps/desktop/src/import-preview/reader-protocol.ts')) return 'worker-reader-protocol';
+  if (path.endsWith('/apps/desktop/src/app/text-search-protocol.ts')) return 'worker-text-search-protocol';
   if (path.endsWith('/apps/desktop/src/import-preview/reader-session.ts')) return 'worker-reader-session';
   return null;
 }
