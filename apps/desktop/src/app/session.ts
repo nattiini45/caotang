@@ -162,8 +162,9 @@ import { hostRetentionRoots } from './picture-retention-host.js';
 import { PendingJournal, type PendingFailure } from './pending-journal.js';
 import { browserStorage } from './unsent-copy.js';
 import type { TabStop } from './tab-stop.js';
+import { i18n } from '@lingui/core';
+
 import { hallNameOf } from './hall-model.js';
-import { activeTag } from '../i18n/runtime.js';
 import { aggregateSaveState, channelSource, SaveChannel, type SaveChannelName, type SaveSource, type SaveState } from './save-channel.js';
 export type { SaveState } from './save-channel.js';
 
@@ -656,7 +657,7 @@ export class ProjectSession {
         // and until one arrives the hall is named by its id rather than not at all (halls.md §7.4).
         ...(this.state.manifest.hall === undefined
           ? {}
-          : { hallName: (id: string) => (id === this.state.manifest.hall?.id ? hallNameOf(id, activeTag()) : undefined) }),
+          : { hallName: (id: string) => (id === this.state.manifest.hall?.id ? hallNameOf(id, i18n.locale ?? 'en') : undefined) }),
       });
       this.harnessRuntime = runtime;
       if (this.handle.getSnapshot().kind === 'closing' || this.handle.getSnapshot().kind === 'closed') runtime.dispose();
