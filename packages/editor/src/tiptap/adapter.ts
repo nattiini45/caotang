@@ -57,6 +57,7 @@
  *    the agent's text.
  */
 import { Editor } from '@tiptap/core';
+import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mapping } from '@tiptap/pm/transform';
 import { EditorState, NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
@@ -302,7 +303,8 @@ export interface KeptCaret extends EditorSelection {
 }
 
 export interface TiptapEditorInstance extends ReviewableEditorInstance {
-  revealRange(sel: KeptCaret): void;
+  /** `restore` is the reopened window's own call: its caret reaches the browser when that window is focused (#1039). */
+  revealRange(sel: KeptCaret, opts?: { restore?: boolean }): void;
   readonly ghost: GhostPreview;
   /** The load's diagnostics, grouped. Updated by every `setContent`. */
   loadResult(): LoadResult;
@@ -428,6 +430,22 @@ const textPosition = (doc: PmNode, pos: number): number => {
   const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)));
   if ($pos.parent.inlineContent) return $pos.pos;
   return Selection.near($pos).from;
+};
+
+/**
+ * Puts a range into the browser's own selection, as ProseMirror's own `selectionToDOM` does, for the case it leaves out: a window
+ * whose editor is not focused yet, where the range has to be in the DOM before the writer's next keystroke extends it.
+ */
+const writeDomSelection = (view: EditorView, from: number, to: number): void => {
+  const dom = view.dom.ownerDocument.getSelection();
+  if (dom === null) return;
+  try {
+    const anchor = view.domAtPos(from);
+    const head = view.domAtPos(to);
+    dom.setBaseAndExtent(anchor.node, anchor.offset, head.node, head.offset);
+  } catch {
+    // A position the DOM cannot be asked for is not a range to write; the state's selection still holds it.
+  }
 };
 
 /** The store's status, in the shape the editor reports. */
@@ -685,10 +703,34 @@ const createInstance = (
     publishLocal();
   };
 
+  /**
+   * The selection the writer can see, which is the browser's, not always the one ProseMirror last committed: the view adopts a DOM
+   * selection on its observer's turn, so a read in the same task as the keystroke would answer the range from before it (#1039).
+   * Mapping the DOM selection's ends through the view is the answer the observer would reach, asked for on demand.
+   */
+  const currentSelection = (): Selection => {
+    const view = editor.view;
+    // Only an editor that owns the browser's selection can answer for it: a window that does not is one the browser has not given
+    // its selection to, and the page keeps the selection of wherever the writer is. There the state's range is this editor's own.
+    if (!view.hasFocus()) return editor.state.selection;
+    const dom = view.dom.ownerDocument.getSelection();
+    if (dom === null || dom.anchorNode === null || dom.focusNode === null) return editor.state.selection;
+    if (!view.dom.contains(dom.anchorNode) || !view.dom.contains(dom.focusNode)) return editor.state.selection;
+    const committed = editor.state.selection;
+    try {
+      const anchor = view.posAtDOM(dom.anchorNode, dom.anchorOffset);
+      const head = view.posAtDOM(dom.focusNode, dom.focusOffset);
+      if (committed.anchor === anchor && committed.head === head) return committed;
+      return TextSelection.create(view.state.doc, anchor, head);
+    } catch {
+      return committed;
+    }
+  };
+
   /** §4's `getSelection`: body offsets, `null` when collapsed or when the range maps to nothing. */
   const getSelection = (): EditorSelection | null => {
     if (isDestroyed()) return null;
-    const selection = editor.state.selection;
+    const selection = currentSelection();
     if (selection.empty) return null;
     const map = projection();
     // The end takes the earlier run at a markup boundary, so the range stops before the markup
@@ -698,9 +740,26 @@ const createInstance = (
     return from === to ? null : { from, to };
   };
 
+  /**
+   * A restored range reaches the browser when its editor is focused next, which is the first moment it may be written there: the
+   * browser's selection is the page's, one for every window, so writing it from an editor nobody is in would take it away from the
+   * window the writer is working in (#1039, and the window the seventh editor reopens in). ProseMirror writes its state's selection
+   * only while the editor owns that selection, so a window that has just reopened keeps its own caret where the closed window left
+   * it, and the writer's next keystroke would extend that instead of the range just restored. A DOM with no boxes of its own — a
+   * headless one in a unit test — has no selection to write into; there the state's answer is all there is.
+   */
+  let pendingRestore: { readonly anchor: number; readonly head: number } | null = null;
+  const writeOnFocus = (): void => {
+    const pending = pendingRestore;
+    pendingRestore = null;
+    if (pending === null || isDestroyed()) return;
+    writeDomSelection(editor.view, pending.anchor, pending.head);
+  };
+  editor.view.dom.addEventListener('focus', writeOnFocus);
+
   const getCaret = (): KeptCaret | null => {
     if (isDestroyed()) return null;
-    const selection = editor.state.selection;
+    const selection = currentSelection();
     const map = projection();
     const from = bodyOffsetFromPmPos(map, toProjected(selection.from, 1), 'start');
     const to = selection.empty ? from : Math.max(from, bodyOffsetFromPmPos(map, toProjected(selection.to, -1), 'end'));
@@ -1066,7 +1125,7 @@ const createInstance = (
     },
 
     getCaret,
-    revealRange: (sel: KeptCaret): void => {
+    revealRange: (sel: KeptCaret, opts?: { restore?: boolean }): void => {
       if (isDestroyed()) return;
       const map = projection();
       const from = textPositionFor(map, sel.from);
@@ -1088,6 +1147,10 @@ const createInstance = (
           .setSelection(TextSelection.create(live, textPosition(live, anchor), textPosition(live, head)))
           .scrollIntoView(),
       );
+      if (opts?.restore === true) {
+        const restored = editor.state.selection;
+        pendingRestore = editor.view.hasFocus() || editor.view.dom.getClientRects().length === 0 ? null : { anchor: restored.anchor, head: restored.head };
+      }
     },
 
     insertAtSelection: (text: string, laneOpts?: LaneOptions): void => {
@@ -1172,6 +1235,7 @@ const createInstance = (
       lastBody = body();
       send({ type: 'destroy' });
       ghost.destroy();
+      editor.view.dom.removeEventListener('focus', writeOnFocus);
       editor.destroy();
       root.remove();
     },
