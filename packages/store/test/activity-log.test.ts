@@ -549,6 +549,13 @@ const CASES: readonly Case[] = [
     titles: ['Introduction'],
     digestMentions: 'applied the study hall',
   },
+  // Removing a hall (halls.md §5.2): it names the project, not a node, and the digest says what went.
+  {
+    name: 'hall.clear',
+    params: {},
+    titles: [],
+    digestMentions: 'removed the hall',
+  },
   // The picture registry's one apply that needs no port (pictures.md §2.4). A picture is not in the binder, so it names no node.
   {
     name: 'asset.setMeta',

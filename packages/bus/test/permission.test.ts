@@ -410,8 +410,8 @@ describe('the gate\'s own lists are held against the spec, not against themselve
     // (`NEVER_EXPOSED`), so an agent reaches a skill only through the user's own gesture. `mcp.readResource` is the same: the writer's
     // pick is the only way to it, and no tool is written over it. `codex.importBatch`, the writer's batch import from the app, is the
     // same: no tool and no compound apply issues it, so the agent's import stays `codex.import` with its cap of 20. `binder.importTree`, the import
-    // preview's commit, is the same: the agent imports one document at a time through doc.import. `hall.apply` is the same: the agent cannot apply a hall.
-    expect([...inheritable].sort()).toEqual(['asset.sweep', 'binder.importTree', 'codex.importBatch', 'editor.insert', 'editor.replaceRange', 'hall.apply', 'hook.delete', 'hook.save', 'macro.delete', 'macro.save', 'mcp.readResource', 'project.setCalendar', 'skill.delete', 'skill.import', 'skill.setEnabled', 'skill.write']);
+    // preview's commit, is the same: the agent imports one document at a time through doc.import. `hall.apply` is the same: the agent cannot apply a hall, and `hall.clear` the same, since removing one is the same decision read backwards.
+    expect([...inheritable].sort()).toEqual(['asset.sweep', 'binder.importTree', 'codex.importBatch', 'editor.insert', 'editor.replaceRange', 'hall.apply', 'hall.clear', 'hook.delete', 'hook.save', 'macro.delete', 'macro.save', 'mcp.readResource', 'project.setCalendar', 'skill.delete', 'skill.import', 'skill.setEnabled', 'skill.write']);
     for (const name of inheritable) {
       expect(granted(name, 'agent', { inheritedGrant: 'write-confirm' }).via, name).toBe('inherited');
     }
@@ -455,6 +455,7 @@ describe('the gate\'s own lists are held against the spec, not against themselve
       'codex.importBatch',
       'binder.importTree',
       'hall.apply',
+      'hall.clear',
     ]);
     expect(byRisk.get('write-confirm')).toContain('doc.write');
     expect(byRisk.get('write-auto')).toContain('binder.move');

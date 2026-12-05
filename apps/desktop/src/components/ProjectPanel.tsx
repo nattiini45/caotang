@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ExecutionOutcome, Result, CommandError } from '@caotang/bus';
 
 import { isImeEnter } from '../app/keymap.js';
+import { HallDetails } from './HallDetails.js';
 import { explain, renameProject, setProjectDetails } from './actions.js';
 import { Modal, useModalDialog } from './modal.js';
 import { closeDialog, useDialogRequest } from './dialog-requests.js';
@@ -288,6 +289,8 @@ function ProjectPanelDialog({ session }: { session: ProjectSession }): ReactNode
           />
           {refused.cover !== undefined ? <span className="project-dialog-error" role="alert">{refused.cover}</span> : null}
         </div>
+
+        <HallDetails session={session} />
 
         <div className="confirm-actions">
           {/* Focus stays where it is on the press, so the field's save runs in finish, after the click; a refusal's message would

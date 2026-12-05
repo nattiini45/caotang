@@ -11,7 +11,7 @@
  */
 
 import { newId } from '@caotang/ids';
-import { type ApplyContext, type CommandApply, type CommandRegistry, type HallApplyParams, hallApply } from '@caotang/bus';
+import { type ApplyContext, type CommandApply, type CommandRegistry, type HallApplyParams, type HallClearParams, hallApply, hallClear } from '@caotang/bus';
 
 import { holdAgentFiles } from './commands-agent-files.js';
 import { mintFurnitureId } from './commands-furniture.js';
@@ -176,6 +176,40 @@ function narrow<P>(apply: ProjectApply<P>): CommandApply<P, unknown> {
 }
 
 export function hallCommandRegistrations(options: { readonly clock: ApplyClock }): Partial<CommandRegistry> {
-  return { 'hall.apply': { descriptor: hallApply, apply: narrow(hallApplyApply(options.clock)) } };
+  return {
+    'hall.apply': { descriptor: hallApply, apply: narrow(hallApplyApply(options.clock)) },
+    'hall.clear': { descriptor: hallClear, apply: narrow(hallClearApply()) },
+  };
 }
 
+
+/**
+ * **Remove hall** ([halls.md §5.2](docs/architecture/halls.md)): the project's hall key and the codex labels a hall wrote, cleared as one
+ * compensable step. It touches no node, no document, no recipe, no filter, no hook and no word of text: a writer who removes a hall keeps
+ * everything the hall made, and the panel has already named it.
+ *
+ * The labels go only where a definition wrote them — the ones the project's `hall` names are not tracked per label, so every label goes —
+ * and the before-image of both keys is what one undo puts back.
+ */
+export function hallClearApply(): ProjectApply<HallClearParams> {
+  return (state, _params, context) => {
+    const before = { hall: state.manifest.hall, codexTypeLabels: state.manifest.codexTypeLabels };
+    const had = before.hall === undefined ? [] : [`the ${before.hall.id} hall`];
+    const labels = Object.keys(before.codexTypeLabels ?? {}).length;
+    delete state.manifest.hall;
+    delete state.manifest.codexTypeLabels;
+    context.undo.compensate('undo removing the hall', () => {
+      const manifest = state.manifest as unknown as Record<string, unknown>;
+      for (const [key, value] of Object.entries(before)) {
+        if (value === undefined) delete manifest[key];
+        else manifest[key] = value;
+      }
+    });
+    // No node: a hall's removal touches the manifest's two keys, not the binder, and naming the root would say otherwise.
+    context.report({
+      affected: [],
+      summary: labels === 0 ? `removed ${had.join(', ') || 'the hall'}` : `removed ${had.join(', ') || 'the hall'} and ${labels} label${labels === 1 ? '' : 's'}`,
+    });
+    return { cleared: before.hall?.id ?? null, labels };
+  };
+}

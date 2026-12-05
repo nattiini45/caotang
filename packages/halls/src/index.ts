@@ -21,3 +21,4 @@ export type {
 export { HALL_VERSION, HALL_CAPS, parseHallDefinition, parseHallIndex } from './parse.js';
 export { planHallApply, type HallPlan, type HallPlanOptions, type HallPlanProject, type HallPlanResult } from './plan.js';
 export { localize, starterOf, type LocalizedText } from './localize.js';
+export { previewOf, type HallPreview, type HallPreviewItem, type HallPreviewLabel } from './preview.js';

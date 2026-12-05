@@ -40,6 +40,9 @@ export interface HallApplyCodexEntry {
   readonly description?: string;
 }
 
+/** `hall.clear` carries nothing: the project's hall key and the codex labels are the whole of what it clears. */
+export type HallClearParams = Record<string, never>;
+
 export type HallApplyParams = {
   readonly hall: { readonly id: string; readonly version: number; readonly starter?: string };
   readonly codexTypeLabels?: Readonly<Record<string, string>>;
@@ -218,5 +221,24 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
     }
     if (entries.length > 0) out.codex = entries;
     return ok(out);
+  },
+};
+
+/**
+ * `hall.clear` ([halls.md §5.2](docs/architecture/halls.md)): **Remove hall**, which clears the project's hall key and the codex labels a hall
+ * wrote, and nothing else. It removes no node, no document, no recipe and no hook: by then the skeleton is the writer's work, and the panel
+ * names what the hall made in one line rather than sweeping it away.
+ *
+ * **One compensable restore**, like the apply it reverses: the before-image of the two manifest keys, put back by one undo. `agentRisk:
+ * 'never'`, on the same footing as the apply — a hall is a structure and a vocabulary decision, so the agent cannot remove one.
+ */
+export const hallClear: CommandDescriptor<HallClearParams> = {
+  mutates: 'project',
+  agentRisk: 'never',
+  undo: 'compensable',
+  validate: (params: unknown): Result<HallClearParams, CommandError> => {
+    const p = requireDeclaredParams('hall.clear', params);
+    if (!p.ok) return p;
+    return ok({});
   },
 };

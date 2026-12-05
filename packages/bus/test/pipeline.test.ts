@@ -1182,7 +1182,8 @@ describe('the three view commands, through the shipped registry with no fakes', 
     // The seven comic commands make 84.
     // The import preview's commit adds `binder.importTree`, a descriptor here with its apply in the store: 84 + 1 = 85.
     // The publish metadata command adds `binder.setPublish`: 85 + 1 = 86.
-    expect(COMMAND_NAMES.length).toBe(88);
+    // A hall applies with `hall.apply` and is removed with `hall.clear`: 86 + 2 = 88... and one more, 89.
+    expect(COMMAND_NAMES.length).toBe(89);
   });
 
   it('an agent may emit a view command, and it is granted as a read', () => {

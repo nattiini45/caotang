@@ -93,6 +93,38 @@ describe('hall.apply', () => {
     expect(bytes(b.state)).toEqual(before);
   });
 
+  it('removes the hall with hall.clear, and one undo puts it back', () => {
+    const b = bus('en-US');
+    const applied = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>), b.bus, b.registry);
+    if (!applied.ok) throw new Error(applied.error.message);
+    const withHall = bytes(b.state);
+    const tree = structuredClone(b.state.manifest.tree);
+    const cleared = execute({ id: 'cmd_HALLCLEAR01', name: 'hall.clear', params: {}, issuedBy: 'user', createdAt: NOW.getTime() }, b.bus, b.registry);
+    if (!cleared.ok) throw new Error(cleared.error.message);
+    // The two keys go, and nothing else does: the skeleton the hall made is the writer's now.
+    expect(b.state.manifest.hall).toBeUndefined();
+    expect(b.state.manifest.codexTypeLabels).toBeUndefined();
+    expect(b.state.manifest.tree).toEqual(tree);
+    expect(b.state.manifest.codex?.map((entry) => entry.name)).toHaveLength(2);
+    const group = b.undo.groups().at(-1);
+    if (group === undefined) throw new Error('no undo group');
+    const undone = b.undo.undo(group.id);
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(bytes(b.state)).toEqual(withHall);
+  });
+
+  it('refuses hall.clear to the agent, and does nothing for a project with no hall', () => {
+    const b = bus('en-US');
+    const before = bytes(b.state);
+    const refused = execute({ id: 'cmd_HALLCLEAR02', name: 'hall.clear', params: {}, issuedBy: 'agent', createdAt: NOW.getTime() }, b.bus, b.registry);
+    expect(refused.ok).toBe(false);
+    expect(bytes(b.state)).toEqual(before);
+    // A project that has no hall is not a refusal: the writer asked, and nothing was there to take away.
+    const cleared = execute({ id: 'cmd_HALLCLEAR03', name: 'hall.clear', params: {}, issuedBy: 'user', createdAt: NOW.getTime() }, b.bus, b.registry);
+    expect(cleared.ok).toBe(true);
+    expect(bytes(b.state)).toEqual(before);
+  });
+
   it('changes nothing the second time', () => {
     const b = bus('en-US');
     const params = thesisPlan('en').params as unknown as Record<string, unknown>;
