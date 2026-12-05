@@ -163,6 +163,52 @@ describe('hall.apply', () => {
     expect(essay.plan.startHereTitle).toBeUndefined();
   });
 
+  it('writes Study’s tutor as one enabled hook that refuses drafting, and no rule', () => {
+    const b = bus('en-US');
+    const r = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>), b.bus, b.registry);
+    if (!r.ok) throw new Error(r.error.message);
+    const hooks = b.state.manifest.agent?.hooks ?? [];
+    expect(hooks).toHaveLength(1);
+    expect([hooks[0]?.name, hooks[0]?.event, hooks[0]?.enabled, hooks[0]?.handler.check.kind]).toEqual(['Review the prose, never write it', 'tool.before', true, 'deny']);
+    // A hook ships enabled and a rule is only ever offered (halls.md §10, H3): the hall writes no rule, so the writer's settings stay theirs.
+    expect(b.state.manifest.agent?.rules).toBeUndefined();
+  });
+
+  it('writes a starter’s skill folders as unreviewed skills, and one undo takes them away again', () => {
+    const b = bus('en-US');
+    const files = [{ path: 'SKILL.md', text: '---\nname: cite-well\ndescription: How to cite in this project.\n---\n\nCite a source for every claim.\n' }];
+    const params = { hall: { id: 'study', version: 1 }, skills: [{ name: 'cite-well', files }] };
+    const r = execute(command(params), b.bus, b.registry);
+    if (!r.ok) throw new Error(r.error.message);
+    // The folder holds the text as bytes, which is what the review card and the pin read.
+    const held = b.state.skills.get('cite-well');
+    expect(held?.map((file) => file.path)).toEqual(['SKILL.md']);
+    expect(new TextDecoder().decode(held?.[0]?.bytes)).toContain('Cite a source for every claim.');
+    // Nothing is turned off and nothing is reviewed here: the review is the writer's, in the Skills panel (extensibility.md §10).
+    expect(b.state.manifest.disabledSkills).toBeUndefined();
+
+    const group = b.undo.groups().at(-1);
+    if (group === undefined) throw new Error('no undo group');
+    const undone = b.undo.undo(group.id);
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(b.state.skills.has('cite-well')).toBe(false);
+    // What the undo took out is on the next save's removal list, so the folder does not outlive the undo.
+    expect([...b.state.removedSkillFiles]).toContain('.agents/skills/cite-well/SKILL.md');
+  });
+
+  it('leaves a skill the project already has, and refuses a folder the project would refuse', () => {
+    const b = bus('en-US');
+    const held = [{ path: 'SKILL.md', text: 'the writer\u2019s own\n' }];
+    b.state.skills.set('cite-well', [{ path: 'SKILL.md', bytes: new TextEncoder().encode(held[0]?.text ?? '') }]);
+    const r = execute(command({ hall: { id: 'study', version: 1 }, skills: [{ name: 'cite-well', files: held }] }), b.bus, b.registry);
+    if (!r.ok) throw new Error(r.error.message);
+    expect(new TextDecoder().decode(b.state.skills.get('cite-well')?.[0]?.bytes)).toContain('the writer’s own');
+
+    const refused = execute(command({ hall: { id: 'study', version: 1 }, skills: [{ name: 'no-skill-md', files: [{ path: 'references/x.md', text: 'x' }] }] }), b.bus, b.registry);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.target).toBe('skills[0]');
+  });
+
   it('is refused to the agent', () => {
     const b = bus('en-US');
     const before = bytes(b.state);

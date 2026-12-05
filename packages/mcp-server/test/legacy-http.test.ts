@@ -52,7 +52,7 @@ const booted: Booted[] = [];
 async function boot(label: string, legacySessions?: LegacySessionOptions, roundTimeoutMs?: number): Promise<Booted> {
   const root = tempDir(label);
   await seedProject(root, 'The Lighthouse Keeper');
-  const session = await openProject({ root, allowWrites: true });
+  const session = await openProject({ root, allowWrites: true, allowDirectWrites: true });
   const token = testToken();
   const base = createToolRuntime(session);
   const remembered: string[] = [];

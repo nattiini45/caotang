@@ -123,6 +123,10 @@ describe('a listed tool', () => {
     expect(tools.length).toBeGreaterThan(10);
     for (const tool of tools) {
       const row = listing.find((item) => item.name === tool.name);
+      if (tool.name.startsWith('session.')) {
+        expect(tool.outputSchema, tool.name).toMatchObject({ type: 'object', additionalProperties: false });
+        continue;
+      }
       expect(tool.outputSchema, tool.name).toEqual(outputEnvelopeOf(tool.name, row?.resultSchema as Json));
     }
   });
@@ -145,6 +149,15 @@ describe('a listed tool', () => {
     const pictures = await client.callTool({ name: 'pictures.list', arguments: {} });
     expect(pictures.isError).not.toBe(true);
     expect(pictures.structuredContent).toHaveProperty('affected', []);
+    const opened = await client.callTool({ name: 'session.open', arguments: { purpose: 'schema round trip' } });
+    expect(opened.isError, JSON.stringify(opened.content)).not.toBe(true);
+    const session = (opened.structuredContent as Record<string, unknown>)['session'];
+    const status = await client.callTool({ name: 'session.status', arguments: { session } });
+    expect(status.isError).not.toBe(true);
+    const diff = await client.callTool({ name: 'session.diff', arguments: { session } });
+    expect(diff.isError).not.toBe(true);
+    const discarded = await client.callTool({ name: 'session.discard', arguments: { session } });
+    expect(discarded.isError).not.toBe(true);
     const meta = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'draft' } });
     expect(meta.isError).not.toBe(true);
     const refused = await client.callTool({ name: 'project.overview', arguments: { nonsense: true } });

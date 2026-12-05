@@ -1368,6 +1368,11 @@ msgstr "{count, plural, one {# Arbeitskopie gespeichert. Rückgängig stellt das
 msgid "{count, plural, one {The second read differs on # word: } other {The second read differs on # words: }}"
 msgstr "{count, plural, one {Die zweite Lesung weicht bei # Wort ab: } other {Die zweite Lesung weicht bei # Wörtern ab: }}"
 
+#. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/FindingsPanel.tsx
+msgid "{count, plural, one {This project’s hall suggests a check that is not on yet. Turning it on adds its findings to every scan of this project.} other {This project’s hall suggests # checks that are not on yet. Turning them on adds their findings to every scan of this project.}}"
+msgstr "{count, plural, one {Die Stube dieses Projekts schlägt eine Prüfung vor, die noch aus ist. Wenn du sie einschaltest, kommen ihre Befunde zu jedem Durchlauf dieses Projekts hinzu.} other {Die Stube dieses Projekts schlägt # Prüfungen vor, die noch aus sind. Wenn du sie einschaltest, kommen ihre Befunde zu jedem Durchlauf dieses Projekts hinzu.}}"
+
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "{count, plural, one {underlined passage that kept its words but not its underline} other {underlined passages that kept their words but not their underline}}"
@@ -7356,6 +7361,11 @@ msgstr "Prüfungen für dieses Pack"
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Checks that must pass"
 msgstr "Prüfungen, die bestehen müssen"
+
+#. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/FindingsPanel.tsx
+msgid "Checks this project’s hall suggests"
+msgstr "Prüfungen, die die Stube dieses Projekts vorschlägt"
 
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
@@ -15227,6 +15237,11 @@ msgstr "Nicht in diesem Import"
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Not measured"
 msgstr "Nicht gemessen"
+
+#. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/FindingsPanel.tsx
+msgid "Not now"
+msgstr "Jetzt nicht"
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Not placed on the project or a binder item."
@@ -27114,6 +27129,11 @@ msgstr "Die alte Anweisung verwenden"
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Use the page's source photo"
 msgstr "Das Quellfoto der Seite verwenden"
+
+#. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/FindingsPanel.tsx
+msgid "Use them"
+msgstr "Einschalten"
 
 #: apps/desktop/src/app/project-commands.ts
 msgid "Use up to 64 lower-case letters, numbers and hyphens, with no hyphen at either end."

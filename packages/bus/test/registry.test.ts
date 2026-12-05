@@ -436,6 +436,7 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
     filters: [{ name: 'Submitted', criteria: { statusId: 'submitted' } }],
     goal: { nodeId: 'manuscript', comparator: 'at-least', target: 8000 },
     codex: [{ type: 'source', name: 'A source' }],
+    skills: [{ name: 'cite-well', files: [{ path: 'SKILL.md', text: '---\nname: cite-well\ndescription: Cite well.\n---\n' }] }],
   },
 };
 

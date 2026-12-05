@@ -102,7 +102,7 @@ async function stdioHost(folder: string, answer?: Answer, legacy = false): Promi
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [BUNDLE, 'serve', '--project', folder, '--create', 'Stdio Book', '--allow-writes', '--stdio'],
+      args: [BUNDLE, 'serve', '--project', folder, '--create', 'Stdio Book', '--allow-writes', '--direct-writes', '--stdio'],
       env: { PATH: process.env['PATH'] ?? '', SystemRoot: process.env['SystemRoot'] ?? '' },
       stderr: 'pipe',
     }),

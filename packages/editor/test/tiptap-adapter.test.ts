@@ -923,6 +923,39 @@ describe('captureAnchor (edit-anchors §2)', () => {
 });
 
 describe('revealRange', () => {
+  it('a restored range reaches the browser when its own editor is focused, never another window’s caret', async () => {
+    // The browser's selection is one per page: a window that reopens holds its restored range until the writer goes into it, so the
+    // selection of whatever window they are working in cannot be moved by the window reopening behind them (#1039).
+    const { host: open } = await mountInto(PLAIN);
+    selectDom(open, textNodeWith(focusDom(open), 'strong'), 0, 6);
+    const anchorNode = document.getSelection()!.anchorNode;
+
+    const from = PLAIN.indexOf('emphasis');
+    const { host: reopened, instance } = await mountInto(PLAIN);
+    const dom = focusDom(reopened);
+    // jsdom lays nothing out. One box is enough to say this editor could show a caret, which is the browser's own condition.
+    Object.defineProperty(dom, 'getClientRects', { value: () => [{ width: 1 }], configurable: true });
+    instance.revealRange({ from, to: from + 'emphasis'.length }, { restore: true });
+    expect(document.getSelection()!.anchorNode).toBe(anchorNode);
+    expect(instance.getSelection()).toEqual({ from, to: from + 'emphasis'.length });
+
+    dom.dispatchEvent(new FocusEvent('focus'));
+    const selection = document.getSelection()!;
+    expect(dom.contains(selection.anchorNode)).toBe(true);
+    expect(selection.toString()).toBe('emphasis');
+  });
+
+  it('a range revealed for the writer to see is not armed for that restore, so a click of theirs supersedes it', async () => {
+    const { host, instance } = await mountInto(PLAIN);
+    const dom = focusDom(host);
+    Object.defineProperty(dom, 'getClientRects', { value: () => [{ width: 1 }], configurable: true });
+    const before = document.getSelection()?.anchorNode ?? null;
+    const from = PLAIN.indexOf('emphasis');
+    instance.revealRange({ from, to: from + 'emphasis'.length });
+    dom.dispatchEvent(new FocusEvent('focus'));
+    expect(document.getSelection()?.anchorNode ?? null).toBe(before);
+  });
+
   it('selects the range, reports it, and asks the view to scroll it into view', async () => {
     const onSelectionChange = vi.fn();
     const { host, instance } = await mountInto(PLAIN, { onSelectionChange });

@@ -6,12 +6,15 @@
  * as the parent of its children), a term only where its id is free, a recipe only where its name is free, a codex entry only where no entry
  * of that type has that name, and a codex label only where the project sets none. Applying the same plan twice changes nothing the second time.
  *
- * **One restore.** The apply keeps one before-image of every manifest part it may touch and of the agent files, and the nodes it made; its
- * one `compensate` removes those nodes (last first) and puts the before-image back, so the manifest returns to its bytes.
+ * **One restore.** The apply keeps one before-image of every manifest part it may touch, of the agent files and of the project's skills, and
+ * the nodes it made; its one `compensate` removes those nodes (last first) and puts the before-image back, so the manifest returns to its
+ * bytes and the skill folders it wrote are gone.
  */
 
 import { newId } from '@caotang/ids';
 import { type ApplyContext, type CommandApply, type CommandRegistry, type HallApplyParams, type HallClearParams, hallApply, hallClear } from '@caotang/bus';
+import type { SkillFile } from '@caotang/skills';
+import { skillFilePath } from './paths.js';
 
 import { holdAgentFiles } from './commands-agent-files.js';
 import { mintFurnitureId } from './commands-furniture.js';
@@ -146,6 +149,18 @@ export function hallApplyApply(clock: ApplyClock): ProjectApply<HallApplyParams>
       state.manifest.agent = { ...(state.manifest.agent ?? {}), hooks };
     }
 
+    // A skill lands as its folder of files and nothing else: unreviewed, waiting for the writer's review and pin, exactly as a skill
+    // imported from a folder does (extensibility.md §10). One the project already holds is left alone, so a second apply changes nothing.
+    const skillsBefore = new Map([...state.skills].map(([folder, files]) => [folder, files.map((file) => ({ path: file.path, bytes: file.bytes.slice() }))]));
+    const removedBefore = new Set(state.removedSkillFiles);
+    for (const skill of params.skills ?? []) {
+      if (state.skills.has(skill.name)) continue;
+      const files: SkillFile[] = skill.files.map((file) => ({ path: file.path, bytes: new TextEncoder().encode(file.text) })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      state.skills.set(skill.name, files);
+      for (const file of files) state.removedSkillFiles.delete(skillFilePath(skill.name, file.path));
+      added.push(`skill "${skill.name}"`);
+    }
+
     if (params.instructions !== undefined && state.agentFiles.instructions?.text !== params.instructions) {
       holdAgentFiles(state, { ...state.agentFiles, instructions: { path: INSTRUCTIONS_FILE, text: params.instructions } });
       added.push(INSTRUCTIONS_FILE);
@@ -159,6 +174,18 @@ export function hallApplyApply(clock: ApplyClock): ProjectApply<HallApplyParams>
         else manifest[key] = before[key];
       }
       holdAgentFiles(state, filesBefore);
+      // The skill folders this apply made go the way `skill.delete` takes one away: their files go on the next save's removal list, so a
+      // save after the undo does not leave them in `.agents/skills/`. The folders it found come back as they were.
+      for (const [folder, files] of state.skills) {
+        if (skillsBefore.has(folder)) continue;
+        for (const file of files) state.removedSkillFiles.add(skillFilePath(folder, file.path));
+      }
+      state.skills.clear();
+      for (const [folder, files] of skillsBefore) {
+        state.skills.set(folder, files);
+        for (const file of files) state.removedSkillFiles.delete(skillFilePath(folder, file.path));
+      }
+      for (const path of removedBefore) state.removedSkillFiles.add(path);
     });
 
     const parts = [`${documents} document${documents === 1 ? '' : 's'}`, `${folders} folder${folders === 1 ? '' : 's'}`, ...added];

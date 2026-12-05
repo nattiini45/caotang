@@ -331,6 +331,9 @@ function DocumentEditor({
   // The selection the editor last reported, republished when a save lands so the strip's attach control sees a fresh dirty
   // flag. The visibility is read through a ref because the mount effect runs once per document.
   const lastSelection = useRef<EditorCaret | null>(null);
+  // The last range the writer made in this document, kept for the window that reopens it, because the caret read while a window
+  // closes is the closing window's and not the writer's (#1039, window-manager §5.6).
+  const range = useRef<KeptCaret | null>(null);
   const visibleRef = useRef(visible);
 
   useEffect(() => {
@@ -418,6 +421,22 @@ function DocumentEditor({
       }
       publishEditorCaret({ docId, from: selection.from, to: selection.to, dirty: instance.hasUnsavedEdits() });
     };
+    // The range the writer makes is taken from the browser as they make it, not read back later: closing a window moves focus to its
+    // close button, and the browser answers by collapsing the selection, so a caret read at teardown is not where the writer was.
+    // A document's `selectionchange` is the browser saying where the caret is; only ends inside this editor's own surface count.
+    let surface: Element | null = null;
+    const rememberRange = (): void => {
+      // Cheap guards first: this listener is on the document, so it runs for every selection change in every window.
+      if (!keepsCaret || mounted === null || !visibleRef.current) return;
+      // The ProseMirror surface is what holds the browser's selection; a click in the pane around it is not the writer's caret.
+      surface ??= element.querySelector('.ProseMirror');
+      const dom = document.getSelection();
+      if (surface === null || dom === null || dom.anchorNode === null || !surface.contains(dom.anchorNode)) return;
+      if (dom.focusNode === null || !surface.contains(dom.focusNode)) return;
+      const caret = mounted.getCaret();
+      if (caret !== null && caret.from !== caret.to) range.current = caret;
+    };
+    document.addEventListener('selectionchange', rememberRange);
     loadHistoryJournal(session.projectId, docId)
       .then((journal) => {
         if (!alive) return null;
@@ -441,6 +460,8 @@ function DocumentEditor({
             // The seam's `EditorSelection` is the offsets alone; the caret adds which document they belong to.
             const caret: EditorCaret | null = selection === null ? null : { docId, from: selection.from, to: selection.to, dirty: mounted?.hasUnsavedEdits() ?? false };
             lastSelection.current = caret;
+            const made = caret !== null && caret.from !== caret.to ? mounted?.getCaret() : null;
+            if (made !== null && made !== undefined) range.current = made;
             publishSelection(mounted, caret);
           },
           agentEditMode: modeAtOpen,
@@ -474,8 +495,12 @@ function DocumentEditor({
       );
     return () => {
       alive = false;
-      const caret = keepsCaret ? (mounted?.getCaret() ?? null) : null;
+      // What the window brings back is the last range the writer was seen in, taken while they were in the document (#1039). A
+      // writer who only ever typed left no range, so the editor's own caret answers there — the closing button's collapse is the
+      // one case that read is not the writer's, and that is the case the range covers.
+      const caret = range.current ?? (keepsCaret ? (mounted?.getCaret() ?? null) : null);
       if (caret !== null) keptCarets.set(caretKey, caret);
+      document.removeEventListener('selectionchange', rememberRange);
       // Teardown flushes the document's pending edit through the autosave (editor-engine §9).
       mounted?.destroy();
       pictures.dispose();
@@ -529,7 +554,7 @@ function DocumentEditor({
     const key = `${session.projectId}:${docId}`;
     const caret = keptCarets.get(key);
     keptCarets.delete(key);
-    if (caret !== undefined) editor.revealRange(caret);
+    if (caret !== undefined) editor.revealRange(caret, { restore: true });
   }, [editor, editorReady, keepsCaret, session.projectId, docId]);
 
   // A finding's quoted passage: scroll to it and select it, once this document's editor exists (coherence.md §8).
