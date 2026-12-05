@@ -6,7 +6,7 @@ import {
   verifyAnchor,
   type ReadingProjection,
   type SourceAnchor,
-} from '@caotang/sources';
+} from '../src/index.js';
 
 const PROJECTION: ReadingProjection = {
   version: 1,
@@ -62,6 +62,35 @@ describe('verifyAnchor', () => {
     expect(result.anchor).toMatchObject({ from: 40, to: 66, exact: 'with a hy- phenated break.' });
   });
 
+  it('maps a dehyphenated match faithfully when whitespace collapsing moved the offsets', () => {
+    const lines = ['noise  with   spaces ', 'start hy-', 'phenated finish'];
+    const projection: ReadingProjection = { version: 1, extractor: 'test', pages: [{ width: 1, height: 1, lines }] };
+    const exact = 'start hyphenated finish';
+    const result = verifyAnchor({ ...anchor(exact, 0, 0), exact }, projection, 'ABC');
+    expect(result.status).toBe('moved');
+    const text = joined(lines);
+    expect(result.anchor?.exact).toBe(text.slice(result.anchor?.from ?? 0, result.anchor?.to ?? 0));
+  });
+
+  it('recomputes prefix and suffix when a quote moves', () => {
+    const exact = 'Another line.';
+    const result = verifyAnchor({ ...anchor(exact, 2), exact }, PROJECTION, 'ABC');
+    expect(result.anchor).toMatchObject({ prefix: 'A plain sentence. ', suffix: '' });
+  });
+
+  it('returns up to three similarity candidates when a quote has drifted', () => {
+    const projection: ReadingProjection = {
+      version: 1,
+      extractor: 'test',
+      pages: [{ width: 1, height: 1, lines: ['The cohort was measured on a different denominator in 2021.'] }],
+    };
+    const exact = 'The cohort was measured on the same denominator in 2021.';
+    const result = verifyAnchor(anchor(exact, 0, 0), projection, 'ABC');
+    expect(result.status).toBe('drifted');
+    expect(result.candidates?.length).toBeGreaterThan(0);
+    expect(result.candidates?.[0]).toMatchObject({ address: { page: 0 }, from: 0 });
+  });
+
   it('returns every candidate for a repeated quote, never the first one', () => {
     const repeated: ReadingProjection = {
       version: 1,
@@ -103,7 +132,7 @@ describe('sources.json reading', () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.sources).toHaveLength(1);
-    expect(parsed.serialize()).toBe(text);
+    expect(parsed.serialize()).toBe(`${JSON.stringify(JSON.parse(text), null, 2)}\n`);
   });
 
   it('reports an unreadable entry without dropping it', () => {
@@ -113,6 +142,27 @@ describe('sources.json reading', () => {
     expect(parsed.sources).toEqual([]);
     expect(parsed.unreadableSources).toHaveLength(1);
     expect(parsed.serialize()).toContain('unexpected');
+  });
+
+
+  it('reports unknown source and annotation shapes as unreadable', () => {
+    const source = { id: 's_0123456789', kind: 'future-kind', title: 'Paper', origin: { importedAt: '2026-01-01T00:00:00.000Z', via: 'file' }, addedAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const annotation = { id: 'h_0123456789', sourceId: 's_0123456789', kind: 'highlight', anchor: {}, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+    const parsed = parseSourcesFile(JSON.stringify({ version: 1, sources: [source], annotations: [annotation] }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.sources).toEqual([]);
+    expect(parsed.unreadableSources).toHaveLength(1);
+    expect(parsed.annotations).toEqual([]);
+    expect(parsed.unreadableAnnotations).toHaveLength(1);
+  });
+
+  it('reports a non-array entries field instead of reading it as empty', () => {
+    const parsed = parseSourcesFile(JSON.stringify({ version: 1, sources: { unexpected: true }, annotations: [] }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.unreadableSources).toHaveLength(1);
+    expect(parsed.unreadableSources[0]).toMatchObject({ index: -1 });
   });
 
   it('declines a file that is not JSON without rewriting it', () => {

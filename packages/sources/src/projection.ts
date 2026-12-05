@@ -37,47 +37,48 @@ function startsLower(line: string): boolean {
   return /^\s*\p{Ll}/u.test(line);
 }
 
+function dehyphenatedLines(lines: readonly string[]): string {
+  const parts: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    let line = lines[index] ?? '';
+    let removeBreak = false;
+    const next = lines[index + 1];
+    if (line.endsWith('-') && next !== undefined && startsLower(next)) {
+      line = line.slice(0, -1);
+      removeBreak = true;
+    }
+    parts.push(line);
+    if (index < lines.length - 1 && !removeBreak) parts.push(' ');
+  }
+  return collapse(parts.join(''));
+}
+
 /** `dehyphenated(lines)`: the fallback comparison form of §3.1. */
 export function dehyphenated(lines: readonly string[]): string {
-  return dehyphenatedWithMap(lines).text;
+  return dehyphenatedLines(lines);
 }
 
 /**
  * The fallback form plus, for every character in it, that character's offset in
- * the joined form. The map is what lets a fallback match be written back in the
- * coordinates the anchor format stores.
+ * the joined form. The two forms differ only where a hyphenated line break was
+ * removed, so the map is aligned after whitespace collapsing and NFC rather
+ * than derived from raw line offsets (which both normalisations can move).
  */
 export function dehyphenatedWithMap(lines: readonly string[]): { text: string; map: number[]; joinedText: string } {
   const joinedText = joined(lines);
-  const parts: string[] = [];
+  const text = dehyphenatedLines(lines);
   const map: number[] = [];
-  let joinedOffset = 0;
-  for (let index = 0; index < lines.length; index += 1) {
-    let line = lines[index] ?? '';
-    let removeHyphen = false;
-    const next = lines[index + 1];
-    if (line.endsWith('-') && next !== undefined && startsLower(next)) {
-      line = line.slice(0, -1);
-      removeHyphen = true;
+  let at = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    while (at < joinedText.length && joinedText[at] !== text[index]) {
+      if (joinedText[at] === '-' && joinedText[at + 1] === ' ') at += 2;
+      else at += 1;
     }
-    for (let charIndex = 0; charIndex < line.length; charIndex += 1) {
-      parts.push(line[charIndex] ?? '');
-      map.push(joinedOffset + charIndex);
-    }
-    joinedOffset += (lines[index] ?? '').length;
-    if (index < lines.length - 1) {
-      if (!removeHyphen) {
-        parts.push(' ');
-        map.push(joinedOffset);
-      }
-      joinedOffset += 1;
-    }
+    if (at >= joinedText.length) return { text, map: [], joinedText };
+    map.push(at);
+    at += 1;
   }
-  // The joined form collapses whitespace before NFC. Input lines are extractor
-  // lines and ordinarily carry no leading/trailing whitespace; when one does,
-  // offsets after that whitespace cannot be mapped faithfully, so verification
-  // uses this map only for the extractor's ordinary shape.
-  return { text: collapse(parts.join('')), map, joinedText };
+  return { text, map, joinedText };
 }
 
 export function projectionLines(projection: ReadingProjection, address: { page: number } | { block: string }): readonly string[] | undefined {
