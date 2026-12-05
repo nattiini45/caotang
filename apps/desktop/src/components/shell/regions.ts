@@ -111,6 +111,8 @@ export interface ShellRegions {
   readonly documentKind?: 'scene' | 'screenplay' | 'dialogue' | 'storyboard' | 'comic-page' | 'av-script' | null;
   /** The New menu's model and its one action (#477). */
   readonly create: ShellCreate;
+  /** The project's own word for a codex type (halls.md §4.1); a type without one shows its own name. */
+  readonly codexTypeLabels?: Readonly<Record<string, string>>;
   /** A hall's preferred order of the views (#430, #482); none keeps Write, Board, Timeline, Codex, Pictures. */
   readonly viewOrder?: readonly string[];
   readonly projectName: string;

@@ -306,6 +306,9 @@ importers:
       '@caotang/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
+      '@caotang/halls':
+        specifier: workspace:*
+        version: link:../../packages/halls
       '@caotang/harness':
         specifier: workspace:*
         version: link:../../packages/harness

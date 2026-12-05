@@ -44,6 +44,7 @@ import {
 } from '../app/export-picture-options.js';
 import { comicBookOf, comicPageNodesOf } from '../media/comic-model.js';
 import { narrowExportAllowed, narrowExportFormat } from '../app/narrow-model.js';
+import { useProjectHall } from '../app/hall-model.js';
 import { PACK_TEMPLATES } from '../media/prompt-pack-model.js';
 import { recipeChoicesOf } from '../app/recipe-choices.js';
 import type { ProjectSession } from '../app/session.js';
@@ -70,11 +71,19 @@ interface FormatOption {
 }
 
 /** The formats the exporter ships (exporter.md §3, §5 and media-track.md "one story, many outputs"), in two groups: the prose, then the media. */
-function formatGroups(comicSelected: boolean): readonly { readonly name: string; readonly formats: readonly FormatOption[] }[] {
+function formatGroups(comicSelected: boolean, preferred: readonly string[] = []): readonly { readonly name: string; readonly formats: readonly FormatOption[] }[] {
+  const first = (formats: readonly FormatOption[]): readonly FormatOption[] => {
+    if (preferred.length === 0) return formats;
+    const rank = (option: FormatOption): number => {
+      const at = preferred.indexOf(option.format);
+      return at === -1 ? preferred.length : at;
+    };
+    return [...formats].sort((a, b) => rank(a) - rank(b));
+  };
   return [
   {
     name: t`Prose`,
-    formats: [
+    formats: first([
       { format: 'md', label: t`Markdown (.md)`, help: t`Plain Markdown, with a contents list after the title.` },
       { format: 'txt', label: t`Plain text (.txt)`, help: t`Chapter headings in capitals, scenes set apart by a line.` },
       { format: 'docx', label: t`Word (.docx)`, help: t`Styled headings, and a contents field Word can update.` },
@@ -83,7 +92,7 @@ function formatGroups(comicSelected: boolean): readonly { readonly name: string;
       { format: 'rss', label: t`RSS feed (.rss.xml)`, help: t`One feed file for the selection: an item per published document. Needs the recipe's Site address (https).` },
       { format: 'atom', label: t`Atom feed (.atom.xml)`, help: t`One feed file for the selection: an entry per published document, with the article as its content. Needs the recipe's Site address (https).` },
       { format: 'prose-pdf', label: t`Prose PDF (.pdf)`, help: t`The manuscript paginated for print: double-spaced Courier on Letter or A4, chapter headings a third of the page down, the page number on every sheet after the first.` },
-    ],
+    ]),
   },
   {
     name: t`Media`,
@@ -642,7 +651,8 @@ export function ExportDialog({
   const optionsEnabled = recipe !== undefined;
   // Only the formats that place pictures ask about them; the rest of the picture options keep what the recipe stored.
   const pictureControls = pictureControlsShownFor(format, shown.pictures.pictures);
-  const offered = formatGroups(comicSelected);
+  const hall = useProjectHall(session.state.manifest.hall?.id, session.state.manifest.project.language ?? 'en');
+  const offered = formatGroups(comicSelected, hall?.prominence.compileFormats ?? []);
   const groups = narrow
     ? offered.map((group) => ({ ...group, formats: group.formats.filter((option) => narrowExportAllowed(option.format)) })).filter(
         (group) => group.formats.length > 0,
