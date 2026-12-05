@@ -310,3 +310,23 @@ describe("the toolchain floor, read out of the lockfile", () => {
     expect(orphan, 'the build allowlist names packages that are not resolved').toEqual([]);
   });
 });
+
+/** `a` is at or above `b`, comparing dotted numeric versions (prerelease tags are not used here). */
+const atLeast = (a: string, b: string): boolean => {
+  const x = a.split(/[.-]/).map(Number);
+  const y = b.split(/[.-]/).map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return true;
+};
+
+describe('security floors for reachable advisories (#1054)', () => {
+  it.each([
+    ['zod', 4, '4.6.6'],
+    ['cross-spawn', 7, '7.1.1'],
+    ['vite', 8, '8.3.3'],
+  ] as const)('every %s %i.x resolution is at least %s', (name, major, floor) => {
+    const versions = resolvedVersions(name).filter((version) => majorOf(version) === major);
+    expect(versions, `${name} ${major}.x must resolve somewhere in the tree`).not.toEqual([]);
+    expect(versions.filter((version) => !atLeast(version, floor))).toEqual([]);
+  });
+});

@@ -11,6 +11,12 @@ minimumReleaseAgeExclude:
   - '@cloudflare/workers-types@5.20261113.1'
   - electron@45.4.1
 
+# Security floors for transitive dependencies (#1054): zod 4 below 4.6.6 under the MCP SDK, and cross-spawn below 7.1.1
+# under eslint and electron-builder. zod 3 stays: only the MCPB packer uses it, at pack time.
+overrides:
+  'zod@>=4.0.0 <4.6.6': ^4.6.6
+  'cross-spawn@>=7.0.0 <7.1.1': ^7.1.1
+
 patchedDependencies:
   eslint-visitor-keys@5.0.1: patches/eslint-visitor-keys@5.0.1.patch
   pdfjs-dist@6.4.299: patches/pdfjs-dist@6.4.299.patch
