@@ -1,6 +1,6 @@
 /** Unknown-tolerant `sources.json` reading — sources-and-evidence.md §2.2. */
 
-import type { Source, SourceAnnotation, SourceAddress, SourceAnchor } from './model.js';
+import { ANNOTATION_ID_PATTERN, SOURCE_ID_PATTERN, type Source, type SourceAnnotation, type SourceAddress, type SourceAnchor } from './model.js';
 
 export interface UnreadableEntry {
   readonly index: number;
@@ -19,10 +19,8 @@ export type ParseSourcesResult =
       readonly unreadableAnnotations: readonly UnreadableEntry[];
       readonly serialize: () => string;
     }
-  | { readonly ok: false; readonly declined: true; readonly reason: string; readonly code: 'not-json' | 'newer-format' | 'wrong-shape'; readonly formatVersion?: unknown };
+  | { readonly ok: false; readonly declined: true; readonly reason: string; readonly code: 'not-json' | 'foreign' | 'newer-format'; readonly formatVersion?: unknown };
 
-const SOURCE_ID = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
-const ANNOTATION_ID = /^h_[0-9A-HJKMNP-TV-Z]{10}$/;
 const SOURCE_KINDS = new Set(['pdf', 'html', 'epub', 'rtf', 'text', 'docx', 'odt', 'reference']);
 const ORIGIN_VIAS = new Set(['file', 'drop', 'import', 'manual']);
 const ANNOTATION_ORIGINS = new Set(['writer', 'agent']);
@@ -87,7 +85,7 @@ function validSource(value: unknown): value is Source {
   if (!isRecord(value)) return false;
   const origin = value['origin'];
   return typeof value['id'] === 'string'
-    && SOURCE_ID.test(value['id'])
+    && SOURCE_ID_PATTERN.test(value['id'])
     && typeof value['kind'] === 'string'
     && SOURCE_KINDS.has(value['kind'])
     && typeof value['title'] === 'string'
@@ -113,9 +111,9 @@ function validSource(value: unknown): value is Source {
 function validAnnotation(value: unknown): value is SourceAnnotation {
   if (!isRecord(value)) return false;
   return typeof value['id'] === 'string'
-    && ANNOTATION_ID.test(value['id'])
+    && ANNOTATION_ID_PATTERN.test(value['id'])
     && typeof value['sourceId'] === 'string'
-    && SOURCE_ID.test(value['sourceId'])
+    && SOURCE_ID_PATTERN.test(value['sourceId'])
     && (value['kind'] === 'highlight' || value['kind'] === 'citation')
     && validAnchor(value['anchor'])
     && typeof value['origin'] === 'string'
@@ -147,14 +145,17 @@ export function parseSourcesFile(text: string): ParseSourcesResult {
   } catch {
     return { ok: false, declined: true, reason: 'the file is not JSON', code: 'not-json' };
   }
-  if (!isRecord(value)) return { ok: false, declined: true, reason: 'the file is not a version-1 sources file', code: 'wrong-shape' };
+  if (!isRecord(value)) return { ok: false, declined: true, reason: 'the file is not a Caotang sources file', code: 'foreign' };
+  if (value['version'] === 1 && !('sources' in value) && !('annotations' in value)) {
+    return { ok: false, declined: true, reason: 'the file is not a Caotang sources file', code: 'foreign', formatVersion: value['version'] };
+  }
   if (value['version'] !== 1) {
     const newer = typeof value['version'] === 'number' && value['version'] > 1;
     return {
       ok: false,
       declined: true,
-      reason: 'the file is not a version-1 sources file',
-      code: newer ? 'newer-format' : 'wrong-shape',
+      reason: 'the file is not a Caotang version-1 sources file',
+      code: newer ? 'newer-format' : 'foreign',
       formatVersion: value['version'],
     };
   }

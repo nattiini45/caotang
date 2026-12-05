@@ -8,13 +8,25 @@
  */
 
 import { emptySourcesFile, parseSourcesFile, type ParseSourcesResult } from './file.js';
-import type { Source, SourceAnnotation } from './model.js';
+import { SOURCE_ID_PATTERN, SOURCE_LIMITS, type Source, type SourceAnnotation } from './model.js';
 import type { ReadingProjection } from './projection.js';
 
 export const SOURCES_FILE = 'sources.json';
 export const SOURCES_DIRECTORY = 'sources';
 export const SOURCES_SNAPSHOT_COUNT = 3;
 export const SOURCES_PROJECTION_SUFFIX = '.text.json';
+
+const shelfDecoder = new TextDecoder('utf-8', { fatal: true });
+
+type ShelfReadResult = ParseSourcesResult | { readonly ok: false; readonly declined: true; readonly reason: string; readonly code: 'not-text' };
+
+function shelfText(bytes: Uint8Array): string | undefined {
+  try {
+    return shelfDecoder.decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
 
 export interface SourcesArtifactFs {
   read(path: string): Promise<string>;
@@ -78,7 +90,9 @@ function sourcesSnapshotFile(n: number): string {
 async function readSnapshot(fs: SourcesArtifactFs, path: string): Promise<Extract<ParseSourcesResult, { ok: true }> | undefined> {
   if (!(await fs.exists(path))) return undefined;
   try {
-    const parsed = parseSourcesFile(await fs.read(path));
+    const text = shelfText(await fs.readBytes(path));
+    if (text === undefined) return undefined;
+    const parsed = parseSourcesFile(text);
     return parsed.ok ? parsed : undefined;
   } catch {
     return undefined;
@@ -97,10 +111,20 @@ async function newestReadableSnapshot(fs: SourcesArtifactFs): Promise<{ path: st
 const LOSS_MESSAGE = 'No earlier version of sources.json could be read. The shelf opens empty, and the kept copy is the only record of what it held.';
 
 function unreadableNotices(parsed: Extract<ParseSourcesResult, { ok: true }>): readonly SourcesLoadNotice[] {
+  const sourceNotice = (entry: { readonly index: number }) => entry.index < 0
+    ? { code: 'unpreservable-field', message: 'The sources field is not a list. This build cannot save sources.json without dropping it, so the shelf is read-only until the file is put right.' }
+    : { code: 'unreadable-source', message: `Source entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
+  const annotationNotice = (entry: { readonly index: number }) => entry.index < 0
+    ? { code: 'unpreservable-field', message: 'The annotations field is not a list. This build cannot save sources.json without dropping it, so the shelf is read-only until the file is put right.' }
+    : { code: 'unreadable-annotation', message: `Annotation entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
   return [
-    ...parsed.unreadableSources.map((entry) => ({ code: 'unreadable-source', message: `Source entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` })),
-    ...parsed.unreadableAnnotations.map((entry) => ({ code: 'unreadable-annotation', message: `Annotation entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` })),
+    ...parsed.unreadableSources.map(sourceNotice),
+    ...parsed.unreadableAnnotations.map(annotationNotice),
   ];
+}
+
+function unpreservable(parsed: Extract<ParseSourcesResult, { ok: true }>): boolean {
+  return parsed.unreadableSources.some((entry) => entry.index < 0) || parsed.unreadableAnnotations.some((entry) => entry.index < 0);
 }
 
 async function recoveredWithoutWrites(fs: SourcesArtifactFs, reason: string): Promise<LoadSourcesResult> {
@@ -110,8 +134,8 @@ async function recoveredWithoutWrites(fs: SourcesArtifactFs, reason: string): Pr
       status: 'recovered',
       file: mutableFile(snapshot.parsed),
       parsed: snapshot.parsed,
-      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${reason}). It is not changed, and ${snapshot.path} is used instead.` }],
-      writable: true,
+      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${reason}). It is not changed, and ${snapshot.path} is used instead.` }, ...unreadableNotices(snapshot.parsed)],
+      writable: !unpreservable(snapshot.parsed),
     };
   }
   return {
@@ -127,10 +151,21 @@ export async function loadSources(fs: SourcesArtifactFs, options: LoadSourcesOpt
   if (!(await fs.exists(SOURCES_FILE))) {
     return { status: 'absent', file: emptySourcesFile(), notices: [], writable: true };
   }
-  const text = await fs.read(SOURCES_FILE);
-  const parsed = parseSourcesFile(text);
+  const bytes = await fs.readBytes(SOURCES_FILE);
+  const text = shelfText(bytes);
+  const parsed: ShelfReadResult = text === undefined
+    ? { ok: false, declined: true, reason: 'the file is not UTF-8 text', code: 'not-text' }
+    : parseSourcesFile(text);
   if (parsed.ok) {
-    return { status: 'loaded', file: mutableFile(parsed), parsed, notices: unreadableNotices(parsed), writable: true };
+    return { status: 'loaded', file: mutableFile(parsed), parsed, notices: unreadableNotices(parsed), writable: !unpreservable(parsed) };
+  }
+  if (parsed.code === 'foreign') {
+    return {
+      status: 'read-only',
+      file: emptySourcesFile(),
+      notices: [{ code: 'foreign-file', message: 'sources.json is valid JSON, but it is not a Caotang sources file. It is not shown and it is not changed.' }],
+      writable: false,
+    };
   }
   if (parsed.code === 'newer-format') {
     return {
@@ -143,7 +178,7 @@ export async function loadSources(fs: SourcesArtifactFs, options: LoadSourcesOpt
   if (options.readOnly === true) return recoveredWithoutWrites(fs, parsed.reason);
 
   const preservedAs = corruptSourcesFile(options.now ?? new Date());
-  await fs.writeAtomic(preservedAs, text);
+  await fs.writeBytesAtomic(preservedAs, bytes);
   const snapshot = await newestReadableSnapshot(fs);
   if (snapshot !== undefined) {
     const restored = serializeParsedSources(snapshot.parsed);
@@ -152,8 +187,8 @@ export async function loadSources(fs: SourcesArtifactFs, options: LoadSourcesOpt
       status: 'recovered',
       file: mutableFile(snapshot.parsed),
       parsed: snapshot.parsed,
-      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${parsed.reason}). The unreadable file is kept as ${preservedAs}, and ${snapshot.path} is used instead.` }],
-      writable: true,
+      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${parsed.reason}). The unreadable file is kept as ${preservedAs}, and ${snapshot.path} is used instead.` }, ...unreadableNotices(snapshot.parsed)],
+      writable: !unpreservable(snapshot.parsed),
       preservedAs,
     };
   }
@@ -210,15 +245,26 @@ function serializeSourcesData(load: LoadSourcesResult, file: SourcesFileData): s
 
 async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Promise<void> {
   if (!(await fs.exists(SOURCES_FILE))) return;
-  const current = await fs.read(SOURCES_FILE);
+  const currentBytes = await fs.readBytes(SOURCES_FILE);
+  const current = shelfText(currentBytes);
   if (current === next) return;
+  if (current === undefined) {
+    await fs.writeBytesAtomic(corruptSourcesFile(now), currentBytes);
+    return;
+  }
   const parsed = parseSourcesFile(current);
   if (!parsed.ok && parsed.code === 'newer-format') {
     throw new SourceStorageError('read-only', 'sources.json was written by a newer Caotang while this one was open, and it cannot be saved over.');
   }
+  if (!parsed.ok && parsed.code === 'foreign') {
+    throw new SourceStorageError('read-only', 'sources.json is read-only because it was replaced by a file that is not a Caotang sources file while this one was open, and it cannot be saved over.');
+  }
   if (!parsed.ok) {
-    await fs.writeAtomic(corruptSourcesFile(now), current);
+    await fs.writeBytesAtomic(corruptSourcesFile(now), currentBytes);
     return;
+  }
+  if (unpreservable(parsed)) {
+    throw new SourceStorageError('read-only', 'sources.json is read-only because it was replaced by a shelf this one cannot save without dropping a value, and it cannot be saved over.');
   }
   const oldest = sourcesSnapshotFile(SOURCES_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);
@@ -232,17 +278,24 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
 
 /** Write the shelf atomically after rotating its previous readable generation. */
 export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult, file: SourcesFileData, options: { now?: Date } = {}): Promise<void> {
-  if (!load.writable) throw new SourceStorageError('read-only', 'sources.json was written by a newer Caotang and cannot be saved by this one.');
+  if (!load.writable) {
+    const codes = new Set(load.notices.map((notice) => notice.code));
+    const message = codes.has('foreign-file')
+      ? 'sources.json is read-only because it is not a Caotang sources file, and it cannot be saved by this one.'
+      : codes.has('newer-format')
+        ? 'sources.json was written by a newer Caotang and cannot be saved by this one.'
+        : 'sources.json is read-only because saving it would drop a value this build cannot preserve.';
+    throw new SourceStorageError('read-only', message);
+  }
   const text = serializeSourcesData(load, file);
   await rotateSources(fs, text, options.now ?? new Date());
   await fs.writeAtomic(SOURCES_FILE, text);
 }
 
-const SOURCE_ID = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
 const EXTENSION = /^[a-z0-9]{1,12}$/;
 
 function checkedSourceId(id: string): void {
-  if (!SOURCE_ID.test(id)) throw new SourceStorageError('invalid-artifact', 'a source artifact name must use its opaque source id');
+  if (!SOURCE_ID_PATTERN.test(id)) throw new SourceStorageError('invalid-artifact', 'a source artifact name must use its opaque source id');
 }
 
 export function sourceBytesPath(id: string, extension: string): string {
@@ -257,7 +310,7 @@ export function sourceProjectionPath(id: string): string {
 }
 
 export async function writeSourceBytes(fs: SourcesArtifactFs, id: string, extension: string, bytes: Uint8Array): Promise<string> {
-  if (bytes.byteLength > 32 * 1024 * 1024) throw new SourceStorageError('cap', 'This file is larger than 32 MB, which is the limit for one source.');
+  if (bytes.byteLength > SOURCE_LIMITS.originalBytes) throw new SourceStorageError('cap', 'This file is larger than 32 MB, which is the limit for one source.');
   const path = sourceBytesPath(id, extension);
   await fs.ensureDir(SOURCES_DIRECTORY);
   await fs.writeBytesAtomic(path, bytes);
@@ -297,7 +350,7 @@ function validProjection(value: unknown): value is ReadingProjection {
 
 export async function writeReadingProjection(fs: SourcesArtifactFs, id: string, projection: ReadingProjection): Promise<string> {
   const text = `${JSON.stringify(projection, null, 2)}\n`;
-  if (new TextEncoder().encode(text).byteLength > 16 * 1024 * 1024) throw new SourceStorageError('cap', 'The text of this source is larger than the 16 MB a source may carry.');
+  if (new TextEncoder().encode(text).byteLength > SOURCE_LIMITS.projectionBytes) throw new SourceStorageError('cap', 'The text of this source is larger than the 16 MB a source may carry.');
   const path = sourceProjectionPath(id);
   await fs.ensureDir(SOURCES_DIRECTORY);
   await fs.writeAtomic(path, text);
