@@ -1318,9 +1318,7 @@ export function writeTaskFiles(store: RuntimeStore, projectId: string, files: Re
 }
 
 function writeSourceFilesTransaction<T>(store: RuntimeStore, body: TransactionBody<T>): Promise<T> {
-  const stores = [PROJECT_STORE, SOURCE_ARTIFACT_STORE];
-  if (store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) return transact(store.db, stores, 'readwrite', body);
-  return transactionWithUpgrade(store, SOURCE_ARTIFACTS_RUNTIME_DB_VERSION, stores, body, createSourceArtifactStore);
+  return transactionWithUpgrade(store, SOURCE_ARTIFACTS_RUNTIME_DB_VERSION, [PROJECT_STORE, SOURCE_ARTIFACT_STORE], body, createSourceArtifactStore);
 }
 
 /** The project's source artifact set, by path and as bytes. */
@@ -1375,7 +1373,7 @@ function writeCopiedSourceFiles(store: RuntimeStore, projectId: string, copied: 
       const existingRequest = artifacts.index(SOURCE_ARTIFACT_PROJECT_INDEX).getAll(projectId);
       existingRequest.onsuccess = guarded(fail, () => {
         for (const row of existingRequest.result as SourceArtifactRow[]) {
-          if (!(row.path in copied)) artifacts.delete([projectId, row.path]);
+          if (!Object.hasOwn(copied, row.path)) artifacts.delete([projectId, row.path]);
         }
         for (const [path, bytes] of Object.entries(copied)) artifacts.put({ projectId, path, bytes } satisfies SourceArtifactRow);
         done(undefined);

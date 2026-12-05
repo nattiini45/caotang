@@ -86,13 +86,32 @@ describe('the source artifact set in the runtime store', () => {
       request.onsuccess = () => resolve(request.result as Record<string, unknown>);
       request.onerror = () => reject(request.error);
     });
-    expect('sourceFiles' in row).toBe(false);
+    expect(JSON.stringify(row)).not.toContain('sources/s_0123456789.pdf');
     const count = await new Promise<number>((resolve, reject) => {
       const request = store.db.transaction([SOURCE_ARTIFACT_STORE], 'readonly').objectStore(SOURCE_ARTIFACT_STORE).count();
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     expect(count).toBe(1);
+  });
+
+  it('removes an artifact whose path is an inherited object property', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { constructor: PDF });
+    await writeSourceFiles(store, PROJECT, {});
+    expect(await readSourceFiles(store, PROJECT)).toEqual({});
+  });
+
+  it('queues a second first write while the lazy artifact-store upgrade is in flight', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const first = writeSourceFiles(store, PROJECT, { 'sources.json': SHELF });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    await expect(first).resolves.toBeUndefined();
+    await expect(second).resolves.toBeUndefined();
+    expect(Object.keys(await readSourceFiles(store, PROJECT))).toEqual(['sources/s_0123456789.pdf']);
   });
 
   it('writes the whole set as bytes and a later write replaces it rather than adding to it', async () => {
