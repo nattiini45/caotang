@@ -25,11 +25,6 @@ export interface HallPlan {
   /** Rules the preview offers as one-click suggestions; the apply never writes them (H3). */
   readonly offeredRules: readonly StarterRule[];
   /**
-   * The coherence checks this starter suggests (halls.md §10, default 11). Kept out of the params for the same reason the rules are: the checks a
-   * scan runs are the writer's, in app settings, so the apply writes none of them.
-   */
-  readonly suggestedChecks: readonly string[];
-  /**
    * The title of the page the starter asks the writer to read first, so the caller can open it once the apply has made it (halls.md §2).
    * Absent for a starter with no `startHere`.
    */
@@ -101,10 +96,8 @@ export function planHallApply(hall: HallDefinition, starterId: string | undefine
       ? { filters: starter.filters.map((filter) => ({ name: text(filter.name), criteria: structuredClone(filter.criteria) })) }
       : {}),
     ...(starter.goal !== undefined ? { goal: { nodeId: 'manuscript', metric: starter.goal.metric, comparator: starter.goal.comparator, target: starter.goal.target } } : {}),
-    // A skill folder is written as text and lands unreviewed: `skill.apply`'s writer holds the files and the writer approves them (H7b).
-    ...(starter.skills !== undefined && starter.skills.length > 0
-      ? { skills: starter.skills.map((skill) => ({ name: skill.name, files: skill.files.map((file) => ({ path: file.path, text: file.text })) })) }
-      : {}),
+    // A skill folder is written as text and lands unreviewed: the apply holds the files and the writer approves them (halls.md §7.1).
+    ...(starter.skills !== undefined && { skills: starter.skills }),
     ...(starter.codex !== undefined && starter.codex.length > 0
       ? {
           codex: starter.codex.map((entry) => ({
@@ -122,7 +115,6 @@ export function planHallApply(hall: HallDefinition, starterId: string | undefine
       fellBack,
       instructionsSkipped,
       offeredRules: starter.rules ?? [],
-      suggestedChecks: starter.checks ?? [],
       ...(startHereTitle === undefined ? {} : { startHereTitle }),
     },
   };
