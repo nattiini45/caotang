@@ -749,7 +749,70 @@ const SESSION_DIFF_SCHEMA: JsonSchema = {
   required: ['session'],
   additionalProperties: false,
 };
-const SESSION_OBJECT_SCHEMA: JsonSchema = { type: 'object', additionalProperties: true };
+const WORD_SEGMENT_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: { kind: { type: 'string', enum: ['same', 'added', 'removed'] }, text: { type: 'string' } },
+  required: ['kind', 'text'],
+  additionalProperties: false,
+};
+const CHANGESET_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: {
+    documents: { type: 'array', items: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' }, title: { type: 'string' }, change: { type: 'string', enum: ['created', 'changed', 'deleted'] },
+        wordsBefore: { type: 'integer' }, wordsAfter: { type: 'integer' }, segments: { type: 'array', items: WORD_SEGMENT_SCHEMA },
+      },
+      required: ['id', 'title', 'change', 'wordsBefore', 'wordsAfter', 'segments'],
+      additionalProperties: false,
+    } },
+    binder: { type: 'array', items: {
+      type: 'object',
+      properties: { op: { type: 'string', enum: ['create', 'move', 'rename', 'remove'] }, id: { type: 'string' }, title: { type: 'string' } },
+      required: ['op', 'id', 'title'], additionalProperties: false,
+    } },
+    codex: { type: 'array', items: {
+      type: 'object',
+      properties: { op: { type: 'string', enum: ['upsert', 'attach', 'remove'] }, id: { type: 'string' }, name: { type: 'string' } },
+      required: ['op', 'id', 'name'], additionalProperties: false,
+    } },
+    meta: { type: 'array', items: {
+      type: 'object',
+      properties: { id: { type: 'string' }, title: { type: 'string' }, fields: { type: 'array', items: { type: 'string' } } },
+      required: ['id', 'title', 'fields'], additionalProperties: false,
+    } },
+    other: { type: 'array', items: {
+      type: 'object', properties: { tool: { type: 'string' }, summary: { type: 'string' } }, required: ['tool', 'summary'], additionalProperties: false,
+    } },
+  },
+  required: ['documents', 'binder', 'codex', 'meta', 'other'],
+  additionalProperties: false,
+};
+const SESSION_OPEN_OUTPUT: JsonSchema = {
+  type: 'object',
+  properties: { session: { type: 'string' }, purpose: { type: 'string' }, expiresAt: { type: 'string' } },
+  required: ['session', 'purpose', 'expiresAt'], additionalProperties: false,
+};
+const SESSION_STATUS_OUTPUT: JsonSchema = {
+  type: 'object',
+  properties: {
+    session: { type: 'string' }, purpose: { type: 'string' }, ageSeconds: { type: 'integer' }, idleExpiresInSeconds: { type: 'integer' },
+    staged: { type: 'integer' }, limit: { type: 'integer' }, conflicts: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['session', 'purpose', 'ageSeconds', 'idleExpiresInSeconds', 'staged', 'limit', 'conflicts'], additionalProperties: false,
+};
+const SESSION_COMMIT_OUTPUT: JsonSchema = {
+  type: 'object',
+  properties: {
+    status: { type: 'string', enum: ['committed'] }, written: { type: 'boolean' }, session: { type: 'string' }, staged: { type: 'integer' },
+    undoGroupId: { type: 'string' }, changeset: CHANGESET_SCHEMA,
+  },
+  required: ['status', 'written', 'session', 'staged', 'changeset'], additionalProperties: false,
+};
+const SESSION_DISCARD_OUTPUT: JsonSchema = {
+  type: 'object', properties: { session: { type: 'string' }, discarded: { type: 'boolean' } }, required: ['session', 'discarded'], additionalProperties: false,
+};
 
 async function sendProgress(server: McpServer, ctx: ServerContext, progress: number, total: number, message: string): Promise<void> {
   const token = ctx.mcpReq._meta?.['progressToken'];
@@ -811,7 +874,7 @@ function registerAgentSessionTools(server: McpServer, runtime: ToolRuntime, wait
       description: `Open a staged unit of work for an external agent. Writes made with the returned session id change only the overlay until session.commit.${writeNote}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: passThrough(SESSION_OPEN_SCHEMA),
-      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+      outputSchema: passThrough(SESSION_OPEN_OUTPUT),
     },
     async (args: Structured) => {
       const purpose = args?.['purpose'];
@@ -825,7 +888,7 @@ function registerAgentSessionTools(server: McpServer, runtime: ToolRuntime, wait
       description: 'Read an agent session: its purpose, age, staged write count, limits and current commit conflicts.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: passThrough(SESSION_HANDLE_SCHEMA),
-      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+      outputSchema: passThrough(SESSION_STATUS_OUTPUT),
     },
     async (args: Structured) => {
       const id = args?.['session'];
@@ -839,7 +902,7 @@ function registerAgentSessionTools(server: McpServer, runtime: ToolRuntime, wait
       description: 'Read the staged changeset of an agent session: word-level document diffs, binder moves and renames, codex changes, notes and metadata.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: passThrough(SESSION_DIFF_SCHEMA),
-      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+      outputSchema: passThrough(CHANGESET_SCHEMA),
     },
     async (args: Structured) => {
       const id = args?.['session'];
@@ -853,7 +916,7 @@ function registerAgentSessionTools(server: McpServer, runtime: ToolRuntime, wait
       description: 'Requires user confirmation. Commit every write staged in an agent session as one reviewed change: one confirmation, one save and one undo group.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       inputSchema: passThrough(SESSION_HANDLE_SCHEMA),
-      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+      outputSchema: passThrough(SESSION_COMMIT_OUTPUT),
     },
     async (args: Structured, ctx: ServerContext) => runSessionCommit(server, args ?? {}, ctx, runtime, waitSeconds),
   );
@@ -863,7 +926,7 @@ function registerAgentSessionTools(server: McpServer, runtime: ToolRuntime, wait
       description: 'Discard an agent session and every write staged in it. Nothing was ever written to the project folder.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       inputSchema: passThrough(SESSION_HANDLE_SCHEMA),
-      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+      outputSchema: passThrough(SESSION_DISCARD_OUTPUT),
     },
     async (args: Structured) => {
       const id = args?.['session'];
