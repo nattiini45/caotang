@@ -189,7 +189,7 @@ Why keep lines at all, when a single page string would be smaller: the de-hyphen
 
 ### 3.2 The verification ladder
 
-`verifyAnchor(anchor, projection)` is `edit-anchors.md`'s ladder with the projection's two forms instead of a document body, and with the same refusal to guess:
+`verifyAnchor(anchor, projection, sourceSha?, projectionSha?)` is `edit-anchors.md`'s ladder with the projection's two forms instead of a document body, and with the same refusal to guess:
 
 1. **exact** — `joined()` offsets in range and `slice(from, to) === exact` → `verified`, no drift.
 2. **near-offset** — `exact` occurs exactly once in `joined()` within ±2,000 characters of `from` → `moved`, with the new range.

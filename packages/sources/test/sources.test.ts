@@ -39,6 +39,8 @@ describe('the reading projection', () => {
     expect(dehyphenated(['a hy-', 'phenated word'])).toBe('a hyphenated word');
     expect(dehyphenated(['a hy-', 'Phenated word'])).toBe('a hy- Phenated word');
     expect(dehyphenated(['em—dash', 'continues'])).toBe('em—dash continues');
+    expect(dehyphenated(['a soft\u00adhyphen', 'continues'])).toBe('a soft\u00adhyphen continues');
+    expect(dehyphenated(['a hy-', '\u00a0phenated word'])).toBe('a hy- phenated word');
   });
 });
 
@@ -72,6 +74,12 @@ describe('verifyAnchor', () => {
     expect(result.anchor?.exact).toBe(text.slice(result.anchor?.from ?? 0, result.anchor?.to ?? 0));
   });
 
+  it('moves a quote exactly 1,900 characters from its old offset', () => {
+    const exact = 'move me';
+    const projection: ReadingProjection = { version: 1, extractor: 'test', pages: [{ width: 1, height: 1, lines: [`${'x'.repeat(1_900)}${exact}`] }] };
+    expect(verifyAnchor(anchor(exact, 0, 0), projection, 'ABC')).toMatchObject({ status: 'moved', anchor: { from: 1_900 } });
+  });
+
   it('recomputes prefix and suffix when a quote moves', () => {
     const exact = 'Another line.';
     const result = verifyAnchor({ ...anchor(exact, 2), exact }, PROJECTION, 'ABC');
@@ -89,6 +97,24 @@ describe('verifyAnchor', () => {
     expect(result.status).toBe('drifted');
     expect(result.candidates?.length).toBeGreaterThan(0);
     expect(result.candidates?.[0]).toMatchObject({ address: { page: 0 }, from: 0 });
+  });
+
+  it('returns exactly three exhaustion candidates when three passages are nearest', () => {
+    const exact = 'The cohort was measured on the same denominator in 2021.';
+    const projection: ReadingProjection = {
+      version: 1,
+      extractor: 'test',
+      pages: [1, 2, 3].map((page) => ({ width: 1, height: 1, lines: [`The cohort was measured on a different denominator in 202${page}.`] })),
+    };
+    const result = verifyAnchor(anchor(exact, 0, 0), projection, 'ABC');
+    expect(result.status).toBe('drifted');
+    expect(result.candidates).toHaveLength(3);
+  });
+
+  it('writes the current projection hash onto a moved anchor', () => {
+    const exact = 'Another line.';
+    const result = verifyAnchor({ ...anchor(exact, 2), exact }, PROJECTION, 'ABC', 'NEW-TEXT-SHA');
+    expect(result.anchor?.textSha).toBe('NEW-TEXT-SHA');
   });
 
   it('returns every candidate for a repeated quote, never the first one', () => {

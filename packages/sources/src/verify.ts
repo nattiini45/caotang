@@ -46,7 +46,7 @@ function allJoinedCandidates(projection: ReadingProjection, quote: string): Veri
   });
 }
 
-function rewrite(anchor: SourceAnchor, candidate: VerificationCandidate, exact: string, text: string): SourceAnchor {
+function rewrite(anchor: SourceAnchor, candidate: VerificationCandidate, exact: string, text: string, projectionSha?: string): SourceAnchor {
   return {
     ...anchor,
     address: candidate.address,
@@ -55,6 +55,7 @@ function rewrite(anchor: SourceAnchor, candidate: VerificationCandidate, exact: 
     exact,
     prefix: text.slice(Math.max(0, candidate.from - 32), candidate.from),
     suffix: text.slice(candidate.to, candidate.to + 32),
+    textSha: projectionSha ?? anchor.textSha,
   };
 }
 
@@ -100,7 +101,7 @@ function seedsOf(exact: string): readonly { word: string; offset: number }[] {
 }
 
 function overlaps(left: VerificationCandidate, right: VerificationCandidate): boolean {
-  return left.from < right.to && right.from < left.to;
+  return sameAddress(left.address, right.address) && left.from < right.to && right.from < left.to;
 }
 
 function sameAddress(left: SourceAddress, right: SourceAddress): boolean {
@@ -115,9 +116,9 @@ function distanceFromAnchor(candidate: VerificationCandidate, anchor: SourceAnch
 function betterCandidate(left: VerificationCandidate, right: VerificationCandidate, anchor: SourceAnchor): number {
   const score = (right.similarity ?? 0) - (left.similarity ?? 0);
   if (score !== 0) return score;
-  const distance = distanceFromAnchor(right, anchor) - distanceFromAnchor(left, anchor);
+  const distance = distanceFromAnchor(left, anchor) - distanceFromAnchor(right, anchor);
   if (distance !== 0) return distance;
-  return right.from - left.from;
+  return left.from - right.from;
 }
 
 function rememberCandidate(best: VerificationCandidate[], candidate: VerificationCandidate, anchor: SourceAnchor): void {
@@ -173,7 +174,7 @@ function fallbackCandidates(lines: readonly string[], address: SourceAddress, ex
  * Check one anchor against the stored projection. `sourceSha` is the saved
  * bytes' current hash; when supplied and different, the ladder never verifies.
  */
-export function verifyAnchor(anchor: SourceAnchor, projection: ReadingProjection | undefined, sourceSha?: string): VerificationResult {
+export function verifyAnchor(anchor: SourceAnchor, projection: ReadingProjection | undefined, sourceSha?: string, projectionSha?: string): VerificationResult {
   if (projection === undefined || (sourceSha !== undefined && sourceSha !== anchor.sourceSha)) return { status: 'missing' };
   const lines = projectionLines(projection, anchor.address);
   if (lines === undefined) return { status: 'missing' };
@@ -186,13 +187,13 @@ export function verifyAnchor(anchor: SourceAnchor, projection: ReadingProjection
   const near = inAddress.filter((candidate) => Math.abs(candidate.from - anchor.from) <= 2_000);
   if (near.length === 1) {
     const only = near[0] as VerificationCandidate;
-    return { status: 'moved', anchor: rewrite(anchor, only, anchor.exact, text) };
+    return { status: 'moved', anchor: rewrite(anchor, only, anchor.exact, text, projectionSha) };
   }
 
   const fallback = fallbackCandidates(lines, anchor.address, anchor.exact);
   if (fallback.length === 1) {
     const only = fallback[0] as VerificationCandidate;
-    return { status: 'moved', anchor: rewrite(anchor, only, text.slice(only.from, only.to), text) };
+    return { status: 'moved', anchor: rewrite(anchor, only, text.slice(only.from, only.to), text, projectionSha) };
   }
   if (fallback.length > 1) return { status: 'ambiguous', candidates: fallback };
 
@@ -201,7 +202,7 @@ export function verifyAnchor(anchor: SourceAnchor, projection: ReadingProjection
   if (everywhere.length === 1) {
     const only = everywhere[0] as VerificationCandidate;
     const targetText = joinedText(projection, only.address);
-    if (targetText !== undefined) return { status: 'moved', anchor: rewrite(anchor, only, anchor.exact, targetText) };
+    if (targetText !== undefined) return { status: 'moved', anchor: rewrite(anchor, only, anchor.exact, targetText, projectionSha) };
   }
   return { status: 'drifted', candidates: similarCandidates(projection, anchor) };
 }

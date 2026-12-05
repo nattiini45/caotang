@@ -34,7 +34,7 @@ export function joined(lines: readonly string[]): string {
 }
 
 function startsLower(line: string): boolean {
-  return /^\s*\p{Ll}/u.test(line);
+  return /^\p{Ll}/u.test(line);
 }
 
 function dehyphenatedLines(lines: readonly string[]): string {
