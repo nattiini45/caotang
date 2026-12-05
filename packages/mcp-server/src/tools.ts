@@ -922,6 +922,14 @@ export function registerCaotangTools(server: McpServer, runtime: ToolRuntime, ro
       },
       async (args: Structured, ctx: ServerContext): Promise<CallToolResult | InputRequiredResult> => {
         const given: Structured = args ?? {};
+        if (given['session'] !== undefined && (typeof given['session'] !== 'string' || given['session'].trim() === '')) {
+          return refusal({
+            code: 'invalid-params',
+            message: 'session must be an open agent session id returned by session.open.',
+            correctiveHint: 'pass the session id exactly as session.open returned it, or leave it out',
+            target: 'session',
+          });
+        }
         const sessionId = typeof given['session'] === 'string' ? given['session'] : undefined;
         const params: Structured = { ...given };
         delete params['session'];
