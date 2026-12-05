@@ -20,7 +20,7 @@ import { binderSaveFilter, projectSaveGoal, type ProjectGoalParams, type SavedFi
 import { hookSave } from './descriptors-hooks.js';
 import { recipeSave, vocabularyUpsert } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
-import { invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
+import { changesNothing, invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
 import { SKILL_LIMITS, isSkillName, skillFilesProblem } from '@caotang/skills';
 import { ok, type CommandError, type Result } from './result.js';
 import type { RecipeSaveParams, VocabularyUpsertParams } from './command.js';
@@ -40,6 +40,9 @@ export interface HallApplyCodexEntry {
   readonly name: string;
   readonly description?: string;
 }
+
+/** `hall.clear` carries nothing: the project's hall key and the codex labels are the whole of what it clears. */
+export type HallClearParams = Record<string, never>;
 
 /** One skill folder the apply writes: its name and its files as text, so a hall definition needs no bytes. */
 export interface HallApplySkill {
@@ -256,5 +259,31 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
     }
     if (folders.length > 0) out.skills = folders;
     return ok(out);
+  },
+};
+
+/**
+ * `hall.clear` ([halls.md §5.2](docs/architecture/halls.md)): **Remove hall**, which clears the project's hall key and the codex labels a hall
+ * wrote, and nothing else. It removes no node, no document, no recipe and no hook: by then the skeleton is the writer's work, and the panel
+ * names what the hall made in one line rather than sweeping it away.
+ *
+ * **One compensable restore**, like the apply it reverses: the before-image of the two manifest keys, put back by one undo. `agentRisk:
+ * 'never'`, on the same footing as the apply — a hall is a structure and a vocabulary decision, so the agent cannot remove one.
+ */
+export const hallClear: CommandDescriptor<HallClearParams> = {
+  mutates: 'project',
+  agentRisk: 'never',
+  undo: 'compensable',
+  validate: (params: unknown, snapshot: ValidationSnapshot): Result<HallClearParams, CommandError> => {
+    const p = requireDeclaredParams('hall.clear', params);
+    if (!p.ok) return p;
+    // A project with neither key has nothing to forget, and saying it removed a hall would be an activity row about a change that never
+    // happened, with an undo behind it that puts nothing back (command-bus §8's changes-nothing refusal).
+    const hall = snapshot.manifest.hall;
+    const labels = Object.keys(snapshot.manifest.codexTypeLabels ?? {}).length;
+    if (hall === undefined && labels === 0) {
+      return changesNothing('this project has no hall to remove', 'pick a hall in Project details if you want one', 'hall');
+    }
+    return ok({});
   },
 };

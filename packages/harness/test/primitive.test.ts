@@ -174,6 +174,8 @@ describe('never-exposed commands', () => {
       () => primitiveTool(specFor('binder.importTree')),
       // @ts-expect-error a hall is the writer's structure and vocabulary decision; the agent cannot apply one
       () => primitiveTool(specFor('hall.apply')),
+      // @ts-expect-error removing a hall is the same decision as applying one; the agent cannot remove one either
+      () => primitiveTool(specFor('hall.clear')),
       // @ts-expect-error a memory note is the writer's to forget: hard-denied for an agent as a deletion
       () => primitiveTool(specFor('memory.forget')),
     ];

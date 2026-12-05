@@ -63,6 +63,8 @@ export function makeSnapshot(overrides: {
   assetLinks?: NonNullable<ValidationSnapshot['manifest']['assetLinks']>;
   /** The agent's files (project-format.md §1), for the rows whose refusals read them. Absent means none. */
   agentFiles?: ValidationAgentFiles;
+  /** The hall the project chose (halls.md §4.1), for `hall.clear`'s refusal of a project that has none. Absent means no hall. */
+  hall?: { readonly id: string; readonly version: number; readonly starter?: string };
 } = {}): ValidationSnapshot {
   const tree =
     overrides.tree ??
@@ -104,6 +106,7 @@ export function makeSnapshot(overrides: {
       ...(overrides.disabledSkills === undefined ? {} : { disabledSkills: overrides.disabledSkills }),
       ...(overrides.assets === undefined ? {} : { assets: overrides.assets }),
       ...(overrides.assetLinks === undefined ? {} : { assetLinks: overrides.assetLinks }),
+      ...(overrides.hall === undefined ? {} : { hall: overrides.hall, codexTypeLabels: { subplot: 'Argument' } }),
     },
     documents,
     ...(overrides.coherence === undefined ? {} : { coherence: overrides.coherence }),

@@ -122,6 +122,7 @@ export const COMMAND_TITLES: Readonly<Record<CommandName, MessageDescriptor>> = 
   // The shared import preview's commit (import-preview.md §5).
   'binder.importTree': msg`Imported into the binder`,
   'hall.apply': msg`Applied a hall`,
+  'hall.clear': msg`Removed the hall`,
   // The writer's instructions and the agent's memory (context-assembly.md §2, layer LI).
   'project.setInstructions': msg`Instructions changed`,
   'memory.write': msg`Memory note saved`,

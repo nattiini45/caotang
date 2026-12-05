@@ -1,0 +1,273 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-05 06:01+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: de\n"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "{field, select, title {Title} author {Author} language {Language} other {ISBN}} was not saved. {message}"
+msgstr "{field, select, title {Titel} author {Autor} language {Sprache} other {ISBN}} wurde nicht gespeichert. {message}"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "{target, plural, one {a goal of # word} other {a goal of # words}}"
+msgstr "{target, plural, one {ein Ziel von # Wort} other {ein Ziel von # Wörtern}}"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "A cover image is set and goes into EPUB files. It is kept in this browser, so save the project to a folder to keep it with the project."
+msgstr "Ein Coverbild ist gesetzt und fließt in EPUB-Dateien ein. Es wird in diesem Browser aufbewahrt; speichern Sie das Projekt daher in einen Ordner, damit es beim Projekt bleibt."
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "A cover image is set. It is kept in the project folder and goes into EPUB files."
+msgstr "Ein Coverbild ist gesetzt. Es wird im Projektordner aufbewahrt und fließt in EPUB-Dateien ein."
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "A cover is set, but its image is not in this browser any more, so EPUB files have no cover. Choose it again."
+msgstr "Ein Cover ist gesetzt, aber sein Bild ist nicht mehr in diesem Browser, daher haben EPUB-Dateien kein Cover. Wählen Sie es erneut."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "a goal"
+msgstr "ein Ziel"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "A language code such as en, de or en-GB. EPUB files declare it."
+msgstr "Ein Sprachcode wie en, de oder en-GB. EPUB-Dateien deklarieren ihn."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Add from this hall"
+msgstr "Aus dieser Stube hinzufügen"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Add this hall"
+msgstr "Diese Stube hinzufügen"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Added {hall}. Nothing already in the project was changed."
+msgstr "{hall} hinzugefügt. Nichts, was schon im Projekt war, wurde geändert."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Adding…"
+msgstr "Wird hinzugefügt…"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Adds:"
+msgstr "Fügt hinzu:"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Author"
+msgstr "Autor"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Change hall"
+msgstr "Stube wechseln"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Choose cover…"
+msgstr "Titelbild wählen…"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Cover"
+msgstr "Titelbild"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Cover image file"
+msgstr "Titelbild-Datei"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Done"
+msgstr "Erledigt"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Every hall can be added to any project, and choosing another one adds its starting points beside what you already have."
+msgstr "Jede Stube lässt sich zu jedem Projekt hinzufügen, und eine andere Stube legt ihre Einstiegspunkte neben das, was du schon hast."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Everything this hall offers is already in the project, so nothing would be added."
+msgstr "Alles, was diese Stube bietet, ist schon im Projekt, es käme also nichts hinzu."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Hall"
+msgstr "Stube"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Importing…"
+msgstr "Importieren…"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "ISBN"
+msgstr "ISBN"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Keep it"
+msgstr "Behalten"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Language"
+msgstr "Sprache"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "No cover image. An EPUB without one is still valid."
+msgstr "Kein Titelbild. Ein EPUB ohne Titelbild ist trotzdem gültig."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "No hall: this project is Blank, and every tool is here."
+msgstr "Keine Stube: dieses Projekt ist leer, und jedes Werkzeug ist da."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Nothing is removed. Every page, recipe and word you already have stays where it is."
+msgstr "Nichts wird entfernt. Jede Seite, jede Rezeptur und jedes Wort, das du schon hast, bleibt, wo es ist."
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Optional. ISBN-10 or ISBN-13, with or without hyphens. It goes into EPUB files."
+msgstr "Optional. ISBN-10 oder ISBN-13, mit oder ohne Bindestriche. Sie gelangt in EPUB-Dateien."
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Project"
+msgstr "Projekt"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Reading the halls…"
+msgstr "Die Stuben werden gelesen…"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Remove cover"
+msgstr "Titelbild entfernen"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Remove hall…"
+msgstr "Stube entfernen…"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Remove the hall"
+msgstr "Die Stube entfernen"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Removed the hall. Everything it made is still in the project."
+msgstr "Die Stube wurde entfernt. Alles, was sie angelegt hat, ist noch im Projekt."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Removing the hall forgets which hall this is and the words it gave your codex types. Every page, recipe and rule it made stays."
+msgstr "Wenn du die Stube entfernst, vergisst das Projekt, welche Stube es ist, und die Wörter, die sie deinen Codex-Typen gegeben hat. Jede Seite, jede Rezeptur und jede Regel, die sie angelegt hat, bleibt."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Removing…"
+msgstr "Wird entfernt…"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Replace cover…"
+msgstr "Cover ersetzen…"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Replace my agent instructions with this hall’s"
+msgstr "Meine Anweisungen für den Agenten durch die dieser Stube ersetzen"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Shown on the title page and in the EPUB and Word files. Leave it empty for none."
+msgstr "Wird auf der Titelseite und in den EPUB- und Word-Dateien angezeigt. Lassen Sie es leer, wenn keins gewünscht ist."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Shows these codex types as:"
+msgstr "Zeigt diese Codex-Typen als:"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Start with a hall"
+msgstr "Mit einer Stube beginnen"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "The cover could not be read: {reason}"
+msgstr "Das Cover konnte nicht gelesen werden: {reason}"
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "The cover is set and goes into EPUB files. It is kept in this browser, so save the project to a folder to keep it with the project."
+msgstr "Das Cover ist gesetzt und fließt in EPUB-Dateien ein. Es wird in diesem Browser aufbewahrt; speichern Sie das Projekt in einen Ordner, um es beim Projekt zu belassen."
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "The cover is set. It is kept in the project folder and goes into EPUB files."
+msgstr "Das Cover ist gesetzt. Es liegt im Projektordner und fließt in EPUB-Dateien ein."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "The hall was not applied. {reason}"
+msgstr "Die Stube wurde nicht angewendet. {reason}"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "The hall was not removed. {reason}"
+msgstr "Die Stube wurde nicht entfernt. {reason}"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "This hall suggests these rules. Turn one on and it is added to your agent rules; nothing is turned on until you say so."
+msgstr "Diese Stube schlägt diese Regeln vor. Schalte eine ein, und sie kommt zu deinen Agenten-Regeln; nichts wird eingeschaltet, bevor du es sagst."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "This hall's starting points could not be read, so nothing can be added from it."
+msgstr "Die Einstiegspunkte dieser Stube konnten nicht gelesen werden, deshalb kann daraus nichts hinzugefügt werden."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "This project has no hall to remove."
+msgstr "Dieses Projekt hat keine Stube, die sich entfernen ließe."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "This rule is kept in your agent settings, where you can turn it on. Nothing was changed here."
+msgstr "Diese Regel wird in deinen Agenten-Einstellungen geführt, wo du sie einschalten kannst. Hier wurde nichts geändert."
+
+#. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
+#: apps/desktop/src/components/ProjectPanel.tsx
+msgid "Title"
+msgstr "Titel"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Where to turn it on"
+msgstr "Wo du sie einschaltest"
