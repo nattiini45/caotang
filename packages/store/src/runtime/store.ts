@@ -592,6 +592,7 @@ interface RuntimeHandle {
   active: RuntimeStore;
   closed: boolean;
   upgrading?: Promise<unknown>;
+  deleting?: Map<string, Promise<unknown>>;
 }
 
 const runtimeHandles = new WeakMap<RuntimeStore, RuntimeHandle>();
@@ -720,24 +721,23 @@ function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, bod
     : manifest.formatVersion >= CODEX_RELATIONS_FORMAT_VERSION ? CODEX_RELATIONS_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_REFERENCES_FORMAT_VERSION ? CODEX_REFERENCES_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_DETAILS_FORMAT_VERSION ? CODEX_DETAILS_RUNTIME_DB_VERSION : RUNTIME_DB_VERSION;
-  return transactionWithUpgrade(store, minimum, [PROJECT_STORE, DOCUMENT_STORE], 'readwrite', body);
+  return transactionWithUpgrade(store, minimum, [PROJECT_STORE, DOCUMENT_STORE], body);
 }
 
 function transactionWithUpgrade<T>(
   store: RuntimeStore,
   minimum: number,
   storeNames: string[],
-  mode: IDBTransactionMode,
   body: TransactionBody<T>,
   prepareUpgrade?: (db: IDBDatabase) => void,
 ): Promise<T> {
   const connection = runtimeHandles.get(store);
   if (connection?.upgrading !== undefined) {
-    return connection.upgrading.then(() => transactionWithUpgrade(store, minimum, storeNames, mode, body, prepareUpgrade));
+    return connection.upgrading.then(() => transactionWithUpgrade(store, minimum, storeNames, body, prepareUpgrade));
   }
   const previousVersion = store.db.version;
   if (minimum === RUNTIME_DB_VERSION || previousVersion >= minimum) {
-    return transact(store.db, storeNames, mode, body);
+    return transact(store.db, storeNames, 'readwrite', body);
   }
   if (connection === undefined || connection.closed || connectionStates.get(store.db)?.state.kind !== 'open') {
     return Promise.reject(new RuntimeStoreStaleError());
@@ -1320,7 +1320,7 @@ export function writeTaskFiles(store: RuntimeStore, projectId: string, files: Re
 function writeSourceFilesTransaction<T>(store: RuntimeStore, body: TransactionBody<T>): Promise<T> {
   const stores = [PROJECT_STORE, SOURCE_ARTIFACT_STORE];
   if (store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) return transact(store.db, stores, 'readwrite', body);
-  return transactionWithUpgrade(store, SOURCE_ARTIFACTS_RUNTIME_DB_VERSION, stores, 'readwrite', body, createSourceArtifactStore);
+  return transactionWithUpgrade(store, SOURCE_ARTIFACTS_RUNTIME_DB_VERSION, stores, body, createSourceArtifactStore);
 }
 
 /** The project's source artifact set, by path and as bytes. */
@@ -1357,6 +1357,12 @@ export function readSourceFiles(store: RuntimeStore, projectId: string): Promise
 export function writeSourceFiles(store: RuntimeStore, projectId: string, files: Readonly<Record<string, Uint8Array>>): Promise<void> {
   // Copy before the first asynchronous transaction step: bytes the caller mutates after this call must not be the bytes the write captures.
   const copied = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, new Uint8Array(bytes)]));
+  return writeCopiedSourceFiles(store, projectId, copied);
+}
+
+function writeCopiedSourceFiles(store: RuntimeStore, projectId: string, copied: Readonly<Record<string, Uint8Array>>): Promise<void> {
+  const deleting = runtimeHandles.get(store)?.deleting?.get(projectId);
+  if (deleting !== undefined) return deleting.then(() => writeCopiedSourceFiles(store, projectId, copied), () => writeCopiedSourceFiles(store, projectId, copied));
   return writeSourceFilesTransaction<void>(store, (tx, done, fail) => {
     const projects = tx.objectStore(PROJECT_STORE);
     const artifacts = tx.objectStore(SOURCE_ARTIFACT_STORE);
@@ -1573,12 +1579,14 @@ export function readBodySnapshots(store: RuntimeStore, projectId: string): Promi
 
 /** Drop a project and all of its rows — one transaction over every store the project can use. */
 export function deleteProject(store: RuntimeStore, projectId: string): Promise<boolean> {
-  const upgrading = runtimeHandles.get(store)?.upgrading;
-  if (upgrading !== undefined) return upgrading.then(() => deleteProject(store, projectId), () => deleteProject(store, projectId));
+  const connection = runtimeHandles.get(store);
+  if (connection?.upgrading !== undefined) return connection.upgrading.then(() => deleteProject(store, projectId), () => deleteProject(store, projectId));
+  const priorDelete = connection?.deleting?.get(projectId);
+  if (priorDelete !== undefined) return priorDelete.then(() => deleteProject(store, projectId), () => deleteProject(store, projectId));
   const storeNames = [PROJECT_STORE, DOCUMENT_STORE, SESSION_STORE, SNAPSHOT_STORE, RUN_STORE, RUN_EVENT_STORE, AGENT_SESSION_STORE, GOAL_RUN_STORE];
   const hasSourceArtifacts = store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE);
   if (hasSourceArtifacts) storeNames.push(SOURCE_ARTIFACT_STORE);
-  return transact<boolean>(
+  const running = transact<boolean>(
     store.db,
     storeNames,
     'readwrite',
@@ -1655,4 +1663,15 @@ export function deleteProject(store: RuntimeStore, projectId: string): Promise<b
       });
     },
   );
+  if (connection !== undefined) {
+    const deletions = connection.deleting ?? new Map<string, Promise<unknown>>();
+    connection.deleting = deletions;
+    const deleting = running.finally(() => {
+      deletions.delete(projectId);
+      if (deletions.size === 0) delete connection.deleting;
+    });
+    deletions.set(projectId, deleting);
+    return deleting;
+  }
+  return running;
 }

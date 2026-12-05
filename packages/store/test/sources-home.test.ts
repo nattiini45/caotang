@@ -77,6 +77,24 @@ describe('the source artifact set in the runtime store', () => {
     expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
   });
 
+  it('keeps artifact bytes off the project row', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    const row = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      const request = store.db.transaction(['projects'], 'readonly').objectStore('projects').get(PROJECT);
+      request.onsuccess = () => resolve(request.result as Record<string, unknown>);
+      request.onerror = () => reject(request.error);
+    });
+    expect('sourceFiles' in row).toBe(false);
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = store.db.transaction([SOURCE_ARTIFACT_STORE], 'readonly').objectStore(SOURCE_ARTIFACT_STORE).count();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    expect(count).toBe(1);
+  });
+
   it('writes the whole set as bytes and a later write replaces it rather than adding to it', async () => {
     const store = await openStore(new MemoryIndexedDb());
     await writeProjectState(store, fixtureProject(), { now: OPENED });
@@ -197,4 +215,13 @@ describe('the source artifact set in the runtime store', () => {
     expect(count).toBe(0);
   });
 
+  it('does not resurrect artifacts when the first artifact write is ordered after deletion', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const deleting = deleteProject(store, PROJECT);
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    await expect(writing).rejects.toBeInstanceOf(ProjectNotFoundError);
+    expect(await deleting).toBe(true);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+  });
 });
