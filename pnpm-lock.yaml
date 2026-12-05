@@ -1605,6 +1605,8 @@ importers:
         specifier: workspace:*
         version: link:../ids
 
+  packages/sources: {}
+
   packages/store:
     dependencies:
       '@caotang/bus':

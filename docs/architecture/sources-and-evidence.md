@@ -181,7 +181,7 @@ SourceAnchor {
 
 or, for an imported kind, `"blocks": [{ "id": "b_3", "heading": 2, "lines": [...] }]`. Lines are the extractor's lines, in reading order, keeping the line break a page's layout made. `width`/`height` are in points, as the page reports them, kept for the geometry the verifier checks (§8) and unused by the reader, which scales by the canvas.
 
-**Two projections, both named and both reproducible.** A quote is compared under `joined(lines)` — lines joined with one space, runs of whitespace collapsed to one, NFC — and, when that fails, under `dehyphenated(lines)` — the same, plus one rule: a hyphen at the end of a line followed by a lower-case letter at the start of the next is removed. Nothing else is normalised: `ß` is not `ss`, accents are kept, and a quote the writer typed with a different apostrophe does not match — the comparison exists to prove identity, not resemblance (the same argument `edit-anchors.md` §3 makes for its case fold). A `SourceAnchor`'s `from`/`to` and `exact` are always in `joined(lines)` **without** the de-hyphenation pass, which is a *fallback comparison only* and never a stored coordinate.
+**Two projections, both named and both reproducible.** A quote is compared under `joined(lines)` — lines joined with one space, runs of whitespace collapsed to one, NFC — and, when that fails, under `dehyphenated(lines)` — the same, plus one rule: a hyphen at the end of a line followed by a lower-case letter at the start of the next is removed, and the line break goes with it. Nothing else is normalised: `ß` is not `ss`, accents are kept, and a quote the writer typed with a different apostrophe does not match — the comparison exists to prove identity, not resemblance (the same argument `edit-anchors.md` §3 makes for its case fold). A `SourceAnchor`'s `from`/`to` and `exact` are always in `joined(lines)` **without** the de-hyphenation pass, which is a *fallback comparison only* and never a stored coordinate.
 
 Why keep lines at all, when a single page string would be smaller: the de-hyphenation fallback needs to know where a line ended, and the projection must be able to produce both forms without the extractor being present. The stored form is therefore the one the fallback needs to reason about.
 
@@ -189,7 +189,7 @@ Why keep lines at all, when a single page string would be smaller: the de-hyphen
 
 ### 3.2 The verification ladder
 
-`verifyAnchor(anchor, projection)` is `edit-anchors.md`'s ladder with the projection's two forms instead of a document body, and with the same refusal to guess:
+`verifyAnchor(anchor, projection, sourceSha?, projectionSha?)` is `edit-anchors.md`'s ladder with the projection's two forms instead of a document body, and with the same refusal to guess:
 
 1. **exact** — `joined()` offsets in range and `slice(from, to) === exact` → `verified`, no drift.
 2. **near-offset** — `exact` occurs exactly once in `joined()` within ±2,000 characters of `from` → `moved`, with the new range.
