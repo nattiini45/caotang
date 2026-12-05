@@ -740,6 +740,23 @@ const createInstance = (
     return from === to ? null : { from, to };
   };
 
+  /**
+   * A restored range reaches the browser when its editor is focused next, which is the first moment it may be written there: the
+   * browser's selection is the page's, one for every window, so writing it from an editor nobody is in would take it away from the
+   * window the writer is working in (#1039, and the window the seventh editor reopens in). ProseMirror writes its state's selection
+   * only while the editor owns that selection, so a window that has just reopened keeps its own caret where the closed window left
+   * it, and the writer's next keystroke would extend that instead of the range just restored. A DOM with no boxes of its own — a
+   * headless one in a unit test — has no selection to write into; there the state's answer is all there is.
+   */
+  let pendingRestore: { readonly anchor: number; readonly head: number } | null = null;
+  const writeOnFocus = (): void => {
+    const pending = pendingRestore;
+    pendingRestore = null;
+    if (pending === null || isDestroyed()) return;
+    writeDomSelection(editor.view, pending.anchor, pending.head);
+  };
+  editor.view.dom.addEventListener('focus', writeOnFocus);
+
   const getCaret = (): KeptCaret | null => {
     if (isDestroyed()) return null;
     const selection = currentSelection();
@@ -1130,14 +1147,8 @@ const createInstance = (
           .setSelection(TextSelection.create(live, textPosition(live, anchor), textPosition(live, head)))
           .scrollIntoView(),
       );
-      // ProseMirror writes its selection into the DOM only while the editor owns it, and a caret restored on a mount it has not been
-      // focused for is exactly the case it skips: the browser would keep its own caret at the old place, and the writer's next
-      // keystroke would extend that instead of the range just restored (#1039). A DOM with no boxes of its own — a headless one in a
-      // unit test — has no selection to write into, so there the state's answer is all there is.
       const restored = editor.state.selection;
-      if (!editor.view.hasFocus() && editor.view.dom.getClientRects().length > 0) {
-        writeDomSelection(editor.view, restored.anchor, restored.head);
-      }
+      pendingRestore = editor.view.hasFocus() || editor.view.dom.getClientRects().length === 0 ? null : { anchor: restored.anchor, head: restored.head };
     },
 
     insertAtSelection: (text: string, laneOpts?: LaneOptions): void => {
@@ -1222,6 +1233,7 @@ const createInstance = (
       lastBody = body();
       send({ type: 'destroy' });
       ghost.destroy();
+      editor.view.dom.removeEventListener('focus', writeOnFocus);
       editor.destroy();
       root.remove();
     },

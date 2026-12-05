@@ -424,10 +424,12 @@ function DocumentEditor({
     // The range the writer makes is taken from the browser as they make it, not read back later: closing a window moves focus to its
     // close button, and the browser answers by collapsing the selection, so a caret read at teardown is not where the writer was.
     // A document's `selectionchange` is the browser saying where the caret is; only ends inside this editor's own surface count.
+    let surface: Element | null = null;
     const rememberRange = (): void => {
-      if (!keepsCaret || mounted === null) return;
+      // Cheap guards first: this listener is on the document, so it runs for every selection change in every window.
+      if (!keepsCaret || mounted === null || !visibleRef.current) return;
       // The ProseMirror surface is what holds the browser's selection; a click in the pane around it is not the writer's caret.
-      const surface = element.querySelector('.ProseMirror');
+      surface ??= element.querySelector('.ProseMirror');
       const dom = document.getSelection();
       if (surface === null || dom === null || dom.anchorNode === null || !surface.contains(dom.anchorNode)) return;
       if (dom.focusNode === null || !surface.contains(dom.focusNode)) return;
