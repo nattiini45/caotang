@@ -123,9 +123,17 @@ export interface PrepareContext {
    * them out and says how many; absent, nothing is withheld.
    */
   readonly withheld?: ReadonlySet<string>;
+  /**
+   * The project's hall, named from the definition the host fetched ([halls.md §7.4](../../../docs/architecture/halls.md) `hall.describe`). The
+   * harness never fetches a definition itself: the host already loads one for the shells, and a hall-less project passes nothing.
+   */
+  readonly hallName?: HallNameSource;
 }
 
 export type PrepareFn =(params: CallParams, context: PrepareContext) => Result<PreparedCall, CommandError>;
+
+/** A hall's own name in the writer's language, from the definition the host holds: `@caotang/halls`' shape, declared structurally here. */
+export type HallNameSource = (id: string) => { readonly id: string; readonly name: string; readonly starter?: string } | undefined;
 
 export interface PortContext {
   readonly state: ProjectState;

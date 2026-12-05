@@ -94,6 +94,9 @@ export const TOOL_NAMES = [
   // The project's skills (extensibility.md §10).
   'skill.load',
   'skill.read',
+  // The project's hall, described in plain words (halls.md §7.4). Deferred like the other extension rows, and wired only where the host
+  // supplies the hall's name: a project with no hall is told nothing about it.
+  'hall.describe',
   // The writer's instructions and the agent's memory (context-assembly.md §2, layer LI). The two writes are allowlisted primitives, below.
   'memory.read',
   // Delegation to a built-in helper agent (agent-harness §2).
@@ -397,6 +400,18 @@ const ROWS: readonly ToolRow[] = [
     surface: 'extension',
     load: 'deferred',
     keywords: ['skill', 'skills', 'instructions', 'style', 'conventions', 'guidance'],
+  },
+  {
+    name: 'hall.describe',
+    risk: 'read',
+    undoable: false,
+    response_token_cap: 2000,
+    descriptionVersion: 1,
+    description:
+      'Describe the hall this project started from, in the writer’s words: what it is (a starting room of ordinary project data, not a mode that gates anything), what it asks of you here, and how it is stored. Read it once when the project’s expectations matter — citations, a tutor that refuses drafting, the house recipe. Read-only, derived from the project as it is now, so a hook the writer switched off shows as switched off. A project with no hall has nothing to describe.',
+    surface: 'extension',
+    load: 'deferred',
+    keywords: ['hall', 'study', 'professional', 'tutor', 'expectations', 'citations', 'recipe', 'conventions'],
   },
   {
     name: 'skill.read',

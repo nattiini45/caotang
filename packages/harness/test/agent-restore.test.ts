@@ -328,6 +328,6 @@ describe('the agent has no way to rewind', () => {
     expect(TOOL_NAMES.filter((name) => /rewind|restore|checkpoint/i.test(name))).toEqual([]);
     expect(TOOL_NAMES).toContain('session.history');
     expect(TOOL_NAMES).toContain('text.search');
-    expect(TOOL_NAMES).toHaveLength(65);
+    expect(TOOL_NAMES).toHaveLength(66);
   });
 });

@@ -72,6 +72,7 @@ describe('the registry declares a result for every callable row', () => {
       'doc.import',
       'filter.save',
       'goal.save',
+      'hall.describe',
       'instructions.propose',
       'memory.read',
       'memory.write',
