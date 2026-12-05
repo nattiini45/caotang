@@ -49,10 +49,12 @@ const specPath = resolve(__dirname, '../../../docs/architecture/command-bus.md')
 const descriptorsPath = resolve(__dirname, '../src/descriptors.ts');
 
 /**
- * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 86 names in `COMMAND_NAMES`.
- * The arithmetic, stated once: 36 table rows name 38 commands (the view row names three), and four more rows
- * (`shot.importImage`, and the script imports `screenplay.import`, `dialogue.importInk`, `dialogue.setMeta`)
- * make 40 rows, and the four skill rows (`skill.import`, `skill.write`, `skill.delete`, `skill.setEnabled`) make 44 rows, and the three knowledge rows (`coherence.addKnowledgeFact`, `coherence.editKnowledgeFact`, `coherence.removeKnowledgeFact`), and the writer's resource read (`mcp.readResource`) and the batch form of the shot image import (`shot.importImages`) make 49 rows, and the two macro rows (`macro.save`, `macro.delete`) make 51 rows, and the two hook rows (`hook.save`, `hook.delete`) make 53 rows, and the three picture-registry rows (`asset.import`, `asset.importBatch`, `asset.setMeta`) make 56 rows, and the two AV script settings rows (`script.setShowMeta`, `script.setEpisodeMeta`) make 58 rows, and the writer's codex batch import (`codex.importBatch`) makes 59 rows and 64 names, and the timeline batch (`timeline.apply`) and calendar setting (`project.setCalendar`) make 61 rows, and the five more picture rows (`asset.setLinkMeta`, `asset.link`, `asset.unlink`, `asset.reorderLinks`, `asset.delete`) make 66 rows, and the four storage-management and anchor rows (`asset.repin`, `asset.relink`, `asset.sweep`, `asset.storeWorkingCopies`) make 70 rows, and the seven comic rows (`comic.createBook`, `comic.setBook`, `comic.setPage`, `comic.setScript`, `comic.scriptFromPages`, `comic.derive`, `comic.letter`) make 77 rows, and the reviewed transcription batch (`asset.transcribe`) makes 78 rows, and the document-level compound (`asset.makeDocumentLevel`) makes 79 rows, and the import preview's commit (`binder.importTree`) makes 80 rows and **85 names**, and the two hall rows (`hall.apply`, `hall.clear`) make 86. A name added to `COMMAND_NAMES` must get its §9 row in the same change. The stale check below
+ * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 89 names in `COMMAND_NAMES`.
+ * The arithmetic, stated once: §9 tabulates **89 names in 87 rows**, and one row names three commands (the view row, which is why
+ * it and only it has no literal key set). Every later row names one command, so the count is 38 names in the first 36 rows and 51
+ * names in the 51 rows after them. The view row's three names are the only ones §9 states as "various" rather than as a `{...}`
+ * literal, so 86 of the 89 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
+ * A name added to `COMMAND_NAMES` must get its §9 row in the same change. The stale check below
  * stays: a name listed here that §9 also tabulates fails it.
  */
 const UNTABULATED_NAMES: readonly string[] = [];
@@ -555,6 +557,8 @@ const ROW_STATE: Partial<Record<CommandName, ValidationSnapshot>> = {
   'coherence.setSceneMeta': COHERENCE_STATE,
   'coherence.setFindingStatus': COHERENCE_STATE,
   'coherence.discardRun': COHERENCE_STATE,
+  // A project that has a hall: `hall.clear` refuses one with neither key as a change that changes nothing, so the row needs a hall to clear.
+  'hall.clear': makeSnapshot({ hall: { id: 'study', version: 1, starter: 'thesis' } }),
   'coherence.addKnowledgeFact': COHERENCE_STATE,
   'coherence.editKnowledgeFact': COHERENCE_STATE,
   'coherence.removeKnowledgeFact': COHERENCE_STATE,
@@ -583,8 +587,8 @@ function snapshotFor(name: CommandName): ValidationSnapshot {
 describe('§9 the closed v0.1 registry', () => {
   const specRows = readSpecRegistry();
 
-  it('parses all 86 command names out of §9 — so a broken parse fails, not passes', () => {
-    // 89: the 38 names of the first 36 rows, and the fifty-one rows after them. The count is a
+  it('parses all 89 command names out of §9 — so a broken parse fails, not passes', () => {
+    // 89: the 38 names of the first 36 rows, and the fifty-one names of the fifty-one rows after them. The count is a
     // claim about the parse, not about the registry — if §9's table loses a row this fails, which is the whole point of asserting
     // it separately.
     expect(specRows).toHaveLength(89);
@@ -598,7 +602,7 @@ describe('§9 the closed v0.1 registry', () => {
 
   it('holds the exceptions to exactly the names §9 does not tabulate, which is none', () => {
     const tabulated = new Set(specRows.map((r) => r.name));
-    // The arithmetic, stated once: 86 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
+    // The arithmetic, stated once: 89 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
     expect(COMMAND_NAMES, '89 names: every one tabulated in §9').toHaveLength(89);
     expect(specRows.length + UNTABULATED_NAMES.length).toBe(COMMAND_NAMES.length);
     for (const name of UNTABULATED_NAMES) {
@@ -628,7 +632,7 @@ describe('§9 the closed v0.1 registry', () => {
     // `undo: 'none'`. The five view commands are the three original ones and the two binder/corkboard names, ephemeral
     // UI state by the same definition. `mutates: 'none'` is the v0.2 `mcp.invoke` row's (extensibility §6: externals
     // are not project state), so it is held apart, and so is `mcp.readResource`, which reads a resource and changes nothing. The
-    // arithmetic is asserted, not implied: 86 names are 5 view + 2 external + 79 project mutations.
+    // arithmetic is asserted, not implied: 89 names are 5 view + 2 external + 82 project mutations.
     const view = [
       'view.setSelection',
       'view.setActiveDoc',
@@ -870,8 +874,8 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
   const withKeys = specRows.filter((r) => specParamKeys(r.params) !== undefined);
   const exempt = specRows.filter((r) => specParamKeys(r.params) === undefined);
 
-  it('declares a key set for all 86 names — the closed set cannot have a hole', () => {
-    // 86 = every name §9 tabulates (see UNTABULATED_NAMES above, which is empty).
+  it('declares a key set for all 89 names — the closed set cannot have a hole', () => {
+    // 89 = every name §9 tabulates (see UNTABULATED_NAMES above, which is empty).
     expect(Object.keys(DECLARED_PARAMS).sort()).toEqual([...COMMAND_NAMES].sort());
     for (const name of COMMAND_NAMES) {
       // `asset.sweep` is the one command that takes no params at all: its declared set is empty, and an empty set still refuses
@@ -886,7 +890,7 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
     }
   });
 
-  it('declares exactly the keys §9 declares, for the eighty-three rows §9 spells out', () => {
+  it('declares exactly the keys §9 declares, for the 86 names §9 spells out', () => {
     expect(withKeys).toHaveLength(86);
     for (const row of withKeys) {
       const name = row.name as CommandName;
@@ -908,7 +912,7 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
     for (const name of VARIOUS_PARAM_NAMES) expect(DECLARED_PARAMS[name].length).toBeGreaterThan(0);
   });
 
-  it('refuses an undeclared key for every one of the 86 §9 names, naming the key', () => {
+  it('refuses an undeclared key for every one of the 86 §9 names that declare keys, naming the key', () => {
     // **The behavioural half.** For each name: a payload built from §9's own
     // keys that validates, and the same payload plus one unknown key that does
     // not. A table nothing reads fails the second half only.

@@ -119,10 +119,13 @@ describe('hall.apply', () => {
     const refused = execute({ id: 'cmd_HALLCLEAR02', name: 'hall.clear', params: {}, issuedBy: 'agent', createdAt: NOW.getTime() }, b.bus, b.registry);
     expect(refused.ok).toBe(false);
     expect(bytes(b.state)).toEqual(before);
-    // A project that has no hall is not a refusal: the writer asked, and nothing was there to take away.
+    // A project with no hall has nothing to forget, and the refusal says so as a change that changes nothing rather than as a removal: no
+    // activity row about a hall that was never there, and no undo entry behind it (command-bus §8).
     const cleared = execute({ id: 'cmd_HALLCLEAR03', name: 'hall.clear', params: {}, issuedBy: 'user', createdAt: NOW.getTime() }, b.bus, b.registry);
-    expect(cleared.ok).toBe(true);
+    expect(cleared.ok).toBe(false);
+    if (!cleared.ok) expect(cleared.error.details?.changesNothing).toBe(true);
     expect(bytes(b.state)).toEqual(before);
+    expect(b.undo.groups()).toHaveLength(0);
   });
 
   it('changes nothing the second time', () => {

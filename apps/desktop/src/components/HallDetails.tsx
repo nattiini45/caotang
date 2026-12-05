@@ -9,11 +9,11 @@
  *
  * The definitions come from the reader the shells already use, so the card shows the same order and labels the project is living under.
  */
-import { t } from '@lingui/core/macro';
+import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { planHallApply, previewOf, type HallDefinition, type StarterRule, type Starter } from '@caotang/halls';
+import { planHallApply, previewOf, type HallDefinition, type HallPreviewItem, type StarterRule, type Starter } from '@caotang/halls';
 
 import { hallDefinition } from '../app/hall-model.js';
 import { hallIndex } from '../halls/chooser-model.js';
@@ -66,6 +66,16 @@ function useCandidates(currentId: string | undefined, language: string): readonl
 /** One starter's label, in the writer's language, falling back to English once as its content does. */
 function starterName(starter: Starter, language: string): string {
   return starter.titles[language.split('-')[0] ?? 'en']?.name ?? starter.titles['en']?.name ?? starter.id;
+}
+
+/**
+ * One item of the preview, in the writer's words: a goal is the only kind whose `name` is a number, so it is worded rather than shown bare,
+ * and every other kind is the name the plan resolved.
+ */
+function addNameOf(item: HallPreviewItem): string {
+  if (item.kind !== 'goal') return item.name;
+  const target = Number(item.name);
+  return Number.isFinite(target) ? plural(target, { one: `a goal of # word`, other: `a goal of # words` }) : t`a goal`;
 }
 
 /** What a rule says in one line: what it does to which tool, and the hall's own note when it has one. */
@@ -121,6 +131,13 @@ export function HallDetails({ session }: { readonly session: ProjectSession }): 
     try {
       const outcome = session.dispatch('hall.clear', {});
       if (!outcome.ok) {
+        // A project that has no hall has nothing to forget: that is an answer, not a failure, and the button should not have been offered.
+        const nothing = outcome.error.details?.changesNothing === true;
+        if (nothing) {
+          setConfirmRemove(false);
+          report({ text: t`This project has no hall to remove.`, tone: 'info' });
+          return;
+        }
         report({ text: t`The hall was not removed. ${{ reason: outcome.error.message }}`, tone: 'error' });
         return;
       }
@@ -177,7 +194,7 @@ export function HallDetails({ session }: { readonly session: ProjectSession }): 
                   {preview.adds.length > 0 ? (
                     <p className="project-dialog-help">
                       <Trans>Adds:</Trans>{' '}
-                      {preview.adds.map((item) => item.name).join(' · ')}
+                      {preview.adds.map(addNameOf).join(' · ')}
                     </p>
                   ) : null}
                   {preview.relabels.length > 0 ? (

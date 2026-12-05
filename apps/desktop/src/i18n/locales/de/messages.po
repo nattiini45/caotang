@@ -3218,6 +3218,11 @@ msgstr "{svg, plural, one {# SVG-Bild wurde abgelehnt, weil es Skript tragen kan
 msgid "{synopsisCount, plural, one {# synopsis, shown before approval} other {# synopses, shown before approval}}"
 msgstr "{synopsisCount, plural, one {# Zusammenfassung, vor der Genehmigung angezeigt} other {# Zusammenfassungen, vor der Genehmigung angezeigt}}"
 
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "{target, plural, one {a goal of # word} other {a goal of # words}}"
+msgstr "{target, plural, one {ein Ziel von # Wort} other {ein Ziel von # Wörtern}}"
+
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "{targetCount, plural, one {# document word target stays out in this version} other {# document word targets stay out in this version}}"
@@ -4142,6 +4147,11 @@ msgstr "Aus einer Fountain-Datei werden Drehbuchszenen unter ihren Abschnitten."
 #: apps/desktop/src/app/findings-model.ts
 msgid "A gap in time"
 msgstr "Eine zeitliche Lücke"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "a goal"
+msgstr "ein Ziel"
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
@@ -25708,6 +25718,11 @@ msgstr "Dieses Projekt hat eine AGENTS.md und keine CAOTANG.md, daher liest der 
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "This project has no documents to read."
 msgstr "Dieses Projekt enthält keine Dokumente zum Lesen."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "This project has no hall to remove."
+msgstr "Dieses Projekt hat keine Stube, die sich entfernen ließe."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx

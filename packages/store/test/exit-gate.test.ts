@@ -842,8 +842,9 @@ describe('§10 — the permission matrix, over the registry that implements the 
       // A hall's starter is the writer's own choice (halls.md §5.1).
       case 'hall.apply':
         return { hall: { id: 'study', version: 1 }, nodes: [{ type: 'folder', title: 'Introduction' }] };
-      // Removing a hall is the writer's own choice too (halls.md §5.2), and takes no params.
+      // Removing a hall is the writer's own choice too (halls.md §5.2), takes no params, and needs a hall to remove.
       case 'hall.clear':
+        state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
         return {};
       case 'memory.forget':
         state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };

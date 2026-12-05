@@ -20,7 +20,7 @@ import { binderSaveFilter, projectSaveGoal, type ProjectGoalParams, type SavedFi
 import { hookSave } from './descriptors-hooks.js';
 import { recipeSave, vocabularyUpsert } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
-import { invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
+import { changesNothing, invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
 import type { RecipeSaveParams, VocabularyUpsertParams } from './command.js';
 
@@ -236,9 +236,16 @@ export const hallClear: CommandDescriptor<HallClearParams> = {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params: unknown): Result<HallClearParams, CommandError> => {
+  validate: (params: unknown, snapshot: ValidationSnapshot): Result<HallClearParams, CommandError> => {
     const p = requireDeclaredParams('hall.clear', params);
     if (!p.ok) return p;
+    // A project with neither key has nothing to forget, and saying it removed a hall would be an activity row about a change that never
+    // happened, with an undo behind it that puts nothing back (command-bus §8's changes-nothing refusal).
+    const hall = snapshot.manifest.hall;
+    const labels = Object.keys(snapshot.manifest.codexTypeLabels ?? {}).length;
+    if (hall === undefined && labels === 0) {
+      return changesNothing('this project has no hall to remove', 'pick a hall in Project details if you want one', 'hall');
+    }
     return ok({});
   },
 };

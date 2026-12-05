@@ -406,6 +406,12 @@ export interface ValidationSnapshot {
     readonly macros?: readonly { readonly id: string; readonly slug: string }[];
     /** The writer's hooks (hooks.md), under the `agent` object that also holds the rules. Additive; only the id is read, for the refusals `hook.save` and `hook.delete` make. */
     readonly agent?: { readonly hooks?: readonly { readonly id: string }[] };
+    /**
+     * The hall the project chose and the words it gives codex types (halls.md §4.1). Additive, so absent means no hall. Only whether each
+     * is set is read, for `hall.clear`'s refusal of a project that has neither.
+     */
+    readonly hall?: { readonly id: string; readonly version: number; readonly starter?: string };
+    readonly codexTypeLabels?: Readonly<Record<string, string>>;
   };
   readonly documents: ReadonlyMap<string, ValidationDocument>;
   /** The coherence file, when one is open. Additive, like `codex` — absent means no file. */
