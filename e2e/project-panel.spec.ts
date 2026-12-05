@@ -110,12 +110,19 @@ test('closing the panel returns focus to the project name that opened it', async
   await expect(name).toBeFocused();
 });
 
-test('the cover picker is not a Tab stop: Tab from Choose cover goes straight to Done', async ({ page }) => {
+test('the cover picker is not a Tab stop: Tab from Choose cover goes to the next control, never the hidden file input', async ({ page }) => {
   await createProject(page, 'Tab Book');
   await page.getByRole('button', { name: 'Tab Book' }).click();
   const panel = page.getByRole('dialog', { name: 'Project' });
   await panel.getByRole('button', { name: /Choose cover/ }).focus();
   await page.keyboard.press('Tab');
-  await expect(panel.getByRole('button', { name: 'Done' })).toBeFocused();
+  // The hall card sits between the cover row and Done (halls.md §5.2), so the next stop is its select; what matters is that the hidden file
+  // input is skipped and Done is still a Tab away.
+  await expect(panel.locator('.hall-details select')).toBeFocused();
   await expect(panel.getByLabel('Cover image file')).toBeHidden();
+  for (let press = 0; press < 6; press += 1) {
+    if (await panel.getByRole('button', { name: 'Done' }).evaluate((node) => node === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(panel.getByRole('button', { name: 'Done' })).toBeFocused();
 });

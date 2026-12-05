@@ -1159,30 +1159,10 @@ describe('the three view commands, through the shipped registry with no fakes', 
     // the set above is not "everything that happens to have a descriptor". The count below is the five view
     // names; the total is asserted further down, and `test/registry.test.ts` holds the names §9 does not tabulate.
     expect(withApply.length).toBe(5);
-    // 22 core names. `mcp.invoke` (extensibility §6) is the twenty-third: a descriptor here, its apply
-    // injected by the store registry, so it is not in `withApply`. The exceptions are listed in registry.test.ts.
-    // The storyboard adds `storyboard.create`, `shot.create` and `shot.setMeta` as well, so 26 in all.
-    // Project export adds seven more: 26 + 7 = 33 (project.rename, project.setMetadata, project.importAsset,
-    // vocabulary.upsert, vocabulary.remove, recipe.save, recipe.delete). Their descriptors are here; their applies are the store's.
-    // Saved filters and goals add `binder.saveFilter`, `binder.deleteFilter`, `project.saveGoal` and `project.deleteGoal`: 33 + 4
-    // = 37. Their applies are the store's too, so `withApply` above still counts only the five bus-side view applies.
-    // The run history adds `coherence.discardRun`, a descriptor here with its apply in the store: 37 + 1 = 38.
-    // The storyboard's image import adds `shot.importImage`, a descriptor here with its apply in the store: 38 + 1 = 39. The
-    // script imports add `screenplay.import`, `dialogue.importInk` and `dialogue.setMeta`, descriptors here and applies in the store: 39 + 3 = 42.
-    // The project's skills add `skill.import`, `skill.write`, `skill.delete` and `skill.setEnabled`, descriptors here and applies in the store: 42 + 4 = 46. The knowledge facts add `coherence.addKnowledgeFact`, `coherence.editKnowledgeFact` and `coherence.removeKnowledgeFact`, descriptors here and applies in the store: 46 + 3 = 49.
-    // `mcp.readResource` (the writer's read of a resource, extensibility §6) is the same kind of name as `mcp.invoke`: a descriptor here, its apply injected: 49 + 1 = 50.
-    // The paper-photo round trip adds `shot.importImages`, the batch form of `shot.importImage`, a descriptor here with its apply in the store: 50 + 1 = 51.
-    // The writer's macros add `macro.save` and `macro.delete`, descriptors here and applies in the store: 54 + 2 = 56.
-    // The writer's hooks add `hook.save` and `hook.delete`, descriptors here and applies in the store: 56 + 2 = 58.
-    // The picture registry adds `asset.import`, `asset.importBatch` and `asset.setMeta`, descriptors here and applies in the store: 58 + 3 + 2 (the AV script's `script.setShowMeta` and `script.setEpisodeMeta`) = 63.
-    // The writer's codex batch import adds `codex.importBatch`, a descriptor here with its apply in the store: 63 + 1 = 64.
-    // The timeline batch adds `timeline.apply` and the writer-only calendar setting `project.setCalendar`: 64 + 2 = 66.
-    // The rest of the picture registry adds `asset.transcribe`, `asset.setLinkMeta`, `asset.link`, `asset.unlink`, `asset.makeDocumentLevel`,
-    // `asset.repin`, `asset.reorderLinks`, `asset.delete`, `asset.sweep`, `asset.relink` and `asset.storeWorkingCopies`: 66 + 11 = 77.
-    // The seven comic commands make 84.
-    // The import preview's commit adds `binder.importTree`, a descriptor here with its apply in the store: 84 + 1 = 85.
-    // The publish metadata command adds `binder.setPublish`: 85 + 1 = 86.
-    expect(COMMAND_NAMES.length).toBe(88);
+    // The count itself is `test/registry.test.ts`'s job: it reads §9's 87 rows back out of the spec (89 names, because the view row
+    // names three) and holds `COMMAND_NAMES` to them, so a name added without its row fails there rather than here. This is the
+    // total, asserted once so a change to `COMMAND_NAMES` is never silent about its size.
+    expect(COMMAND_NAMES.length).toBe(89);
   });
 
   it('an agent may emit a view command, and it is granted as a read', () => {

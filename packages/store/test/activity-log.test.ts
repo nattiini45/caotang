@@ -187,6 +187,8 @@ interface Case {
   readonly hook?: boolean;
   /** The case needs a picture record in `assets[]` (pictures.md §2.1). */
   readonly picture?: boolean;
+  /** The case needs a hall in the manifest: `hall.clear` refuses a project that has neither of the keys it clears. */
+  readonly hall?: boolean;
 }
 
 /** The finding the coherence cases act on: one open finding that quotes the storm scene. */
@@ -549,6 +551,15 @@ const CASES: readonly Case[] = [
     titles: ['Introduction'],
     digestMentions: 'applied the study hall',
   },
+  // Removing a hall (halls.md §5.2): it names the project, not a node, and the digest says what went. A project with no hall is refused as a
+  // change that changes nothing, so this case needs one.
+  {
+    name: 'hall.clear',
+    params: {},
+    titles: [],
+    digestMentions: 'removed the study hall',
+    hall: true,
+  },
   // The picture registry's one apply that needs no port (pictures.md §2.4). A picture is not in the binder, so it names no node.
   {
     name: 'asset.setMeta',
@@ -714,6 +725,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
       if (testCase.skill === true) state.skills.set('close-third', [{ path: 'SKILL.md', bytes: new TextEncoder().encode(['---', 'name: close-third', 'description: d', '---', 'Body', ''].join('\n')) }]);
       if (testCase.memory === true) state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };
       if (testCase.macro === true) state.manifest.macros = [{ id: 'm_FXTRE00001', slug: 'revise-chapter', name: 'Revise chapter', description: '', params: { kind: 'object', description: 'p', properties: {}, required: [] }, steps: [{ tool: 'meta.set', params: { status: 'revised' }, expect: 'Marks the node revised.' }] }];
+      if (testCase.hall === true) state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
       if (testCase.hook === true) state.manifest.agent = { hooks: [{ id: 'h_FXTRE00001', name: 'No suddenly', event: 'tool.before', handler: { kind: 'check', check: { kind: 'pattern', patterns: [{ match: 'suddenly', message: 'Show it.' }] } }, enabled: true }] };
       if (testCase.picture === true) {
         state.manifest.assets = [{ id: 'a_FXTRE00001', file: 'a_FXTRE00001.png', mime: 'image/png', sha256: 'a'.repeat(64), bytes: 12, createdAt: '2026-10-02T15:00:00.000Z' }];
