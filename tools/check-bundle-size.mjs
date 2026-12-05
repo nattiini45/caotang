@@ -462,13 +462,13 @@ export const BUDGET = {
   // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
   // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
   // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
-  // H-11c (csl.md §14), measured at 9,749,880 bytes on the rebase onto main after H-3, H-6 and H-4: the new on-use `csl` chunk is
-  // 52.9 kB raw (16.9 kB gzip) of the 67.8 kB this change adds over main's 9,682.1 kB, and the rest is the export seam in
-  // `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB), the `vendor-store` growth above and the shared `xml` reader,
-  // which the engine reads its style and locale files through and which keeps a chunk of its own. Optimisations checked: the
-  // engine is a chunk of its own loaded only when a compile resolves a style (never by the entry, and the style files are fetched
-  // assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. The ceiling is that measurement plus
-  // about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
+  // H-11c (csl.md §14), measured at 9,759,962 bytes on the merge of main after H-3, H-6 and H-4 (H-4's own measurement was
+  // 9,691,500): the new on-use `csl` chunk is 52.9 kB raw (16.9 kB gzip) of the 68.5 kB this change adds, and the rest is the
+  // export seam in `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB), the `vendor-store` growth above and the shared
+  // `xml` reader, which the engine reads its style and locale files through and which keeps a chunk of its own. Optimisations
+  // checked: the engine is a chunk of its own loaded only when a compile resolves a style (never by the entry, and the style files
+  // are fetched assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. One ceiling for the
+  // merged tree, H-11c's measurement plus about 1%, rounded up to the thousand, which also covers H-4's. [bundle-raise rule 2026-12-04]
   // The hall chooser (halls.md §5.3, #418) measured at 9,691,500 bytes with its review fixes: the `hall-chooser-lazy` chunk (6,773 B raw)
   // holds the chips, its own catalogue and the one `hall.apply` its create commits, and it reads a definition through `app/hall-model.ts`,
   // the reader the shells' live order already uses, so there is one definition reader and not two (that reader's parser is in the shared
