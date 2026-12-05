@@ -468,9 +468,8 @@ export const BUDGET = {
   // above with the shared `xml` reader, which the engine reads its style and locale files through and which keeps a chunk of its
   // own. Optimisations checked: the engine is a chunk of its own loaded only when a compile resolves a style (never by the entry,
   // and the style files are fetched assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. One
-  // ceiling covers the merged tree: H-11c's 9,760,265 plus about 1% is 9,857,868, rounded down to the thousand, 9,857,000; the
-  // 9,828,000 written is H-4's 9,786,000 plus about 1% (9,883,860) rounded down, which is larger and already agreed, so it is kept
-  // rather than lowered under a sibling's raise. [bundle-raise rule 2026-12-04]
+  // ceiling: H-4's 9,786,000 already covers the merged tree, which measures 9,779,100 bytes of all JS (6,900 under it), so H-11c
+  // moves no ceiling here. [bundle-raise rule 2026-12-04]
   // The hall chooser (halls.md §5.3, #418) measured at 9,691,500 bytes with its review fixes: the `hall-chooser-lazy` chunk (6,773 B raw)
   // holds the chips, its own catalogue and the one `hall.apply` its create commits, and it reads a definition through `app/hall-model.ts`,
   // the reader the shells' live order already uses, so there is one definition reader and not two (that reader's parser is in the shared
@@ -478,7 +477,10 @@ export const BUDGET = {
   // and each needed the parser); the definition reader is shared with the shells rather than copied; the stylesheet travels with the chunk,
   // so the entry stylesheet does not move; and hall definitions are fetched assets, so no definition is in any chunk. The first load is
   // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. `totalJs`'s ceiling is the measurement plus about 1%. [bundle-raise rule 2026-12-04]
-  totalJs: 9_828_000,
+  // The citation seam (H-11c, csl.md §14) does not move `totalJs`: with it the tree measures 9,779,100 bytes of all JS on main 4d8d469a,
+  // 6,900 under this ceiling, because the `csl` chunk (53,242 B raw) is the whole of what the engine adds and the seam's own code is
+  // smaller than the slack every change inherits. A cap moves when a change crosses it, not when the tree still fits.
+  totalJs: 9_786_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
