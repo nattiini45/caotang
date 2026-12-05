@@ -22,7 +22,6 @@ import type { PermissionRule } from './agent-rules.js';
 import { jsonValueProblem } from './json-value.js';
 import { requiredManifestVersion } from './manifest.js';
 import type {
-  CodexCitation,
   CodexEntry,
   Derived,
   ExportRecipe,
@@ -246,12 +245,6 @@ function source(source: CodexEntry['sources'][number]): string {
   return oneLine(fields);
 }
 
-/** A `source` entry's bibliography line (halls.md §4.3, csl.md §14), each key written only when it is set. */
-const citationFields = (citation: CodexCitation): [string, string][] =>
-  (Object.entries(citation) as [keyof CodexCitation, unknown][])
-    .filter(([key, value]) => (key === 'authors' ? Array.isArray(value) && value.length > 0 : key === 'year' ? typeof value === 'number' : typeof value === 'string'))
-    .map(([key, value]) => [key, key === 'authors' ? inlineArray(value as string[], `codex.citation.${key}`) : key === 'year' ? scalar(value as number, `codex.citation.${key}`) : str(value as string, `codex.citation.${key}`)]);
-
 function codexEntry(c: CodexEntry): string {
   const pairs: [string, string][] = [
     ['id', str(c.id, 'codex.id')],
@@ -268,9 +261,7 @@ function codexEntry(c: CodexEntry): string {
     ...(c.visualRefs === undefined || c.visualRefs.length === 0
       ? []
       : [['visualRefs', inlineArray(c.visualRefs, 'codex.visualRefs')] as [string, string]]),
-    ...(c.citation === undefined || Object.keys(c.citation).length === 0
-      ? []
-      : [['citation', oneLine(citationFields(c.citation))] as [string, string]]),
+    ...(c.citation === undefined || Object.keys(c.citation).length === 0 ? [] : [['citation', criterion(c.citation, 'codex.citation')] as [string, string]]),
     ['origin', str(c.origin, 'codex.origin')],
     ['sources', objectArray(c.sources.map(source), 2)],
   ];

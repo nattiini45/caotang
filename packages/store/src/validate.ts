@@ -32,7 +32,7 @@ import {
   type AppliedMigration,
   type FormatContext,
 } from './migrations.js';
-import { CALENDAR_JSON_MAX_CHARS, CHAR_LIMIT_MAX, CRITERIA_KEYS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, HOOKS_MAX, HOOK_EVENTS_RUN, MACROS_MAX, PICTURE_MODES, PUBLISH_FIELD_NAMES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, SCENE_STYLES, filterNameFits, isCitationStyleId, publishFieldValueOk, readHook, readMacro } from '@caotang/bus';
+import { CITATION_FIELD_SHAPES, CITATION_FIELDS, CALENDAR_JSON_MAX_CHARS, CHAR_LIMIT_MAX, CRITERIA_KEYS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, HOOKS_MAX, HOOK_EVENTS_RUN, MACROS_MAX, PICTURE_MODES, PUBLISH_FIELD_NAMES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, SCENE_STYLES, filterNameFits, isCitationStyleId, publishFieldValueOk, readHook, readMacro } from '@caotang/bus';
 // The shapes the bus names for the furniture commands. The *values* the bus
 // refuses at the command boundary are restated below, for the load; the types
 // are the bus's own, so a value the bus does not know cannot be listed here.
@@ -1166,26 +1166,19 @@ function validateCodex(
     // halls.md §4.3, csl.md §14: a `source` entry's bibliography line. Shape only: a field of the wrong type is dropped with a
     // warning rather than failing the load, because an entry is a writer's record and a line the reader cannot read is not a
     // reason to refuse the project. The key still names nothing, so the compile reports it as a citation key it cannot find.
-    const citation = entryNode.citation;
     // A hand-edited `"citation": null` is no line at all: left in place it is a value the serializer cannot read, and every save
     // would fail on the entry rather than on the writer's mistake.
+    const citation = entryNode.citation;
     if (citation === null) delete entryNode.citation;
-    if (citation !== undefined && citation !== null) {
+    else if (citation !== undefined) {
       if (typeof citation !== 'object' || Array.isArray(citation) || jsonValueProblem(citation) !== undefined) {
         warn(`${at}.citation`, 'expected a JSON object; the citation line was ignored');
         delete entryNode.citation;
       } else {
         const c = citation as Record<string, unknown>;
-        // Each field against the shape it is written as, so one table carries the six and their three messages.
-        const isString = (value: unknown): boolean => typeof value === 'string';
-        for (const [field, fits, expected] of [
-          ['bibliographyKey', isString, 'a string'],
-          ['type', isString, 'a string'],
-          ['title', isString, 'a string'],
-          ['publisher', isString, 'a string'],
-          ['year', (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value), 'a whole year'],
-          ['authors', (value: unknown) => Array.isArray(value) && value.every((author) => typeof author === 'string'), 'a list of names'],
-        ] as const) {
+        // Each field against the shape the bus writes it in, so the command and the load cannot disagree about what a field is.
+        for (const field of CITATION_FIELDS) {
+          const [fits, expected] = CITATION_FIELD_SHAPES[field];
           const value = c[field];
           if (value === undefined || value === null || fits(value)) continue;
           warn(`${at}.citation.${field}`, `expected ${expected}; the field was ignored`);

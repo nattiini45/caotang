@@ -299,21 +299,26 @@ const SCRIPT_FONT_LABELS: Readonly<Record<RecipeScriptFont, string>> = {
   },
 };
 
-/**
- * The citation styles, in the words the dialog shows (csl.md §14). The four names every language spells the same are literals; Chicago's
- * two describe the style rather than name it, so they are translated.
- */
+/** The citation styles, in the words the dialog shows (csl.md §14). A style's own title is the style's name, not translated. */
 const CITATION_STYLE_LABELS: Readonly<Record<CitationStyleId, string>> = {
-  apa: 'APA',
+  get apa() {
+    return t`APA`;
+  },
   get 'chicago-author-date'() {
     return t`Chicago, author–date`;
   },
   get 'chicago-notes-bibliography'() {
     return t`Chicago, notes`;
   },
-  'din-1505-2': 'DIN 1505-2',
-  'harvard-cite-them-right': 'Harvard',
-  oscola: 'OSCOLA',
+  get 'din-1505-2'() {
+    return t`DIN 1505-2`;
+  },
+  get 'harvard-cite-them-right'() {
+    return t`Harvard`;
+  },
+  get oscola() {
+    return t`OSCOLA`;
+  },
 };
 
 /** The notes placements, in the words the dialog shows (exporter.md §3). */

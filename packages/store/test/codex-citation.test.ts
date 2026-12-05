@@ -111,7 +111,8 @@ describe('the citation line in the redundancy file', () => {
 describe('the citation line in the manifest', () => {
   it('round-trips the block through the serializer and the load', () => {
     const text = serializeManifest(manifestWith(entry({ citation: CITATION })));
-    expect(text).toContain('"bibliographyKey": "example2021"');
+    // Compact JSON, the shape the entry's `details` block is written in (one object per key, not a second pretty form).
+    expect(text).toContain('"citation": {"bibliographyKey":"example2021"');
     const back = JSON.parse(text) as Manifest;
     const validated = validateManifest(back);
     expect(validated.errors).toEqual([]);

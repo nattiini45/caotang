@@ -185,4 +185,9 @@ its own origin (`apps/desktop/src/app/citation-styles.ts`, through Vite's `?url`
 compile asks for a style). A Node host reads them from the package (`@caotang/csl/node`). `THIRD-PARTY-NOTICES.md` names
 the project, links https://citationstyles.org/ and reproduces the licence, which is the attribution the licence asks for
 (halls.md §8.1). The engine's own module set is the `csl` lazy chunk, loaded only when a compile resolves a style, with its
-cap in `tools/check-bundle-size.mjs`; the styles and locales are fetched assets and touch no JavaScript cap.
+cap in `tools/check-bundle-size.mjs`; the styles and locales are fetched assets and touch no JavaScript cap. What does reach
+the first load is the seam around the engine: the recipe option's validation and serializer, the codex `source` citation
+block's validator, loader and writer, and the export dialog's citation picker with its label and six style names in the
+compiled English catalogue, which must precede first paint (i18n.md §3.3). That measured 1,303 B gzip over main, so the
+first load's ceiling rose once to 1,128,000 for this change (docs/decisions.d/2026-12-05-citation-first-load-ceiling.md)
+and never again: #1051 takes the dialog out of the first-load graph as a lazy chunk, which is the path back down.

@@ -31,9 +31,11 @@
 
 import { err, ok, type CommandError, type Result } from './result.js';
 import { PUBLISH_FIELD_NAMES, SCENE_STYLES } from './command.js';
+import { CITATION_AUTHORS_MAX, CITATION_FIELD_SHAPES, CITATION_FIELDS, CITATION_ITEM_TYPES, CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import {
   CODEX_DETAIL_FIELDS_MAX,
   CODEX_DETAIL_FIELDS_PER_TYPE_MAX,
+  CODEX_DETAIL_TEXT_MAX,
   isCodexDetailObject,
   matchesCodexDetail,
   readCodexDetailField,
@@ -333,16 +335,6 @@ const PATCH_KEYS = ['status', 'label', 'keywords_add', 'keywords_remove', 'style
  */
 /** csl.md §14: a key a `[@key]` can name, which is the character set the bracket syntax reads. */
 const CITATION_KEY_PATTERN = /^[A-Za-z0-9_:.#$%&+?<>~/-]+$/;
-/** The fields a `source` entry's citation carries (halls.md §4.3). */
-const CITATION_FIELDS = ['bibliographyKey', 'type', 'authors', 'year', 'title', 'publisher'] as const;
-/** The CSL item types a codex `source` entry may declare (csl.md §14): the ones the halls' styles render. */
-const CITATION_ITEM_TYPES: readonly string[] = ['book', 'article-journal', 'chapter', 'report', 'thesis', 'webpage', 'legal_case', 'legislation'];
-/** A source's author list, and the length of one name or one title. */
-const CITATION_AUTHORS_MAX = 20;
-const CITATION_TEXT_MAX = 300;
-/** The years a citation may carry: a printing year, never a future one far enough away to be a typo for something else. */
-const CITATION_YEAR_MIN = 1;
-const CITATION_YEAR_MAX = 2200;
 
 const CODEX_OP_KEYS = [
   'action',
@@ -1560,18 +1552,19 @@ function validateCodexOp(
           `citation.${undeclared[0]}`,
         ));
       }
-      const textFields = { bibliographyKey: CITATION_KEY_PATTERN, type: CITATION_ITEM_TYPES, title: null, publisher: null } as const;
-      for (const [field, expect] of Object.entries(textFields)) {
+      // The four fields written as a string, each against the shape it carries; `year` and `authors` are below.
+      for (const field of CITATION_FIELDS) {
         const value = citation[field];
-        if (value === undefined || value === null) continue;
         const at = `citation.${field}`;
-        if (typeof value !== 'string') push(invalid(`citation.${field} must be a string or null, got ${showValue(value)}`, undefined, at));
-        else if (expect === CITATION_ITEM_TYPES) {
+        if (typeof value !== 'string') {
+          const [, expected] = CITATION_FIELD_SHAPES[field];
+          if (value !== undefined && value !== null) push(invalid(`citation.${field} must be ${expected} or null, got ${showValue(value)}`, undefined, at));
+        } else if (field === 'type') {
           if (!CITATION_ITEM_TYPES.includes(value)) push(invalid(`citation.type must be one of ${CITATION_ITEM_TYPES.join(', ')}, got ${showValue(value)}`, 'leave it out for book', at));
-        } else if (expect === CITATION_KEY_PATTERN) {
-          if (value.trim() === '') push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(value)}`, 'a key cannot be blank', at));
+        } else if (field === 'bibliographyKey') {
+          if (value.trim() === '') push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(value)}`, undefined, at));
           else if (!CITATION_KEY_PATTERN.test(value.trim())) push(invalid(`citation.bibliographyKey "${value}" holds a character a citation cannot name`, 'a key uses letters, digits and _ : . # $ % & + ? < > ~ / - only', at));
-        } else if ([...value].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.${field} is ${[...value].length} characters, limit ${CITATION_TEXT_MAX}`, undefined, at));
+        } else if ([...value].length > CODEX_DETAIL_TEXT_MAX) push(limitExceeded(`citation.${field} is ${[...value].length} characters, limit ${CODEX_DETAIL_TEXT_MAX}`, undefined, at));
       }
       const year = citation['year'];
       if (year !== undefined && year !== null && (!Number.isSafeInteger(year) || (year as number) < CITATION_YEAR_MIN || (year as number) > CITATION_YEAR_MAX)) {
@@ -1583,7 +1576,7 @@ function validateCodexOp(
         else if (authors.length > CITATION_AUTHORS_MAX) push(limitExceeded(`citation.authors holds ${authors.length} names, limit ${CITATION_AUTHORS_MAX}`, 'cite only the names that matter', 'citation.authors'));
         else authors.forEach((author, i) => {
           if (author.trim() === '') push(invalid(`citation.authors[${i}] is blank`, 'drop the blank name', `citation.authors[${i}]`));
-          else if ([...author].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.authors[${i}] is longer than ${CITATION_TEXT_MAX} characters`, undefined, `citation.authors[${i}]`));
+          else if ([...author].length > CODEX_DETAIL_TEXT_MAX) push(limitExceeded(`citation.authors[${i}] is longer than ${CODEX_DETAIL_TEXT_MAX} characters`, undefined, `citation.authors[${i}]`));
         });
       }
     }

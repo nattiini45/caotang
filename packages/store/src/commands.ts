@@ -1200,7 +1200,7 @@ export function createProjectCommandRegistry(
    * field at all loses the object, so a source whose line the writer cleared is byte-identical to one that never had a line.
    */
   function applyCodexCitation(entry: CodexEntry, changes: NonNullable<CodexUpsertParams['entries'][number]['citation']>): void {
-    const citation = patchKeyed(entry.citation, changes);
+    const citation = patchKeyed(entry.citation as Record<string, unknown> | undefined, changes);
     if (citation === undefined) delete entry.citation;
     else entry.citation = citation as CodexCitation;
   }
@@ -1273,9 +1273,7 @@ export function createProjectCommandRegistry(
       keywords: [...entry.keywords],
       sources: entry.sources.map((source) => ({ ...source })),
       ...(entry.visualRefs === undefined ? {} : { visualRefs: [...entry.visualRefs] }),
-      ...(entry.citation === undefined
-        ? {}
-        : { citation: { ...entry.citation, ...(entry.citation.authors === undefined ? {} : { authors: [...entry.citation.authors] }) } }),
+      ...(entry.citation === undefined ? {} : { citation: structuredClone(entry.citation) }),
       ...(entry.relations === undefined ? {} : { relations: entry.relations.map((relation) => ({ ...(relation as Record<string, unknown>) })) }),
     };
   }

@@ -253,6 +253,7 @@ export type {
   VocabularyUpsertParams,
 } from './command.js';
 export { CITATION_STYLE_IDS, isCitationStyleId } from './citation-styles.js';
+export { CITATION_AUTHORS_MAX, CITATION_FIELD_SHAPES, CITATION_FIELDS, CITATION_ITEM_TYPES, CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 export type { CitationStyleId } from './citation-styles.js';
 export type { AgentRisk, HardDenyClass, PermissionContext, PermissionGrant, PermissionVia } from './permission.js';
 export {
