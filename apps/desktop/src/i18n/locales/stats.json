@@ -3,15 +3,26 @@
   "locales": {
     "de": {
       "total": 6033,
-      "translated": 6031,
-      "untranslated": 2,
-      "missing": 2,
+      "translated": 6033,
+      "untranslated": 0,
+      "missing": 0,
       "fuzzy": 0,
       "sameAsEnglish": 132,
       "completion": 100
     }
   },
   "catalogues": {
+    "chunks/export-dialog": {
+      "de": {
+        "total": 158,
+        "translated": 158,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 14,
+        "completion": 100
+      }
+    },
     "chunks/hall-chooser": {
       "de": {
         "total": 11,
@@ -58,12 +69,12 @@
     },
     "messages": {
       "de": {
-        "total": 5318,
-        "translated": 5316,
-        "untranslated": 2,
-        "missing": 2,
+        "total": 5169,
+        "translated": 5169,
+        "untranslated": 0,
+        "missing": 0,
         "fuzzy": 0,
-        "sameAsEnglish": 116,
+        "sameAsEnglish": 103,
         "completion": 100
       }
     }

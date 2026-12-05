@@ -59,6 +59,8 @@ import { accessibleText } from '../i18n/accessible-text.js';
 
 /* lingui-set comment="The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale." */
 /** What the dialog compiles when the selection is a single item: its id and its title, for the scope's label. */
+export { exportDialogCatalogueReady } from './export-dialog-catalogue.js';
+
 export interface ExportSelection {
   readonly id: string;
   readonly title: string;

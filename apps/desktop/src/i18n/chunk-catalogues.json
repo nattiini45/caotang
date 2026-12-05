@@ -52,5 +52,11 @@
       "apps/desktop/src/components/HallDetails.tsx",
       "apps/desktop/src/components/hall-details-model.ts"
     ]
+  },
+  {
+    "name": "export-dialog",
+    "include": [
+      "apps/desktop/src/components/ExportDialog.tsx"
+    ]
   }
 ]
