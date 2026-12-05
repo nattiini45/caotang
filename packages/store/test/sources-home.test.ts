@@ -42,8 +42,26 @@ describe('the source artifact set on the project row', () => {
   it('reads as none for a project without sources and refuses a project the store does not hold', async () => {
     const store = await openStore(new MemoryIndexedDb());
     await expect(readSourceFiles(store, PROJECT)).rejects.toBeInstanceOf(ProjectNotFoundError);
+    await expect(writeSourceFiles(store, PROJECT, { 'sources.json': SHELF })).rejects.toBeInstanceOf(ProjectNotFoundError);
     await commitProject(store, { projectId: PROJECT, manifest: fixtureProject().manifest, now: OPENED });
     expect(await readSourceFiles(store, PROJECT)).toEqual({});
+  });
+
+  it('copies caller bytes before the write transaction begins', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const bytes = PDF.slice();
+    let copied = false;
+    const original = bytes.slice.bind(bytes);
+    Object.defineProperty(bytes, 'slice', {
+      value: (...args: []) => {
+        copied = true;
+        return original(...args);
+      },
+    });
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': bytes });
+    expect(copied).toBe(true);
+    await writing;
   });
 
   it('writes the whole set as bytes and a later write replaces it rather than adding to it', async () => {

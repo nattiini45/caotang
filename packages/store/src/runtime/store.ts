@@ -1313,6 +1313,8 @@ export function readSourceFiles(store: RuntimeStore, projectId: string): Promise
  * The module's own save rotates recovery generations, so a partial write would tear the set it is meant to protect.
  */
 export function writeSourceFiles(store: RuntimeStore, projectId: string, files: Readonly<Record<string, Uint8Array>>): Promise<void> {
+  // Copy before the first asynchronous transaction step: bytes the caller mutates after this call must not be the bytes the write captures.
+  const copied = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.slice()]));
   return transact<void>(store.db, [PROJECT_STORE], 'readwrite', (tx, done, fail) => {
     const projects = tx.objectStore(PROJECT_STORE);
     const request = projects.get(projectId);
@@ -1322,7 +1324,7 @@ export function writeSourceFiles(store: RuntimeStore, projectId: string, files: 
         fail(new ProjectNotFoundError(projectId));
         return;
       }
-      projects.put({ ...row, sourceFiles: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.slice()])) });
+      projects.put({ ...row, sourceFiles: copied });
       done(undefined);
     });
   });
