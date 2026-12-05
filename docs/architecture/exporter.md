@@ -54,8 +54,8 @@ language's word.
 binder node and reads nothing from the project. A recipe that names no style, or a compile whose bodies write no `[@`, leaves
 every body byte as written and appends nothing, so every recipe saved before citations compiles to the file it always did.
 The citation engine is the `csl` lazy chunk. The exporter imports it inside `renderCompileCitations` rather than at module load,
-so a compile whose recipe names no citation style never fetches it; a compile that names one does, whether or not its bodies
-cite. The six style files and the two locale files are fetched assets rather than JavaScript.
+and no citation plan is kept unless the recipe names a style and a body writes a citation, so a compile that does either not
+never fetches it. The six style files and the two locale files are fetched assets rather than JavaScript.
 
 **Nothing here refuses a compile.** A style the host cannot read, a key no source answers, and a style option the engine does
 not apply are each named in the compile log's `notes[]`, and the export is still written — a writer who has typed `[@key]`

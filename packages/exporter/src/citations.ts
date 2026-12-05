@@ -59,11 +59,18 @@ function citationSourceOf(entry: CodexEntry): CitationSource {
 }
 
 /**
- * Whether any body of a compile writes a citation. Read by the plan, so a compile whose bodies hold no `[@` never loads the style
+ * A body that writes a citation at all: `[@key]`, and every other form the bracket takes, `[-@key]` (an author suppressed),
+ * `[@see @key]` (a prefix) and `[@key, p. 12]` (a locator). Anchored on the `@` the key follows, because a bracket the writer
+ * meant as prose holds no `@`.
+ */
+const CITES = /\[(?:[^@\n]*?)@[A-Za-z0-9_:.#$%&+?<>~/-]/u;
+
+/**
+ * Whether any body of a compile writes a citation. Read by the plan, so a compile whose bodies hold none never loads the style
  * set at all — and the `csl` chunk stays unfetched.
  */
 export function writesCitations(blocks: readonly FlatBlock[]): boolean {
-  return blocks.some((block) => block.kind === 'scene' && block.body.includes('[@'));
+  return blocks.some((block) => block.kind === 'scene' && CITES.test(block.body));
 }
 
 /** What the plan keeps for the render: the style the recipe named, the sources the project holds and the project's language. */
@@ -136,7 +143,7 @@ export async function renderCompileCitations(
   for (const key of index.duplicateKeys) {
     notes.push(`citation: more than one source entry answers to the key "${key}", so the first one in the codex is the line every citation of it renders`);
   }
-  const scenes = blocks.filter((block): block is Extract<FlatBlock, { kind: 'scene' }> => block.kind === 'scene' && block.body.includes('[@'));
+  const scenes = blocks.filter((block): block is Extract<FlatBlock, { kind: 'scene' }> => block.kind === 'scene' && CITES.test(block.body));
   const bodies = scenes.map((block) => ({ docId: block.docId, body: block.body }));
   const resolved = resolveBodies(bodies, index);
   const locales = await loadLocaleSources(request.read);

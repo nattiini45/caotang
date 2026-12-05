@@ -133,8 +133,8 @@ function vendorChunkOf(id: string): string | null {
   // The shared import commit is fetched on use.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-import\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]/.test(path)) return 'vendor-store';
-  // The citation engine (csl.md §14) in a chunk of its own. The exporter imports it dynamically, so a compile whose recipe names no
-  // citation style never downloads it, and its own cap can move without touching the exporter's.
+  // The citation engine (csl.md §14) in a chunk of its own. The exporter imports it dynamically, so a compile that names no style or
+  // cites nothing never downloads it, and its own cap can move without touching the exporter's.
   if (/[\\/]packages[\\/]csl[\\/]src[\\/]/.test(path)) return 'csl';
   const name = packageOf(id);
   if (name === undefined) return null;

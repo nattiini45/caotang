@@ -164,8 +164,9 @@ recipe saved before this slice compiles to the file it always did. The option re
 `ExportRecipeOptions` → `CompileOptions`; `citationPlanOf` records the style, the codex's sources and the project language at
 plan time, and `renderCompileCitations` (`packages/exporter/src/citations.ts`) loads the style and its locale files once per
 compile, renders, and hands back each cited body's rewritten text and the bibliography. A body with no `[@` keeps its exact
-bytes. The engine is imported inside that render rather than by the exporter's own module graph, so a compile whose recipe names no
-citation style never reaches it and fetches no `csl` chunk; a compile that names one fetches it whether or not its bodies cite.
+bytes. The engine is imported inside that render rather than by the exporter's own module graph, and the plan keeps no citation plan
+unless the recipe names a style *and* a body writes one, so a compile that names no style — or whose bodies cite nothing — never
+reaches the engine and fetches no `csl` chunk.
 
 The bibliography is a `bibliography` block the plan appends to the render input, not a flatten kind: it is the compile's own
 output, so it needs no binder node and reads nothing from the project. Every prose renderer writes it at the book's end in
@@ -185,9 +186,9 @@ project's CC BY-SA 3.0 licence text and their own `cs:info` author and contribut
 its own origin (`apps/desktop/src/app/citation-styles.ts`, through Vite's `?url` imports, so nothing is fetched until a
 compile asks for a style). A Node host reads them from the package (`@caotang/csl/node`). `THIRD-PARTY-NOTICES.md` names
 the project, links https://citationstyles.org/ and reproduces the licence, which is the attribution the licence asks for
-(halls.md §8.1). The engine's own module set is the `csl` lazy chunk, fetched by a compile whose recipe names a style, with its
-cap in `tools/check-bundle-size.mjs`; the styles and locales are fetched assets and touch no JavaScript cap. What does reach
-the first load is the seam around the engine: the recipe option's validation and serializer, the codex `source` citation
+(halls.md §8.1). The engine's own module set is the `csl` lazy chunk, fetched by a compile that names a style and writes a
+citation, with its cap in `tools/check-bundle-size.mjs`; the styles and locales are fetched assets and touch no JavaScript cap.
+What does reach the first load is the seam around the engine: the recipe option's validation and serializer, the codex `source` citation
 block's validator, loader and writer. The dialog's citation picker — its label, the six style names, the off row and its help
 sentence — travels in the export dialog's own catalogue (`chunks/export-dialog`, i18n.md §3.3), which is fetched with the
 dialog rather than with the first paint. On main e86ecc24 the whole seam measures 1,125,771 B gzip against the fixed

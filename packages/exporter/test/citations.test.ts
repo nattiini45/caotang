@@ -203,6 +203,15 @@ describe('a prose compile renders the bodies’ citation keys', () => {
     expect(text).toContain('A third (2021).');
   });
 
+  it('renders a body whose only citation suppresses the author, so the pre-check reads every bracket form', async () => {
+    // The plan decides whether a compile loads the engine from this pre-check, so a body that writes only `[-@key]` must count as
+    // citing: gating on the literal `[@` left it unrendered, with no bibliography entry and no note (csl.md §14).
+    const r = rig('A third [-@example2021].', [sourceEntry()]);
+    const { text } = await compile(r, 'md', 'apa');
+    expect(text).toContain('A third (2021).');
+    expect(text).toContain('The Harbour and Its Keepers');
+  });
+
   it('says which of a style’s options it did not apply, instead of rendering them almost right', async () => {
     // The engine applies CSL 1.0.2's disambiguation and collapse rules and names the options it does not (csl.md §12); a style that
     // asks for one gets the rendered citation plus a line in the compile log, never a silently different form.
