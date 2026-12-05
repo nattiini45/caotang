@@ -107,7 +107,7 @@ describe('sources.json artifact storage', () => {
     const result = await loadSources(fs, { now: new Date('2026-12-05T12:00:00Z') });
     expect(result.status).toBe('recovered');
     expect(result.file.sources).toHaveLength(1);
-    expect(fs.files.get('sources.json.corrupt-2026-12-05T12-00-00-000Z')).toBe('{broken');
+    expect(await fs.read('sources.json.corrupt-2026-12-05T12-00-00-000Z')).toBe('{broken');
     expect(JSON.parse(fs.files.get('sources.json') as string)).toMatchObject({ sources: [validSource] });
   });
 
@@ -126,6 +126,118 @@ describe('sources.json artifact storage', () => {
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'read-only', writable: false });
     await expect(saveSources(fs, result, result.file)).rejects.toThrow(/newer/);
+  });
+
+  it('keeps a non-UTF-8 shelf byte-exact and recovers without throwing', async () => {
+    const fs = new MemoryFs();
+    const damaged = Uint8Array.from([0xff, 0x00, 0x61]);
+    fs.files.set('sources.json', damaged);
+    const result = await loadSources(fs, { now: new Date('2026-12-05T12:00:00Z') });
+    expect(result.status).toBe('recovered');
+    expect(Array.from(await fs.readBytes('sources.json.corrupt-2026-12-05T12-00-00-000Z'))).toEqual(Array.from(damaged));
+  });
+
+  it('leaves a valid JSON file that is not a Caotang shelf alone', async () => {
+    const fs = new MemoryFs();
+    const foreign = JSON.stringify({ findings: [] });
+    fs.files.set('sources.json', foreign);
+    const before = [...fs.files.keys()];
+    const result = await loadSources(fs);
+    expect(result).toMatchObject({ status: 'read-only', writable: false });
+    expect(result.notices[0]?.code).toBe('foreign-file');
+    expect([...fs.files.keys()]).toEqual(before);
+    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+    expect(fs.files.get('sources.json')).toBe(foreign);
+  });
+
+  it('refuses to save over a shelf that became newer while this build was open', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: [], annotations: [] }));
+    const loaded = await loadSources(fs);
+    const newer = JSON.stringify({ version: 2, sources: [], annotations: [] });
+    fs.files.set('sources.json', newer);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toThrow(/newer/);
+    expect(fs.files.get('sources.json')).toBe(newer);
+  });
+
+  it('preserves a shelf that became unreadable while open without making it a backup', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: [], annotations: [] }));
+    const loaded = await loadSources(fs);
+    const damaged = Uint8Array.from([0xff, 0x00, 0x61]);
+    fs.files.set('sources.json', damaged);
+    await saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] }, { now: new Date('2026-12-05T12:30:00Z') });
+    expect(Array.from(await fs.readBytes('sources.json.corrupt-2026-12-05T12-30-00-000Z'))).toEqual(Array.from(damaged));
+    expect(fs.files.has('sources.json.bak.1')).toBe(false);
+  });
+
+  it('treats valid JSON of another shape as foreign rather than damaged', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify(['not', 'a', 'shelf']));
+    const result = await loadSources(fs);
+    expect(result).toMatchObject({ status: 'read-only', writable: false });
+    expect(result.notices[0]?.code).toBe('foreign-file');
+  });
+
+  it('loads a non-list shelf field read-only because saving it would drop the value', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: { future: true }, annotations: [] }));
+    const result = await loadSources(fs);
+    expect(result).toMatchObject({ status: 'loaded', writable: false });
+    expect(result.notices[0]?.message).toMatch(/not a list/);
+    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+  });
+
+  it('keeps a restored snapshot read-only when its shelf field is not a list', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', '{broken');
+    fs.files.set('sources.json.bak.1', JSON.stringify({ version: 1, sources: { future: true }, annotations: [] }));
+    const result = await loadSources(fs, { readOnly: true });
+    expect(result).toMatchObject({ status: 'recovered', writable: false });
+    expect(result.notices.some((notice) => notice.code === 'unpreservable-field')).toBe(true);
+  });
+
+  it('refuses to save over a shelf that became non-list while open and leaves it untouched', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: [], annotations: [] }));
+    const loaded = await loadSources(fs);
+    const nonList = JSON.stringify({ version: 1, sources: [], annotations: { future: true } });
+    fs.files.set('sources.json', nonList);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toThrow(/read-only/);
+    expect(fs.files.get('sources.json')).toBe(nonList);
+    expect(fs.files.has('sources.json.bak.1')).toBe(false);
+  });
+
+  it('treats a version-1 JSON object without either shelf field as foreign', async () => {
+    const fs = new MemoryFs();
+    const foreign = JSON.stringify({ version: 1, findings: [] });
+    fs.files.set('sources.json', foreign);
+    const result = await loadSources(fs);
+    expect(result).toMatchObject({ status: 'read-only', writable: false });
+    expect(result.notices[0]?.code).toBe('foreign-file');
+    expect(fs.files.get('sources.json')).toBe(foreign);
+  });
+
+  it('refuses to save over a shelf that became foreign while open and leaves it untouched', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: [], annotations: [] }));
+    const loaded = await loadSources(fs);
+    const foreign = JSON.stringify({ version: 1, findings: [] });
+    fs.files.set('sources.json', foreign);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toThrow(/read-only/);
+    expect(fs.files.get('sources.json')).toBe(foreign);
+    expect(fs.files.has('sources.json.bak.1')).toBe(false);
+  });
+
+  it('loads a non-list annotations field read-only because saving it would drop the value', async () => {
+    const fs = new MemoryFs();
+    const original = JSON.stringify({ version: 1, sources: [], annotations: { future: true } });
+    fs.files.set('sources.json', original);
+    const result = await loadSources(fs);
+    expect(result).toMatchObject({ status: 'loaded', writable: false });
+    expect(result.notices[0]?.message).toMatch(/not a list/);
+    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+    expect(fs.files.get('sources.json')).toBe(original);
   });
 });
 

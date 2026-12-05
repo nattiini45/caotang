@@ -73,6 +73,10 @@ export interface SourceAnnotation {
   readonly [key: string]: unknown;
 }
 
+/** The opaque source and annotation id shapes, shared by the file reader and the artifact path writer. */
+export const SOURCE_ID_PATTERN = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
+export const ANNOTATION_ID_PATTERN = /^h_[0-9A-HJKMNP-TV-Z]{10}$/;
+
 export const SOURCE_LIMITS = {
   originalBytes: 32 * 1024 * 1024,
   pdfPages: 2_000,
