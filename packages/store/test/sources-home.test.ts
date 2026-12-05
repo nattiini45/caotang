@@ -5,8 +5,14 @@ import {
   addDocument,
   createEmptyManifest,
   createProjectState,
+  readCoherenceFiles,
+  readProjectState,
   readSourceFiles,
+  readTaskFiles,
+  writeCoherenceFiles,
+  writeDocumentBody,
   writeSourceFiles,
+  writeTaskFiles,
   type ProjectState,
   type RuntimeStore,
 } from '../src/index.js';
@@ -47,21 +53,24 @@ describe('the source artifact set on the project row', () => {
     expect(await readSourceFiles(store, PROJECT)).toEqual({});
   });
 
-  it('copies caller bytes before the write transaction begins', async () => {
+  it('captures Node Buffer bytes at call time rather than aliasing their memory', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const bytes = Buffer.from(PDF);
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': bytes });
+    bytes[0] = 0;
+    await writing;
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('captures plain byte arrays at call time rather than aliasing their memory', async () => {
     const store = await openStore(new MemoryIndexedDb());
     await writeProjectState(store, fixtureProject(), { now: OPENED });
     const bytes = PDF.slice();
-    let copied = false;
-    const original = bytes.slice.bind(bytes);
-    Object.defineProperty(bytes, 'slice', {
-      value: (...args: []) => {
-        copied = true;
-        return original(...args);
-      },
-    });
     const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': bytes });
-    expect(copied).toBe(true);
+    bytes[0] = 0;
     await writing;
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
   });
 
   it('writes the whole set as bytes and a later write replaces it rather than adding to it', async () => {
@@ -93,5 +102,27 @@ describe('the source artifact set on the project row', () => {
     const reopened = await openStore(factory);
     const read = await readSourceFiles(reopened, PROJECT);
     expect(Array.from(read['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('leaves the manifest, bodies and neighbouring artifact sets as they were', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const before = await readProjectState(store, PROJECT);
+    await writeCoherenceFiles(store, PROJECT, { 'coherence.json': '{}' });
+    await writeTaskFiles(store, PROJECT, { 'tasks.json': '{}' });
+    await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF, 'sources/s_0123456789.pdf': PDF });
+
+    const after = await readProjectState(store, PROJECT);
+    expect(after.manifest).toEqual(before.manifest);
+    expect(after.documents.get('n_7K2QX9M4A1')?.body).toBe('A scene.');
+    expect(await readCoherenceFiles(store, PROJECT)).toEqual({ 'coherence.json': '{}' });
+    expect(await readTaskFiles(store, PROJECT)).toEqual({ 'tasks.json': '{}' });
+
+    await writeCoherenceFiles(store, PROJECT, {});
+    await writeTaskFiles(store, PROJECT, {});
+    expect(Object.keys(await readSourceFiles(store, PROJECT))).toEqual(['sources.json', 'sources/s_0123456789.pdf']);
+
+    await writeDocumentBody(store, { projectId: PROJECT, docId: 'n_7K2QX9M4A1', body: 'A changed scene.' });
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
   });
 });

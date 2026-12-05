@@ -1314,7 +1314,7 @@ export function readSourceFiles(store: RuntimeStore, projectId: string): Promise
  */
 export function writeSourceFiles(store: RuntimeStore, projectId: string, files: Readonly<Record<string, Uint8Array>>): Promise<void> {
   // Copy before the first asynchronous transaction step: bytes the caller mutates after this call must not be the bytes the write captures.
-  const copied = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.slice()]));
+  const copied = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, new Uint8Array(bytes)]));
   return transact<void>(store.db, [PROJECT_STORE], 'readwrite', (tx, done, fail) => {
     const projects = tx.objectStore(PROJECT_STORE);
     const request = projects.get(projectId);

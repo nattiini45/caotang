@@ -94,7 +94,7 @@ Every limit is **strictly greater than**, as `pictures.md` §6.1 states its own:
 | One `source.read` response | 8,000 chars | the response carries `nextOffset` |
 | A `source.search` response | 8 hits, ≤ 4,000 tokens | ditto, as `retrieval.md` caps `doc.search` |
 
-There is no project-wide byte meter. The picture registry has one because pictures compete for a browser quota; a source is a file beside the project, and the disk the writer chose is the meter. The Sources view shows the shelf's total size read-only, so a writer sees what a project weighs.
+There is no project-wide byte meter. The picture registry has one because pictures compete for a browser quota; a source is a file beside the project — or, in a browser project, bytes in the runtime store — and the disk the writer chose, or the browser's storage quota where there is no folder, is the meter. The Sources view shows the shelf's total size read-only, so a writer sees what a project weighs.
 
 ### 2.4 Importing a PDF
 
