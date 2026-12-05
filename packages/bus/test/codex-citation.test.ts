@@ -57,7 +57,7 @@ describe('codex.upsert citation', () => {
     expect(messages({ year: 0 })[0]).toContain('year');
     expect(messages({ year: 2.5 })[0]).toContain('year');
     expect(messages({ authors: ['  '] })[0]).toContain('authors[0]');
-    expect(messages({ title: 'x'.repeat(301) })[0]).toContain('title');
+    expect(messages({ title: 'x'.repeat(2001) })[0]).toContain('title');
   });
 
   it('accepts each item type the halls’ styles render', () => {

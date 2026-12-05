@@ -179,31 +179,22 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
     }
   }
   const sources = parseSources(scalar('sources'), coercions);
-  let details: Record<string, unknown> | undefined;
-  if (fields.has('details')) {
-    const rawDetails = scalar('details');
+  // `details` and a `source` entry's `citation` line are each one JSON object in a quoted scalar: a field the file holds and this
+  // build cannot read is said, and the rest of the object is kept, because it is the writer's own record.
+  const objectField = <T>(name: string, accept: (value: unknown) => boolean): T | undefined => {
+    if (!fields.has(name)) return undefined;
+    let value: T | undefined;
     try {
-      const parsed: unknown = JSON.parse(rawDetails ?? 'null');
-      if (isCodexDetailObject(parsed) && jsonValueProblem(parsed, 'details') === undefined) details = parsed;
+      const parsed: unknown = JSON.parse(scalar(name) ?? 'null');
+      if (accept(parsed) && jsonValueProblem(parsed, name) === undefined) value = parsed as T;
     } catch {
-      details = undefined;
+      value = undefined;
     }
-    if (details === undefined) coercions.push('front matter details must be a JSON object; details were not recovered');
-  }
-  // The citation line is one JSON object in a quoted scalar, as `details` is: a field the file holds and this build cannot read is
-  // said, and the rest of the line is kept, because the line is the writer's bibliography entry.
-  let citation: CodexCitation | undefined;
-  if (fields.has('citation')) {
-    try {
-      const parsed: unknown = JSON.parse(scalar('citation') ?? 'null');
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) && jsonValueProblem(parsed, 'citation') === undefined) {
-        citation = parsed as CodexCitation;
-      }
-    } catch {
-      citation = undefined;
-    }
-    if (citation === undefined) coercions.push('front matter citation must be a JSON object; the citation line was not recovered');
-  }
+    if (value === undefined) coercions.push(`front matter ${name} must be a JSON object; ${name === 'citation' ? 'the citation line' : name} ${name === 'citation' ? 'was' : 'were'} not recovered`);
+    return value;
+  };
+  const details = objectField<Record<string, unknown>>('details', isCodexDetailObject);
+  const citation = objectField<CodexCitation>('citation', (value): value is CodexCitation => typeof value === 'object' && value !== null && !Array.isArray(value));
   let references: unknown[] | undefined;
   if (fields.has('references')) {
     try {
