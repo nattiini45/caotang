@@ -11,7 +11,7 @@ There is **no backend server, no account, no telemetry**. The app is static file
 | Workspace | pnpm monorepo (`pnpm@12.9.1` pinned in the root `packageManager` field), `corepack enable` |
 | Node | `^22.19.0 \|\| ^24.0.0 \|\| >=26.0.0` — **CI tests Node 22.19.0 and 24; the whole gate runs on 24 and the floor proof on 22.19.0; Node 26 is allowed but not covered** |
 | Language | TypeScript `^6.0.3` (strict) |
-| App | React `19.3`, Vite `8.3.2` (rolldown/oxc, not esbuild) |
+| App | React `19.3`, Vite `8.3.3` (rolldown/oxc, not esbuild) |
 | Unit tests | Vitest `5.0.3` (node environment) |
 | E2E | Playwright `1.63` (Chromium, Firefox and WebKit on pull requests; Firefox and WebKit nightly) |
 | Lint | ESLint `9` + typescript-eslint |
