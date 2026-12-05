@@ -138,6 +138,7 @@ interface Starter {
   /** Codex entries from the starter: `source` and `term` rows the writer starts with. */
   codex?: { type: CodexTypeId; title: Record<string, string>; description?: Record<string, string> }[];
   skills?: { name: string; files: { path: string; text: string }[] }[];  // written as unreviewed skills
+  checks?: string[];                     // coherence checks suggested in the Findings tab; never written
   startHere?: { title: Record<string, string>; body: Record<string, string> };  // one document, opened on create
 }
 
@@ -341,6 +342,8 @@ One new compound command, `hall.apply`, as H2 settles it (§10). Its contract:
 - **Idempotent by shape, not by a flag.** Applying twice creates nothing the second time; the preview says "already present" per item rather than refusing.
 - **Tagged provenance.** Every rule and hook the apply writes carries `origin: hall:<id>@<version>` in a field the feature already keeps, so "offer to remove what the old hall wrote" is a filter, not a memory. Where a feature has no such field, the hall records nothing rather than inventing a key, because a rule or hook with no provenance is one the writer has to identify by reading it.
 - **All or nothing on refusal.** A definition the loader refuses leaves the project byte-identical. A failure mid-apply undoes what it wrote and reports one sentence; it never leaves a half-skeleton.
+- **Skills land as folders, unreviewed.** Each `skills` entry is written into the project's `.agents/skills/<name>/` as its files, validated by the same reader `skill.import` uses, so a hall cannot ask for a folder the project would refuse. Nothing is reviewed or turned on here: the skill waits in the Skills panel for the writer's read and pin (extensibility.md §10), exactly as one from a shared project does. A folder the project already has is left alone, and the apply's one undo takes the folders it made away as `skill.delete` does.
+- **Suggested checks are not written.** A starter's `checks` name coherence checks the hall thinks suit this kind of project; the apply writes none of them, because the checks a scan runs are the writer's own setting. The Findings tab offers them once, as a banner with **Use them** and **Not now**, and the answer is kept in app settings per project (`hallCheckAnswers[projectId]`, `null` for not now, so a "not now" is an answer and not a deferral). Study's suggestions leave the fiction-only checks out — POV, presence, knowledge leak and the branching pair — because a thesis has no scenes to hold them.
 - **`issuedBy: 'user'` only.** The agent cannot apply, change or remove a hall (it is a structure and a vocabulary decision, and hard-deny class is the precedent for that), and no bus command the agent can reach writes the hall key.
 
 ### 5.2 Change hall and add from another hall (#419)
@@ -392,7 +395,7 @@ All through existing commands, all of it reviewable by the writer where the feat
 |---|---|---|
 | `CAOTANG.md` standing instructions | `project.setInstructions` | Visible and editable in the Agent instructions panel; the layer is already untrusted-enveloped and capped (context-assembly §2, LI) |
 | Hooks (pure `check` handlers only) | `hook.save` | Settings › Hooks; a project file holds only `check`, so a hall can at worst block or warn a step |
-| Skills | `skill.import` / `skill.write` | **Unreviewed** on arrival, waiting for the existing review and pin — a skill from a shared project is unreviewed too, so this is the established posture, not a new trust question |
+| Skills | the apply's own `skills`, read by `skill.import`'s validator | **Unreviewed** on arrival, waiting for the existing review and pin — a skill from a shared project is unreviewed too, so this is the established posture, not a new trust question |
 | Macros | `macro.save` | Settings › Macros |
 | Rules (`deny`/`ask` only) | none — H3: offered, never written | Settings › Agent; a project file can only restrict |
 

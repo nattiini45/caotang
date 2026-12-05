@@ -112,7 +112,8 @@ import {
 } from './actions.js';
 import { ChoiceDialog, ConfirmDialog, ReportChannel, ReportContext, useSession, type MenuAnchor, type StatusMessage } from './shared.js';
 import { hostedTargetFor } from '../app/hosted-target-registry.js';
-import { useProjectHall } from '../app/hall-model.js';
+import { useHallSuggestedChecks, useProjectHall } from '../app/hall-model.js';
+import { hallChecksToOffer, withHallChecks } from '../app/hall-checks.js';
 import { OpenOnDesktop, useNarrow } from './narrow.js';
 import { railTabId } from './shell/ClassicShell.js';
 import { minimapDots } from './shell/minimap.js';
@@ -1058,6 +1059,22 @@ export function Workspace({
   };
 
   const hall = useProjectHall(state.manifest.hall?.id, state.manifest.project.language ?? 'en');
+  const hallSuggested = useHallSuggestedChecks(state.manifest.hall?.id, state.manifest.hall?.starter);
+  const hallChecks = useMemo(() => {
+    if (hallSuggested.length === 0) return undefined;
+    const offered = hallChecksToOffer(hallSuggested, settingsNow.coherence.enabledChecks, settingsNow.hallCheckAnswers, session.projectId);
+    if (offered === undefined) return undefined;
+    return {
+      suggested: offered,
+      // One answer, kept in app settings: yes turns the offered checks on beside the ones already there, no closes the question.
+      answer: (used: boolean): void => {
+        void services.settings.update({
+          hallCheckAnswers: { ...settingsNow.hallCheckAnswers, [session.projectId]: used ? withHallChecks(settingsNow.coherence.enabledChecks, offered) : null },
+          ...(used ? { coherence: { enabledChecks: withHallChecks(settingsNow.coherence.enabledChecks, offered) } } : {}),
+        });
+      },
+    };
+  }, [hallSuggested, settingsNow.coherence.enabledChecks, settingsNow.hallCheckAnswers, session.projectId, services.settings]);
   const labels = state.manifest.codexTypeLabels ?? {};
   const review = session.coherenceReview.snapshot();
   const regions: ShellRegions = {
@@ -1137,6 +1154,7 @@ export function Workspace({
         focusRun={findingsRunFocus}
         onBackToInbox={inboxReturnTask === null ? undefined : returnToInbox}
         onShowOnTimeline={showOnTimeline}
+        {...(hallChecks === undefined ? {} : { hallChecks })}
       />
     ),
     findingsBadge: openFindingCount(session.coherenceFile()),

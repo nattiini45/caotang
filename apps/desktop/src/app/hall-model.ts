@@ -68,3 +68,25 @@ export function useProjectHall(id: string | undefined, language: string): HallCo
   }, [id, language]);
   return loaded !== undefined && loaded.id === id ? loaded.hall : undefined;
 }
+
+/**
+ * The checks the project's hall suggests (halls.md §10, default 11): read from the definition the shells already load, and `[]` for a project
+ * with no hall or a definition that will not read. The suggestion itself is the starter's, so the same hall can suggest different checks for a
+ * thesis and for reading notes.
+ */
+export function useHallSuggestedChecks(id: string | undefined, starterId: string | undefined): readonly string[] {
+  const [loaded, setLoaded] = useState<{ readonly id: string; readonly starter: string | undefined; readonly checks: readonly string[] } | undefined>(undefined);
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    void hallDefinition(id).then((definition) => {
+      if (!live || definition === undefined) return;
+      const starter = definition.starters.find((entry) => entry.id === starterId) ?? definition.starters[0];
+      setLoaded({ id, starter: starterId, checks: starter?.checks ?? [] });
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, starterId]);
+  return loaded !== undefined && loaded.id === id && loaded.starter === starterId ? loaded.checks : [];
+}
