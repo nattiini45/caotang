@@ -21,6 +21,7 @@ import { hookSave } from './descriptors-hooks.js';
 import { recipeSave, vocabularyUpsert } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
 import { invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
+import { SKILL_LIMITS, isSkillName, skillFilesProblem } from '@caotang/skills';
 import { ok, type CommandError, type Result } from './result.js';
 import type { RecipeSaveParams, VocabularyUpsertParams } from './command.js';
 
@@ -40,6 +41,12 @@ export interface HallApplyCodexEntry {
   readonly description?: string;
 }
 
+/** One skill folder the apply writes: its name and its files as text, so a hall definition needs no bytes. */
+export interface HallApplySkill {
+  readonly name: string;
+  readonly files: readonly { readonly path: string; readonly text: string }[];
+}
+
 export type HallApplyParams = {
   readonly hall: { readonly id: string; readonly version: number; readonly starter?: string };
   readonly codexTypeLabels?: Readonly<Record<string, string>>;
@@ -51,6 +58,7 @@ export type HallApplyParams = {
   readonly filters?: readonly SavedFilterParams[];
   readonly goal?: ProjectGoalParams;
   readonly codex?: readonly HallApplyCodexEntry[];
+  readonly skills?: readonly HallApplySkill[];
 };
 
 export const HALL_NODE_TITLE_MAX = 200;
@@ -58,6 +66,8 @@ export const HALL_NODES_MAX = 200;
 export const HALL_CODEX_NAME_MAX = 120;
 export const HALL_CODEX_DESCRIPTION_MAX = 4_000;
 export const HALL_LABEL_MAX = 40;
+/** A hall's skill text is measured in the bytes the project will hold, the same way `skill.write` measures it. */
+const skillBytes = new TextEncoder();
 const HALL_ID = /^[a-z][a-z0-9-]{1,39}$/;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -217,6 +227,34 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
       entries.push({ type: item['type'], name, ...(description === undefined ? {} : { description }) });
     }
     if (entries.length > 0) out.codex = entries;
+
+    const skills = list(p.value['skills'], 'skills');
+    if (!skills.ok) return skills;
+    if (skills.value.length > SKILL_LIMITS.maxSkills) return limitExceeded(`params.skills holds ${skills.value.length} skills, limit ${SKILL_LIMITS.maxSkills}`, undefined, 'skills');
+    const folders: HallApplySkill[] = [];
+    for (const [index, item] of skills.value.entries()) {
+      const at = `skills[${index}]`;
+      if (!isRecord(item) || Object.keys(item).some((key) => !['name', 'files'].includes(key))) return invalid(`${at} must be { name, files[{ path, text }] }`, undefined, at);
+      const name = item['name'];
+      if (typeof name !== 'string' || !isSkillName(name)) return invalid(`${at}.name is not a skill name`, `use lower-case letters, digits and hyphens, up to ${SKILL_LIMITS.maxNameChars} characters`, `${at}.name`);
+      const raw = item['files'];
+      if (!Array.isArray(raw) || raw.length === 0) return invalid(`${at}.files must list the skill's files`, 'give [{ path, text }], starting with SKILL.md', `${at}.files`);
+      const files: { path: string; text: string }[] = [];
+      for (const [j, file] of (raw as unknown[]).entries()) {
+        const fit = `${at}.files[${j}]`;
+        if (!isRecord(file) || Object.keys(file).some((key) => !['path', 'text'].includes(key))) return invalid(`${fit} must be { path, text }`, undefined, fit);
+        const path = file['path'];
+        const text = file['text'];
+        if (typeof path !== 'string' || path === '') return invalid(`${fit}.path must be a path inside the skill folder`, undefined, `${fit}.path`);
+        if (typeof text !== 'string') return invalid(`${fit}.text must be text`, undefined, `${fit}.text`);
+        files.push({ path, text });
+      }
+      // The same reader `skill.import` and the load use, so a hall cannot ask for a skill folder the project would refuse.
+      const problem = skillFilesProblem(name, files.map((file) => ({ path: file.path, bytes: { length: skillBytes.encode(file.text).length } })));
+      if (problem !== undefined) return invalid(`${at}: ${problem.message}`, undefined, at);
+      folders.push({ name, files });
+    }
+    if (folders.length > 0) out.skills = folders;
     return ok(out);
   },
 };

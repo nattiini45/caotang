@@ -96,6 +96,10 @@ export function planHallApply(hall: HallDefinition, starterId: string | undefine
       ? { filters: starter.filters.map((filter) => ({ name: text(filter.name), criteria: structuredClone(filter.criteria) })) }
       : {}),
     ...(starter.goal !== undefined ? { goal: { nodeId: 'manuscript', metric: starter.goal.metric, comparator: starter.goal.comparator, target: starter.goal.target } } : {}),
+    // A skill folder is written as text and lands unreviewed: `skill.apply`'s writer holds the files and the writer approves them (H7b).
+    ...(starter.skills !== undefined && starter.skills.length > 0
+      ? { skills: starter.skills.map((skill) => ({ name: skill.name, files: skill.files.map((file) => ({ path: file.path, text: file.text })) })) }
+      : {}),
     ...(starter.codex !== undefined && starter.codex.length > 0
       ? {
           codex: starter.codex.map((entry) => ({
