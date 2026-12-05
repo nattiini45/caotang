@@ -434,6 +434,7 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
     filters: [{ name: 'Submitted', criteria: { statusId: 'submitted' } }],
     goal: { nodeId: 'manuscript', comparator: 'at-least', target: 8000 },
     codex: [{ type: 'source', name: 'A source' }],
+    skills: [{ name: 'cite-well', files: [{ path: 'SKILL.md', text: '---\nname: cite-well\ndescription: Cite well.\n---\n' }] }],
   },
 };
 
@@ -886,7 +887,7 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
     }
   });
 
-  it('declares exactly the keys §9 declares, for the eighty-two rows §9 spells out', () => {
+  it('declares exactly the keys §9 declares, for the 86 names §9 spells out', () => {
     expect(withKeys).toHaveLength(85);
     for (const row of withKeys) {
       const name = row.name as CommandName;

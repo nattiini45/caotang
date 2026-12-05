@@ -26,6 +26,7 @@ export const HALL_CAPS = {
   vocabularyName: 40,
   codexLabel: 40,
   skills: 50,
+  checks: 20,
   starters: 12,
   skeletonNodes: 200,
   skeletonDepth: 4,
@@ -38,6 +39,8 @@ export const HALL_CAPS = {
 
 const ID = /^[a-z][a-z0-9-]{1,39}$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
+/** A deterministic check id: lower-case words joined by dots and hyphens, as `coherence.md`'s registry spells them. */
+const CHECK_ID = /^[a-z][a-z0-9]*\.[a-z0-9-]+$/;
 const LANGUAGE = /^[a-z]{2,3}$/;
 const VIEWS = ['write', 'board', 'timeline', 'codex', 'pictures'];
 const NEW_KINDS = ['scene', 'chapter', 'screenplay', 'dialogue', 'storyboard', 'comic'];
@@ -172,7 +175,7 @@ function starter(v: unknown, path: string): Starter {
   const o = object(
     v,
     path,
-    ['id', 'titles', 'codexTypeLabels', 'skeleton', 'statuses', 'labels', 'recipes', 'instructions', 'hooks', 'rules', 'filters', 'goal', 'codex', 'skills', 'startHere'],
+    ['id', 'titles', 'codexTypeLabels', 'skeleton', 'statuses', 'labels', 'recipes', 'instructions', 'hooks', 'rules', 'filters', 'goal', 'codex', 'skills', 'checks', 'startHere'],
     ['id', 'titles'],
   );
   const out: Record<string, unknown> = { id: id(o['id'], `${path}.id`), titles: titles(o['titles'], `${path}.titles`) };
@@ -257,6 +260,16 @@ function starter(v: unknown, path: string): Starter {
       });
       return { name: id(s['name'], `${at}.name`), files };
     });
+  }
+  if (o['checks'] !== undefined) {
+    // The id's shape only: which checks this build has is the coherence module's list, and a suggestion naming one it lost is dropped by the
+    // app rather than refusing the whole hall, so a definition written for a later build still reads.
+    const list = array(o['checks'], `${path}.checks`, HALL_CAPS.checks).map((v, i) => {
+      if (typeof v !== 'string' || !CHECK_ID.test(v)) refuse(`${path}.checks[${i}]`, 'expected a check id such as codex.never-mentioned');
+      return v as string;
+    });
+    if (new Set(list).size !== list.length) refuse(`${path}.checks`, 'names a check twice');
+    if (list.length > 0) out['checks'] = list;
   }
   if (o['startHere'] !== undefined) {
     const s = object(o['startHere'], `${path}.startHere`, ['title', 'body'], ['title', 'body']);

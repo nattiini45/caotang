@@ -52,6 +52,15 @@
         "subplot": "Argument",
         "character": "Person"
       },
+      "checks": [
+        "codex.alias-collisions",
+        "codex.never-mentioned",
+        "timeline.order-drift",
+        "timeline.relation",
+        "timeline.window",
+        "timeline.overlap",
+        "plot.unresolved-thread"
+      ],
       "codex": [
         {
           "type": "source",
@@ -190,6 +199,38 @@
         "en": "This is an academic thesis. Explain, question and check my reasoning; never write the prose for me. Cite a source for every claim about the literature, and say plainly when an answer rests on nothing I gave you.",
         "de": "Dies ist eine wissenschaftliche Abschlussarbeit. Erkläre, hinterfrage und prüfe meine Argumentation; schreibe die Prosa nicht für mich. Belege jede Aussage zur Literatur mit einer Quelle und sage klar, wenn eine Antwort auf nichts beruht, was ich dir gegeben habe."
       },
+      "hooks": [
+        {
+          "name": "Review the prose, never write it",
+          "event": "tool.before",
+          "matcher": {
+            "tools": [
+              "scene.draft",
+              "scene.apply"
+            ]
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "deny",
+              "reason": "This is a Study Hall project with the tutor on: the agent explains and asks back here, it does not write your prose. Turn the tutor off in Settings › Hooks to let it draft."
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
+        }
+      ],
+      "skills": [
+        {
+          "name": "cite-well",
+          "files": [
+            {
+              "path": "SKILL.md",
+              "text": "---\nname: cite-well\ndescription: How this project wants sources cited. Use when a claim about the literature needs a source behind it.\n---\n\n# Citing in this project\n\nEvery claim about what others have written carries a source. A source is a codex entry of type `source`; the writer's word for it may be\n*Quelle*.\n\n1. Write the claim.\n2. Name the source in the text, or ask the writer which one it is.\n3. If nothing in the project supports the claim, say so in one sentence rather than inventing a reference.\n\nNever invent a citation, a page number or a quotation. A gap the writer can fill is worth more than a reference that does not exist.\n"
+            }
+          ]
+        }
+      ],
       "rules": [
         {
           "effect": "ask",
@@ -300,6 +341,15 @@
       "codexTypeLabels": {
         "subplot": "Argument"
       },
+      "checks": [
+        "codex.alias-collisions",
+        "codex.never-mentioned",
+        "timeline.order-drift",
+        "timeline.relation",
+        "timeline.window",
+        "timeline.overlap",
+        "plot.unresolved-thread"
+      ],
       "skeleton": [
         {
           "type": "folder",
@@ -362,7 +412,28 @@
         "metric": "words",
         "comparator": "about",
         "target": 5000
-      }
+      },
+      "hooks": [
+        {
+          "name": "Review the prose, never write it",
+          "event": "tool.before",
+          "matcher": {
+            "tools": [
+              "scene.draft",
+              "scene.apply"
+            ]
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "deny",
+              "reason": "This is a Study Hall project with the tutor on: the agent explains and asks back here, it does not write your prose. Turn the tutor off in Settings › Hooks to let it draft."
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
+        }
+      ]
     },
     {
       "id": "reading-notes",
