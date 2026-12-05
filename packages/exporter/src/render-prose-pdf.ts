@@ -70,7 +70,7 @@ import {
 } from '@caotang/screenplay';
 import { placementCaptionOf } from '@caotang/pictures';
 
-import type { LineTag } from '@caotang/screenplay';
+import type { FlatBlock, LineTag } from '@caotang/screenplay';
 import { generatedChapterHeading } from './boilerplate.js';
 import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import { boilerplateOf, headingsByBlock, sectionTitle, type RenderInput } from './render-input.js';
@@ -550,7 +550,12 @@ function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbers['num
 
   const words = boilerplateOf(input);
   const byBlock = headingsByBlock(input);
-  input.blocks.forEach((block, index) => {
+  // The compile's bibliography is the book's last page (csl.md §14), a block of its own the way the DOCX and the EPUB write it.
+  const blocks: readonly FlatBlock[] =
+    input.bibliography !== undefined && input.bibliography.markdown.trim() !== ''
+      ? [...input.blocks, { kind: 'bibliography', heading: input.bibliography.heading, markdown: input.bibliography.markdown }]
+      : input.blocks;
+  blocks.forEach((block, index) => {
     switch (block.kind) {
       case 'frontmatter':
         break;
@@ -636,7 +641,10 @@ export function layoutProsePdf(input: RenderInput, opts: ProsePdfOptions, measur
 }
 
 function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (cluster: string) => boolean): PdfLayout {
-  const allText = input.blocks.map((block) => (block.kind === 'scene' ? block.body : block.kind === 'chapter' ? block.title : '')).join('\n');
+  const allText = [
+    ...input.blocks.map((block) => (block.kind === 'scene' ? block.body : block.kind === 'chapter' ? block.title : '')),
+    ...(input.bibliography === undefined ? [] : [input.bibliography.markdown]),
+  ].join('\n');
   const holdsRtl = hasRtlScript(allText);
   const neutral: Direction = holdsRtl ? languageDirection(opts.language) : 'ltr';
   const { book, number: noteNumber } = noteBookOf();

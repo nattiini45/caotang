@@ -162,27 +162,24 @@ export interface RenderedCitations {
 }
 
 /**
- * Render every citation of every body, then the bibliography. Consecutive citations of one note bracket share a cluster, so
- * a note style numbers them as one note; an in-text style renders each one inside its own parentheses, which is what a
- * bracket of one citation is.
+ * Render every citation of every body, then the bibliography. Each mark is a cluster of its own, because the scanner reads one
+ * citation per bracket: two citations in one bracket (`[@a; @b]`) would share a cluster, which no reader produces today, and a
+ * mark that merely follows another still gets its own parentheses.
  */
 export function renderBodyCitations(bodies: readonly DocumentCitations[], options: RenderCitationsOptions): RenderedCitations {
   const requests: CitationRequest[] = [];
   const at: { docId: string; mark: CitationMark; cluster: number }[] = [];
   let cluster = 0;
   for (const doc of bodies) {
-    let previousEnd = -1;
     for (const { mark, item } of doc.marks) {
-      // Two citations the writer wrote in one bracket (`[@a; @b]`) arrive as two marks only when a bracket holds both; the
-      // scanner reads one citation per bracket, so each mark is its own cluster unless it directly follows another.
-      if (mark.start !== previousEnd + 1) cluster += 1;
-      previousEnd = mark.end;
+      cluster += 1;
       requests.push({
         item,
         cluster,
         ...(mark.locator !== undefined ? { locator: mark.locator } : {}),
         ...(mark.locatorLabel !== undefined ? { locatorLabel: mark.locatorLabel } : {}),
         ...(mark.prefix !== undefined ? { prefix: `${mark.prefix} ` } : {}),
+        ...(mark.suppressAuthor ? { suppressAuthor: true } : {}),
       });
       at.push({ docId: doc.docId, mark, cluster });
     }

@@ -150,6 +150,13 @@ blocks. A rendered citation escapes the inline Markdown characters a style can e
 `*em*`/`**strong**` marks. This is why no renderer and no block kind needed to learn about citations for the citation half
 (§8.1's argument holds), and why the same rendered text reaches DOCX, EPUB, the prose PDF and Markdown.
 
+Each mark `findCitations` reads is a cluster of its own, because the scanner reads one citation per bracket: two citations
+the writer wrote one after the other take their own parentheses rather than joining one cluster, and it is the document pass
+that would merge them, only when the scanner emits a bracket holding several. `[-@key]`'s suppressed author reaches the
+style's layout and is left out there: a names node that would print the author, directly or through a `cs:substitute` child
+(APA's in-text one reaches `author` from `composer`), prints no names and does not fall back to its substitutes, which would
+otherwise put the title where the reader expects no author at all.
+
 §14 The export seam. A compile renders citations only when its recipe names a style: `options.citationStyle`, one of the six
 shipped ids (`CITATION_STYLE_IDS`, `packages/bus/src/citation-styles.ts`, held equal to this package's `CITATION_STYLES` by
 `test/csl-styles.test.ts`). Absent, a body's brackets stay as the writer wrote them and no bibliography is written, so every

@@ -181,6 +181,28 @@ describe('a prose compile renders the bodies’ citation keys', () => {
     expect(bodies.some((body) => body.includes('Example'))).toBe(true);
   });
 
+  it('writes the bibliography into the prose PDF', async () => {
+    const r = rig('The harbour was late, as always [@example2021].', [sourceEntry()]);
+    await compile(r, 'prose-pdf', 'apa');
+    const pdf = Buffer.from(artifactBytes(r, '.pdf')).toString('latin1');
+    // A line is drawn a word at a time and a bracket is escaped in the content stream, so the heading and the entry are found
+    // as the words that carry no bracket.
+    expect(pdf).toContain('(BIBLIOGRAPHY)');
+    expect(pdf).toContain('(Example, A.');
+    expect(pdf).toContain('The Harbour and Its Keepers.');
+    expect(pdf).toContain('Molehill)');
+    expect(pdf).toContain('(Press.)');
+  });
+
+  it('gives a citation that follows another its own parentheses, and keeps its author suppressed when the writer says so', async () => {
+    const r = rig('One claim [@example2021] and another [@example2021]. A third [-@example2021].', [sourceEntry()]);
+    const { text } = await compile(r, 'md', 'apa');
+    // One bracket per citation, so no two marks share a cluster: each renders its own parentheses rather than joining the last.
+    expect(text).toContain('One claim (Example, 2021) and another (Example, 2021).');
+    // `[-@key]` suppresses the author, so only the year stands.
+    expect(text).toContain('A third (2021).');
+  });
+
   it('says which of a style’s options it did not apply, instead of rendering them almost right', async () => {
     // The engine applies CSL 1.0.2's disambiguation and collapse rules and names the options it does not (csl.md §12); a style that
     // asks for one gets the rendered citation plus a line in the compile log, never a silently different form.
