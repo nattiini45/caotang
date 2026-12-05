@@ -710,7 +710,7 @@ const createInstance = (
   const currentSelection = (): Selection => {
     const view = editor.view;
     // ProseMirror's own rule: the DOM is this editor's to read while it has focus. An unfocused editor's caret is the state's, and
-    // `revealRange` puts a restored range into the DOM as well, so the two agree whenever a reader asks.
+    // `revealRange` writes a restored range into the DOM as well, so the two agree whenever a reader asks.
     if (!view.hasFocus()) return editor.state.selection;
     const dom = view.dom.ownerDocument.getSelection();
     if (dom === null || dom.anchorNode === null || dom.focusNode === null) return editor.state.selection;
@@ -1130,9 +1130,13 @@ const createInstance = (
           .scrollIntoView(),
       );
       // ProseMirror writes its selection into the DOM only while the editor owns it, and a caret restored on a mount it has not been
-      // focused for is exactly the case it skips: the browser would keep its own caret at the old place, and the next keystroke
-      // would extend that instead of the range just restored (#1039). So the unfocused case writes the DOM itself.
-      if (!editor.view.hasFocus()) writeDomSelection(editor.view, editor.state.selection.anchor, editor.state.selection.head);
+      // focused for is exactly the case it skips: the browser would keep its own caret at the old place, and the writer's next
+      // keystroke would extend that instead of the range just restored (#1039). A DOM with no boxes of its own — a headless one in a
+      // unit test — has no selection to write into, so there the state's answer is all there is.
+      const restored = editor.state.selection;
+      if (!editor.view.hasFocus() && editor.view.dom.getClientRects().length > 0) {
+        writeDomSelection(editor.view, restored.anchor, restored.head);
+      }
     },
 
     insertAtSelection: (text: string, laneOpts?: LaneOptions): void => {

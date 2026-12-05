@@ -331,9 +331,8 @@ function DocumentEditor({
   // The selection the editor last reported, republished when a save lands so the strip's attach control sees a fresh dirty
   // flag. The visibility is read through a ref because the mount effect runs once per document.
   const lastSelection = useRef<EditorCaret | null>(null);
-  // The last range the writer made in this document, kept for the window that reopens it: closing a window hands focus to its close
-  // button, and the browser answers that by collapsing the selection to a bare caret, so the editor's caret at teardown is not
-  // always the one to bring back (#1039, window-manager §5.6).
+  // The last range the writer made in this document, kept for the window that reopens it, because the caret read while a window
+  // closes is the closing window's and not the writer's (#1039, window-manager §5.6).
   const range = useRef<KeptCaret | null>(null);
   const visibleRef = useRef(visible);
 
@@ -422,6 +421,20 @@ function DocumentEditor({
       }
       publishEditorCaret({ docId, from: selection.from, to: selection.to, dirty: instance.hasUnsavedEdits() });
     };
+    // The range the writer makes is taken from the browser as they make it, not read back later: closing a window moves focus to its
+    // close button, and the browser answers by collapsing the selection, so a caret read at teardown is not where the writer was.
+    // A document's `selectionchange` is the browser saying where the caret is; only ends inside this editor's own surface count.
+    const rememberRange = (): void => {
+      if (!keepsCaret || mounted === null) return;
+      // The ProseMirror surface is what holds the browser's selection; a click in the pane around it is not the writer's caret.
+      const surface = element.querySelector('.ProseMirror');
+      const dom = document.getSelection();
+      if (surface === null || dom === null || dom.anchorNode === null || !surface.contains(dom.anchorNode)) return;
+      if (dom.focusNode === null || !surface.contains(dom.focusNode)) return;
+      const caret = mounted.getCaret();
+      if (caret !== null && caret.from !== caret.to) range.current = { from: caret.from, to: caret.to };
+    };
+    document.addEventListener('selectionchange', rememberRange);
     loadHistoryJournal(session.projectId, docId)
       .then((journal) => {
         if (!alive) return null;
@@ -479,10 +492,11 @@ function DocumentEditor({
       );
     return () => {
       alive = false;
-      // A range the writer made is what the window brings back; the editor's own caret answers only when they left a bare one.
+      // A range the writer made is what the window brings back; the caret read now answers only when they left a bare one.
       const live = keepsCaret ? (mounted?.getCaret() ?? null) : null;
       const caret = live !== null && live.from === live.to && range.current !== null ? range.current : live;
       if (caret !== null) keptCarets.set(caretKey, caret);
+      document.removeEventListener('selectionchange', rememberRange);
       // Teardown flushes the document's pending edit through the autosave (editor-engine §9).
       mounted?.destroy();
       pictures.dispose();
