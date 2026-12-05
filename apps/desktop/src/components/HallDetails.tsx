@@ -147,7 +147,14 @@ export function HallDetails({ session }: { readonly session: ProjectSession }): 
         <>
           <label className="project-dialog-field">
             <span className="field-label">{current === undefined ? t`Start with a hall` : t`Change hall`}</span>
-            <select value={pick ?? (chosen === undefined ? '' : `${chosen.hall.id}/${chosen.starter.id}`)} onChange={(event) => setPick(event.target.value)}>
+            <select
+              value={pick ?? (chosen === undefined ? '' : `${chosen.hall.id}/${chosen.starter.id}`)}
+              // Another starter is another hall's text, so the consent does not carry over to it: it is asked again for what is now chosen.
+              onChange={(event) => {
+                setPick(event.target.value);
+                setReplaceInstructions(false);
+              }}
+            >
               {candidates.map((candidate) => (
                 <option key={`${candidate.hall.id}/${candidate.starter.id}`} value={`${candidate.hall.id}/${candidate.starter.id}`}>
                   {hallTitleOf(candidate.hall, language)} › {starterName(candidate.starter, language)}

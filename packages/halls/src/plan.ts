@@ -22,6 +22,11 @@ export interface HallPlan {
   readonly fellBack: boolean;
   /** The hall carries instructions, but the project has its own and the writer did not consent to replace them: they are skipped. */
   readonly instructionsSkipped: boolean;
+  /**
+   * The hall carries instructions and the project has its own, so replacing them is the writer's to choose: the card shows the consent
+   * box. Independent of whether the consent was given, so ticking the box leaves the box on screen.
+   */
+  readonly instructionsOffered: boolean;
   /** Rules the preview offers as one-click suggestions; the apply never writes them (H3). */
   readonly offeredRules: readonly StarterRule[];
   /**
@@ -108,6 +113,13 @@ export function planHallApply(hall: HallDefinition, starterId: string | undefine
   };
   return {
     ok: true,
-    plan: { params, fellBack, instructionsSkipped, offeredRules: starter.rules ?? [], ...(startHereTitle === undefined ? {} : { startHereTitle }) },
+    plan: {
+      params,
+      fellBack,
+      instructionsSkipped,
+      instructionsOffered: starter.instructions !== undefined && project.hasInstructions,
+      offeredRules: starter.rules ?? [],
+      ...(startHereTitle === undefined ? {} : { startHereTitle }),
+    },
   };
 }

@@ -46,9 +46,18 @@ describe('the card’s preview of a hall', () => {
     expect(preview.adds.slice(0, 3).map((item) => item.name)).toEqual(['Einleitung', 'Forschungsfrage', 'Thesenpapier']);
   });
 
-  it('asks about the instructions only when the project has its own and the plan skipped the hall’s', () => {
+  it('asks about the instructions when the project has its own, and keeps asking once the consent is given', () => {
     expect(previewOf(planOf('study', 'thesis', 'en', true)).asksAboutInstructions).toBe(true);
+    const consented = planHallApply(hall('study'), 'thesis', { language: 'en', hasInstructions: true }, { replaceInstructions: true });
+    if (!consented.ok) throw new Error(consented.message);
+    // The box is still offered with the consent given: a question that erases itself on its own answer cannot be taken back.
+    expect(previewOf(consented.plan).asksAboutInstructions).toBe(true);
+    expect(consented.plan.params.instructions).toBeDefined();
     expect(previewOf(planOf('study', 'thesis', 'en', false)).asksAboutInstructions).toBe(false);
+  });
+
+  it('asks about the instructions for a starter that carries none', () => {
+    expect(previewOf(planOf('study', 'essay', 'en', true)).asksAboutInstructions).toBe(false);
   });
 
   it('says there is nothing to add for a plan that carries nothing', () => {

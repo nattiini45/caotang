@@ -29,7 +29,10 @@ export interface HallPreview {
   readonly relabels: readonly HallPreviewLabel[];
   /** Rules the card offers as buttons; the apply writes none of them (halls.md §10, H3). */
   readonly offeredRules: readonly StarterRule[];
-  /** The hall carries instructions the project already has its own of, so the card shows the consent box. */
+  /**
+   * The hall carries instructions the project already has its own of, so the card shows the consent box — and keeps showing it, ticked,
+   * once the writer gives the consent, because a question that erases itself on its own answer cannot be reviewed or taken back.
+   */
   readonly asksAboutInstructions: boolean;
   /** Nothing will be added, so the card says so rather than showing an empty list. */
   readonly nothingToAdd: boolean;
@@ -60,7 +63,7 @@ export function previewOf(plan: HallPlan, labels: Readonly<Record<string, string
     adds,
     relabels,
     offeredRules: plan.offeredRules,
-    asksAboutInstructions: params.instructions === undefined && plan.instructionsSkipped,
+    asksAboutInstructions: plan.instructionsOffered,
     nothingToAdd: adds.length === 0 && relabels.length === 0 && plan.offeredRules.length === 0,
   };
 }

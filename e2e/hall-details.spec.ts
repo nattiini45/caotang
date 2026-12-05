@@ -58,6 +58,12 @@ test('Project details says which hall this project has, and lists what changing 
   // The instructions consent is unticked, and it is offered because the project has the hall's own instructions: replacing them has to be
   // asked for, so the box starts empty and the plan skips the hall's text until the writer ticks it.
   await expect(dialog.locator('.hall-consent input')).not.toBeChecked();
+  // Ticking it leaves the question on screen, ticked, so the writer can read what they agreed to and untick it again.
+  await dialog.locator('.hall-consent input').check();
+  await expect(dialog.locator('.hall-consent input')).toBeChecked();
+  // Choosing another starter is another hall's text, so the consent is asked again rather than carried over.
+  await dialog.getByLabel('Change hall').selectOption('study/essay');
+  await expect(dialog.locator('.hall-consent input')).toHaveCount(0);
   await page.keyboard.press('Escape');
 });
 
