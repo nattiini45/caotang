@@ -55,8 +55,12 @@ function nameOf(text: string): CslName {
   if (trimmed === '') return { literal: '' };
   const literal = /^\{(.*)\}$/u.exec(trimmed);
   if (literal !== null) return { literal: (literal[1] ?? '').trim() };
-  const familyFirst = /^([^,]+),\s*(.+)$/u.exec(trimmed);
-  if (familyFirst !== null) return { family: (familyFirst[1] ?? '').trim(), given: (familyFirst[2] ?? '').trim() };
+  const comma = trimmed.indexOf(',');
+  if (comma > 0) {
+    const family = trimmed.slice(0, comma).trim();
+    const given = trimmed.slice(comma + 1).trim();
+    if (family !== '' && given !== '') return { family, given };
+  }
   const words = trimmed.split(/\s+/);
   if (words.length === 1) return { literal: trimmed };
   // A single word after the last space is the family name; everything before it is the given name. An organisation's name

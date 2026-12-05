@@ -462,8 +462,8 @@ export const BUDGET = {
   // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
   // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
   // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
-  // H-11c (csl.md §14), measured at 9,749,130 bytes on the rebase onto main after H-3 and H-6: the new on-use `csl` chunk is
-  // 63.9 kB raw (20.8 kB gzip) of the 67.0 kB this change adds over main's 9,682.1 kB, and the rest is the export seam in
+  // H-11c (csl.md §14), measured at 9,749,304 bytes on the rebase onto main after H-3 and H-6: the new on-use `csl` chunk is
+  // 64.0 kB raw (20.7 kB gzip) of the 67.2 kB this change adds over main's 9,682.1 kB, and the rest is the export seam in
   // `exporter` (+4.0 kB), the dialog's citation picker (+1.2 kB) and the `vendor-store` growth above. Optimisations checked: the
   // engine is a chunk of its own loaded only when a compile resolves a style (never by the entry, and the style files are fetched
   // assets, not JavaScript); the fixture corpus is not bundled; the style assets touch no cap. The ceiling stays at H-11c's first
@@ -477,7 +477,7 @@ export const BUDGET = {
   // `window-manager` is the windowed desktop (window-manager.md §11): 59.7 kB raw measured at #986, capped at that plus about 10%.
   // W-2 (#987) adds the saved layout and the chunk now carries its own English catalogue (i18n.md §3.3): 66.7 kB raw, capped at that plus about 1%.
   // `csl` is the citation engine (csl.md §14, halls.md §8.1): the style reader, the processor, the item model and the `[@key]` seam,
-  // 63,890 bytes raw measured at H-11c on the rebase onto main (20.8 kB gzip), loaded only when a compile's recipe names a citation
+  // 63,955 bytes raw measured at H-11c on the rebase onto main (20.7 kB gzip), loaded only when a compile's recipe names a citation
   // style. The six style files
   // and the two locale files are fetched assets rather than JavaScript, so they touch no cap. The cap is that measurement plus about
   // 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]

@@ -48,6 +48,17 @@ describe('parseLocator', () => {
     expect(parseLocator('pp. 12-14')).toEqual({ locator: '12-14', label: 'page' });
     expect(parseLocator('table 4')).toEqual({ locator: 'table 4' });
   });
+
+  it('reads a section sign, a dotted label and a bare label as their own label, and a label with no locator as written', () => {
+    expect(parseLocator('§3')).toEqual({ locator: '3', label: 'section' });
+    expect(parseLocator('§ 3')).toEqual({ locator: '3', label: 'section' });
+    expect(parseLocator('p. 12')).toEqual({ locator: '12', label: 'page' });
+    expect(parseLocator('ch 4')).toEqual({ locator: '4', label: 'chapter' });
+    expect(parseLocator('Fig. 7')).toEqual({ locator: '7', label: 'figure' });
+    expect(parseLocator('p.')).toEqual({ locator: 'p.' });
+    expect(parseLocator('§')).toEqual({ locator: '§' });
+    expect(parseLocator('  12  ')).toEqual({ locator: '12' });
+  });
 });
 
 describe('piecesToMarkdown', () => {

@@ -50,6 +50,17 @@ describe('sourceIndex', () => {
     ]);
   });
 
+  it('leaves a trailing comma as a literal name rather than an empty family', () => {
+    const index = sourceIndex([
+      { entryId: 'c_1', name: 'x', bibliographyKey: 'k1', authors: ['Example,', ' Ada ', 'Ada  Example'] },
+    ]);
+    expect(index.byKey.get('k1')?.names['author']).toEqual([
+      { literal: 'Example,' },
+      { literal: 'Ada' },
+      { family: 'Example', given: 'Ada' },
+    ]);
+  });
+
   it('refuses a key two entries claim rather than choosing one', () => {
     const index = sourceIndex([
       { entryId: 'c_1', name: 'one', bibliographyKey: 'same' },

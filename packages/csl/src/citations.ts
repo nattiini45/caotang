@@ -34,14 +34,20 @@ const LOCATOR_LABELS: Readonly<Record<string, string>> = {
 /** A `[@key, p. 12]` locator: its label if the writer gave one, and the locator text itself. */
 export function parseLocator(text: string): { readonly locator: string; readonly label?: string } {
   const trimmed = text.trim();
-  // A section sign is the label itself (`§3`, `§ 3`); a letter word is looked up in the table and left alone when unknown.
-  const section = /^\u00a7\s*(.+)$/u.exec(trimmed);
-  if (section !== null) return { locator: (section[1] ?? '').trim(), label: 'section' };
-  const match = /^([A-Za-z]+)\.?\s*(.+)$/u.exec(trimmed);
-  if (match === null) return { locator: trimmed };
-  const label = LOCATOR_LABELS[(match[1] ?? '').toLowerCase()];
-  if (label === undefined) return { locator: trimmed };
-  return { locator: (match[2] ?? '').trim(), label };
+  // A section sign is the label itself (`§3`, `§ 3`); a letter word is looked up in the table and left alone when unknown. Both
+  // read the label by slicing rather than by a regular expression whose two parts could both consume the same spaces.
+  if (trimmed.startsWith('\u00a7')) {
+    const rest = trimmed.slice(1).trim();
+    if (rest !== '') return { locator: rest, label: 'section' };
+    return { locator: trimmed };
+  }
+  const word = /^[A-Za-z]+/.exec(trimmed)?.[0] ?? '';
+  if (word === '') return { locator: trimmed };
+  const after = trimmed.slice(word.length);
+  const rest = (after.startsWith('.') ? after.slice(1) : after).trim();
+  const label = LOCATOR_LABELS[word.toLowerCase()];
+  if (label === undefined || rest === '') return { locator: trimmed };
+  return { locator: rest, label };
 }
 
 /**
