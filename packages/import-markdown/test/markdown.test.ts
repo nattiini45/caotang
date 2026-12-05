@@ -333,6 +333,17 @@ describe('archive read', () => {
     expect(loss).toMatchObject({ detail: { kind: 'picture-targets', reason: 'missing', names: ['assets/missing.png'], total: 1 } });
   });
 
+  it('drops an unresolved picture whose alt holds a bracket, as written in the source file', async () => {
+    const opened = await openZip(textZip({ 'scene.md': 'Before ![a[b](assets/missing.png) after.' }));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const result = await readMarkdownArchive(opened.value);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.document.blocks[0]).toMatchObject({ kind: 'para', text: 'Before a[b after.' });
+    expect(result.value.document.losses?.some((row) => row.code === 'image-unreadable' && row.message?.includes('assets/missing.png'))).toBe(true);
+  });
+
   it('does not offer a picture the store would refuse, and keeps the rest of the import', async () => {
     const zip = rawZip([
       { name: 'scene.md', data: bytes('![moving](assets/moving.gif)\n\nText.') },

@@ -123,12 +123,14 @@ export function parseNumberToken(token: string): number | undefined {
 const NUMBER_TOKEN = '(\\d{1,4}|[A-Za-z]+(?:-[A-Za-z]+)?)';
 const PAGE_HEADER = new RegExp(`^page\\s+${NUMBER_TOKEN}\\s*(?:\\(([^)]*)\\))?\\s*[:.]?$`, 'i');
 const COUNT_IN_HEADER = /^\s*(\d{1,3}|[A-Za-z]+(?:-[A-Za-z]+)?)\s+panels?\s*$/i;
-const PANEL_WORD = /^panel\s+([A-Za-z0-9-]+)([:.)]?)\s*(.*)$/i;
-const PANEL_NUMBERED = /^(\d{1,3})\.?\)\s*(.*)$/;
-const LETTERING = /^(?:(\d{1,4})\s*[.)]\s*)?([^\s:()][^:()]{0,38}?)\s*((?:\([^)]*\)\s*)*):\s*(.*)$/u;
+const PANEL_WORD = /^panel\s+([A-Za-z0-9-]+)([:.)]?)\s*(\S.*)?$/i;
+const PANEL_NUMBERED = /^(\d{1,3})\.?\)\s*(\S.*)?$/;
+const LETTERING = /^(?:(\d{1,4})\s*[.)]\s*)?([^\s:()][^:()]{0,38}?)\s*((?:\([^)]*\)\s*)*):\s*(\S.*)?$/u;
 
 function headerForm(trimmed: string): string {
-  return trimmed.replace(/^[#>*_\s]+/, '').replace(/[*_\s]+$/, '');
+  let end = trimmed.length;
+  while (end > 0 && /[*_\s]/.test(trimmed[end - 1] as string)) end -= 1;
+  return trimmed.slice(0, end).replace(/^[#>*_\s]+/, '');
 }
 
 function matchPanelHeader(form: string): { label: string; description: string } | undefined {
@@ -191,6 +193,19 @@ function matchLettering(raw: string): LetteringHead | undefined {
   return head;
 }
 
+/** The text inside each `(...)` in order, scanning once: an opener with no closer after it ends the scan. */
+function parenthesised(text: string): string[] {
+  const out: string[] = [];
+  let at = text.indexOf('(');
+  while (at >= 0) {
+    const close = text.indexOf(')', at + 1);
+    if (close < 0) break;
+    out.push(text.slice(at + 1, close));
+    at = text.indexOf('(', close + 1);
+  }
+  return out;
+}
+
 function readLine(head: LetteringHead, source: Source): ScriptLine {
   const upper = head.name.toUpperCase();
   let kind: BalloonKind = upper === 'CAPTION' ? 'caption' : upper === 'SFX' ? 'sfx' : 'speech';
@@ -199,8 +214,8 @@ function readLine(head: LetteringHead, source: Source): ScriptLine {
   let kindSet = false;
   const modifiers: string[] = [];
   const unknownModifiers: string[] = [];
-  for (const group of head.groups.matchAll(/\(([^)]*)\)/g)) {
-    for (const piece of (group[1] ?? '').split(/[,;]/)) {
+  for (const group of parenthesised(head.groups)) {
+    for (const piece of group.split(/[,;]/)) {
       const word = piece.trim();
       if (word.length === 0) continue;
       const mapped = SCRIPT_MODIFIERS[word.toUpperCase()];

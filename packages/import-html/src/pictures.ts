@@ -105,15 +105,56 @@ export function pictureRefusal(bytes: Uint8Array): PictureRefusal | undefined {
   return undefined;
 }
 
-/** An inline picture whose target is one of the reader's own refs. The alt may carry escaped brackets (`\]`, `\\`), as the walker writes them. */
-const INLINE_IMAGE = /!\[((?:\\.|[^\]\\])*)\]\((import:[A-Za-z0-9._/-]+)\)/g;
+/** The `(import:…)` target that must follow an inline picture's closing bracket. */
+const IMPORT_TARGET = /\((import:[A-Za-z0-9._/-]+)\)/y;
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/**
+ * Every inline picture `![alt](import:ref)` whose target is one of the reader's own refs, replaced through `replace`. The alt is
+ * escaped pairs (`\[`, `\]`, `\\`) or any character but `]` and `\`, exactly as `/!\[((?:\\.|[^\]\\])*)\]\((import:…)\)/g`
+ * reads it, but in one pass: every opener before a closer reaches that same closer, so the closer is found once for all of them,
+ * and when no closer is ahead no later opener can have one either.
+ */
+function replaceInlineImages(text: string, replace: (whole: string, alt: string, ref: string) => string): string {
+  let out = '';
+  let from = 0;
+  let at = 0;
+  for (;;) {
+    const start = text.indexOf('![', at);
+    if (start < 0) break;
+    let close = start + 2;
+    while (close < text.length && text[close] !== ']') {
+      if (text[close] === '\\') {
+        if (close + 1 >= text.length || LINE_BREAK.test(text[close + 1] as string)) break;
+        close += 2;
+      } else close += 1;
+    }
+    if (close >= text.length) break;
+    if (text[close] !== ']') {
+      at = close + 1;
+      continue;
+    }
+    IMPORT_TARGET.lastIndex = close + 1;
+    const target = IMPORT_TARGET.exec(text);
+    if (target === null) {
+      at = close + 1;
+      continue;
+    }
+    const end = IMPORT_TARGET.lastIndex;
+    out += text.slice(from, start) + replace(text.slice(start, end), text.slice(start + 2, close), target[1] as string);
+    from = at = end;
+  }
+  return out + text.slice(from);
+}
 
 /**
  * The relative target as paths to try inside the archive: its own folder first, then the archive root, `..` climbing. A path that
  * climbs above the archive root offers nothing: not beside the page, and not at the root either, even when the root carries its name.
  */
 export function relativeCandidates(pagePath: string, target: string): readonly string[] {
-  const clean = target.replace(/[?#].*$/, '');
+  const query = target.search(/[?#]/);
+  const clean = query < 0 ? target : target.slice(0, query);
   const parts = pagePath.split('/').slice(0, -1);
   const out: string[] = [];
   const walk = clean.split('/');
@@ -157,7 +198,7 @@ export function dropUnresolvedPictures(
     }
   };
   const inline = (text: string): string =>
-    text.replace(INLINE_IMAGE, (whole, alt: string, ref: string) => {
+    replaceInlineImages(text, (whole, alt, ref) => {
       if (resolved.has(ref) || !targets.has(ref)) return whole;
       note(ref);
       return alt;
