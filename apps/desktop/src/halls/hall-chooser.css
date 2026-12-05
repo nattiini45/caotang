@@ -1,8 +1,16 @@
-/* The hall choice in Home's New project form (halls.md §5.3): a radio group of cards, Blank first. */
+/* The hall choice in Home's New project form (halls.md §5.3): a radio group of cards, Blank first. The form wraps (`.new-project` in
+   styles.css), so the name field and the create button keep the row they had and the chips take one of their own under them: the
+   fieldset is ordered last and takes the full width, which is what lets a chip be a card rather than a squeezed caption. */
 .hall-chooser {
+  order: 1;
+  flex-basis: 100%;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.new-project > button {
+  order: 0;
 }
 
 .hall-chooser legend {
@@ -15,7 +23,7 @@
 
 .hall-chooser-chips {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: var(--space-3);
 }
 
@@ -52,13 +60,22 @@
   outline-offset: 2px;
 }
 
-.hall-chip-name {
+/* Classic's `label > span` is a small muted caption above its field, and Modern's control kit sets a label row's own line box; a chip's
+   name and its detail are the two lines of one card, so both are stated here rather than inherited from either. The name takes the
+   shell's own label size, which is what makes a chip read as one control in Classic and in Modern. */
+.hall-chip > .hall-chip-name {
+  display: block;
+  margin: 0;
+  font-size: inherit;
   font-weight: 600;
   color: var(--ink);
 }
 
-.hall-chip-detail {
+.hall-chip > .hall-chip-detail {
+  display: block;
+  margin: 0;
   font-size: var(--text-sm);
+  line-height: 1.4;
   color: var(--muted);
 }
 
