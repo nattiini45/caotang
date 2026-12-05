@@ -285,7 +285,9 @@ export function Workspace({
   useEffect(() => {
     let alive = true;
     let made: AgentController | null = null;
-    void import('../app/agent.js').then(({ AgentController: Controller }) => {
+    // Load the panel with the controller (agent drawer loading, #1023): the drawer appears once both are here,
+    // instead of shifting once for the controller and again while its chunk arrives.
+    void Promise.all([import('../app/agent.js'), import('./AgentPanel.js')]).then(([{ AgentController: Controller }]) => {
       const controller = new Controller(
         session,
         services.providers,

@@ -3,7 +3,7 @@ import { transact } from '../src/runtime/store.js';
 import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, DEFAULT_AGENT_SESSION_RETENTION,
   DOCUMENT_STORE, GOAL_RUN_STORE, PROJECT_STORE, RUNTIME_DB_VERSION, RUN_EVENT_STORE, RUN_STORE,
-  SESSION_STORE, SNAPSHOT_STORE, MemoryIndexedDb, ProjectNotFoundError,
+  SESSION_STORE, SNAPSHOT_STORE, MemoryIndexedDb, ProjectNotFoundError, HOME_AGENT_SESSION_PROJECT_ID,
   agentSessionReferences, appendRunEvents, createEmptyManifest, createProjectState,
   createRun, deleteProject, deleteRun, openRuntimeStore, planAgentSessionEviction,
   pruneAgentSessions, pruneRuns, readAgentSessions, readRun, readRunBaseline,
@@ -91,6 +91,20 @@ describe('additive v5 upgrade', () => {
     const tx = store.db.transaction(AGENT_SESSION_STORE);
     expect(tx.objectStore(AGENT_SESSION_STORE).keyPath).toEqual(['projectId', 'sessionId']);
     expect(tx.objectStore(AGENT_SESSION_STORE).indexNames.contains(AGENT_SESSION_PROJECT_INDEX)).toBe(true);
+  });
+});
+
+describe('the reserved home session key', () => {
+  it('keeps home conversation rows without a project row, so no project appears', async () => {
+    const factory = new MemoryIndexedDb();
+    const store = await openRuntimeStore(factory, DB);
+    opened.push(store);
+    const runId = 'r_home';
+    await createRun(store, run(runId, { projectId: HOME_AGENT_SESSION_PROJECT_ID }));
+    const row = session('home', [runId], { projectId: HOME_AGENT_SESSION_PROJECT_ID });
+    await saveAgentSession(store, row);
+    expect(await readAgentSessions(store, HOME_AGENT_SESSION_PROJECT_ID)).toEqual([row]);
+    expect(await readAgentSessions(store, P)).toEqual([]);
   });
 });
 

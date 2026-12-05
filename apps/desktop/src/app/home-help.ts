@@ -1,0 +1,102 @@
+/**
+ * The home agent's help retrieval (window-manager.md §7): the user guide bundled with the app, searched locally.
+ * The guide files are emitted as assets and read from the app’s own origin when the tool is used, so first load carries neither guide. No project or key is read. The guide is Markdown; a section is one heading and the text up to the next heading.
+ */
+
+import { uiLocale } from '../i18n/format-locale.js';
+
+export interface HelpAnswer {
+  readonly heading: string;
+  readonly text: string;
+  readonly score: number;
+}
+
+interface Section {
+  readonly heading: string;
+  readonly text: string;
+  readonly words: ReadonlySet<string>;
+}
+
+const MAX_SECTION_CHARS = 1800;
+
+function sectionsOf(markdown: string): readonly Section[] {
+  const rows: Section[] = [];
+  let heading = 'Guide';
+  let parent = 'Guide';
+  let lines: string[] = [];
+  const close = (): void => {
+    const text = lines.join('\n').trim();
+    if (text === '') return;
+    const words = new Set(`${heading}\n${text}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1));
+    rows.push({ heading, text: text.length > MAX_SECTION_CHARS ? `${text.slice(0, MAX_SECTION_CHARS).trimEnd()}…` : text, words });
+  };
+  for (const line of markdown.split('\n')) {
+    const match = /^(#{1,3})\s+(.+?)\s*$/.exec(line);
+    if (match !== null) {
+      close();
+      const title = match[2] ?? heading;
+      if ((match[1] ?? '').length <= 2) {
+        parent = title;
+        heading = title;
+      } else {
+        heading = `${parent} › ${title}`;
+      }
+      lines = [];
+    } else {
+      lines.push(line);
+    }
+  }
+  close();
+  return rows;
+}
+
+type GuideLoader = (locale: string) => Promise<string>;
+
+let cached: { readonly locale: string; readonly sections: readonly Section[] } | null = null;
+const loading = new Map<string, Promise<readonly Section[]>>();
+
+async function bundledGuide(locale: string): Promise<string> {
+  const asset = locale.toLowerCase().startsWith('de')
+    ? await import('../../../../docs/i18n/de/USER-GUIDE.md?url')
+    : await import('../../../../docs/USER-GUIDE.md?url');
+  const response = await fetch(asset.default);
+  if (!response.ok) throw new Error(`The bundled guide could not be read (${response.status}).`);
+  return response.text();
+}
+
+async function sections(loadGuide: GuideLoader): Promise<readonly Section[]> {
+  const locale = uiLocale();
+  if (cached?.locale === locale) return cached.sections;
+  const existing = loading.get(locale);
+  if (existing !== undefined) return existing;
+  const made = loadGuide(locale).then((markdown) => {
+    const parsed = sectionsOf(markdown);
+    cached = { locale, sections: parsed };
+    loading.delete(locale);
+    return parsed;
+  });
+  loading.set(locale, made);
+  return made;
+}
+
+/**
+ * A small lexical retrieval over the bundled guide: whole query words score in the heading twice and the body once.
+ * The loader is a seam for tests; the app uses the emitted guide asset.
+ */
+export async function searchHomeHelp(query: string, limit = 3, loadGuide: GuideLoader = bundledGuide): Promise<readonly HelpAnswer[]> {
+  const words = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1))];
+  if (words.length === 0) return [];
+  const scored = (await sections(loadGuide)).map((section) => {
+    let score = 0;
+    const heading = section.heading.toLowerCase();
+    const body = section.text.toLowerCase();
+    for (const word of words) {
+      if (!section.words.has(word)) continue;
+      if (heading.split(/[^\p{L}\p{N}]+/u).includes(word)) score += 4;
+      score += Math.min(body.split(word).length - 1, 3);
+    }
+    return { heading: section.heading, text: section.text, score };
+  }).filter((section) => section.score > 0);
+  scored.sort((a, b) => b.score - a.score || a.heading.localeCompare(b.heading));
+  return scored.slice(0, Math.max(1, Math.min(5, Math.trunc(limit))));
+}

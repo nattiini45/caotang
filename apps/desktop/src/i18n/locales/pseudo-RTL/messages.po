@@ -12907,6 +12907,10 @@ msgstr ""
 msgid "Loading sessions…"
 msgstr ""
 
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "Loading the agent…"
+msgstr ""
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "Loading the context preview…"
@@ -16764,6 +16768,10 @@ msgstr ""
 
 #: apps/desktop/src/components/ChatModelPicker.tsx
 msgid "Provider default"
+msgstr ""
+
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "Provider setup"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.

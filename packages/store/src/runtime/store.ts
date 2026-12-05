@@ -595,6 +595,62 @@ interface RuntimeHandle {
   deleting?: Map<string, Promise<unknown>>;
 }
 
+/**
+ * Creates the runtime store's object stores in `db`, missing ones only. The app database reuses this shape for the home
+ * conversation's rows; keeping the keys and indexes here means it cannot drift into a lookalike schema.
+ */
+export function createRuntimeObjectStores(db: IDBDatabase): void {
+  if (!db.objectStoreNames.contains(PROJECT_STORE)) {
+    db.createObjectStore(PROJECT_STORE, { keyPath: 'id' });
+  }
+  if (!db.objectStoreNames.contains(DOCUMENT_STORE)) {
+    // A compound key so one project is one contiguous key range and the
+    // rows stay separable without a second store per project.
+    const documents = db.createObjectStore(DOCUMENT_STORE, {
+      keyPath: ['projectId', 'id'],
+    });
+    documents.createIndex(DOCUMENT_PROJECT_INDEX, 'projectId', { unique: false });
+  }
+  if (!db.objectStoreNames.contains(SESSION_STORE)) {
+    // Same compound key as documents, so a project's lines are one
+    // contiguous range and the key order *is* the log order. The second
+    // component is the line number, which is why the binding compares
+    // compound keys component-wise — `["p",10]` is after `["p",2]`, and a
+    // string comparison of the whole key would say otherwise.
+    const sessions = db.createObjectStore(SESSION_STORE, {
+      keyPath: ['projectId', 'index'],
+    });
+    sessions.createIndex(SESSION_PROJECT_INDEX, 'projectId', { unique: false });
+  }
+  if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
+    // `[projectId, docId, revision]` — see `SnapshotRow`'s own comment. The
+    // revision is the last key component, so a project's snapshots are one
+    // contiguous range and **the same body cannot be captured twice at the
+    // same revision**, which is §5.1 rule 4 as a constraint the runtime
+    // enforces rather than a check a caller might forget.
+    const snapshots = db.createObjectStore(SNAPSHOT_STORE, {
+      keyPath: ['projectId', 'docId', 'revision'],
+    });
+    snapshots.createIndex(SNAPSHOT_PROJECT_INDEX, 'projectId', { unique: false });
+  }
+  if (!db.objectStoreNames.contains(RUN_STORE)) {
+    const runs = db.createObjectStore(RUN_STORE, { keyPath: 'runId' });
+    runs.createIndex(RUN_PROJECT_INDEX, 'projectId', { unique: false });
+  }
+  if (!db.objectStoreNames.contains(RUN_EVENT_STORE)) {
+    const events = db.createObjectStore(RUN_EVENT_STORE, { keyPath: ['runId', 'seq'] });
+    events.createIndex(RUN_EVENT_RUN_INDEX, 'runId', { unique: false });
+  }
+  if (!db.objectStoreNames.contains(AGENT_SESSION_STORE)) {
+    const sessions = db.createObjectStore(AGENT_SESSION_STORE, { keyPath: ['projectId', 'sessionId'] });
+    sessions.createIndex(AGENT_SESSION_PROJECT_INDEX, 'projectId', { unique: false });
+  }
+  if (!db.objectStoreNames.contains(GOAL_RUN_STORE)) {
+    const goals = db.createObjectStore(GOAL_RUN_STORE, { keyPath: 'goalId' });
+    goals.createIndex(GOAL_RUN_PROJECT_INDEX, 'projectId', { unique: false });
+  }
+}
+
 const runtimeHandles = new WeakMap<RuntimeStore, RuntimeHandle>();
 
 function createSourceArtifactStore(db: IDBDatabase): void {
@@ -619,55 +675,7 @@ function openRuntimeConnection(
         return;
       }
       const db = request.result;
-      if (!db.objectStoreNames.contains(PROJECT_STORE)) {
-        db.createObjectStore(PROJECT_STORE, { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains(DOCUMENT_STORE)) {
-        // A compound key so one project is one contiguous key range and the
-        // rows stay separable without a second store per project.
-        const documents = db.createObjectStore(DOCUMENT_STORE, {
-          keyPath: ['projectId', 'id'],
-        });
-        documents.createIndex(DOCUMENT_PROJECT_INDEX, 'projectId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(SESSION_STORE)) {
-        // Same compound key as documents, so a project's lines are one
-        // contiguous range and the key order *is* the log order. The second
-        // component is the line number, which is why the binding compares
-        // compound keys component-wise — `["p",10]` is after `["p",2]`, and a
-        // string comparison of the whole key would say otherwise.
-        const sessions = db.createObjectStore(SESSION_STORE, {
-          keyPath: ['projectId', 'index'],
-        });
-        sessions.createIndex(SESSION_PROJECT_INDEX, 'projectId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
-        // `[projectId, docId, revision]` — see `SnapshotRow`'s own comment. The
-        // revision is the last key component, so a project's snapshots are one
-        // contiguous range and **the same body cannot be captured twice at the
-        // same revision**, which is §5.1 rule 4 as a constraint the runtime
-        // enforces rather than a check a caller might forget.
-        const snapshots = db.createObjectStore(SNAPSHOT_STORE, {
-          keyPath: ['projectId', 'docId', 'revision'],
-        });
-        snapshots.createIndex(SNAPSHOT_PROJECT_INDEX, 'projectId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(RUN_STORE)) {
-        const runs = db.createObjectStore(RUN_STORE, { keyPath: 'runId' });
-        runs.createIndex(RUN_PROJECT_INDEX, 'projectId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(RUN_EVENT_STORE)) {
-        const events = db.createObjectStore(RUN_EVENT_STORE, { keyPath: ['runId', 'seq'] });
-        events.createIndex(RUN_EVENT_RUN_INDEX, 'runId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(AGENT_SESSION_STORE)) {
-        const sessions = db.createObjectStore(AGENT_SESSION_STORE, { keyPath: ['projectId', 'sessionId'] });
-        sessions.createIndex(AGENT_SESSION_PROJECT_INDEX, 'projectId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(GOAL_RUN_STORE)) {
-        const goals = db.createObjectStore(GOAL_RUN_STORE, { keyPath: 'goalId' });
-        goals.createIndex(GOAL_RUN_PROJECT_INDEX, 'projectId', { unique: false });
-      }
+      createRuntimeObjectStores(db);
     };
     request.onsuccess = () => {
       if (request.result.version > MAX_RUNTIME_DB_VERSION) {

@@ -506,24 +506,52 @@
   padding-inline: 24px;
 }
 
+:root[data-shell='modern'] .wm-window[data-kind='agent'] .wm-body {
+  overflow: hidden;
+}
+
 :root[data-shell='modern'] .wm-home-agent {
-  display: grid;
-  align-content: center;
-  gap: 16px;
+  display: flex;
   box-sizing: border-box;
-  min-block-size: 100%;
-  padding: 24px;
+  block-size: 100%;
   color: var(--ink);
 }
 
-:root[data-shell='modern'] .wm-home-agent p {
-  margin: 0;
-  max-inline-size: 40ch;
-  line-height: 1.5;
+:root[data-shell='modern'] .wm-home-agent-panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
 }
 
-:root[data-shell='modern'] .wm-home-agent-actions {
+/* The home window is the panel's whole surface: the turns take the space and the Intent box stays at the foot. */
+:root[data-shell='modern'] .wm-home-agent-panel > .agent {
+  flex: 1 1 auto;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  min-block-size: 0;
+  max-block-size: none;
+  border-block-start: 0;
 }
+
+:root[data-shell='modern'] .wm-home-agent-panel .agent-head {
+  flex: none;
+}
+
+:root[data-shell='modern'] .wm-home-agent-panel .agent-body {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+:root[data-shell='modern'] .wm-home-agent-panel .agent-foot {
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+}
+
+:root[data-shell='modern'] .wm-home-agent-panel .agent-foot .agent-intent {
+  margin: 0;
+}
+

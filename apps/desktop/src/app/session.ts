@@ -127,7 +127,7 @@ import { assetRecordsOf } from '@caotang/exporter/export-metadata';
 import type { EmitFailure, ExportJob, ExportPreview, ExportPreviewRequest, ExportProof, ExporterService } from '@caotang/exporter';
 import { dropDanglingImages, shotCommandPort } from '@caotang/storyboard';
 import { InkCompilerNotLoaded } from '@caotang/dialogue';
-import { blockOf, checkMacro, createHookRunner, dialogueFactsOf, excludedBy, exportHookNodes, hookMessages, projectScanInput, type GoalOptions, type Harness, type HookRun, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
+import { blockOf, checkMacro, createHookRunner, dialogueFactsOf, excludedBy, exportHookNodes, hookMessages, projectScanInput, type GoalOptions, type Harness, type HarnessOptions, type HookRun, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
 import type { McpClient } from '@caotang/mcp-client';
 import type { SkillFile } from '@caotang/skills';
 
@@ -291,6 +291,12 @@ export interface SessionOptions {
   readonly skillReviews?: SkillReviews;
   /** The writer's own agent rules, read at each call (Settings › Agent). Absent, the app has none. The project's rules are the project's own. */
   readonly appRules?: () => readonly PermissionRule[];
+  /** A host-specific harness surface (the no-project home session). Ordinary projects leave this out. */
+  readonly agentHarness?: {
+    readonly additionalEntries?: HarnessOptions['additionalEntries'];
+    readonly onlyTools?: HarnessOptions['onlyTools'];
+    readonly asyncPorts?: HarnessOptions['asyncPorts'];
+  };
 }
 
 /**
@@ -412,6 +418,7 @@ export class ProjectSession {
   private readonly registry: CommandRegistry;
   /** What the harness reads of the app, kept until it is made (`harnessReady`). */
   private readonly harnessOptions: Pick<SessionOptions, 'mcp' | 'mcpHooks' | 'modelHooks' | 'presentAssets' | 'coherence'>;
+  private readonly agentHarness: SessionOptions['agentHarness'];
   /** The exporter (lazy-exporter.ts), or `null` until the first compile or a folder's attach has loaded it. */
   private exporterService: ExporterService | null = null;
   private exporterModule: Promise<typeof LazyExporter> | null = null;
@@ -503,6 +510,7 @@ export class ProjectSession {
     // write of the assets waits for this binding (project-assets.ts), so nothing is written to a store that is not yet bound.
     void this.assets.persistFor(options.projectId);
     this.harnessOptions = { mcp: options.mcp, mcpHooks: options.mcpHooks, modelHooks: options.modelHooks, presentAssets: options.presentAssets, coherence: options.coherence };
+    this.agentHarness = options.agentHarness;
     void this.refreshAssetRecords();
     // The registry's exporter port is this one function, which always asks the current exporter. Attaching a folder
     // swaps the exporter behind it, so the registry the harness holds never goes stale. The exporter is a separate download
@@ -653,6 +661,9 @@ export class ProjectSession {
         ...(this.harnessOptions.modelHooks === undefined ? {} : { modelHooks: () => this.harnessOptions.modelHooks?.(this.projectId) ?? [] }),
         ...(this.harnessOptions.presentAssets === undefined ? {} : { presentAssets: this.harnessOptions.presentAssets }),
         ...(this.harnessOptions.coherence === undefined ? {} : { coherence: this.harnessOptions.coherence }),
+        ...(this.agentHarness?.additionalEntries === undefined ? {} : { additionalEntries: this.agentHarness.additionalEntries }),
+        ...(this.agentHarness?.onlyTools === undefined ? {} : { onlyTools: this.agentHarness.onlyTools }),
+        ...(this.agentHarness?.asyncPorts === undefined ? {} : { extraAsyncPorts: this.agentHarness.asyncPorts }),
         // The hall's own name, in the writer's language, from the definition the app already fetches: the harness never carries definitions,
         // and until one arrives the hall is named by its id rather than not at all (halls.md §7.4).
         ...(this.state.manifest.hall === undefined

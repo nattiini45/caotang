@@ -279,7 +279,7 @@ export function App(): ReactNode {
   }
   const notices = [...services.notices, ...(shownNotice === null ? [] : [shownNotice])];
   const home = <Home store={store} services={services} onOpened={show} onRunDemo={runDemo} demoOpening={demoState.kind === 'opening'} notices={notices} />;
-  return <NoProject home={home} store={store} services={services} />;
+  return <NoProject home={home} store={store} services={services} onOpened={show} />;
 }
 
 /** The sentence a hosted opening that failed is said with: one place, so its translator comment stays one place too. */

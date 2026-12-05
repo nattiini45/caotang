@@ -13,6 +13,7 @@
  */
 
 import type { TaskRunRecord } from '@caotang/tasks';
+import { createRuntimeObjectStores, type RuntimeStore } from '@caotang/store';
 import { scopedStoreName } from './storage-scope.js';
 
 /** The database name. No project uses it, and the project store has its own. */
@@ -20,10 +21,11 @@ export const APP_DB_NAME = 'caotang-app';
 /**
  * Version 2 adds the editor's history journals (`STORE_HISTORY`); version 3 adds the writer's reviews of a project's skills
  * (`STORE_SKILL_REVIEWS`); version 4 adds the run history of a project's recurring tasks (`STORE_TASK_RUNS`); version 5 adds the
- * writer's consents for tasks that start by themselves (`STORE_TASK_CONSENTS`). Each upgrade only adds a store, so the `kv` records,
- * the journals, the reviews and the histories are untouched by it.
+ * writer's consents for tasks that start by themselves (`STORE_TASK_CONSENTS`); version 6 adds the runtime-shaped stores the home
+ * agent's no-project conversation uses. Each upgrade only adds stores, so the `kv` records, the journals, the reviews and the histories
+ * are untouched by it.
  */
-const APP_DB_VERSION = 5;
+const APP_DB_VERSION = 6;
 const STORE_KV = 'kv';
 /** Per-document undo journals (history-store.ts), keyed `<projectId>:<docId>`. Per-viewer state: no export, bundle or agent reads it. */
 const STORE_HISTORY = 'editor-history';
@@ -156,6 +158,8 @@ export interface AppDb {
   readonly taskRuns?: TaskRunDb;
   /** The recurring tasks' self-start consents. Absent on a stand-in that keeps only settings; no model task then starts by itself. */
   readonly taskConsents?: TaskConsentDb;
+  /** The runtime-store view of the same IndexedDB connection, for the home agent's session/run rows. Closing it is a no-op. */
+  readonly runtime?: RuntimeStore;
   close(): void;
 }
 
@@ -204,10 +208,15 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
       if (!db.objectStoreNames.contains(STORE_TASK_CONSENTS)) {
         db.createObjectStore(STORE_TASK_CONSENTS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
       }
+      // The home conversation reuses the store package's session/run rows, in this app database rather than the project
+      // runtime database. Project rows are never written: nothing here is a project.
+      createRuntimeObjectStores(db);
     };
     request.onsuccess = () => {
       const db = request.result;
+      const runtime: RuntimeStore = { db, name: db.name, close: () => undefined };
       resolve({
+        runtime,
         async get<T>(key: string): Promise<T | undefined> {
           const tx = db.transaction(STORE_KV, 'readonly');
           const row = await requestOf(tx.objectStore(STORE_KV).get(key) as IDBRequest<{ key: string; value: T } | undefined>, tx);
