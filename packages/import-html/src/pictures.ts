@@ -105,15 +105,19 @@ export function pictureRefusal(bytes: Uint8Array): PictureRefusal | undefined {
   return undefined;
 }
 
-/** An inline picture whose target is one of the reader's own refs. The alt may carry escaped brackets (`\]`, `\\`), as the walker writes them. */
-const INLINE_IMAGE = /!\[((?:\\.|[^\]\\])*)\]\((import:[A-Za-z0-9._/-]+)\)/g;
+/**
+ * An inline picture whose target is one of the reader's own refs. The walker escapes every bracket and backslash in the alt
+ * (`\[`, `\]`, `\\`), so the alt holds no bare `[`, and a scan that meets one stops there instead of running on to the end.
+ */
+const INLINE_IMAGE = /!\[((?:\\.|[^[\]\\])*)\]\((import:[A-Za-z0-9._/-]+)\)/g;
 
 /**
  * The relative target as paths to try inside the archive: its own folder first, then the archive root, `..` climbing. A path that
  * climbs above the archive root offers nothing: not beside the page, and not at the root either, even when the root carries its name.
  */
 export function relativeCandidates(pagePath: string, target: string): readonly string[] {
-  const clean = target.replace(/[?#].*$/, '');
+  const query = target.search(/[?#]/);
+  const clean = query < 0 ? target : target.slice(0, query);
   const parts = pagePath.split('/').slice(0, -1);
   const out: string[] = [];
   const walk = clean.split('/');
