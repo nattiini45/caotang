@@ -1179,14 +1179,20 @@ export function createProjectCommandRegistry(
    */
   const CODEX_DEFAULT_TYPE = 'other';
 
-  function applyCodexDetails(entry: CodexEntry, changes: NonNullable<CodexUpsertParams['entries'][number]['details']>): void {
-    const details = new Map(Object.entries(entry.details ?? {}));
+  /** An entry's keyed object patched by key with `null` clearing one; an object left with no field is removed (halls.md §4.3). */
+  function patchKeyed(current: Record<string, unknown> | undefined, changes: Record<string, unknown>): Record<string, unknown> | undefined {
+    const next = new Map(Object.entries(current ?? {}));
     for (const [key, value] of Object.entries(changes)) {
-      if (value === null) details.delete(key);
-      else details.set(key, value);
+      if (value === null) next.delete(key);
+      else if (value !== undefined) next.set(key, Array.isArray(value) ? [...value] : value);
     }
-    if (details.size === 0) delete entry.details;
-    else entry.details = Object.fromEntries(details);
+    return next.size === 0 ? undefined : Object.fromEntries(next);
+  }
+
+  function applyCodexDetails(entry: CodexEntry, changes: NonNullable<CodexUpsertParams['entries'][number]['details']>): void {
+    const details = patchKeyed(entry.details, changes);
+    if (details === undefined) delete entry.details;
+    else entry.details = details;
   }
 
   /**
@@ -1194,13 +1200,9 @@ export function createProjectCommandRegistry(
    * field at all loses the object, so a source whose line the writer cleared is byte-identical to one that never had a line.
    */
   function applyCodexCitation(entry: CodexEntry, changes: NonNullable<CodexUpsertParams['entries'][number]['citation']>): void {
-    const next: Record<string, unknown> = { ...(entry.citation ?? {}) };
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null) delete next[key];
-      else if (value !== undefined) next[key] = key === 'authors' ? [...(value as string[])] : value;
-    }
-    if (Object.keys(next).length === 0) delete entry.citation;
-    else entry.citation = next as CodexCitation;
+    const citation = patchKeyed(entry.citation, changes);
+    if (citation === undefined) delete entry.citation;
+    else entry.citation = citation as CodexCitation;
   }
 
   function applyCodexRelations(entry: CodexEntry, edits: readonly CodexRelationEdit[]): void {

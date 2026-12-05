@@ -1177,11 +1177,12 @@ function validateCodex(
       } else {
         const c = citation as Record<string, unknown>;
         // Each field against the shape it is written as, so one table carries the six and their three messages.
+        const isString = (value: unknown): boolean => typeof value === 'string';
         for (const [field, fits, expected] of [
-          ['bibliographyKey', (value: unknown) => typeof value === 'string', 'a string'],
-          ['type', (value: unknown) => typeof value === 'string', 'a string'],
-          ['title', (value: unknown) => typeof value === 'string', 'a string'],
-          ['publisher', (value: unknown) => typeof value === 'string', 'a string'],
+          ['bibliographyKey', isString, 'a string'],
+          ['type', isString, 'a string'],
+          ['title', isString, 'a string'],
+          ['publisher', isString, 'a string'],
           ['year', (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value), 'a whole year'],
           ['authors', (value: unknown) => Array.isArray(value) && value.every((author) => typeof author === 'string'), 'a list of names'],
         ] as const) {

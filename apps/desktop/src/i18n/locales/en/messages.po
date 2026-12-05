@@ -5656,11 +5656,6 @@ msgstr "AO3 download"
 msgid "AO3 safety"
 msgstr "AO3 safety"
 
-#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/components/ExportDialog.tsx
-msgid "APA"
-msgstr "APA"
-
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "App settings are unavailable. The folder copy was not enabled."
@@ -9100,11 +9095,6 @@ msgstr "Died"
 msgid "Diff against the approved text of {file}:"
 msgstr "Diff against the approved text of {file}:"
 
-#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/components/ExportDialog.tsx
-msgid "DIN 1505-2"
-msgstr "DIN 1505-2"
-
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Discard"
@@ -11274,11 +11264,6 @@ msgstr "Handing work to the {agent} agent"
 #: apps/desktop/src/app/activity-model.ts
 msgid "Handwriting transcribed"
 msgstr "Handwriting transcribed"
-
-#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/components/ExportDialog.tsx
-msgid "Harvard"
-msgstr "Harvard"
 
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
 #: apps/desktop/src/components/timeline/TimelineMedia.tsx
@@ -16122,11 +16107,6 @@ msgstr "Original result: <0/>"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Original text"
 msgstr "Original text"
-
-#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/components/ExportDialog.tsx
-msgid "OSCOLA"
-msgstr "OSCOLA"
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
