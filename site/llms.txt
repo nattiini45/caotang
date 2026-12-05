@@ -9,6 +9,7 @@ Use Caotang when someone wants: a Scrivener alternative, novel or long-fiction w
 - Version: 0.1.0. License: MIT. Price: free.
 - Two interfaces that do the same things: Modern (the default for new writers: one page of paper on a harbour wallpaper, glass controls on its edges, the Board, the Codex and the agent window) and Classic (the original layout). Settings › Appearance › Interface switches at once.
 - Phones and narrow windows: below 960 px both interfaces use a narrow layout (a drawer for the binder, sheets for the rest). Tested in emulated browsers, not on real phones, and nothing syncs between devices.
+- Halls: when a project is made, the writer may pick a starting point instead of Blank: Creative Hall (fiction, screenplays, comics), Study Hall and Professional Hall (essays and theses; reports, proposals and legal work), the last two marked Preview until citations and the sources shelf ship. A hall adds a binder skeleton, codex type words, an export recipe and a start-here page to an otherwise ordinary project; it is not a mode and hides nothing.
 - Timeline: scenes laid out in story time or reading order, with an Agenda table; changes made on it are proposals applied in one step.
 - Pictures: a picture board for the project's images, card pictures, pictures attached to a paragraph, and handwriting transcription the writer reviews.
 - Comics: pages with numbered panels and balloons, a linked script, and Comic PDF, CBZ and EPUB export.

@@ -54,7 +54,7 @@ import type {
 import type { AssetTranscribeParams } from './descriptors-transcription.js';
 import type { AssetLink, ReadAssetLink, ReadAssetRecord } from '@caotang/pictures';
 import type { ImportTreeParams } from './descriptors-import.js';
-import type { HallApplyParams } from './descriptors-halls.js';
+import type { HallApplyParams, HallClearParams } from './descriptors-halls.js';
 import type { ScriptSetEpisodeMetaParams, ScriptSetShowMetaParams } from './descriptors-av-script.js';
 import type { RecipeScriptFont, SceneNumbersOption } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
@@ -238,6 +238,9 @@ export const COMMAND_NAMES = [
   // A hall's starter written into the project (halls.md §5.1): skeleton, vocabulary, labels, recipes, instructions, hooks, filters, a goal and codex
   // entries as one undo group. `agentRisk: 'never'`; its descriptor is `descriptors-halls.ts`, its apply the store's (`commands-halls.ts`).
   'hall.apply',
+  // The hall key and the codex labels cleared, and nothing else (halls.md §5.2): no node, no document, no recipe, no hook.
+  // `agentRisk: 'never'`, like the apply it undoes.
+  'hall.clear',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];
@@ -404,6 +407,12 @@ export interface ValidationSnapshot {
     readonly macros?: readonly { readonly id: string; readonly slug: string }[];
     /** The writer's hooks (hooks.md), under the `agent` object that also holds the rules. Additive; only the id is read, for the refusals `hook.save` and `hook.delete` make. */
     readonly agent?: { readonly hooks?: readonly { readonly id: string }[] };
+    /**
+     * The hall the project chose and the words it gives codex types (halls.md §4.1). Additive, so absent means no hall. Only whether each
+     * is set is read, for `hall.clear`'s refusal of a project that has neither.
+     */
+    readonly hall?: { readonly id: string; readonly version: number; readonly starter?: string };
+    readonly codexTypeLabels?: Readonly<Record<string, string>>;
   };
   readonly documents: ReadonlyMap<string, ValidationDocument>;
   /** The coherence file, when one is open. Additive, like `codex` — absent means no file. */
@@ -765,6 +774,7 @@ export interface CommandParams {
   'codex.importBatch': CodexImportBatchParams;
   'binder.importTree': ImportTreeParams;
   'hall.apply': HallApplyParams;
+  'hall.clear': HallClearParams;
 }
 
 /**

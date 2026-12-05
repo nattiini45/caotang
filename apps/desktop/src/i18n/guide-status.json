@@ -12,8 +12,12 @@
           "anchor": "ihre-arbeit-und-wo-sie-lebt"
         },
         "projects": {
-          "hash": "d320c708",
+          "hash": "7639155a",
           "anchor": "projekte"
+        },
+        "choosing-a-hall": {
+          "hash": "d11aaa69",
+          "anchor": "eine-stube-wählen"
         },
         "the-binder": {
           "hash": "8d367f45",

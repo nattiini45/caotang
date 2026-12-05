@@ -138,7 +138,12 @@ const CodexPanel = lazyView(() => import('./CodexPanel.js').then((module) => ({ 
 const Corkboard = lazyView(() => import('./Corkboard.js').then((module) => ({ default: module.Corkboard })));
 // The panels the toolbar opens over the page: each is read when its request opens, so its code and the package behind it stay out of
 // the first load (dialog-requests.ts).
-const ProjectPanel = lazyView(() => import('./ProjectPanel.js').then((module) => ({ default: module.ProjectPanel })));
+const ProjectPanel = lazyView(async () => {
+  const module = await import('./ProjectPanel.js');
+  // The dialog's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.
+  await module.projectPanelCatalogueReady;
+  return { default: module.ProjectPanel };
+});
 const SkillsPanel = lazyView(() => import('./SkillsPanel.js').then((module) => ({ default: module.SkillsPanel })));
 const AgentInstructionsPanel = lazyView(() => import('./AgentInstructionsPanel.js').then((module) => ({ default: module.AgentInstructionsPanel })));
 const VocabularyEditor = lazyView(() => import('./VocabularyEditor.js').then((module) => ({ default: module.VocabularyEditor })));

@@ -1846,9 +1846,9 @@ describe('the bus/store split these applies depend on', () => {
     // The seven comic commands need no port: 84 names, 68 implemented.
     // The import preview's commit adds `binder.importTree`, which registers only with the asset port: 85 names, 68 implemented.
     // The publish field patch adds `binder.setPublish`, with an apply of the store's own: 86 names, 69 implemented.
-    // A hall's starter adds `hall.apply`, with an apply of the store's own: 88 names, 70 implemented.
-    expect(Object.keys(registry)).toHaveLength(88);
-    expect(implemented).toHaveLength(70);
+    // A hall's starter adds `hall.apply`, and removing one `hall.clear`, each with an apply of the store's own: 89 names, 71 implemented.
+    expect(Object.keys(registry)).toHaveLength(89);
+    expect(implemented).toHaveLength(71);
   });
 });
 

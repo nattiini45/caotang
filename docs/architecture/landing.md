@@ -119,6 +119,14 @@ The compact pictures are redesigns for a phone, not the wide ones shrunk, and ea
 
 The tile pictures (`local`, `binder`, `export`, `findings`) are one column wide at 333 px and are the same stage at any width; the page places them in its one-column and its multi-column layouts.
 
+### C.3 The halls
+
+One card per hall, in a band between **Get started** and **For AI tools**: Creative Hall, Study Hall and Professional Hall, each naming its starters in the page's own words rather than in a picture, so a hall added to `apps/desktop/public/halls/index.json` is added here deliberately and this section never claims more than the chooser can make. The cards hold no state and link nowhere: the chooser is in the app, and the page says what a hall adds instead of pretending to offer one.
+
+**Preview is stated, not implied.** Study and Professional carry a `Preview` tag beside their name and one paragraph under the cards says what it means: they work today, and the tag comes off when citations and the sources shelf land (`halls.md` §8, H-11d). The tag is a word in a bordered capsule, not a colour, so it survives forced-colors mode and needs no contrast budget of its own. Creative Hall carries none, because it is complete the day it ships.
+
+The card grid is `subgrid` on three rows (name, what it is for, starters), so the rule above each starters line sits at one height across the row whatever the copy does at 1360 px; one column below 900 px, where the cards take their own heights. A fourth nav link, **Halls**, points at the band; the header's links tighten at 1000 px and 900 px so six links and the button stay on one line down to the 860 px breakpoint, where the links go and the nav is hidden.
+
 ## D. Static by decision (D2)
 
 The landing page is static **by the owner's decision**, not by an unfinished step:
