@@ -113,8 +113,12 @@ describe('the bundle manifest', () => {
   it('turns writes on from the user’s setting, never on the command line', () => {
     const config = configOf(realManifest());
     expect(config['args']).not.toContain('--allow-writes');
-    expect(config['env']).toEqual({ CAOTANG_MCP_ALLOW_WRITES: '${user_config.allow_writes}' });
+    expect(config['env']).toEqual({
+      CAOTANG_MCP_ALLOW_WRITES: '${user_config.allow_writes}',
+      CAOTANG_MCP_ALLOW_DIRECT_WRITES: '${user_config.allow_direct_writes}',
+    });
     expect(settingsOf(realManifest())['allow_writes']).toMatchObject({ type: 'boolean', default: false, required: false });
+    expect(settingsOf(realManifest())['allow_direct_writes']).toMatchObject({ type: 'boolean', default: false, required: false });
   });
 
   it.each<[string, (manifest: Json) => void, string]>([

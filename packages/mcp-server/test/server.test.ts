@@ -73,6 +73,20 @@ const NO_PORT_HERE = ['pictures.import', 'pictures.transcribe'];
 
 /** The registry rows this server does not list through the mapping: the picture reads are registered beside it, with their own text (tools.ts). */
 const SERVED_BESIDE = ['pictures.list', 'pictures.view'];
+
+/** The optional session argument the server adds to every registry tool's advertised schema. */
+function schemaWithSession(schema: unknown): unknown {
+  if (typeof schema !== 'object' || schema === null || !('properties' in schema)) return schema;
+  const object = schema as Record<string, unknown>;
+  return {
+    ...object,
+    properties: {
+      ...(object['properties'] as Record<string, unknown>),
+      session: { type: 'string', description: 'An open agent session id from session.open. The call reads or stages into that session instead of the live project.' },
+    },
+  };
+}
+
 /**
  * The tools this server does not list, because no port answers them here and an unwired tool is never advertised
  * (tools.ts, the `wired` check). The first three draft with Caotang's own provider, which this server does not hold.
@@ -206,8 +220,9 @@ describe('the tool surface', () => {
       const { tools } = await client.listTools();
       const asking = tools.filter((tool) => (tool.description ?? '').startsWith('Requires user confirmation.')).map((tool) => tool.name);
       // The write-confirm tools this server lists (the harness's registry, minus the model-backed ones it does not list).
-      const confirming = ALL_METADATA.filter((meta) => meta.risk === 'write-confirm' && mcpExposure(meta).exposed && !MODEL_BACKED.includes(meta.name))
+      const confirming: string[] = ALL_METADATA.filter((meta) => meta.risk === 'write-confirm' && mcpExposure(meta).exposed && !MODEL_BACKED.includes(meta.name))
         .map((meta) => meta.name);
+      confirming.push('session.commit');
       expect(asking.sort()).toEqual(confirming.filter((name) => tools.some((tool) => tool.name === name)).sort());
       expect(asking).toContain('doc.import');
     } finally {
@@ -246,7 +261,7 @@ describe('the tool surface', () => {
         const tool = byName.get(listing.name);
         expect(tool, `${listing.name} must be listed`).toBeDefined();
         expect(tool?.description).toBe(exposure.description);
-        expect(tool?.inputSchema).toEqual(listing.schema);
+        expect(tool?.inputSchema).toEqual(schemaWithSession(listing.schema));
         expect(tool?.annotations).toEqual(exposure.annotations);
       }
     } finally {
@@ -933,6 +948,8 @@ describe('the registry seam', () => {
             'project.overview',
             'prompt.brief',
             'scene.brief',
+            'session.diff',
+            'session.status',
             'shots.brief',
             'synopsis.brief',
             'text.search',
@@ -976,6 +993,11 @@ describe('the registry seam', () => {
             'prompt.brief',
             'scene.apply',
             'scene.brief',
+            'session.commit',
+            'session.diff',
+            'session.discard',
+            'session.open',
+            'session.status',
             'shots.annotate',
             'shots.apply',
             'shots.brief',
@@ -1218,11 +1240,20 @@ describe('the confirmation round trip on the wire', () => {
     const fixture = await startFixture({ label: 'export', allowWrites: true, seed: true });
     const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
     try {
+      const progress: unknown[] = [];
+      client.setNotificationHandler('notifications/progress', (notification) => {
+        progress.push(notification.params);
+      });
       const result = await client.callTool({
         name: 'export.compile',
         arguments: { selection: { root: 'manuscript', includeSubtrees: true }, format: 'md' },
+        _meta: { progressToken: 'compile-progress' },
       });
       expect(result.isError).not.toBe(true);
+      expect(progress).toEqual(expect.arrayContaining([
+        expect.objectContaining({ progressToken: 'compile-progress', progress: 0, total: 1 }),
+        expect.objectContaining({ progressToken: 'compile-progress', progress: 1, total: 1 }),
+      ]));
       const compiled = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.md'));
       expect(compiled).toHaveLength(1);
       expect(readFileSync(join(fixture.root, 'exports', compiled[0] ?? ''), 'utf8')).toContain('The ferry was late');
@@ -1625,7 +1656,7 @@ describe('the session folder', () => {
     const root = tempDir('restart');
     const token = 'restart-token-0123456789';
     await seedProject(root, 'Restart');
-    const session = await openProject({ root, allowWrites: true });
+    const session = await openProject({ root, allowWrites: true, allowDirectWrites: true });
     const server: RunningHttpServer = await startHttpServer(createToolRuntime(session), { port: 0, token });
     const client = await connectClient(server.url, token);
     try {

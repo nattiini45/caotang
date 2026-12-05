@@ -52,6 +52,7 @@ async function hostFromBundle(unpacked: string, project: string, allowWrites: bo
     __dirname: unpacked,
     'user_config.project_folder': project,
     'user_config.allow_writes': String(allowWrites),
+    'user_config.allow_direct_writes': 'false',
   };
   const args = config.args.map((arg) => substitute(arg, variables));
   const env: Record<string, string> = { PATH: process.env['PATH'] ?? '', SystemRoot: process.env['SystemRoot'] ?? '' };
@@ -97,11 +98,11 @@ describe('the .mcpb manifest, as a host runs it', () => {
     if (root !== '') removeDir(root);
   });
 
-  it('opens a project at a path with a space and CJK characters, read-only, and lists 19 tools', async () => {
+  it('opens a project at a path with a space and CJK characters, read-only, and lists 21 tools', async () => {
     const client = await hostFromBundle(unpacked, project, false);
     try {
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(19);
+      expect(tools).toHaveLength(21);
       expect(tools.map((tool) => tool.name)).toContain('text.search');
       const tree = resultJson(await client.callTool({ name: 'binder.read_tree', arguments: { root: 'root', depth: 3, include: 'counts' } }));
       expect(JSON.stringify(tree)).toContain('The Landing');
@@ -111,11 +112,11 @@ describe('the .mcpb manifest, as a host runs it', () => {
     }
   });
 
-  it('turns writes on from the manifest setting, and lists 47 tools', async () => {
+  it('turns writes on from the manifest setting, and lists 52 tools', async () => {
     const client = await hostFromBundle(unpacked, project, true);
     try {
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(47);
+      expect(tools).toHaveLength(52);
       expect(tools.map((tool) => tool.name)).toContain('text.search');
       expect(tools.map((tool) => tool.name)).toContain('notes.append');
     } finally {

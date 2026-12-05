@@ -20,8 +20,10 @@
 import { err, type CommandError, type CommandErrorCode, type JsonSchema } from '@caotang/bus';
 import { PictureReadError, pictureListOf, pictureSummaryOf, readPictureFile, type PictureFile } from '@caotang/sdk/folder';
 import type { CallToolResult, ImageContent, McpServer, TextContent } from '@modelcontextprotocol/server';
+import type { ProjectState } from '@caotang/store';
 
-import { advertisedInput, advertisedOutput, toCallResult, type Structured, type ToolRuntime } from './tools.js';
+import { readableState } from './session.js';
+import { advertisedInput, advertisedOutput, schemaWithSession, toCallResult, type Structured, type ToolRuntime } from './tools.js';
 
 export const PICTURES_LIST = 'pictures.list';
 export const PICTURES_VIEW = 'pictures.view';
@@ -78,8 +80,8 @@ export const PICTURES_LIST_DESCRIPTION =
 // i18n: model-facing
 export const PICTURES_VIEW_DESCRIPTION = `Look at one to ${VIEW_MAX_PICTURES} pictures of the project by id: the stored picture is returned as an image, with its caption, alt text and transcription as text. Read-only: it changes nothing and saves nothing. This server cannot resize a picture, so it sends one only when its stored bytes are at most ${PICTURE_MAX_SENT_BYTES} and its long edge is at most ${VIEW_MAX_EDGE} px, and it refuses a larger one, before sending anything, with its size and what to do: open the project in the Caotang app and store a working copy, or import a smaller copy. maxPx is accepted and not applied. Read the ids with pictures.list.`;
 
-const LIST_PARAMS = ['target', 'tag'] as const;
-const VIEW_PARAMS = ['assetIds', 'maxPx'] as const;
+const LIST_PARAMS = ['target', 'tag', 'session'] as const;
+const VIEW_PARAMS = ['assetIds', 'maxPx', 'session'] as const;
 
 function kib(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MiB` : `${Math.ceil(bytes / 1024)} KiB`;
@@ -132,6 +134,21 @@ function unknownKey(tool: string, params: Structured, allowed: readonly string[]
   return undefined;
 }
 
+function stateFor(runtime: ToolRuntime, params: Structured, tool: string): ProjectState | CallToolResult {
+  const id = params['session'];
+  if (id === undefined) return runtime.session.readable('tool', [tool]);
+  if (typeof id !== 'string' || id.trim() === '') {
+    return refused(tool, 'invalid-params', 'session must be an open agent session id returned by session.open.', 'pass the session id exactly as session.open returned it, or leave it out');
+  }
+  const view = runtime.session.agentSessions.view(id);
+  if (!view.ok) return toCallResult({ ok: false, error: view.error });
+  return readableState(view.value.state, view.value.harness, 'tool', [tool]);
+}
+
+function isProjectState(value: ProjectState | CallToolResult): value is ProjectState {
+  return 'documents' in value && value.documents instanceof Map;
+}
+
 /** What `pictures.list` answers with, one picture whole. */
 interface ListedRecord extends Record<string, unknown> {
   readonly id: string;
@@ -147,7 +164,9 @@ function listBody(runtime: ToolRuntime, params: Structured): CallToolResult {
     }
   }
   // Read under the read rules aimed at this tool, as a mapped read is at the gate (agent-harness §4).
-  const state = runtime.session.readable('tool', [PICTURES_LIST]);
+  const readState = stateFor(runtime, params, PICTURES_LIST);
+  if (!isProjectState(readState)) return readState;
+  const state = readState;
   const held = (runtime.session.state.manifest.assets ?? []).length - (state.manifest.assets ?? []).length;
   let listed: ReturnType<typeof pictureListOf>;
   try {
@@ -235,7 +254,9 @@ async function viewBody(runtime: ToolRuntime, params: Structured): Promise<CallT
     let read: PictureFile;
     try {
       // A picture a read rule withholds is not in the readable registry, so it is answered as one that does not exist.
-      read = await readPictureFile(session.fs, session.readable('tool', [PICTURES_VIEW]), id, { maxBytes: PICTURE_MAX_SENT_BYTES });
+      const readState = stateFor(runtime, params, PICTURES_VIEW);
+      if (!isProjectState(readState)) return readState;
+      read = await readPictureFile(session.fs, readState, id, { maxBytes: PICTURE_MAX_SENT_BYTES });
     } catch (error) {
       if (error instanceof PictureReadError) return readRefusal(PICTURES_VIEW, error);
       throw error;
@@ -297,7 +318,7 @@ export function registerPictureTools(server: McpServer, runtime: ToolRuntime): r
     {
       description: PICTURES_LIST_DESCRIPTION,
       annotations: { readOnlyHint: true, openWorldHint: false },
-      inputSchema: advertisedInput(PICTURES_LIST_SCHEMA),
+      inputSchema: advertisedInput(schemaWithSession(PICTURES_LIST_SCHEMA, runtime.session.allowWrites)),
       ...outputOf(PICTURES_LIST),
     },
     (args: Structured): CallToolResult => listBody(runtime, args ?? {}),
@@ -307,7 +328,7 @@ export function registerPictureTools(server: McpServer, runtime: ToolRuntime): r
     {
       description: PICTURES_VIEW_DESCRIPTION,
       annotations: { readOnlyHint: true, openWorldHint: false },
-      inputSchema: advertisedInput(PICTURES_VIEW_SCHEMA),
+      inputSchema: advertisedInput(schemaWithSession(PICTURES_VIEW_SCHEMA, runtime.session.allowWrites)),
       ...outputOf(PICTURES_VIEW),
     },
     (args: Structured): Promise<CallToolResult> => viewBody(runtime, args ?? {}),
