@@ -63,15 +63,25 @@ export interface FindingsPanelProps {
   readonly onShowOnTimeline?: (docIds: readonly string[], findingId: string) => void;
   readonly focusRun?: { readonly runId: string; readonly serial: number } | null;
   readonly onBackToInbox?: () => void;
+  /** The checks the project's hall suggests (halls.md §10), and the writer's answer for this project; `undefined` when there is none. */
+  readonly hallChecks?: { readonly suggested: readonly DeterministicCheckId[]; readonly answer: (used: boolean) => void };
 }
 
 const FOCUS_HEADING = 'heading';
+
+/** The hall's checks banner, in one sentence: what turning them on would add to every scan of this project. */
+function hallChecksOfferText(count: number): string {
+  return plural(count, {
+    one: 'This project’s hall suggests a check that is not on yet. Turning it on adds its findings to every scan of this project.',
+    other: 'This project’s hall suggests # checks that are not on yet. Turning them on adds their findings to every scan of this project.',
+  });
+}
 
 function quoteKey(quote: QuoteView): string {
   return `${quote.docId}:${quote.from}:${quote.to}`;
 }
 
-export function FindingsPanel({ session, onReveal, settings = DEFAULT_COHERENCE_SETTINGS, providers, controller, onOpenAgent, onOpenDocument, focusGroup = null, onGroupFocused, onShowOnTimeline, focusRun = null, onBackToInbox }: FindingsPanelProps): ReactNode {
+export function FindingsPanel({ session, onReveal, settings = DEFAULT_COHERENCE_SETTINGS, providers, controller, onOpenAgent, onOpenDocument, focusGroup = null, onGroupFocused, onShowOnTimeline, focusRun = null, onBackToInbox, hallChecks }: FindingsPanelProps): ReactNode {
   useSession(session);
   useLingui();
   const report = useReport();
@@ -447,6 +457,19 @@ export function FindingsPanel({ session, onReveal, settings = DEFAULT_COHERENCE_
           </select>
         </label>
       </div>
+      {hallChecks === undefined ? null : (
+        // The hall's own suggestion, offered once (halls.md §10): the checks are app settings, so this is one banner that writes them only
+        // when the writer takes it, and "not now" is an answer that closes the question for this project.
+        <section className="findings-plan findings-hall-checks" aria-label={t`Checks this project’s hall suggests`} data-testid="hall-checks-banner">
+          <p className="finding-message">
+            {hallChecksOfferText(hallChecks.suggested.length)}
+          </p>
+          <div className="finding-actions">
+            <Button className="button is-primary" onClick={() => hallChecks.answer(true)}><Trans>Use them</Trans></Button>
+            <Button className="button is-quiet" onClick={() => hallChecks.answer(false)}><Trans>Not now</Trans></Button>
+          </div>
+        </section>
+      )}
       {settings.enabledChecks.length === 0 ? <p className="field-note" id={goalCheckReasonId}><Trans>Enable at least one coherence check in Settings before setting a clean-scope goal.</Trans></p> : null}
       {scanBusy ? (
         <section className="findings-plan" aria-label={t`The scan in progress`} data-testid="scan-running" {...panelState('loading')}>

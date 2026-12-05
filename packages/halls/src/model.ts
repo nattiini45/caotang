@@ -87,6 +87,11 @@ export interface Starter {
   readonly goal?: StarterGoal;
   readonly codex?: readonly StarterCodexEntry[];
   readonly skills?: readonly StarterSkill[];
+  /**
+   * The deterministic checks this starter suggests the writer turn on (halls.md §10, default 11). Offered, never applied: the app shows them
+   * as one banner in the Findings tab, and the writer's answer is kept in app settings, because the checks a scan runs are the writer's.
+   */
+  readonly checks?: readonly string[];
   readonly startHere?: { readonly title: Localized; readonly body: Localized };
 }
 

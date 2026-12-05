@@ -259,12 +259,38 @@ export interface AppSettings {
   readonly mcp: McpSettings;
   readonly mcpHooks: McpHooksByProject;
   readonly modelHooks: ModelHooksByProject;
+  /**
+   * The checks each project's hall suggested and the writer has already answered for (halls.md §10, default 11), by project id: the checks
+   * they turned on, or `null` for "not now". The answer is the writer's and lives here, never in the project, for the same reason the checks
+   * themselves do; a project with no entry is a suggestion nobody has answered yet.
+   */
+  readonly hallCheckAnswers: HallCheckAnswers;
   /** The Coherence slice (ui-modules §5.2): the checks a scan runs, the default scope, and the cap on a review's findings. */
   readonly coherence: CoherenceSettings;
   /** The context budgets (context-assembly §3). Empty means the spec's defaults, which is what an unset record means. */
   readonly context: ContextSettings;
   /** The Agent slice: whether every tool is declared on every request. Absent in a record written before it existed, which reads as off. */
   readonly agent: AgentSettings;
+}
+
+/** What the writer answered to a hall's suggested checks, by project id (halls.md §10). */
+export type HallCheckAnswers = Readonly<Record<string, readonly DeterministicCheckId[] | null>>;
+
+/** The hall check answers a stored record holds: check ids this build has, and `null` kept as "not now". */
+export function hallCheckAnswersOf(value: unknown): HallCheckAnswers {
+  if (!isRecord(value)) return {};
+  const answers: [string, readonly DeterministicCheckId[] | null][] = [];
+  for (const [projectId, answer] of Object.entries(value)) {
+    if (projectId === '' || projectId.length > 128) continue;
+    if (answer === null) {
+      answers.push([projectId, null]);
+      continue;
+    }
+    if (!Array.isArray(answer)) continue;
+    const named = new Set(answer.filter((id): id is string => typeof id === 'string'));
+    answers.push([projectId, DETERMINISTIC_CHECK_IDS.filter((id) => named.has(id))]);
+  }
+  return Object.fromEntries(answers);
 }
 
 /** The two places an approved agent edit can land (editor-engine §15). */
@@ -284,6 +310,7 @@ export const DEFAULT_SETTINGS: AppSettings = Object.freeze({
   mcp: EMPTY_MCP_SETTINGS,
   mcpHooks: Object.freeze({}),
   modelHooks: Object.freeze({}),
+  hallCheckAnswers: Object.freeze({}),
   coherence: DEFAULT_COHERENCE_SETTINGS,
   context: Object.freeze({ layerBudgets: Object.freeze({}) }),
   agent: DEFAULT_AGENT_SETTINGS,
@@ -308,6 +335,8 @@ export interface SettingsPatch {
   readonly mcp?: McpSettings;
   readonly mcpHooks?: McpHooksByProject;
   readonly modelHooks?: ModelHooksByProject;
+  /** The whole record: an answer replaces the one it holds, and `null` is "not now". */
+  readonly hallCheckAnswers?: HallCheckAnswers;
   readonly coherence?: Partial<CoherenceSettings>;
   /** The whole context record: the Context section saves both budgets together, so a patch replaces them. */
   readonly context?: ContextSettings;
@@ -523,6 +552,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     mcp: loadMcpSettings(source['mcp'], new Date().toISOString()).settings,
     mcpHooks: readMcpHooks(source['mcpHooks']),
     modelHooks: readModelHooks(source['modelHooks']),
+    hallCheckAnswers: hallCheckAnswersOf(source['hallCheckAnswers']),
     coherence: {
       enabledChecks: enabledChecksOf(coherence['enabledChecks']),
       defaultReviewScope: reviewScopeOf(coherence['defaultReviewScope']),
@@ -593,6 +623,7 @@ export function applyPatch(current: AppSettings, patch: SettingsPatch): AppSetti
     mcp: patch.mcp ?? current.mcp,
     mcpHooks: patch.mcpHooks === undefined ? current.mcpHooks : { ...current.mcpHooks, ...patch.mcpHooks },
     modelHooks: patch.modelHooks === undefined ? current.modelHooks : { ...current.modelHooks, ...patch.modelHooks },
+    hallCheckAnswers: patch.hallCheckAnswers ?? current.hallCheckAnswers,
     coherence: { ...current.coherence, ...(patch.coherence ?? {}) },
     context: patch.context ?? current.context,
     agent: { ...current.agent, ...(patch.agent ?? {}) },

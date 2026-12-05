@@ -52,6 +52,15 @@
         "subplot": "Argument",
         "character": "Person"
       },
+      "checks": [
+        "codex.alias-collisions",
+        "codex.never-mentioned",
+        "timeline.order-drift",
+        "timeline.relation",
+        "timeline.window",
+        "timeline.overlap",
+        "plot.unresolved-thread"
+      ],
       "codex": [
         {
           "type": "source",
@@ -332,6 +341,15 @@
       "codexTypeLabels": {
         "subplot": "Argument"
       },
+      "checks": [
+        "codex.alias-collisions",
+        "codex.never-mentioned",
+        "timeline.order-drift",
+        "timeline.relation",
+        "timeline.window",
+        "timeline.overlap",
+        "plot.unresolved-thread"
+      ],
       "skeleton": [
         {
           "type": "folder",

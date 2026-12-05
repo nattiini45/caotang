@@ -25,6 +25,11 @@ export interface HallPlan {
   /** Rules the preview offers as one-click suggestions; the apply never writes them (H3). */
   readonly offeredRules: readonly StarterRule[];
   /**
+   * The coherence checks this starter suggests (halls.md §10, default 11). Kept out of the params for the same reason the rules are: the checks a
+   * scan runs are the writer's, in app settings, so the apply writes none of them.
+   */
+  readonly suggestedChecks: readonly string[];
+  /**
    * The title of the page the starter asks the writer to read first, so the caller can open it once the apply has made it (halls.md §2).
    * Absent for a starter with no `startHere`.
    */
@@ -112,6 +117,13 @@ export function planHallApply(hall: HallDefinition, starterId: string | undefine
   };
   return {
     ok: true,
-    plan: { params, fellBack, instructionsSkipped, offeredRules: starter.rules ?? [], ...(startHereTitle === undefined ? {} : { startHereTitle }) },
+    plan: {
+      params,
+      fellBack,
+      instructionsSkipped,
+      offeredRules: starter.rules ?? [],
+      suggestedChecks: starter.checks ?? [],
+      ...(startHereTitle === undefined ? {} : { startHereTitle }),
+    },
   };
 }
