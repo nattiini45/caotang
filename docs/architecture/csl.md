@@ -187,6 +187,7 @@ the project, links https://citationstyles.org/ and reproduces the licence, which
 (halls.md §8.1). The engine's own module set is the `csl` lazy chunk, loaded only when a compile resolves a style, with its
 cap in `tools/check-bundle-size.mjs`; the styles and locales are fetched assets and touch no JavaScript cap. What does reach
 the first load is the seam around the engine: the recipe option's validation and serializer, the codex `source` citation
-block's validator, loader and writer, and the export dialog's citation picker with its label and six style names in the
-compiled English catalogue, which must precede first paint (i18n.md §3.3). That measured about 1.3 kB gzip over main, which the first load's fixed
-ceiling of 1,127,000 B pays for out of the room the dialog's own catalogue frees (#1051, #1052).
+block's validator, loader and writer. The dialog's citation picker — its label, the six style names, the off row and its help
+sentence — travels in the export dialog's own catalogue (`chunks/export-dialog`, i18n.md §3.3), which is fetched with the
+dialog rather than with the first paint. On main 4d8d469a the whole seam measures 1,123,876 B gzip against the fixed
+ceiling of 1,127,000, 3,124 B spare; the dialog's catalogue is what frees that room (#1051, #1052).
