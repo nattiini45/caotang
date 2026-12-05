@@ -1,5 +1,5 @@
 /**
- * `caotang-mcp serve --project <dir> [--create <name>] [--allow-writes] [--port <n>]
+ * `caotang-mcp serve --project <dir> [--create <name>] [--allow-writes] [--direct-writes] [--port <n>]
  * [--token-env CAOTANG_MCP_TOKEN]` — and `--stdio` in place of the port and token.
  *
  * The parser is a pure function, so the flags can be tested without a process. The
@@ -36,6 +36,7 @@ export interface ServeOptions {
   readonly project: string;
   readonly create?: string;
   readonly allowWrites: boolean;
+  readonly allowDirectWrites: boolean;
   readonly port: number;
   readonly tokenEnv: string;
   readonly stdio: boolean;
@@ -43,6 +44,8 @@ export interface ServeOptions {
 
 /** The environment variable that turns writes on, as `--allow-writes` does. Only the value "true" counts. */
 export const ALLOW_WRITES_ENV = 'CAOTANG_MCP_ALLOW_WRITES';
+/** The environment variable that permits writes outside an agent session. Off unless exactly true. */
+export const ALLOW_DIRECT_WRITES_ENV = 'CAOTANG_MCP_ALLOW_DIRECT_WRITES';
 
 /**
  * What the environment says about writes, as one of four words. The raw value is never logged: a host that fails to
@@ -53,20 +56,22 @@ function classifyWritesSetting(value: string | undefined): 'unset' | 'true' | 'f
   return value === 'true' || value === 'false' ? value : 'other';
 }
 
-export const USAGE = `usage: caotang-mcp serve --project <dir> [--create <name>] [--allow-writes] [--port <n>] [--token-env <VAR>]
-       caotang-mcp serve --project <dir> [--create <name>] [--allow-writes] --stdio
+export const USAGE = `usage: caotang-mcp serve --project <dir> [--create <name>] [--allow-writes] [--direct-writes] [--port <n>] [--token-env <VAR>]
+       caotang-mcp serve --project <dir> [--create <name>] [--allow-writes] [--direct-writes] --stdio
 
   --project <dir>      the project folder to serve
   --create <name>      make a new project named <name> when the folder holds no caotang.json (refused, unchanged,
                        if it holds documents, codex files or manifest copies: open that folder in Caotang first).
                        A caotang.json that exists and cannot be read is never replaced: the server starts without a
                        project and offers its recovery (project.recover), whether or not --create is given
-  --allow-writes       let external callers change the project (off by default: read-only)
+  --allow-writes       let external callers change the project through agent sessions (off by default: read-only)
+  --direct-writes      also let a write run without a session (off by default; explicit opt-in)
   --port <n>           the loopback port for Streamable HTTP (default ${DEFAULT_PORT}; 0 picks one)
   --token-env <VAR>    read the bearer token from this variable (default ${DEFAULT_TOKEN_ENV})
   --stdio              serve over stdin and stdout instead of HTTP (no port, no token)
 
   ${ALLOW_WRITES_ENV}=true in the environment does the same as --allow-writes (the MCPB bundle sets it).
+  ${ALLOW_DIRECT_WRITES_ENV}=true does the same as --direct-writes.
 `;
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -83,6 +88,7 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions | 'help' {
         project: { type: 'string' },
         create: { type: 'string' },
         'allow-writes': { type: 'boolean', default: false },
+        'direct-writes': { type: 'boolean', default: false },
         port: { type: 'string' },
         'token-env': { type: 'string' },
         stdio: { type: 'boolean', default: false },
@@ -117,6 +123,7 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions | 'help' {
     project: values.project,
     ...(values.create === undefined ? {} : { create: values.create }),
     allowWrites: values['allow-writes'] === true,
+    allowDirectWrites: values['direct-writes'] === true,
     port,
     tokenEnv,
     stdio: values.stdio === true,
@@ -133,7 +140,7 @@ function serverLines(
 ): string[] {
   const lines = [
     allowWrites
-      ? 'caotang-mcp: writes are on: external callers may change this project, and a write that asks the user is confirmed first'
+      ? `caotang-mcp: writes are on: external callers stage changes in agent sessions${options.allowDirectWrites ? ', and direct writes are explicitly on' : ''}; a commit that asks the user is confirmed first`
       : 'caotang-mcp: writes are off: this server is read-only (pass --allow-writes to let external callers change the project)',
   ];
   if (env !== undefined) {
@@ -227,6 +234,8 @@ export async function runCli(argv: readonly string[], io: RunIo): Promise<number
   // The environment switch is the same switch as the flag. An MCPB bundle has no way to pass a flag conditionally, so its
   // manifest sets this variable from the user's "allow writes" setting. Only the exact value "true" turns writes on.
   const allowWrites = options.allowWrites || io.env[ALLOW_WRITES_ENV] === 'true';
+  const allowDirectWrites = options.allowDirectWrites || io.env[ALLOW_DIRECT_WRITES_ENV] === 'true';
+  const effectiveOptions: ServeOptions = { ...options, allowWrites, allowDirectWrites };
 
   let session: ProjectSession | DegradedSession;
   try {
@@ -234,6 +243,7 @@ export async function runCli(argv: readonly string[], io: RunIo): Promise<number
       root: options.project,
       ...(options.create === undefined ? {} : { create: options.create }),
       allowWrites,
+      allowDirectWrites,
     });
   } catch (error) {
     if (error instanceof NoProjectError || error instanceof ProjectContentError) {
@@ -255,8 +265,8 @@ export async function runCli(argv: readonly string[], io: RunIo): Promise<number
     const runtime = createToolRuntime(session);
     const linesOf = (url?: string): string[] =>
       isDegraded(session)
-        ? degradedStartupLines(session, options, token, url, io.env)
-        : startupLines(session, options, token, url, io.env);
+        ? degradedStartupLines(session, effectiveOptions, token, url, io.env)
+        : startupLines(session, effectiveOptions, token, url, io.env);
 
     if (options.stdio) {
       for (const line of linesOf()) io.stderr(`${line}\n`);

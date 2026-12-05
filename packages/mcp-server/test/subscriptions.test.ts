@@ -207,7 +207,7 @@ describe('a 2025-era connection', () => {
   it('does not starve the table: connections that only listen are idle, and the oldest makes room for a new one', async () => {
     const root = tempDir('sub-table');
     await seedWriting(root);
-    const session = await openProject({ root, allowWrites: true });
+    const session = await openProject({ root, allowWrites: true, allowDirectWrites: true });
     const token = testToken();
     const server = await startHttpServer(createToolRuntime(session), { port: 0, token, legacySessions: { limit: 2 } });
     const hosts: Client[] = [];
@@ -271,7 +271,7 @@ describe('a read-only server', () => {
 describe('over stdio', () => {
   /** A server on one end of an in-memory pair, as `startStdioServer` builds it, and a client on the other. */
   async function pair(root: string, modern: boolean) {
-    const session = await openProject({ root, allowWrites: true });
+    const session = await openProject({ root, allowWrites: true, allowDirectWrites: true });
     const runtime = createToolRuntime(session);
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     const handle = serveStdio(() => buildMcpServer(runtime, { live: true }), { legacy: 'serve', transport: serverSide });
