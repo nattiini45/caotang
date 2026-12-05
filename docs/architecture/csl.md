@@ -129,7 +129,7 @@ of the style it did not apply. `collapse="year"` and `collapse="year-suffix"` ar
 `[@key]` where a citation belongs; `[-@key]` leaves the author out of an in-text citation, `[@key, p. 12]` and `[@key, §3]`
 carry a locator, and `[@see @key]` a prefix. `findCitations` (`src/citations.ts`) reads them in one pass, and code is never a
 citation: a fenced block and a code span are skipped, because a writer documenting the syntax is not citing. A key is the
-character set the bracket can read (`A-Za-z0-9_:.#$%&+?<>~/‑`), which is exactly what the bus accepts for a bibliography key,
+character set the bracket can read (`A-Za-z0-9_:.#$%&+?<>~/-`), which is exactly what the bus accepts for a bibliography key,
 so a key that reads in a body is a key an entry may carry. `parseLocator` reads the table `p`/`pp`/`chap`/`sec`/`section`/
 `para`/`fig`/`n`/`note`, a leading `§` as a section, and leaves any other label in the locator as the writer wrote it.
 

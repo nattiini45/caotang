@@ -1172,6 +1172,9 @@ function validateCodex(
     // warning rather than failing the load, because an entry is a writer's record and a line the reader cannot read is not a
     // reason to refuse the project. The key still names nothing, so the compile reports it as a citation key it cannot find.
     const citation = entryNode.citation;
+    // A hand-edited `"citation": null` is no line at all: left in place it is a value the serializer cannot read, and every save
+    // would fail on the entry rather than on the writer's mistake.
+    if (citation === null) delete entryNode.citation;
     if (citation !== undefined && citation !== null) {
       if (typeof citation !== 'object' || Array.isArray(citation) || jsonValueProblem(citation) !== undefined) {
         warn(`${at}.citation`, 'expected a JSON object; the citation line was ignored');

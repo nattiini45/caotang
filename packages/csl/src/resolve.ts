@@ -43,6 +43,9 @@ const CSL_TYPE_FOR_CODEX: Readonly<Record<string, string>> = {
   webpage: 'webpage',
   case: 'legal_case',
   statute: 'legislation',
+  // The bus accepts these two CSL-native ids as they are, so a source stored with one keeps its type rather than becoming a book.
+  legal_case: 'legal_case',
+  legislation: 'legislation',
 };
 
 /**
@@ -101,13 +104,17 @@ export function sourceIndex(sources: readonly CitationSource[]): SourceIndex {
   const byKey = new Map<string, CslItem>();
   const refusals: Refusal[] = [];
   const duplicateKeys: string[] = [];
+  // Every key an entry claims, whether or not its line could be read: two entries claiming one key are refused as a duplicate
+  // rather than silently resolved to whichever happened to be readable.
+  const claimed = new Set<string>();
   for (const source of sources) {
     const key = source.bibliographyKey;
     if (key === undefined || key.trim() === '') continue;
-    if (byKey.has(key)) {
+    if (claimed.has(key)) {
       if (!duplicateKeys.includes(key)) duplicateKeys.push(key);
       continue;
     }
+    claimed.add(key);
     const read = readItems([itemJsonOf(source)]);
     refusals.push(...read.refusals.map((refusal) => ({ ...refusal, at: `source[${source.entryId}]` })));
     const item = read.items[0];

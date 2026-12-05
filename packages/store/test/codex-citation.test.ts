@@ -7,7 +7,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createActivityLog,
+  createIdempotencyCache,
+  createUndoStore,
+  createViewState,
+  execute,
+} from '@caotang/bus';
+
+import {
   createEmptyManifest,
+  createProjectCommandRegistry,
+  createProjectState,
   formatCodexFrontMatter,
   parseCodexFile,
   serializeManifest,
@@ -15,6 +25,7 @@ import {
   type CodexEntry,
   type CodexFrontMatter,
   type Manifest,
+  type ProjectState,
 } from '../src/index.js';
 
 const PAPER = 'c_7K2QX9M4A1';
@@ -132,6 +143,20 @@ describe('the citation line in the manifest', () => {
     expect(kept.bibliographyKey).toBe('example2021');
   });
 
+  it('drops a hand-edited `citation: null`, so the next save reads the entry rather than failing on it', () => {
+    const raw = JSON.parse(serializeManifest(manifestWith(entry({ citation: CITATION })))) as {
+      codex: { citation?: unknown }[];
+    };
+    const first = raw.codex[0];
+    if (first === undefined) throw new Error('the manifest holds no codex entry');
+    first.citation = null;
+    const validated = validateManifest(raw);
+    const loaded = validated.manifest?.codex?.[0];
+    expect(loaded?.citation).toBeUndefined();
+    // The project it read writes back: a null left in place was a value the serializer could not read.
+    expect(() => serializeManifest(validated.manifest as Manifest)).not.toThrow();
+  });
+
   it('drops a citation that is not an object, and says so', () => {
     const raw = JSON.parse(serializeManifest(manifestWith(entry({ citation: CITATION })))) as {
       codex: { citation?: unknown }[];
@@ -142,5 +167,37 @@ describe('the citation line in the manifest', () => {
     const validated = validateManifest(raw);
     expect(validated.warnings.map((warning) => warning.path)).toContain('codex[0].citation');
     expect(validated.manifest?.codex?.[0]?.citation).toBeUndefined();
+  });
+});
+
+
+describe('codex.upsert apply of the citation line', () => {
+  it('a create carries the line the op holds, so a source made in one command already resolves', () => {
+    const clock = { now: () => Date.parse('2026-10-08T10:00:00.000Z') };
+    const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', new Date('2026-10-01T09:00:00.000Z')));
+    const registry = createProjectCommandRegistry({ clock });
+    const undo = createUndoStore({ dispatch: (command) => execute(command, context, registry) });
+    const context: BusContext<ProjectState> = {
+      state,
+      view: createViewState(),
+      read: () => state,
+      undo,
+      log: createActivityLog(),
+      idempotency: createIdempotencyCache(),
+      notify: () => {},
+    };
+    const result = execute(
+      {
+        id: 'cmd_test0001',
+        name: 'codex.upsert',
+        params: { entries: [{ action: 'create', name: 'A source', type: 'source', citation: CITATION }] },
+        issuedBy: 'user',
+        createdAt: clock.now(),
+      },
+      context,
+      registry,
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    expect((state.manifest.codex ?? [])[0]?.citation).toEqual(CITATION);
   });
 });

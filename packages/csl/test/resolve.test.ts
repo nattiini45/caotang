@@ -74,6 +74,24 @@ describe('sourceIndex', () => {
     const index = sourceIndex([{ entryId: 'c_bad', name: 'bad', bibliographyKey: 'k', year: 12.5 }]);
     expect(index.refusals[0]?.at).toBe('source[c_bad]');
   });
+
+  it('refuses a second entry claiming a key whose first line could not be read, rather than letting it win', () => {
+    const index = sourceIndex([
+      { entryId: 'c_bad', name: 'bad', bibliographyKey: 'same', year: 12.5 },
+      { entryId: 'c_good', name: 'good', bibliographyKey: 'same' },
+    ]);
+    expect(index.duplicateKeys).toEqual(['same']);
+    expect(index.byKey.size).toBe(0);
+  });
+
+  it('keeps a source stored with a CSL-native legal type as that type, so a legal style’s branch can fire', () => {
+    const index = sourceIndex([
+      { entryId: 'c_case', name: 'A made-up case', bibliographyKey: 'case2020', type: 'legal_case' },
+      { entryId: 'c_act', name: 'A made-up act', bibliographyKey: 'act2019', type: 'legislation' },
+    ]);
+    expect(index.byKey.get('case2020')?.type).toBe('legal_case');
+    expect(index.byKey.get('act2019')?.type).toBe('legislation');
+  });
 });
 
 describe('resolveBodies', () => {

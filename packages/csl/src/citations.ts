@@ -41,7 +41,9 @@ export function parseLocator(text: string): { readonly locator: string; readonly
     if (rest !== '') return { locator: rest, label: 'section' };
     return { locator: trimmed };
   }
-  const word = /^[A-Za-z]+/.exec(trimmed)?.[0] ?? '';
+  // The whole word must be letters and must end before a dot, a space or the locator's end: `página 12` is a label no table
+  // holds, and must not read as the `p` table entry with `ágina 12` behind it.
+  const word = /^[A-Za-z]+(?=[.\s]|$)/.exec(trimmed)?.[0] ?? '';
   if (word === '') return { locator: trimmed };
   const after = trimmed.slice(word.length);
   const rest = (after.startsWith('.') ? after.slice(1) : after).trim();
@@ -63,9 +65,13 @@ export function findCitations(markdown: string): CitationMark[] {
       // A code span runs to the next run of backticks of the same length; a fence to its closing fence.
       const run = /^`+/.exec(markdown.slice(index))?.[0] ?? '`';
       if (run.length >= 3 && (index === 0 || markdown[index - 1] === '\n')) {
+        // A fence opens only when its closing fence is there: an inline run of three backticks at the start of a line is a code
+        // span, and reading it as an unclosed fence would skip the rest of the body and its citations.
         const closing = markdown.indexOf(`\n${run}`, index);
-        index = closing === -1 ? markdown.length : closing + run.length + 1;
-        continue;
+        if (closing !== -1) {
+          index = closing + run.length + 1;
+          continue;
+        }
       }
       const closing = markdown.indexOf(run, index + run.length);
       index = closing === -1 ? markdown.length : closing + run.length;

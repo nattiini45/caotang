@@ -1376,6 +1376,7 @@ export function createProjectCommandRegistry(
           createdAt: stamp,
           updatedAt: stamp,
         };
+        if (op.citation !== undefined && op.citation !== null) applyCodexCitation(entry, op.citation);
         if (op.details !== undefined) applyCodexDetails(entry, op.details);
         if (op.referenceEdits !== undefined) applyCodexReferences(entry, op.referenceEdits);
         if (op.relationEdits !== undefined) applyCodexRelations(entry, op.relationEdits);

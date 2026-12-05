@@ -49,6 +49,13 @@ describe('parseLocator', () => {
     expect(parseLocator('table 4')).toEqual({ locator: 'table 4' });
   });
 
+  it('reads a locator word the table does not hold, whatever its first letters spell', () => {
+    // `página 12` starts with the letters of the `p` row; the whole word must be a table entry, so it is left as written.
+    expect(parseLocator('página 12')).toEqual({ locator: 'página 12' });
+    expect(parseLocator('pagina 12')).toEqual({ locator: 'pagina 12' });
+    expect(parseLocator('paras 3-4')).toEqual({ locator: 'paras 3-4' });
+  });
+
   it('reads a section sign, a dotted label and a bare label as their own label, and a label with no locator as written', () => {
     expect(parseLocator('§3')).toEqual({ locator: '3', label: 'section' });
     expect(parseLocator('§ 3')).toEqual({ locator: '3', label: 'section' });
@@ -58,6 +65,22 @@ describe('parseLocator', () => {
     expect(parseLocator('p.')).toEqual({ locator: 'p.' });
     expect(parseLocator('§')).toEqual({ locator: '§' });
     expect(parseLocator('  12  ')).toEqual({ locator: '12' });
+  });
+});
+
+describe('findCitations and code', () => {
+  it('reads a citation after an inline run of backticks at the start of a line, which is a code span and not a fence', () => {
+    expect(findCitations('```code``` and [@key]\n').map((mark) => mark.key)).toEqual(['key']);
+    expect(findCitations('A ```x``` then [@key]').map((mark) => mark.key)).toEqual(['key']);
+  });
+
+  it('reads a fenced block as code, so the citation inside it is not one', () => {
+    expect(findCitations('```\n[@key]\n```\nthen [@other]').map((mark) => mark.key)).toEqual(['other']);
+  });
+
+  it('leaves a bracket that holds two keys as the writer wrote it, since this build reads one citation per bracket', () => {
+    expect(findCitations('[@a @b]')).toEqual([]);
+    expect(findCitations('[@a; @b]')).toEqual([]);
   });
 });
 
