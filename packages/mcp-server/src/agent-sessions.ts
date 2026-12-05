@@ -26,6 +26,8 @@ export interface StagedCall {
   readonly params: Readonly<Record<string, unknown>>;
   readonly callId: string;
   readonly affected: readonly string[];
+  /** Entry ids the call's own result said it created (codex.write's `created`), in their result order. */
+  readonly created: readonly string[];
 }
 
 interface AgentSession {
@@ -146,6 +148,24 @@ function canonical(value: unknown): string {
     return `{${Object.keys(value as Record<string, unknown>).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'undefined';
+}
+
+function stringsOf(value: unknown): readonly string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+}
+
+/** Ids minted in the overlay, replaced by the ids the replay minted live. Keys as well as values are remapped. */
+function remapIds(value: unknown, ids: ReadonlyMap<string, string>): unknown {
+  if (typeof value === 'string') return ids.get(value) ?? value;
+  if (Array.isArray(value)) return value.map((entry) => remapIds(entry, ids));
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [ids.get(key) ?? key, remapIds(entry, ids)]));
+  }
+  return value;
+}
+
+function unique(values: readonly string[]): readonly string[] {
+  return [...new Set(values)];
 }
 
 function changedDocuments(base: ProjectState, overlay: ProjectState): readonly string[] {
@@ -376,6 +396,7 @@ export function createAgentSessionTable(
           params: structuredClone(params) as Readonly<Record<string, unknown>>,
           callId,
           affected: outcome.value.affected.map((entry) => entry.nodeId),
+          created: stringsOf((outcome.value.data as Record<string, unknown> | undefined)?.['created']),
         });
       }
       return outcome;
@@ -407,10 +428,29 @@ export function createAgentSessionTable(
       try {
         let done = 0;
         progress?.(0, session.staged.length);
+        const ids = new Map<string, string>();
         for (const call of session.staged) {
+          const beforeNodeIds = new Set(host.state.manifest.tree.map((node) => node.id));
           const outcome = host.window.within('mcp', () =>
-            host.harness.call({ name: call.name, callId: call.callId, params: structuredClone(call.params) as Record<string, unknown> }, { turnId: turn, permission: { confirmed: true } }),
+            host.harness.call({ name: call.name, callId: call.callId, params: remapIds(structuredClone(call.params), ids) as Record<string, unknown> }, { turnId: turn, permission: { confirmed: true } }),
           );
+          if (outcome.ok) {
+            // Creation commands mint fresh ids again on replay. Map them by the nodes the two runs reported, so a later staged
+            // call that targets the overlay's id targets the live node instead. Existing-node ids never enter the map.
+            const oldNodes = unique(call.affected.filter((affectedId) => !beforeNodeIds.has(affectedId)));
+            const newNodes = unique(outcome.value.affected.map((entry) => entry.nodeId).filter((affectedId) => !beforeNodeIds.has(affectedId)));
+            for (let index = 0; index < Math.min(oldNodes.length, newNodes.length); index += 1) {
+              const oldId = oldNodes[index];
+              const newId = newNodes[index];
+              if (oldId !== undefined && newId !== undefined) ids.set(oldId, newId);
+            }
+            const created = stringsOf((outcome.value.data as Record<string, unknown> | undefined)?.['created']);
+            for (let index = 0; index < Math.min(call.created.length, created.length); index += 1) {
+              const oldId = call.created[index];
+              const newId = created[index];
+              if (oldId !== undefined && newId !== undefined) ids.set(oldId, newId);
+            }
+          }
           if (!outcome.ok) {
             failureError = outcome.error;
             undoGroupId ??= typeof outcome.error.details?.['undoGroupId'] === 'string' ? outcome.error.details['undoGroupId'] : undefined;

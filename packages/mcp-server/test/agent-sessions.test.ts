@@ -7,6 +7,7 @@ import type { Client } from '@modelcontextprotocol/client';
 import { getBody } from '@caotang/store';
 
 import {
+  CHAPTER_ONE,
   LANDING,
   LANDING_BODY,
   acceptConfirm,
@@ -65,6 +66,8 @@ describe('external agent sessions over a real MCP client', () => {
 
     await client.callTool({ name: 'notes.append', arguments: { session, doc: LANDING, text: 'A note held in the session.' } });
     await client.callTool({ name: 'synopsis.set', arguments: { session, doc: LANDING, synopsis: 'The landing turns.' } });
+    const stagedCompile = await client.callTool({ name: 'export.compile', arguments: { session, recipeName: 'missing' } });
+    expect(error(stagedCompile)).toContain('cannot run inside an agent session');
     const brief = dataOf(result(await client.callTool({ name: 'scene.brief', arguments: { session, doc: LANDING, instruction: 'Add a sentence.', mode: 'continue' } }))) as never as { applyWith: Record<string, unknown> };
     const apply = await client.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, session, text: 'The harbour bell answered.' } });
     expect(apply.isError, JSON.stringify(apply.content)).not.toBe(true);
@@ -99,6 +102,25 @@ describe('external agent sessions over a real MCP client', () => {
     expect(folderBytes(fixture.root)).toEqual(before);
   });
 
+  it('maps ids minted in the overlay when later staged writes replay at commit', async () => {
+    const opened = result(await client.callTool({ name: 'session.open', arguments: { purpose: 'Import then annotate' } }));
+    const session = String(opened['session']);
+    const imported = dataOf(result(await client.callTool({
+      name: 'doc.import',
+      arguments: { session, parent: CHAPTER_ONE, title: 'The Imported Scene', body: 'A scene created inside the session.' },
+    }))) as never as { doc: { id: string } };
+    const overlayId = imported.doc.id;
+    expect(fixture.session.state.manifest.tree.some((node) => node.id === overlayId)).toBe(false);
+    const annotated = await client.callTool({ name: 'notes.append', arguments: { session, doc: overlayId, text: 'A note on the created scene.' } });
+    expect(annotated.isError, JSON.stringify(annotated.content)).not.toBe(true);
+    const committed = result(await client.callTool({ name: 'session.commit', arguments: { session } }));
+    expect(committed['written']).toBe(true);
+    const live = fixture.session.state.manifest.tree.find((node) => node.title === 'The Imported Scene');
+    expect(live).toBeDefined();
+    expect(live?.id).not.toBe(overlayId);
+    expect(live?.notes).toContain('A note on the created scene.');
+  });
+
   it('refuses a conflicting commit and names the document', async () => {
     const opened = result(await client.callTool({ name: 'session.open', arguments: { purpose: 'Conflict' } }));
     const session = String(opened['session']);
@@ -119,6 +141,37 @@ describe('external agent sessions over a real MCP client', () => {
     const fifth = await client.callTool({ name: 'session.open', arguments: { purpose: 'too many' } });
     expect(error(fifth)).toContain('at most 4 agent sessions');
     for (const session of ids) result(await client.callTool({ name: 'session.discard', arguments: { session } }));
+  });
+
+  it('refuses a hard-deny at stage time, and again when a rule appears before commit replay', async () => {
+    const root = tempDir('agent-sessions-deny');
+    await seedProject(root, 'Deny Sessions');
+    const denyFixture = await startOver(root, true);
+    const denyClient = await connectClient(denyFixture.url, denyFixture.token, acceptConfirm);
+    const deny = { effect: 'deny' as const, tool: 'notes.append', access: 'write' as const, note: 'Locked for replay' };
+    try {
+      denyFixture.session.state.manifest.agent = { rules: [deny] };
+      const openedDenied = result(await denyClient.callTool({ name: 'session.open', arguments: { purpose: 'Denied stage' } }));
+      const deniedSession = String(openedDenied['session']);
+      const stagedDeny = await denyClient.callTool({ name: 'notes.append', arguments: { session: deniedSession, doc: LANDING, text: 'denied' } });
+      expect(error(stagedDeny)).toContain('Locked for replay');
+      result(await denyClient.callTool({ name: 'session.discard', arguments: { session: deniedSession } }));
+
+      denyFixture.session.state.manifest.agent = { rules: [] };
+      const before = folderBytes(root);
+      const opened = result(await denyClient.callTool({ name: 'session.open', arguments: { purpose: 'Denied replay' } }));
+      const session = String(opened['session']);
+      const staged = await denyClient.callTool({ name: 'notes.append', arguments: { session, doc: LANDING, text: 'staged before the lock' } });
+      expect(staged.isError, JSON.stringify(staged.content)).not.toBe(true);
+      denyFixture.session.state.manifest.agent = { rules: [deny] };
+      const replayDeny = await denyClient.callTool({ name: 'session.commit', arguments: { session } });
+      expect(error(replayDeny)).toContain('Locked for replay');
+      expect(folderBytes(root)).toEqual(before);
+    } finally {
+      await denyClient.close();
+      await denyFixture.stop();
+      removeDir(root);
+    }
   });
 
   it('refuses a direct write when the explicit opt-in is off', async () => {
