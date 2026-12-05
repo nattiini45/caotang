@@ -7339,13 +7339,13 @@ msgstr "Prüfpunkte: {categories}. Höchstens {findings} Feststellungen werden b
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Chicago, author and date in the text"
-msgstr "Chicago, Verfasser und Jahr im Text"
+msgid "Chicago, author–date"
+msgstr "Chicago, Verfasser und Jahr"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Chicago, notes and a bibliography"
-msgstr "Chicago, Anmerkungen und eine Bibliografie"
+msgid "Chicago, notes"
+msgstr "Chicago, Anmerkungen"
 
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Choice"
@@ -7629,8 +7629,8 @@ msgstr "Kreisförmig"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Citations and bibliography"
-msgstr "Zitate und Bibliografie"
+msgid "Citations"
+msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
@@ -11277,8 +11277,8 @@ msgstr "Handschrift transkribiert"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Harvard (Cite Them Right)"
-msgstr "Harvard (Cite Them Right)"
+msgid "Harvard"
+msgstr "Harvard"
 
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
 #: apps/desktop/src/components/timeline/TimelineMedia.tsx
@@ -12942,7 +12942,7 @@ msgstr "Lernt"
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
 msgid "Leave [@key] as written"
-msgstr "[@key] unverändert lassen"
+msgstr ""
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx

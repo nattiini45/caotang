@@ -3,9 +3,9 @@
   "locales": {
     "de": {
       "total": 6002,
-      "translated": 6002,
-      "untranslated": 0,
-      "missing": 0,
+      "translated": 6000,
+      "untranslated": 2,
+      "missing": 2,
       "fuzzy": 0,
       "sameAsEnglish": 132,
       "completion": 100
@@ -48,9 +48,9 @@
     "messages": {
       "de": {
         "total": 5336,
-        "translated": 5336,
-        "untranslated": 0,
-        "missing": 0,
+        "translated": 5334,
+        "untranslated": 2,
+        "missing": 2,
         "fuzzy": 0,
         "sameAsEnglish": 117,
         "completion": 100

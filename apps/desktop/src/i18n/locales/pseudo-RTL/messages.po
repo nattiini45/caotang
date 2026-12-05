@@ -7339,12 +7339,12 @@ msgstr ""
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Chicago, author and date in the text"
+msgid "Chicago, author–date"
 msgstr ""
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Chicago, notes and a bibliography"
+msgid "Chicago, notes"
 msgstr ""
 
 #: apps/desktop/src/media/LineEditor.tsx
@@ -7629,7 +7629,7 @@ msgstr ""
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Citations and bibliography"
+msgid "Citations"
 msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
@@ -11277,7 +11277,7 @@ msgstr ""
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Harvard (Cite Them Right)"
+msgid "Harvard"
 msgstr ""
 
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.

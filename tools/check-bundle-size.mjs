@@ -269,7 +269,16 @@ export const BUDGET = {
   // Import activity summaries in the interface language (#951) measure 1,126,150 bytes gzip on main 6de650b5 (#921/#927/#928), +302 over that
   // main's 1,125,848. Named: the compiled English catalogue's four plural import digests, which must precede first paint (i18n.md §3.3);
   // the bus keeps only a reference object, and the panel and export render it through the existing ref path. [delegated 2026-12-01]
-  initialGzip: 1_127_000,
+  // Citation styles in the export seam (H-11c, csl.md §14) measure 1,128,104 bytes gzip on the merge of main f7bc50ae (H-7b), +1,449 over
+  // that main's 1,126,655. Named: the recipe option's validation and serializer, the codex `source` citation block's validator, loader and
+  // writer, and the export dialog's citation label, six style names and its picker in the compiled English catalogue, which must precede
+  // first paint (i18n.md §3.3). Optimisations tried first: the line reads through the `details` block's JSON-object reader rather than a
+  // second copy, its text limits reuse `CODEX_DETAIL_TEXT_MAX`, its refusals, load warnings and written keys are one field table each, and
+  // the dialog's label, style names and help sentence are shorter (the help sentence is the picker's own label now), which together
+  // recovered about 300 B. The ceiling is that measurement plus the thousand this gate's `.env` rule rounds to, which is the Captain's
+  // figure for this change; #1051 takes the export dialog out of the first-load graph as a lazy chunk with its own catalogue, which is the
+  // path back to 1,127,000. Fixed at 1,128,000: no later change raises it again. [owner 2026-12-05]
+  initialGzip: 1_128_000,
   /** All JS, raw. */
   // 5,168.5 kB measured with upstream fontkit 2.0.4 (browser-module, 356 kB, loaded on use for Devanagari text) and the Indic shaper, which is
   // about 280 kB of it; the ceiling is that plus about 5%. 5,824.3 kB measured with Cousine Regular (396 kB, loaded on use for the screenplay PDF font choice, #19).

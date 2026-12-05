@@ -305,16 +305,16 @@ const CITATION_STYLE_LABELS: Readonly<Record<CitationStyleId, string>> = {
     return t`APA`;
   },
   get 'chicago-author-date'() {
-    return t`Chicago, author and date in the text`;
+    return t`Chicago, author–date`;
   },
   get 'chicago-notes-bibliography'() {
-    return t`Chicago, notes and a bibliography`;
+    return t`Chicago, notes`;
   },
   get 'din-1505-2'() {
     return t`DIN 1505-2`;
   },
   get 'harvard-cite-them-right'() {
-    return t`Harvard (Cite Them Right)`;
+    return t`Harvard`;
   },
   get oscola() {
     return t`OSCOLA`;
@@ -898,7 +898,7 @@ export function ExportDialog({
             ) : null}
             {format === 'md' || format === 'docx' || format === 'epub' || format === 'txt' || format === 'prose-pdf' ? (
               <label className="export-field">
-                <span className="export-option-label"><Trans>Citations and bibliography</Trans></span>
+                <span className="export-option-label">{t`Citations`}</span>
                 <select
                   value={shown.citationStyle ?? ''}
                   onChange={(event) => {

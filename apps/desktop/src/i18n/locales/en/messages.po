@@ -7339,13 +7339,13 @@ msgstr "Checks: {categories}. At most {findings} findings are kept."
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Chicago, author and date in the text"
-msgstr "Chicago, author and date in the text"
+msgid "Chicago, author–date"
+msgstr "Chicago, author–date"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Chicago, notes and a bibliography"
-msgstr "Chicago, notes and a bibliography"
+msgid "Chicago, notes"
+msgstr "Chicago, notes"
 
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Choice"
@@ -7629,8 +7629,8 @@ msgstr "Circular"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Citations and bibliography"
-msgstr "Citations and bibliography"
+msgid "Citations"
+msgstr "Citations"
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
@@ -11277,8 +11277,8 @@ msgstr "Handwriting transcribed"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Harvard (Cite Them Right)"
-msgstr "Harvard (Cite Them Right)"
+msgid "Harvard"
+msgstr "Harvard"
 
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
 #: apps/desktop/src/components/timeline/TimelineMedia.tsx

@@ -1569,8 +1569,8 @@ function validateCodexOp(
         else if (expect === CITATION_ITEM_TYPES) {
           if (!CITATION_ITEM_TYPES.includes(value)) push(invalid(`citation.type must be one of ${CITATION_ITEM_TYPES.join(', ')}, got ${showValue(value)}`, 'leave it out for book', at));
         } else if (expect === CITATION_KEY_PATTERN) {
-          if (value.trim() === '') push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(value)}`, 'a key is what [@key] names, so it cannot be blank', at));
-          else if (!CITATION_KEY_PATTERN.test(value.trim())) push(invalid(`citation.bibliographyKey "${value}" holds a character a citation cannot name`, 'a key is letters, digits and _ : . # $ % & + ? < > ~ / - only, so it can be written inside [@key]', at));
+          if (value.trim() === '') push(invalid(`citation.bibliographyKey must be a non-empty string or null, got ${showValue(value)}`, 'a key cannot be blank', at));
+          else if (!CITATION_KEY_PATTERN.test(value.trim())) push(invalid(`citation.bibliographyKey "${value}" holds a character a citation cannot name`, 'a key uses letters, digits and _ : . # $ % & + ? < > ~ / - only', at));
         } else if ([...value].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.${field} is ${[...value].length} characters, limit ${CITATION_TEXT_MAX}`, undefined, at));
       }
       const year = citation['year'];
@@ -1580,9 +1580,9 @@ function validateCodexOp(
       const authors = citation['authors'];
       if (authors !== undefined && authors !== null) {
         if (!Array.isArray(authors) || authors.some((author) => typeof author !== 'string')) push(invalid('citation.authors must be a list of names, or null to clear it', undefined, 'citation.authors'));
-        else if (authors.length > CITATION_AUTHORS_MAX) push(limitExceeded(`citation.authors holds ${authors.length} names, limit ${CITATION_AUTHORS_MAX}`, 'cite the names that carry the work, not every contributor', 'citation.authors'));
+        else if (authors.length > CITATION_AUTHORS_MAX) push(limitExceeded(`citation.authors holds ${authors.length} names, limit ${CITATION_AUTHORS_MAX}`, 'cite only the names that matter', 'citation.authors'));
         else authors.forEach((author, i) => {
-          if (author.trim() === '') push(invalid(`citation.authors[${i}] is blank`, 'an author is a name; drop the row instead', `citation.authors[${i}]`));
+          if (author.trim() === '') push(invalid(`citation.authors[${i}] is blank`, 'drop the blank name', `citation.authors[${i}]`));
           else if ([...author].length > CITATION_TEXT_MAX) push(limitExceeded(`citation.authors[${i}] is longer than ${CITATION_TEXT_MAX} characters`, undefined, `citation.authors[${i}]`));
         });
       }

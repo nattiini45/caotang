@@ -32,7 +32,7 @@ import {
   type AppliedMigration,
   type FormatContext,
 } from './migrations.js';
-import { CALENDAR_JSON_MAX_CHARS, CHAR_LIMIT_MAX, CITATION_STYLE_IDS, CRITERIA_KEYS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, HOOKS_MAX, HOOK_EVENTS_RUN, MACROS_MAX, PICTURE_MODES, PUBLISH_FIELD_NAMES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, SCENE_STYLES, filterNameFits, publishFieldValueOk, readHook, readMacro } from '@caotang/bus';
+import { CALENDAR_JSON_MAX_CHARS, CHAR_LIMIT_MAX, CRITERIA_KEYS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, HOOKS_MAX, HOOK_EVENTS_RUN, MACROS_MAX, PICTURE_MODES, PUBLISH_FIELD_NAMES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, SCENE_STYLES, filterNameFits, isCitationStyleId, publishFieldValueOk, readHook, readMacro } from '@caotang/bus';
 // The shapes the bus names for the furniture commands. The *values* the bus
 // refuses at the command boundary are restated below, for the load; the types
 // are the bus's own, so a value the bus does not know cannot be listed here.
@@ -215,13 +215,8 @@ function isRecipeOptions(v: unknown): boolean {
     (o['css'] === undefined || typeof o['css'] === 'string') &&
     (o['siteUrl'] === undefined || typeof o['siteUrl'] === 'string') &&
     (o['pdfProfile'] === undefined || o['pdfProfile'] === 'pdfa-2u') &&
-    (o['citationStyle'] === undefined || isCitationStyle(o['citationStyle']))
+    (o['citationStyle'] === undefined || isCitationStyleId(o['citationStyle']))
   );
-}
-
-/** The citation style a recipe names (csl.md §14): one the bus accepts, from its own export, so a style the build gains is kept here too. */
-function isCitationStyle(v: unknown): v is (typeof CITATION_STYLE_IDS)[number] {
-  return typeof v === 'string' && (CITATION_STYLE_IDS as readonly string[]).includes(v);
 }
 
 /**
