@@ -303,7 +303,8 @@ export interface KeptCaret extends EditorSelection {
 }
 
 export interface TiptapEditorInstance extends ReviewableEditorInstance {
-  revealRange(sel: KeptCaret): void;
+  /** `restore` is the reopened window's own call: its caret reaches the browser when that window is focused (#1039). */
+  revealRange(sel: KeptCaret, opts?: { restore?: boolean }): void;
   readonly ghost: GhostPreview;
   /** The load's diagnostics, grouped. Updated by every `setContent`. */
   loadResult(): LoadResult;
@@ -1125,7 +1126,7 @@ const createInstance = (
     },
 
     getCaret,
-    revealRange: (sel: KeptCaret): void => {
+    revealRange: (sel: KeptCaret, opts?: { restore?: boolean }): void => {
       if (isDestroyed()) return;
       const map = projection();
       const from = textPositionFor(map, sel.from);
@@ -1147,8 +1148,10 @@ const createInstance = (
           .setSelection(TextSelection.create(live, textPosition(live, anchor), textPosition(live, head)))
           .scrollIntoView(),
       );
-      const restored = editor.state.selection;
-      pendingRestore = editor.view.hasFocus() || editor.view.dom.getClientRects().length === 0 ? null : { anchor: restored.anchor, head: restored.head };
+      if (opts?.restore === true) {
+        const restored = editor.state.selection;
+        pendingRestore = editor.view.hasFocus() || editor.view.dom.getClientRects().length === 0 ? null : { anchor: restored.anchor, head: restored.head };
+      }
     },
 
     insertAtSelection: (text: string, laneOpts?: LaneOptions): void => {

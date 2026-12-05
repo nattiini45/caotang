@@ -554,7 +554,7 @@ function DocumentEditor({
     const key = `${session.projectId}:${docId}`;
     const caret = keptCarets.get(key);
     keptCarets.delete(key);
-    if (caret !== undefined) editor.revealRange(caret);
+    if (caret !== undefined) editor.revealRange(caret, { restore: true });
   }, [editor, editorReady, keepsCaret, session.projectId, docId]);
 
   // A finding's quoted passage: scroll to it and select it, once this document's editor exists (coherence.md §8).

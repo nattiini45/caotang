@@ -173,8 +173,12 @@ export interface EditorInstance {
    * that carried more text would be refused at apply time, and never resolve.
    */
   captureAnchor(): TextAnchor | null;
-  /** Scroll into view + select (agent "show me" affordances). */
-  revealRange(sel: EditorSelection): void;
+  /**
+   * Scroll into view + select (agent "show me" affordances). `restore` is the reopened window's own call: a caret the writer left
+   * when the window closed, which reaches the browser as soon as that window is focused again (window-manager.md §5.6, #1039).
+   * Without it the range is the state's and the browser's selection is left to the writer.
+   */
+  revealRange(sel: EditorSelection, opts?: { restore?: boolean }): void;
   /**
    * `editor.insert` primitive: inserts `text` at the caret, or at the end of a selection.
    *
