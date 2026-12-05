@@ -170,6 +170,7 @@ These are the project's own rules (see `CONTRIBUTING.md` and `docs/decisions.md`
 | `CAOTANG_E2E_PREVIEW_PORT` | Production-preview port (default = dev port + 1000). |
 | `CAOTANG_SKIP_WORKER_SUITES` | `1` leaves `packages/sync-server/test/account-mode.test.ts`, `storage.test.ts`, `server.test.ts`, `quota.test.ts`, `accounts.test.ts`, `project-lease.test.ts` and `project-records.test.ts` out of `pnpm test`, because each case there runs through a Miniflare Worker runtime. Set by the Windows legs only, until #815 gives those files one shared runtime; #820 tracks the later ones until then. |
 | `CAOTANG_MCP_ALLOW_WRITES` | `true` allows the MCP server to write to the project folder. |
+| `CAOTANG_MCP_ALLOW_DIRECT_WRITES` | `true` lets the MCP server write without an agent session; off by default. |
 | `CAOTANG_MCP_TOKEN` | Bearer token for the MCP server over HTTP (at least 16 characters). |
 
 ## Deploy

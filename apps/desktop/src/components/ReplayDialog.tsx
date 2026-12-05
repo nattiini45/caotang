@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { ReplayMode } from '@caotang/harness';
 import type { ProfileView } from '@caotang/gateway';
 
-import { wordDiff } from '../app/plan-preview.js';
+import { wordDiff } from '@caotang/harness';
 import {
   defaultMode,
   destinationsOf,

@@ -4,7 +4,7 @@
   "display_name": "Caotang",
   "version": "0.1.0",
   "description": "Serve a Caotang writing project to an MCP host: read it, and, when you allow it, change it.",
-  "long_description": "Caotang's tools, resources and prompts over MCP, on stdio. The documents, notes and codex can be attached to a conversation as resources, and the prompts hand your assistant the context Caotang gathers for drafting a scene, filling a synopsis or checking continuity. The project stays in its folder on your computer, and the server makes no network connection. The project is read-only until you turn on \"Allow changes\" in this extension's settings. Then a write tool either asks you to confirm it in the host before it changes anything, or applies at once. Each tool's description says which.",
+  "long_description": "Caotang's tools, resources and prompts over MCP, on stdio. The documents, notes and codex can be attached to a conversation as resources, and the prompts hand your assistant the context Caotang gathers for drafting a scene, filling a synopsis or checking continuity. The project stays in its folder on your computer, and the server makes no network connection. The project is read-only until you turn on \"Allow changes\" in this extension's settings. Then the assistant stages changes in an agent session, and one confirmation commits them as one reviewed, undoable change.",
   "prompts_generated": true,
   "compatibility": {
     "runtimes": {
@@ -28,7 +28,8 @@
         "${user_config.project_folder}"
       ],
       "env": {
-        "CAOTANG_MCP_ALLOW_WRITES": "${user_config.allow_writes}"
+        "CAOTANG_MCP_ALLOW_WRITES": "${user_config.allow_writes}",
+        "CAOTANG_MCP_ALLOW_DIRECT_WRITES": "${user_config.allow_direct_writes}"
       }
     }
   },
@@ -43,6 +44,13 @@
       "type": "boolean",
       "title": "Allow changes",
       "description": "Off by default, so the assistant can only read the project. Turn it on to let the assistant change the project. Some changes still ask you to confirm them first.",
+      "required": false,
+      "default": false
+    },
+    "allow_direct_writes": {
+      "type": "boolean",
+      "title": "Allow direct writes",
+      "description": "Off by default. Leave it off so changes are staged in an agent session and committed as one reviewed change. Turn it on only for a host that cannot use sessions.",
       "required": false,
       "default": false
     }

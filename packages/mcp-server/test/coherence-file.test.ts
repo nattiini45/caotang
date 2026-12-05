@@ -145,7 +145,7 @@ describe('a server started read-only never writes coherence.json', () => {
     expect(fixture.session.state.coherence?.findings).toEqual([]);
     const lines = startupLines(
       fixture.session,
-      { project: root, allowWrites: false, port: 0, tokenEnv: 'CAOTANG_MCP_TOKEN', stdio: true },
+      { project: root, allowWrites: false, allowDirectWrites: false, port: 0, tokenEnv: 'CAOTANG_MCP_TOKEN', stdio: true },
       { minted: false, token: '' },
     );
     expect(lines.some((line) => line.includes(`notice: ${FILE}`) && line.includes('could not be read'))).toBe(true);

@@ -49,6 +49,7 @@ import { FolderChangedError } from '@caotang/sdk/folder';
 
 import type { ChangeFeed } from './changes.js';
 import { idempotencyKeyOf, type ReplayAnswer, type ReplayCache } from './replay.js';
+import { sessionSummary } from './agent-sessions.js';
 import { notMadeError, type ConfirmationRound, type ProjectSession } from './session.js';
 import { projectFileLabel, projectFileTitles } from '@caotang/store';
 import type { TimelineWriteResult } from '@caotang/sdk/folder';
@@ -610,7 +611,12 @@ function runConfirmed(
           (id) => titleOfNode(session.state, id),
           (id) => codexEntryNameOf(session.state, id),
         ),
-      apply: (bound) => applyConfirmed(runtime, name, bound, params),
+      apply: async (bound) => {
+        if (name === 'export.compile') await sendProgress(server, ctx, 0, 1, 'compiling the export');
+        const result = await applyConfirmed(runtime, name, bound, params);
+        if (name === 'export.compile') await sendProgress(server, ctx, 1, 1, 'export compiled');
+        return result;
+      },
     },
     waitSeconds,
   );
@@ -709,6 +715,165 @@ function timelineResult(name: string, result: TimelineWriteResult<ToolOutcome>):
   return result.status === 'persisted' && outcome.ok ? text(body) : failedResult(body);
 }
 
+/** The optional overlay handle every registry tool takes. The server strips it before the harness validates the call. */
+export function schemaWithSession(schema: JsonSchema, enabled: boolean): JsonSchema {
+  if (!enabled || schema['type'] !== 'object' || typeof schema['properties'] !== 'object' || schema['properties'] === null) return schema;
+  return {
+    ...schema,
+    properties: {
+      ...(schema['properties'] as Record<string, unknown>),
+      session: { type: 'string', description: 'An open agent session id from session.open. The call reads or stages into that session instead of the live project.' },
+    },
+  };
+}
+
+function structured(data: Structured): CallToolResult {
+  return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
+}
+
+function sessionError(error: CommandError): CallToolResult {
+  return refusal(error);
+}
+
+const SESSION_ID: JsonSchema = { type: 'string', description: 'The agent session id session.open returned.' };
+const SESSION_OPEN_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: { purpose: { type: 'string', description: 'What this unit of work is for, in plain words.' } },
+  required: ['purpose'],
+  additionalProperties: false,
+};
+const SESSION_HANDLE_SCHEMA: JsonSchema = { type: 'object', properties: { session: SESSION_ID }, required: ['session'], additionalProperties: false };
+const SESSION_DIFF_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: { session: SESSION_ID, doc: { type: 'string', description: 'Limit the document diffs to one document id or exact title.' } },
+  required: ['session'],
+  additionalProperties: false,
+};
+const SESSION_OBJECT_SCHEMA: JsonSchema = { type: 'object', additionalProperties: true };
+
+async function sendProgress(server: McpServer, ctx: ServerContext, progress: number, total: number, message: string): Promise<void> {
+  const token = ctx.mcpReq._meta?.['progressToken'];
+  if (typeof token !== 'string' && typeof token !== 'number') return;
+  try {
+    await server.server.notification(
+      { method: 'notifications/progress', params: { progressToken: token, progress, total, message } },
+      { relatedRequestId: ctx.mcpReq.id },
+    );
+  } catch {
+    // Progress is a courtesy to the host's user; a client that drops it never decides whether the write is made.
+  }
+}
+
+function runSessionCommit(
+  server: McpServer,
+  params: Structured,
+  ctx: ServerContext,
+  runtime: ToolRuntime,
+  waitSeconds: number | undefined,
+): Promise<CallToolResult | InputRequiredResult> {
+  const id = typeof params['session'] === 'string' ? params['session'] : '';
+  const { session } = runtime;
+  return confirmRound(
+    server,
+    ctx,
+    runtime,
+    {
+      name: 'session.commit',
+      params,
+      prepare: () => prepareConfirmed(session, 'session.commit'),
+      check: () => session.agentSessions.check(id),
+      summary: () => {
+        const diff = session.agentSessions.diff(id);
+        return diff.ok ? sessionSummary(diff.value) : `commit agent session ${id}`;
+      },
+      apply: async (bound) => {
+        try {
+          const outcome = await session.agentSessions.commit(id, bound.turnId, (done, total) => {
+            void sendProgress(server, ctx, done, total, `committing staged changes (${done}/${total})`);
+          });
+          if (!outcome.ok) return sessionError(outcome.error);
+          return structured({ status: 'committed', written: true, ...outcome.value });
+        } catch (error) {
+          return failed('session.commit', error, session);
+        }
+      },
+    },
+    waitSeconds,
+  );
+}
+
+/** The five session tools. They are server-owned because the overlay is a property of this process, not a harness tool of the project. */
+function registerAgentSessionTools(server: McpServer, runtime: ToolRuntime, waitSeconds: number | undefined): readonly string[] {
+  const writeNote = ' Sessions are held in memory only and end with this server.';
+  if (runtime.session.allowWrites) server.registerTool(
+    'session.open',
+    {
+      description: `Open a staged unit of work for an external agent. Writes made with the returned session id change only the overlay until session.commit.${writeNote}`,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: passThrough(SESSION_OPEN_SCHEMA),
+      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+    },
+    async (args: Structured) => {
+      const purpose = args?.['purpose'];
+      const opened = runtime.session.agentSessions.open(typeof purpose === 'string' ? purpose : '');
+      return opened.ok ? structured(opened.value) : sessionError(opened.error);
+    },
+  );
+  server.registerTool(
+    'session.status',
+    {
+      description: 'Read an agent session: its purpose, age, staged write count, limits and current commit conflicts.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: passThrough(SESSION_HANDLE_SCHEMA),
+      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+    },
+    async (args: Structured) => {
+      const id = args?.['session'];
+      const status = runtime.session.agentSessions.status(typeof id === 'string' ? id : '');
+      return status.ok ? structured({ ...status.value }) : sessionError(status.error);
+    },
+  );
+  server.registerTool(
+    'session.diff',
+    {
+      description: 'Read the staged changeset of an agent session: word-level document diffs, binder moves and renames, codex changes, notes and metadata.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: passThrough(SESSION_DIFF_SCHEMA),
+      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+    },
+    async (args: Structured) => {
+      const id = args?.['session'];
+      const diff = runtime.session.agentSessions.diff(typeof id === 'string' ? id : '', typeof args?.['doc'] === 'string' ? args['doc'] : undefined);
+      return diff.ok ? structured({ ...diff.value }) : sessionError(diff.error);
+    },
+  );
+  if (runtime.session.allowWrites) server.registerTool(
+    'session.commit',
+    {
+      description: 'Requires user confirmation. Commit every write staged in an agent session as one reviewed change: one confirmation, one save and one undo group.',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      inputSchema: passThrough(SESSION_HANDLE_SCHEMA),
+      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+    },
+    async (args: Structured, ctx: ServerContext) => runSessionCommit(server, args ?? {}, ctx, runtime, waitSeconds),
+  );
+  if (runtime.session.allowWrites) server.registerTool(
+    'session.discard',
+    {
+      description: 'Discard an agent session and every write staged in it. Nothing was ever written to the project folder.',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      inputSchema: passThrough(SESSION_HANDLE_SCHEMA),
+      outputSchema: passThrough(SESSION_OBJECT_SCHEMA),
+    },
+    async (args: Structured) => {
+      const id = args?.['session'];
+      const discarded = runtime.session.agentSessions.discard(typeof id === 'string' ? id : '');
+      return discarded.ok ? structured(discarded.value) : sessionError(discarded.error);
+    },
+  );
+  return runtime.session.allowWrites ? ['session.open', 'session.status', 'session.diff', 'session.commit', 'session.discard'] : ['session.status', 'session.diff'];
+}
+
 /**
  * The picture reads this server registers itself, beside the registry (`pictures.ts`): their own descriptions, their own size checks
  * and their image blocks are that module's. The registry has rows for the same names now, so a row here would be registered a second
@@ -752,11 +917,14 @@ export function registerCaotangTools(server: McpServer, runtime: ToolRuntime, ro
       {
         description: exposure.description,
         annotations: exposure.annotations,
-        inputSchema: advertisedInput(listing.schema),
+        inputSchema: advertisedInput(schemaWithSession(listing.schema, runtime.session.allowWrites)),
         ...(listing.resultSchema === undefined ? {} : { outputSchema: advertisedOutput(listing.resultSchema, listing.name) }),
       },
       async (args: Structured, ctx: ServerContext): Promise<CallToolResult | InputRequiredResult> => {
-        const params: Structured = args ?? {};
+        const given: Structured = args ?? {};
+        const sessionId = typeof given['session'] === 'string' ? given['session'] : undefined;
+        const params: Structured = { ...given };
+        delete params['session'];
         // A timeline batch that was only partly saved leaves the folder and this copy out of step, so nothing more is written: the
         // refusal comes before the check and before any question, because no later write would be safe to make (timeline.md §9.2).
         const partway = runtime.session.writtenPartway;
@@ -766,6 +934,19 @@ export function registerCaotangTools(server: McpServer, runtime: ToolRuntime, ro
             message: `"${listing.name}" was not made: an earlier timeline batch was only partly saved, so the project folder and this server's copy may not agree. ${partway} Nothing was written.`,
             correctiveHint: 'restart caotang-mcp and read the project again before making another change',
             target: listing.name,
+          });
+        }
+        if (sessionId !== undefined) {
+          const outcome = runtime.session.agentSessions.call(sessionId, listing.name, params, newId('cmd'));
+          return toCallResult(outcome);
+        }
+        if ((listing.risk === 'write-auto' || listing.risk === 'write-confirm') && !runtime.session.allowDirectWrites) {
+          return refusal({
+            code: 'permission-denied',
+            message: `"${listing.name}" did not run: direct writes are off, so an external change must be staged in an agent session and committed once. Nothing was written.`,
+            target: listing.name,
+            risk: listing.risk,
+            correctiveHint: 'call session.open, repeat the write with its session id, inspect session.diff, then call session.commit; direct writes are available only when the server is started with --direct-writes',
           });
         }
         if (listing.risk === 'write-confirm' && listing.name === 'timeline.edit') {
@@ -782,5 +963,6 @@ export function registerCaotangTools(server: McpServer, runtime: ToolRuntime, ro
     );
     registered.push(listing.name);
   }
+  registered.push(...registerAgentSessionTools(server, runtime, waitSeconds));
   return registered;
 }

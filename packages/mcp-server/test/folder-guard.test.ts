@@ -21,7 +21,7 @@ const MARKER = 'A line another program wrote while the server was running.\n';
 async function openSeeded(label: string, now?: () => Date): Promise<{ root: string; session: ProjectSession }> {
   const root = tempDir(label);
   await seedProject(root, 'Guarded Book');
-  return { root, session: await openProject({ root, allowWrites: true, ...(now === undefined ? {} : { now }) }) };
+  return { root, session: await openProject({ root, allowWrites: true, allowDirectWrites: true, ...(now === undefined ? {} : { now }) }) };
 }
 
 describe('a save refuses to overwrite a document another program edited', () => {
@@ -215,7 +215,7 @@ describe('the copy a save checks against is the folder as it was when the server
     await session.close();
     appendFileSync(join(root, DOC_PATH), MARKER);
 
-    const reopened = await openProject({ root, allowWrites: true });
+    const reopened = await openProject({ root, allowWrites: true, allowDirectWrites: true });
     try {
       await reopened.callDirect('meta.set', 'call-reopen', { targets: [LANDING], status: 'final' }, 'turn-reopen');
       expect(reopened.state.documents.get(LANDING)?.body).toContain(MARKER.trim());

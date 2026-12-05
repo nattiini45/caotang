@@ -123,6 +123,10 @@ describe('a listed tool', () => {
     expect(tools.length).toBeGreaterThan(10);
     for (const tool of tools) {
       const row = listing.find((item) => item.name === tool.name);
+      if (tool.name.startsWith('session.')) {
+        expect(tool.outputSchema, tool.name).toEqual({ type: 'object', additionalProperties: true });
+        continue;
+      }
       expect(tool.outputSchema, tool.name).toEqual(outputEnvelopeOf(tool.name, row?.resultSchema as Json));
     }
   });
