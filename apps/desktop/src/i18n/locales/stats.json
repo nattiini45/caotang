@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 5978,
-      "translated": 5978,
+      "total": 5989,
+      "translated": 5989,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -12,6 +12,17 @@
     }
   },
   "catalogues": {
+    "chunks/hall-chooser": {
+      "de": {
+        "total": 11,
+        "translated": 11,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 0,
+        "completion": 100
+      }
+    },
     "chunks/settings": {
       "de": {
         "total": 683,

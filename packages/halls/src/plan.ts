@@ -24,6 +24,11 @@ export interface HallPlan {
   readonly instructionsSkipped: boolean;
   /** Rules the preview offers as one-click suggestions; the apply never writes them (H3). */
   readonly offeredRules: readonly StarterRule[];
+  /**
+   * The title of the page the starter asks the writer to read first, so the caller can open it once the apply has made it (halls.md §2).
+   * Absent for a starter with no `startHere`.
+   */
+  readonly startHereTitle?: string;
 }
 
 export type HallPlanResult = { readonly ok: true; readonly plan: HallPlan } | { readonly ok: false; readonly message: string };
@@ -57,8 +62,9 @@ export function planHallApply(hall: HallDefinition, starterId: string | undefine
     }
   };
   walk(starter.skeleton ?? [], undefined);
-  if (starter.startHere !== undefined) {
-    nodes.push({ type: 'document', title: text(starter.startHere.title), place: 'research', body: text(starter.startHere.body) });
+  const startHereTitle = starter.startHere === undefined ? undefined : text(starter.startHere.title);
+  if (starter.startHere !== undefined && startHereTitle !== undefined) {
+    nodes.push({ type: 'document', title: startHereTitle, place: 'research', body: text(starter.startHere.body) });
   }
 
   const vocabulary = [
@@ -100,5 +106,8 @@ export function planHallApply(hall: HallDefinition, starterId: string | undefine
         }
       : {}),
   };
-  return { ok: true, plan: { params, fellBack, instructionsSkipped, offeredRules: starter.rules ?? [] } };
+  return {
+    ok: true,
+    plan: { params, fellBack, instructionsSkipped, offeredRules: starter.rules ?? [], ...(startHereTitle === undefined ? {} : { startHereTitle }) },
+  };
 }

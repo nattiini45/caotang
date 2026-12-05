@@ -19,7 +19,7 @@ test('the German storage warning leaves the empty editor heading readable at 390
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
-  await page.locator('.new-project input').fill('Harbour Notes');
+  await page.locator('.new-project > label > input').fill('Harbour Notes');
   await page.locator('.new-project button[type="submit"]').click();
   const banner = page.getByTestId('storage-banner');
   const heading = page.getByRole('heading', { name: 'Kein Dokument geöffnet', exact: true });

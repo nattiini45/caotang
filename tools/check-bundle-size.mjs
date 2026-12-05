@@ -455,7 +455,15 @@ export const BUDGET = {
   // Twine format-aware and published-HTML imports (#285), measured at 9,616,422 bytes on the merge with W-3:
   // the format strippers, archive reader and preview mapping ride in the dialogue/import-preview on-use chunks. That fits inside
   // W-3's ceiling, and the first load stays 1,118,993 bytes gzip under its fixed ceiling. [bundle-raise rule 2026-12-03]
-  totalJs: 9_683_000,
+  // The hall chooser (halls.md §5.3, #418) measured at 9,691,500 bytes with its review fixes: the `hall-chooser-lazy` chunk (6,773 B raw)
+  // holds the chips, its own catalogue and the one `hall.apply` its create commits, and it reads a definition through `app/hall-model.ts`,
+  // the reader the shells' live order already uses, so there is one definition reader and not two (that reader's parser is in the shared
+  // `src` chunk). Optimisations tried first: the chooser and its apply are one chunk behind one lazy import (two chunks cost 4.5 kB more
+  // and each needed the parser); the definition reader is shared with the shells rather than copied; the stylesheet travels with the chunk,
+  // so the entry stylesheet does not move; and hall definitions are fetched assets, so no definition is in any chunk. The first load is
+  // 1,124,904 B gzip on main and 1,125,079 B with the chooser, under its fixed ceiling of 1,127,000. The ceiling is the measurement plus
+  // about 1%. [bundle-raise rule 2026-12-04]
+  totalJs: 9_786_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
@@ -463,7 +471,11 @@ export const BUDGET = {
    */
   // `window-manager` is the windowed desktop (window-manager.md §11): 59.7 kB raw measured at #986, capped at that plus about 10%.
   // W-2 (#987) adds the saved layout and the chunk now carries its own English catalogue (i18n.md §3.3): 66.7 kB raw, capped at that plus about 1%.
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400 },
+  // `hall-chooser-lazy` is the hall chooser (halls.md §5.3): the chips, its catalogue and the one `hall.apply` its create commits, 6,773 B
+  // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
+  // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared
+  // `src` chunk rather than in a second copy here; the cap is the measurement plus about 1%.
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

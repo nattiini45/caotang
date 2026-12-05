@@ -1,0 +1,57 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-04 23:10+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: pseudo-LOCALE\n"
+
+#: apps/desktop/src/halls/HallChooser.tsx
+msgid "A hall adds a binder skeleton, a few codex types and words for them, an export recipe and its own starting page. Nothing is ever removed, and you can change or remove it later."
+msgstr ""
+
+#: apps/desktop/src/halls/HallChooser.tsx
+msgid "Blank"
+msgstr ""
+
+#: apps/desktop/src/halls/HallChooser.tsx
+msgid "Its own starting points."
+msgstr ""
+
+#: apps/desktop/src/halls/HallChooser.tsx
+msgid "Nothing but the folder; every tool is there."
+msgstr ""
+
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
+#: apps/desktop/src/halls/apply-hall.ts
+msgid "Some of this hall's text is not in your project's language yet, so English was used there."
+msgstr ""
+
+#: apps/desktop/src/halls/HallChooser.tsx
+msgid "Starting point"
+msgstr ""
+
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
+#: apps/desktop/src/halls/apply-hall.ts
+msgid "The {hall} hall could not be read, so this project starts Blank. Everything else works as it always does."
+msgstr ""
+
+#: apps/desktop/src/halls/HallChooser.tsx
+msgid "The halls could not be read, so a Blank project is what this makes. Settings still works, and nothing is lost."
+msgstr ""
+
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
+#: apps/desktop/src/halls/apply-hall.ts
+msgid "This hall's starting points could not be read, so this project starts Blank. Everything else works as it always does."
+msgstr ""
+
+#. Interpolated values: hall is the hall's own id, as the definition file names it. The other sentences are whole on their own.
+#: apps/desktop/src/halls/apply-hall.ts
+msgid "This project already had agent instructions, so the hall's own were not written."
+msgstr ""
+
+#: apps/desktop/src/halls/hall-chooser-lazy.tsx
+#: apps/desktop/src/halls/HallChooser.tsx
+msgid "What are you writing?"
+msgstr ""
