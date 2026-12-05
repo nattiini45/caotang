@@ -493,8 +493,11 @@ function DocumentEditor({
       );
     return () => {
       alive = false;
-      // What the window brings back is the last range the writer was seen in, taken while they were in the document (#1039).
-      if (keepsCaret && range.current !== null) keptCarets.set(caretKey, range.current);
+      // What the window brings back is the last range the writer was seen in, taken while they were in the document (#1039). A
+      // writer who only ever typed left no range, so the editor's own caret answers there — the closing button's collapse is the
+      // one case that read is not the writer's, and that is the case the range covers.
+      const caret = range.current ?? (keepsCaret ? (mounted?.getCaret() ?? null) : null);
+      if (caret !== null) keptCarets.set(caretKey, caret);
       document.removeEventListener('selectionchange', rememberRange);
       // Teardown flushes the document's pending edit through the autosave (editor-engine §9).
       mounted?.destroy();
