@@ -285,7 +285,7 @@ export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult
       : codes.has('newer-format')
         ? 'sources.json was written by a newer Caotang and cannot be saved by this one.'
         : 'sources.json is read-only because saving it would drop a value this build cannot preserve.';
-    throw new SourceStorageError('read-only', message);
+    throw new SourceStorageError(codes.has('unpreservable-field') ? 'unpreservable' : 'read-only', message);
   }
   const text = serializeSourcesData(load, file);
   await rotateSources(fs, text, options.now ?? new Date());

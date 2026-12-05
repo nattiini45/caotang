@@ -128,6 +128,17 @@ describe('sources.json artifact storage', () => {
     await expect(saveSources(fs, result, result.file)).rejects.toThrow(/newer/);
   });
 
+  it('does not write anything when a read-only load meets a non-UTF-8 shelf', async () => {
+    const fs = new MemoryFs();
+    const damaged = Uint8Array.from([0xff, 0x00, 0x61]);
+    fs.files.set('sources.json', damaged);
+    const before = [...fs.files.keys()];
+    const result = await loadSources(fs, { readOnly: true });
+    expect(result.status).toBe('recovered');
+    expect([...fs.files.keys()]).toEqual(before);
+    expect(Array.from(await fs.readBytes('sources.json'))).toEqual(Array.from(damaged));
+  });
+
   it('keeps a non-UTF-8 shelf byte-exact and recovers without throwing', async () => {
     const fs = new MemoryFs();
     const damaged = Uint8Array.from([0xff, 0x00, 0x61]);
@@ -185,7 +196,7 @@ describe('sources.json artifact storage', () => {
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'loaded', writable: false });
     expect(result.notices[0]?.message).toMatch(/not a list/);
-    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'unpreservable' });
   });
 
   it('keeps a restored snapshot read-only when its shelf field is not a list', async () => {
