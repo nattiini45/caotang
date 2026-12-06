@@ -12,6 +12,7 @@ import { Trans } from '@lingui/react/macro';
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { BUILTIN_COMMANDS, menuQuery } from '@caotang/harness';
 import { canonical, caseFold } from '@caotang/codex';
+import type { ExternalResourceDescriptor } from '@caotang/mcp-client';
 import type { CommandChoice } from '../app/project-commands.js';
 import { contextKey, type ContextChoice } from '../app/context-choices.js';
 
@@ -23,8 +24,11 @@ import { formatCount } from './shared.js';
 
 export interface CommandComposerProps {
   readonly contextChoices?: readonly ContextChoice[];
+  /** Plain resources of healthy, enabled connected servers. Resource templates need their variables first and are not listed here. */
+  readonly resourceChoices?: readonly ExternalResourceDescriptor[];
   readonly documentPinLimitReached?: boolean;
   readonly onPin?: (choice: ContextChoice) => void;
+  readonly onResource?: (choice: ExternalResourceDescriptor) => void;
   readonly commands?: readonly CommandChoice[];
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -43,9 +47,10 @@ interface Completion {
   readonly key: string;
   readonly command?: CommandChoice;
   readonly context?: ContextChoice;
+  readonly resource?: ExternalResourceDescriptor;
 }
 
-export function CommandComposer({ value, onChange, onRun, placeholder, disabled, inputRef, commands = [], contextChoices = [], documentPinLimitReached = false, onPin }: CommandComposerProps): ReactNode {
+export function CommandComposer({ value, onChange, onRun, placeholder, disabled, inputRef, commands = [], contextChoices = [], resourceChoices = [], documentPinLimitReached = false, onPin, onResource }: CommandComposerProps): ReactNode {
   const listId = useId();
   const menu = useRef<HTMLDivElement>(null);
   const [composing, setComposing] = useState(false);
@@ -57,9 +62,13 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
   const mention = query === undefined ? /(?:^|\s)@([^\s@]*)$/u.exec(value) : null;
   const needle = mention?.[1] === undefined ? undefined : fold(mention[1]);
   const contextMatches = needle === undefined ? [] : contextChoices.filter((choice) => fold(choice.label).includes(needle) || fold(choice.id).includes(needle));
+  const resourceMatches = needle === undefined ? [] : resourceChoices.filter((choice) => fold(choice.name).includes(needle) || fold(choice.uri).includes(needle) || fold(choice.serverName).includes(needle));
   const matches: Completion[] = needle === undefined
     ? query === undefined ? [] : [...BUILTIN_COMMANDS, ...commands].filter((command) => command.name.startsWith(query)).map((command) => ({ key: command.name, command }))
-    : contextMatches.slice(0, 8).map((context) => ({ key: contextKey(context), context }));
+    : [
+      ...contextMatches.slice(0, 8).map((context) => ({ key: contextKey(context), context })),
+      ...resourceMatches.slice(0, 8).map((resource) => ({ key: `resource:${resource.serverKey}:${resource.uri}`, resource })),
+    ];
   const visible = !disabled && !composing && closedFor !== value && (matches.length > 0 || needle !== undefined);
   const active = (picked?.forText === value ? matches.find((choice) => choice.key === picked.name) : undefined) ?? matches[0];
   const optionId = (choice: Completion): string => `${listId}-${encodeURIComponent(choice.key)}`;
@@ -118,6 +127,9 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
     if (choice.context !== undefined) {
       onPin?.(choice.context);
       onChange(value.slice(0, value.length - (mention?.[1]?.length ?? 0) - 1));
+    } else if (choice.resource !== undefined) {
+      onResource?.(choice.resource);
+      onChange(value.slice(0, value.length - (mention?.[1]?.length ?? 0) - 1));
     } else if (choice.command !== undefined) onChange(`/${choice.command.name} `);
     inputRef.current?.focus();
   };
@@ -143,7 +155,7 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
         return;
       }
       if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (active.context !== undefined) {
+      if (active.context !== undefined || active.resource !== undefined) {
         event.preventDefault();
         complete(active);
         return;
@@ -173,7 +185,8 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
 
   const commandCount = matches.length;
   const shown = formatCount(matches.length);
-  const total = formatCount(contextMatches.length);
+  const totalCount = contextMatches.length + resourceMatches.length;
+  const total = formatCount(totalCount);
   const codexTypes: Readonly<Record<string, string>> = {
     character: t`Character`, location: t`Location`, object: t`Object`, lore: t`Lore`, subplot: t`Subplot`, other: t`Other`,
     source: t`Source`, term: t`Term`, authority: t`Authority`,
@@ -201,6 +214,11 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
         {choice.context === undefined ? null : <>
           <span className="command-name"><bdi>{choice.context.label}</bdi></span>
           <span className="command-description">{choice.context.kind === 'doc' ? t`Document` : t`Codex`} · <bdi>{choice.context.kind === 'doc' ? choice.context.path.join(' / ') : codexTypes[choice.context.entryType] ?? choice.context.entryType}</bdi></span>
+        </>}
+        {choice.resource === undefined ? null : <>
+          <span className="command-name"><bdi>{choice.resource.name}</bdi></span>
+          <span className="command-description">{t`External resource`} · <bdi>{choice.resource.serverName}</bdi></span>
+          <span className="command-description"><bdi>{choice.resource.uri}</bdi></span>
         </>}
       </li>
     ))}
@@ -240,7 +258,7 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
             <div role="status">
               {matches.length === 0 ? <p><Trans>No readable context matches. Refine the name, or press Escape to keep this as text.</Trans></p> : null}
               {documentPinLimitReached ? <p><Trans>Three documents are pinned. Remove a document pin to choose another document.</Trans></p> : null}
-              {contextMatches.length > matches.length ? <p><Trans>Showing {shown} of {total} matches. Type more to narrow the list.</Trans></p> : null}
+              {totalCount > matches.length ? <p><Trans>Showing {shown} of {total} matches. Type more to narrow the list.</Trans></p> : null}
             </div>
             {matches.length === 0 ? null : <p><Trans>Up and Down choose. Enter or Tab pins. Escape keeps the text.</Trans></p>}
           </div>}

@@ -34,6 +34,7 @@ export type UntrustedSource =
   | { readonly kind: 'session-history' }
   | { readonly kind: 'session-summary'; readonly external: boolean }
   | { readonly kind: 'mcp-result'; readonly serverName: string; readonly toolName: string }
+  | { readonly kind: 'mcp-resource'; readonly serverName: string; readonly uri: string }
   | { readonly kind: 'mcp-description'; readonly serverName: string; readonly toolName: string }
   | { readonly kind: 'project-file'; readonly file: string }
   /** A note a hook added to a tool result (hooks.md §4): the writer's words plus what the check found in the project. */
@@ -68,6 +69,8 @@ export function sourceLabel(source: UntrustedSource): string {
       return labelOf(`mcp:${source.serverName}/${source.toolName}`);
     case 'mcp-description':
       return labelOf(`mcp-description:${source.serverName}/${source.toolName}`);
+    case 'mcp-resource':
+      return labelOf(`mcp-resource:${source.serverName}/${source.uri}`);
     case 'project-file':
       return labelOf(`project:${source.file}`);
     case 'hook':

@@ -221,6 +221,36 @@ describe('planResume', () => {
     expect(planResume([{ t: 'turn.end', seq: 0 }, 7], project({}))).toMatchObject({ ok: false, reason: 'schema' });
   });
 
+  it('replays writer-attached resources and refuses malformed rows', () => {
+    const attachment = {
+      untrusted: true,
+      source: { serverKey: 's_AAAAAAAAAA', serverName: 'Story Bible', uri: 'wiki://bible/mara' },
+      mimeType: 'text/markdown',
+      text: 'Mara keeps the spare key.',
+      tokens: 12,
+    };
+    const withAttachment = { ...start, attachments: [attachment] } as RunEventDraft;
+    const verdict = planResume(log(withAttachment, user), project({}));
+    expect(verdict).toMatchObject({ ok: true });
+    if (verdict.ok) expect(verdict.replay.attachments).toEqual([attachment]);
+
+    const malformed: readonly Record<string, unknown>[] = [
+      { ...attachment, untrusted: false },
+      { ...attachment, tokens: -1 },
+      { ...attachment, tokens: 1.5 },
+      { ...attachment, text: 42 },
+      { ...attachment, mimeType: 7 },
+      { ...attachment, source: { ...attachment.source, serverKey: 3 } },
+      { ...attachment, source: { ...attachment.source, serverName: '' } },
+      { ...attachment, source: { ...attachment.source, uri: null } },
+    ];
+    for (const row of malformed) {
+      expect(planResume(log({ ...start, attachments: [row] } as unknown as RunEventDraft), project({})), JSON.stringify(row)).toMatchObject({ ok: false, reason: 'schema' });
+    }
+    expect(planResume(log({ ...start, attachments: Array.from({ length: 9 }, () => attachment) } as unknown as RunEventDraft), project({}))).toMatchObject({ ok: false, reason: 'schema' });
+    expect(planResume(log({ ...start, attachments: attachment } as unknown as RunEventDraft), project({}))).toMatchObject({ ok: false, reason: 'schema' });
+  });
+
   it('replays loaded-skill snapshots and rejects malformed or duplicate entries', () => {
     const skill = { name: 'style', body: 'Write plainly.', pin: 'a'.repeat(64), allowedTools: ['doc.read'] };
     const saved: RunEventDraft = { t: 'skills.loaded', turnId: 't1', skills: [skill] };
