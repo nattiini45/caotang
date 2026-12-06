@@ -13,6 +13,7 @@ import type { HarnessOptions } from '@caotang/harness';
 
 import { createProject, createNativeProject, type Opened } from './lifecycle.js';
 import { pickNativeFolder } from './native-folders.js';
+import { shadowOf } from './persistence-plan.js';
 import { searchHomeHelp } from './home-help.js';
 import { ProjectSession } from './session.js';
 import type { HallChoice } from '../halls/hall-chooser-lazy.js';
@@ -31,18 +32,22 @@ export interface HomeAgentActions {
 const text = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const failed = (tool: HomeToolName, error: unknown) => err(refusal('io-error', `The action did not finish: ${text(error)}. Nothing was written.`, { target: tool }));
 
-function value(data: ToolValue['data'], summary: string, recordEffect: () => void): ToolValue {
-  recordEffect();
+function value(data: ToolValue['data'], summary: string, recordEffect?: () => void): ToolValue {
+  recordEffect?.();
   return { data, summary, affected: [] };
 }
 
 /** The async ports the restricted home harness wires. Every setup action has already been confirmed by its card before it reaches here. */
 function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: () => HomeAgentActions): HarnessOptions['asyncPorts'] {
   return {
-    'help.search': async (params, context) => {
+    'help.search': async (params) => {
       const query = typeof params['query'] === 'string' ? params['query'] : '';
       const limit = typeof params['limit'] === 'number' ? params['limit'] : 3;
-      return ok(value({ query, answers: [...await searchHomeHelp(query, limit)] }, `searched the guide for “${query}”`, context.recordEffect));
+      try {
+        return ok(value({ query, answers: [...await searchHomeHelp(query, limit)] }, `searched the guide for “${query}”`));
+      } catch (error) {
+        return failed('help.search', error);
+      }
     },
     'setup.openProviderSettings': async (_params, context) => {
       try {
@@ -121,7 +126,7 @@ export function createHomeAgentSession(runtimeStore: RuntimeStore, homeStore: Ru
     store: homeStore,
     projectId: HOME_AGENT_PROJECT_ID,
     state,
-    shadow: null,
+    shadow: shadowOf(state),
     agentHarness: {
       additionalEntries: homeToolEntries(),
       onlyTools: HOME_SURFACE,

@@ -123,6 +123,7 @@ export function HomeAgentPanel({ store, services, actions, onClose }: HomeAgentP
     <LazyBoundary label={t`Provider setup`} variant="notice">
       <ProviderSetup
         providers={services.providers}
+        autoFocus={false}
         onDone={(view) => {
           void services.providers.activate(view.id).then(() => refreshProviders((version) => version + 1)).catch(() => undefined);
         }}

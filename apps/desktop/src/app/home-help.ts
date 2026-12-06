@@ -1,6 +1,6 @@
 /**
  * The home agent's help retrieval (window-manager.md §7): the user guide bundled with the app, searched locally.
- * The guide files are emitted as assets and read from the app’s own origin when the tool is used, so first load carries neither guide. No project or key is read. The guide is Markdown; a section is one heading and the text up to the next heading.
+ * The guide files are emitted as assets and read from the app’s own origin when the tool is used, so first load carries neither guide. No project or key is read. The guide is Markdown; each section keeps its heading and is indexed as passage-sized pieces, so a long section stays searchable to its end.
  */
 
 import { uiLocale } from '../i18n/format-locale.js';
@@ -17,7 +17,43 @@ interface Section {
   readonly words: ReadonlySet<string>;
 }
 
-const MAX_SECTION_CHARS = 1800;
+const MAX_PIECE_CHARS = 1200;
+
+function chunksOf(text: string): readonly string[] {
+  const pieces: string[] = [];
+  let rest = text.trim();
+  while (rest.length > MAX_PIECE_CHARS) {
+    const window = rest.slice(0, MAX_PIECE_CHARS + 1);
+    let cut = window.lastIndexOf('. ');
+    if (cut < MAX_PIECE_CHARS * 0.45) cut = window.lastIndexOf('; ');
+    if (cut < MAX_PIECE_CHARS * 0.45) cut = window.lastIndexOf(', ');
+    if (cut < MAX_PIECE_CHARS * 0.45) cut = window.lastIndexOf(' ');
+    if (cut < MAX_PIECE_CHARS * 0.45) cut = MAX_PIECE_CHARS;
+    const end = cut === MAX_PIECE_CHARS ? cut : cut + 1;
+    pieces.push(rest.slice(0, end).trimEnd());
+    rest = rest.slice(end).trimStart();
+  }
+  if (rest !== '') pieces.push(rest);
+  return pieces;
+}
+
+/** Passage-sized pieces of one section: blank-line blocks where they fit, otherwise lines and sentence chunks, all under the section's heading. */
+function piecesOf(text: string): readonly string[] {
+  const pieces: string[] = [];
+  for (const block of text.split(/\n\s*\n/).map((part) => part.trim()).filter((part) => part !== '')) {
+    if (block.length <= MAX_PIECE_CHARS) {
+      pieces.push(block);
+      continue;
+    }
+    const lines = block.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+    if (lines.length > 1) {
+      for (const line of lines) pieces.push(...chunksOf(line));
+    } else {
+      pieces.push(...chunksOf(block));
+    }
+  }
+  return pieces;
+}
 
 function sectionsOf(markdown: string): readonly Section[] {
   const rows: Section[] = [];
@@ -27,8 +63,10 @@ function sectionsOf(markdown: string): readonly Section[] {
   const close = (): void => {
     const text = lines.join('\n').trim();
     if (text === '') return;
-    const words = new Set(`${heading}\n${text}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1));
-    rows.push({ heading, text: text.length > MAX_SECTION_CHARS ? `${text.slice(0, MAX_SECTION_CHARS).trimEnd()}…` : text, words });
+    for (const piece of piecesOf(text)) {
+      const words = new Set(`${heading}\n${piece}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1));
+      rows.push({ heading, text: piece, words });
+    }
   };
   for (const line of markdown.split('\n')) {
     const match = /^(#{1,3})\s+(.+?)\s*$/.exec(line);
@@ -101,5 +139,12 @@ export async function searchHomeHelp(query: string, limit = 3, loadGuide: GuideL
     return { heading: section.heading, text: section.text, score };
   }).filter((section) => section.score > 0);
   scored.sort((a, b) => b.score - a.score || a.heading.localeCompare(b.heading));
-  return scored.slice(0, Math.max(1, Math.min(5, Math.trunc(limit))));
+  const distinct: HelpAnswer[] = [];
+  const headings = new Set<string>();
+  for (const answer of scored) {
+    if (headings.has(answer.heading)) continue;
+    headings.add(answer.heading);
+    distinct.push(answer);
+  }
+  return distinct.slice(0, Math.max(1, Math.min(5, Math.trunc(limit))));
 }

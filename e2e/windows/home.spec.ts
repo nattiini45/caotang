@@ -40,6 +40,9 @@ test('without a project the desktop holds the Projects window beside the home ag
   await expect(projects).toHaveAttribute('aria-roledescription', 'window');
   await expect(projects.getByLabel('Project name')).toBeVisible();
   await expect(projects).toHaveAttribute('data-focused', '');
+  await expect(agent.getByRole('heading', { name: 'Add a provider' })).toBeVisible();
+  // The inline provider setup must not move focus to the agent when it finishes loading.
+  await expect(projects).toHaveAttribute('data-focused', '');
   const projectsBox = await projects.boundingBox();
   const agentBox = await agent.boundingBox();
   if (projectsBox === null || agentBox === null) throw new Error('no box');
@@ -72,26 +75,28 @@ test('the home agent answers without a key and creates a project only after appr
   // The settled turn renders before its asynchronous session write finishes; wait for the row itself before reloading.
   await expect.poll(async () => page.evaluate(async () => {
     const databases = await indexedDB.databases();
-    if (!databases.some((database) => database.name === 'caotang-app')) return 0;
-    return await new Promise<number>((resolve, reject) => {
+    if (!databases.some((database) => database.name === 'caotang-app')) return [0, -1];
+    return await new Promise<number[]>((resolve, reject) => {
       const request = indexedDB.open('caotang-app');
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains('agentSessions')) {
+        if (!db.objectStoreNames.contains('agentSessions') || !db.objectStoreNames.contains('projects')) {
           db.close();
-          resolve(0);
+          resolve([0, -1]);
           return;
         }
-        const count = db.transaction('agentSessions', 'readonly').objectStore('agentSessions').count();
-        count.onsuccess = () => {
+        const tx = db.transaction(['agentSessions', 'projects'], 'readonly');
+        const sessions = tx.objectStore('agentSessions').count();
+        const projects = tx.objectStore('projects').count();
+        tx.oncomplete = () => {
           db.close();
-          resolve(count.result);
+          resolve([sessions.result, projects.result]);
         };
-        count.onerror = () => reject(count.error);
+        tx.onerror = () => reject(tx.error);
       };
     });
-  })).toBe(1);
+  })).toEqual([1, 0]);
 
   await page.reload();
   await expect(agent).toContainText('The demo searched the bundled guide');

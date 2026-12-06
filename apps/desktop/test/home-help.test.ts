@@ -20,7 +20,13 @@ describe('searchHomeHelp', () => {
   it('bounds the number and size of answers', async () => {
     const answers = await searchHomeHelp('agent project export settings', 2, loadGuide);
     expect(answers.length).toBeLessThanOrEqual(2);
-    for (const answer of answers) expect(answer.text.length).toBeLessThanOrEqual(1801);
+    for (const answer of answers) expect(answer.text.length).toBeLessThanOrEqual(1200);
+  });
+
+  it('finds the Windows instructions deep in their long guide sections', async () => {
+    const answers = await searchHomeHelp('How do I turn on the Windows interface?', 3, loadGuide);
+    expect(answers.length).toBeGreaterThan(0);
+    expect(answers.some((answer) => answer.text.includes('Turn on **Windows** in Settings › Appearance › Modern interface'))).toBe(true);
   });
 
   it('answers nothing for punctuation only', async () => {
