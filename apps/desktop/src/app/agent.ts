@@ -817,7 +817,7 @@ export class AgentController {
       case 'plan':
         // An app-built plan makes no planner call, so it cannot carry the writer's attachments: the chips stay for the next request.
         void this.submitPlan(resolved.intent, resolved.plan, { command: resolved.command, contextOverrides: choices });
-        return { kind: 'sent', attachmentsConsumed: false };
+        return attachments.length === 0 ? { kind: 'sent' } : { kind: 'sent', attachmentsConsumed: false };
       case 'ask':
         this.commandNote = { kind: 'ask', title: resolved.message, lines: resolved.candidates ?? [] };
         this.bump();
@@ -898,7 +898,7 @@ export class AgentController {
       }));
       const result = this.runMacro(command.macro.id, values, contextOverrides);
       // A macro replays a fixed plan without a planner call, so attachments are not consumed: the chips stay for the next request.
-      return result.started ? { kind: 'sent', attachmentsConsumed: false } : keep(result.problem);
+      return result.started ? (attachments.length === 0 ? { kind: 'sent' } : { kind: 'sent', attachmentsConsumed: false }) : keep(result.problem);
     }
     void this.runPrompt(command, args.values, contextOverrides, attachments);
     return { kind: 'sent' };

@@ -386,7 +386,8 @@ export function AgentPanel({
     if (outcome.kind === 'kept') return;
     if (outcome.kind === 'sent') {
       updateContext({});
-      setResources([]);
+      // A plan or macro makes no planner call, so it cannot carry the attachments: the chips stay for the next request (extensibility §8).
+      if (outcome.attachmentsConsumed !== false) setResources([]);
     }
     setIntent('');
     setOldInstruction(null);
