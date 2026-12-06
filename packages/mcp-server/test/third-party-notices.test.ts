@@ -13,6 +13,7 @@ import {
   BUNDLED_ASSETS,
   bundledAssetNotices,
   describePackage,
+  externalPackages,
   ELECTED_LICENSES,
   generateNotices,
   NOTICES_FILE,
@@ -79,5 +80,26 @@ describe('THIRD-PARTY-NOTICES.md', () => {
 
   it('leaves jszip elected under MIT', () => {
     expect(ELECTED_LICENSES.jszip).toBe('MIT');
+  });
+
+  it('leaves an optional package out when its platform package is not installed', () => {
+    const path = mkdtempSync(join(tmpdir(), 'notices-optional-'));
+    try {
+      writeFileSync(join(path, 'package.json'), JSON.stringify({ name: 'present', version: '1.0.0', license: 'MIT', optionalDependencies: { 'present-linux-arm64': '1.0.0' } }));
+      const tree = [
+        {
+          dependencies: {
+            present: {
+              version: '1.0.0',
+              path,
+              dependencies: { 'present-linux-arm64': { version: '1.0.0', path: join(path, 'not-installed') } },
+            },
+          },
+        },
+      ];
+      expect(externalPackages(tree).map((entry) => entry.name)).toEqual(['present']);
+    } finally {
+      rmSync(path, { recursive: true, force: true });
+    }
   });
 });

@@ -265,23 +265,32 @@ ${result.stdout ?? ''}${result.stderr ?? ''}`.trimEnd());
  */
 export function externalPackages(tree) {
   const found = new Map();
-  const visit = (dependencies) => {
+  const optionalNames = (path) => {
+    if (typeof path !== 'string' || !existsSync(join(path, 'package.json'))) return new Set();
+    return new Set(Object.keys(JSON.parse(readFileSync(join(path, 'package.json'), 'utf8')).optionalDependencies ?? {}));
+  };
+  const visit = (dependencies, parentPath, directOptional = false) => {
+    const optional = optionalNames(parentPath);
     for (const [name, dependency] of Object.entries(dependencies ?? {})) {
       let version = dependency.version;
       if (typeof version === 'string' && version.startsWith('link:') && VENDORED_WORKSPACE_PACKAGES.includes(name) && typeof dependency.path === 'string') {
         version = JSON.parse(readFileSync(join(dependency.path, 'package.json'), 'utf8')).version;
       }
-      if (typeof version === 'string' && !version.startsWith('link:') && typeof dependency.path === 'string') {
+      // pnpm list names every platform-specific optional dependency, installed or not, as an ordinary child. An uninstalled
+      // optional package is not in this build and has no package.json to describe; a missing required dependency still fails there.
+      const isOptional = directOptional || optional.has(name);
+      const shipped = typeof dependency.path === 'string' && (!isOptional || existsSync(dependency.path));
+      if (typeof version === 'string' && !version.startsWith('link:') && shipped) {
         const key = `${name}@${version}`;
         if (!found.has(key)) found.set(key, { name, version, path: dependency.path });
       }
-      visit(dependency.dependencies);
-      visit(dependency.optionalDependencies);
+      visit(dependency.dependencies, dependency.path);
+      visit(dependency.optionalDependencies, dependency.path, true);
     }
   };
   for (const project of tree) {
-    visit(project.dependencies);
-    visit(project.optionalDependencies);
+    visit(project.dependencies, project.path);
+    visit(project.optionalDependencies, project.path, true);
   }
   return [...found.values()].sort((a, b) => compareText(a.name, b.name) || compareText(a.version, b.version));
 }

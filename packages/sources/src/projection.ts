@@ -1,9 +1,21 @@
 /** The stored reading projection and its two reproducible text forms — sources-and-evidence.md §3.1. */
 
+export interface ProjectionTextItem {
+  /** The projection line this item belongs to. */
+  readonly line: number;
+  readonly text: string;
+  /** The item's box in page fractions, unrotated top-left origin. */
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
 export interface ProjectionPage {
   readonly width: number;
   readonly height: number;
   readonly lines: readonly string[];
+  readonly items?: readonly ProjectionTextItem[];
   readonly [key: string]: unknown;
 }
 
