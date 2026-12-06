@@ -65,6 +65,8 @@ import { assertSessionRecord, type SessionRecord } from '../sessions.js';
 
 export const RUNTIME_DB_NAME = 'caotang';
 /**
+ * 11: `sourceArtifacts` holds one byte row per source artifact file, so writes that do not touch the shelf do not rewrite its binary originals.
+ *
  * 6: `goalRuns` holds durable goal checkpoints and their conversation ownership.
  *
  * 5: `agentSessions` holds conversation metadata referencing settled runs. Upgrades
@@ -81,7 +83,8 @@ const CODEX_DETAILS_RUNTIME_DB_VERSION = 7;
 const CODEX_REFERENCES_RUNTIME_DB_VERSION = 8;
 const CODEX_RELATIONS_RUNTIME_DB_VERSION = 9;
 const CODEX_TYPES_RUNTIME_DB_VERSION = 10;
-export const MAX_RUNTIME_DB_VERSION = CODEX_TYPES_RUNTIME_DB_VERSION;
+const SOURCE_ARTIFACTS_RUNTIME_DB_VERSION = 11;
+export const MAX_RUNTIME_DB_VERSION = SOURCE_ARTIFACTS_RUNTIME_DB_VERSION;
 
 /** The manifest — structural truth, vocabulary, codex (§2). */
 export const PROJECT_STORE = 'projects';
@@ -138,6 +141,14 @@ export const AGENT_SESSION_STORE = 'agentSessions';
 export const AGENT_SESSION_PROJECT_INDEX = 'byProject';
 export const GOAL_RUN_STORE = 'goalRuns';
 export const GOAL_RUN_PROJECT_INDEX = 'byProject';
+
+/**
+ * One row per source artifact file (sources-and-evidence.md §2.2), keyed `[projectId, path]`. The bytes are their own rows so
+ * a structural commit or body save never rewrites a binary original it did not change.
+ */
+export const SOURCE_ARTIFACT_STORE = 'sourceArtifacts';
+/** Index for "every source artifact of project P". */
+export const SOURCE_ARTIFACT_PROJECT_INDEX = 'byProject';
 
 export interface ProjectRow {
   id: string;
@@ -202,6 +213,12 @@ export interface ProjectRow {
   agentFiles?: Record<string, string>;
   /** The agent files the load held back because their bytes are not UTF-8 text (`AgentFiles.unreadable`). */
   agentFilesUnreadable?: string[];
+}
+
+export interface SourceArtifactRow {
+  projectId: string;
+  path: string;
+  bytes: Uint8Array;
 }
 
 export interface DocumentRow {
@@ -575,9 +592,16 @@ interface RuntimeHandle {
   active: RuntimeStore;
   closed: boolean;
   upgrading?: Promise<unknown>;
+  deleting?: Map<string, Promise<unknown>>;
 }
 
 const runtimeHandles = new WeakMap<RuntimeStore, RuntimeHandle>();
+
+function createSourceArtifactStore(db: IDBDatabase): void {
+  if (db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) return;
+  const artifacts = db.createObjectStore(SOURCE_ARTIFACT_STORE, { keyPath: ['projectId', 'path'] });
+  artifacts.createIndex(SOURCE_ARTIFACT_PROJECT_INDEX, 'projectId', { unique: false });
+}
 
 function openRuntimeConnection(
   factory: IDBFactory,
@@ -693,17 +717,30 @@ function openRuntimeConnection(
 }
 
 function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, body: TransactionBody<T>): Promise<T> {
-  const connection = runtimeHandles.get(store);
-  if (connection?.upgrading !== undefined) {
-    return connection.upgrading.then(() => writeProjectTransaction(store, manifest, body));
-  }
   const minimum = manifest.formatVersion >= CODEX_TYPES_FORMAT_VERSION ? CODEX_TYPES_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_RELATIONS_FORMAT_VERSION ? CODEX_RELATIONS_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_REFERENCES_FORMAT_VERSION ? CODEX_REFERENCES_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_DETAILS_FORMAT_VERSION ? CODEX_DETAILS_RUNTIME_DB_VERSION : RUNTIME_DB_VERSION;
+  return transactionWithUpgrade(store, minimum, [PROJECT_STORE, DOCUMENT_STORE], body);
+}
+
+function transactionWithUpgrade<T>(
+  store: RuntimeStore,
+  minimum: number,
+  storeNames: string[],
+  body: TransactionBody<T>,
+  prepareUpgrade?: (db: IDBDatabase) => void,
+): Promise<T> {
+  const connection = runtimeHandles.get(store);
+  if (connection?.upgrading !== undefined) {
+    return connection.upgrading.then(
+      () => transactionWithUpgrade(store, minimum, storeNames, body, prepareUpgrade),
+      () => transactionWithUpgrade(store, minimum, storeNames, body, prepareUpgrade),
+    );
+  }
   const previousVersion = store.db.version;
   if (minimum === RUNTIME_DB_VERSION || previousVersion >= minimum) {
-    return transact(store.db, [PROJECT_STORE, DOCUMENT_STORE], 'readwrite', body);
+    return transact(store.db, storeNames, 'readwrite', body);
   }
   if (connection === undefined || connection.closed || connectionStates.get(store.db)?.state.kind !== 'open') {
     return Promise.reject(new RuntimeStoreStaleError());
@@ -714,6 +751,7 @@ function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, bod
       tx.abort();
       return;
     }
+    prepareUpgrade?.(tx.db);
     written = runTransaction(tx, body);
     void written.catch(() => {});
   }).then(async (next) => {
@@ -1282,6 +1320,73 @@ export function writeTaskFiles(store: RuntimeStore, projectId: string, files: Re
   });
 }
 
+function writeSourceFilesTransaction<T>(store: RuntimeStore, body: TransactionBody<T>): Promise<T> {
+  return transactionWithUpgrade(store, SOURCE_ARTIFACTS_RUNTIME_DB_VERSION, [PROJECT_STORE, SOURCE_ARTIFACT_STORE], body, createSourceArtifactStore);
+}
+
+/** The project's source artifact set, by path and as bytes. */
+export function readSourceFiles(store: RuntimeStore, projectId: string): Promise<Record<string, Uint8Array>> {
+  const upgrading = runtimeHandles.get(store)?.upgrading;
+  if (upgrading !== undefined) return upgrading.then(() => readSourceFiles(store, projectId), () => readSourceFiles(store, projectId));
+  if (!store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) {
+    // A database that has no artifact store cannot hold source artifacts, so a read must not write a schema migration.
+    return transact<Record<string, Uint8Array>>(store.db, [PROJECT_STORE], 'readonly', (tx, done, fail) => {
+      const request = tx.objectStore(PROJECT_STORE).get(projectId);
+      request.onsuccess = guarded(fail, () => {
+        if (request.result === undefined) fail(new ProjectNotFoundError(projectId));
+        else done({});
+      });
+    });
+  }
+  return transact<Record<string, Uint8Array>>(store.db, [PROJECT_STORE, SOURCE_ARTIFACT_STORE], 'readonly', (tx, done, fail) => {
+    const request = tx.objectStore(PROJECT_STORE).get(projectId);
+    request.onsuccess = guarded(fail, () => {
+      if (request.result === undefined) {
+        fail(new ProjectNotFoundError(projectId));
+        return;
+      }
+      const artifactsRequest = tx.objectStore(SOURCE_ARTIFACT_STORE).index(SOURCE_ARTIFACT_PROJECT_INDEX).getAll(projectId);
+      artifactsRequest.onsuccess = guarded(fail, () => {
+        done(Object.fromEntries((artifactsRequest.result as SourceArtifactRow[]).map((row) => [row.path, new Uint8Array(row.bytes)])));
+      });
+    });
+  });
+}
+
+/**
+ * Replaces the project's source artifact set with `files`, whole, in one transaction over its artifact rows.
+ * The module's own save rotates recovery generations, so a partial write would tear the set it is meant to protect.
+ */
+export function writeSourceFiles(store: RuntimeStore, projectId: string, files: Readonly<Record<string, Uint8Array>>): Promise<void> {
+  // Copy before the first asynchronous transaction step: bytes the caller mutates after this call must not be the bytes the write captures.
+  const copied = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, new Uint8Array(bytes)]));
+  return writeCopiedSourceFiles(store, projectId, copied);
+}
+
+function writeCopiedSourceFiles(store: RuntimeStore, projectId: string, copied: Readonly<Record<string, Uint8Array>>): Promise<void> {
+  const deleting = runtimeHandles.get(store)?.deleting?.get(projectId);
+  if (deleting !== undefined) return deleting.then(() => writeCopiedSourceFiles(store, projectId, copied), () => writeCopiedSourceFiles(store, projectId, copied));
+  return writeSourceFilesTransaction<void>(store, (tx, done, fail) => {
+    const projects = tx.objectStore(PROJECT_STORE);
+    const artifacts = tx.objectStore(SOURCE_ARTIFACT_STORE);
+    const request = projects.get(projectId);
+    request.onsuccess = guarded(fail, () => {
+      if (request.result === undefined) {
+        fail(new ProjectNotFoundError(projectId));
+        return;
+      }
+      const existingRequest = artifacts.index(SOURCE_ARTIFACT_PROJECT_INDEX).getAll(projectId);
+      existingRequest.onsuccess = guarded(fail, () => {
+        for (const row of existingRequest.result as SourceArtifactRow[]) {
+          if (!Object.hasOwn(copied, row.path)) artifacts.delete([projectId, row.path]);
+        }
+        for (const [path, bytes] of Object.entries(copied)) artifacts.put({ projectId, path, bytes } satisfies SourceArtifactRow);
+        done(undefined);
+      });
+    });
+  });
+}
+
 /**
  * Replaces the project's skills with `skills` (ProjectRow.skillFiles): one `put` of the project row, read and written in one
  * transaction. The manifest and the bodies are not touched, so a change to a skill does not restate the manuscript.
@@ -1475,11 +1580,18 @@ export function readBodySnapshots(store: RuntimeStore, projectId: string): Promi
   });
 }
 
-/** Drop a project and all of its documents, session lines, snapshots, runs and run events — one transaction, six stores. */
+/** Drop a project and all of its rows — one transaction over every store the project can use. */
 export function deleteProject(store: RuntimeStore, projectId: string): Promise<boolean> {
-  return transact<boolean>(
+  const connection = runtimeHandles.get(store);
+  if (connection?.upgrading !== undefined) return connection.upgrading.then(() => deleteProject(store, projectId), () => deleteProject(store, projectId));
+  const priorDelete = connection?.deleting?.get(projectId);
+  if (priorDelete !== undefined) return priorDelete.then(() => deleteProject(store, projectId), () => deleteProject(store, projectId));
+  const storeNames = [PROJECT_STORE, DOCUMENT_STORE, SESSION_STORE, SNAPSHOT_STORE, RUN_STORE, RUN_EVENT_STORE, AGENT_SESSION_STORE, GOAL_RUN_STORE];
+  const hasSourceArtifacts = store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE);
+  if (hasSourceArtifacts) storeNames.push(SOURCE_ARTIFACT_STORE);
+  const running = transact<boolean>(
     store.db,
-    [PROJECT_STORE, DOCUMENT_STORE, SESSION_STORE, SNAPSHOT_STORE, RUN_STORE, RUN_EVENT_STORE, AGENT_SESSION_STORE, GOAL_RUN_STORE],
+    storeNames,
     'readwrite',
     (tx, done, fail) => {
       const projects = tx.objectStore(PROJECT_STORE);
@@ -1500,6 +1612,13 @@ export function deleteProject(store: RuntimeStore, projectId: string): Promise<b
         agentSessionsRequest.onsuccess = guarded(fail, () => {
           for (const row of agentSessionsRequest.result as { sessionId: string }[]) agentSessions.delete([projectId, row.sessionId]);
         });
+        if (hasSourceArtifacts) {
+          const artifacts = tx.objectStore(SOURCE_ARTIFACT_STORE);
+          const artifactsRequest = artifacts.index(SOURCE_ARTIFACT_PROJECT_INDEX).getAll(projectId);
+          artifactsRequest.onsuccess = guarded(fail, () => {
+            for (const row of artifactsRequest.result as SourceArtifactRow[]) artifacts.delete([projectId, row.path]);
+          });
+        }
         const rowsRequest = documents.index(DOCUMENT_PROJECT_INDEX).getAll(projectId);
         const sessionsRequest = sessions.index(SESSION_PROJECT_INDEX).getAll(projectId);
         const snapshotsRequest = snapshots.index(SNAPSHOT_PROJECT_INDEX).getAll(projectId);
@@ -1547,4 +1666,15 @@ export function deleteProject(store: RuntimeStore, projectId: string): Promise<b
       });
     },
   );
+  if (connection !== undefined) {
+    const deletions = connection.deleting ?? new Map<string, Promise<unknown>>();
+    connection.deleting = deletions;
+    const deleting = running.finally(() => {
+      deletions.delete(projectId);
+      if (deletions.size === 0) delete connection.deleting;
+    });
+    deletions.set(projectId, deleting);
+    return deleting;
+  }
+  return running;
 }
