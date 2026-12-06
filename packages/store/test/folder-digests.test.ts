@@ -114,7 +114,11 @@ describe('the project files are the document, codex and source files, and nothin
     expect(isProjectFile('sources/s_0123456789.pdf')).toBe(true);
     expect(isProjectFile('sources/s_0123456789.text.json')).toBe(true);
     expect(isProjectFile('sources.json.corrupt-2026-12-05T12-00-00-000Z')).toBe(false);
+    expect(isProjectFile('sources.json.bak.4')).toBe(false);
     expect(isProjectFile('sources/readme.pdf')).toBe(false);
+    expect(isProjectFile('sources/s_0123456789.PDF')).toBe(false);
+    expect(isProjectFile('sources/s_012345678O.pdf')).toBe(false);
+    expect(isProjectFile('sources/nested/s_0123456789.pdf')).toBe(false);
     expect(isProjectFile(MANIFEST_FILE)).toBe(false);
     expect(isProjectFile(`exports/${KEPT}.md`)).toBe(false);
   });
