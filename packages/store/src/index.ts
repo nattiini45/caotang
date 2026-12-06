@@ -340,6 +340,7 @@ export {
   BUNDLE_EXTENSION,
   MissingManifestError,
   NestedManifestError,
+  SOURCES_FILE_NAME,
   UnsafeZipEntryError,
   ZIP_ENGINE,
   buildToc,
