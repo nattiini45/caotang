@@ -609,15 +609,54 @@ function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { reado
   };
 }
 
-/** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
+/** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. `files` carries a folder's exact source set, including shelf bytes that are not UTF-8. */
 function sourceArtifactSet(
   sourcesBytes: Uint8Array | undefined,
   sourceFiles: Readonly<Record<string, Uint8Array>>,
+  files: Readonly<Record<string, Uint8Array>> = {},
 ): Record<string, Uint8Array> {
   return {
     ...(sourcesBytes === undefined ? {} : { [SOURCES_FILE_NAME]: new Uint8Array(sourcesBytes) }),
     ...sourceFiles,
+    ...files,
   };
+}
+
+/** A root shelf recovery file: one numbered rotation or one damaged copy. */
+function isSourceRecoveryFile(path: string): boolean {
+  return /^sources\.json(?:\.bak\.[1-9]\d*|\.corrupt-.+)$/.test(path);
+}
+
+/**
+ * The source shelf files a project folder holds, byte-for-byte: the live shelf, its local recovery copies and the valid flat
+ * artifacts under `sources/` (sources-and-evidence.md §2.2). Names outside the source format are not project files and do not ride.
+ */
+async function folderSourceFiles(fs: ArtifactFs): Promise<Record<string, Uint8Array>> {
+  const files: Record<string, Uint8Array> = {};
+  for (const name of await fs.listFiles('')) {
+    if (name !== SOURCES_FILE_NAME && !isSourceRecoveryFile(name)) continue;
+    files[name] = await fs.readBytes(name);
+  }
+  if (await fs.exists('sources')) {
+    for (const name of await fs.listFiles('sources')) {
+      const path = `sources/${name}`;
+      if (isSourceArtifactPath(path)) files[path] = await fs.readBytes(path);
+    }
+  }
+  return files;
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) if (left[index] !== right[index]) return false;
+  return true;
+}
+
+/** Two byte-keyed source artifact sets are the same only when every name and byte matches. */
+function sameSourceFiles(left: Readonly<Record<string, Uint8Array>>, right: Readonly<Record<string, Uint8Array>>): boolean {
+  const leftNames = Object.keys(left);
+  if (leftNames.length !== Object.keys(right).length) return false;
+  return leftNames.every((path) => right[path] !== undefined && sameBytes(left[path]!, right[path]!));
 }
 
 /**
@@ -738,6 +777,8 @@ async function bundleOf(
 interface AdoptedSourceArtifacts {
   readonly sourcesBytes?: Uint8Array | undefined;
   readonly sourceFiles?: Readonly<Record<string, Uint8Array>>;
+  /** The whole source set as exact bytes, for a project read from a folder rather than a bundle. */
+  readonly files?: Readonly<Record<string, Uint8Array>>;
 }
 
 /**
@@ -766,7 +807,7 @@ export async function adopt(
   }
   // A bundle that carried a domain file gives the working copy its set before the session reads it, so the file the bundle
   // holds is the one the project opens with (coherence.md §3, §7, sources-and-evidence.md §2.2).
-  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.sourceFiles ?? {});
+  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.sourceFiles ?? {}, sourceArtifacts.files ?? {});
   if (coherence !== undefined || tasks !== undefined || Object.keys(sourceSet).length > 0) {
     // The project row must exist before its sets can be attached to it, so the state is written first; the session's own first
     // write then replaces the same row, and keeps the sets. The recurring tasks come
@@ -1011,6 +1052,7 @@ export async function openStored(
   load: { readonly notices: readonly string[]; readonly droppedFields: readonly string[]; readonly folderLog: readonly SessionRecord[] },
   assets: Readonly<Record<string, Uint8Array>>,
   artifactState?: ProjectState,
+  sourceFiles?: Readonly<Record<string, Uint8Array>>,
 ): Promise<Opened> {
   // The lease comes first, as an open takes it. A refusal propagates to the writer: the folder is not opened as a copy of a project another
   // tab has open.
@@ -1023,6 +1065,7 @@ export async function openStored(
       await writeProjectState(store, artifactState);
       state = artifactState;
     }
+    if (sourceFiles !== undefined) await writeSourceFiles(store, projectId, sourceFiles);
   } catch (error) {
     lease.release();
     throw error;
@@ -1245,11 +1288,12 @@ async function finishFolderOpen(
   // as a copy, which cannot be saved back into the folder. The folder's pictures go into the browser's copy as the project opens, so a
   // later open from the list (no folder) reads them too.
   const pictures = await folderPictures(root);
+  const sourceFiles = await folderSourceFiles(fs);
   const projectId = loaded.state.manifest.project.id;
   const nativeId = nativeFolderId(root);
   if (nativeId !== undefined) {
     const cache = await nativeRuntimeStore(nativeId);
-    const opened = await openStored(cache, projectId, root, { notices, droppedFields, folderLog }, pictures, loaded.state);
+    const opened = await openStored(cache, projectId, root, { notices, droppedFields, folderLog }, pictures, loaded.state, sourceFiles);
     try {
       await liveInItsFolder(opened, root, baselineText, digests);
       return { kind: 'opened', opened };
@@ -1259,7 +1303,9 @@ async function finishFolderOpen(
     }
   }
   const stored = (await listProjectIds(store)).includes(projectId) ? await readProjectState(store, projectId) : null;
-  const route = folderOpenRoute({ storedHasId: stored !== null, sameBook: stored !== null && sameBook(stored, loaded.state) });
+  const storedSources = stored === null ? null : await readSourceFiles(store, projectId);
+  const sameSources = storedSources !== null && sameSourceFiles(storedSources, sourceFiles);
+  const route = folderOpenRoute({ storedHasId: stored !== null, sameBook: stored !== null && sameBook(stored, loaded.state) && sameSources });
   // A stored copy that differs from the folder is not copied without a word: the writer is asked which version to keep (answerFolderDiffers).
   if (route === 'ask' && stored !== null) {
     return {
@@ -1274,6 +1320,7 @@ async function finishFolderOpen(
         notices,
         droppedFields,
         pictures,
+        sourceFiles,
         baselineText,
         digests,
       },
@@ -1283,7 +1330,7 @@ async function finishFolderOpen(
   const opened =
     route === 'own'
       ? await openStored(store, projectId, root, { notices, droppedFields, folderLog }, pictures)
-      : await adopt(store, loaded.state, folderLog, notices, droppedFields, root, pictures);
+      : await adopt(store, loaded.state, folderLog, notices, droppedFields, root, pictures, undefined, undefined, { files: sourceFiles });
   holdFolderCopy(opened.session, root, baselineText, digests);
   await rememberFolder(opened.session.projectId, root);
   await rememberHeldCopy(opened.session);
@@ -1306,6 +1353,8 @@ export interface FolderDiffers {
   readonly notices: readonly string[];
   readonly droppedFields: readonly string[];
   readonly pictures: Readonly<Record<string, Uint8Array>>;
+  /** The folder's source shelf files as exact bytes, read with the open. */
+  readonly sourceFiles: Readonly<Record<string, Uint8Array>>;
   /** The folder's `caotang.json` text and the digests of its files, as the open read them: the baseline a later save is checked against. */
   readonly baselineText: string;
   readonly digests: ReadonlyMap<string, string>;
@@ -1333,7 +1382,7 @@ export interface FolderDiffers {
 export async function answerFolderDiffers(store: RuntimeStore, differs: FolderDiffers, answer: FolderDiffersAnswer): Promise<Opened> {
   const { root } = differs;
   if (answer === 'separate-copy') {
-    const opened = await adopt(store, differs.state, differs.folderLog, differs.notices, differs.droppedFields, root, differs.pictures);
+    const opened = await adopt(store, differs.state, differs.folderLog, differs.notices, differs.droppedFields, root, differs.pictures, undefined, undefined, { files: differs.sourceFiles });
     holdFolderCopy(opened.session, root, differs.baselineText, differs.digests);
     return opened;
   }
@@ -1362,7 +1411,7 @@ export async function answerFolderDiffers(store: RuntimeStore, differs: FolderDi
     const log = [...differs.folderLog, ...linesNotHeld(storedLog, differs.folderLog)];
     let opened: Opened;
     try {
-      opened = await adopt(store, differs.state, log, differs.notices, differs.droppedFields, root, differs.pictures);
+      opened = await adopt(store, differs.state, log, differs.notices, differs.droppedFields, root, differs.pictures, undefined, undefined, { files: differs.sourceFiles });
     } catch (error) {
       // The copy is put back, and the put-back is best-effort: a failure of it must not hide why the adopt failed.
       // The writer is told both reasons — the adopt's own, and the put-back's if that failed too — and the adopt's
@@ -1598,7 +1647,7 @@ export async function completeRecovery(
     const opened = await openRecoveredInItsFolder(recovery.fs, root, offer.state, recovery.sessions, []);
     if (opened !== null) return { kind: 'opened', opened };
   }
-  const opened = await adopt(store, offer.state, recovery.sessions, [], [], root);
+  const opened = await adopt(store, offer.state, recovery.sessions, [], [], root, {}, undefined, undefined, { files: await folderSourceFiles(recovery.fs) });
   if (root !== null) {
     // A folder the writer picked in the browser is not the project's home: the recovery opens in the browser's store, and "Save to
     // folder" stays the writer's action.
@@ -1632,6 +1681,7 @@ async function openRecoveredInItsFolder(
     { notices, droppedFields: [], folderLog: sessions },
     await folderPictures(root),
     state,
+    await folderSourceFiles(fs),
   );
   try {
     // The recovery wrote the folder, so the digests are taken as the folder now stands: the next save is checked against what it holds.
@@ -1730,7 +1780,7 @@ export async function completeEncodingReview(
         const opened = await openRecoveredInItsFolder(pending.fs, resume.folder, loaded.state, resume.sessions, lines);
         if (opened !== null) return { kind: 'opened', opened };
       }
-      const opened = await adopt(store, loaded.state, resume.sessions, lines, [], resume.folder);
+      const opened = await adopt(store, loaded.state, resume.sessions, lines, [], resume.folder, {}, undefined, undefined, { files: await folderSourceFiles(pending.fs) });
       if (resume.folder !== null) {
         holdFolderCopy(opened.session, resume.folder, (await readManifestText(pending.fs)) ?? '', await projectFileDigests(pending.fs));
       }
