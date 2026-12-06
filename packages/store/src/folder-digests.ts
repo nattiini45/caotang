@@ -4,8 +4,8 @@
  * A project folder can be written by more than one program: the desktop, the Caotang MCP server, and anything else that opens the folder. So a
  * writer keeps a SHA-256 digest of every project file it may write or remove, and checks the folder against those digests before it saves
  * ({@link driftOf}), and again just before it writes each file (`writeProject`'s `expectedDigests`). The project files are the document
- * bodies (`docs/<id>.<ext>`) and the codex redundancy files (`codex/c_<id>.md`). The manifest has its own check, since its text is the one a
- * save replaces.
+ * bodies (`docs/<id>.<ext>`), the codex redundancy files (`codex/c_<id>.md`), the live source shelf and its recovery snapshots, and the flat
+ * source artifact files (`sources/`). The manifest has its own check, since its text is the one a save replaces.
  *
  * Digests are taken over the file's bytes, so a file another program re-encoded is a change even when its text reads the same.
  */
@@ -32,13 +32,35 @@ export async function digestOfBytes(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+
+const SOURCE_FILE = 'sources.json';
+const SOURCES_DIR = 'sources';
+const SOURCE_ID = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
+const SOURCE_EXTENSION = /^[a-z0-9]{1,12}$/;
+
+/** Whether `name` is one flat source artifact file name: an opaque-id original or its `.text.json` projection. */
+function isSourceArtifactName(name: string): boolean {
+  if (name.endsWith('.text.json')) return SOURCE_ID.test(name.slice(0, -'.text.json'.length));
+  const dot = name.lastIndexOf('.');
+  return dot > 0 && SOURCE_ID.test(name.slice(0, dot)) && SOURCE_EXTENSION.test(name.slice(dot + 1));
+}
+
+/** Whether `path` is the live source shelf, one of its rolling snapshots, or one flat artifact file. */
+function isSourceProjectFile(path: string): boolean {
+  if (path === SOURCE_FILE) return true;
+  if (/^sources\.json\.bak\.[1-3]$/.test(path)) return true;
+  if (!path.startsWith(`${SOURCES_DIR}/`)) return false;
+  const name = path.slice(SOURCES_DIR.length + 1);
+  return !name.includes('/') && isSourceArtifactName(name);
+}
+
 /**
  * Whether `path` is a project file: a document body whose stem is a document id, a codex redundancy file whose stem is a codex id, a file of
  * a skill (`.agents/skills/<name>/…`), or an agent file (`CAOTANG.md`, `AGENTS.md`, `memory/MEMORY.md`, `memory/<slug>.md`). Anything else in
  * `docs/` or `codex/` is the author's, and no save writes or removes it (project-format §1).
  */
 export function isProjectFile(path: string): boolean {
-  if (isSkillFilePath(path) || isAgentFilePath(path)) return true;
+  if (isSkillFilePath(path) || isAgentFilePath(path) || isSourceProjectFile(path)) return true;
   const slash = path.lastIndexOf('/');
   if (slash < 0) return false;
   const dir = path.slice(0, slash);
@@ -56,7 +78,16 @@ export async function projectFilePaths(fs: ArtifactFs): Promise<string[]> {
   const codex = (await fs.listFiles(CODEX_DIR))
     .filter((name) => name.endsWith('.md') && isIdWithPrefix('c', name.slice(0, -3)))
     .map((name) => `${CODEX_DIR}/${name}`);
-  return [...documents, ...codex, ...(await listSkillFilePaths(fs)), ...(await listAgentFilePaths(fs))].sort();
+  const sourceFiles = (await fs.listFiles(SOURCES_DIR))
+    .filter(isSourceArtifactName)
+    .map((name) => `${SOURCES_DIR}/${name}`);
+  const shelfFiles: string[] = [];
+  if (await fs.exists(SOURCE_FILE)) shelfFiles.push(SOURCE_FILE);
+  for (let n = 1; n <= 3; n += 1) {
+    const path = `${SOURCE_FILE}.bak.${n}`;
+    if (await fs.exists(path)) shelfFiles.push(path);
+  }
+  return [...documents, ...codex, ...sourceFiles, ...shelfFiles, ...(await listSkillFilePaths(fs)), ...(await listAgentFilePaths(fs))].sort();
 }
 
 /** The codes a file system reports for a brief hold by another program (a sync client, or the Caotang MCP server, on Windows). */
@@ -188,6 +219,12 @@ export function projectFileLabel(
   if (path === MEMORY_INDEX) return 'the memory index';
   const slug = memorySlugOfPath(path);
   if (slug !== undefined) return `the memory note “${slug}”`;
+  if (path === SOURCE_FILE) return 'the source shelf';
+  if (/^sources\.json\.bak\.[1-3]$/.test(path)) return 'a source shelf snapshot';
+  if (path.startsWith(`${SOURCES_DIR}/`)) {
+    const name = path.slice(SOURCES_DIR.length + 1);
+    return name.endsWith('.text.json') ? `the source reading projection “${name}”` : `the source file “${name}”`;
+  }
   const id = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
   const title = current.get(id) ?? held.get(id);
   const codex = path.startsWith(`${CODEX_DIR}/`);
