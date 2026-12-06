@@ -1427,6 +1427,8 @@ function writeCopiedSourceFileBatch(store: RuntimeStore, projectId: string, copi
 export function writeSourceFileBatch(store: RuntimeStore, projectId: string, batch: SourceFileBatch): Promise<void> {
   const writes = Object.fromEntries(Object.entries(batch.writes ?? {}).map(([path, bytes]) => [path, new Uint8Array(bytes)]));
   const removals = [...new Set(batch.removals ?? [])];
+  const upgrading = runtimeHandles.get(store)?.upgrading;
+  if (upgrading !== undefined) return upgrading.then(() => writeSourceFileBatch(store, projectId, { writes, removals }), () => writeSourceFileBatch(store, projectId, { writes, removals }));
   if (Object.keys(writes).length === 0 && removals.length === 0) return readProjectPresence(store, projectId, undefined);
   for (const path of removals) {
     if (Object.hasOwn(writes, path)) return Promise.reject(new Error(`a source file batch cannot write and remove the same path: ${path}`));

@@ -272,7 +272,8 @@ describe('the source artifact set in the runtime store', () => {
   });
 
   it('writes and removes one batch in one mutation and refuses an overlapping path', async () => {
-    const store = await openStore(new MemoryIndexedDb());
+    const memory = new MemoryIndexedDb();
+    const store = await openStore(memory);
     await writeProjectState(store, fixtureProject(), { now: OPENED });
     await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF, 'sources/s_0123456789.pdf': PDF });
 
@@ -280,6 +281,13 @@ describe('the source artifact set in the runtime store', () => {
       writes: { 'sources/s_0123456789.text.json': new TextEncoder().encode('{"version":1}') },
       removals: ['sources.json'],
     });
+    expect(await listSourceFilePaths(store, PROJECT)).toEqual(['sources/s_0123456789.pdf', 'sources/s_0123456789.text.json']);
+
+    memory.abortAfterWrites(1);
+    await expect(writeSourceFileBatch(store, PROJECT, {
+      writes: { 'sources.json': SHELF },
+      removals: ['sources/s_0123456789.text.json'],
+    })).rejects.toThrow(/fault injection/);
     expect(await listSourceFilePaths(store, PROJECT)).toEqual(['sources/s_0123456789.pdf', 'sources/s_0123456789.text.json']);
 
     await expect(writeSourceFileBatch(store, PROJECT, {
@@ -305,6 +313,7 @@ describe('the source artifact set in the runtime store', () => {
     const writing = writeSourceFile(store, PROJECT, 'sources/s_0123456789.pdf', PDF);
     await expect(readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')).resolves.toEqual(PDF);
     await expect(listSourceFilePaths(store, PROJECT)).resolves.toEqual(['sources/s_0123456789.pdf']);
+    await expect(writeSourceFileBatch(store, PROJECT, {})).resolves.toBeUndefined();
     await writing;
   });
 
