@@ -22,6 +22,8 @@ import { KeyStoredElsewhere } from './native-vault.js';
 /* lingui-set comment="Interpolated values: key" */
 
 import {
+  type ElicitationAnswer,
+  type ElicitationAsk,
   createMcpClient,
   createMockWire,
   createStreamableHttpWire,
@@ -90,6 +92,11 @@ export interface McpAppOptions {
   readonly fetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
   /** How a failed call is classified. A host that makes the call has no CORS, so a failure there is a network failure. */
   readonly probe?: (url: string) => Promise<boolean>;
+  /**
+   * The app's input card for a server's mid-call question (elicitation). Absent — as in the headless CLI — the client
+   * declares no elicitation capability, so a server never asks, and a question is never auto-answered.
+   */
+  readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
 }
 
 /** What the add form may ask for: a name, a URL, and either no credentials or a token the form holds for one moment. */
@@ -117,6 +124,7 @@ export class McpApp {
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       ...(options.probe === undefined ? {} : { probe: options.probe }),
       resolveBearer: (ref) => options.keys.reveal(ref),
+      ...(options.elicit === undefined ? {} : { elicit: options.elicit }),
       onChange: (mcp) => this.settings.update({ mcp }, { publishAfterSave: true }),
       // A credential that a change dropped is taken out of the vault: the settings no longer name
       // it, and a token that nothing names is a token that is kept for ever. The removal is

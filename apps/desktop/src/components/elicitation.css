@@ -1,0 +1,42 @@
+
+/* The elicitation input card: a server's mid-call question, in the agent panel (extensibility.md §8.5). */
+.elicitation-card {
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--rule-strong, rgba(0, 0, 0, 0.2));
+  border-radius: var(--radius-2, 6px);
+  background: var(--paper-raised, rgba(255, 255, 255, 0.4));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.elicitation-title {
+  margin: 0;
+  font-weight: 600;
+}
+.elicitation-message {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.elicitation-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.elicitation-url {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono, monospace);
+  font-size: 0.9em;
+}
+.elicitation-notice {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--ink-faint, rgba(0, 0, 0, 0.6));
+}
+.elicitation-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

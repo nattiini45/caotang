@@ -33,8 +33,8 @@ export interface ElicitationFormSchema {
 
 /** What a server asked for mid-call, as the input card renders it. */
 export type ElicitationAsk =
-  | { readonly mode: 'form'; readonly serverKey: string; readonly message: string; readonly schema: ElicitationFormSchema }
-  | { readonly mode: 'url'; readonly serverKey: string; readonly message: string; readonly url: string };
+  | { readonly mode: 'form'; readonly serverKey: string; readonly serverName: string; readonly message: string; readonly schema: ElicitationFormSchema }
+  | { readonly mode: 'url'; readonly serverKey: string; readonly serverName: string; readonly message: string; readonly url: string };
 
 export type ElicitationAnswer =
   | { readonly action: 'accept'; readonly content: Record<string, string | number | boolean | readonly string[]> }
@@ -149,7 +149,7 @@ export function checkFormSchema(raw: unknown): { readonly ok: true; readonly sch
  * The ask the card renders, checked and capped — or the refusal reason. `params` is the raw request the wire received;
  * `url` asks are checked for scheme (https only, or http on a loopback host for a local server) and length.
  */
-export function checkAsk(serverKey: string, params: unknown): { readonly ok: true; readonly ask: ElicitationAsk } | { readonly ok: false; readonly reason: string } {
+export function checkAsk(serverKey: string, serverName: string, params: unknown): { readonly ok: true; readonly ask: ElicitationAsk } | { readonly ok: false; readonly reason: string } {
   if (typeof params !== 'object' || params === null) return { ok: false, reason: 'the request carried no params' };
   const record = params as Record<string, unknown>;
   const message = cut(record.message, ELICITATION_MESSAGE_CAP);
@@ -166,9 +166,9 @@ export function checkAsk(serverKey: string, params: unknown): { readonly ok: tru
     if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) {
       return { ok: false, reason: 'the URL is not https' };
     }
-    return { ok: true, ask: { mode: 'url', serverKey, message, url } };
+    return { ok: true, ask: { mode: 'url', serverKey, serverName, message, url } };
   }
   const checked = checkFormSchema(record.requestedSchema);
   if (!checked.ok) return checked;
-  return { ok: true, ask: { mode: 'form', serverKey, message, schema: checked.schema } };
+  return { ok: true, ask: { mode: 'form', serverKey, serverName, message, schema: checked.schema } };
 }

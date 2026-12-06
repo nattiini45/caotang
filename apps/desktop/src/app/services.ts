@@ -14,6 +14,7 @@ import { sweepHistory } from './history-store.js';
 import { desktopEgress, egressTargets } from './native-egress.js';
 import { openDesktopKeys, type TokenCopy } from './native-vault.js';
 import { APP_KEYS, openAppDb, setActiveAppDb, type AppDb } from './app-db.js';
+import { ElicitationStore } from './elicitation.js';
 import { McpApp, serverOrigin } from './mcp.js';
 import { SaveChannel } from './save-channel.js';
 import { studioHost } from './studio-host.js';
@@ -95,6 +96,8 @@ export interface AppServices {
   readonly notices: readonly string[];
   /** Whether this computer's keychain holds the provider keys, rather than this browser's storage. */
   readonly keychain: boolean;
+  /** The input-card queue a server's mid-call question surfaces in (extensibility §8.5). */
+  readonly elicitation: ElicitationStore;
 }
 
 export interface OpenServicesOptions {
@@ -181,9 +184,11 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
     await settings.update({ provider: { activeProfileId: active.id } });
   }
   egress?.points(() => egressTargets(service.profiles.list(), settings.current().mcp));
+  const elicitation = new ElicitationStore();
   const mcp = new McpApp({
     settings: { current: () => settings.current().mcp, update: (patch, options) => settings.update(patch, options) },
     keys: service.keys,
+    elicit: (ask, signal) => elicitation.ask(ask, signal),
     ...(options.mcpWire === undefined ? {} : { wire: options.mcpWire }),
     // A server's token lives in the keychain with the provider keys, so a call to it is made by the process that holds it. Where
     // the fetch is the page's own there is nothing to hand over and no CORS refusal to explain away.
@@ -192,7 +197,7 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
       probe: () => Promise.resolve(true),
     }),
   });
-  return { db, settingsKept: settingsKeptAtStart === true, settings, providers: service, mcp, keychain: keys.kind === 'keychain', notices };
+  return { db, settingsKept: settingsKeptAtStart === true, settings, providers: service, mcp, elicitation, keychain: keys.kind === 'keychain', notices };
 }
 
 /** A profile record as an earlier save left it: the id a key is stored under, and the endpoint its address comes from. */

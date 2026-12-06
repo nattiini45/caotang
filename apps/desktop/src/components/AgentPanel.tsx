@@ -46,6 +46,7 @@ import { providerLabel } from '../app/provider-label.js';
 import { unresolvedNotice } from '../app/review-text.js';
 import type { AgentController, AgentSnapshot, GoalRecoveryView } from '../app/agent.js';
 import { ChatModelPicker } from './ChatModelPicker.js';
+import { ElicitationCard } from './ElicitationCard.js';
 import { useNarrow } from './narrow.js';
 import { THINKING_LEVEL_NAMES } from './thinking-levels.js';
 import type { CommandNote } from '../app/slash-model.js';
@@ -200,6 +201,12 @@ export function AgentPanel({
   // A narrow header does not draw the provider line, so there the picker carries the connection's name itself.
   const narrow = useNarrow();
   const snapshot = useSyncExternalStore(agent.subscribe, agent.snapshot);
+  const elicitStore = session.elicitation;
+  const elicitVersion = useSyncExternalStore(
+    elicitStore === undefined ? () => () => {} : (notify) => elicitStore.subscribe(notify),
+    () => elicitStore?.getVersion() ?? 0,
+  );
+  const elicitAsk = useMemo(() => (elicitVersion >= 0 ? elicitStore?.snapshot() : undefined), [elicitStore, elicitVersion]);
   const goalInConversation = (goal: GoalRecoveryView): boolean => open && (goal.goalId === snapshot.activeGoalId || (goal.status === 'settled' && !goal.unreadable));
   const chatMemory = snapshot.sessionMemory.find((memory) => memory.role === 'chat');
   const windowRecovery: WindowRecovery = {
@@ -566,6 +573,9 @@ export function AgentPanel({
     if (body !== null) body.scrollTop = body.scrollHeight;
   }, [inWindow, snapshot]);
 
+  const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
+    ? <ElicitationCard ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
+    : null;
   const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
   // The drawer is a named region of its own; the window is inside Modern's `aside` "Agent", which names it.
   const Root = inWindow ? 'div' : 'section';
@@ -666,6 +676,7 @@ export function AgentPanel({
       {inWindow || recurring === undefined ? null : <TaskOffers recurring={recurring} />}
 
       {open ? (
+<<<<<<< HEAD
         <div
           key={snapshot.sessionId}
           id="agent-body"
@@ -676,6 +687,7 @@ export function AgentPanel({
             bodyStuckToEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
           }}
         >
+          {elicitationCard}
           {inWindow ? <>{interrupted}{recurring === undefined ? null : <TaskOffers recurring={recurring} />}{beforeTurns}</> : null}
           {snapshot.goalDraft !== null && goalEntryBlocked ? <p className="form-message" role="status" data-testid="goal-draft-deferred">{t`A goal or turn is active. Wait for it to finish.`}</p> : null}
           {goalComposer}
