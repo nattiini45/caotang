@@ -38,6 +38,7 @@ const PDF = Uint8Array.from([37, 80, 68, 70, 0, 255]);
 const PROJECTION = new TextEncoder().encode('{"version":1,"pages":[]}');
 const SHELF_A = Uint8Array.from([0xff, 0x00, 0x41]);
 const SHELF_B = new TextEncoder().encode('{"version":1,"sources":[],"annotations":[]}\n');
+const SHELF_C = new TextEncoder().encode('{"version":1,"sources":[],"annotations":[],"later":true}\n');
 const BACKUP = new TextEncoder().encode('{"version":1,"sources":[],"annotations":[]}');
 const CORRUPT = Uint8Array.from([1, 2, 3]);
 
@@ -107,6 +108,52 @@ test('a folder whose source files differ from the stored copy asks instead of re
   const files = await readSourceFiles(store, opened.session.projectId);
   expectBytes(files['sources.json'], SHELF_B);
   expectBytes(files[PDF_PATH], PDF);
+  await opened.session.close();
+  store.close();
+});
+
+test('a differing-folder answer copies the source bytes when the writer answers', async () => {
+  const { handle: root } = memoryFolder();
+  await writeFixture(root);
+  await writeSourceFiles(root, SHELF_A);
+  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-folder-answer-snapshot');
+  const first = await openFolder(store, root);
+  expect(first.kind).toBe('opened');
+  if (first.kind !== 'opened') return;
+  await first.opened.session.close();
+  await folderArtifactFs(root).writeBytesAtomic('sources.json', SHELF_B);
+
+  const asked = await openFolder(store, root);
+  expect(asked.kind).toBe('differs');
+  if (asked.kind !== 'differs') return;
+  await folderArtifactFs(root).writeBytesAtomic('sources.json', SHELF_C);
+
+  const opened = await answerFolderDiffers(store, asked.differs, 'use-folder');
+  const files = await readSourceFiles(store, opened.session.projectId);
+  expectBytes(files['sources.json'], SHELF_C);
+  await opened.session.close();
+  store.close();
+});
+
+test('using a differing folder removes a stored source artifact the folder no longer holds', async () => {
+  const { handle: root } = memoryFolder();
+  await writeFixture(root);
+  await writeSourceFiles(root, SHELF_A);
+  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-folder-remove-artifact');
+  const first = await openFolder(store, root);
+  expect(first.kind).toBe('opened');
+  if (first.kind !== 'opened') return;
+  await first.opened.session.close();
+  await folderArtifactFs(root).remove(PDF_PATH);
+
+  const asked = await openFolder(store, root);
+
+  expect(asked.kind).toBe('differs');
+  if (asked.kind !== 'differs') return;
+  const opened = await answerFolderDiffers(store, asked.differs, 'use-folder');
+  const files = await readSourceFiles(store, opened.session.projectId);
+  expect(files[PDF_PATH]).toBeUndefined();
+  expectBytes(files[PROJECTION_PATH], PROJECTION);
   await opened.session.close();
   store.close();
 });
