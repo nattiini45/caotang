@@ -52,6 +52,39 @@ async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
+test('Ctrl+Enter opening a scene never writes into it', { tag: '@modern' }, async ({ page }) => {
+  await project(page);
+  await scene(page, 'One');
+  await page.evaluate(() => {
+    const probe = window as unknown as { ctrlEnterDefaultPrevented?: boolean };
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && event.ctrlKey) probe.ctrlEnterDefaultPrevented = event.defaultPrevented;
+    });
+  });
+
+  const row = page.getByTestId('wm-window-binder').locator('.row', { hasText: 'One' }).first();
+  await row.focus();
+  await expect(row).toBeFocused();
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Enter');
+
+  await expect(docs(page)).toHaveCount(1);
+  const opened = docWith(page, 'One');
+  await expect(text(opened)).toBeFocused();
+  const repeat = await text(opened).evaluate((element) => {
+    let seen = false;
+    element.addEventListener('keydown', () => { seen = true; }, { once: true });
+    const event = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ctrlKey: true, repeat: true, bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return { seen, defaultPrevented: event.defaultPrevented };
+  });
+  await page.keyboard.up('Enter');
+  await page.keyboard.up('Control');
+  expect(repeat).toEqual({ seen: false, defaultPrevented: true });
+  await expect(text(opened)).toHaveText('');
+  expect(await page.evaluate(() => (window as unknown as { ctrlEnterDefaultPrevented?: boolean }).ctrlEnterDefaultPrevented)).toBe(true);
+});
+
 test('three scenes open as three tabs in one window, and a tab dragged out gets its own window', { tag: '@modern' }, async ({ page }) => {
   await project(page);
   await scene(page, 'One');

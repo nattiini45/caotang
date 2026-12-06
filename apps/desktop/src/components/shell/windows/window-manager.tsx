@@ -527,6 +527,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
       if (facts.ctrl && !facts.alt && !facts.shift && facts.key === 'Enter' && !isImeEnter(event) && target instanceof Element && target.closest('[data-kind="binder"]') !== null) {
         const id = target.closest<HTMLElement>('[data-node-id]')?.dataset['nodeId'];
         if (id !== undefined && nodeById(regions.search.state, id)?.type === 'document') {
+          event.preventDefault();
           dispatch((l, desktop) => openInto(l, id, { newWindow: true, placeholder: PAGE_TAB }, { desktop }), { focus: true });
         }
         return;
