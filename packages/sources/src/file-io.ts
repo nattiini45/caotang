@@ -264,7 +264,8 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
     return;
   }
   if (unpreservable(parsed)) {
-    throw new SourceStorageError('unpreservable', 'sources.json was replaced by a shelf this one cannot save without dropping a value, and it cannot be saved over.');
+    const message = unreadableNotices(parsed).filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
+    throw new SourceStorageError('unpreservable', message);
   }
   const oldest = sourcesSnapshotFile(SOURCES_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);
@@ -280,12 +281,12 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
 export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult, file: SourcesFileData, options: { now?: Date } = {}): Promise<void> {
   if (!load.writable) {
     const codes = new Set(load.notices.map((notice) => notice.code));
-    const unpreservableNotice = load.notices.find((notice) => notice.code === 'unpreservable-field');
+    const unpreservableMessage = load.notices.filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
     const message = codes.has('foreign-file')
       ? 'sources.json is read-only because it is not a Caotang sources file, and it cannot be saved by this one.'
       : codes.has('newer-format')
         ? 'sources.json was written by a newer Caotang and cannot be saved by this one.'
-        : unpreservableNotice?.message ?? 'sources.json cannot be saved because saving it would drop a value this build cannot preserve.';
+        : unpreservableMessage;
     throw new SourceStorageError(codes.has('unpreservable-field') ? 'unpreservable' : 'read-only', message);
   }
   const text = serializeSourcesData(load, file);
