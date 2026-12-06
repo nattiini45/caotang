@@ -4,8 +4,8 @@
  * A project folder can be written by more than one program: the desktop, the Caotang MCP server, and anything else that opens the folder. So a
  * writer keeps a SHA-256 digest of every project file it may write or remove, and checks the folder against those digests before it saves
  * ({@link driftOf}), and again just before it writes each file (`writeProject`'s `expectedDigests`). The project files are the document
- * bodies (`docs/<id>.<ext>`), the codex redundancy files (`codex/c_<id>.md`), the live source shelf and its recovery snapshots, and the flat
- * source artifact files (`sources/`). The manifest has its own check, since its text is the one a save replaces.
+ * bodies (`docs/<id>.<ext>`), the codex redundancy files (`codex/c_<id>.md`), the live source shelf and the flat source artifact
+ * files (`sources/`). The manifest has its own check, since its text is the one a save replaces.
  *
  * Digests are taken over the file's bytes, so a file another program re-encoded is a change even when its text reads the same.
  */
@@ -17,7 +17,7 @@ import { CODEX_DIR, DOCS_DIR, bodyStemOf, isBodyFileName, isBodyType } from './p
 import { listAgentFilePaths } from './agent-files-fs.js';
 import { INSTRUCTIONS_FALLBACK, INSTRUCTIONS_FILE, MEMORY_INDEX, isAgentFilePath, memorySlugOfPath } from './agent-files.js';
 import { isSkillFilePath, listSkillFilePaths } from './skills-fs.js';
-import { SOURCES_DIRECTORY, SOURCES_FILE_NAME, SOURCES_SNAPSHOT_COUNT, isSourceArtifactPath, isSourceSnapshotPath } from './source-paths.js';
+import { SOURCES_DIRECTORY, SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
 import { SKILLS_DIR } from './paths.js';
 import type { ProjectState } from './state.js';
 
@@ -35,13 +35,13 @@ export async function digestOfBytes(bytes: Uint8Array): Promise<string> {
 
 /** Whether `path` is the live source shelf, one of its rolling snapshots, or one flat artifact file. */
 function isSourceProjectFile(path: string): boolean {
-  return path === SOURCES_FILE_NAME || isSourceSnapshotPath(path) || isSourceArtifactPath(path);
+  return path === SOURCES_FILE_NAME || isSourceArtifactPath(path);
 }
 
 /**
  * Whether `path` is a project file: a document body whose stem is a document id, a codex redundancy file whose stem is a codex id, a file of
  * a skill (`.agents/skills/<name>/…`), an agent file (`CAOTANG.md`, `AGENTS.md`, `memory/MEMORY.md`, `memory/<slug>.md`), the live source
- * shelf or one of its snapshots, or one flat source artifact. Anything else in `docs/`, `codex/` or `sources/` is the author's, and no save
+ * shelf or one flat source artifact. Anything else in `docs/`, `codex/` or `sources/` is the author's, and no save
  * writes or removes it (project-format §1).
  */
 export function isProjectFile(path: string): boolean {
@@ -68,10 +68,6 @@ export async function projectFilePaths(fs: ArtifactFs): Promise<string[]> {
     .map((name) => `${SOURCES_DIRECTORY}/${name}`);
   const shelfFiles: string[] = [];
   if (await fs.exists(SOURCES_FILE_NAME)) shelfFiles.push(SOURCES_FILE_NAME);
-  for (let n = 1; n <= SOURCES_SNAPSHOT_COUNT; n += 1) {
-    const path = `${SOURCES_FILE_NAME}.bak.${n}`;
-    if (await fs.exists(path)) shelfFiles.push(path);
-  }
   return [...documents, ...codex, ...sourceFiles, ...shelfFiles, ...(await listSkillFilePaths(fs)), ...(await listAgentFilePaths(fs))].sort();
 }
 
@@ -205,7 +201,6 @@ export function projectFileLabel(
   const slug = memorySlugOfPath(path);
   if (slug !== undefined) return `the memory note “${slug}”`;
   if (path === SOURCES_FILE_NAME) return 'the source shelf';
-  if (isSourceSnapshotPath(path)) return 'a source shelf snapshot';
   if (path.startsWith(`${SOURCES_DIRECTORY}/`)) {
     const name = path.slice(SOURCES_DIRECTORY.length + 1);
     return name.endsWith('.text.json') ? 'a source reading projection' : 'a source file';

@@ -84,7 +84,7 @@ describe('the project files are the document, codex and source files, and nothin
     expect([...digests.keys()].sort()).toEqual([`docs/${GONE}.md`, `docs/${KEPT}.md`]);
   });
 
-  it('digests the live source shelf, its snapshots and its artifact files', async () => {
+  it('digests the live source shelf and its artifact files', async () => {
     const fs = new MemoryArtifactFs();
     await fs.writeAtomic('sources.json', '{"version":1,"sources":[],"annotations":[]}\n');
     await fs.writeAtomic('sources.json.bak.1', '{"version":1,"sources":[],"annotations":[]}\n');
@@ -97,20 +97,19 @@ describe('the project files are the document, codex and source files, and nothin
 
     expect([...digests.keys()].sort()).toEqual([
       'sources.json',
-      'sources.json.bak.1',
       'sources/s_0123456789.pdf',
       'sources/s_0123456789.text.json',
     ]);
   });
 
-  it('names a body file or codex file by an id, and nothing else', () => {
+  it('names a body, codex or source file by its shape, and nothing else', () => {
     expect(isProjectFile(`docs/${KEPT}.md`)).toBe(true);
     expect(isProjectFile(`docs/${KEPT}.ink`)).toBe(true);
     expect(isProjectFile(`codex/${ELENA}.md`)).toBe(true);
     expect(isProjectFile('docs/notes.md')).toBe(false);
     expect(isProjectFile('codex/readme.md')).toBe(false);
     expect(isProjectFile('sources.json')).toBe(true);
-    expect(isProjectFile('sources.json.bak.1')).toBe(true);
+    expect(isProjectFile('sources.json.bak.1')).toBe(false);
     expect(isProjectFile('sources/s_0123456789.pdf')).toBe(true);
     expect(isProjectFile('sources/s_0123456789.text.json')).toBe(true);
     expect(isProjectFile('sources.json.corrupt-2026-12-05T12-00-00-000Z')).toBe(false);
@@ -144,7 +143,6 @@ describe('a changed source file is drift', () => {
 describe('a source file is named as a source file', () => {
   it('does not call the shelf or an artifact a document', () => {
     expect(projectFileLabel('sources.json', new Map(), new Map(), 'this copy')).toBe('the source shelf');
-    expect(projectFileLabel('sources.json.bak.1', new Map(), new Map(), 'this copy')).toBe('a source shelf snapshot');
     expect(projectFileLabel('sources/s_0123456789.pdf', new Map(), new Map(), 'this copy')).toBe('a source file');
     expect(projectFileLabel('sources/s_0123456789.text.json', new Map(), new Map(), 'this copy')).toBe('a source reading projection');
   });
