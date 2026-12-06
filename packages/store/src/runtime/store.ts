@@ -806,7 +806,7 @@ export function listProjectIds(store: RuntimeStore): Promise<string[]> {
  * Revisions come back as stored, not as zero: see the module header on why a
  * reload must not restart the counter.
  */
-export function readProjectState(
+function readProjectStateRows(
   store: RuntimeStore,
   projectId: string,
 ): Promise<ProjectState> {
@@ -877,6 +877,25 @@ export function readProjectState(
       });
     },
   );
+}
+
+/**
+ * Rebuild the in-memory project state from the runtime store, including the source shelf's metadata.
+ *
+ * The shelf file is read after the project rows rather than in their transaction: it is an artifact row, not part of
+ * the manifest/documents transaction, and no original bytes or projections are copied into the state. Both the parser
+ * and the row port load on use so a project shell does not pay for the shelf before one exists.
+ */
+export async function readProjectState(store: RuntimeStore, projectId: string): Promise<ProjectState> {
+  const state = await readProjectStateRows(store, projectId);
+  if (!store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) return state;
+  const [{ runtimeSourceArtifactFs }, { loadSources }] = await Promise.all([
+    import('../runtime-source-artifact-fs.js'),
+    import('@caotang/sources'),
+  ]);
+  const shelf = await loadSources(runtimeSourceArtifactFs(store, projectId), { readOnly: true });
+  if (shelf.status !== 'absent') state.sources = shelf.file;
+  return state;
 }
 
 // ---------------------------------------------------------------------------

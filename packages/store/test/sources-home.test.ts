@@ -51,6 +51,30 @@ afterEach(() => {
 });
 
 describe('the source artifact set in the runtime store', () => {
+  it("rehydrates the shelf metadata without taking an original byte payload into the project state", async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const shelf = new TextEncoder().encode(JSON.stringify({
+      version: 1,
+      sources: [{
+        id: 's_0123456789',
+        kind: 'pdf',
+        title: 'A paper',
+        origin: { importedAt: OPENED.toISOString(), via: 'file' },
+        file: 'sources/s_0123456789.pdf',
+        sha256: 'ABCDEF',
+        bytes: PDF.byteLength,
+        addedAt: OPENED.toISOString(),
+        updatedAt: OPENED.toISOString(),
+      }],
+      annotations: [],
+    }) + '\n');
+    await writeSourceFiles(store, PROJECT, { 'sources.json': shelf, 'sources/s_0123456789.pdf': PDF });
+    const state = await readProjectState(store, PROJECT);
+    expect(state.sources?.sources[0]).toMatchObject({ id: 's_0123456789', title: 'A paper', bytes: PDF.byteLength });
+    expect(state.sources?.sources[0]).not.toHaveProperty('bytesData');
+  });
+
   it('reads as none for a project without sources and refuses a project the store does not hold', async () => {
     const store = await openStore(new MemoryIndexedDb());
     await expect(readSourceFiles(store, PROJECT)).rejects.toBeInstanceOf(ProjectNotFoundError);

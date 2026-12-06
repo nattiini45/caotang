@@ -22,6 +22,7 @@ import { nextSiblingOrder } from './create.js';
 import { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
 import { isBodyType } from './paths.js';
 import type { SkillFile } from '@caotang/skills';
+import type { SourcesFileData } from '@caotang/sources';
 
 import { refuseReferenceToRemoval } from './asset-removals.js';
 import { cloneAgentFiles, emptyAgentFiles, type AgentFiles } from './agent-files.js';
@@ -116,6 +117,11 @@ export interface ProjectState {
    * (coherence-state.ts explains why an apply cannot do the I/O itself).
    */
   coherence?: CoherenceState;
+  /**
+   * The source shelf's metadata (`sources.json`), when this load read one. Original bytes and reading projections stay
+   * in the artifact rows; the state carries only the records and annotations a command validation or shelf list needs.
+   */
+  sources?: SourcesFileData;
 }
 
 export type { CoherenceState, CoherenceFindingState } from './coherence-state.js';
