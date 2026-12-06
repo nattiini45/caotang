@@ -381,7 +381,7 @@ describe('the sources', () => {
     expect(rtfSizeRefusal('big.rtf', 256 * 1024 * 1024)).toBeUndefined();
     expect(rtfSizeRefusal('big.rtf', 256 * 1024 * 1024 + 1)).toBe('big.rtf is too large to import as RTF: the import reads files up to 256 MB.');
     // The binder reads a file's bytes only after the size check.
-    const actions = readFileSync(resolve(repo, 'apps/desktop/src/components/ManuscriptImport.tsx'), 'utf8');
+    const actions = readFileSync(resolve(repo, 'apps/desktop/src/components/manuscript-import-open.ts'), 'utf8');
     const openText = actions.slice(actions.indexOf('const openText'), actions.indexOf('const openRtf'));
     const openRtf = actions.slice(actions.indexOf('const openRtf'), actions.indexOf('return ('));
     expect(openText.indexOf('plainTextSizeRefusal(file.name, file.size)')).toBeGreaterThan(0);

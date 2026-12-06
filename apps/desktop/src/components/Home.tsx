@@ -52,6 +52,7 @@ import {
 import { openInTurn } from '../app/open-queue.js';
 import type { AppServices } from '../app/services.js';
 import { ChoiceDialog, ConfirmDialog, EmptyState, documentsLabel, useComposingEnter, wordsLabel } from './shared.js';
+import { EncodingDialog } from './EncodingDialog.js';
 import { FirstRun } from './FirstRun.js';
 import { RecoveryDialog } from './RecoveryDialog.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
@@ -62,7 +63,6 @@ import './project-rename.css';
 import './home-opening.css';
 
 const NativeFolderControls = lazy(() => import('./NativeFolderControls.js'));
-const EncodingDialog = lazy(() => import('./EncodingDialog.js').then((module) => ({ default: module.EncodingDialog })));
 const HallChooser = lazy(() => import('../halls/hall-chooser-lazy.js').then((module) => ({ default: module.HallChooser })));
 
 /** One lifecycle action, as a token: its busy line and its failure sentence are each one catalogue message. */
@@ -797,15 +797,13 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
       ) : null}
 
       {pendingOpen.kind === 'encoding' ? (
-        <Suspense fallback={null}>
-          <EncodingDialog
-            pending={pendingOpen.encoding}
-            asker={encodingAskerFor(services.providers)}
-            busy={blocked}
-            onDone={answerEncoding}
-            onCancel={cancelEncoding}
-          />
-        </Suspense>
+        <EncodingDialog
+          pending={pendingOpen.encoding}
+          asker={encodingAskerFor(services.providers)}
+          busy={blocked}
+          onDone={answerEncoding}
+          onCancel={cancelEncoding}
+        />
       ) : null}
 
       <ChoiceDialog
