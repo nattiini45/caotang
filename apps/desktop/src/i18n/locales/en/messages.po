@@ -17289,6 +17289,14 @@ msgstr "Reading the memory notes"
 msgid "harness.progress.notesRead.active"
 msgstr "Reading the notes of “{doc}”"
 
+#: apps/desktop/src/source-pdf/host.ts
+msgid "Reading the PDF took too long."
+msgstr "Reading the PDF took too long."
+
+#: apps/desktop/src/source-pdf/host.ts
+msgid "Reading the PDF was cancelled."
+msgstr "Reading the PDF was cancelled."
+
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.reads.one.active"
@@ -23020,6 +23028,14 @@ msgstr "The passage this finding quotes has changed, so it is not where the find
 msgid "The passages changed or became unreadable. Start a new goal to review the current text."
 msgstr "The passages changed or became unreadable. Start a new goal to review the current text."
 
+#: apps/desktop/src/source-pdf/host.ts
+msgid "The PDF reader failed to start."
+msgstr "The PDF reader failed to start."
+
+#: apps/desktop/src/source-pdf/host.ts
+msgid "The PDF text could not be read."
+msgstr "The PDF text could not be read."
+
 #. A root of the picture sweep's inventory, named in the sentence that says why a sweep was refused. key is a document's journal key; root is the name of another root; reason is a sentence.
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "the pending journal"
@@ -24060,6 +24076,10 @@ msgstr "The text of {kind, select, document {the document “{name}”} codex {t
 msgid "The text of {title} is too long; text after {value} characters is left out."
 msgstr "The text of {title} is too long; text after {value} characters is left out."
 
+#: apps/desktop/src/source-pdf/host.ts
+msgid "The text of this source is too large to keep."
+msgstr "The text of this source is too large to keep."
+
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
@@ -24844,6 +24864,10 @@ msgstr "This panel is empty. Drop, paste or choose a picture to add art."
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "This passage has changed since the scan. Scan again to find it."
 msgstr "This passage has changed since the scan. Scan again to find it."
+
+#: apps/desktop/src/source-pdf/host.ts
+msgid "This PDF has too many pages to read."
+msgstr "This PDF has too many pages to read."
 
 #. Picture drops on a storyboard. Interpolated values: name and title are a file name and a shot title; number is a shot number; reason is a sentence ending or a failure message; where is a shot position; shotId is an id; counts are numbers.
 #: apps/desktop/src/media/shot-image-model.ts
