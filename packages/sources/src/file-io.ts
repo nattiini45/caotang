@@ -112,10 +112,10 @@ const LOSS_MESSAGE = 'No earlier version of sources.json could be read. The shel
 
 function unreadableNotices(parsed: Extract<ParseSourcesResult, { ok: true }>): readonly SourcesLoadNotice[] {
   const sourceNotice = (entry: { readonly index: number }) => entry.index < 0
-    ? { code: 'unpreservable-field', message: 'The sources field is not a list. This build cannot save sources.json without dropping it, so the shelf is read-only until the file is put right.' }
+    ? { code: 'unpreservable-field', message: 'The sources field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.' }
     : { code: 'unreadable-source', message: `Source entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
   const annotationNotice = (entry: { readonly index: number }) => entry.index < 0
-    ? { code: 'unpreservable-field', message: 'The annotations field is not a list. This build cannot save sources.json without dropping it, so the shelf is read-only until the file is put right.' }
+    ? { code: 'unpreservable-field', message: 'The annotations field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.' }
     : { code: 'unreadable-annotation', message: `Annotation entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
   return [
     ...parsed.unreadableSources.map(sourceNotice),

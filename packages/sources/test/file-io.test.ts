@@ -246,6 +246,25 @@ describe('sources.json artifact storage', () => {
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
   });
 
+  it('keeps the readable entries of a shelf whose other field is not a list', async () => {
+    const annotation = {
+      id: 'h_0123456789',
+      sourceId: validSource.id,
+      kind: 'highlight',
+      anchor: { address: { page: 0 }, from: 0, to: 1, exact: 'a', prefix: '', suffix: '', sourceSha: 's', textSha: 't' },
+      origin: 'writer',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: { future: true }, annotations: [annotation] }));
+    const result = await loadSources(fs);
+    expect(result).toMatchObject({ status: 'loaded', writable: false });
+    expect(result.file.annotations).toEqual([annotation]);
+    expect(result.notices[0]?.message).toMatch(/still shows the entries it can read/);
+    expect(result.notices[0]?.message).not.toMatch(/read-only/);
+  });
+
   it('loads a non-list annotations field but refuses its save because saving it would drop the value', async () => {
     const fs = new MemoryFs();
     const original = JSON.stringify({ version: 1, sources: [], annotations: { future: true } });
