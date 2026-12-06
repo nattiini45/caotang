@@ -6,12 +6,17 @@ import {
   createEmptyManifest,
   createProjectState,
   deleteProject,
+  deleteSourceFile,
   readCoherenceFiles,
   readProjectState,
+  listSourceFilePaths,
+  readSourceFile,
   readSourceFiles,
   readTaskFiles,
   writeCoherenceFiles,
   writeDocumentBody,
+  writeSourceFile,
+  writeSourceFileBatch,
   writeSourceFiles,
   writeTaskFiles,
   type ProjectState,
@@ -107,7 +112,6 @@ describe('the source artifact set in the runtime store', () => {
     const store = await openStore(new MemoryIndexedDb());
     await writeProjectState(store, fixtureProject(), { now: OPENED });
     const first = writeSourceFiles(store, PROJECT, { 'sources.json': SHELF });
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const second = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
     await expect(first).resolves.toBeUndefined();
     await expect(second).resolves.toBeUndefined();
@@ -118,7 +122,6 @@ describe('the source artifact set in the runtime store', () => {
     const store = await openStore(new MemoryIndexedDb());
     await writeProjectState(store, fixtureProject(), { now: OPENED });
     const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
-    await new Promise((resolve) => setTimeout(resolve, 0));
     await expect(readSourceFiles(store, PROJECT)).resolves.toEqual({ 'sources/s_0123456789.pdf': PDF });
     await writing;
   });
@@ -251,6 +254,94 @@ describe('the source artifact set in the runtime store', () => {
       request.onerror = () => reject(request.error);
     });
     expect(count).toBe(0);
+  });
+
+  it('reads, lists, writes and deletes one artifact without replacing the rest', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF, 'sources/s_0123456789.pdf': PDF });
+
+    const second = Uint8Array.from([1, 2, 3]);
+    await writeSourceFile(store, PROJECT, 'sources/s_012345678A.pdf', second);
+    expect(Array.from((await readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')) ?? [])).toEqual(Array.from(PDF));
+    expect(await listSourceFilePaths(store, PROJECT)).toEqual(['sources.json', 'sources/s_0123456789.pdf', 'sources/s_012345678A.pdf']);
+
+    await deleteSourceFile(store, PROJECT, 'sources/s_0123456789.pdf');
+    expect(await readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')).toBeUndefined();
+    expect(await listSourceFilePaths(store, PROJECT)).toEqual(['sources.json', 'sources/s_012345678A.pdf']);
+  });
+
+  it('writes and removes one batch in one mutation and refuses an overlapping path', async () => {
+    const memory = new MemoryIndexedDb();
+    const store = await openStore(memory);
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF, 'sources/s_0123456789.pdf': PDF });
+
+    await writeSourceFileBatch(store, PROJECT, {
+      writes: { 'sources/s_0123456789.text.json': new TextEncoder().encode('{"version":1}') },
+      removals: ['sources.json'],
+    });
+    expect(await listSourceFilePaths(store, PROJECT)).toEqual(['sources/s_0123456789.pdf', 'sources/s_0123456789.text.json']);
+
+    memory.abortAfterWrites(1);
+    await expect(writeSourceFileBatch(store, PROJECT, {
+      writes: { 'sources.json': SHELF },
+      removals: ['sources/s_0123456789.text.json'],
+    })).rejects.toThrow(/fault injection/);
+    expect(await listSourceFilePaths(store, PROJECT)).toEqual(['sources/s_0123456789.pdf', 'sources/s_0123456789.text.json']);
+
+    await expect(writeSourceFileBatch(store, PROJECT, {
+      writes: { 'sources/s_0123456789.pdf': PDF },
+      removals: ['sources/s_0123456789.pdf'],
+    })).rejects.toThrow(/write and remove the same path/);
+    expect(Array.from((await readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')) ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('captures one written artifact’s bytes at call time', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const bytes = PDF.slice();
+    const writing = writeSourceFile(store, PROJECT, 'sources/s_0123456789.pdf', bytes);
+    bytes[0] = 0;
+    await writing;
+    expect(Array.from((await readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')) ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('queues one-file reads and path listings behind the lazy artifact-store upgrade', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const writing = writeSourceFile(store, PROJECT, 'sources/s_0123456789.pdf', PDF);
+    await expect(readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')).resolves.toEqual(PDF);
+    await expect(listSourceFilePaths(store, PROJECT)).resolves.toEqual(['sources/s_0123456789.pdf']);
+    await expect(writeSourceFileBatch(store, PROJECT, {})).resolves.toBeUndefined();
+    await writing;
+  });
+
+  it('keeps deletion ordering for one artifact write', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const deleting = deleteProject(store, PROJECT);
+    const writing = writeSourceFile(store, PROJECT, 'sources/s_0123456789.pdf', PDF);
+    await expect(writing).rejects.toBeInstanceOf(ProjectNotFoundError);
+    expect(await deleting).toBe(true);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+  });
+
+  it('does not migrate for an empty batch', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await expect(writeSourceFileBatch(store, PROJECT, {})).resolves.toBeUndefined();
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+  });
+
+  it('reads and lists none without migrating a database that has no artifact store', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await commitProject(store, { projectId: PROJECT, manifest: fixtureProject().manifest, now: OPENED });
+    expect(await readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')).toBeUndefined();
+    expect(await listSourceFilePaths(store, PROJECT)).toEqual([]);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+    await expect(readSourceFile(store, 'p_missing', 'sources.json')).rejects.toBeInstanceOf(ProjectNotFoundError);
+    await expect(listSourceFilePaths(store, 'p_missing')).rejects.toBeInstanceOf(ProjectNotFoundError);
   });
 
   it('does not resurrect artifacts when the first artifact write is ordered after deletion', async () => {

@@ -556,8 +556,24 @@ class FakeIndex implements IDBIndex {
   getKey(): never {
     throw notSupported('index.getKey');
   }
-  getAllKeys(): never {
-    throw notSupported('index.getAllKeys');
+  getAllKeys(query?: IDBValidKey | IDBKeyRange | null): IDBRequest<IDBValidKey[]> {
+    const tx = this.objectStore.transaction;
+    tx.assertActive('getAllKeys');
+    return new StoreRequest(tx, this, () => {
+      const paths = this.store.indexes.get(this.name) ?? [];
+      const wanted =
+        query === undefined || query === null
+          ? null
+          : new Set(
+              tx.readAllRecords(this.store)
+                .filter((record) => readPath(record.value, paths) === query)
+                .map((record) => keyId(record.key)),
+            );
+      return tx
+        .readAllRecords(this.store)
+        .filter((record) => wanted === null || wanted.has(keyId(record.key)))
+        .map((record) => structuredClone(record.key));
+    });
   }
   count(): never {
     throw notSupported('index.count');

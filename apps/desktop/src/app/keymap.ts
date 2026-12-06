@@ -70,6 +70,15 @@ export interface KeyFacts {
  */
 export { isImeEnter, type CompositionFacts } from './ime.js';
 
+/** True when a key event's target is a text field whose own keys the app never takes as shortcuts. */
+export function isTextFieldTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLInputElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
 export interface KeyContext {
   /** True when the focus is in a text field (textarea, input, contenteditable). */
   readonly inTextField: boolean;
@@ -234,6 +243,10 @@ export function resolveKey(facts: KeyFacts, context: KeyContext): KeyAction | nu
   }
 }
 
+/** True when the keystroke is the app-wide open-in-editor chord, with the text-field rule already applied. */
+export function isOpenInEditorChord(facts: KeyFacts, context: KeyContext): boolean {
+  return resolveKey(facts, context) === 'open-in-editor';
+}
 
 /** Names of the keys a shortcut label spells out, in the interface language (i18n.md §7.2). */
 export interface ShortcutNames {

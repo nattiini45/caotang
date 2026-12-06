@@ -71,6 +71,7 @@ import {
   bodyFile,
   isBodyType,
 } from './paths.js';
+import { isSourceArtifactPath, SOURCES_FILE_NAME } from './source-paths.js';
 import { writeProject } from './write.js';
 import { parseSessionsLog, writeSessionsFile, type SessionRecord } from './sessions.js';
 import { cloneProjectState, type ProjectState } from './state.js';
@@ -166,14 +167,10 @@ export const COHERENCE_FILE_NAME = 'coherence.json';
 /** agent-harness.md §12's file name, at the bundle root. The tasks module's own constant has the same value. */
 export const TASKS_FILE_NAME = 'tasks.json';
 
-/** sources-and-evidence.md §2.2's shelf file, at the bundle root. */
-export const SOURCES_FILE_NAME = 'sources.json';
-
-/** A saved source original or reading projection: flat, opaque-id, lower-case extension, with `.text.json` as the one compound suffix. */
-const SOURCE_ARTIFACT_PATH = /^sources\/s_[0-9A-HJKMNP-TV-Z]{10}\.(?:text\.json|[a-z0-9]{1,12})$/;
+export { SOURCES_FILE_NAME } from './source-paths.js';
 
 function sourceArtifactPathProblem(path: string): string | undefined {
-  if (SOURCE_ARTIFACT_PATH.test(path)) return undefined;
+  if (isSourceArtifactPath(path)) return undefined;
   return 'a source artifact path must be sources/<source id>.<extension> or sources/<source id>.text.json';
 }
 
