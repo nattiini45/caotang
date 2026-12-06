@@ -34,7 +34,7 @@ import './window-manager.css';
 
 import { onInspectorRequest } from '../../../app/inspector-request.js';
 import { onNativeCommand, publishNativeDesktop } from '../../../app/native-os.js';
-import { MODAL_DIALOG_SELECTOR, isImeEnter, keyFacts, resolveKey } from '../../../app/keymap.js';
+import { MODAL_DIALOG_SELECTOR, isImeEnter, isOpenInEditorChord, isTextFieldTarget, keyFacts, resolveKey } from '../../../app/keymap.js';
 import type { PaletteWindowCommand } from '../../../app/palette-model.js';
 import { resolveWindowKey } from '../../../app/window-keys.js';
 import { DocumentModeOutlet } from '../../DocumentModes.js';
@@ -524,10 +524,9 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
         return;
       }
       // Ctrl+Enter on a binder row opens that document in a new document window (rule 1); the binder's own open still runs after.
-      if ((facts.ctrl || facts.meta) && !facts.alt && !facts.shift && facts.key === 'Enter' && !isImeEnter(event) && target instanceof Element && target.closest('[data-kind="binder"]') !== null) {
+      if (isOpenInEditorChord(facts, { inTextField: isTextFieldTarget(target), inBinder: false, shell: 'modern' }) && target instanceof Element && target.closest('[data-kind="binder"]') !== null) {
         const id = target.closest<HTMLElement>('[data-node-id]')?.dataset['nodeId'];
         if (id !== undefined && nodeById(regions.search.state, id)?.type === 'document') {
-          event.preventDefault();
           dispatch((l, desktop) => openInto(l, id, { newWindow: true, placeholder: PAGE_TAB }, { desktop }), { focus: true });
         }
         return;

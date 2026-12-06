@@ -1,44 +1,42 @@
-import { isImeEnter } from './ime.js';
+import { isImeEnter, isOpenInEditorChord, isTextFieldTarget, keyFacts } from './keymap.js';
 
 /**
  * Guards the Ctrl+Enter open chord after focus moves into the editor. Holding the chord makes the
- * browser repeat Enter; without this guard those repeats reach the editor as hard-break keystrokes.
+ * browser repeat Enter; without this guard those repeats reach the editor as text keystrokes.
  */
 
 const enter = (event: KeyboardEvent): boolean => event.key === 'Enter' && !isImeEnter(event);
 
-const chord = (event: KeyboardEvent): boolean =>
-  enter(event) && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+const openChord = (event: KeyboardEvent): boolean =>
+  isOpenInEditorChord({ ...keyFacts(event), composing: isImeEnter(event) }, { inTextField: false, inBinder: false });
 
-const inText = (target: EventTarget | null): boolean =>
-  target instanceof HTMLTextAreaElement ||
-  target instanceof HTMLInputElement ||
-  (target instanceof HTMLElement && target.isContentEditable);
-
-/** Installs the open-chord repeat guard once for the app. */
-export function installOpenChordGuard(): void {
+/** Installs the open-chord repeat guard once for the app. Returns its release, which tests and hot reloads use. */
+export function installOpenChordGuard(): () => void {
   let held = false;
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (!chord(event)) return;
-      if (held) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      if (!inText(event.target)) held = true;
-    },
-    true,
-  );
-  window.addEventListener(
-    'keyup',
-    (event) => {
-      if (enter(event) || event.key === 'Control' || event.key === 'Meta') held = false;
-    },
-    true,
-  );
-  window.addEventListener('blur', () => {
+  const swallow = (event: KeyboardEvent): void => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (held && enter(event)) {
+      swallow(event);
+      return;
+    }
+    if (!openChord(event) || isTextFieldTarget(event.target)) return;
+    held = true;
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (enter(event)) held = false;
+  };
+  const onBlur = (): void => {
     held = false;
-  });
+  };
+  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('blur', onBlur);
+  return () => {
+    window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('keyup', onKeyUp, true);
+    window.removeEventListener('blur', onBlur);
+  };
 }

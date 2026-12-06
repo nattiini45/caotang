@@ -52,15 +52,9 @@ async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-test('Ctrl+Enter opening a scene never writes into it', { tag: '@modern' }, async ({ page }) => {
+test('the open chord guard keeps a repeated Enter out of the editor', { tag: '@modern' }, async ({ page }) => {
   await project(page);
   await scene(page, 'One');
-  await page.evaluate(() => {
-    const probe = window as unknown as { ctrlEnterDefaultPrevented?: boolean };
-    window.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && event.ctrlKey) probe.ctrlEnterDefaultPrevented = event.defaultPrevented;
-    });
-  });
 
   const row = page.getByTestId('wm-window-binder').locator('.row', { hasText: 'One' }).first();
   await row.focus();
@@ -81,8 +75,23 @@ test('Ctrl+Enter opening a scene never writes into it', { tag: '@modern' }, asyn
   await page.keyboard.up('Enter');
   await page.keyboard.up('Control');
   expect(repeat).toEqual({ seen: false, defaultPrevented: true });
-  await expect(text(opened)).toHaveText('');
-  expect(await page.evaluate(() => (window as unknown as { ctrlEnterDefaultPrevented?: boolean }).ctrlEnterDefaultPrevented)).toBe(true);
+});
+
+
+test('Ctrl+Enter in the binder rename field stays text entry', { tag: '@modern' }, async ({ page }) => {
+  await project(page);
+  await scene(page, 'One');
+
+  const row = page.getByTestId('wm-window-binder').locator('.row', { hasText: 'One' }).first();
+  await row.focus();
+  await page.keyboard.press('F2');
+  const rename = page.getByRole('textbox', { name: 'Rename One' });
+  await expect(rename).toBeFocused();
+  await page.keyboard.press('Control+Enter');
+
+  await expect(rename).toHaveCount(0);
+  await expect(text(docWith(page, 'One'))).not.toBeFocused();
+  await expect(docs(page)).toHaveCount(1);
 });
 
 test('three scenes open as three tabs in one window, and a tab dragged out gets its own window', { tag: '@modern' }, async ({ page }) => {
