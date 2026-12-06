@@ -3470,6 +3470,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         text: proposal.text,
         words: proposal.words,
         ...(proposal.cut === true ? { cut: true } : {}),
+        ...(proposal.review !== undefined
+          ? { review: { notes: proposal.review.notes, introduced: proposal.review.introduced.length, ...(proposal.review.critiqueError !== undefined ? { critiqueError: proposal.review.critiqueError } : {}), revisions: proposal.review.revisions } }
+          : {}),
       });
     }
   }

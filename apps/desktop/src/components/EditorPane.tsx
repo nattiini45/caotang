@@ -29,7 +29,7 @@ import { isolate } from '@caotang/i18n';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { lazy, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
-import { t } from '@lingui/core/macro';
+import { plural, t } from '@lingui/core/macro';
 import { isModern } from '../app/interface.js';
 import { documentSaveState, saveConflictWords } from '../app/save-conflict.js';
 import { keyboardLayoutStore, shortcutLabel } from '../app/keymap.js';
@@ -66,7 +66,7 @@ import { listAssets } from '../media/engines.js';
 import { ImportNotice, IMPORT_SOURCE, PASTE_SOURCE, usePictureImporter } from '../media/picture-hooks.js';
 import type { ImportReport } from '../media/picture-board-model.js';
 import { IMAGE_ACCEPT } from '../media/shot-image-model.js';
-import { EmptyState, useReport, useSession, wordsLabel } from './shared.js';
+import { formatCount, EmptyState, useReport, useSession, wordsLabel } from './shared.js';
 import { TargetQuickSet } from './TargetQuickSet.js';
 import { editorLabels } from './editor-labels.js';
 import { useNarrow } from './narrow.js';
@@ -730,6 +730,36 @@ function GhostBar({
         {/* Modern says it once: the buttons name what they do (#361). */}
         {modern ? null : ` ${t`Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is.`}`}
       </p>
+      {draft.review === undefined ? null : (
+        <div className="ghost-review" data-testid="ghost-review">
+          {draft.review.critiqueError !== undefined ? (
+            <p className="ghost-review-error" role="status">
+              <Trans>The review could not be read: {draft.review.critiqueError}. The draft is shown without it.</Trans>
+            </p>
+          ) : null}
+          {draft.review.revisions === 1 ? (
+            <p className="ghost-review-revised">
+              <Trans>The draft was revised once against the review.</Trans>
+            </p>
+          ) : null}
+          {draft.review.notes.length > 0 ? (
+            <ul className="ghost-review-notes">
+              {draft.review.notes.map((note) => (
+                <li key={note.id} data-severity={note.severity}>
+                  <span className="ghost-review-category">{note.category}</span>{' '}
+                  {note.quote === '' ? null : <q className="ghost-review-quote">{note.quote}</q>}{' '}
+                  {note.note}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {draft.review.introduced > 0 ? (
+            <p className="ghost-review-continuity">
+              {t`The continuity checks found ${{ count: formatCount(draft.review.introduced) }} new ${plural(draft.review.introduced, { one: 'finding', other: 'findings' })} in the draft.`}
+            </p>
+          ) : null}
+        </div>
+      )}
       <div className="ghost-actions">
         <button type="button" className="button is-primary" disabled={!live || !approvable || !ghost.canApply()} onClick={() => ghost.apply()}>
           <Trans>Apply</Trans>

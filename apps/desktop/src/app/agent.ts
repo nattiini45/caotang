@@ -2813,6 +2813,7 @@ export class AgentController {
       text: event.text,
       words: event.words,
       cut: event.cut === true,
+      ...(event.review !== undefined ? { review: event.review } : {}),
     };
     this.ghosts = [...this.ghosts, view];
     if (docId === null) return;

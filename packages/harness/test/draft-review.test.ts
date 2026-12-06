@@ -47,7 +47,7 @@ describe('criticMessages', () => {
     expect(user).toContain('The brief:\nWrite the cellar scene.');
     expect(user).toContain('A door sticks.');
     expect(user).toContain('The key is hidden.');
-    expect(user.endsWith('The draft:\nThe door was open.')).toBe(true);
+    expect(typeof user === 'string' && user.endsWith('The draft:\nThe door was open.')).toBe(true);
     expect(messages[0]?.role).toBe('system');
   });
 
