@@ -167,7 +167,7 @@ export const COHERENCE_FILE_NAME = 'coherence.json';
 /** agent-harness.md §12's file name, at the bundle root. The tasks module's own constant has the same value. */
 export const TASKS_FILE_NAME = 'tasks.json';
 
-export { SOURCES_FILE_NAME } from './source-paths.js';
+export { SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
 
 function sourceArtifactPathProblem(path: string): string | undefined {
   if (isSourceArtifactPath(path)) return undefined;

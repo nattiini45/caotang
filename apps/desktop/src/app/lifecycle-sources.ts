@@ -1,0 +1,110 @@
+/** Source shelf helpers loaded when a project is opened, adopted or exported, rather than with the shell. */
+
+import {
+  SOURCES_FILE_NAME,
+  deleteSourceFile,
+  isSourceArtifactPath,
+  listSourceFilePaths,
+  readSourceFile,
+  readSourceFiles,
+  writeSourceFile,
+  writeSourceFiles,
+  type ArtifactFs,
+  type RuntimeStore,
+} from '@caotang/store';
+
+/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only. */
+function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
+  const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isSourceArtifactPath(path)));
+  const shelf = files[SOURCES_FILE_NAME];
+  return {
+    ...(shelf === undefined ? {} : { sourcesBytes: shelf }),
+    sourceFiles,
+  };
+}
+
+/** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
+function sourceArtifactSet(
+  sourcesBytes: Uint8Array | undefined,
+  sourceFiles: Readonly<Record<string, Uint8Array>>,
+): Record<string, Uint8Array> {
+  return {
+    ...(sourcesBytes === undefined ? {} : { [SOURCES_FILE_NAME]: new Uint8Array(sourcesBytes) }),
+    ...sourceFiles,
+  };
+}
+
+/** The source shelf and artifact bytes an adopt carries into the runtime store. */
+export interface AdoptedSourceArtifacts {
+  readonly sourcesBytes?: Uint8Array | undefined;
+  readonly sourceFiles?: Readonly<Record<string, Uint8Array>>;
+  /** Copies the source set one file at a time, for a folder being adopted without holding its PDFs together. */
+  readonly copy?: (store: RuntimeStore, projectId: string) => Promise<void>;
+}
+
+/** The stored shelf split for a bundle export. */
+export async function readSourceBundleParts(store: RuntimeStore, projectId: string): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
+  return sourceBundleParts(await readSourceFiles(store, projectId));
+}
+
+/** Write the source set an adopt carries, whole files only and recovery generations included. */
+export async function writeAdoptedSourceArtifacts(store: RuntimeStore, projectId: string, sourceArtifacts: AdoptedSourceArtifacts): Promise<void> {
+  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.sourceFiles ?? {});
+  if (Object.keys(sourceSet).length > 0) await writeSourceFiles(store, projectId, sourceSet);
+  await sourceArtifacts.copy?.(store, projectId);
+}
+
+/** A root shelf recovery file: one numbered rotation or one damaged copy. */
+function isSourceRecoveryFile(path: string): boolean {
+  return /^sources\.json(?:\.bak\.[1-9]\d*|\.corrupt-.+)$/.test(path);
+}
+
+/** The source shelf paths a project folder holds: the live shelf, its local recovery copies and the valid flat artifacts under `sources/`. */
+async function folderSourcePaths(fs: ArtifactFs): Promise<string[]> {
+  const paths: string[] = [];
+  for (const name of await fs.listFiles('')) {
+    if (name === SOURCES_FILE_NAME || isSourceRecoveryFile(name)) paths.push(name);
+  }
+  if (await fs.exists('sources')) {
+    for (const name of await fs.listFiles('sources')) {
+      const path = `sources/${name}`;
+      if (isSourceArtifactPath(path)) paths.push(path);
+    }
+  }
+  return paths.sort();
+}
+
+/** Replace the stored set with the folder's source shelf files one at a time, so opening a shelf does not hold every PDF in memory at once. */
+export async function copyFolderSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs): Promise<void> {
+  const paths = await folderSourcePaths(fs);
+  const wanted = new Set(paths);
+  for (const storedPath of await listSourceFilePaths(store, projectId)) {
+    if (!wanted.has(storedPath)) await deleteSourceFile(store, projectId, storedPath);
+  }
+  for (const path of paths) {
+    const bytes = await fs.readBytes(path);
+    const stored = await readSourceFile(store, projectId, path);
+    if (stored !== undefined && sameBytes(stored, bytes)) continue;
+    await writeSourceFile(store, projectId, path, bytes);
+  }
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) if (left[index] !== right[index]) return false;
+  return true;
+}
+
+/** Whether the stored source artifact set and the folder's are the same, comparing one file pair at a time. */
+export async function sameStoredSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs): Promise<boolean> {
+  const folderPaths = await folderSourcePaths(fs);
+  const storedPaths = await listSourceFilePaths(store, projectId);
+  if (folderPaths.length !== storedPaths.length) return false;
+  const storedSet = new Set(storedPaths);
+  if (folderPaths.some((path) => !storedSet.has(path))) return false;
+  for (const path of folderPaths) {
+    const stored = await readSourceFile(store, projectId, path);
+    if (stored === undefined || !sameBytes(stored, await fs.readBytes(path))) return false;
+  }
+  return true;
+}

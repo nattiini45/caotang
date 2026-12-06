@@ -132,6 +132,10 @@ function vendorChunkOf(id: string): string | null {
   // itself weighs. One chunk keeps its hash stable across releases too, which is what a store this size is worth caching on.
   // The shared import commit is fetched on use.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-import\.ts$/.test(path)) return null;
+  // Source artifact byte rows are shelf operations, not startup storage. Their port binding and row operations load with a source
+  // shelf; forcing either into the startup vendor store would make every writer download them before a shelf exists.
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime-source-artifact-fs\.ts$/.test(path)) return null;
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime[\\/]source-files\.ts$/.test(path)) return null;
   // The memory-backed IndexedDB is the home agent's no-database fallback, not startup storage. It is large and used only
   // when the app database cannot open; forcing it into the startup vendor store would make every writer download it.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime[\\/]memory-idb\.ts$/.test(path)) return null;

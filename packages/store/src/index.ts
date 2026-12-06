@@ -441,10 +441,6 @@ export {
   readProjectState,
   ProjectWriteConflictError,
   readSessions,
-  deleteSourceFile,
-  listSourceFilePaths,
-  readSourceFile,
-  readSourceFiles,
   readTaskFiles,
   writeBodySnapshot,
   writeCoherenceFiles,
@@ -452,9 +448,6 @@ export {
   writeProjectAgentFiles,
   writeProjectSkills,
   writeProjectState,
-  writeSourceFile,
-  writeSourceFileBatch,
-  writeSourceFiles,
   writeTaskFiles,
   type DocumentRow,
   type ProjectCommit,
@@ -463,11 +456,21 @@ export {
   type SessionRow,
   type SnapshotRow,
   type SourceArtifactRow,
-  type SourceFileBatch,
   type WriteDocumentOptions,
   type WriteDocumentResult,
   type WriteProjectStateResult,
 } from './runtime/store.js';
+
+export {
+  deleteSourceFile,
+  listSourceFilePaths,
+  readSourceFile,
+  readSourceFiles,
+  writeSourceFile,
+  writeSourceFileBatch,
+  writeSourceFiles,
+  type SourceFileBatch,
+} from './runtime/source-files.js';
 
 export { runtimeSourceArtifactFs } from './runtime-source-artifact-fs.js';
 

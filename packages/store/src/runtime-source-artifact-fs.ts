@@ -9,7 +9,8 @@
  */
 
 import { ArtifactNotFoundError, assertContained, type ArtifactFs } from './artifact-fs.js';
-import { deleteSourceFile, listSourceFilePaths, readSourceFile, writeSourceFile, type RuntimeStore } from './runtime/store.js';
+import { type RuntimeStore } from './runtime/store.js';
+import { deleteSourceFile, listSourceFilePaths, readSourceFile, writeSourceFile } from './runtime/source-files.js';
 
 const textEncoder = new TextEncoder();
 const utf8 = new TextDecoder('utf-8', { fatal: true });
