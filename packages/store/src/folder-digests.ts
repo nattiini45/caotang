@@ -33,7 +33,7 @@ export async function digestOfBytes(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** Whether `path` is the live source shelf, one of its rolling snapshots, or one flat artifact file. */
+/** Whether `path` is the live source shelf or one flat artifact file. */
 function isSourceProjectFile(path: string): boolean {
   return path === SOURCES_FILE_NAME || isSourceArtifactPath(path);
 }
