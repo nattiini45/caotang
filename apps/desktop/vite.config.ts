@@ -47,6 +47,17 @@ function retryChunkUrl(urlPath: string, sourcePath: string, exportName: string, 
   };
 }
 
+/** Emits the source PDF host before its first caller lands, so the extraction path is built and measured as a lazy chunk in this slice. */
+function emitSourcePdfHost(): Plugin {
+  return {
+    name: 'caotang-emit-source-pdf-host',
+    apply: 'build',
+    buildStart() {
+      this.emitFile({ type: 'chunk', id: fileURLToPath(new URL('src/source-pdf/host.ts', import.meta.url)), name: 'source-pdf', preserveSignature: 'strict' });
+    },
+  };
+}
+
 /**
  * The dev server's counterpart of `retryChunkUrl`: Vite serves the module as source, so its URL is the source file's own, and a fresh
  * query asks for it again after a failed load. Vitest does not load this config, so its module mocks still see the ordinary import.
@@ -108,7 +119,7 @@ function packageOf(id: string): string | undefined {
 }
 
 /** The source of the workspace packages whose modules have no effect on import (matched on the resolved path, either separator). */
-const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|context|exporter|coherence|bus|store|codex|dialogue|storyboard|skills|pictures|comic|timeline|video-prompt-pack|pdf-fonts|screenplay|ids|retrieval|csl)[\\/]src[\\/]/;
+const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|context|exporter|coherence|bus|store|sources|codex|dialogue|storyboard|skills|pictures|comic|timeline|video-prompt-pack|pdf-fonts|screenplay|ids|retrieval|csl)[\\/]src[\\/]/;
 
 const EDITOR_PACKAGES = new Set(['linkifyjs', 'orderedmap', 'rope-sequence']);
 const MARKDOWN_PACKAGES = new Set([
@@ -140,6 +151,7 @@ function vendorChunkOf(id: string): string | null {
   if (name === undefined) return null;
   if (name === 'react' || name === 'react-dom' || name === 'scheduler') return 'vendor-react';
   if (name === '@lingui/core' || name === '@lingui/react' || name === 'use-sync-external-store') return 'vendor-react';
+  if (name === 'pdfjs-dist') return 'pdf';
   if (name.startsWith('@tiptap/') || name.startsWith('prosemirror-') || EDITOR_PACKAGES.has(name)) return 'vendor-editor';
   if (MARKDOWN_PACKAGES.has(name) || MARKDOWN_PREFIXES.some((prefix) => name.startsWith(prefix))) return 'vendor-markdown';
   return null;
@@ -151,11 +163,21 @@ function xmlReaderChunkOf(id: string): string | null {
   return /[\\/]packages[\\/]import-read[\\/]src[\\/]xml\.ts$/.test(id.replaceAll('\\', '/')) ? 'xml' : null;
 }
 
+/** The source PDF modules shared by the page host and its Worker stay small and DOM-free; the Worker must never import app-shared. */
+function sourcePdfChunkOf(id: string): string | null {
+  const path = id.replaceAll('\\', '/');
+  if (path.endsWith('/apps/desktop/src/source-pdf/host.ts') || path.endsWith('/apps/desktop/src/source-pdf/worker-url.ts')) return 'source-pdf';
+  if (path.endsWith('/apps/desktop/src/source-pdf/extract.ts')) return 'source-pdf-extract';
+  if (path.endsWith('/apps/desktop/src/source-pdf/protocol.ts')) return 'source-pdf-protocol';
+  return null;
+}
+
 /** The worker entries stay out of the application startup layer: a module Worker must never execute the shell to reach one shared helper. */
 function workerEntryChunkOf(id: string): string | null {
   const path = id.replaceAll('\\', '/');
   if (path.endsWith('/apps/desktop/src/app/text-search.worker.ts')) return 'text-search-worker-entry';
   if (path.endsWith('/apps/desktop/src/import-preview/reader.worker.ts')) return 'reader-worker-entry';
+  if (path.endsWith('/apps/desktop/src/source-pdf/pdf.worker.ts')) return 'source-pdf-worker-entry';
   if (path.endsWith('/apps/desktop/src/workers/harness-worker.ts')) return 'harness-worker-entry';
   return null;
 }
@@ -185,10 +207,12 @@ export default defineConfig(({ command, mode }) => ({
     retryChunkUrl('src/workers/harness-worker-url.ts', 'src/workers/harness-worker.ts', 'harnessWorkerUrl', 'harness-worker'),
     retryChunkUrl('src/app/text-search-worker-url.ts', 'src/app/text-search.worker.ts', 'textSearchWorkerUrl', 'text-search.worker'),
     retryChunkUrl('src/import-preview/reader-worker-url.ts', 'src/import-preview/reader.worker.ts', 'readerWorkerUrl', 'reader.worker'),
+    retryChunkUrl('src/source-pdf/worker-url.ts', 'src/source-pdf/pdf.worker.ts', 'sourcePdfWorkerUrl', 'source-pdf.worker'),
+    emitSourcePdfHost(),
     devCsp(),
   ],
   ...(command === 'serve' ? { html: { cspNonce: DEV_NONCE } } : {}),
-  optimizeDeps: { include: ['@ui-sdk/react/agent'] },
+  optimizeDeps: { include: ['@ui-sdk/react/agent', 'pdfjs-dist/build/pdf.min.mjs'] },
   // The import preview's reader Worker (import-preview/reader.worker.ts) is a same-origin module Worker (`worker-src 'self'`, no
   // `blob:`) and imports each reader on first use, so it needs ES format: 'iife' cannot code-split a worker's dynamic imports.
   worker: {
@@ -254,6 +278,7 @@ export default defineConfig(({ command, mode }) => ({
             // other than the importer imports it, and the prod check that it is fetched on use fails. It stays out of the
             // startup layers for the same reason.
             { name: xmlReaderChunkOf, debugName: 'xml-reader', priority: 35 },
+            { name: sourcePdfChunkOf, debugName: 'source-pdf', priority: 32, includeDependenciesRecursively: false },
             { name: vendorChunkOf, debugName: 'vendor', priority: 20 },
             { name: workerEntryChunkOf, debugName: 'worker-entries', priority: 30, includeDependenciesRecursively: false },
             {

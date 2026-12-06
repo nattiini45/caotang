@@ -62,6 +62,8 @@ export const BUDGET = {
   // PR side before the merge: I6's catalogue growth, measured bytes plus 5%, rounded up to 1,000; owner-approved basis in i18n.md §3.5.
   allow: {
     'fontkit.es': 750_000,
+    // pdf.js's parser worker is one indivisible upstream file, emitted only when a PDF source is opened; 1,264,342 B measured (#833).
+    'pdf.worker.min': 1_265_000,
     // 1,495.9 kB measured with the narrow layout (#18) and external-call progress (#79) together, on top of wave 22; the cap is that plus about 1%.
     // 1,516.6 kB measured with the result schemas of every callable row (#58), whose specs the registry builds at start; the cap is that plus about 1%.
     // 1,532.9 kB measured with those and hooks (#59) together: the bus's hook reader and commands, the store's loader and serializer, the harness's runner and
@@ -486,7 +488,8 @@ export const BUDGET = {
   // claims and what the review found it did not do. Optimisations checked before the raise: the barrel's dynamic import pulls no
   // re-export graph (the chunk holds the engine and no fixture corpus, no `node:fs`, no test data), and the seam's own code is
   // smaller than the slack every change inherits. [bundle-raise rule 2026-12-04]
-  totalJs: 9_885_000,
+  // pdf.js extraction for sources (#833): 11,475,025 B measured with `pdf` and `pdf.worker.min` lazy and out of the first load; the ceiling is that plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-06]
+  totalJs: 11_590_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
@@ -587,7 +590,7 @@ function kb(bytes) {
 
 /** A chunk's name: its file name without the extension and the 8-character hash Vite appends (`fontkit.es-B1-xruQ9.js` is `fontkit.es`). */
 export function chunkName(file) {
-  const base = file.endsWith('.js') ? file.slice(0, -3) : file.endsWith('.css') ? file.slice(0, -4) : file;
+  const base = file.endsWith('.js') ? file.slice(0, -3) : file.endsWith('.mjs') || file.endsWith('.css') ? file.slice(0, -4) : file;
   return base.length > 9 && base[base.length - 9] === '-' ? base.slice(0, -9) : base;
 }
 
@@ -780,7 +783,7 @@ export function renderReport(report) {
   return out.join('\n');
 }
 
-/** Reads `<dist>/index.html`, `<dist>/assets/*.js` and `<dist>/assets/*.css`. */
+/** Reads `<dist>/index.html`, `<dist>/assets/*.js` and `.mjs`, and `<dist>/assets/*.css`. */
 export function readBuild(dist) {
   const html = join(dist, 'index.html');
   const assets = join(dist, 'assets');
@@ -794,7 +797,7 @@ export function readBuild(dist) {
   const files = readdirSync(assets);
   const page = readFileSync(html, 'utf8');
   return {
-    chunks: files.filter((file) => file.endsWith('.js')).map(measure),
+    chunks: files.filter((file) => file.endsWith('.js') || file.endsWith('.mjs')).map(measure),
     initial: initialFilesOf(page),
     styles: { files: files.filter((file) => file.endsWith('.css')).map(measure), initial: initialStylesOf(page) },
   };

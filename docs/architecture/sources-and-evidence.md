@@ -175,12 +175,17 @@ SourceAnchor {
   "version": 1,
   "extractor": "pdfjs-6.4.299",
   "pages": [
-    { "width": 612, "height": 792, "lines": ["The first line of the page.", "The second, with a hy-", "phenated break."] }
+    {
+      "width": 612,
+      "height": 792,
+      "lines": ["The first line of the page.", "The second, with a hy-", "phenated break."],
+      "items": [{ "line": 0, "text": "The first line of the page.", "x": 0.117647, "y": 0.075758, "w": 0.215804, "h": 0.015152 }]
+    }
   ]
 }
 ```
 
-or, for an imported kind, `"blocks": [{ "id": "b_3", "heading": 2, "lines": [...] }]`. Lines are the extractor's lines, in reading order, keeping the line break a page's layout made. `width`/`height` are in points, as the page reports them, kept for the geometry the verifier checks (§8) and unused by the reader, which scales by the canvas.
+or, for an imported kind, `"blocks": [{ "id": "b_3", "heading": 2, "lines": [...] }]`. Lines are the extractor's lines, in reading order, keeping the line break a page's layout made. `width`/`height` are in points, as the page reports them, kept for the geometry the verifier checks (§8) and unused by the reader, which scales by the canvas. A PDF page's `items` are the extracted text items in the same reading order: `line` indexes the line the item belongs to, `text` is the item exactly as extracted, and `x`/`y`/`w`/`h` are its box as page fractions in unrotated top-left space. `items` are reader geometry and selection evidence only; quote verification reads `lines`, never the boxes.
 
 **Two projections, both named and both reproducible.** A quote is compared under `joined(lines)` — lines joined with one space, runs of whitespace collapsed to one, NFC — and, when that fails, under `dehyphenated(lines)` — the same, plus one rule: a hyphen at the end of a line followed by a lower-case letter at the start of the next is removed, and the line break goes with it. Nothing else is normalised: `ß` is not `ss`, accents are kept, and a quote the writer typed with a different apostrophe does not match — the comparison exists to prove identity, not resemblance (the same argument `edit-anchors.md` §3 makes for its case fold). A `SourceAnchor`'s `from`/`to` and `exact` are always in `joined(lines)` **without** the de-hyphenation pass, which is a *fallback comparison only* and never a stored coordinate.
 
@@ -423,16 +428,16 @@ A bundle that is not a submission (a writer's own archive) uses the same folder 
 |---|---|---|---|
 | `sources-view` | the shelf list, the record pane, the inspector sections | the Sources view is first opened | `chunkLimit` 500,000 B; a named `BUDGET.lazy` entry (its cap is the measured bytes) |
 | `source-reader` | the page canvas, the text layer, the annotation list, the picker | a source is opened | `chunkLimit`; a named `BUDGET.lazy` entry |
-| `pdf` | `pdfjs-dist/build/pdf.min.mjs` — **458,904 B raw, 131,915 B gzip** | a PDF is opened | under `chunkLimit`, so **no allow-list entry** (and an allow entry would fail the gate's own rule, which refuses an exception whose chunk fell under the limit) |
-| `pdf.worker` | `pdfjs-dist/build/pdf.worker.min.mjs` — **1,264,342 B raw, 375,833 B gzip** | a PDF is opened (emitted by `new Worker(new URL(…), { type: 'module' })`) | **`chunkLimit` allow-list**: one new entry, its cap the measured bytes rounded up to the thousand |
+| `pdf` | `pdfjs-dist/build/pdf.min.mjs` — **427,230 B raw, 127,226 B gzip** | a PDF is opened | under `chunkLimit`, so **no allow-list entry** (and an allow entry would fail the gate's own rule, which refuses an exception whose chunk fell under the limit) |
+| `pdf.worker` | `pdfjs-dist/build/pdf.worker.min.mjs` — **1,264,342 B raw, 376,488 B gzip** | a PDF is opened (emitted by `new Worker(new URL(…), { type: 'module' })`) | **`chunkLimit` allow-list**: one new entry, its cap the measured bytes rounded up to the thousand |
 
 A named `BUDGET.lazy` entry is the gate's way of pinning a split: it fails when the chunk is missing from the build, over its cap, or in the first load. `sources-view` and `source-reader` get one each, so a later change that pulls the reader into the entry chunk is a red gate rather than a slow start nobody notices.
 
-No first-load module is added: `initialGzip` (1,120,000 B gzip) is untouched. `worker: { format: 'es' }` is already set in `apps/desktop/vite.config.ts` for the two existing Workers, and the PDF Worker needs the same setting — an IIFE worker cannot import an ES module. Both new app chunks and the worker URL load through the shared lazy boundary (`retryChunkUrl`, the plugin the harness and search workers already use), so a failed chunk load offers *Try again* rather than a dead view. The Worker's URL is the built asset, never a CDN: the CSP the app ships is `worker-src 'self'` with no `blob:` (`src/csp.ts`), and pdf.js is configured to fetch no standard-font data and to evaluate nothing (`standardFontDataUrl` unset, `isEvalSupported: false`), so a PDF that relies on the 14 base fonts renders with the system faces and its text is unaffected.
+No first-load module is added: `initialGzip` (1,120,000 B gzip) is untouched. `worker: { format: 'es' }` is already set in `apps/desktop/vite.config.ts` for the two existing Workers, and the PDF Worker needs the same setting — an IIFE worker cannot import an ES module. Both new app chunks and the worker URL load through the shared lazy boundary (`retryChunkUrl`, the plugin the harness and search workers already use), so a failed chunk load offers *Try again* rather than a dead view. The Worker's URL is the built asset, never a CDN: the CSP the app ships is `worker-src 'self'` with no `blob:` (`src/csp.ts`), and pdf.js is configured to fetch no standard-font data (`standardFontDataUrl` unset), while the reader never invokes pdf.js's document-JavaScript surface — pdf.js 6.4 no longer exposes the older `isEvalSupported` switch — so a PDF that relies on the 14 base fonts renders with the system faces and its text is unaffected.
 
 ### 10.2 The ceiling the dependency raises, and the decision it needs
 
-`totalJs` is the line this feature moves: the two pdf.js files are **1,723,246 B raw** together, all of it in lazy chunks, against the current ceiling of **9,020,000 B**. With the view and reader chunks on top, the honest projection is a rise of roughly 1.8–1.9 MB, or about 20 %, and the real number can only be measured on a built tree.
+`totalJs` is the line this feature moves: the two pdf.js files are **1,723,246 B raw** together, all of it in lazy chunks, against the preceding ceiling of **9,885,000 B**. With the view and reader chunks on top, the honest projection is a rise of roughly 1.8–1.9 MB, or about 20 %. The first dependency-carrying build measured **11,475,025 B** and the ceiling rose to that plus about one percent, **11,590,000 B**.
 
 The order of work the repository's rule requires is applied here in advance rather than in a panic later:
 

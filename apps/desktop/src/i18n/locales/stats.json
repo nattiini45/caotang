@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6035,
-      "translated": 6035,
+      "total": 6041,
+      "translated": 6041,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -69,8 +69,8 @@
     },
     "messages": {
       "de": {
-        "total": 5171,
-        "translated": 5171,
+        "total": 5177,
+        "translated": 5177,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
