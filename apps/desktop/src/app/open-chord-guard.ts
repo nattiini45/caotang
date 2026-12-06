@@ -5,8 +5,10 @@ import { isImeEnter } from './ime.js';
  * browser repeat Enter; without this guard those repeats reach the editor as hard-break keystrokes.
  */
 
+const enter = (event: KeyboardEvent): boolean => event.key === 'Enter' && !isImeEnter(event);
+
 const chord = (event: KeyboardEvent): boolean =>
-  event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !isImeEnter(event);
+  enter(event) && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
 
 const inText = (target: EventTarget | null): boolean =>
   target instanceof HTMLTextAreaElement ||
@@ -32,7 +34,7 @@ export function installOpenChordGuard(): void {
   window.addEventListener(
     'keyup',
     (event) => {
-      if (event.code === 'Enter' || event.key === 'Control' || event.key === 'Meta') held = false;
+      if (enter(event) || event.key === 'Control' || event.key === 'Meta') held = false;
     },
     true,
   );
