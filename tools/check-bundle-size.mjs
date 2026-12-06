@@ -269,7 +269,14 @@ export const BUDGET = {
   // Import activity summaries in the interface language (#951) measure 1,126,150 bytes gzip on main 6de650b5 (#921/#927/#928), +302 over that
   // main's 1,125,848. Named: the compiled English catalogue's four plural import digests, which must precede first paint (i18n.md §3.3);
   // the bus keeps only a reference object, and the panel and export render it through the existing ref path. [delegated 2026-12-01]
-  initialGzip: 1_127_000,
+  // MCP resources and prompts (#77) on the merge of main d651b980 (#1076's input card), which already carried #1068's home
+  // agent session and #1077/#1078's source artifacts: 1,127.8 kB gzip measured, 0.8 over the 1,127.0 ceiling. Main without this
+  // branch measures 1,127.3 kB, over the ceiling on its own. Named: the compiled English catalogue's resource-picker, prompt-preview
+  // and input-card sentences, which must precede first paint (i18n.md §3.3); the MCP client's resource reading and elicitation
+  // answers, which the session wires before the first turn; the composer's `@` rows, which are the composer's own body. The picker
+  // panel, the prompt preview card and the input card stay in the lazy agent chunk; nothing here can move without moving the
+  // composer or the session bootstrap itself. The ceiling is the measurement rounded up to the thousand. [bundle-raise rule 2026-12-06]
+  initialGzip: 1_128_000,
   /** All JS, raw. */
   // 5,168.5 kB measured with upstream fontkit 2.0.4 (browser-module, 356 kB, loaded on use for Devanagari text) and the Indic shaper, which is
   // about 280 kB of it; the ceiling is that plus about 5%. 5,824.3 kB measured with Cousine Regular (396 kB, loaded on use for the screenplay PDF font choice, #19).
