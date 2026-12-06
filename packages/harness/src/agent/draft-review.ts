@@ -130,8 +130,11 @@ export async function reviewSceneDraft(
 }
 
 /** The notes the writer ticked, as the reviser's added brief: direction, never replacement prose. */
-export function revisionBrief(brief: string, notes: readonly CritiqueNote[]): string {
-  if (notes.length === 0) return brief;
+export function revisionBrief(brief: string, notes: readonly CritiqueNote[], introduced: readonly DraftFinding[] = []): string {
+  if (notes.length === 0 && introduced.length === 0) return brief;
   const lines = notes.map((note) => `- (${note.category}, ${note.severity}) ${note.note}${note.suggestion === undefined ? '' : ` — ${note.suggestion}`}`);
-  return `${brief}\n\nThe first draft was reviewed. Revise it against these notes, and keep everything they do not mention:\n${lines.join('\n')}`;
+  // A continuity finding the draft introduced is a direction too: the drafter hears it in the finding's own words,
+  // or a continuity-only revision would be asked for with nothing to act on.
+  const findingLines = introduced.map((finding) => `- (continuity, ${finding.severity}) ${finding.message}`);
+  return `${brief}\n\nThe first draft was reviewed. Revise it against these notes, and keep everything they do not mention:\n${[...lines, ...findingLines].join('\n')}`;
 }

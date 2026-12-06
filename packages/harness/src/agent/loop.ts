@@ -2635,8 +2635,13 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
             continuity: undefined,
             serious: false,
           };
-          const continuityReport = continuityWhatIf(state, scan, node.value.id, draft.text);
-          reviewed = { ...reviewed, continuity: continuityReport, serious: continuityReport.introduced.length > 0 };
+          // The scan is advisory here as the critic is: a scan failure leaves continuity undefined and the draft is still shown.
+          try {
+            const continuityReport = continuityWhatIf(state, scan, node.value.id, draft.text);
+            reviewed = { ...reviewed, continuity: continuityReport, serious: continuityReport.introduced.length > 0 };
+          } catch {
+            reviewed = { ...reviewed, continuity: undefined, serious: false };
+          }
         } else {
           reviewed = await reviewSceneDraft(state, handoff, criticInput, {
             criticComplete: async (messages) => complete(modelCall(turn, { step: 'review' }), [...messages], { jsonSchemaHint: CRITIQUE_HINT }),
@@ -2651,7 +2656,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
           const revisedCall = await assembleForDraft(turn, {
             nonce: turn.nonce,
             ...history,
-            task: withSkills(turn, sceneTask(node.value.title, node.value.id, mode, revisionBrief(instruction, notes), selection, targetWords, step.params['include_forward_outline'] === true), step.contextOverrides),
+            task: withSkills(turn, sceneTask(node.value.title, node.value.id, mode, revisionBrief(instruction, notes, reviewed.continuity?.introduced ?? []), selection, targetWords, step.params['include_forward_outline'] === true), step.contextOverrides),
             role: sceneRole(targetWords, node.value.kind, mode),
             limits: limitsFor(turn, options.role, 'draft'),
           });

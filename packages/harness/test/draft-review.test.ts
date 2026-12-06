@@ -128,4 +128,14 @@ describe('revisionBrief', () => {
     expect(revised).toContain('the POV slips');
     expect(revised).toContain('stay close to Anna');
   });
+
+  it('carries the introduced continuity findings to the reviser, or a continuity-only revision would have nothing to act on', () => {
+    const revised = revisionBrief('the brief', [], [finding('timeline.conflict', 'the storm')]);
+    expect(revised).toContain('(continuity,');
+    expect(revised).toContain('the storm');
+    // Notes and findings both ride when both are there.
+    const both = revisionBrief('the brief', [{ id: 'x/n0', category: 'pov', severity: 'low', quote: 'q', note: 'the POV slips' }], [finding('timeline.conflict', 'the storm')]);
+    expect(both).toContain('the POV slips');
+    expect(both).toContain('the storm');
+  });
 });
