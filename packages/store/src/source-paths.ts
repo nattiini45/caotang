@@ -12,5 +12,8 @@ export function isSourceArtifactPath(path: string): boolean {
 }
 
 export function isSourceSnapshotPath(path: string): boolean {
-  return /^sources\.json\.bak\.[1-3]$/.test(path);
+  const match = /^sources\.json\.bak\.(\d+)$/.exec(path);
+  if (match === null) return false;
+  const generation = Number(match[1]);
+  return match[1] === String(generation) && generation >= 1 && generation <= SOURCES_SNAPSHOT_COUNT;
 }
