@@ -109,7 +109,13 @@ export async function reviewSceneDraft(
   input: CriticInput,
   ports: ReviewScenePorts,
 ): Promise<DraftReview> {
-  const continuity = continuityWhatIf(state, ports.scan, handoff.docId, handoff.payload.text);
+  let continuity: ContinuityReport | undefined;
+  try {
+    continuity = continuityWhatIf(state, ports.scan, handoff.docId, handoff.payload.text);
+  } catch {
+    // The scan is advisory like the critique: a project the checks cannot read leaves no report, never a blocked draft.
+    continuity = undefined;
+  }
   let critique: Critique | undefined;
   let critiqueError: string | undefined;
   try {

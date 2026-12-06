@@ -3489,6 +3489,7 @@ export class AgentController {
       reviewOffer: (step, plan) => this.reviewOfferFor(step, plan),
       mode: () => this.mode(),
       lockAuto: () => this.agentSettings().lockAuto,
+      draftReview: () => ({ review: this.agentSettings().reviewDrafts, autoRevise: this.agentSettings().autoReviseDrafts }),
       budget: () => {
         // The model-call bound is read at each turn; the time limit is the meter's, not a turn budget.
         const { maxActiveMinutes: _minutes, ...budget } = this.agentSettings().budget;

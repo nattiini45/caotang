@@ -2610,9 +2610,11 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
           payload: { text: draft.text, words: draft.words, cut: draft.cut, brief: instruction },
         };
         // The scan is zero-model-call work: it runs even when the turn cannot afford the critic. Both clones are discarded.
-        const scan: ScanOnce = (scanState, docId) =>
+        // A full scan, not a document scope: a scope that names an empty document is refused, and the before-state of a
+        // first draft is exactly that. The introduced-findings diff keeps only what the draft adds, wherever it quotes.
+        const scan: ScanOnce = (scanState, _docId) =>
           computeDeterministic(scanState, heldFile(scanState), {
-            scope: { mode: 'doc', docIds: [docId] },
+            scope: { mode: 'full' },
             detector: countIn,
           }).drafts;
         const criticInput = {
