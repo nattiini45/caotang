@@ -377,6 +377,11 @@ export function AgentPanel({
   const send = (line: string, values?: Readonly<Record<string, string>>, promptSelection?: string): void => {
     const text = line.trim();
     if (text === '') return;
+    if (resources.some((resource) => resource.status === 'reading')) {
+      setContextError(t`Wait for the resource to finish reading, then send the request again.`);
+      return;
+    }
+    setContextError(null);
     const outcome = agent.sendLine(text, values, promptSelection, contextOverrides, readyAttachments);
     if (outcome.kind === 'kept') return;
     if (outcome.kind === 'sent') {
