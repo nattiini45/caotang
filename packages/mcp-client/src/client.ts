@@ -51,6 +51,7 @@ import { diffPins, hasDelta, listingFingerprint, pinsAfterReview, pinStateOf, ty
 import { createStreamableHttpWire } from './lazy-wire.js';
 import type { WireProgress } from './progress.js';
 import { corsProbe, WireError, WireLoadError } from './wire-error.js';
+import type { ElicitationAnswer, ElicitationAsk } from './elicitation.js';
 import type { McpWire, WireAnnotations, WireCallResult, WireCapabilities, WireDeps, WireFactory, WireOptions, WirePromptResult, WireResourceContents, WireTool } from './wire.js';
 
 /** §3.3: the reachable-but-blocked message, verbatim. */
@@ -219,6 +220,12 @@ export interface McpClientOptions {
   readonly fetch?: FetchLike;
   /** The CORS probe. Defaults to a no-cors request to the same URL. */
   readonly probe?: (url: string) => Promise<boolean>;
+  /**
+   * The host's input card for a server's mid-call question (elicitation). Absent — the headless CLI, and any
+   * host that cannot ask — the client declares no elicitation capability, so a server never asks it. The answer
+   * is the writer's own; nothing in the client answers a question itself.
+   */
+  readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
   /** ISO timestamps for pins. Defaults to the clock. */
   readonly now?: () => string;
   /** Mints a server key that is not in the given set. Defaults to a random one. */
@@ -385,6 +392,7 @@ class McpClientImpl implements McpClient {
   private readonly resolveToken: (tokenRef: string) => Promise<string | undefined>;
   private readonly fetchImpl: FetchLike;
   private readonly probe: (url: string) => Promise<boolean>;
+  private readonly elicitInput: ((ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>) | undefined;
   private readonly clock: () => string;
   private readonly newKey: (taken: ReadonlySet<string>) => string;
   private readonly listTimeoutMs: number;
@@ -401,6 +409,7 @@ class McpClientImpl implements McpClient {
     this.config = { enabled: options.settings.enabled, servers: options.settings.servers.map(cloneServer) };
     this.factory = options.wire ?? createStreamableHttpWire;
     this.resolveToken = options.resolveBearer ?? (() => Promise.resolve(undefined));
+    this.elicitInput = options.elicit;
     this.fetchImpl = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.probe = options.probe ?? corsProbe(this.fetchImpl);
     this.clock = options.now ?? (() => new Date().toISOString());
@@ -1340,7 +1349,12 @@ class McpClientImpl implements McpClient {
   }
 
   private deps(): WireDeps {
-    return { resolveBearer: this.resolveToken, fetch: this.fetchImpl, probe: this.probe };
+    return {
+      resolveBearer: this.resolveToken,
+      fetch: this.fetchImpl,
+      probe: this.probe,
+      ...(this.elicitInput === undefined ? {} : { elicit: this.elicitInput }),
+    };
   }
 
   private runtimeChange<T>(key: string, action: () => T | Promise<T>): Promise<T> {

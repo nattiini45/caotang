@@ -250,3 +250,4 @@ export {
 } from './approval.js';
 
 export { createMockWire, createMockWireFactory, type MockCall, type MockMcpScript, type MockPhase } from './mock.js';
+export type { ElicitationAnswer, ElicitationAsk, ElicitationField, ElicitationFormSchema } from './elicitation.js';

@@ -8,6 +8,7 @@
  * the client's mapping is exercised rather than bypassed.
  */
 
+import { checkAsk, type ElicitationAnswer, type ElicitationAsk } from './elicitation.js';
 import type { McpError } from './errors.js';
 import { cleanProgress, type WireProgress } from './progress.js';
 import { WireError } from './wire-error.js';
@@ -61,6 +62,13 @@ export interface MockCall {
   progress(report: WireProgress): void;
   /** Waits `ms` of the clock the timers run on. It rejects when the call has already ended, so a script unwinds. */
   wait(ms: number): Promise<void>;
+  /**
+   * Asks the writer a question mid-call, as a server's elicitation does (extensibility §8.5): the raw params are checked
+   * through `checkAsk` — an invalid or secret-shaped schema is declined before the host is asked — and the host's answer
+   * comes back. A host with no card answers decline, as the wire does. The writer's answer time counts toward the call's
+   * own deadline: the timers are not paused.
+   */
+  elicit(params: unknown): Promise<ElicitationAnswer>;
 }
 
 const WIRE_KIND_OF: Readonly<Record<McpError['code'], WireError['kind']>> = {
@@ -79,7 +87,7 @@ function isMcpError(value: object): value is McpError {
 }
 
 /** One scripted server. The first operation is the handshake; every later one is a listing or a call. */
-export function createMockWire(script: MockMcpScript): McpWire {
+export function createMockWire(script: MockMcpScript, deps: { readonly serverKey?: string; readonly serverName?: string; readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer> } = {}): McpWire {
   let opened = false;
   const open = (): void => {
     if (opened) return;
@@ -98,7 +106,7 @@ export function createMockWire(script: MockMcpScript): McpWire {
       open();
       script.record?.({ phase: 'call', tool: name });
       script.fail?.('call');
-      const answer = (await slowCall(script, name, args, options)) ?? script.respond(name, args);
+      const answer = (await slowCall(script, name, args, options, deps)) ?? script.respond(name, args);
       if (isMcpError(answer)) throw new WireError(WIRE_KIND_OF[answer.code], answer.message);
       return {
         content: answer.content,
@@ -153,7 +161,7 @@ export function createMockWire(script: MockMcpScript): McpWire {
  * A scripted slow call held to the limits of `options`, or `undefined` when the script has no slow answer for the tool. The limits are the real wire's:
  * the idle limit (started again by progress), the wall-clock cap, and the signal. Their timers are the ones in scope, so a test can fake them.
  */
-function slowCall(script: MockMcpScript, name: string, args: Record<string, unknown>, options: WireOptions): Promise<WireCallResult | McpError> | undefined {
+function slowCall(script: MockMcpScript, name: string, args: Record<string, unknown>, options: WireOptions, deps: { readonly serverKey?: string; readonly serverName?: string; readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer> }): Promise<WireCallResult | McpError> | undefined {
   if (script.run === undefined) return undefined;
   let ended = false;
   let idle: ReturnType<typeof setTimeout> | undefined;
@@ -173,6 +181,17 @@ function slowCall(script: MockMcpScript, name: string, args: Record<string, unkn
         const entry = { timer: setTimeout(() => (waiting.delete(entry), resolve()), ms), stop: () => reject(new WireError('abort', 'the call has ended')) };
         waiting.add(entry);
       });
+    },
+    async elicit(params) {
+      if (ended) return { action: 'cancel' };
+      const checked = checkAsk(deps.serverKey ?? 'mock', deps.serverName ?? 'the mock server', params);
+      if (!checked.ok) return { action: 'decline' };
+      if (deps.elicit === undefined) return { action: 'decline' };
+      try {
+        return await deps.elicit(checked.ask, options.signal ?? new AbortController().signal);
+      } catch {
+        return { action: 'cancel' };
+      }
     },
   };
   const startIdle = (): void => {

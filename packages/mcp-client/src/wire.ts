@@ -35,6 +35,7 @@ import {
   type jsonSchemaValidator as SchemaValidatorProvider,
 } from '@modelcontextprotocol/client';
 
+import { checkAsk, type ElicitationAnswer, type ElicitationAsk } from './elicitation.js';
 import { egressAllowed } from './egress.js';
 import type { McpServerConfig } from './config.js';
 import { cleanProgress, type WireProgress } from './progress.js';
@@ -181,6 +182,12 @@ export interface WireDeps {
   readonly resolveBearer: (tokenRef: string) => Promise<string | undefined>;
   readonly fetch: FetchLike;
   readonly probe: (url: string) => Promise<boolean>;
+  /**
+   * The app's input card, called when a server asks the writer for input mid-call. Absent — the headless CLI,
+   * evals that do not script one — the client declares no elicitation capability, so a server never asks.
+   * The answer is whatever the writer chose; nothing else may answer it.
+   */
+  readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
 }
 
 export type WireFactory = (server: McpServerConfig, deps: WireDeps) => McpWire;
@@ -366,7 +373,16 @@ class StreamableHttpWire implements McpWire {
   private async open(timeoutMs: number, signal?: AbortSignal): Promise<Client> {
     if (this.client !== undefined) return this.client;
     // `auto`, not a pin: a pin refuses every 2025-era server (D17's amendment). The probe is the same either way.
-    const client = new Client({ name: CLIENT_NAME, version: CLIENT_VERSION }, { versionNegotiation: { mode: 'auto' }, jsonSchemaValidator: NO_OUTPUT_CHECK });
+    const client = new Client(
+      { name: CLIENT_NAME, version: CLIENT_VERSION },
+      {
+        versionNegotiation: { mode: 'auto' },
+        jsonSchemaValidator: NO_OUTPUT_CHECK,
+        // The capability is declared only when the app can answer: a headless host never declares it, so a
+        // server never asks it for input (elicitation is never auto-answered, §4).
+        ...(this.deps.elicit === undefined ? {} : { capabilities: { elicitation: { form: {}, url: {} } } }),
+      },
+    );
     const auth = this.server.auth;
     const transport = new StreamableHTTPClientTransport(new URL(this.server.url), {
       ...(auth.kind === 'bearer' ? { authProvider: { token: () => this.deps.resolveBearer(auth.tokenRef) } } : {}),
@@ -379,8 +395,37 @@ class StreamableHttpWire implements McpWire {
       await client.close().catch(() => undefined);
       throw error;
     }
+    if (this.deps.elicit !== undefined) this.answerElicitation(client);
     this.client = client;
     return client;
+  }
+
+  /**
+   * The one elicitation handler, serving both protocol eras: on 2026-07-28 the SDK fulfils an `input_required`
+   * result through it and retries the call itself; on a 2025-era connection the server's request arrives on the
+   * connection. The server key is the wire's own — the ask is checked and capped before the app ever sees it, and
+   * a schema outside the spec's flat object, or one that reads like a credential, is declined without a card.
+   */
+  private answerElicitation(client: Client): void {
+    const elicit = this.deps.elicit;
+    if (elicit === undefined) return;
+    const serverKey = this.server.key;
+    client.setRequestHandler('elicitation/create', async (request, ctx) => {
+      const checked = checkAsk(serverKey, this.server.name, (request as { params?: unknown }).params);
+      if (!checked.ok) {
+        // A malformed or credential-shaped ask is declined, never shown: the spec forbids it, and the writer
+        // cannot judge what the card cannot render faithfully.
+        return { action: 'decline' } as never;
+      }
+      try {
+        const answer = await elicit(checked.ask, (ctx as { signal?: AbortSignal }).signal ?? new AbortController().signal);
+        if (answer.action === 'accept') return { action: 'accept', content: answer.content } as never;
+        return { action: answer.action } as never;
+      } catch {
+        // A card that failed closed is a cancel: the server is told the round ended, not left waiting.
+        return { action: 'cancel' } as never;
+      }
+    });
   }
 
   /** Every request goes through here, and only to the server's own URL (§4 rule 6). A failure is probed before it is reported. */
