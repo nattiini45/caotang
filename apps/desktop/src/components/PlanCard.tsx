@@ -1112,6 +1112,7 @@ export function PromptPreview({ context, summary, children, pinned = [], collaps
   const items = [...new Map(context.layers.flatMap((layer) => (layer.kept ?? []).filter((item) => item.ref !== undefined &&
     (layer.id === 'L2' || layer.id === 'L3' || layer.id === 'L4' || (layer.id === 'L5' && (pinnedKeys.has(contextKey(item.ref)) || item.reason === REQUEST_PIN_REASON))))
     .map((item) => [contextKey(item.ref!), item] as const))).values()];
+  const attachments = context.layers.flatMap((layer) => layer.id === 'L7' ? layer.kept ?? [] : []);
   const excluded = [...new Map(context.layers.flatMap((layer) => layer.drops.filter((drop) => drop.reason?.kind === 'writer-excluded' && drop.ref !== undefined)
     .map((drop) => [contextKey(drop.ref!), drop] as const))).values()];
   const accounting = <>
@@ -1152,6 +1153,11 @@ export function PromptPreview({ context, summary, children, pinned = [], collaps
       <summary>
         {summary ?? <Trans>Prompt for this step: about {promptTokens} tokens in, {completionTokens} out</Trans>}
       </summary>
+      {attachments.length === 0 ? null : <ul className="context-reasons context-attachments" aria-label={t`External resources`}>
+        {attachments.map((item) => <li key={`${item.label}:${item.tokens}`}>
+          <strong><UserText value={item.label} /></strong>: {item.reason} · {t`${{ tokens: formatCount(item.tokens) }} tokens`}
+        </li>)}
+      </ul>}
       {items.length > 0 ? <ul className="context-reasons" aria-label={t`Included context`}>
         {items.map((item) => <li key={contextKey(item.ref!)}>
           <strong><UserText value={item.label} /></strong>: {item.reason === REQUEST_PIN_REASON ? t`Pinned for this request` : item.reason}

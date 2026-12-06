@@ -265,6 +265,8 @@ interface FixtureServer {
   readonly resources?: readonly WireResource[];
   readonly templates?: readonly WireResourceTemplate[];
   readonly prompts?: readonly WirePrompt[];
+  /** The text one resource read returns. The fixture serves it for every listed resource URI, as text/markdown. */
+  readonly resourceText?: string;
   /** When set, listing resources fails with this reason, and the tools stay listed. */
   readonly resourcesError?: string;
   /**
@@ -306,6 +308,7 @@ export function fixtureWireFactory(): WireFactory | undefined {
         return fixture.prompts === undefined ? undefined : [...fixture.prompts];
       },
       getPrompt: (name, args) => ({ messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify({ name, args, content: fixture.content ?? [] }) } }] }),
+      readResource: (uri) => [{ uri, mimeType: 'text/markdown', text: fixture.resourceText ?? `fixture-resource-${uri}` }],
       ...(fixture.resourcesError === undefined
         ? {}
         : {

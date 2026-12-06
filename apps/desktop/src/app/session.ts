@@ -128,7 +128,7 @@ import type { EmitFailure, ExportJob, ExportPreview, ExportPreviewRequest, Expor
 import { dropDanglingImages, shotCommandPort } from '@caotang/storyboard';
 import { InkCompilerNotLoaded } from '@caotang/dialogue';
 import { blockOf, checkMacro, createHookRunner, dialogueFactsOf, excludedBy, exportHookNodes, hookMessages, projectScanInput, type GoalOptions, type Harness, type HarnessOptions, type HookRun, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
-import type { McpClient } from '@caotang/mcp-client';
+import type { McpClient, UntrustedResource } from '@caotang/mcp-client';
 import type { SkillFile } from '@caotang/skills';
 
 import type { ElicitationStore } from './elicitation.js';
@@ -981,6 +981,28 @@ export class ProjectSession {
 
   commandClient(): McpClient | undefined {
     return this.harnessOptions.mcp?.client;
+  }
+
+  /**
+   * Reads one resource the writer picked in the composer (`mcp.readResource`, extensibility.md §6). The read is a bus command
+   * so the activity log carries it with its MCP badge; the command is `agentRisk: 'never'`, and the harness's injected registration
+   * is the one that checks the live catalog before it reaches the server.
+   */
+  async readMcpResource(serverKey: string, uri: string, viaTemplate?: string): Promise<Result<UntrustedResource, CommandError>> {
+    await this.harnessReady();
+    const command: Command<CommandParams['mcp.readResource']> = {
+      id: newId('cmd'),
+      name: 'mcp.readResource',
+      params: { serverKey, uri, pickedBy: 'writer', ...(viaTemplate === undefined ? {} : { viaTemplate }) },
+      issuedBy: 'user',
+      createdAt: Date.now(),
+    };
+    const outcome = await executeAsync(command, this.bus, this.harness.registry);
+    if (!outcome.ok) {
+      this.rejections.push({ command: command.name, issuedBy: command.issuedBy, code: outcome.error.code });
+      return outcome;
+    }
+    return { ok: true, value: outcome.value.result as UntrustedResource };
   }
 
   goalChecks(): GoalOptions['checks'] {

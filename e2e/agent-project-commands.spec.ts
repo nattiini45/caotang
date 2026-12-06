@@ -133,6 +133,10 @@ test('connected MCP prompt commands refuse an unreviewed prompt and envelope a r
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await box.fill(`${command} chapter-id=Arrival`);
   await box.press('Enter');
+  const preview = page.getByTestId('mcp-prompt-preview');
+  await expect(preview).toContainText('Consider the tide.');
+  expect(seen).toHaveLength(0);
+  await page.getByRole('button', { name: 'Send these messages', exact: true }).click();
   await expect.poll(() => seen.length).toBeGreaterThan(0);
   expect(seen[0]?.user).toContain('source="mcp');
   expect(seen[0]?.user).toContain('Consider the tide.');
@@ -240,11 +244,13 @@ test('MCP inline arguments keep arbitrary names and previous values, and can be 
   expect(seen).toHaveLength(0);
   await tone.fill('Quiet = thoughtful');
   await tone.press('Enter');
+  await expect(page.getByTestId('mcp-prompt-preview')).toBeVisible();
+  expect(seen).toHaveLength(0);
+  await page.getByRole('button', { name: 'Send these messages', exact: true }).click();
   await expect.poll(() => seen.length).toBeGreaterThan(0);
   const request = seen.map((item) => item.user).join('\n');
-  const envelope = request.match(/<<untrusted [^\n]+>>\n([^\n]+)\n<<\/untrusted/u)?.[1];
-  const prompt = JSON.parse(JSON.parse(envelope!)) as { messages: { content: { text: string } }[] };
-  expect(JSON.parse(prompt.messages[0]!.content.text).args).toEqual({
+  const prompt = JSON.parse(request.match(/user:\n(\{[^\n]+\})/u)?.[1] ?? '') as { args: Record<string, string> };
+  expect(prompt.args).toEqual({
     'chapter title': 'Arrival', 'audience=group': 'Adults "and" teens', tone: 'Quiet = thoughtful',
   });
   expect(request).not.toContain('Discard me');

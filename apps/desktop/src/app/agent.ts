@@ -95,6 +95,7 @@ import {
   type ContextConfig,
   type ContextComputeAsync,
   type ContextOverrides,
+  type ContextResourceAttachment,
   type RequestContextPreview,
   type LanguagePolicy,
   type AgentEvent,
@@ -199,6 +200,8 @@ export interface SubmitOptions {
   readonly contextOverrides?: ContextOverrides;
   readonly writerSkill?: SessionSubmitOptions['writerSkill'];
   readonly outsidePrompt?: SessionSubmitOptions['outsidePrompt'];
+  /** External resources the writer attached to this turn, rendered in L7 as untrusted data. */
+  readonly attachments?: readonly ContextResourceAttachment[];
   readonly demo?: boolean;
   /** Deferred rows loaded for this turn before the planner's first request, besides the ones the active document preloads. */
   readonly preload?: readonly ToolName[];
@@ -762,6 +765,7 @@ export class AgentController {
         ...(options.forcePlan === true ? { forcePlan: true } : {}),
         ...(options.writerSkill === undefined ? {} : { writerSkill: options.writerSkill }),
         ...(options.outsidePrompt === undefined ? {} : { outsidePrompt: options.outsidePrompt }),
+        ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
         ...(options.hiddenFromPlanner === true ? { hiddenFromPlanner: true } : {}),
       }),
     );
@@ -778,7 +782,7 @@ export class AgentController {
    * the context), or the restore the panel confirms. While a turn runs, the commands that would start a turn or restore one wait for it
    * to end, and the text is kept; help and the context are answered at once.
    */
-  sendLine(text: string, supplied: Readonly<Record<string, string>> = {}, promptSelection?: string, contextOverrides?: ContextOverrides): LineOutcome {
+  sendLine(text: string, supplied: Readonly<Record<string, string>> = {}, promptSelection?: string, contextOverrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []): LineOutcome {
     const choices = copyContext(contextOverrides);
     const line = text.trim();
     if (line === '') return { kind: 'shown' };
@@ -793,7 +797,7 @@ export class AgentController {
       this.bump();
       return { kind: 'kept' };
     }
-    if (projectCommand !== undefined) return this.sendProjectCommand(projectCommand, line, supplied, choices);
+    if (projectCommand !== undefined) return this.sendProjectCommand(projectCommand, line, supplied, choices, attachments);
     const resolved = resolveSlash(line, this.slashContext());
     const starts = resolved.kind === 'plan' || (resolved.kind === 'intent' && resolved.command !== undefined) || (resolved.kind === 'session' && resolved.action === 'restore');
     if (this.busy && starts) {
@@ -804,15 +808,16 @@ export class AgentController {
     switch (resolved.kind) {
       case 'intent': {
         if (resolved.note !== undefined) this.commandNote = { kind: 'info', title: 'Sent as a request', lines: [resolved.note] };
-        const options: SubmitOptions = { contextOverrides: choices, ...(resolved.command === undefined ? {} : { command: resolved.command }), ...(resolved.forcePlan === true ? { forcePlan: true } : {}) };
+        const options: SubmitOptions = { contextOverrides: choices, ...(attachments.length === 0 ? {} : { attachments }), ...(resolved.command === undefined ? {} : { command: resolved.command }), ...(resolved.forcePlan === true ? { forcePlan: true } : {}) };
         if (this.busy) this.enqueue(resolved.intent, options);
         else void this.submit(resolved.intent, options);
         this.bump();
         return { kind: 'sent' };
       }
       case 'plan':
+        // An app-built plan makes no planner call, so it cannot carry the writer's attachments: the chips stay for the next request.
         void this.submitPlan(resolved.intent, resolved.plan, { command: resolved.command, contextOverrides: choices });
-        return { kind: 'sent' };
+        return { kind: 'sent', attachmentsConsumed: false };
       case 'ask':
         this.commandNote = { kind: 'ask', title: resolved.message, lines: resolved.candidates ?? [] };
         this.bump();
@@ -826,7 +831,7 @@ export class AgentController {
         }
         if (resolved.action === 'context') {
           // The preview is the chat session's, which needs the harness's download; the note appears under the box once it has loaded.
-          void this.showContext(choices, commandGeneration);
+          void this.showContext(choices, commandGeneration, attachments);
           return { kind: 'shown' };
         }
         const target = restoreTarget(
@@ -855,7 +860,7 @@ export class AgentController {
     return projectCommands(this.session.skills().rows, this.session.macros(), prompts);
   }
 
-  private sendProjectCommand(command: ProjectCommand, line: string, supplied: Readonly<Record<string, string>>, contextOverrides?: ContextOverrides): LineOutcome {
+  private sendProjectCommand(command: ProjectCommand, line: string, supplied: Readonly<Record<string, string>>, contextOverrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []): LineOutcome {
     const keep = (title: string, missing?: string, values?: Readonly<Record<string, string>>): LineOutcome => {
       this.commandNote = { kind: 'ask', title, lines: [], ...(missing === undefined ? {} : { argument: { name: missing, line, ...(values === undefined ? {} : { values, ...(command.kind === 'mcp' ? { promptSelection: this.promptSelection(command) } : {}) }) } }) };
       this.bump();
@@ -878,7 +883,7 @@ export class AgentController {
         if (name === 'SELECTION' || name === 'DOC') return keep(t`Focus a document and select saved text in the editor, then send the command again.`);
         return keep(t`Add the missing argument to run this command.`, name);
       }
-      void this.submit(expanded.value, { command: command.name, contextOverrides, writerSkill: { name: row.name, pin: row.skill.pin, body: expanded.value }, hiddenFromPlanner: true });
+      void this.submit(expanded.value, { command: command.name, contextOverrides, writerSkill: { name: row.name, pin: row.skill.pin, body: expanded.value }, hiddenFromPlanner: true, ...(attachments.length === 0 ? {} : { attachments }) });
       this.commandNote = { kind: 'info', title: t`This command stays in the foreground so its skill restrictions or outside-text warnings are kept.`, lines: [] };
       this.bump();
       return { kind: 'sent' };
@@ -892,9 +897,10 @@ export class AgentController {
         return [[name, spec?.kind === 'integer' || spec?.kind === 'number' ? Number(value) : spec?.kind === 'boolean' ? (value === 'true' ? true : value === 'false' ? false : value) : value]];
       }));
       const result = this.runMacro(command.macro.id, values, contextOverrides);
-      return result.started ? { kind: 'sent' } : keep(result.problem);
+      // A macro replays a fixed plan without a planner call, so attachments are not consumed: the chips stay for the next request.
+      return result.started ? { kind: 'sent', attachmentsConsumed: false } : keep(result.problem);
     }
-    void this.runPrompt(command, args.values, contextOverrides);
+    void this.runPrompt(command, args.values, contextOverrides, attachments);
     return { kind: 'sent' };
   }
 
@@ -902,7 +908,7 @@ export class AgentController {
     return JSON.stringify({ prompt: command.prompt, server: this.session.commandClient()?.serverFor(command.prompt.serverKey) });
   }
 
-  private async runPrompt(command: Extract<ProjectCommand, { kind: 'mcp' }>, args: Record<string, string>, contextOverrides?: ContextOverrides): Promise<void> {
+  private async runPrompt(command: Extract<ProjectCommand, { kind: 'mcp' }>, args: Record<string, string>, contextOverrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []): Promise<void> {
     const client = this.session.commandClient();
     if (client === undefined) return;
     const abort = this.begin(t`Run the selected connected-server prompt.`, command.name);
@@ -912,7 +918,7 @@ export class AgentController {
     try {
       const result = await createMcpTransport(client).readPrompt(command.prompt.serverKey, command.prompt.name, args, { signal: abort.signal });
       if (abort.signal.aborted || this.detached) return;
-      text = JSON.stringify(result);
+      text = result.messages.map((message) => `${message.role}:\n${(message.content as { readonly type: 'text'; readonly text: string }).text}`).join('\n\n');
     } catch (error) {
       this.commandNote = { kind: 'info', title: t`The prompt was not run. Review the server in Settings › MCP, then try again.`, lines: [error instanceof Error ? error.message : String(error)] };
     } finally {
@@ -921,15 +927,39 @@ export class AgentController {
       this.bump();
     }
     if (text === undefined) return;
+    this.commandNote = {
+      kind: 'prompt',
+      title: t`Messages from ${{ serverName: command.prompt.serverName }}, not written by you`,
+      lines: [],
+      prompt: {
+        command: command.name,
+        serverName: command.prompt.serverName,
+        name: command.prompt.name,
+        text,
+        ...(contextOverrides === undefined ? {} : { contextOverrides }),
+        ...(attachments.length === 0 ? {} : { attachments }),
+      },
+    };
+    this.bump();
+  }
+
+  /** Sends the connected-server prompt whose messages the writer just read in full. Opening the preview never sends anything. */
+  confirmPrompt(): void {
+    const note = this.commandNote;
+    if (note?.kind !== 'prompt' || note.prompt === undefined || this.busy) return;
+    const prompt = note.prompt;
     this.commandNote = { kind: 'info', title: t`This command stays in the foreground so its skill restrictions or outside-text warnings are kept.`, lines: [] };
-    await this.submit(t`Run the selected connected-server prompt.`, {
-      command: command.name, hiddenFromPlanner: true, contextOverrides,
-      outsidePrompt: { serverName: command.prompt.serverName, name: command.prompt.name, text },
+    this.bump();
+    void this.submit(t`Run the selected connected-server prompt.`, {
+      command: prompt.command, hiddenFromPlanner: true,
+      ...(prompt.contextOverrides === undefined ? {} : { contextOverrides: prompt.contextOverrides }),
+      ...(prompt.attachments === undefined ? {} : { attachments: prompt.attachments }),
+      outsidePrompt: { serverName: prompt.serverName, name: prompt.name, text: prompt.text },
     });
   }
 
   /** `/context`: what the next chat turn would send, as a note under the Intent box (agent-harness §2). */
-  private async showContext(contextOverrides: ContextOverrides | undefined, generation: number): Promise<void> {
+  private async showContext(contextOverrides: ContextOverrides | undefined, generation: number, attachments: readonly ContextResourceAttachment[] = []): Promise<void> {
     const running = this.busy;
     if (!running) {
       this.commandNote = { kind: 'context', title: t`Loading the context preview…`, lines: [] };
@@ -937,7 +967,7 @@ export class AgentController {
     }
     let request: RequestContextPreview | null | undefined;
     try {
-      request = running ? this.turns.find((turn) => turn.turnId === this.runningTurnId)?.requestContext : await this.previewRequest('', { contextOverrides });
+      request = running ? this.turns.find((turn) => turn.turnId === this.runningTurnId)?.requestContext : await this.previewRequest('', { contextOverrides, ...(attachments.length === 0 ? {} : { attachments }) });
     } catch {
       if (generation !== this.commandGeneration) return;
       this.commandNote = { kind: 'info', title: t`The context preview could not load.`, lines: [t`Run /context again to retry. No request was sent.`] };
@@ -945,7 +975,7 @@ export class AgentController {
       return;
     }
     if (generation !== this.commandGeneration) return;
-    if (!running && this.busy) return this.showContext(contextOverrides, generation);
+    if (!running && this.busy) return this.showContext(contextOverrides, generation, attachments);
     if (request === null || request === undefined) {
       if (running) {
         this.commandNote = { kind: 'context', contextRunning: true, title: t`Current request context`, lines: [t`No active planner request is available yet.`] };
@@ -975,6 +1005,7 @@ export class AgentController {
     if (profile === undefined) return null;
     return this.sessionFor('chat', loop).previewRequest(intent, {
       contextOverrides,
+      ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
       preload: loop.preloadFor(this.activeNode()),
       ...(profile === undefined ? {} : { profileId: profile.id }),
       ...(pinned?.model === undefined ? {} : { model: pinned.model }),
