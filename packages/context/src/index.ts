@@ -70,6 +70,7 @@ export {
   LAYER_NAMES,
   REQUEST_PIN_REASON,
   type AgentTask,
+  type ContextResourceAttachment,
   type AppSnapshot,
   type AssembledPart,
   type AssembledPrompt,
