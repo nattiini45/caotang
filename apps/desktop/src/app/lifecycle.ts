@@ -63,10 +63,7 @@ import {
   SESSIONS_FILE,
   SOURCES_FILE_NAME,
   SessionsShrinkError,
-  deleteSourceFile,
   hasDrift,
-  isSourceArtifactPath,
-  listSourceFilePaths,
   parseSessionsLog,
   projectFileChanges,
   projectFileDigests,
@@ -75,15 +72,11 @@ import {
   readProject,
   readProjectState,
   readSessions,
-  readSourceFile,
-  readSourceFiles,
   recoverProject,
   removeDocument,
   serializeManifest,
   writeProject,
   writeSessionsFile,
-  writeSourceFile,
-  writeSourceFiles,
   type ArtifactFs,
   type EncodingIssue,
   type FolderDrift,
@@ -106,6 +99,7 @@ import {
 } from '@caotang/store';
 import { newId } from '@caotang/ids';
 import type { McpClient } from '@caotang/mcp-client';
+import type { AdoptedSourceArtifacts } from './lifecycle-sources.js';
 import type { SaveChannel } from './save-channel.js';
 
 import { formatterLocale } from '../i18n/format-locale.js';
@@ -607,83 +601,24 @@ export interface ExportedBundle {
   readonly omissions: readonly string[];
 }
 
-/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only. */
-function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
-  const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isSourceArtifactPath(path)));
-  const shelf = files[SOURCES_FILE_NAME];
-  return {
-    ...(shelf === undefined ? {} : { sourcesBytes: shelf }),
-    sourceFiles,
-  };
+/** The stored shelf split for a bundle export, loaded with the export rather than with the shell. */
+async function readSourceBundleParts(store: RuntimeStore, projectId: string): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
+  return (await import('./lifecycle-sources.js')).readSourceBundleParts(store, projectId);
 }
 
-/** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
-function sourceArtifactSet(
-  sourcesBytes: Uint8Array | undefined,
-  sourceFiles: Readonly<Record<string, Uint8Array>>,
-): Record<string, Uint8Array> {
-  return {
-    ...(sourcesBytes === undefined ? {} : { [SOURCES_FILE_NAME]: new Uint8Array(sourcesBytes) }),
-    ...sourceFiles,
-  };
+/** Write the source set an adopt carries, loaded with the adopt rather than with the shell. */
+async function writeAdoptedSourceArtifacts(store: RuntimeStore, projectId: string, sourceArtifacts: AdoptedSourceArtifacts): Promise<void> {
+  return (await import('./lifecycle-sources.js')).writeAdoptedSourceArtifacts(store, projectId, sourceArtifacts);
 }
 
-/** A root shelf recovery file: one numbered rotation or one damaged copy. */
-function isSourceRecoveryFile(path: string): boolean {
-  return /^sources\.json(?:\.bak\.[1-9]\d*|\.corrupt-.+)$/.test(path);
-}
-
-/**
- * The source shelf paths a project folder holds: the live shelf, its local recovery copies and the valid flat artifacts
- * under `sources/` (sources-and-evidence.md §2.2). Names outside the source format are not project files and do not ride.
- */
-async function folderSourcePaths(fs: ArtifactFs): Promise<string[]> {
-  const paths: string[] = [];
-  for (const name of await fs.listFiles('')) {
-    if (name === SOURCES_FILE_NAME || isSourceRecoveryFile(name)) paths.push(name);
-  }
-  if (await fs.exists('sources')) {
-    for (const name of await fs.listFiles('sources')) {
-      const path = `sources/${name}`;
-      if (isSourceArtifactPath(path)) paths.push(path);
-    }
-  }
-  return paths.sort();
-}
-
-/** Replace the stored set with the folder's source shelf files one at a time, so opening a shelf does not hold every PDF in memory at once. */
+/** Replace the stored set with the folder's source shelf files one at a time. */
 async function copyFolderSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs): Promise<void> {
-  const paths = await folderSourcePaths(fs);
-  const wanted = new Set(paths);
-  for (const storedPath of await listSourceFilePaths(store, projectId)) {
-    if (!wanted.has(storedPath)) await deleteSourceFile(store, projectId, storedPath);
-  }
-  for (const path of paths) {
-    const bytes = await fs.readBytes(path);
-    const stored = await readSourceFile(store, projectId, path);
-    if (stored !== undefined && sameBytes(stored, bytes)) continue;
-    await writeSourceFile(store, projectId, path, bytes);
-  }
-}
-
-function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.byteLength !== right.byteLength) return false;
-  for (let index = 0; index < left.byteLength; index += 1) if (left[index] !== right[index]) return false;
-  return true;
+  return (await import('./lifecycle-sources.js')).copyFolderSourceFiles(store, projectId, fs);
 }
 
 /** Whether the stored source artifact set and the folder's are the same, comparing one file pair at a time. */
 async function sameStoredSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs): Promise<boolean> {
-  const folderPaths = await folderSourcePaths(fs);
-  const storedPaths = await listSourceFilePaths(store, projectId);
-  if (folderPaths.length !== storedPaths.length) return false;
-  const storedSet = new Set(storedPaths);
-  if (folderPaths.some((path) => !storedSet.has(path))) return false;
-  for (const path of folderPaths) {
-    const stored = await readSourceFile(store, projectId, path);
-    if (stored === undefined || !sameBytes(stored, await fs.readBytes(path))) return false;
-  }
-  return true;
+  return (await import('./lifecycle-sources.js')).sameStoredSourceFiles(store, projectId, fs);
 }
 
 /**
@@ -705,7 +640,7 @@ export async function exportBundle(store: RuntimeStore, session: ProjectSession)
       sessions = [];
     }
   }
-  const sourceParts = sourceBundleParts(await readSourceFiles(store, session.projectId));
+  const sourceParts = await readSourceBundleParts(store, session.projectId);
   const bundle = await bundleOf(session.state, sessions, session.assets, coherenceTextOf(session), session.tasksHome()?.text(), sourceParts.sourcesBytes, sourceParts.sourceFiles, 'user', () => session.saveHookWarnings());
   session.markExported();
   return historyUnavailable
@@ -736,7 +671,7 @@ export async function exportStoredBundle(
   const assets = assetsFor(projectId);
   // The browser's copy is listed before the bundle reads the pictures, so a reloaded page's pictures are in the bundle.
   await assets.ready();
-  const sourceParts = sourceBundleParts(await readSourceFiles(store, projectId));
+  const sourceParts = await readSourceBundleParts(store, projectId);
   return bundleOf(state, sessions, assets, coherence, tasks, sourceParts.sourcesBytes, sourceParts.sourceFiles, copyFor);
 }
 
@@ -800,14 +735,6 @@ async function bundleOf(
   return { bytes: exported.bytes, filename: exported.filename, notices, omissions };
 }
 
-/** The source shelf and artifact bytes an adopt carries into the runtime store. */
-interface AdoptedSourceArtifacts {
-  readonly sourcesBytes?: Uint8Array | undefined;
-  readonly sourceFiles?: Readonly<Record<string, Uint8Array>>;
-  /** Copies the source set one file at a time, for a folder being adopted without holding its PDFs together. */
-  readonly copy?: (store: RuntimeStore, projectId: string) => Promise<void>;
-}
-
 /**
  * Put a loaded state into the runtime store as a working copy and open it. The state
  * is written in full on the first pass (its shadow is `null`), and the session log the
@@ -834,16 +761,15 @@ export async function adopt(
   }
   // A bundle that carried a domain file gives the working copy its set before the session reads it, so the file the bundle
   // holds is the one the project opens with (coherence.md §3, §7, sources-and-evidence.md §2.2).
-  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.sourceFiles ?? {});
-  if (coherence !== undefined || tasks !== undefined || Object.keys(sourceSet).length > 0 || sourceArtifacts.copy !== undefined) {
+  const hasSourceArtifacts = sourceArtifacts.sourcesBytes !== undefined || Object.keys(sourceArtifacts.sourceFiles ?? {}).length > 0 || sourceArtifacts.copy !== undefined;
+  if (coherence !== undefined || tasks !== undefined || hasSourceArtifacts) {
     // The project row must exist before its sets can be attached to it, so the state is written first; the session's own first
     // write then replaces the same row, and keeps the sets. The recurring tasks come
     // as the bundle wrote them; nothing about when they last ran or whether one may start by itself travels with them.
     await writeProjectState(store, state, { now: new Date() });
     if (coherence !== undefined) await writeCoherenceFiles(store, state.manifest.project.id, { [COHERENCE_FILE]: coherence });
     if (tasks !== undefined) await writeTaskFiles(store, state.manifest.project.id, { [TASKS_FILE]: tasks });
-    if (Object.keys(sourceSet).length > 0) await writeSourceFiles(store, state.manifest.project.id, sourceSet);
-    await sourceArtifacts.copy?.(store, state.manifest.project.id);
+    if (hasSourceArtifacts) await writeAdoptedSourceArtifacts(store, state.manifest.project.id, sourceArtifacts);
   }
   const session = await sessionFor(store, state, null, await leaseFor(state.manifest.project.id), folder);
   // A copy made with a fresh id remembers the project it was copied from, so it is never saved into that project's folder (`saveFolder`).
