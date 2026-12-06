@@ -323,7 +323,7 @@ export function fixtureWireFactory(): WireFactory | undefined {
             const answer = await call.elicit(elicit.params);
             const counter = globalThis as { __caotangMcpFixtureElicit?: unknown };
             counter.__caotangMcpFixtureElicit = answer;
-            if (answer.action !== 'accept') throw new WireError('abort', `the writer answered ${answer.action}`);
+            if (answer.action !== 'accept') throw new WireError('abort', t`the writer answered ${{ action: answer.action }}`);
           }
           try {
             for (const report of slow?.progress ?? []) {

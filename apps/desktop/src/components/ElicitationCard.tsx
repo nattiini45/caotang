@@ -109,7 +109,7 @@ export function ElicitationCard({
   const fields = useMemo(() => (ask.mode === 'form' ? ask.schema.fields : []), [ask]);
   const blocked = ask.mode === 'form' && missingRequired(ask, values);
   const openUrl = () => {
-    if (ask.mode === 'url') window.open(ask.url, '_blank', 'noopener,noreferrer');
+    if (ask.mode === 'url') window.open(ask.url, '_blank', 'noopener');
   };
   return (
     <div className="elicitation-card" data-testid="elicitation-card">

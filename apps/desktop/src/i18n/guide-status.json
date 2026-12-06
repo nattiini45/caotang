@@ -99,10 +99,6 @@
           "hash": "0ec2dd7e",
           "anchor": "sprecher-in-einem-drehbuch-und-seinem-dialog"
         },
-        "the-agent": {
-          "hash": "9e9d1777",
-          "anchor": "der-agent"
-        },
         "agent-instructions-and-memory": {
           "hash": "f71db44f",
           "anchor": "anweisungen-und-gedächtnis-des-agenten"
@@ -136,7 +132,7 @@
           "anchor": "caotang-auf-einem-telefon-oder-tablet-verwenden"
         },
         "the-modern-interface": {
-          "hash": "8015b23f",
+          "hash": "f71cf0fe",
           "anchor": "die-moderne-oberfläche"
         },
         "settings": {
