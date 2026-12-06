@@ -1851,6 +1851,8 @@ msgstr ""
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 #: apps/desktop/src/components/ScriptImport.tsx
 msgid "{file} could not be read: {problem}"
@@ -1940,7 +1942,7 @@ msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/import-preview/plottr-source.ts
 msgid "{file} is larger than one import reads: at most 25 MB."
 msgstr ""
@@ -13222,6 +13224,7 @@ msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Markdown folder"
 msgstr ""
@@ -15161,7 +15164,7 @@ msgid "NovelCrafter codex"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "NovelCrafter export"
 msgstr ""
 
@@ -15181,7 +15184,7 @@ msgid "novelWriter"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "novelWriter project"
 msgstr ""
 
@@ -15229,7 +15232,7 @@ msgid "Obsidian syntax"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "Obsidian vault"
 msgstr ""
 
@@ -18474,7 +18477,7 @@ msgid "RTF file"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "RTFD package"
 msgstr ""
 
@@ -19343,7 +19346,7 @@ msgstr ""
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "Scrivener project"
 msgstr ""
 
@@ -21209,7 +21212,7 @@ msgid "text writes"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "TextBundle"
 msgstr ""
 
@@ -22719,12 +22722,15 @@ msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The Markdown folder could not be read: {problem}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "The Markdown folder is too large to import."
 msgstr ""
 
@@ -22876,6 +22882,10 @@ msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 #: apps/desktop/src/components/novelcrafter-picker.ts
 msgid "The NovelCrafter export could not be read: {problem}"
@@ -22889,18 +22899,24 @@ msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The novelWriter project folder could not be read: {problem}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "The novelWriter project folder is too large to import."
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The Obsidian vault could not be read: {problem}"
 msgstr ""
@@ -22908,7 +22924,7 @@ msgstr ""
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "The Obsidian vault is too large to import."
 msgstr ""
 
@@ -23536,12 +23552,14 @@ msgid "The RTF text of the snapshot “{title}” is missing or unreadable; its 
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The RTFD package could not be read: {problem}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "The RTFD package is too large to import."
 msgstr ""
 
@@ -23740,19 +23758,24 @@ msgid "The script’s lines, one row each"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The Scrivener project could not be read: {problem}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The Scrivener project folder could not be read: {problem}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "The Scrivener project folder is too large to import."
 msgstr ""
 
@@ -24062,13 +24085,16 @@ msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "The TextBundle could not be read: {problem}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "The TextBundle is too large to import."
 msgstr ""
 
@@ -24672,7 +24698,7 @@ msgstr ""
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it."
 msgstr ""
@@ -24770,12 +24796,12 @@ msgid "This log belongs to {count} sessions. Open Discard log again to confirm r
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "This Markdown file is too large to import."
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "This Markdown zip is too large to import."
 msgstr ""
 
@@ -24826,7 +24852,7 @@ msgid "This novelWriter project is too large to import."
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "This novelWriter zip is too large to import."
 msgstr ""
 
@@ -25103,7 +25129,7 @@ msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "This Scapple board is too large to import."
 msgstr ""
@@ -25174,7 +25200,7 @@ msgid "This Scrivener project file could not be read: {message}"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "This Scrivener zip is too large to import."
 msgstr ""
 
@@ -25301,7 +25327,7 @@ msgid "This task was queued by an earlier version of Caotang and could not show 
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 msgid "This TextPack is too large to import."
 msgstr ""
 
@@ -25363,7 +25389,7 @@ msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/components/ManuscriptImport.tsx
+#: apps/desktop/src/components/manuscript-import-open.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "This yWriter file is too large to import."
 msgstr ""

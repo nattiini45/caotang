@@ -768,7 +768,7 @@ describe('the import preview (#267)', () => {
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('dieser Import hat keinen Download-Schalter');
     expect(read('docs/architecture/import-html.md')).toContain('A ref with no bytes behind it is never written into');
     expect(guide).toContain('in the background, so a long file does not hold the page while it is read');
-    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
     expect(manuscript).toContain("await import('../import-preview/text-source.js')");
     expect(manuscript).toContain("await import('../import-preview/rtf-source.js')");
     expect(manuscript).toContain('rtfdPreviewSource');
@@ -795,7 +795,7 @@ describe('the import preview (#267)', () => {
     expect(guide).toContain('its own contents give their titles');
     expect(guide).toContain("setting it as the project's cover is not part of this import");
     expect(guide).toContain('A book protected by DRM is refused with a plain message.');
-    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
     expect(manuscript).toContain("await import('../import-preview/epub-source.js')");
     expect(manuscript).toContain('epubPreviewSource(file.name, bytes)');
     const reader = read('packages/import-epub/src/reader.ts');
@@ -844,7 +844,7 @@ describe('the captions import (#287)', () => {
     expect(source).toContain("kind: 'av-script'");
     expect(source).toContain("kind: 'show'");
     expect(source).toContain('importLabel');
-    expect(read('apps/desktop/src/components/ManuscriptImport.tsx')).toContain("await import('../import-preview/captions-source.js')");
+    expect(read('apps/desktop/src/components/manuscript-import-open.ts')).toContain("await import('../import-preview/captions-source.js')");
     const descriptor = read('packages/bus/src/descriptors-import.ts');
     expect(descriptor).toContain("const IMPORT_TREE_FOLDER_KINDS = ['show', 'storyboard'] as const;");
     expect(read('packages/store/src/commands-import.ts')).toContain("type: 'folder', now: at, ...(node.kind === undefined ? {} : { kind: node.kind })");
@@ -859,7 +859,7 @@ describe('the captions import (#287)', () => {
     expect(guide).toContain('- **Import AO3…** reads a work downloaded from Archive of Our Own');
     expect(guide).toContain('past 32 the rest are listed in the report rather than dropped');
     expect(guide).toContain('Caotang never fetches a work from its address');
-    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
     expect(manuscript).toContain("await import('../import-preview/ao3-source.js')");
     expect(manuscript).toContain('ao3PreviewSource(file.name, bytes)');
     const source = read('apps/desktop/src/import-preview/ao3-source.ts');
@@ -879,7 +879,7 @@ describe('the captions import (#287)', () => {
     expect(guide).toContain('A private entity is kept **manual**');
     expect(guide).toContain('An export from Kanka older than 2.1 is refused');
     expect(guide).toContain("Caotang never calls Kanka's API");
-    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
     expect(manuscript).toContain("await import('../import-preview/kanka-source.js')");
     expect(manuscript).toContain('kankaPreviewSource(file.name, bytes)');
     const source = read('apps/desktop/src/import-preview/kanka-source.ts');
@@ -899,7 +899,7 @@ describe('the captions import (#287)', () => {
     expect(guide).toContain('accept them (the default), reject them, or accept and list what was deleted');
     expect(guide).toContain('A generated table of contents never becomes chapters');
     expect(guide).toContain('An old `.doc` file cannot be read');
-    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
     expect(manuscript).toContain("await import('../import-preview/docx-source.js')");
     expect(manuscript).toContain('docxPreviewSource(file.name, bytes)');
     const source = read('apps/desktop/src/import-preview/docx-source.ts');
@@ -917,7 +917,7 @@ describe('the captions import (#287)', () => {
   it('the OpenDocument import: the guide’s claims match the reader, the button and the spec', () => {
     expect(guide).toContain('- **Import OpenDocument…** reads a LibreOffice or OpenOffice `.odt` text file, or a flat `.fodt`');
     expect(guide).toContain('The outline levels the document itself carries become chapters');
-    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
     expect(manuscript).toContain("await import('../import-preview/odt-source.js')");
     expect(manuscript).toContain('odtPreviewSource(file.name, bytes)');
     const source = read('apps/desktop/src/import-preview/odt-source.ts');
@@ -935,7 +935,7 @@ describe('the captions import (#287)', () => {
     expect(guide).toContain('**Import TextPack…** reads a `.textpack`');
     expect(guide).toContain('internet pictures are listed and never downloaded');
     expect(guide).toContain('files that are neither Markdown nor pictures are named');
-    const manuscript = read('apps/desktop/src/components/ManuscriptImport.tsx');
+    const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
     expect(manuscript).toContain("await import('../import-preview/markdown-source.js')");
     expect(manuscript).toContain('markdownPreviewSource(file.name, bytes)');
     expect(manuscript).toContain('markdownZipPreviewSource(file.name, bytes)');
