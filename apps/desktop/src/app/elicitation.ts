@@ -23,6 +23,7 @@ export class ElicitationStore {
   private readonly waiting: Entry[] = [];
   private readonly listeners = new Set<() => void>();
   private version = 0;
+  private serial = 0;
 
   /** The ask the card shows, if one is open. */
   snapshot(): ElicitationAsk | undefined {
@@ -32,6 +33,14 @@ export class ElicitationStore {
   /** The store's version, for `useSyncExternalStore`. */
   getVersion(): number {
     return this.version;
+  }
+
+  /**
+   * A number that changes every time a new ask opens. The card is keyed on it, so a queued question never inherits the
+   * last form's filled-in values — what the writer typed for one server never reaches another.
+   */
+  getSerial(): number {
+    return this.serial;
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -79,6 +88,7 @@ export class ElicitationStore {
         continue;
       }
       this.current = next;
+      this.serial += 1;
     }
     this.publish();
   }

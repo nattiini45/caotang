@@ -60,6 +60,18 @@ describe('ElicitationStore', () => {
     expect(versions.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('bumps the serial for every new card, so a queued question never inherits the last form', async () => {
+    const store = new ElicitationStore();
+    const first = store.ask(ask('first'), new AbortController().signal);
+    const second = store.ask(ask('second'), new AbortController().signal);
+    const openedFirst = store.getSerial();
+    store.answer({ action: 'accept', content: { first: 'typed' } });
+    await first;
+    expect(store.getSerial()).toBeGreaterThan(openedFirst);
+    store.answer({ action: 'decline' });
+    await second;
+  });
+
   it('settles a question once: a second answer is inert', async () => {
     const store = new ElicitationStore();
     const pending = store.ask(ask(), new AbortController().signal);

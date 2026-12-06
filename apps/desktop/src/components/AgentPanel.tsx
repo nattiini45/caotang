@@ -574,7 +574,7 @@ export function AgentPanel({
   }, [inWindow, snapshot]);
 
   const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
-    ? <ElicitationCard ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
+    ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
     : null;
   const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
   // The drawer is a named region of its own; the window is inside Modern's `aside` "Agent", which names it.
