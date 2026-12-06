@@ -1,10 +1,12 @@
+import { isImeEnter } from './ime.js';
+
 /**
  * Guards the Ctrl+Enter open chord after focus moves into the editor. Holding the chord makes the
  * browser repeat Enter; without this guard those repeats reach the editor as hard-break keystrokes.
  */
 
 const chord = (event: KeyboardEvent): boolean =>
-  event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+  event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !isImeEnter(event);
 
 const inText = (target: EventTarget | null): boolean =>
   target instanceof HTMLTextAreaElement ||
@@ -30,7 +32,7 @@ export function installOpenChordGuard(): void {
   window.addEventListener(
     'keyup',
     (event) => {
-      if (event.key === 'Enter' || event.key === 'Control' || event.key === 'Meta') held = false;
+      if (event.code === 'Enter' || event.key === 'Control' || event.key === 'Meta') held = false;
     },
     true,
   );
