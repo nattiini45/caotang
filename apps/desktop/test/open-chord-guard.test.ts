@@ -59,6 +59,20 @@ describe('the open chord repeat guard (#1005)', () => {
     expect({ seen, defaultPrevented: direct.defaultPrevented }).toEqual({ seen: 1, defaultPrevented: false });
   });
 
+  it('does not arm inside a modal dialog', () => {
+    const { editor } = fixtures();
+    document.body.insertAdjacentHTML('beforeend', '<dialog open><button type="button" id="button">Button</button></dialog>');
+    const button = document.querySelector('#button') as HTMLButtonElement;
+    release = installOpenChordGuard();
+    let seen = 0;
+    editor.addEventListener('keydown', () => { seen += 1; });
+
+    button.dispatchEvent(key('keydown', 'Enter', { ctrlKey: true }));
+    const direct = key('keydown', 'Enter', { ctrlKey: true });
+    editor.dispatchEvent(direct);
+    expect({ seen, defaultPrevented: direct.defaultPrevented }).toEqual({ seen: 1, defaultPrevented: false });
+  });
+
   it('does not arm for a composing Enter', () => {
     const { row, editor } = fixtures();
     release = installOpenChordGuard();

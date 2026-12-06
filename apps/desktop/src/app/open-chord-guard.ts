@@ -1,4 +1,4 @@
-import { isImeEnter, isOpenInEditorChord, isTextFieldTarget, keyFacts } from './keymap.js';
+import { MODAL_DIALOG_SELECTOR, isImeEnter, isOpenInEditorChord, isTextFieldTarget, keyFacts } from './keymap.js';
 
 /**
  * Guards the Ctrl+Enter open chord after focus moves into the editor. Holding the chord makes the
@@ -23,6 +23,7 @@ export function installOpenChordGuard(): () => void {
       return;
     }
     if (!openChord(event) || isTextFieldTarget(event.target)) return;
+    if (event.target instanceof Element && event.target.closest(MODAL_DIALOG_SELECTOR) !== null) return;
     held = true;
   };
   const onKeyUp = (event: KeyboardEvent): void => {
