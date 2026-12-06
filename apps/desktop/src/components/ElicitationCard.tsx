@@ -36,8 +36,7 @@ function FormRow({
   readonly values: Record<string, string>;
   readonly onChange: (name: string, value: string) => void;
 }) {
-  const { i18n } = useLingui();
-  const { _ } = i18n;
+  useLingui();
   const value = valueFor(field, values);
   const set = (next: string) => onChange(field.name, next);
   const title = field.title ?? field.name;
@@ -51,12 +50,12 @@ function FormRow({
         <FieldLabel htmlFor={id}>{title}</FieldLabel>
         <Select value={value} onValueChange={(next) => { if (typeof next === 'string') set(next); }}>
           <SelectTrigger id={id} className="elicitation-select">
-            <SelectValue placeholder={_(t`Choose`)} />
+            <SelectValue placeholder={t`Choose`} />
           </SelectTrigger>
           <SelectContent>
             {choices.map((choice) => (
               <SelectItem key={choice} value={choice}>
-                {field.type === 'boolean' ? (choice === 'true' ? _(t`Yes`) : _(t`No`)) : choice}
+                {field.type === 'boolean' ? (choice === 'true' ? t`Yes` : t`No`) : choice}
               </SelectItem>
             ))}
           </SelectContent>
@@ -104,8 +103,7 @@ export function ElicitationCard({
   readonly ask: ElicitationAsk;
   readonly answer: (answer: ElicitationAnswer) => void;
 }) {
-  const { i18n } = useLingui();
-  const { _ } = i18n;
+  useLingui();
   const [values, setValues] = useState<Record<string, string>>({});
   const change = (name: string, value: string) => setValues((current) => ({ ...current, [name]: value }));
   const fields = useMemo(() => (ask.mode === 'form' ? ask.schema.fields : []), [ask]);
@@ -115,7 +113,7 @@ export function ElicitationCard({
   };
   return (
     <div className="elicitation-card" data-testid="elicitation-card">
-      <p className="elicitation-title">{ask.mode === 'form' ? _(t`{server} asks`, { server: ask.serverName }) : _(t`{server} points to a page`, { server: ask.serverName })}</p>
+      <p className="elicitation-title">{ask.mode === 'form' ? t`${{ server: ask.serverName }} asks` : t`${{ server: ask.serverName }} points to a page`}</p>
       {/* The server's message is untrusted: it renders as plain text, never as markup. */}
       <p className="elicitation-message">{ask.message}</p>
       {ask.mode === 'form' ? (
@@ -125,25 +123,25 @@ export function ElicitationCard({
               <FormRow key={field.name} field={field} values={values} onChange={change} />
             ))}
           </div>
-          <p className="elicitation-notice">{_(t`Answers go to {server}. Never type a password or key here.`, { server: ask.serverName })}</p>
+          <p className="elicitation-notice">{t`Answers go to ${{ server: ask.serverName }}. Never type a password or key here.`}</p>
           <div className="elicitation-actions">
             <Button className="button"
               disabled={blocked}
               onClick={() => answer({ action: 'accept', content: typedContent(ask, values) })}
-            >{_(t`Accept`)}</Button>
-            <Button className="button is-quiet" onClick={() => answer({ action: 'decline' })}>{_(t`Decline`)}</Button>
-            <Button className="button is-quiet" onClick={() => answer({ action: 'cancel' })}>{_(t`Cancel`)}</Button>
+            >{t`Accept`}</Button>
+            <Button className="button is-quiet" onClick={() => answer({ action: 'decline' })}>{t`Decline`}</Button>
+            <Button className="button is-quiet" onClick={() => answer({ action: 'cancel' })}>{t`Cancel`}</Button>
           </div>
         </>
       ) : (
         <>
           <p className="elicitation-url">{ask.url}</p>
-          <p className="elicitation-notice">{_(t`The page opens in a new tab only when you choose it. Nothing opens on its own.`)}</p>
+          <p className="elicitation-notice">{t`The page opens in a new tab only when you choose it. Nothing opens on its own.`}</p>
           <div className="elicitation-actions">
-            <Button className="button is-quiet" onClick={openUrl}>{_(t`Open the page`)}</Button>
-            <Button className="button" onClick={() => answer({ action: 'accept', content: {} })}>{_(t`Done`)}</Button>
-            <Button className="button is-quiet" onClick={() => answer({ action: 'decline' })}>{_(t`Decline`)}</Button>
-            <Button className="button is-quiet" onClick={() => answer({ action: 'cancel' })}>{_(t`Cancel`)}</Button>
+            <Button className="button is-quiet" onClick={openUrl}>{t`Open the page`}</Button>
+            <Button className="button" onClick={() => answer({ action: 'accept', content: {} })}>{t`Done`}</Button>
+            <Button className="button is-quiet" onClick={() => answer({ action: 'decline' })}>{t`Decline`}</Button>
+            <Button className="button is-quiet" onClick={() => answer({ action: 'cancel' })}>{t`Cancel`}</Button>
           </div>
         </>
       )}

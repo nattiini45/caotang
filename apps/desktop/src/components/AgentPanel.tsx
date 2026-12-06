@@ -672,11 +672,11 @@ export function AgentPanel({
       </header>
 
       {inWindow ? null : interrupted}
+      {elicitationCard}
       {allowGoals ? <GoalRecovery agent={agent} goals={snapshot.goals.filter((goal) => !goalInConversation(goal))} unavailable={snapshot.goalUnavailable} activeGoalId={snapshot.activeGoalId} compact={!open} onResume={() => (open ? undefined : onToggle())} /> : null}
       {inWindow || recurring === undefined ? null : <TaskOffers recurring={recurring} />}
 
       {open ? (
-<<<<<<< HEAD
         <div
           key={snapshot.sessionId}
           id="agent-body"
@@ -687,7 +687,6 @@ export function AgentPanel({
             bodyStuckToEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
           }}
         >
-          {elicitationCard}
           {inWindow ? <>{interrupted}{recurring === undefined ? null : <TaskOffers recurring={recurring} />}{beforeTurns}</> : null}
           {snapshot.goalDraft !== null && goalEntryBlocked ? <p className="form-message" role="status" data-testid="goal-draft-deferred">{t`A goal or turn is active. Wait for it to finish.`}</p> : null}
           {goalComposer}
