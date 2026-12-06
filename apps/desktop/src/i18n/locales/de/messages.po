@@ -3400,6 +3400,9 @@ msgid "{tokens} recorded tokens"
 msgstr "{tokens} erfasste Token"
 
 #. A prompt layer with no budget: its token count.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "{tokens} tokens"
 msgstr "{tokens} Token"
@@ -5973,6 +5976,11 @@ msgstr "An diesen Absatz anhängen"
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Attached codex entries"
 msgstr "Angehängte Kodexeinträge"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Attached resource"
+msgstr "Angehängte Ressource"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
@@ -10169,10 +10177,25 @@ msgstr "Extern"
 msgid "External references"
 msgstr "Externe Quellen"
 
+#. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#: apps/desktop/src/components/CommandComposer.tsx
+msgid "External resource"
+msgstr "Externe Ressource"
+
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "External resource read"
 msgstr "Externe Ressource gelesen"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PlanCard.tsx
+msgid "External resources"
+msgstr "Externe Ressourcen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "External resources for the next request"
+msgstr "Externe Ressourcen für die nächste Anfrage"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -13374,6 +13397,11 @@ msgstr "{title} mit dem nächsten verschmelzen"
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "Merge consecutive cues of one speaker"
 msgstr "Aufeinanderfolgende Cues eines Sprechers zusammenfassen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Messages from {serverName}, not written by you"
+msgstr "Nachrichten von {serverName}, nicht von Ihnen geschrieben"
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
@@ -17084,6 +17112,11 @@ msgstr "Die Gedächtnisnotiz „{slug}“ lesen"
 msgid "harness.progress.memoryRead.bare.content"
 msgstr "Die Gedächtnisnotizen lesen"
 
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Read the messages in full before sending them. Nothing has been sent."
+msgstr "Lesen Sie die Nachrichten vollständig, bevor Sie sie senden. Es wurde nichts gesendet."
+
 #. Interpolated values: doc
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
@@ -17250,6 +17283,11 @@ msgstr "Lesereihenfolge"
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Reading order"
 msgstr "Lesereihenfolge"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Reading resource"
+msgstr "Ressource wird gelesen"
 
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
@@ -17636,6 +17674,8 @@ msgid "Remote pictures"
 msgstr "Entfernte Bilder"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
@@ -17702,6 +17742,11 @@ msgstr "Änderung {n} entfernen: {plain}"
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Remove context choice {name} ({id})"
 msgstr "Kontextauswahl {name} entfernen ({id})"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Remove external resource {name}"
+msgstr "Externe Ressource {name} entfernen"
 
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
@@ -18025,6 +18070,11 @@ msgstr "Auflösung"
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "Resolves:"
 msgstr "Behebt:"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Resource not attached"
+msgstr "Ressource nicht angehängt"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: calls
@@ -19573,6 +19623,11 @@ msgstr "Senden an"
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 msgid "Send them to your account"
 msgstr "An Ihr Konto senden"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Send these messages"
+msgstr "Diese Nachrichten senden"
 
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #: apps/desktop/src/components/AgentQueue.tsx
@@ -25886,6 +25941,11 @@ msgstr "Typ „{value}“ wird zu"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #: apps/desktop/src/components/CommandComposer.tsx
+#~ msgid "Type @ to pin context or attach a resource. Up to three documents."
+#~ msgstr "Tippen Sie @, um Kontext anzuheften oder eine Ressource anzuhängen. Bis zu drei Dokumente."
+
+#. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#: apps/desktop/src/components/CommandComposer.tsx
 msgid "Type @ to pin context. Up to three documents."
 msgstr "Tippen Sie @, um Kontext anzuheften. Bis zu drei Dokumente."
 
@@ -26159,6 +26219,11 @@ msgstr "Ungenutzte Dateien können nicht sicher aufgelistet werden, daher wurde 
 msgctxt "keyboard key"
 msgid "Up"
 msgstr "Hoch"
+
+#. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#: apps/desktop/src/components/CommandComposer.tsx
+#~ msgid "Up and Down choose. Enter or Tab pins or attaches. Escape keeps the text."
+#~ msgstr "Auf und Ab wählen aus. Enter oder Tab heftet an oder hängt an. Escape behält den Text."
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #: apps/desktop/src/components/CommandComposer.tsx
@@ -26463,6 +26528,12 @@ msgstr "Warten Sie, bis das Gespräch geladen ist, oder öffnen Sie das Projekt 
 #: apps/desktop/src/app/persistence.ts
 msgid "Wait for the project to finish saving before restoring it."
 msgstr "Warten Sie, bis das Projekt vollständig gespeichert ist, bevor Sie es wiederherstellen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Wait for the resource to finish reading, then send the request again."
+msgstr "Warten Sie, bis die Ressource vollständig gelesen ist, und senden Sie die Anfrage dann erneut."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx

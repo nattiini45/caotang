@@ -92,3 +92,11 @@
   padding-block: var(--space-3);
   border-radius: var(--radius);
 }
+
+.mcp-prompt-preview {
+  max-width: 100%;
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
