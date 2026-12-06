@@ -280,11 +280,12 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
 export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult, file: SourcesFileData, options: { now?: Date } = {}): Promise<void> {
   if (!load.writable) {
     const codes = new Set(load.notices.map((notice) => notice.code));
+    const unpreservableNotice = load.notices.find((notice) => notice.code === 'unpreservable-field');
     const message = codes.has('foreign-file')
       ? 'sources.json is read-only because it is not a Caotang sources file, and it cannot be saved by this one.'
       : codes.has('newer-format')
         ? 'sources.json was written by a newer Caotang and cannot be saved by this one.'
-        : 'sources.json cannot be saved because saving it would drop a value this build cannot preserve.';
+        : unpreservableNotice?.message ?? 'sources.json cannot be saved because saving it would drop a value this build cannot preserve.';
     throw new SourceStorageError(codes.has('unpreservable-field') ? 'unpreservable' : 'read-only', message);
   }
   const text = serializeSourcesData(load, file);

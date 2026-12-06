@@ -198,8 +198,9 @@ describe('sources.json artifact storage', () => {
     expect(result.notices[0]?.message).toMatch(/not a list/);
     await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
       code: 'unpreservable',
-      message: expect.not.stringMatching(/read-only/),
+      message: expect.stringMatching(/^(?!.*read-only).*cannot save sources\.json without dropping that value/),
     });
+    expect(fs.files.get('sources.json')).toBe(JSON.stringify({ version: 1, sources: { future: true }, annotations: [] }));
   });
 
   it('keeps a restored snapshot read-only when its shelf field is not a list', async () => {
@@ -219,7 +220,7 @@ describe('sources.json artifact storage', () => {
     fs.files.set('sources.json', nonList);
     await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({
       code: 'unpreservable',
-      message: expect.not.stringMatching(/read-only/),
+      message: expect.stringMatching(/^(?!.*read-only).*cannot save without dropping a value/),
     });
     expect(fs.files.get('sources.json')).toBe(nonList);
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
@@ -274,7 +275,7 @@ describe('sources.json artifact storage', () => {
     expect(result.notices[0]?.message).toMatch(/not a list/);
     await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
       code: 'unpreservable',
-      message: expect.not.stringMatching(/read-only/),
+      message: expect.stringMatching(/^(?!.*read-only).*cannot save sources\.json without dropping that value/),
     });
     expect(fs.files.get('sources.json')).toBe(original);
   });
