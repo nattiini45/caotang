@@ -189,6 +189,8 @@ export type AgentEvent =
   | { readonly type: 'plan'; readonly turnId: string; readonly card: PlanCardView; readonly auto?: true }
   /** The ghost-preview handoff (agent-harness §8): a generated draft, waiting for apply, retry or discard. */
   | { readonly type: 'ghost'; readonly turnId: string; readonly callId: string; readonly docTitle: string; readonly text: string; readonly words: number; readonly cut?: boolean }
+  /** The review before the ghost (agent-harness §8): what the critic and the continuity role said of a draft, emitted before its ghost row. */
+  | { readonly type: 'review'; readonly turnId: string; readonly callId: string; readonly notes: number; readonly introduced: number; readonly revised: 0 | 1; readonly critiqueError?: string }
   | { readonly type: 'findings'; readonly turnId: string; readonly callId: string; readonly findings: readonly Finding[] }
   | { readonly type: 'ladder'; readonly turnId: string; readonly callId: string; readonly attempt: number; readonly askBack: AskBack }
   /** The checkpoint row (command-bus §5): the turn's undo group, and the label that says what one click does. */

@@ -100,8 +100,8 @@ import { cardDecisionTable, decideCard as stepCardDecision, type CardDecisionEve
 import { CONTINUITY_MAX_DOCS, SYNOPSIS_MAX_DOCS } from '../tools/ports.js';
 import type { DelegateParams } from '../tools/delegate.js';
 import { fitsCap } from '../tokens.js';
-import { LARGE_SCOPE_APPROVAL, LARGE_SCOPE_APPROVAL_KEY } from '../tools/coherence.js';
-import type { LlmCategory, ReviewPlan } from '@caotang/coherence';
+import { countIn, heldFile, LARGE_SCOPE_APPROVAL, LARGE_SCOPE_APPROVAL_KEY } from '../tools/coherence.js';
+import { computeDeterministic, type LlmCategory, type ReviewPlan } from '@caotang/coherence';
 import { pictureViewMessage, type PictureOutbox } from '../tools/pictures.js';
 import type { PictureTranscriptionGeneration, PictureTranscriptionPlan, TranscriptionSecondRead } from '../tools/transcription.js';
 import {
@@ -183,6 +183,8 @@ import {
   type SynopsisDoc,
   type SynopsisProposal,
 } from './drafting.js';
+import { continuityWhatIf, reviewSceneDraft, revisionBrief, type ScanOnce } from './draft-review.js';
+import { CRITIQUE_HINT, type DraftPayload, type Handoff } from './roles.js';
 import { synopsisInstruction, synopsisSourceView } from './synopsis.js';
 import {
   callArgs,
@@ -287,6 +289,12 @@ export interface AgentSessionOptions {
    * The prompt-pack's calls are stamped 'drafting' instead. Absent, no role is sent.
    */
   readonly role?: TaskRole;
+  /**
+   * The writer's draft-review settings (agent-harness §8), read at each drafted step: `review` runs the critic and the
+   * continuity what-if before a scene draft's ghost is shown, `autoRevise` allows one automatic revise round on a serious
+   * finding. Both default off — a reviewed scene costs one to three extra model calls.
+   */
+  readonly draftReview?: () => { readonly review: boolean; readonly autoRevise: boolean };
   readonly modelHookRoute?: () => { readonly profileId: string; readonly model: string; readonly thinking?: ThinkingLevel } | undefined;
   /**
    * The effort level a model request is sent with (`ChatRequest.thinking`) unless the turn pins its own. Absent,
@@ -2583,7 +2591,88 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       emit({ type: 'draft.delta', turnId: turn.id, docTitle, delta: '', start: true });
       const draft = await draftScene(modelCall(turn, { step: 'draft', delta: (delta) => emit({ type: 'draft.delta', turnId: turn.id, docTitle, delta }) }), call.messages);
       if (draft.text.trim() === '') return refusedDraft('the model returned an empty draft for this scene');
-      const proposal: SceneProposal = { text: draft.text, words: draft.words, revision, cut: draft.cut, context: call.preview };
+      // The review before the ghost (agent-harness §8): when the writer turned it on, the critic reads the draft cold against
+      // the brief and the continuity role scans a what-if project carrying it. Both are advisory — a malformed critique is a
+      // keyed error beside a draft that is still shown, and the what-if is a clone nothing persists. Only a full draft is
+      // reviewed: a continue or rewrite writes a passage, and the what-if scan reads whole bodies.
+      const reviewSettings = options.draftReview?.();
+      let review: SceneProposal['review'];
+      let text = draft.text;
+      let words = draft.words;
+      let cut = draft.cut;
+      if (reviewSettings?.review === true && mode === 'draft') {
+        const handoff: Handoff<DraftPayload> = {
+          from: 'drafter',
+          to: 'critic',
+          docId: node.value.id,
+          revision,
+          agentPath: `${turn.id}/scene.draft`,
+          payload: { text: draft.text, words: draft.words, cut: draft.cut, brief: instruction },
+        };
+        // The scan is zero-model-call work: it runs even when the turn cannot afford the critic. Both clones are discarded.
+        const scan: ScanOnce = (scanState, docId) =>
+          computeDeterministic(scanState, heldFile(scanState), {
+            scope: { mode: 'doc', docIds: [docId] },
+            detector: countIn,
+          }).drafts;
+        const criticInput = {
+          parts: call.prompt.parts,
+          brief: instruction,
+          node: node.value,
+          draftText: draft.text,
+        };
+        let reviewed;
+        if (callsLeft(turn) < 1) {
+          reviewed = {
+            critiqueError: 'the turn cannot afford the critic: its call is over the model-call budget, so only the continuity scan ran',
+            continuity: undefined,
+            serious: false,
+          };
+          const continuityReport = continuityWhatIf(state, scan, node.value.id, draft.text);
+          reviewed = { ...reviewed, continuity: continuityReport, serious: continuityReport.introduced.length > 0 };
+        } else {
+          reviewed = await reviewSceneDraft(state, handoff, criticInput, {
+            criticComplete: async (messages) => complete(modelCall(turn, { step: 'review' }), [...messages], { jsonSchemaHint: CRITIQUE_HINT }),
+            scan,
+          });
+        }
+        // One automatic revise round, only when the writer asked for it and the review found something serious: the drafter
+        // runs again with the notes in its brief, counted against the turn budget, and the ghost says it was revised once.
+        let revisions: 0 | 1 = 0;
+        if (reviewSettings.autoRevise === true && reviewed.serious && callsLeft(turn) >= 1) {
+          const notes = reviewed.critique?.notes ?? [];
+          const revisedCall = await assembleForDraft(turn, {
+            nonce: turn.nonce,
+            ...history,
+            task: withSkills(turn, sceneTask(node.value.title, node.value.id, mode, revisionBrief(instruction, notes), selection, targetWords, step.params['include_forward_outline'] === true), step.contextOverrides),
+            role: sceneRole(targetWords, node.value.kind, mode),
+            limits: limitsFor(turn, options.role, 'draft'),
+          });
+          const revised = await draftScene(modelCall(turn, { step: 'draft' }), revisedCall.messages);
+          if (revised.text.trim() !== '') {
+            text = revised.text;
+            words = revised.words;
+            cut = revised.cut;
+            revisions = 1;
+          }
+        }
+        review = {
+          notes: reviewed.critique?.notes ?? [],
+          introduced: reviewed.continuity?.introduced ?? [],
+          ...(reviewed.critiqueError === undefined ? {} : { critiqueError: reviewed.critiqueError }),
+          revisions,
+        };
+        emit({
+          type: 'review',
+          turnId: turn.id,
+          callId: `${turn.id}/scene.draft`,
+          notes: review.notes.length,
+          introduced: review.introduced.length,
+          revised: revisions,
+          ...(reviewed.critiqueError === undefined ? {} : { critiqueError: reviewed.critiqueError }),
+        });
+      }
+      const proposal: SceneProposal = { text, words, revision, cut, context: call.preview, ...(review === undefined ? {} : { review }) };
       return { ok: true, proposal };
     }
     if (step.tool === 'shots.derive') {
