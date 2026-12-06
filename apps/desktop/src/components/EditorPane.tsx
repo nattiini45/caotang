@@ -66,7 +66,7 @@ import { listAssets } from '../media/engines.js';
 import { ImportNotice, IMPORT_SOURCE, PASTE_SOURCE, usePictureImporter } from '../media/picture-hooks.js';
 import type { ImportReport } from '../media/picture-board-model.js';
 import { IMAGE_ACCEPT } from '../media/shot-image-model.js';
-import { formatCount, EmptyState, useReport, useSession, wordsLabel } from './shared.js';
+import { EmptyState, useReport, useSession, wordsLabel } from './shared.js';
 import { TargetQuickSet } from './TargetQuickSet.js';
 import { editorLabels } from './editor-labels.js';
 import { useNarrow } from './narrow.js';

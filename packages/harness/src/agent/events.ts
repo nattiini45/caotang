@@ -6,6 +6,7 @@
  * asserts on them. Nothing here depends on a renderer.
  */
 
+import type { CritiqueNote } from './roles.js';
 import type { CommandError } from '@caotang/bus';
 
 import type { ContextMeter, LayerReport, PromptPreview, SessionSummary } from '@caotang/context';
@@ -163,7 +164,7 @@ export const DEFAULT_MAX_MODEL_CALLS = 8;
 
 /** The review a ghost carries (agent-harness §8): the critic's notes, the introduced-finding count, whether a revision ran, and the keyed error of a malformed critique. */
 export interface DraftReviewView {
-  readonly notes: readonly import('./roles.js').CritiqueNote[];
+  readonly notes: readonly CritiqueNote[];
   readonly introduced: number;
   readonly critiqueError?: string;
   readonly revisions: 0 | 1;
