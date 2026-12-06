@@ -209,6 +209,11 @@ export interface ExportZipOptions {
    */
   sources?: string;
   /**
+   * The source shelf's exact bytes when they are not text this build can decode. Mutually exclusive with `sources`;
+   * byte identity matters even for a damaged file, because the shelf recovery path decides what it is after import.
+   */
+  sourcesBytes?: Uint8Array;
+  /**
    * The saved source originals and reading projections, keyed by their project-relative path under `sources/`, carried
    * byte-for-byte. Only the flat opaque-id artifact names of §2.2 are accepted.
    */
@@ -444,8 +449,14 @@ export async function exportProjectZip(
   if (options.tasks !== undefined) {
     await fs.writeAtomic(TASKS_FILE_NAME, options.tasks);
   }
+  if (options.sources !== undefined && options.sourcesBytes !== undefined) {
+    throw new Error('a bundle cannot carry sources.json as both text and bytes');
+  }
   if (options.sources !== undefined) {
     await fs.writeAtomic(SOURCES_FILE_NAME, options.sources);
+  }
+  if (options.sourcesBytes !== undefined) {
+    await fs.writeBytesAtomic(SOURCES_FILE_NAME, new Uint8Array(options.sourcesBytes));
   }
 
   // Text and binary are read apart, because the text view is typed as strings and a binary file is carried as its bytes.
@@ -549,6 +560,8 @@ export interface ImportZipResult {
   assets: Record<string, Uint8Array>;
   /** The bundle's `sources.json`, when its bytes are UTF-8 text. A damaged shelf stays in `fs` for the ordinary recovery path. */
   sources?: string;
+  /** The bundle's `sources.json` byte-for-byte, whether or not it is UTF-8 text. */
+  sourcesBytes?: Uint8Array;
   /** The bundle's saved source originals and reading projections, by project-relative path, byte-for-byte. */
   sourceFiles: Record<string, Uint8Array>;
 }
@@ -618,6 +631,7 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
   const assets: Record<string, Uint8Array> = {};
   const sourceFiles: Record<string, Uint8Array> = {};
   let sources: string | undefined;
+  let sourcesBytes: Uint8Array | undefined;
   for (const name of names) {
     if (name.endsWith('/')) continue; // directory entry: the files carry the shape
     const contents = entries[name];
@@ -629,7 +643,10 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
     const isSourceArtifact = sourceArtifactPathProblem(name) === undefined;
     if (isSourceArtifact) sourceFiles[name] = contents.slice();
     const text = isAsset || isSourceArtifact ? undefined : textOf(contents);
-    if (name === SOURCES_FILE_NAME) sources = textOf(contents);
+    if (name === SOURCES_FILE_NAME) {
+      sourcesBytes = contents.slice();
+      sources = textOf(contents);
+    }
     if (text !== undefined) await fs.writeAtomic(name, text);
     else await fs.writeBytesAtomic(name, contents);
   }
@@ -662,6 +679,7 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
     sessionsSkipped: parsed.skipped,
     assets,
     sources,
+    sourcesBytes,
     sourceFiles,
   };
 }

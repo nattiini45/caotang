@@ -338,10 +338,13 @@ export {
   type SessionSummary,
 } from './runtime/agent-sessions.js';
 
+export { isSourceArtifactPath } from './source-paths.js';
+
 export {
   BUNDLE_EXTENSION,
   MissingManifestError,
   NestedManifestError,
+  SOURCES_FILE_NAME,
   UnsafeZipEntryError,
   ZIP_ENGINE,
   buildToc,
