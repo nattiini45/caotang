@@ -346,6 +346,7 @@ export {
   NestedManifestError,
   SOURCES_FILE_NAME,
   UnsafeZipEntryError,
+  isSourceArtifactPath,
   ZIP_ENGINE,
   buildToc,
   bundleFilename,
