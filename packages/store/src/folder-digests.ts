@@ -17,6 +17,7 @@ import { CODEX_DIR, DOCS_DIR, bodyStemOf, isBodyFileName, isBodyType } from './p
 import { listAgentFilePaths } from './agent-files-fs.js';
 import { INSTRUCTIONS_FALLBACK, INSTRUCTIONS_FILE, MEMORY_INDEX, isAgentFilePath, memorySlugOfPath } from './agent-files.js';
 import { isSkillFilePath, listSkillFilePaths } from './skills-fs.js';
+import { SOURCES_DIRECTORY, SOURCES_FILE_NAME, SOURCES_SNAPSHOT_COUNT, isSourceArtifactPath, isSourceSnapshotPath } from './source-paths.js';
 import { SKILLS_DIR } from './paths.js';
 import type { ProjectState } from './state.js';
 
@@ -32,25 +33,9 @@ export async function digestOfBytes(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-const SOURCE_FILE = 'sources.json';
-const SOURCES_DIR = 'sources';
-const SOURCE_ID = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
-const SOURCE_EXTENSION = /^[a-z0-9]{1,12}$/;
-
-/** Whether `name` is one flat source artifact file name: an opaque-id original or its `.text.json` projection. */
-function isSourceArtifactName(name: string): boolean {
-  if (name.endsWith('.text.json')) return SOURCE_ID.test(name.slice(0, -'.text.json'.length));
-  const dot = name.lastIndexOf('.');
-  return dot > 0 && SOURCE_ID.test(name.slice(0, dot)) && SOURCE_EXTENSION.test(name.slice(dot + 1));
-}
-
 /** Whether `path` is the live source shelf, one of its rolling snapshots, or one flat artifact file. */
 function isSourceProjectFile(path: string): boolean {
-  if (path === SOURCE_FILE) return true;
-  if (/^sources\.json\.bak\.[1-3]$/.test(path)) return true;
-  if (!path.startsWith(`${SOURCES_DIR}/`)) return false;
-  const name = path.slice(SOURCES_DIR.length + 1);
-  return !name.includes('/') && isSourceArtifactName(name);
+  return path === SOURCES_FILE_NAME || isSourceSnapshotPath(path) || isSourceArtifactPath(path);
 }
 
 /**
@@ -78,13 +63,13 @@ export async function projectFilePaths(fs: ArtifactFs): Promise<string[]> {
   const codex = (await fs.listFiles(CODEX_DIR))
     .filter((name) => name.endsWith('.md') && isIdWithPrefix('c', name.slice(0, -3)))
     .map((name) => `${CODEX_DIR}/${name}`);
-  const sourceFiles = (await fs.listFiles(SOURCES_DIR))
-    .filter(isSourceArtifactName)
-    .map((name) => `${SOURCES_DIR}/${name}`);
+  const sourceFiles = (await fs.listFiles(SOURCES_DIRECTORY))
+    .filter((name) => isSourceArtifactPath(`${SOURCES_DIRECTORY}/${name}`))
+    .map((name) => `${SOURCES_DIRECTORY}/${name}`);
   const shelfFiles: string[] = [];
-  if (await fs.exists(SOURCE_FILE)) shelfFiles.push(SOURCE_FILE);
-  for (let n = 1; n <= 3; n += 1) {
-    const path = `${SOURCE_FILE}.bak.${n}`;
+  if (await fs.exists(SOURCES_FILE_NAME)) shelfFiles.push(SOURCES_FILE_NAME);
+  for (let n = 1; n <= SOURCES_SNAPSHOT_COUNT; n += 1) {
+    const path = `${SOURCES_FILE_NAME}.bak.${n}`;
     if (await fs.exists(path)) shelfFiles.push(path);
   }
   return [...documents, ...codex, ...sourceFiles, ...shelfFiles, ...(await listSkillFilePaths(fs)), ...(await listAgentFilePaths(fs))].sort();
@@ -219,10 +204,10 @@ export function projectFileLabel(
   if (path === MEMORY_INDEX) return 'the memory index';
   const slug = memorySlugOfPath(path);
   if (slug !== undefined) return `the memory note “${slug}”`;
-  if (path === SOURCE_FILE) return 'the source shelf';
-  if (/^sources\.json\.bak\.[1-3]$/.test(path)) return 'a source shelf snapshot';
-  if (path.startsWith(`${SOURCES_DIR}/`)) {
-    const name = path.slice(SOURCES_DIR.length + 1);
+  if (path === SOURCES_FILE_NAME) return 'the source shelf';
+  if (isSourceSnapshotPath(path)) return 'a source shelf snapshot';
+  if (path.startsWith(`${SOURCES_DIRECTORY}/`)) {
+    const name = path.slice(SOURCES_DIRECTORY.length + 1);
     return name.endsWith('.text.json') ? 'a source reading projection' : 'a source file';
   }
   const id = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
