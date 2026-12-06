@@ -321,6 +321,7 @@ export {
 } from './recovery.js';
 
 export { MemoryIndexedDb } from './runtime/memory-idb.js';
+export { createRuntimeObjectStores } from './runtime/store.js';
 export {
   DEFAULT_AGENT_SESSION_RETENTION,
   agentSessionReferences,
@@ -328,6 +329,7 @@ export {
   pruneAgentSessions,
   readAgentSessions,
   removeAgentSession,
+  HOME_AGENT_SESSION_PROJECT_ID,
   saveAgentSession,
   settleAgentSessionTurn,
   type AgentSessionRetention,
@@ -436,6 +438,9 @@ export {
   readProjectState,
   ProjectWriteConflictError,
   readSessions,
+  deleteSourceFile,
+  listSourceFilePaths,
+  readSourceFile,
   readSourceFiles,
   readTaskFiles,
   writeBodySnapshot,
@@ -444,6 +449,8 @@ export {
   writeProjectAgentFiles,
   writeProjectSkills,
   writeProjectState,
+  writeSourceFile,
+  writeSourceFileBatch,
   writeSourceFiles,
   writeTaskFiles,
   type DocumentRow,
@@ -453,6 +460,7 @@ export {
   type SessionRow,
   type SnapshotRow,
   type SourceArtifactRow,
+  type SourceFileBatch,
   type WriteDocumentOptions,
   type WriteDocumentResult,
   type WriteProjectStateResult,

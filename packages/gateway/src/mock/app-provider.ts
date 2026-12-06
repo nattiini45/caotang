@@ -4,6 +4,7 @@
  */
 
 import { DEMO_REFUSAL, demoScripts, plannerScript } from './agent-scripts.js';
+import { homePlanner } from './home-planner.js';
 import { createMockProvider, type MockProvider } from './mock-provider.js';
 import { echo } from './scripts.js';
 
@@ -15,6 +16,6 @@ export const DEMO_FALLBACK_REPLY = DEMO_REFUSAL;
 
 export function appMockProvider(): MockProvider {
   return createMockProvider({
-    scripts: [...demoScripts, plannerScript(() => JSON.stringify({ reply: DEMO_FALLBACK_REPLY })), echo],
+    scripts: [...demoScripts, homePlanner, plannerScript(() => JSON.stringify({ reply: DEMO_FALLBACK_REPLY })), echo],
   });
 }

@@ -48,10 +48,13 @@ export function ProviderSetup({
   providers,
   onDone,
   onClose,
+  autoFocus = true,
 }: {
   readonly providers: ProviderService;
   readonly onDone: (view: ProfileView, note?: string) => void;
   readonly onClose: () => void;
+  /** False where the setup is inline in another surface: it must not steal that surface's focus when it loads. */
+  readonly autoFocus?: boolean;
 }): ReactNode {
   const [custom, setCustom] = useState(false);
   const [apiKey, setApiKey] = useState('');
@@ -101,8 +104,8 @@ export function ProviderSetup({
 
   useEffect(() => {
     if (step === 'models' || step === 'done') heading.current?.focus();
-    if (step === 'form') keyField.current?.focus();
-  }, [step]);
+    if (step === 'form' && autoFocus) keyField.current?.focus();
+  }, [step, autoFocus]);
 
   /** Setup inputs changed: the run in flight belongs to the old inputs, so its draft is abandoned when it lands. */
   const invalidate = (): void => {

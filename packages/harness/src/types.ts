@@ -248,7 +248,14 @@ export type PortToolName =
   | 'scene.brief'
   | 'scene.apply'
   | 'dialogue.brief'
-  | 'dialogue.apply';
+  | 'dialogue.apply'
+  // The no-project home session's host actions and help retrieval (agent-harness §Home session). They are never in the first-load table;
+  // a home host joins their entries through `additionalEntries` and wires them here.
+  | 'help.search'
+  | 'setup.openProviderSettings'
+  | 'setup.testProvider'
+  | 'setup.createProject'
+  | 'setup.openImport';
 
 interface EntryBase {
   readonly meta: ToolMetadata;

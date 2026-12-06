@@ -3,8 +3,8 @@
  * screen is the **Projects** window, beside the home **Agent** window, with Start and the taskbar along the bottom. Settings stays a modal
  * dialog that Start opens (§3.1). Its layout is kept on this device under its own key (layout-store.ts, HOME), apart from every project.
  *
- * The home agent's conversation needs a home session the harness does not have yet (#1014), so until then its window says what the agent
- * does inside a project and offers to create or open one. A window never re-implements a feature: Projects is `Home` itself.
+ * The home agent is the existing agent panel over a restricted no-project session. A window never re-implements a feature: Projects
+ * is `Home` itself.
  */
 /* lingui-set comment="Windowed desktop: windows and the taskbar." */
 
@@ -13,15 +13,17 @@ import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, 
 import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar';
 import { reduceLayout, type Layout, type Size, type SnapZone, type WindowAction, type WindowRecord } from '@caotang/windows';
 import type { RuntimeStore } from '@caotang/store';
-import { flushSync } from 'react-dom';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import './window-manager.css';
 
 import { MODAL_DIALOG_SELECTOR, isImeEnter, keyFacts } from '../../../app/keymap.js';
+import type { HomeAgentActions } from '../../../app/home-agent.js';
+import type { Opened } from '../../../app/lifecycle.js';
 import type { AppServices } from '../../../app/services.js';
 import { resolveWindowKey } from '../../../app/window-keys.js';
 import { Settings } from '../../LazySettings.js';
+import { LazyBoundary, lazyView } from '../../lazy-view.js';
 import { Stage } from '../modern/stage.js';
 import { HOME_KINDS, homeWindowOf, openHome, restoreHomeLayout, type HomeKind } from './home-surfaces.js';
 import { HOME, layoutSaver, loadLayout } from './layout-store.js';
@@ -29,11 +31,13 @@ import { direction, frameId, minimiseMotion, SnapPreview, useFrameInteractions, 
 
 export { windowsCatalogueReady } from './window-catalogue.js';
 
+const HomeAgent = lazyView(() => import('../../HomeAgentPanel.js').then((module) => ({ default: module.HomeAgentPanel })));
+
 function homeTitle(kind: HomeKind): string {
   return kind === 'agent' ? t`Agent` : t`Projects`;
 }
 
-export function HomeDesktop({ home, store, services }: { home: ReactNode; store: RuntimeStore; services: AppServices }): ReactNode {
+export function HomeDesktop({ home, store, services, onOpened }: { home: ReactNode; store: RuntimeStore; services: AppServices; onOpened: (opened: Opened) => void }): ReactNode {
   const desktopRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef<Size | null>(null);
   const layoutRef = useRef<Layout | null>(null);
@@ -175,12 +179,6 @@ export function HomeDesktop({ home, store, services }: { home: ReactNode; store:
     if (w !== undefined && current?.focused === id && w.state !== 'minimised') minimise(id);
     else openKind(kind);
   };
-  /** The placeholder's Create a project: the Projects window in front, with the cursor in its project name. */
-  const createProject = (): void => {
-    flushSync(() => openKind('projects'));
-    document.getElementById(frameId(homeWindowOf('projects')))?.querySelector<HTMLInputElement>('.new-project input')?.focus();
-  };
-
   const arrange = (): void => {
     const before = layoutRef.current;
     dispatch({ type: 'preset', preset: 'side-by-side' }, { focus: true });
@@ -285,18 +283,36 @@ export function HomeDesktop({ home, store, services }: { home: ReactNode; store:
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
+  const homeActions = (): HomeAgentActions => ({
+    openProviderSettings: () => {
+      setSettings(true);
+    },
+    openImport: async (kind) => {
+      openKind('projects');
+      await new Promise<void>((resolve, reject) => {
+        window.setTimeout(() => {
+          const frame = document.getElementById(frameId(homeWindowOf('projects')));
+          const control = kind === 'bundle'
+            ? frame?.querySelector<HTMLElement>('[data-testid="bundle-input"]')
+            : frame?.querySelector<HTMLElement>('[data-testid="open-folder-button"]');
+          if (control === null || control === undefined) {
+            reject(new Error('The import control is not on screen.'));
+            return;
+          }
+          control.click();
+          resolve();
+        }, 0);
+      });
+    },
+    onOpened,
+  });
+
   const body = (kind: WindowRecord['kind']): ReactNode =>
     kind === 'agent' ? (
       <div className="wm-home-agent" data-testid="home-agent">
-        <p>{t`The agent works inside a project for now. Create a project or open one, and the agent is there beside your writing.`}</p>
-        <div className="wm-home-agent-actions">
-          <button type="button" className="button is-primary" onClick={createProject}>
-            {t`Create a project`}
-          </button>
-          <button type="button" className="button" onClick={() => openKind('projects')}>
-            {t`Open Projects`}
-          </button>
-        </div>
+        <LazyBoundary label={t`The agent`}>
+          <HomeAgent store={store} services={services} actions={homeActions} onClose={() => close(homeWindowOf('agent'))} />
+        </LazyBoundary>
       </div>
     ) : (
       home

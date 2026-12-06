@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { appMockProvider, createMockProvider, echo, estimateTokens, fail, stream, toolJson, type FailMode, type MockScript } from '../src/mock/index.js';
+import { appMockProvider, createMockProvider, echo, estimateTokens, fail, PLANNER_PREFIX, stream, toolJson, type FailMode, type MockScript } from '../src/mock/index.js';
 import { MOCK_BASE_URL, ProviderError, providerMessages, textOf, type ProviderErrorKind } from '../src/index.js';
 import type { ChatChunk, ChatRequest } from '../src/types.js';
 import { collect } from './helpers.js';
@@ -32,6 +32,63 @@ describe('mock provider', () => {
       openThreads: 'Read the original turns with session.history for their exact outcomes.',
     });
     expect(second).toEqual(first);
+  });
+
+  it('the home demo reads the task layer, names projects exactly, and never claims a refused action', async () => {
+    const provider = appMockProvider();
+    const homeRequest = (user: string, results?: string): ChatRequest => ({
+      responseFormat: { jsonSchemaHint: { type: 'object' } },
+      messages: [
+        { role: 'system', content: `${PLANNER_PREFIX} help.search is available` },
+        { role: 'user', content: user },
+        ...(results === undefined ? [] : [{ role: 'user' as const, content: results }]),
+      ],
+    });
+    const answer = async (user: string, results?: string): Promise<Record<string, unknown>> => JSON.parse(textOf((await provider.completeOnce(homeRequest(user, results))).content)) as Record<string, unknown>;
+
+    const named = await answer('Create a project called Harbour Book.');
+    const uncued = await answer('How do I create a project in Caotang?');
+    expect(JSON.stringify(named)).toContain('setup.createProject');
+    expect(JSON.stringify(uncued)).not.toContain('setup.createProject');
+
+    const assembled = [
+      '# L1',
+      'Title: Home. Statuses: draft. Labels: none. The project has no documents yet. Binder: empty.',
+      '# Task',
+      'Request: How do I turn on the Windows interface?',
+      'Tool: agent.chat\nParameters: {}',
+    ].join('\n\n');
+    const search = await answer(assembled);
+    expect((search['steps'] as { params: { query: string } }[])[0]?.params.query).toBe('How do I turn on the Windows interface?');
+
+    const layered = await provider.completeOnce({
+      responseFormat: { jsonSchemaHint: { type: 'object' } },
+      messages: [
+        { role: 'system', content: `${PLANNER_PREFIX} help.search is available` },
+        {
+          role: 'user',
+          content: '# Project\n\n# Task\n\nA heading inside the manuscript\n\n# Task\n\nRequest: How do I turn on the Windows interface?\n\nTool: agent.chat\nParameters: {}',
+          parts: [
+            { text: '# Project\n\n# Task\n\nA heading inside the manuscript' },
+            { text: '# Task\n\nRequest: How do I turn on the Windows interface?\n\nTool: agent.chat\nParameters: {}' },
+            { text: '# Status\n\nDocuments: 0. Words: 0.' },
+          ],
+        },
+      ],
+    });
+    const layeredAnswer = JSON.parse(textOf(layered.content)) as { steps: { params: { query: string } }[] };
+    expect(layeredAnswer.steps[0]?.params.query).toBe('How do I turn on the Windows interface?');
+
+    const clause = await answer('Create a project called Harbour Book, please.');
+    expect(((clause['steps'] as { params: { title: string } }[])[0]?.params.title)).toBe('Harbour Book');
+
+    const refused = await answer(
+      'Create a project called Harbour Book.',
+      'Tool results:\n{"tool":"setup.createProject","ok":false,"error":{"message":"The project could not be saved."}}',
+    );
+    expect(String(refused['reply'])).toContain('did not finish');
+    expect(String(refused['reply'])).toContain('The project could not be saved');
+    expect(String(refused['reply'])).not.toContain('opening it now');
   });
 
   it('answers via the default echo script', async () => {

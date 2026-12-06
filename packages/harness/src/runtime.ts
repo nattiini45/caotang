@@ -181,6 +181,11 @@ export interface HarnessOptions {
   readonly ports?: Readonly<Partial<Record<PortToolName, ToolPort>>>;
   /** Registry rows a host adds beyond the first-load table, with their schemas already joined. The MCP server uses this for host-only rows. */
   readonly additionalEntries?: ReadonlyMap<ToolName, ToolEntry>;
+  /**
+   * The only tools this harness has, for a host whose surface is narrower than a project's (the home session). Absent, every row is kept.
+   * `agent.plan` must be named when plans are part of the surface. Host-only rows are filtered by the same names their `additionalEntries` use.
+   */
+  readonly onlyTools?: readonly ToolName[];
   /** Today's session progress, for `project.overview`. Absent when the app does not supply it. */
   readonly session?: () => SessionSnapshot | undefined;
   /** The bus's post-commit notification (command-bus §3, step 7). */
@@ -855,6 +860,10 @@ export function createHarness(options: HarnessOptions): Harness {
   const mcpHookIdempotency = createIdempotencyCache();
   const entries = new Map(buildEntries());
   for (const [name, entry] of options.additionalEntries ?? []) entries.set(name, entry);
+  if (options.onlyTools !== undefined) {
+    const keep = new Set<string>(options.onlyTools);
+    for (const name of [...entries.keys()]) if (!keep.has(name)) entries.delete(name);
+  }
   const metadataOf = (tool: string) => entries.get(tool as ToolName)?.meta ?? metadataFor(tool);
 
   // The writer's hooks (hooks.md). Read at each call, like the rules; a hook only ever refuses, warns or notes, and it runs after the gate.
@@ -1392,12 +1401,13 @@ export function createHarness(options: HarnessOptions): Harness {
     if (cachedTools !== undefined) return cachedTools;
     const metadata = new Map([...entries.values()].map((entry) => [entry.meta.name, entry.meta]));
     const rows: ToolListing[] = [];
-    for (const name of TOOL_NAMES) {
+    const ordered = [...TOOL_NAMES, ...[...entries.keys()].filter((name) => !(TOOL_NAMES as readonly string[]).includes(name))];
+    for (const name of ordered) {
       const meta = metadata.get(name);
       const entry = entries.get(name);
       if (meta === undefined || entry === undefined) {
-        // A row outside the first-load table exists only where its host has joined its entry; every first-load row must be present.
-        if (metadataFor(name) !== undefined) throw new Error(`no entry for tool "${name}"`);
+        // A first-load row missing from an unrestricted harness is a defect. A restricted harness (the home session) leaves rows out on purpose.
+        if (options.onlyTools === undefined && metadataFor(name) !== undefined) throw new Error(`no entry for tool "${name}"`);
         continue;
       }
       rows.push({

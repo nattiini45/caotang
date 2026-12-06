@@ -49,6 +49,8 @@ export interface ProductHarnessOptions {
   readonly externalPorts?: HarnessOptions['ports'];
   /** Host-only registry rows, passed through to the harness (the MCP server's external pairs). */
   readonly additionalEntries?: HarnessOptions['additionalEntries'];
+  /** A narrower surface than a project harness, for the home session. Absent, every row is kept. */
+  readonly onlyTools?: HarnessOptions['onlyTools'];
   /**
    * A hall's own name in the writer's language, from the definition the host holds (halls.md §7.4). Passed in rather than built here: the
    * definitions are the app's fetched assets, so the harness never carries them, and a host that has none names the hall by its id.
@@ -65,6 +67,7 @@ export function createProductHarness(options: ProductHarnessOptions): Harness {
     ports: agent ? createAgentPorts() : { 'codex.read': codexReadPort, ...options.externalPorts },
     ...(options.externalWrites === undefined ? {} : { externalWrites: options.externalWrites }),
     ...(options.additionalEntries === undefined ? {} : { additionalEntries: options.additionalEntries }),
+    ...(options.onlyTools === undefined ? {} : { onlyTools: options.onlyTools }),
     ...(options.hallName === undefined ? {} : { hallName: options.hallName }),
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
     ...(options.skills === undefined ? {} : { skills: options.skills }),

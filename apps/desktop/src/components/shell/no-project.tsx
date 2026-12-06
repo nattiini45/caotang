@@ -9,6 +9,7 @@ import { Suspense, useSyncExternalStore, type ReactNode } from 'react';
 import type { RuntimeStore } from '@caotang/store';
 
 import { currentInterface, subscribeInterface } from '../../app/interface.js';
+import type { Opened } from '../../app/lifecycle.js';
 import type { AppServices } from '../../app/services.js';
 import { currentWindows, subscribeWindows } from '../../app/windows-preference.js';
 import { LazyBoundary, lazyView } from '../lazy-view.js';
@@ -21,7 +22,7 @@ const HomeDesktop = lazyView(async () => {
   return { default: module.HomeDesktop };
 });
 
-export function NoProject({ home, store, services }: { home: ReactNode; store: RuntimeStore; services: AppServices }): ReactNode {
+export function NoProject({ home, store, services, onOpened }: { home: ReactNode; store: RuntimeStore; services: AppServices; onOpened: (opened: Opened) => void }): ReactNode {
   const modern = useSyncExternalStore(subscribeInterface, currentInterface) === 'modern';
   const windows = useSyncExternalStore(subscribeWindows, currentWindows);
   const narrow = useNarrow();
@@ -29,7 +30,7 @@ export function NoProject({ home, store, services }: { home: ReactNode; store: R
   return (
     <LazyBoundary label={t`the windows`}>
       <Suspense fallback={null}>
-        <HomeDesktop home={home} store={store} services={services} />
+        <HomeDesktop home={home} store={store} services={services} onOpened={onOpened} />
       </Suspense>
     </LazyBoundary>
   );

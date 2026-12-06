@@ -111,8 +111,8 @@ test('caotang-app is upgraded from version 1 with the journal, skill review and 
         };
       }),
   );
-  // Version 3 added the writer's skill reviews (app-db.ts); the upgrade adds a store and touches none of the others.
-  expect(after.version).toBe(5);
-  expect(after.stores).toEqual(['editor-history', 'editor-history-meta', 'kv', 'skill-reviews', 'task-consents', 'task-runs']);
+  // Version 6 added the runtime-shaped stores the home conversation uses (app-db.ts); the upgrade adds stores and touches none of the others.
+  expect(after.version).toBe(6);
+  expect(after.stores).toEqual(['agentSessions', 'documents', 'editor-history', 'editor-history-meta', 'goalRuns', 'kv', 'projects', 'runEvents', 'runs', 'sessions', 'skill-reviews', 'snapshots', 'task-consents', 'task-runs']);
   expect(after.row).toEqual({ key: 'version-one-row', value: { kept: true } });
 });
