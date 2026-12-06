@@ -72,7 +72,7 @@ describe('digestOfBytes is the SHA-256 of the bytes', () => {
   });
 });
 
-describe('the project files are the document bodies and the codex files, and nothing else', () => {
+describe('the project files are the document, codex and source files, and nothing else', () => {
   it('digests the document and codex files of a project, and leaves the author’s own files out', async () => {
     const fs = new MemoryArtifactFs();
     await writeProject(fs, twoDocuments(), { now: STAMP });
@@ -86,10 +86,10 @@ describe('the project files are the document bodies and the codex files, and not
 
   it('digests the live source shelf, its snapshots and its artifact files', async () => {
     const fs = new MemoryArtifactFs();
-    await fs.writeAtomic('sources.json', '{"version":1,"sources":[],"annotations":[]}\\n');
-    await fs.writeAtomic('sources.json.bak.1', '{"version":1,"sources":[],"annotations":[]}\\n');
+    await fs.writeAtomic('sources.json', '{"version":1,"sources":[],"annotations":[]}\n');
+    await fs.writeAtomic('sources.json.bak.1', '{"version":1,"sources":[],"annotations":[]}\n');
     await fs.writeBytesAtomic('sources/s_0123456789.pdf', ENC.encode('%PDF-1.7'));
-    await fs.writeAtomic('sources/s_0123456789.text.json', '{"pages":[]}\\n');
+    await fs.writeAtomic('sources/s_0123456789.text.json', '{"pages":[]}\n');
     await fs.writeAtomic('sources.json.corrupt-2026-12-05T12-00-00-000Z', 'kept damage');
     await fs.writeAtomic('sources/readme.pdf', 'the author’s own file');
 
@@ -140,8 +140,8 @@ describe('a source file is named as a source file', () => {
   it('does not call the shelf or an artifact a document', () => {
     expect(projectFileLabel('sources.json', new Map(), new Map(), 'this copy')).toBe('the source shelf');
     expect(projectFileLabel('sources.json.bak.1', new Map(), new Map(), 'this copy')).toBe('a source shelf snapshot');
-    expect(projectFileLabel('sources/s_0123456789.pdf', new Map(), new Map(), 'this copy')).toBe('the source file “s_0123456789.pdf”');
-    expect(projectFileLabel('sources/s_0123456789.text.json', new Map(), new Map(), 'this copy')).toBe('the source reading projection “s_0123456789.text.json”');
+    expect(projectFileLabel('sources/s_0123456789.pdf', new Map(), new Map(), 'this copy')).toBe('a source file');
+    expect(projectFileLabel('sources/s_0123456789.text.json', new Map(), new Map(), 'this copy')).toBe('a source reading projection');
   });
 });
 

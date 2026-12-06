@@ -32,7 +32,6 @@ export async function digestOfBytes(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-
 const SOURCE_FILE = 'sources.json';
 const SOURCES_DIR = 'sources';
 const SOURCE_ID = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
@@ -56,8 +55,9 @@ function isSourceProjectFile(path: string): boolean {
 
 /**
  * Whether `path` is a project file: a document body whose stem is a document id, a codex redundancy file whose stem is a codex id, a file of
- * a skill (`.agents/skills/<name>/…`), or an agent file (`CAOTANG.md`, `AGENTS.md`, `memory/MEMORY.md`, `memory/<slug>.md`). Anything else in
- * `docs/` or `codex/` is the author's, and no save writes or removes it (project-format §1).
+ * a skill (`.agents/skills/<name>/…`), an agent file (`CAOTANG.md`, `AGENTS.md`, `memory/MEMORY.md`, `memory/<slug>.md`), the live source
+ * shelf or one of its snapshots, or one flat source artifact. Anything else in `docs/`, `codex/` or `sources/` is the author's, and no save
+ * writes or removes it (project-format §1).
  */
 export function isProjectFile(path: string): boolean {
   if (isSkillFilePath(path) || isAgentFilePath(path) || isSourceProjectFile(path)) return true;
@@ -223,7 +223,7 @@ export function projectFileLabel(
   if (/^sources\.json\.bak\.[1-3]$/.test(path)) return 'a source shelf snapshot';
   if (path.startsWith(`${SOURCES_DIR}/`)) {
     const name = path.slice(SOURCES_DIR.length + 1);
-    return name.endsWith('.text.json') ? `the source reading projection “${name}”` : `the source file “${name}”`;
+    return name.endsWith('.text.json') ? 'a source reading projection' : 'a source file';
   }
   const id = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
   const title = current.get(id) ?? held.get(id);
