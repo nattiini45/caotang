@@ -30,7 +30,7 @@ export interface CommandNote {
 
 /** What the box does with the text after `sendLine`: clear it, or keep it for the writer to correct. */
 export type LineOutcome =
-  | { readonly kind: 'sent' }
+  | { readonly kind: 'sent'; readonly attachmentsConsumed?: boolean }
   | { readonly kind: 'shown' }
   | { readonly kind: 'kept' }
   | { readonly kind: 'restore'; readonly turnId: string; readonly summary: string };
