@@ -410,6 +410,11 @@ export function AgentPanel({
       setHeld({ text, cardKey });
       setIntent('');
     } else if (result === 'idle') {
+      if (resources.some((resource) => resource.status === 'reading')) {
+        setContextError(t`Wait for the resource to finish reading, then send the request again.`);
+        return;
+      }
+      setContextError(null);
       setIntent('');
       void agent.submit(text, { contextOverrides, attachments: readyAttachments });
       updateContext({});
