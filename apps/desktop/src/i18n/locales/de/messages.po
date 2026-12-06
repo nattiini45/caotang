@@ -2984,12 +2984,12 @@ msgstr "{send} reiht es für den nächsten Zug in die Warteschlange ein, {steer}
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "{server} asks"
-msgstr ""
+msgstr "{server} fragt"
 
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "{server} points to a page"
-msgstr ""
+msgstr "{server} verweist auf eine Seite"
 
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
@@ -5570,7 +5570,7 @@ msgstr "Antwortet aus der Aufzeichnung selbst, ohne Schlüssel und ohne Kosten, 
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Answers go to {server}. Never type a password or key here."
-msgstr ""
+msgstr "Antworten gehen an {server}. Tippen Sie hier niemals ein Passwort oder einen Schlüssel ein."
 
 #: apps/desktop/src/components/InspectorDialogue.tsx
 msgid "Any engine: a CSV table"
@@ -7256,7 +7256,7 @@ msgstr "Auswahl"
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Choose"
-msgstr ""
+msgstr "Wählen"
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Choose a binder document or folder"
@@ -8584,7 +8584,7 @@ msgstr "Deklarieren Sie dies stattdessen als Szenenmodus."
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Decline"
-msgstr ""
+msgstr "Ablehnen"
 
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
@@ -15560,7 +15560,7 @@ msgstr "Öffnen Sie das Dokument, um es allein zu scannen, oder wählen Sie eine
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Open the page"
-msgstr ""
+msgstr "Seite öffnen"
 
 #. Interpolated values: confirm, file, files, generation, name, path
 #. The encoding dialog. Interpolated values: path, name and profile are the writer's own file or provider names; encoding names a text encoding; size and count are numbers; reason is a failure message.
@@ -22974,7 +22974,7 @@ msgstr "Die Seite ist nicht mehr im Projekt."
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "The page opens in a new tab only when you choose it. Nothing opens on its own."
-msgstr ""
+msgstr "Die Seite öffnet sich nur in einem neuen Tab, wenn Sie es wählen. Nichts öffnet sich von selbst."
 
 #. Interpolated values: count, stamp, titles
 #: apps/desktop/src/components/UnsentWords.tsx
