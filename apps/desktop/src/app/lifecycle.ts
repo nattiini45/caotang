@@ -398,7 +398,6 @@ export type EncodingResume =
       readonly assets: Readonly<Record<string, Uint8Array>>;
       readonly coherence: string | undefined;
       readonly tasks: string | undefined;
-      readonly sources: string | undefined;
       readonly sourcesBytes: Uint8Array | undefined;
       readonly sourceFiles: Readonly<Record<string, Uint8Array>>;
     }
@@ -609,15 +608,13 @@ function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { reado
   };
 }
 
-/** The runtime artifact set for a bundle's shelf text and artifact bytes. */
+/** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
 function sourceArtifactSet(
-  sources: string | undefined,
-  sourceFiles: Readonly<Record<string, Uint8Array>>,
   sourcesBytes: Uint8Array | undefined,
+  sourceFiles: Readonly<Record<string, Uint8Array>>,
 ): Record<string, Uint8Array> {
   return {
     ...(sourcesBytes === undefined ? {} : { [SOURCES_FILE_NAME]: new Uint8Array(sourcesBytes) }),
-    ...(sources === undefined ? {} : { [SOURCES_FILE_NAME]: new TextEncoder().encode(sources) }),
     ...sourceFiles,
   };
 }
@@ -738,7 +735,6 @@ async function bundleOf(
 
 /** The source shelf and artifact bytes an adopt carries into the runtime store. */
 interface AdoptedSourceArtifacts {
-  readonly sources?: string | undefined;
   readonly sourcesBytes?: Uint8Array | undefined;
   readonly sourceFiles?: Readonly<Record<string, Uint8Array>>;
 }
@@ -769,7 +765,7 @@ export async function adopt(
   }
   // A bundle that carried a domain file gives the working copy its set before the session reads it, so the file the bundle
   // holds is the one the project opens with (coherence.md §3, §7, sources-and-evidence.md §2.2).
-  const sourceSet = sourceArtifactSet(sourceArtifacts.sources, sourceArtifacts.sourceFiles ?? {}, sourceArtifacts.sourcesBytes);
+  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.sourceFiles ?? {});
   if (coherence !== undefined || tasks !== undefined || Object.keys(sourceSet).length > 0) {
     // The project row must exist before its sets can be attached to it, so the state is written first; the session's own first
     // write then replaces the same row, and keeps the sets. The recurring tasks come
@@ -1116,7 +1112,7 @@ export async function importBundle(store: RuntimeStore, bytes: Uint8Array, name:
         name,
         issues: loaded.encodingIssues,
         fs: unpacked.fs,
-        resume: { kind: 'bundle', sessions: unpacked.sessions, assets: unpacked.assets, coherence, tasks, sources: unpacked.sources, sourcesBytes: unpacked.sourcesBytes, sourceFiles: unpacked.sourceFiles },
+        resume: { kind: 'bundle', sessions: unpacked.sessions, assets: unpacked.assets, coherence, tasks, sourcesBytes: unpacked.sourcesBytes, sourceFiles: unpacked.sourceFiles },
         cancelNote: '',
       },
     };

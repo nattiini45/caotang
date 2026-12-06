@@ -43,7 +43,7 @@ const PDF_PATH = 'sources/s_0123456789.pdf';
 const PROJECTION_PATH = 'sources/s_0123456789.text.json';
 const PDF = Uint8Array.from([37, 80, 68, 70, 0, 255]);
 const PROJECTION = new TextEncoder().encode('{"version":1,"pages":[]}');
-const SHELF_BYTES = new TextEncoder().encode(SHELF);
+const SHELF_BYTES = Uint8Array.from([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(SHELF)]);
 
 function project(title: string): ProjectState {
   return createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
