@@ -23,6 +23,12 @@ export interface FixtureResult {
   readonly content: readonly unknown[];
   readonly isError?: boolean;
   readonly structuredContent?: unknown;
+  /**
+   * Set, the call answers `input_required` with these embedded requests instead of a result (the 2026-07-28
+   * multi-round-trip path): a map of request ids to JSON-RPC-shaped requests, e.g.
+   * `{ ask1: { method: 'elicitation/create', params: { message, requestedSchema } } }`.
+   */
+  readonly inputRequests?: Record<string, unknown>;
 }
 
 /** What a call can do while it runs: report progress to the caller, and learn that the caller went away. */
@@ -31,6 +37,10 @@ export interface FixtureCall {
   progress(report: { readonly progress: number; readonly total?: number; readonly message?: string }): Promise<void>;
   /** Aborted when the caller cancelled the request or closed its stream. */
   readonly signal: AbortSignal;
+  /** Asks the caller for input on the connection (the 2025-era elicitation path). */
+  elicit(params: unknown): Promise<unknown>;
+  /** The embedded input responses a retried multi-round-trip call carries, verbatim. Absent on the first round. */
+  readonly inputResponses?: unknown;
 }
 
 /** The server's mutable state. A test changes `tools` to play a rug pull, and `respond` to change how a call is answered. */
@@ -155,8 +165,14 @@ function buildServer(state: FixtureState, revisions: readonly string[]): Server 
       progress: async (report) => {
         if (progressToken !== undefined) await ctx.mcpReq.notify({ method: 'notifications/progress', params: { progressToken, ...report } });
       },
+      elicit: (params) => server.elicitInput(params as never),
+      // The SDK lifts the retry's embedded responses off the params onto the request context.
+      ...((ctx.mcpReq as { inputResponses?: unknown }).inputResponses === undefined ? {} : { inputResponses: (ctx.mcpReq as { inputResponses?: unknown }).inputResponses }),
     };
     const result = await state.respond(request.params.name, args, call);
+    if (result.inputRequests !== undefined) {
+      return { resultType: 'input_required', inputRequests: result.inputRequests } as never;
+    }
     return {
       content: [...result.content] as never[],
       isError: result.isError === true,

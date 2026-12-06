@@ -22,6 +22,8 @@ import { KeyStoredElsewhere } from './native-vault.js';
 /* lingui-set comment="Interpolated values: key" */
 
 import {
+  type ElicitationAnswer,
+  type ElicitationAsk,
   createMcpClient,
   createMockWire,
   createStreamableHttpWire,
@@ -90,6 +92,11 @@ export interface McpAppOptions {
   readonly fetch?: (url: string | URL, init?: RequestInit) => Promise<Response>;
   /** How a failed call is classified. A host that makes the call has no CORS, so a failure there is a network failure. */
   readonly probe?: (url: string) => Promise<boolean>;
+  /**
+   * The app's input card for a server's mid-call question (elicitation). Absent — as in the headless CLI — the client
+   * declares no elicitation capability, so a server never asks, and a question is never auto-answered.
+   */
+  readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
 }
 
 /** What the add form may ask for: a name, a URL, and either no credentials or a token the form holds for one moment. */
@@ -117,6 +124,7 @@ export class McpApp {
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       ...(options.probe === undefined ? {} : { probe: options.probe }),
       resolveBearer: (ref) => options.keys.reveal(ref),
+      ...(options.elicit === undefined ? {} : { elicit: options.elicit }),
       onChange: (mcp) => this.settings.update({ mcp }, { publishAfterSave: true }),
       // A credential that a change dropped is taken out of the vault: the settings no longer name
       // it, and a token that nothing names is a token that is kept for ever. The removal is
@@ -264,6 +272,12 @@ interface FixtureServer {
    * caller stops it. `globalThis.__caotangMcpFixtureCancelled` counts the calls that ended without an answer.
    */
   readonly slow?: { readonly tool: string; readonly progress?: readonly WireProgress[]; readonly hold?: boolean };
+  /**
+   * A mid-call question the fixture's server asks when `tool` is called: the raw params are checked through the client's
+   * own validation before the card opens, exactly as the real wire does. The writer's answer is recorded on
+   * `globalThis.__caotangMcpFixtureElicit` for the test.
+   */
+  readonly elicit?: { readonly tool: string; readonly params: unknown };
 }
 
 /**
@@ -301,15 +315,22 @@ export function fixtureWireFactory(): WireFactory | undefined {
           }),
       respond: () => ({ content: [...(fixture.content ?? [])], isError: false }),
       run: (tool, _args, call) => {
+        const elicit = fixture.elicit;
         const slow = fixture.slow;
-        if (slow === undefined || slow.tool !== tool) return undefined;
+        if ((slow === undefined || slow.tool !== tool) && (elicit === undefined || elicit.tool !== tool)) return undefined;
         return (async () => {
+          if (elicit !== undefined && elicit.tool === tool) {
+            const answer = await call.elicit(elicit.params);
+            const counter = globalThis as { __caotangMcpFixtureElicit?: unknown };
+            counter.__caotangMcpFixtureElicit = answer;
+            if (answer.action !== 'accept') throw new WireError('abort', t`the writer answered ${{ action: answer.action }}`);
+          }
           try {
-            for (const report of slow.progress ?? []) {
+            for (const report of slow?.progress ?? []) {
               await call.wait(300);
               call.progress(report);
             }
-            if (slow.hold === true) await call.wait(60 * 60 * 1000);
+            if (slow?.hold === true) await call.wait(60 * 60 * 1000);
           } catch (error) {
             const counter = globalThis as { __caotangMcpFixtureCancelled?: number };
             counter.__caotangMcpFixtureCancelled = (counter.__caotangMcpFixtureCancelled ?? 0) + 1;
@@ -318,6 +339,6 @@ export function fixtureWireFactory(): WireFactory | undefined {
           return { content: [...(fixture.content ?? [])], isError: false };
         })();
       },
-    });
+    }, { serverKey: server.key, serverName: server.name, ...(deps.elicit === undefined ? {} : { elicit: deps.elicit }) });
   };
 }

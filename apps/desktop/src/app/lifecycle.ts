@@ -145,6 +145,7 @@ import { openTasksHome } from './tasks-io.js';
 import { recoverPending, recoveryNotice } from './pending-journal.js';
 import { copyState, shadowOf, type Shadow } from './persistence-plan.js';
 import { acquireProjectLease, ProjectOpenElsewhereError, type ProjectLease } from './project-lease.js';
+import type { ElicitationStore } from './elicitation.js';
 import { ProjectSession, type FolderBaseline, type SessionCoherence } from './session.js';
 import { ProjectAssets, coverFileHeld, folderPictures, forgetBrowserAssets } from './project-assets.js';
 import { nativeFolderId, rememberNativeFolder } from './native-folders.js';
@@ -170,6 +171,8 @@ export interface SessionDefaults {
   readonly coherence?: SessionCoherence;
   /** The writer's own agent rules, read by every session at each agent call (Settings › Agent; agent-harness §4). */
   readonly appRules?: () => readonly PermissionRule[];
+  /** The app's elicitation store, so the panel can render a server's mid-call question and carry the writer's answer back. */
+  readonly elicitation?: ElicitationStore;
 }
 
 let defaults: SessionDefaults = {};
@@ -268,6 +271,7 @@ async function sessionFor(
       ...(defaults.modelHooks === undefined ? {} : { modelHooks: defaults.modelHooks }),
       ...(defaults.coherence === undefined ? {} : { coherence: defaults.coherence }),
       ...(defaults.appRules === undefined ? {} : { appRules: defaults.appRules }),
+      ...(defaults.elicitation === undefined ? {} : { elicitation: defaults.elicitation }),
       ...(defaults.debounceMs === undefined ? {} : { debounceMs: defaults.debounceMs }),
       ...(defaults.retention === undefined ? {} : { retention: defaults.retention }),
       onClosed: () => lease.release(),
