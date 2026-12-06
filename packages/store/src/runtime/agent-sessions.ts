@@ -4,6 +4,9 @@ import {
   RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, guarded, transact, type RuntimeStore,
 } from './store.js';
 
+/** The reserved key of the no-project home conversation. It has no project row; its rows are history only. */
+export const HOME_AGENT_SESSION_PROJECT_ID = 'p_home';
+
 export interface AgentSessionTurnRef {
   readonly runId: string;
   readonly role: 'chat' | 'drafting' | 'background';
@@ -74,7 +77,7 @@ function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runI
   return transact<void>(store.db, [PROJECT_STORE, RUN_STORE, AGENT_SESSION_STORE], 'readwrite', (tx, done, fail) => {
     const project = tx.objectStore(PROJECT_STORE).get(row.projectId);
     project.onsuccess = guarded(fail, () => {
-      if (project.result === undefined) throw new ProjectNotFoundError(row.projectId);
+      if (project.result === undefined && row.projectId !== HOME_AGENT_SESSION_PROJECT_ID) throw new ProjectNotFoundError(row.projectId);
       if (row.formatVersion !== 1) throw new Error('unsupported agent session version');
       if (row.nextTurn !== undefined && Object.values(row.nextTurn).some((value) => !Number.isSafeInteger(value) || value <= 0)) throw new Error('agent session counters need positive whole numbers');
       if (row.summaries !== undefined && (typeof row.summaries !== 'object' || row.summaries === null || Object.entries(row.summaries).some(([role, summary]) => !['chat', 'drafting', 'background'].includes(role) || !validSummary(summary)))) throw new Error('invalid agent session summary');

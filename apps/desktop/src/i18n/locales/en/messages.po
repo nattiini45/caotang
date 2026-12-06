@@ -12907,6 +12907,10 @@ msgstr "Loading retained agent runs…"
 msgid "Loading sessions…"
 msgstr "Loading sessions…"
 
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "Loading the agent…"
+msgstr "Loading the agent…"
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "Loading the context preview…"
@@ -16765,6 +16769,10 @@ msgstr "proposed, not run"
 #: apps/desktop/src/components/ChatModelPicker.tsx
 msgid "Provider default"
 msgstr "Provider default"
+
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "Provider setup"
+msgstr "Provider setup"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -21460,6 +21468,10 @@ msgstr "the agent"
 msgid "The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene."
 msgstr "The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene."
 
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "The agent could not be loaded."
+msgstr "The agent could not be loaded."
+
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The agent could not be started: {error}"
@@ -25640,6 +25652,7 @@ msgstr "Tree this step changes"
 #. Interpolated values: subject
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
+#: apps/desktop/src/components/HomeAgentPanel.tsx
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 #: apps/desktop/src/components/InkGate.tsx
 #: apps/desktop/src/components/lazy-view.tsx

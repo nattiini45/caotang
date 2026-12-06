@@ -221,11 +221,6 @@ msgid "Codex"
 msgstr "Kodex"
 
 #. Windowed desktop: windows and the taskbar.
-#: apps/desktop/src/components/shell/windows/home-desktop.tsx
-msgid "Create a project"
-msgstr "Ein Projekt erstellen"
-
-#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/home-desktop.tsx
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
@@ -329,7 +324,6 @@ msgstr "Geöffnete Dokumente"
 msgid "Open in a window of its own"
 msgstr "In einem eigenen Fenster öffnen"
 
-#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/home-desktop.tsx
 msgid "Open Projects"
@@ -435,8 +429,8 @@ msgstr "Der Agent"
 
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/home-desktop.tsx
-msgid "The agent works inside a project for now. Create a project or open one, and the agent is there beside your writing."
-msgstr "Der Agent arbeitet vorerst nur in einem Projekt. Erstellen oder öffnen Sie ein Projekt, dann steht der Agent neben Ihrem Text bereit."
+msgid "The agent"
+msgstr "Der Agent"
 
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.

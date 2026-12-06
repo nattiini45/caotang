@@ -321,6 +321,7 @@ export {
 } from './recovery.js';
 
 export { MemoryIndexedDb } from './runtime/memory-idb.js';
+export { createRuntimeObjectStores } from './runtime/store.js';
 export {
   DEFAULT_AGENT_SESSION_RETENTION,
   agentSessionReferences,
@@ -328,6 +329,7 @@ export {
   pruneAgentSessions,
   readAgentSessions,
   removeAgentSession,
+  HOME_AGENT_SESSION_PROJECT_ID,
   saveAgentSession,
   settleAgentSessionTurn,
   type AgentSessionRetention,

@@ -40,6 +40,10 @@ test('without a project the desktop holds the Projects window beside the home ag
   await expect(projects).toHaveAttribute('aria-roledescription', 'window');
   await expect(projects.getByLabel('Project name')).toBeVisible();
   await expect(projects).toHaveAttribute('data-focused', '');
+  await expect(agent.getByRole('heading', { name: 'Add a provider' })).toBeVisible();
+  // Inline setup starts at its top rather than scrolled into the middle, and must not move focus to the agent when it loads.
+  await expect(agent.locator('.agent-body')).toHaveJSProperty('scrollTop', 0);
+  await expect(projects).toHaveAttribute('data-focused', '');
   const projectsBox = await projects.boundingBox();
   const agentBox = await agent.boundingBox();
   if (projectsBox === null || agentBox === null) throw new Error('no box');
@@ -57,22 +61,78 @@ test('without a project the desktop holds the Projects window beside the home ag
   await expect(settings).toHaveCount(0);
 });
 
-test('the home agent says it works inside a project and leads to one', { tag: '@modern' }, async ({ page }) => {
+test('the home agent answers without a key and creates a project only after approval', { tag: '@modern' }, async ({ page }) => {
   await noProject(page);
   const agent = win(page, 'agent');
-  await expect(agent.getByTestId('home-agent')).toContainText('The agent works inside a project for now.');
+  const intent = agent.getByRole('combobox', { name: 'Intent' });
+  await expect(intent).toBeEnabled();
+  await expect(agent.getByTestId('home-agent-panel')).toBeVisible();
+  await expect(agent.getByRole('heading', { name: 'Add a provider' })).toBeVisible();
+  await expect(agent.getByRole('button', { name: 'Goal', exact: true })).toHaveCount(0);
+
+  await intent.fill('How do I create a project?');
+  await agent.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(agent).toContainText('The demo searched the bundled guide');
+  // The settled turn renders before its asynchronous session write finishes; wait for the row itself before reloading.
+  await expect.poll(async () => page.evaluate(async () => {
+    const databases = await indexedDB.databases();
+    if (!databases.some((database) => database.name === 'caotang-app')) return [0, -1];
+    return await new Promise<number[]>((resolve, reject) => {
+      const request = indexedDB.open('caotang-app');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('agentSessions') || !db.objectStoreNames.contains('projects')) {
+          db.close();
+          resolve([0, -1]);
+          return;
+        }
+        const tx = db.transaction(['agentSessions', 'projects'], 'readonly');
+        const sessions = tx.objectStore('agentSessions').count();
+        const projects = tx.objectStore('projects').count();
+        tx.oncomplete = () => {
+          db.close();
+          resolve([sessions.result, projects.result]);
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  })).toEqual([1, 0]);
+
+  await page.reload();
+  await expect(agent).toContainText('The demo searched the bundled guide');
+  await expect(intent).toBeEnabled();
+
+  await intent.fill('Create a project called Harbour Book.');
+  await agent.getByRole('button', { name: 'Send', exact: true }).click();
+  const card = agent.getByTestId('plan-card');
+  await expect(card).toBeVisible();
+  await expect(card).toBeInViewport();
+  await card.getByRole('button', { name: 'Approve', exact: true }).click();
+
+  await expect(win(page, 'binder')).toBeVisible();
+  await expect(homeDesktop(page)).toHaveCount(0);
+
+  await page.getByTestId('wm-start').click();
+  await page.getByRole('menu', { name: 'Start' }).getByRole('menuitem', { name: 'Projects' }).click();
+  await expect(homeDesktop(page)).toBeVisible();
+  await expect(win(page, 'projects')).toContainText('Harbour Book');
+});
+
+test('closed home windows reopen from the taskbar', { tag: '@modern' }, async ({ page }) => {
+  await noProject(page);
+  const agent = win(page, 'agent');
+  await expect(agent.getByTestId('home-agent-panel')).toBeVisible();
   await win(page, 'projects').getByRole('button', { name: 'Minimise Projects' }).click();
   await expect(win(page, 'projects')).toBeHidden();
   await expect(live(page)).toHaveText('Projects minimised');
-
-  await agent.getByRole('button', { name: 'Create a project' }).click();
+  await task(page, 'Projects').click();
   await expect(win(page, 'projects')).toBeVisible();
-  await expect(win(page, 'projects').getByLabel('Project name')).toBeFocused();
 
   await win(page, 'projects').getByRole('button', { name: 'Close Projects' }).click();
   await expect(win(page, 'projects')).toHaveCount(0);
   await expect(task(page, 'Projects')).toHaveAttribute('data-state', 'closed');
-  await agent.getByRole('button', { name: 'Open Projects' }).click();
+  await task(page, 'Projects').click();
   await expect(win(page, 'projects')).toBeVisible();
   await expect(live(page)).toHaveText('Projects opened');
 

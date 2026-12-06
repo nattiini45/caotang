@@ -749,7 +749,7 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
             }}
           />
           {native || folderSupported ? (
-            <button type="button" className={`button${opening('openingFolder', 'folder-picker') ? ' is-opening' : ''}`} disabled={blocked} aria-busy={opening('openingFolder', 'folder-picker') || undefined} onClick={openFolderAction}>
+            <button type="button" data-testid="open-folder-button" className={`button${opening('openingFolder', 'folder-picker') ? ' is-opening' : ''}`} disabled={blocked} aria-busy={opening('openingFolder', 'folder-picker') || undefined} onClick={openFolderAction}>
               <Trans>Open a folder…</Trans>
             </button>
           ) : (

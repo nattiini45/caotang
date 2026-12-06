@@ -132,6 +132,9 @@ function vendorChunkOf(id: string): string | null {
   // itself weighs. One chunk keeps its hash stable across releases too, which is what a store this size is worth caching on.
   // The shared import commit is fetched on use.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-import\.ts$/.test(path)) return null;
+  // The memory-backed IndexedDB is the home agent's no-database fallback, not startup storage. It is large and used only
+  // when the app database cannot open; forcing it into the startup vendor store would make every writer download it.
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime[\\/]memory-idb\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]/.test(path)) return 'vendor-store';
   // The citation engine (csl.md §14) in a chunk of its own. The exporter imports it dynamically, so a compile that names no style or
   // cites nothing never downloads it, and its own cap can move without touching the exporter's.

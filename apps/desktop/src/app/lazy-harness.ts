@@ -41,6 +41,10 @@ export interface HarnessHost {
   readonly coherence?: SessionCoherence;
   /** The project's hall, named in the interface language for `hall.describe` and `project.overview` (halls.md §7.4). */
   readonly hallName?: HarnessOptions['hallName'];
+  /** Host-only rows and a narrower surface, for the no-project home session. */
+  readonly additionalEntries?: HarnessOptions['additionalEntries'];
+  readonly onlyTools?: HarnessOptions['onlyTools'];
+  readonly extraAsyncPorts?: HarnessOptions['asyncPorts'];
 }
 
 /** A project's harness with the pieces made beside it that the session and the agent loop reach. */
@@ -74,6 +78,7 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
         ...(typeof createImageBitmap === 'function' ? { resize: resizePictureInBrowser } : {}),
         deliver: pictureOutbox.deliver,
       }),
+      ...(host.extraAsyncPorts ?? {}),
     },
     transcription: {
       vision: () => host.pictureVision(),
@@ -85,6 +90,8 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
     ...(host.mcpHooks === undefined ? {} : { mcpHooks: host.mcpHooks }),
     ...(host.modelHooks === undefined ? {} : { modelHooks: host.modelHooks }),
     ...(host.presentAssets === undefined ? {} : { presentAssets: host.presentAssets }),
+    ...(host.additionalEntries === undefined ? {} : { additionalEntries: host.additionalEntries }),
+    ...(host.onlyTools === undefined ? {} : { onlyTools: host.onlyTools }),
     ...(host.hallName === undefined ? {} : { hallName: host.hallName }),
     // The agent's coherence scans read the writer's Coherence settings, and its review runs through the app's model
     // (coherence.md §5.3). The settings and the model are read at each call. The factory adds the dialogue facts and the review context.

@@ -98,8 +98,8 @@ const MODE_LABELS: Readonly<Record<PermissionMode, string>> = {
 export interface AgentPanelProps {
   readonly session: ProjectSession;
   readonly agent: AgentController;
-  /** The project's recurring tasks (agent-harness.md §12). */
-  readonly recurring: RecurringTasks;
+  /** The project's recurring tasks (agent-harness.md §12). Absent without a project, where there are no recurring tasks. */
+  readonly recurring?: RecurringTasks;
   readonly startIntent: StartIntent | null;
   /**
    * Text put in the Intent box from elsewhere (Modern's palette with no match, modern-interface.md §8.9), never sent: the writer
@@ -128,6 +128,10 @@ export interface AgentPanelProps {
   /** Opens Settings › Providers. Only the window gets it, and offers it under the demo's refusal (#363). */
   readonly onAddProvider?: () => void;
   readonly onOpenProviders?: () => void;
+  /** Whether long-running goals are offered. False without a project, where a goal would have nothing to work on. */
+  readonly allowGoals?: boolean;
+  /** Content at the top of the conversation, for a host's inline setup. Absent in an ordinary project. */
+  readonly beforeTurns?: ReactNode;
   readonly onOpenTaskFindings?: (taskId: string, runId: string) => void | Promise<void>;
   readonly inboxFocus?: { readonly taskId: string; readonly serial: number } | null;
   readonly onInboxFocused?: () => void;
@@ -181,6 +185,8 @@ export function AgentPanel({
   onPickModel,
   onAddProvider,
   onOpenProviders,
+  allowGoals = true,
+  beforeTurns,
   onOpenTaskFindings,
   inboxFocus = null,
   onInboxFocused,
@@ -228,7 +234,7 @@ export function AgentPanel({
   const previousGoal = useRef(snapshot.activeGoalId);
   const goalComposerId = useId();
   const goalEntryBlocked = snapshot.busy || snapshot.pending !== null || snapshot.offer !== null;
-  const goalShowing = !goalEntryBlocked && (goalOpen || snapshot.goalDraft !== null);
+  const goalShowing = allowGoals && !goalEntryBlocked && (goalOpen || snapshot.goalDraft !== null);
   const goalWasShowing = useRef(goalShowing);
   useEffect(() => {
     if (goalWasShowing.current && !goalShowing) (snapshot.activeGoalId === null ? goalButtonRef : stopButtonRef).current?.focus();
@@ -268,6 +274,11 @@ export function AgentPanel({
   const [held, setHeld] = useState<HeldNote | null>(null);
   const handled = useRef(memoryFor(agent).started);
   const intentRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // A setup surface before the turns starts at its top; an ordinary conversation starts glued to its newest end.
+  const bodyStuckToEnd = useRef(beforeTurns === undefined || beforeTurns === null || snapshot.turns.length > 0);
+  const seenTurns = useRef(snapshot.turns.length);
+  const wasBusy = useRef(snapshot.busy);
   // The form's own Enter path: its implicit submit does not pass through resolveKey (ui-modules §2.5).
   const intentIme = useComposingEnter();
 
@@ -515,7 +526,7 @@ export function AgentPanel({
         </button>
         {snapshot.busy ? <small className="muted context-next"><Trans>For the next request</Trans></small> : null}
       </span>
-      {snapshot.activeGoalId === null ? <Button ref={goalButtonRef} type="button" className="button is-quiet goal-entry" disabled={goalEntryBlocked} focusableWhenDisabled aria-expanded={goalShowing} aria-controls={goalLoaded || snapshot.goalDraft !== null ? goalComposerId : undefined} title={goalEntryBlocked ? t`A goal or turn is active. Wait for it to finish.` : t`Set up a goal run`} onClick={() => { setGoalLoaded(true); setGoalOpen(true); }}><Trans>Goal</Trans></Button> : null}
+      {allowGoals && snapshot.activeGoalId === null ? <Button ref={goalButtonRef} type="button" className="button is-quiet goal-entry" disabled={goalEntryBlocked} focusableWhenDisabled aria-expanded={goalShowing} aria-controls={goalLoaded || snapshot.goalDraft !== null ? goalComposerId : undefined} title={goalEntryBlocked ? t`A goal or turn is active. Wait for it to finish.` : t`Set up a goal run`} onClick={() => { setGoalLoaded(true); setGoalOpen(true); }}><Trans>Goal</Trans></Button> : null}
       {snapshot.busy ? (
         <button type="button" className="button" disabled={intent.trim() === '' || snapshot.providerName === null || runActionPending} onClick={steer}>
           <Trans>Steer</Trans>
@@ -528,7 +539,7 @@ export function AgentPanel({
     setGoalOpen(false);
     if (snapshot.goalDraft !== null) agent.clearGoalDraft(snapshot.goalDraft.id);
   };
-  const goalComposer = goalLoaded || snapshot.goalDraft !== null ? <div id={goalComposerId} hidden={!goalShowing} className="goal-composer-slot"><Suspense fallback={<p role="status"><Trans>Loading the goal form…</Trans></p>}>
+  const goalComposer = allowGoals && (goalLoaded || snapshot.goalDraft !== null) ? <div id={goalComposerId} hidden={!goalShowing} className="goal-composer-slot"><Suspense fallback={<p role="status"><Trans>Loading the goal form…</Trans></p>}>
       <GoalComposer
         open={goalShowing}
         session={session}
@@ -544,6 +555,17 @@ export function AgentPanel({
         }}
       />
     </Suspense></div> : null;
+  useEffect(() => {
+    // Starting a turn glues the conversation again, but a stream alone never pulls the writer away from where they scrolled.
+    if (snapshot.turns.length > seenTurns.current || (snapshot.busy && !wasBusy.current)) bodyStuckToEnd.current = true;
+    seenTurns.current = snapshot.turns.length;
+    wasBusy.current = snapshot.busy;
+    const needsDecision = snapshot.pending !== null || snapshot.offer !== null;
+    if (!inWindow || (!bodyStuckToEnd.current && !needsDecision)) return;
+    const body = bodyRef.current;
+    if (body !== null) body.scrollTop = body.scrollHeight;
+  }, [inWindow, snapshot]);
+
   const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
   // The drawer is a named region of its own; the window is inside Modern's `aside` "Agent", which names it.
   const Root = inWindow ? 'div' : 'section';
@@ -640,16 +662,25 @@ export function AgentPanel({
       </header>
 
       {inWindow ? null : interrupted}
-      <GoalRecovery agent={agent} goals={snapshot.goals.filter((goal) => !goalInConversation(goal))} unavailable={snapshot.goalUnavailable} activeGoalId={snapshot.activeGoalId} compact={!open} onResume={() => (open ? undefined : onToggle())} />
-      {inWindow ? null : <TaskOffers recurring={recurring} />}
+      {allowGoals ? <GoalRecovery agent={agent} goals={snapshot.goals.filter((goal) => !goalInConversation(goal))} unavailable={snapshot.goalUnavailable} activeGoalId={snapshot.activeGoalId} compact={!open} onResume={() => (open ? undefined : onToggle())} /> : null}
+      {inWindow || recurring === undefined ? null : <TaskOffers recurring={recurring} />}
 
       {open ? (
-        <div key={snapshot.sessionId} id="agent-body" className="agent-body">
-          {inWindow ? <>{interrupted}<TaskOffers recurring={recurring} /></> : null}
+        <div
+          key={snapshot.sessionId}
+          id="agent-body"
+          className="agent-body"
+          ref={bodyRef}
+          onScroll={(event) => {
+            const node = event.currentTarget;
+            bodyStuckToEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
+          }}
+        >
+          {inWindow ? <>{interrupted}{recurring === undefined ? null : <TaskOffers recurring={recurring} />}{beforeTurns}</> : null}
           {snapshot.goalDraft !== null && goalEntryBlocked ? <p className="form-message" role="status" data-testid="goal-draft-deferred">{t`A goal or turn is active. Wait for it to finish.`}</p> : null}
           {goalComposer}
           {inWindow ? sessionUsage : <>{oneTurnComposer}{sessionUsage}</>}
-          <GoalRecovery agent={agent} goals={snapshot.goals.filter(goalInConversation)} unavailable={snapshot.goalUnavailable} activeGoalId={snapshot.activeGoalId} />
+          {allowGoals ? <GoalRecovery agent={agent} goals={snapshot.goals.filter(goalInConversation)} unavailable={snapshot.goalUnavailable} activeGoalId={snapshot.activeGoalId} /> : null}
           {inWindow && snapshot.activeGoalId !== null ? contextControls : null}
 
           {oldInstruction !== null ? (
@@ -703,7 +734,7 @@ export function AgentPanel({
           <BackgroundTasks agent={agent} tasks={agent.taskViews()} headingLevel={sectionHeading} onOpenFindings={onOpenTaskFindings} focusTask={inboxFocus} onTaskFocused={onInboxFocused} />
 
           {/* In the window it is one line under the turns, its explanation shown with a task's form (#363, companion.css). */}
-          <RecurringTasksPanel recurring={recurring} headingLevel={sectionHeading} />
+          {recurring === undefined ? null : <RecurringTasksPanel recurring={recurring} headingLevel={sectionHeading} />}
 
           {snapshot.offer !== null ? <PlanOfferCard agent={agent} view={snapshot.offer} onReturnFocus={() => intentRef.current?.focus()} /> : null}
 
