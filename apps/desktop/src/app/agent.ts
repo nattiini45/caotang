@@ -916,7 +916,7 @@ export class AgentController {
     try {
       const result = await createMcpTransport(client).readPrompt(command.prompt.serverKey, command.prompt.name, args, { signal: abort.signal });
       if (abort.signal.aborted || this.detached) return;
-      text = JSON.stringify(result);
+      text = result.messages.map((message) => `${message.role}:\n${(message.content as { readonly type: 'text'; readonly text: string }).text}`).join('\n\n');
     } catch (error) {
       this.commandNote = { kind: 'info', title: t`The prompt was not run. Review the server in Settings › MCP, then try again.`, lines: [error instanceof Error ? error.message : String(error)] };
     } finally {

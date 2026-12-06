@@ -125,7 +125,7 @@ function resultOf(result: { readonly tool: string; readonly ok: boolean; readonl
   if (isExternalBody(result.body)) {
     const { content, ...rest } = result.body;
     const line = JSON.stringify({ ...head, ok: true, data: { ...rest, content: 'in the untrusted block below' } });
-    const text = JSON.stringify(content);
+    const text = typeof content === 'string' ? content : (JSON.stringify(content) ?? '');
     return `${line}\n${spotlight(text, { kind: 'mcp-result', serverName: result.body.source.serverName, toolName: result.body.source.toolName }, nonce)}`;
   }
   if (externalMatches(result.body).length > 0) {

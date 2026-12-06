@@ -80,7 +80,7 @@ it('shows a connected-server prompt in full and sends nothing until the writer c
   await vi.waitFor(() => expect(controller.snapshot().command?.kind).toBe('prompt'));
   const note = controller.snapshot().command;
   expect(note?.title).toBe('Messages from Story Bible, not written by you');
-  expect(note?.prompt?.text).toBe(JSON.stringify({ messages: [{ role: 'user', content: { type: 'text', text: 'Recap the chapter.' } }] }));
+  expect(note?.prompt?.text).toBe('user:\nRecap the chapter.');
   expect(controller.turnCount()).toBe(0);
 
   const submit = vi.spyOn(controller, 'submit').mockResolvedValue(null);
