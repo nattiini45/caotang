@@ -16,7 +16,77 @@ import { Trans } from '@lingui/react/macro';
 import { folderAccessSupported } from '../app/fs-access.js';
 import { useReport } from './shared.js';
 import { ScriptImportBridgeContext } from './ScriptImport.js';
-import type { DropEntryLike, manuscriptImportOpeners } from './manuscript-import-open.js';
+import { isolate } from '@caotang/i18n';
+import type { DropEntryLike, ManuscriptImportContext, manuscriptImportOpeners } from './manuscript-import-open.js';
+
+type Openers = ReturnType<typeof manuscriptImportOpeners>;
+
+function problemOf(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
+}
+
+function fileFailure(file: File, failure: unknown): string {
+  const problem = problemOf(failure);
+  return t`${{ file: isolate(file.name) }} could not be read: ${{ problem }}`;
+}
+
+/**
+ * The import handlers, each loading its module on first use. When the module itself cannot load, the writer sees the same error
+ * the handler reports when its own reader cannot load.
+ */
+export function manuscriptImportHandlers(
+  context: ManuscriptImportContext,
+  load: () => Promise<{ manuscriptImportOpeners: typeof manuscriptImportOpeners }> = () => import('./manuscript-import-open.js'),
+) {
+  const later =
+    <A extends unknown[]>(pick: (opened: Openers) => (...args: A) => Promise<void>, failed: (failure: unknown, ...args: A) => string) =>
+    async (...args: A): Promise<void> => {
+      let opened: Openers;
+      try {
+        opened = (await load()).manuscriptImportOpeners(context);
+      } catch (failure) {
+        context.report({ text: failed(failure, ...args), tone: 'error' });
+        return;
+      }
+      await pick(opened)(...args);
+    };
+  return {
+    openNovelCrafterZip: later((opened) => opened.openNovelCrafterZip, (failure) => t`The NovelCrafter export could not be read: ${{ problem: problemOf(failure) }}`),
+    openNovelCrafterFolder: later((opened) => opened.openNovelCrafterFolder, (failure) => t`The NovelCrafter export could not be read: ${{ problem: problemOf(failure) }}`),
+    openMarkdown: later((opened) => opened.openMarkdown, (failure, file: File) => fileFailure(file, failure)),
+    openMarkdownFolder: later((opened) => opened.openMarkdownFolder, (failure) => t`The Markdown folder could not be read: ${{ problem: problemOf(failure) }}`),
+    openObsidianZip: later((opened) => opened.openObsidianZip, (failure, file: File) => fileFailure(file, failure)),
+    openObsidianFolder: later((opened) => opened.openObsidianFolder, (failure) => t`The Obsidian vault could not be read: ${{ problem: problemOf(failure) }}`),
+    openTextPack: later((opened) => opened.openTextPack, (failure, file: File) => fileFailure(file, failure)),
+    openTextBundleFolder: later((opened) => opened.openTextBundleFolder, (failure) => t`The TextBundle could not be read: ${{ problem: problemOf(failure) }}`),
+    openScrivenerZip: later((opened) => opened.openScrivenerZip, (failure, file: File) => fileFailure(file, failure)),
+    openScrivenerFolder: later((opened) => opened.openScrivenerFolder, (failure) => t`The Scrivener project folder could not be read: ${{ problem: problemOf(failure) }}`),
+    openAo3: later((opened) => opened.openAo3, (failure, file: File) => fileFailure(file, failure)),
+    openText: later((opened) => opened.openText, (failure, file: File) => fileFailure(file, failure)),
+    openRtf: later((opened) => opened.openRtf, (failure, file: File) => fileFailure(file, failure)),
+    openCaptions: later((opened) => opened.openCaptions, (failure, file: File) => fileFailure(file, failure)),
+    openRtfd: later((opened) => opened.openRtfd, (failure) => t`The RTFD package could not be read: ${{ problem: problemOf(failure) }}`),
+    openHtml: later((opened) => opened.openHtml, (failure, file: File) => fileFailure(file, failure)),
+    openEpub: later((opened) => opened.openEpub, (failure, file: File) => fileFailure(file, failure)),
+    openKanka: later((opened) => opened.openKanka, (failure, file: File) => fileFailure(file, failure)),
+    openDocx: later((opened) => opened.openDocx, (failure, file: File) => fileFailure(file, failure)),
+    openOdt: later((opened) => opened.openOdt, (failure, file: File) => fileFailure(file, failure)),
+    openTable: later((opened) => opened.openTable, (failure, file: File) => fileFailure(file, failure)),
+    openYw7: later((opened) => opened.openYw7, (failure, file: File) => fileFailure(file, failure)),
+    openPlottr: later((opened) => opened.openPlottr, (failure, file: File) => fileFailure(file, failure)),
+    openScapple: later((opened) => opened.openScapple, (failure, file: File) => fileFailure(file, failure)),
+    openNovelWriterZip: later((opened) => opened.openNovelWriterZip, (failure, file: File) => fileFailure(file, failure)),
+    openNovelWriterFolder: later((opened) => opened.openNovelWriterFolder, (failure) => t`The novelWriter project folder could not be read: ${{ problem: problemOf(failure) }}`),
+    pickNovelWriterFolder: later((opened) => opened.pickNovelWriterFolder, (failure) => t`The novelWriter project folder could not be read: ${{ problem: problemOf(failure) }}`),
+    pickNovelCrafterFolder: later((opened) => opened.pickNovelCrafterFolder, (failure) => t`The NovelCrafter export could not be read: ${{ problem: problemOf(failure) }}`),
+    pickMarkdownFolder: later((opened) => opened.pickMarkdownFolder, (failure) => t`The Markdown folder could not be read: ${{ problem: problemOf(failure) }}`),
+    pickTextBundleFolder: later((opened) => opened.pickTextBundleFolder, (failure) => t`The TextBundle could not be read: ${{ problem: problemOf(failure) }}`),
+    pickObsidianFolder: later((opened) => opened.pickObsidianFolder, (failure) => t`The Obsidian vault could not be read: ${{ problem: problemOf(failure) }}`),
+    pickScrivenerFolder: later((opened) => opened.pickScrivenerFolder, (failure) => t`The Scrivener project folder could not be read: ${{ problem: problemOf(failure) }}`),
+    dropScrivener: later((opened) => opened.dropScrivener, (failure) => t`The Scrivener project could not be read: ${{ problem: problemOf(failure) }}`),
+  };
+}
+
 
 export function ManuscriptImportActions(): ReactNode {
   const report = useReport();
@@ -48,77 +118,49 @@ export function ManuscriptImportActions(): ReactNode {
   const scrivenerZip = useRef<HTMLInputElement>(null);
   const scrivenerFolder = useRef<HTMLInputElement>(null);
 
-  const openers = (): Promise<ReturnType<typeof manuscriptImportOpeners>> =>
-    import('./manuscript-import-open.js').then(({ manuscriptImportOpeners }) => manuscriptImportOpeners({ report, scriptBridge }));
-  const later =
-    <A extends unknown[]>(pick: (opened: ReturnType<typeof manuscriptImportOpeners>) => (...args: A) => Promise<void>) =>
-    async (...args: A): Promise<void> => pick(await openers())(...args);
-  const openText = later((opened) => opened.openText);
-  const openRtf = later((opened) => opened.openRtf);
-  const openCaptions = later((opened) => opened.openCaptions);
-  const openRtfd = later((opened) => opened.openRtfd);
-  const openHtml = later((opened) => opened.openHtml);
-  const openEpub = later((opened) => opened.openEpub);
-  const openKanka = later((opened) => opened.openKanka);
-  const openDocx = later((opened) => opened.openDocx);
-  const openOdt = later((opened) => opened.openOdt);
-  const openTable = later((opened) => opened.openTable);
-  const openYw7 = later((opened) => opened.openYw7);
-  const openPlottr = later((opened) => opened.openPlottr);
-  const openScapple = later((opened) => opened.openScapple);
-  const openNovelWriterZip = later((opened) => opened.openNovelWriterZip);
-  const openNovelWriterFolder = later((opened) => opened.openNovelWriterFolder);
+  const handlers = manuscriptImportHandlers({ report, scriptBridge });
+  const { openText, openRtf, openCaptions, openRtfd, openHtml, openEpub, openKanka, openDocx, openOdt, openTable, openYw7, openPlottr, openScapple, openNovelWriterZip, openNovelWriterFolder, openNovelCrafterZip, openNovelCrafterFolder, openMarkdown, openMarkdownFolder, openObsidianZip, openObsidianFolder, openTextPack, openTextBundleFolder, openScrivenerZip, openScrivenerFolder, openAo3 } = handlers;
   const pickNovelWriterFolder = async (): Promise<void> => {
     if (!folderAccessSupported()) {
       novelWriterFolder.current?.click();
       return;
     }
-    await later((opened) => opened.pickNovelWriterFolder)();
+    await handlers.pickNovelWriterFolder();
   };
-  const openNovelCrafterZip = later((opened) => opened.openNovelCrafterZip);
-  const openNovelCrafterFolder = later((opened) => opened.openNovelCrafterFolder);
   const pickNovelCrafterFolder = async (): Promise<void> => {
     if (!folderAccessSupported()) {
       novelcrafterFolder.current?.click();
       return;
     }
-    await later((opened) => opened.pickNovelCrafterFolder)();
+    await handlers.pickNovelCrafterFolder();
   };
-  const openMarkdown = later((opened) => opened.openMarkdown);
-  const openMarkdownFolder = later((opened) => opened.openMarkdownFolder);
   const pickMarkdownFolder = async (): Promise<void> => {
     if (!folderAccessSupported()) {
       markdownFolder.current?.click();
       return;
     }
-    await later((opened) => opened.pickMarkdownFolder)();
+    await handlers.pickMarkdownFolder();
   };
-  const openObsidianZip = later((opened) => opened.openObsidianZip);
-  const openObsidianFolder = later((opened) => opened.openObsidianFolder);
   const pickObsidianFolder = async (): Promise<void> => {
     if (!folderAccessSupported()) {
       obsidianFolder.current?.click();
       return;
     }
-    await later((opened) => opened.pickObsidianFolder)();
+    await handlers.pickObsidianFolder();
   };
-  const openTextPack = later((opened) => opened.openTextPack);
-  const openTextBundleFolder = later((opened) => opened.openTextBundleFolder);
   const pickTextBundleFolder = async (): Promise<void> => {
     if (!folderAccessSupported()) {
       textbundleFolder.current?.click();
       return;
     }
-    await later((opened) => opened.pickTextBundleFolder)();
+    await handlers.pickTextBundleFolder();
   };
-  const openScrivenerZip = later((opened) => opened.openScrivenerZip);
-  const openScrivenerFolder = later((opened) => opened.openScrivenerFolder);
   const pickScrivenerFolder = async (): Promise<void> => {
     if (!folderAccessSupported()) {
       scrivenerFolder.current?.click();
       return;
     }
-    await later((opened) => opened.pickScrivenerFolder)();
+    await handlers.pickScrivenerFolder();
   };
   const dropScrivener = async (event: DragEvent<HTMLElement>): Promise<void> => {
     event.preventDefault();
@@ -128,9 +170,8 @@ export function ManuscriptImportActions(): ReactNode {
       const entry = raw as DropEntryLike | null | undefined;
       return entry === null || entry === undefined ? [] : [entry];
     });
-    await later((opened) => opened.dropScrivener)(entries, event.dataTransfer.files[0]);
+    await handlers.dropScrivener(entries, event.dataTransfer.files[0]);
   };
-  const openAo3 = later((opened) => opened.openAo3);
 
   return (
     <div className="script-import" role="group" aria-label={t`Import a manuscript`}>
