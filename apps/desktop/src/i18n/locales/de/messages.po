@@ -26481,6 +26481,11 @@ msgstr "Warten Sie, bis das Projekt vollständig gespeichert ist, bevor Sie es w
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
+msgid "Wait for the resource to finish reading, then send the request again."
+msgstr "Warten Sie, bis die Ressource vollständig gelesen ist, und senden Sie die Anfrage dann erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Waiting for approval"
 msgstr "Warten auf Genehmigung"
 
