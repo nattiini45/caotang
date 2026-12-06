@@ -131,6 +131,7 @@ import { blockOf, checkMacro, createHookRunner, dialogueFactsOf, excludedBy, exp
 import type { McpClient } from '@caotang/mcp-client';
 import type { SkillFile } from '@caotang/skills';
 
+import type { ElicitationStore } from './elicitation.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
 import type * as RecoveryModule from './run-recovery.js';
 import { runRecoveryUrl } from './run-recovery-url.js';
@@ -281,6 +282,8 @@ export interface SessionOptions {
   readonly assets?: ProjectAssets;
   /** The app's MCP client (extensibility §3). With it, `tool.search` searches its servers and `mcp.invoke` reaches a loaded tool. */
   readonly mcp?: { readonly client: McpClient };
+  /** The app's elicitation store: a server's mid-call question surfaces here as a card, and the writer's answer goes back. */
+  readonly elicitation?: ElicitationStore;
   readonly mcpHooks?: (projectId: string) => readonly McpReadHook[];
   readonly modelHooks?: (projectId: string) => readonly ModelHook[];
   /** The asset ids under the project's `assets/` folder, read at each call for the image check (storyboard.md §4). Absent, none are present. */
@@ -419,6 +422,8 @@ export class ProjectSession {
   /** What the harness reads of the app, kept until it is made (`harnessReady`). */
   private readonly harnessOptions: Pick<SessionOptions, 'mcp' | 'mcpHooks' | 'modelHooks' | 'presentAssets' | 'coherence'>;
   private readonly agentHarness: SessionOptions['agentHarness'];
+  /** The app's elicitation store, exposed for the panel's input card. */
+  readonly elicitation?: ElicitationStore;
   /** The exporter (lazy-exporter.ts), or `null` until the first compile or a folder's attach has loaded it. */
   private exporterService: ExporterService | null = null;
   private exporterModule: Promise<typeof LazyExporter> | null = null;
@@ -511,6 +516,7 @@ export class ProjectSession {
     void this.assets.persistFor(options.projectId);
     this.harnessOptions = { mcp: options.mcp, mcpHooks: options.mcpHooks, modelHooks: options.modelHooks, presentAssets: options.presentAssets, coherence: options.coherence };
     this.agentHarness = options.agentHarness;
+    this.elicitation = options.elicitation;
     void this.refreshAssetRecords();
     // The registry's exporter port is this one function, which always asks the current exporter. Attaching a folder
     // swaps the exporter behind it, so the registry the harness holds never goes stale. The exporter is a separate download

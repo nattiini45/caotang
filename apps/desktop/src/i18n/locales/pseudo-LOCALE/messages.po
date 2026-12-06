@@ -2981,6 +2981,16 @@ msgstr ""
 msgid "{send} queues it for the next turn, {steer} sends it to this one"
 msgstr ""
 
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "{server} asks"
+msgstr ""
+
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "{server} points to a page"
+msgstr ""
+
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "{sessionCount, plural, one {# session} other {# sessions}}"
@@ -4741,6 +4751,8 @@ msgid "About this document's format"
 msgstr ""
 
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "Accept"
 msgstr ""
@@ -5553,6 +5565,11 @@ msgstr ""
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Answers from the recording itself, with no key and no cost, so a bug report reproduces here."
+msgstr ""
+
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "Answers go to {server}. Never type a password or key here."
 msgstr ""
 
 #: apps/desktop/src/components/InspectorDialogue.tsx
@@ -6540,6 +6557,8 @@ msgstr ""
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #. The encoding dialog. Interpolated values: path, name and profile are the writer's own file or provider names; encoding names a text encoding; size and count are numbers; reason is a failure message.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
@@ -6551,6 +6570,7 @@ msgstr ""
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/editor-labels.ts
+#: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/EncodingDialog.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/Home.tsx
@@ -7231,6 +7251,11 @@ msgstr ""
 #: apps/desktop/src/components/InspectorDialogue.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Choices"
+msgstr ""
+
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "Choose"
 msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
@@ -8555,6 +8580,12 @@ msgstr ""
 msgid "Declare this as a scene mode instead."
 msgstr ""
 
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "Decline"
+msgstr ""
+
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
 msgid "Decorative picture (screen readers skip it)"
@@ -9072,9 +9103,11 @@ msgstr ""
 #. Interpolated values: name
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/app/agent-model.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
@@ -14061,8 +14094,10 @@ msgid "Next steps"
 msgstr ""
 
 #. Interpolated values: parent, title, amount
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/app/plan-preview.ts
 #: apps/desktop/src/components/CodexDetails.tsx
+#: apps/desktop/src/components/ElicitationCard.tsx
 msgid "No"
 msgstr ""
 
@@ -15520,6 +15555,11 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Open the document to scan it alone, or choose another scope."
+msgstr ""
+
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "Open the page"
 msgstr ""
 
 #. Interpolated values: confirm, file, files, generation, name, path
@@ -22939,6 +22979,11 @@ msgstr ""
 msgid "The page is no longer in the project."
 msgstr ""
 
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "The page opens in a new tab only when you choose it. Nothing opens on its own."
+msgstr ""
+
 #. Interpolated values: count, stamp, titles
 #: apps/desktop/src/components/UnsentWords.tsx
 msgid "The page reloaded before these words were saved, and the project has newer text now (from another tab, or a save that did land)."
@@ -24221,6 +24266,11 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "The write scope has no live binder item. Choose another binder item or the whole project."
+msgstr ""
+
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp.ts
+msgid "the writer answered {action}"
 msgstr ""
 
 #. Interpolated values: count, day, days, error
@@ -27073,8 +27123,10 @@ msgid "Year {n}"
 msgstr ""
 
 #. Interpolated values: parent, title, amount
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/app/plan-preview.ts
 #: apps/desktop/src/components/CodexDetails.tsx
+#: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Yes"
 msgstr ""
 
