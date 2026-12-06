@@ -5,12 +5,15 @@
  * it pays nothing, and its stylesheet travels with the chunk.
  */
 
-import { Trans, plural, t } from '@lingui/core/macro';
+import { plural, t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useState, type ReactNode } from 'react';
 
 import type { DraftReviewView } from '../app/agent-model.js';
 import './ghost-review.css';
+
+/* lingui-set comment="Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces" */
 
 export function GhostReview({ review, live, onRevise }: { review: DraftReviewView; live: boolean; onRevise: (noteIds: readonly string[]) => void }): ReactNode {
   useLingui();

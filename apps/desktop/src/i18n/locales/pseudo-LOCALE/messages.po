@@ -18446,8 +18446,8 @@ msgstr ""
 msgid "Reviews cover changed, readable passages, not the full manuscript."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
 msgid "Revise with notes"
 msgstr ""
 
@@ -22082,8 +22082,8 @@ msgstr ""
 msgid "The context preview could not load. Edit the request to try again."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
 msgid "The continuity checks found {introducedCount, plural, one {# new finding} other {# new findings}} in the draft."
 msgstr ""
 
@@ -22195,8 +22195,8 @@ msgstr ""
 msgid "The dialogue table writes it on each line. The Ink story puts it in the file name. Empty uses the project’s language in the table."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
 msgid "The draft was revised once against the review."
 msgstr ""
 
@@ -23554,8 +23554,8 @@ msgstr ""
 msgid "The restore stopped part way, because the step could not be taken back: {reason}.{later}{some} Nothing before the step was touched."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
 msgid "The review could not be read: {critiqueError}. The draft is shown without it."
 msgstr ""
 
