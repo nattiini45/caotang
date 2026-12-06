@@ -89,7 +89,7 @@ describe('project command turns', () => {
     const report = await run.session.submit('Use the attached research.', { attachments: [attachment] });
     const request = run.requests[0]!;
     const plannerUser = request.messages.find((message) => typeof message.content === 'string' && message.content.includes('# Task'));
-    expect(plannerUser?.content).toContain('Attached external resource: Story Bible › wiki://bible/mara');
+    expect(plannerUser?.content).toContain('Attached external resource 1 (12 tokens)');
     expect(plannerUser?.content).toContain('<<untrusted source="mcp-resource:Story Bible/wiki://bible/mara"');
     expect(plannerUser?.content).toContain(`id="${turnNonce(report.turnId)}"`);
     expect(plannerUser?.content).toContain('\\u{E0061}');
