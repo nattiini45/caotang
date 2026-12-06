@@ -524,7 +524,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
         return;
       }
       // Ctrl+Enter on a binder row opens that document in a new document window (rule 1); the binder's own open still runs after.
-      if (facts.ctrl && !facts.alt && !facts.shift && facts.key === 'Enter' && !isImeEnter(event) && target instanceof Element && target.closest('[data-kind="binder"]') !== null) {
+      if ((facts.ctrl || facts.meta) && !facts.alt && !facts.shift && facts.key === 'Enter' && !isImeEnter(event) && target instanceof Element && target.closest('[data-kind="binder"]') !== null) {
         const id = target.closest<HTMLElement>('[data-node-id]')?.dataset['nodeId'];
         if (id !== undefined && nodeById(regions.search.state, id)?.type === 'document') {
           event.preventDefault();

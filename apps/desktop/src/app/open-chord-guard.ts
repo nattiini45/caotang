@@ -38,4 +38,7 @@ export function installOpenChordGuard(): void {
     },
     true,
   );
+  window.addEventListener('blur', () => {
+    held = false;
+  });
 }
