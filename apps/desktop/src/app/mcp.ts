@@ -308,7 +308,7 @@ export function fixtureWireFactory(): WireFactory | undefined {
         return fixture.prompts === undefined ? undefined : [...fixture.prompts];
       },
       getPrompt: (name, args) => ({ messages: [{ role: 'user', content: { type: 'text', text: JSON.stringify({ name, args, content: fixture.content ?? [] }) } }] }),
-      readResource: (uri) => [{ uri, mimeType: 'text/markdown', text: fixture.resourceText ?? `Fixture resource ${uri}` }],
+      readResource: (uri) => [{ uri, mimeType: 'text/markdown', text: fixture.resourceText ?? `fixture-resource-${uri}` }],
       ...(fixture.resourcesError === undefined
         ? {}
         : {
