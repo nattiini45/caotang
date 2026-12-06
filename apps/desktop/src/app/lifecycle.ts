@@ -598,7 +598,7 @@ export interface ExportedBundle {
   readonly omissions: readonly string[];
 }
 
-/** The live source shelf and the artifact files under `sources/`, as a bundle's separate text and byte inputs. Recovery generations stay in the runtime set only. */
+/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only. */
 function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
   const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith('sources/')));
   const shelf = files[SOURCES_FILE_NAME];
@@ -1129,7 +1129,7 @@ export async function importBundle(store: RuntimeStore, bytes: Uint8Array, name:
       unpacked.assets,
       coherence,
       tasks,
-      unpacked,
+      { sourcesBytes: unpacked.sourcesBytes, sourceFiles: unpacked.sourceFiles },
     ),
   };
 }
@@ -1718,7 +1718,7 @@ export async function completeEncodingReview(
           resume.assets,
           resume.coherence,
           resume.tasks,
-          resume,
+          { sourcesBytes: resume.sourcesBytes, sourceFiles: resume.sourceFiles },
         ),
       };
     case 'recovery': {
