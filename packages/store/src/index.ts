@@ -336,6 +336,8 @@ export {
   type SessionSummary,
 } from './runtime/agent-sessions.js';
 
+export { isSourceArtifactPath } from './source-paths.js';
+
 export {
   BUNDLE_EXTENSION,
   MissingManifestError,

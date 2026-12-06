@@ -64,6 +64,7 @@ import {
   SOURCES_FILE_NAME,
   SessionsShrinkError,
   hasDrift,
+  isSourceArtifactPath,
   parseSessionsLog,
   projectFileChanges,
   projectFileDigests,
@@ -600,7 +601,7 @@ export interface ExportedBundle {
 
 /** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only. */
 function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
-  const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith('sources/')));
+  const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isSourceArtifactPath(path)));
   const shelf = files[SOURCES_FILE_NAME];
   return {
     ...(shelf === undefined ? {} : { sourcesBytes: shelf }),

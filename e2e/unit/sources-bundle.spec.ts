@@ -142,6 +142,24 @@ test('a bundle paused for a document encoding still carries its source shelf and
   store.close();
 });
 
+test('a foreign file under sources is left out instead of blocking the bundle', async () => {
+  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-foreign-bundle');
+  const state = project('Foreign source file');
+  await writeProjectState(store, state, { now: NOW });
+  await writeSourceFiles(store, state.manifest.project.id, {
+    ...sourceFiles(),
+    'sources/not-a-caotang-artifact.txt': Uint8Array.from([1, 2, 3]),
+  });
+
+  const bundle = await exportStoredBundle(store, state.manifest.project.id);
+  const entries = zipEntries(bundle.bytes);
+
+  expectBytes(entries.get('sources.json'), SHELF_BYTES);
+  expectBytes(entries.get(PDF_PATH), PDF);
+  expect(entries.has('sources/not-a-caotang-artifact.txt')).toBe(false);
+  store.close();
+});
+
 test('copying a stored project into a new folder writes its source shelf and artifacts byte-for-byte', async () => {
   const store = await openRuntimeStore(new MemoryIndexedDb());
   const state = project('Copied sources');
