@@ -61,8 +61,10 @@ import {
   ProjectRefusedError,
   ProjectValidationError,
   SESSIONS_FILE,
+  SOURCES_FILE_NAME,
   SessionsShrinkError,
   hasDrift,
+  isSourceArtifactPath,
   parseSessionsLog,
   projectFileChanges,
   projectFileDigests,
@@ -71,11 +73,13 @@ import {
   readProject,
   readProjectState,
   readSessions,
+  readSourceFiles,
   recoverProject,
   removeDocument,
   serializeManifest,
   writeProject,
   writeSessionsFile,
+  writeSourceFiles,
   type ArtifactFs,
   type EncodingIssue,
   type FolderDrift,
@@ -388,13 +392,15 @@ export interface PendingEncoding {
 export type EncodingResume =
   /** A folder open: routing, baseline and session are all decided after the answers, from a fresh read. */
   | { readonly kind: 'folder'; readonly root: DirectoryHandleLike }
-  /** A bundle import: the unpacked bundle's sessions, images and findings file, carried into the adopt. */
+  /** A bundle import: the unpacked bundle's sessions, images and domain files, carried into the adopt. */
   | {
       readonly kind: 'bundle';
       readonly sessions: readonly SessionRecord[];
       readonly assets: Readonly<Record<string, Uint8Array>>;
       readonly coherence: string | undefined;
       readonly tasks: string | undefined;
+      readonly sourcesBytes: Uint8Array | undefined;
+      readonly sourceFiles: Readonly<Record<string, Uint8Array>>;
     }
   /** An accepted recovery: the write already ran, so the answers are applied and the result adopted. */
   | { readonly kind: 'recovery'; readonly sessions: readonly SessionRecord[]; readonly folder: DirectoryHandleLike | null };
@@ -593,6 +599,27 @@ export interface ExportedBundle {
   readonly omissions: readonly string[];
 }
 
+/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only. */
+function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
+  const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isSourceArtifactPath(path)));
+  const shelf = files[SOURCES_FILE_NAME];
+  return {
+    ...(shelf === undefined ? {} : { sourcesBytes: shelf }),
+    sourceFiles,
+  };
+}
+
+/** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
+function sourceArtifactSet(
+  sourcesBytes: Uint8Array | undefined,
+  sourceFiles: Readonly<Record<string, Uint8Array>>,
+): Record<string, Uint8Array> {
+  return {
+    ...(sourcesBytes === undefined ? {} : { [SOURCES_FILE_NAME]: new Uint8Array(sourcesBytes) }),
+    ...sourceFiles,
+  };
+}
+
 /**
  * The project as a zip bundle (project-format §7). Saves everything first, so the bundle
  * is the state the user sees and not the state a few hundred milliseconds ago. Making one is also the
@@ -612,7 +639,8 @@ export async function exportBundle(store: RuntimeStore, session: ProjectSession)
       sessions = [];
     }
   }
-  const bundle = await bundleOf(session.state, sessions, session.assets, coherenceTextOf(session), session.tasksHome()?.text(), 'user', () => session.saveHookWarnings());
+  const sourceParts = sourceBundleParts(await readSourceFiles(store, session.projectId));
+  const bundle = await bundleOf(session.state, sessions, session.assets, coherenceTextOf(session), session.tasksHome()?.text(), sourceParts.sourcesBytes, sourceParts.sourceFiles, 'user', () => session.saveHookWarnings());
   session.markExported();
   return historyUnavailable
     ? { ...bundle, notices: [...bundle.notices, t`The folder’s writing history could not be read, so it is not in the backup.`] }
@@ -642,7 +670,8 @@ export async function exportStoredBundle(
   const assets = assetsFor(projectId);
   // The browser's copy is listed before the bundle reads the pictures, so a reloaded page's pictures are in the bundle.
   await assets.ready();
-  return bundleOf(state, sessions, assets, coherence, tasks, copyFor);
+  const sourceParts = sourceBundleParts(await readSourceFiles(store, projectId));
+  return bundleOf(state, sessions, assets, coherence, tasks, sourceParts.sourcesBytes, sourceParts.sourceFiles, copyFor);
 }
 
 /**
@@ -659,6 +688,8 @@ async function bundleOf(
   assets: ProjectAssets,
   coherence: string | undefined,
   tasks: string | undefined,
+  sourcesBytes: Uint8Array | undefined,
+  sourceFiles: Readonly<Record<string, Uint8Array>>,
   copyFor: 'user' | 'internal' = 'user',
   saveWarnings?: () => readonly string[],
 ): Promise<ExportedBundle> {
@@ -670,7 +701,7 @@ async function bundleOf(
       t`the cover image is not available in this browser, so the bundle has no cover. A project kept in a folder has its cover there: open that folder, or choose the cover again in the project panel`,
     );
   }
-  // The findings file and the recurring tasks ride beside caotang.json (coherence.md §3, agent-harness.md §12), and the images in assets/.
+  // The findings, recurring tasks and source shelf ride beside caotang.json (coherence.md §3, agent-harness.md §12, sources-and-evidence.md §2.2), and the images in assets/.
   const assetFiles = await assets.snapshot();
   notices.push(...(saveWarnings?.() ?? []));
   const exported = await exportProjectZip(state, {
@@ -678,6 +709,8 @@ async function bundleOf(
     assets: assetFiles,
     ...(coherence === undefined ? {} : { coherence }),
     ...(tasks === undefined ? {} : { tasks }),
+    ...(sourcesBytes === undefined ? {} : { sourcesBytes }),
+    sourceFiles,
     copyFor,
   });
   // A file the load declined because its bytes are not UTF-8 has no text to carry, and the copy says what
@@ -701,6 +734,12 @@ async function bundleOf(
   return { bytes: exported.bytes, filename: exported.filename, notices, omissions };
 }
 
+/** The source shelf and artifact bytes an adopt carries into the runtime store. */
+interface AdoptedSourceArtifacts {
+  readonly sourcesBytes?: Uint8Array | undefined;
+  readonly sourceFiles?: Readonly<Record<string, Uint8Array>>;
+}
+
 /**
  * Put a loaded state into the runtime store as a working copy and open it. The state
  * is written in full on the first pass (its shadow is `null`), and the session log the
@@ -716,6 +755,7 @@ export async function adopt(
   assets: Readonly<Record<string, Uint8Array>> = {},
   coherence?: string,
   tasks?: string,
+  sourceArtifacts: AdoptedSourceArtifacts = {},
 ): Promise<Opened> {
   const originalId = state.manifest.project.id;
   const taken = new Set(await listProjectIds(store));
@@ -724,15 +764,17 @@ export async function adopt(
     state.manifest.project.id = newId('p', { taken });
     copiedFrom = originalId;
   }
-  // A bundle that carried a findings file gives the working copy its set before the session reads it, so the file the bundle
-  // holds is the one the project opens with (coherence.md §3, §7).
-  if (coherence !== undefined || tasks !== undefined) {
-    // The project row must exist before its set can be attached to it, so the state is written first; the session's own first
-    // write then replaces the same row, and keeps the sets (ProjectRow.coherenceFiles, ProjectRow.taskFiles). The recurring tasks come
+  // A bundle that carried a domain file gives the working copy its set before the session reads it, so the file the bundle
+  // holds is the one the project opens with (coherence.md §3, §7, sources-and-evidence.md §2.2).
+  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.sourceFiles ?? {});
+  if (coherence !== undefined || tasks !== undefined || Object.keys(sourceSet).length > 0) {
+    // The project row must exist before its sets can be attached to it, so the state is written first; the session's own first
+    // write then replaces the same row, and keeps the sets. The recurring tasks come
     // as the bundle wrote them; nothing about when they last ran or whether one may start by itself travels with them.
     await writeProjectState(store, state, { now: new Date() });
     if (coherence !== undefined) await writeCoherenceFiles(store, state.manifest.project.id, { [COHERENCE_FILE]: coherence });
     if (tasks !== undefined) await writeTaskFiles(store, state.manifest.project.id, { [TASKS_FILE]: tasks });
+    if (Object.keys(sourceSet).length > 0) await writeSourceFiles(store, state.manifest.project.id, sourceSet);
   }
   const session = await sessionFor(store, state, null, await leaseFor(state.manifest.project.id), folder);
   // A copy made with a fresh id remembers the project it was copied from, so it is never saved into that project's folder (`saveFolder`).
@@ -1071,7 +1113,7 @@ export async function importBundle(store: RuntimeStore, bytes: Uint8Array, name:
         name,
         issues: loaded.encodingIssues,
         fs: unpacked.fs,
-        resume: { kind: 'bundle', sessions: unpacked.sessions, assets: unpacked.assets, coherence, tasks },
+        resume: { kind: 'bundle', sessions: unpacked.sessions, assets: unpacked.assets, coherence, tasks, sourcesBytes: unpacked.sourcesBytes, sourceFiles: unpacked.sourceFiles },
         cancelNote: '',
       },
     };
@@ -1088,6 +1130,7 @@ export async function importBundle(store: RuntimeStore, bytes: Uint8Array, name:
       unpacked.assets,
       coherence,
       tasks,
+      { sourcesBytes: unpacked.sourcesBytes, sourceFiles: unpacked.sourceFiles },
     ),
   };
 }
@@ -1113,7 +1156,8 @@ export async function createFolderProject(
     if (!await folderIsEmpty(root)) throw new Error(t`The chosen folder is no longer empty. Choose another folder.`);
     await writeSessionsFile(fs, unpacked.sessions);
     for (const [path, bytes] of Object.entries(unpacked.assets)) await fs.writeBytesAtomic(path, bytes);
-    for (const path of [COHERENCE_FILE, TASKS_FILE]) {
+    for (const [path, bytes] of Object.entries(unpacked.sourceFiles)) await fs.writeBytesAtomic(path, bytes);
+    for (const path of [COHERENCE_FILE, TASKS_FILE, SOURCES_FILE_NAME]) {
       if (await unpacked.fs.exists(path)) await fs.writeBytesAtomic(path, await unpacked.fs.readBytes(path));
     }
     await writeProject(fs, state);
@@ -1675,6 +1719,7 @@ export async function completeEncodingReview(
           resume.assets,
           resume.coherence,
           resume.tasks,
+          { sourcesBytes: resume.sourcesBytes, sourceFiles: resume.sourceFiles },
         ),
       };
     case 'recovery': {

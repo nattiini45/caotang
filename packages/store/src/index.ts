@@ -338,10 +338,13 @@ export {
   type SessionSummary,
 } from './runtime/agent-sessions.js';
 
+export { isSourceArtifactPath } from './source-paths.js';
+
 export {
   BUNDLE_EXTENSION,
   MissingManifestError,
   NestedManifestError,
+  SOURCES_FILE_NAME,
   UnsafeZipEntryError,
   ZIP_ENGINE,
   buildToc,
@@ -465,6 +468,8 @@ export {
   type WriteDocumentResult,
   type WriteProjectStateResult,
 } from './runtime/store.js';
+
+export { runtimeSourceArtifactFs } from './runtime-source-artifact-fs.js';
 
 export {
   DEFAULT_RUN_RETENTION,
