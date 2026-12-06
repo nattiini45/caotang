@@ -220,7 +220,7 @@ Presets reachable from Start › Arrange, the palette, and chords. A preset assi
 | Next / previous tab in the focused document window | **Ctrl+Alt+PageDown / PageUp** (Ctrl+PageDown belongs to the browser) |
 | Move the active tab to its own window (keyboard path for drag-out) | tab context menu › *Move to new window*, or **Ctrl+Alt+N** |
 
-Every chord lives in `keymap.ts` and the guide's Keyboard table (EN/DE), and the palette lists every window action by name.
+The binder row's Ctrl+Enter follows the app-wide held-open-chord rule in [ui-modules.md](ui-modules.md) §2.5. Every chord lives in `keymap.ts` and the guide's Keyboard table (EN/DE), and the palette lists every window action by name.
 
 ### 6.2 Keyboard move/resize
 Window menu › **Move** or **Size** enters a mode: arrows move/resize by 16 px (Shift: 1 px), Enter commits, Escape reverts. A visually hidden live text reports position and size ("Chapter 3, 640 by 480, left half").

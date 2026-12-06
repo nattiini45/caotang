@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { initInterface } from './app/interface.js';
 import { installDialogTabCycling } from './components/modal-focus.js';
+import { installOpenChordGuard } from './app/open-chord-guard.js';
 import { initTheme } from './app/theme.js';
 import { I18nProvider } from './i18n/I18nProvider.js';
 import { publishDocumentLanguage } from './i18n/language.js';
@@ -14,6 +15,7 @@ import './features.css';
 
 initTheme();
 installDialogTabCycling();
+installOpenChordGuard();
 
 // The compiled English catalogue is in the entry, and this activates it before the first render, so no
 // label flashes an id and every message has its per-message English fallback (i18n.md §3.3). The root
