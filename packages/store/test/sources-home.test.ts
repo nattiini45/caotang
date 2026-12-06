@@ -114,6 +114,25 @@ describe('the source artifact set in the runtime store', () => {
     expect(Object.keys(await readSourceFiles(store, PROJECT))).toEqual(['sources/s_0123456789.pdf']);
   });
 
+  it('queues a read behind an in-flight lazy artifact-store upgrade', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await expect(readSourceFiles(store, PROJECT)).resolves.toEqual({ 'sources/s_0123456789.pdf': PDF });
+    await writing;
+  });
+
+  it('retries a write queued behind another write’s failed lazy upgrade', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const missing = writeSourceFiles(store, 'p_missing', { 'sources.json': SHELF });
+    const queued = writeSourceFiles(store, PROJECT, { 'sources.json': SHELF });
+    await expect(missing).rejects.toMatchObject({ name: 'ProjectNotFoundError' });
+    await expect(queued).resolves.toBeUndefined();
+    expect(await readSourceFiles(store, PROJECT)).toEqual({ 'sources.json': SHELF });
+  });
+
   it('writes the whole set as bytes and a later write replaces it rather than adding to it', async () => {
     const store = await openStore(new MemoryIndexedDb());
     await writeProjectState(store, fixtureProject(), { now: OPENED });

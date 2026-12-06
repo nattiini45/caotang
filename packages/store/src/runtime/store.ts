@@ -733,7 +733,10 @@ function transactionWithUpgrade<T>(
 ): Promise<T> {
   const connection = runtimeHandles.get(store);
   if (connection?.upgrading !== undefined) {
-    return connection.upgrading.then(() => transactionWithUpgrade(store, minimum, storeNames, body, prepareUpgrade));
+    return connection.upgrading.then(
+      () => transactionWithUpgrade(store, minimum, storeNames, body, prepareUpgrade),
+      () => transactionWithUpgrade(store, minimum, storeNames, body, prepareUpgrade),
+    );
   }
   const previousVersion = store.db.version;
   if (minimum === RUNTIME_DB_VERSION || previousVersion >= minimum) {
@@ -1323,6 +1326,8 @@ function writeSourceFilesTransaction<T>(store: RuntimeStore, body: TransactionBo
 
 /** The project's source artifact set, by path and as bytes. */
 export function readSourceFiles(store: RuntimeStore, projectId: string): Promise<Record<string, Uint8Array>> {
+  const upgrading = runtimeHandles.get(store)?.upgrading;
+  if (upgrading !== undefined) return upgrading.then(() => readSourceFiles(store, projectId), () => readSourceFiles(store, projectId));
   if (!store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) {
     // A database that has no artifact store cannot hold source artifacts, so a read must not write a schema migration.
     return transact<Record<string, Uint8Array>>(store.db, [PROJECT_STORE], 'readonly', (tx, done, fail) => {
