@@ -466,6 +466,8 @@ export {
   type WriteProjectStateResult,
 } from './runtime/store.js';
 
+export { runtimeSourceArtifactFs } from './runtime-source-artifact-fs.js';
+
 export {
   DEFAULT_RUN_RETENTION,
   OPEN_RUN_STATUSES,
