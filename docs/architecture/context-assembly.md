@@ -95,6 +95,8 @@ Independent goal-verifier reasons carried into a later actor task are outside da
 - Chapter helpers use the same `delegate` assembly profile. Each assembly sees only that chapter's tree, its document ids in binder order, and project codex entries allowed by the context policy. Read-denied nodes and attached entries, and one-request leave-outs, stay out of the child view. Pins can include an eligible codex entry or a document in that helper's chapter; they cannot add a document from another chapter.
 - The internal `goal.verify` assembly profile includes **L0+L7 only**. Its caller supplies the rubric and bounded before/after excerpts as the task, after applying current read rules. It inherits no project instructions, memory, project summary, codex, structure, manuscript context, actor turns or session summary. Conversation, focus, scope and one-request pin/exclusion inputs do not activate additional layers for this profile, and the actor's tool list is not rendered. The harness replaces L0 with the independent verifier's response protocol and language policy. It is an internal request profile, not an agent tool or a registry row; it grants no new read permission.
 
+The critic of the draft-review pipeline ([agent-harness.md](agent-harness.md) §8) does not assemble its own context: it reuses the drafter's already-assembled kept layers (LI–L3) verbatim, adds the brief, the document's synopsis and notes, and the draft, and carries neither the prose tail (L4/L5) nor the turn history (L6), so its reading stays cold against the brief. The revising drafter reassembles through the ordinary path with the original brief extended by the review notes.
+
 ## 4. The assembly algorithm (implementer-grade)
 
 ```ts

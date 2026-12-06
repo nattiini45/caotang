@@ -398,6 +398,8 @@ Both skill reads precede later model-backed staging: load the instructions or re
 
 **Not in this build:** script macros (a sandboxed interpreter would need `'wasm-unsafe-eval'` in the CSP, the open question of §12 D21), macros the model can find or call (a registry row, `tool.search`, an MCP listing and a shared trust-on-change store, which wait on the deferred-load and rules work). The composer runs macros under `/macro-<slug>` (agent-harness §2, Project commands).
 
+The draft-review pipeline's roles (the critic of [agent-harness.md](agent-harness.md) §8) are built-ins with fixed prompts, not skills: a skill cannot replace, extend or intercept them, and its `allowed-tools` never names them because they are not tools.
+
 ## 11. Evals (headless — mock MCP server)
 
 ```ts

@@ -103,6 +103,8 @@ export function AgentModeSettings({ services }: { services: AppServices }): Reac
   const current = services.settings.current().agent;
   const [mode, setMode] = useState<PermissionMode>(current.defaultMode);
   const [locked, setLocked] = useState(current.lockAuto);
+  const [reviewDrafts, setReviewDrafts] = useState(current.reviewDrafts);
+  const [autoRevise, setAutoRevise] = useState(current.autoReviseDrafts);
   const [limits, setLimits] = useState<Record<BudgetField | 'maxCostUsd', string>>({
     maxModelCalls: String(current.budget.maxModelCalls ?? ''),
     maxActiveMinutes: String(current.budget.maxActiveMinutes ?? ''),
@@ -128,6 +130,17 @@ export function AgentModeSettings({ services }: { services: AppServices }): Reac
     setLocked(next);
     if (next && mode === 'auto') setMode('ask');
     void services.settings.update({ agent: { lockAuto: next } }).then(saved);
+  };
+
+  const review = (next: boolean): void => {
+    setReviewDrafts(next);
+    if (!next) setAutoRevise(false);
+    void services.settings.update({ agent: next ? { reviewDrafts: true } : { reviewDrafts: false, autoReviseDrafts: false } }).then(saved);
+  };
+
+  const revise = (next: boolean): void => {
+    setAutoRevise(next);
+    void services.settings.update({ agent: { autoReviseDrafts: next } }).then(saved);
   };
 
   const saveLimits = (event: FormEvent<HTMLFormElement>): void => {
@@ -193,6 +206,28 @@ export function AgentModeSettings({ services }: { services: AppServices }): Reac
       <label className="settings-check">
         <input type="checkbox" checked={locked} data-testid="agent-lock-auto" onChange={(event) => lock(event.target.checked)} />
         <Trans><span>Turn Auto mode off</span></Trans>
+      </label>
+      <h4 id="settings-agent-review"><Trans>Draft review</Trans></h4>
+      <p className="settings-note">
+        <Trans>
+          A drafted scene can be read before you see it: a critic reads the draft cold against your brief, and the continuity checks run on
+          it. The notes appear with the draft, which is always still yours to apply, retry or discard. Each reviewed draft costs one extra
+          model call for the critic, and a revision one more.
+        </Trans>
+      </p>
+      <label className="settings-check">
+        <input type="checkbox" checked={reviewDrafts} data-testid="agent-review-drafts" onChange={(event) => review(event.target.checked)} />
+        <Trans><span>Review drafts before showing them</span></Trans>
+      </label>
+      <label className="settings-check">
+        <input type="checkbox" checked={autoRevise} disabled={!reviewDrafts} data-testid="agent-auto-revise" onChange={(event) => revise(event.target.checked)} />
+        <span>
+          <Trans>Revise a reviewed draft once</Trans>
+          <span className="muted">
+            {' — '}
+            <Trans>Only when the critic finds something serious. Costs one more model call.</Trans>
+          </span>
+        </span>
       </label>
       <h4><Trans>Run limits</Trans></h4>
       <p className="settings-note">
