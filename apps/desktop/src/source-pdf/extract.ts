@@ -66,13 +66,15 @@ function numberOf(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function viewSize(view: unknown): { width: number; height: number } {
+function viewBox(view: unknown): { x0: number; y0: number; width: number; height: number } {
   if (Array.isArray(view)) {
-    const width = numberOf(view[2])! - numberOf(view[0])!;
-    const height = numberOf(view[3])! - numberOf(view[1])!;
-    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) return { width, height };
+    const x0 = numberOf(view[0]) ?? 0;
+    const y0 = numberOf(view[1]) ?? 0;
+    const width = (numberOf(view[2]) ?? x0) - x0;
+    const height = (numberOf(view[3]) ?? y0) - y0;
+    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) return { x0, y0, width, height };
   }
-  return { width: 0, height: 0 };
+  return { x0: 0, y0: 0, width: 0, height: 0 };
 }
 
 function rounded(value: number): number {
@@ -100,7 +102,7 @@ function textItems(items: readonly unknown[]): PdfTextItem[] {
   });
 }
 
-function extractPage(items: readonly unknown[], pageWidth: number, pageHeight: number): { lines: string[]; items: ProjectionTextItem[] } {
+function extractPage(items: readonly unknown[], box: { x0: number; y0: number; width: number; height: number }): { lines: string[]; items: ProjectionTextItem[] } {
   const lines: string[] = [];
   const boxes: ProjectionTextItem[] = [];
   let text = '';
@@ -126,10 +128,10 @@ function extractPage(items: readonly unknown[], pageWidth: number, pageHeight: n
     boxes.push({
       line,
       text: item.str,
-      x: rounded(x / pageWidth),
-      y: rounded((pageHeight - y - item.height) / pageHeight),
-      w: rounded(item.width / pageWidth),
-      h: rounded(item.height / pageHeight),
+      x: rounded((x - box.x0) / box.width),
+      y: rounded((box.y0 + box.height - y - item.height) / box.height),
+      w: rounded(item.width / box.width),
+      h: rounded(item.height / box.height),
     });
     previous = { x, y, end: x + item.width, height: item.height, hasEOL: item.hasEOL };
   }
@@ -165,8 +167,9 @@ export async function extractPdfProjection(document: PdfDocumentLike, options: E
   let anyText = false;
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
     const page = await document.getPage(pageNumber);
-    const { width, height } = viewSize(page.view);
-    const extracted = extractPage((await page.getTextContent()).items, width, height);
+    const box = viewBox(page.view);
+    const extracted = extractPage((await page.getTextContent()).items, box);
+    const { width, height } = box;
     if (extracted.lines.some((line) => /\S/u.test(line))) anyText = true;
     pages.push({ width, height, lines: extracted.lines, items: extracted.items });
   }
