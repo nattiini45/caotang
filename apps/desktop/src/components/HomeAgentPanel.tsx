@@ -16,6 +16,7 @@ import { AgentPanel } from './AgentPanel.js';
 
 interface HomeEntry {
   readonly ready: Promise<{ readonly session: ProjectSession; readonly controller: AgentController }>;
+  readonly actions: { current: () => HomeAgentActions };
 }
 
 const entries = new WeakMap<RuntimeStore, WeakMap<AppServices, HomeEntry>>();
@@ -27,12 +28,16 @@ function entryFor(store: RuntimeStore, services: AppServices, actions: () => Hom
     entries.set(store, byServices);
   }
   const existing = byServices.get(services);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) {
+    existing.actions.current = actions;
+    return existing;
+  }
+  const currentActions = { current: actions };
   const ready = (async () => {
     // When the app database itself is unavailable the conversation is ephemeral in memory: it must not fall back into the
     // project runtime database, where the reserved home id would become project-store data.
     const homeStore = services.db?.runtime ?? await openRuntimeStore(new MemoryIndexedDb(), 'home-agent');
-    const session = createHomeAgentSession(store, homeStore, services, actions());
+    const session = createHomeAgentSession(store, homeStore, services, () => currentActions.current());
     const { AgentController: Controller } = await import('../app/agent.js');
     if (services.providers.active() === undefined) {
       // Without a key the built-in demo provider keeps the window useful. It has no network endpoint and never leaves the app.
@@ -52,8 +57,11 @@ function entryFor(store: RuntimeStore, services: AppServices, actions: () => Hom
       ),
     };
   })();
-  const made = { ready };
+  const made = { ready, actions: currentActions };
   byServices.set(services, made);
+  void ready.catch(() => {
+    if (byServices.get(services) === made) byServices.delete(services);
+  });
   return made;
 }
 
@@ -67,11 +75,13 @@ export interface HomeAgentPanelProps {
 }
 
 export function HomeAgentPanel({ store, services, actions, onClose }: HomeAgentPanelProps): ReactNode {
-  // The first action provider closes over the desktop's stable refs and setters; later renders only re-render this panel.
+  // The action provider is stable for this mounted desktop; `entryFor` replaces the cached one when a later desktop reuses the session.
   const [stableActions] = useState(() => actions);
   const [ready, setReady] = useState<{ readonly session: ProjectSession; readonly controller: AgentController } | null>(null);
   const [, refreshProviders] = useState(0);
   const [setupDismissed, setSetupDismissed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const entry = entryFor(store, services, stableActions);
@@ -82,13 +92,24 @@ export function HomeAgentPanel({ store, services, actions, onClose }: HomeAgentP
       controller.attach();
       attached = controller;
       setReady({ session, controller });
+    }).catch(() => {
+      if (alive) setLoadFailed(true);
     });
     return () => {
       alive = false;
       attached?.detach();
     };
-  }, [store, services, stableActions]);
+  }, [store, services, stableActions, attempt]);
 
+
+  if (loadFailed) {
+    return (
+      <div className="empty-state" role="alert" data-state="failed">
+        <p>{t`The agent could not be loaded.`}</p>
+        <button type="button" className="button" onClick={() => { setReady(null); setLoadFailed(false); setAttempt((count) => count + 1); }}>{t`Try again`}</button>
+      </div>
+    );
+  }
 
   if (ready === null) {
     return (

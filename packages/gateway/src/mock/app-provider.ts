@@ -25,7 +25,7 @@ const homePlanner = plannerScript((req) => {
   const users = req.messages.filter((message) => message.role === 'user').map((message) => textOf(message.content));
   const toolRan = (users.at(-1) ?? '').startsWith('Tool results:');
   const user = users.filter((message) => !message.startsWith('Tool results:')).at(-1) ?? userTextOf(req);
-  const create = /create(?: a)? project(?: called| named)?\s+["“]?([^"”.\n]+?)["”]?(?:\.|\n|$)/i.exec(user);
+  const create = /create(?: a)? project(?: called| named)\s+["“]?([^"”.\n]+?)["”]?(?:\.|\n|$)/i.exec(user);
   if (create !== null) {
     const title = (create[1] ?? '').trim();
     if (!toolRan) {

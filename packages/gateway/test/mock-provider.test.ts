@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { appMockProvider, createMockProvider, echo, estimateTokens, fail, stream, toolJson, type FailMode, type MockScript } from '../src/mock/index.js';
+import { appMockProvider, createMockProvider, echo, estimateTokens, fail, PLANNER_PREFIX, stream, toolJson, type FailMode, type MockScript } from '../src/mock/index.js';
 import { MOCK_BASE_URL, ProviderError, providerMessages, textOf, type ProviderErrorKind } from '../src/index.js';
 import type { ChatChunk, ChatRequest } from '../src/types.js';
 import { collect } from './helpers.js';
@@ -32,6 +32,18 @@ describe('mock provider', () => {
       openThreads: 'Read the original turns with session.history for their exact outcomes.',
     });
     expect(second).toEqual(first);
+  });
+
+  it('the home demo proposes a project only when the naming cue is there', async () => {
+    const provider = appMockProvider();
+    const homeRequest = (user: string): ChatRequest => ({
+      responseFormat: { jsonSchemaHint: { type: 'object' } },
+      messages: [{ role: 'system', content: `${PLANNER_PREFIX} help.search is available` }, { role: 'user', content: user }],
+    });
+    const named = textOf((await provider.completeOnce(homeRequest('Create a project called Harbour Book.'))).content);
+    const uncued = textOf((await provider.completeOnce(homeRequest('How do I create a project in Caotang?'))).content);
+    expect(named).toContain('setup.createProject');
+    expect(uncued).not.toContain('setup.createProject');
   });
 
   it('answers via the default echo script', async () => {

@@ -74,13 +74,16 @@ async function sections(loadGuide: GuideLoader): Promise<readonly Section[]> {
     cached = { locale, sections: parsed };
     loading.delete(locale);
     return parsed;
+  }).catch((error: unknown) => {
+    loading.delete(locale);
+    throw error;
   });
   loading.set(locale, made);
   return made;
 }
 
 /**
- * A small lexical retrieval over the bundled guide: whole query words score in the heading twice and the body once.
+ * A small lexical retrieval over the bundled guide: a query word in the heading scores 4, and each body occurrence scores 1 up to 3.
  * The loader is a seam for tests; the app uses the emitted guide asset.
  */
 export async function searchHomeHelp(query: string, limit = 3, loadGuide: GuideLoader = bundledGuide): Promise<readonly HelpAnswer[]> {

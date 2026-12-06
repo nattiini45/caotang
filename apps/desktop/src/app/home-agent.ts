@@ -37,7 +37,7 @@ function value(data: ToolValue['data'], summary: string, recordEffect: () => voi
 }
 
 /** The async ports the restricted home harness wires. Every setup action has already been confirmed by its card before it reaches here. */
-function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: HomeAgentActions): HarnessOptions['asyncPorts'] {
+function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: () => HomeAgentActions): HarnessOptions['asyncPorts'] {
   return {
     'help.search': async (params, context) => {
       const query = typeof params['query'] === 'string' ? params['query'] : '';
@@ -46,7 +46,7 @@ function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: Hom
     },
     'setup.openProviderSettings': async (_params, context) => {
       try {
-        await actions.openProviderSettings();
+        await actions().openProviderSettings();
         return ok(value({ opened: true }, 'opened Settings at Providers', context.recordEffect));
       } catch (error) {
         return failed('setup.openProviderSettings', error);
@@ -78,7 +78,7 @@ function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: Hom
           if (folder === null) return err(refusal('invalid-params', 'No folder was chosen, so no project was created.', { target: 'location', correctiveHint: 'choose a folder, or use location browser' }));
           const outcome = await createNativeProject(store, folder, title);
           if (outcome.kind !== 'opened') return err(refusal('io-error', 'The folder project needs an answer in the Projects window before it can open.', { target: 'location' }));
-          actions.onOpened(outcome.opened);
+          actions().onOpened(outcome.opened);
           return ok(value({ title, location, opened: true }, `created “${title}” in a folder`, context.recordEffect));
         }
         const template = typeof params['template'] === 'string' ? params['template'] : undefined;
@@ -94,7 +94,7 @@ function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: Hom
         }
         const session = await createProject(store, title);
         const notices = hallId === undefined || applyChosenHall === undefined ? [] : await applyChosenHall(session, { hallId });
-        actions.onOpened({ session, notices, droppedFields: [], copiedFrom: null });
+        actions().onOpened({ session, notices, droppedFields: [], copiedFrom: null });
         return ok(value({ title, location, opened: true }, `created “${title}”`, context.recordEffect));
       } catch (error) {
         return failed('setup.createProject', error);
@@ -103,7 +103,7 @@ function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: Hom
     'setup.openImport': async (params, context) => {
       const kind = params['kind'] === 'folder' ? 'folder' : 'bundle';
       try {
-        await actions.openImport(kind);
+        await actions().openImport(kind);
         return ok(value({ kind, opened: true }, `opened the ${kind} flow`, context.recordEffect));
       } catch (error) {
         return failed('setup.openImport', error);
@@ -113,7 +113,7 @@ function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: Hom
 }
 
 /** A home session. Its state exists only so the ordinary session, controller and panel have the shape they expect. */
-export function createHomeAgentSession(runtimeStore: RuntimeStore, homeStore: RuntimeStore, services: AppServices, actions: HomeAgentActions): ProjectSession {
+export function createHomeAgentSession(runtimeStore: RuntimeStore, homeStore: RuntimeStore, services: AppServices, actions: () => HomeAgentActions): ProjectSession {
   const manifest = createEmptyManifest('Home');
   manifest.project.id = HOME_AGENT_PROJECT_ID;
   const state = createProjectState(manifest);
