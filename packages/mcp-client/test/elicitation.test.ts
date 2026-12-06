@@ -102,6 +102,65 @@ async function opened(
   return { client, server };
 }
 
+/** A server with no modern revision answers the 2026 probe with "method not found"; every other request goes to the fixture. */
+function legacyOnly(server: InProcessServer): (input: string | URL, init?: RequestInit) => Promise<Response> {
+  return async (input, init) => {
+    const parsed = JSON.parse(typeof init?.body === 'string' ? init.body : 'null') as { id?: unknown; method?: unknown } | null;
+    if (parsed?.method === 'server/discover') {
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: parsed.id, error: { code: -32601, message: 'Method not found' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return server.fetch(input, init);
+  };
+}
+
+describe('elicitation on a 2025-era connection', () => {
+  // A live in-call elicitation needs a held legacy session, which the stateless fixture cannot serve (a fresh
+  // instance answers each request); what is the client's own contract here is the handshake: the capability
+  // is declared on the legacy path exactly as on the modern one, so a stateful 2025-era server may ask.
+  it('declares the elicitation capability in the legacy initialize', async () => {
+    const server = startInProcessServer(
+      {
+        tools: TOOLS.map((tool) => ({ ...tool })),
+        respond: (() => textResult('done')) as never,
+      },
+      { revisions: ['2025-11-25'] },
+    );
+    fixtures.push(server);
+    const client = createMcpClient({
+      settings: { enabled: true, servers: [serverFor(KEY)] },
+      fetch: legacyOnly(server),
+      probe: async () => false,
+      now: () => FIXED_NOW,
+      elicit: async () => ({ action: 'cancel' }),
+    });
+    await client.connect(KEY);
+    const initialize = server.posts.find((post) => post.method === 'initialize');
+    expect(initialize !== undefined).toBe(true);
+    expect(initialize?.body.includes('"elicitation":{"form":{},"url":{}}')).toBe(true);
+  }, 20_000);
+
+  it('declares no elicitation in the legacy initialize when the host has no card', async () => {
+    const server = startInProcessServer(
+      {
+        tools: TOOLS.map((tool) => ({ ...tool })),
+        respond: (() => textResult('done')) as never,
+      },
+      { revisions: ['2025-11-25'] },
+    );
+    fixtures.push(server);
+    const client = createMcpClient({
+      settings: { enabled: true, servers: [serverFor(KEY)] },
+      fetch: legacyOnly(server),
+      probe: async () => false,
+      now: () => FIXED_NOW,
+    });
+    await client.connect(KEY);
+    const initialize = server.posts.find((post) => post.method === 'initialize');
+    expect(initialize !== undefined).toBe(true);
+    expect(initialize?.body.includes('elicitation')).toBe(false);
+  }, 20_000);
+});
+
 describe('elicitation on the 2026-07-28 path', () => {
   it('answers a form ask through the card and completes the call with the answers', async () => {
     const asks: ElicitationAsk[] = [];
