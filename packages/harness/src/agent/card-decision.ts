@@ -26,6 +26,7 @@ interface Result {
 export type CardDecisionState =
   | OpenCardDecision
   | { readonly kind: 'retrying'; readonly previous: OpenCardDecision }
+  | { readonly kind: 'revising'; readonly previous: OpenCardDecision; readonly revise: { readonly callId: string; readonly noteIds: readonly string[] } }
   | { readonly kind: 'editing'; readonly previous: OpenCardDecision; readonly next: EditableSteps; readonly applied: number; readonly notice?: string }
   | (Result & { readonly kind: 'approved'; readonly auto?: true; readonly acceptedCut?: true })
   | (Result & { readonly kind: 'cancelled' })
@@ -37,6 +38,7 @@ export type CardDecisionEvent =
   | { readonly type: 'approve'; readonly approvable: boolean; readonly canAcceptCut: boolean; readonly acceptTruncated?: boolean; readonly auto?: true; readonly notice: string }
   | { readonly type: 'cancel' }
   | { readonly type: 'retry' }
+  | { readonly type: 'revise'; readonly callId: string; readonly noteIds: readonly string[] }
   | { readonly type: 'edit'; readonly edits: readonly PlanEdit[] }
   | { readonly type: 'redrafted'; readonly editable: EditableSteps; readonly refusal?: string }
   | { readonly type: 'refuse'; readonly error: CommandError };
@@ -46,13 +48,14 @@ export const cardDecisionTable: MachineTable<CardDecisionState, CardDecisionEven
   on: {
     shown: {
       show: ['shown'], hold: ['held'], approve: ['approved', 'shown', 'refused'], cancel: ['cancelled'],
-      retry: ['retrying'], edit: ['editing', 'shown', 'refused'], refuse: ['refused'],
+      retry: ['retrying'], revise: ['revising'], edit: ['editing', 'shown', 'refused'], refuse: ['refused'],
     },
     held: {
       show: ['held'], hold: ['held'], approve: ['approved', 'held', 'refused'], cancel: ['cancelled'],
-      retry: ['retrying'], edit: ['editing', 'held', 'refused'], refuse: ['refused'],
+      retry: ['retrying'], revise: ['revising'], edit: ['editing', 'held', 'refused'], refuse: ['refused'],
     },
     retrying: { redrafted: ['shown', 'held', 'refused'] },
+    revising: { redrafted: ['shown', 'held', 'refused'] },
     editing: { redrafted: ['shown', 'held', 'refused'] },
     approved: {}, cancelled: {}, refused: {},
   },
@@ -72,10 +75,10 @@ function stalled(state: OpenCardDecision, notice: string | undefined): CardDecis
 
 export function decideCard(state: CardDecisionState, event: CardDecisionEvent): CardDecisionState {
   if (state.kind === 'approved' || state.kind === 'cancelled' || state.kind === 'refused') return state;
-  if (state.kind === 'retrying' || state.kind === 'editing') {
+  if (state.kind === 'retrying' || state.kind === 'revising' || state.kind === 'editing') {
     if (event.type !== 'redrafted') return state;
     const previous = state.previous;
-    if (state.kind === 'retrying') {
+    if (state.kind === 'retrying' || state.kind === 'revising') {
       const next = { ...previous, retries: previous.retries + 1, revision: previous.revision + 1 };
       return event.refusal === undefined
         ? { ...next, editable: event.editable, stalls: 0, notice: undefined }
@@ -104,6 +107,8 @@ export function decideCard(state: CardDecisionState, event: CardDecisionEvent): 
       return { kind: 'cancelled', editable: state.editable, edits: state.edits, retries: state.retries };
     case 'retry':
       return { kind: 'retrying', previous: state };
+    case 'revise':
+      return { kind: 'revising', previous: state, revise: { callId: event.callId, noteIds: event.noteIds } };
     case 'edit': {
       let next = state.editable;
       let applied = 0;

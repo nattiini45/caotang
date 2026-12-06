@@ -649,6 +649,7 @@ function DocumentEditor({
             live={snapshot.pending !== null}
             approvable={snapshot.approvable}
             barRef={barRef}
+            onRevise={(noteIds) => agentRef.current?.answer({ action: 'revise', callId: ghostFor.callId, noteIds })}
           />
         ) : null}
 
@@ -701,6 +702,7 @@ function GhostBar({
   live,
   approvable,
   barRef,
+  onRevise,
 }: {
   ghost: GhostPreview;
   draft: GhostView;
@@ -708,8 +710,17 @@ function GhostBar({
   live: boolean;
   approvable: boolean;
   barRef: RefObject<HTMLElement | null>;
+  onRevise: (noteIds: readonly string[]) => void;
 }): ReactNode {
   useLingui();
+  const [ticked, setTicked] = useState<readonly string[]>([]);
+  const review = draft.review;
+  // A JSX interpolation must be a bare name to reach the catalogue as {critiqueError}, not positional {0}.
+  const critiqueError = draft.review?.critiqueError ?? '';
+  const introducedCount = draft.review?.introduced ?? 0;
+  useEffect(() => {
+    ghost.highlightQuotes(review?.notes.map((note) => note.quote).filter((quote) => quote !== '') ?? []);
+  }, [ghost, review, draft.callId]);
   const modern = isModern();
   const rest = (
     <>
@@ -734,7 +745,7 @@ function GhostBar({
         <div className="ghost-review" data-testid="ghost-review">
           {draft.review.critiqueError !== undefined ? (
             <p className="ghost-review-error" role="status">
-              <Trans>The review could not be read: {draft.review.critiqueError}. The draft is shown without it.</Trans>
+              <Trans>The review could not be read: {critiqueError}. The draft is shown without it.</Trans>
             </p>
           ) : null}
           {draft.review.revisions === 1 ? (
@@ -743,19 +754,40 @@ function GhostBar({
             </p>
           ) : null}
           {draft.review.notes.length > 0 ? (
-            <ul className="ghost-review-notes">
-              {draft.review.notes.map((note) => (
-                <li key={note.id} data-severity={note.severity}>
-                  <span className="ghost-review-category">{note.category}</span>{' '}
-                  {note.quote === '' ? null : <q className="ghost-review-quote">{note.quote}</q>}{' '}
-                  {note.note}
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="ghost-review-notes">
+                {draft.review.notes.map((note) => (
+                  <li key={note.id} data-severity={note.severity}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={ticked.includes(note.id)}
+                        onChange={(event) => setTicked(event.target.checked ? [...ticked, note.id] : ticked.filter((id) => id !== note.id))}
+                      />
+                      <span className="ghost-review-category">{note.category}</span>{' '}
+                      {note.quote === '' ? null : <q className="ghost-review-quote">{note.quote}</q>}{' '}
+                      {note.note}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="button"
+                disabled={!live || ticked.length === 0}
+                data-testid="ghost-revise"
+                onClick={() => {
+                  onRevise(ticked);
+                  setTicked([]);
+                }}
+              >
+                <Trans>Revise with notes</Trans>
+              </button>
+            </>
           ) : null}
           {draft.review.introduced > 0 ? (
             <p className="ghost-review-continuity">
-              {t`The continuity checks found ${{ count: formatCount(draft.review.introduced) }} new ${plural(draft.review.introduced, { one: 'finding', other: 'findings' })} in the draft.`}
+              {t`The continuity checks found ${plural(introducedCount, { one: '# new finding', other: '# new findings' })} in the draft.`}
             </p>
           ) : null}
         </div>

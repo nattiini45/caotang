@@ -184,7 +184,7 @@ import {
   type SynopsisProposal,
 } from './drafting.js';
 import { continuityWhatIf, reviewSceneDraft, revisionBrief, type ScanOnce } from './draft-review.js';
-import { CRITIQUE_HINT, type DraftPayload, type Handoff } from './roles.js';
+import { CRITIQUE_HINT, type CritiqueNote, type DraftPayload, type Handoff } from './roles.js';
 import { synopsisInstruction, synopsisSourceView } from './synopsis.js';
 import {
   callArgs,
@@ -2515,13 +2515,13 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * One step's draft. A step the assembly refuses (`ContextError`) is a refusal to the model, like every other
    * refusal here: the assembly's own checks are the backstop behind the ones this file makes first.
    */
-  async function draftFor(turn: Turn, step: PlanStep): Promise<Drafted> {
+  async function draftFor(turn: Turn, step: PlanStep, revise?: { readonly notes: readonly CritiqueNote[] }): Promise<Drafted> {
     const denied = ruleOf(step, turn.id).denied;
     if (denied !== undefined) return refusedDraft(refusalSentence(denied.message, denied.correctiveHint));
     // The documents the draft reads, as they are before the model is asked: a restored card checks its draft against them.
     turn.reads.set(step, revisionsOf(harness.state, step));
     try {
-      return await draftStep(turn, step);
+      return await draftStep(turn, step, revise);
     } catch (error) {
       if (error instanceof ContextError) return refusedDraft(error.message);
       throw error;
@@ -2555,7 +2555,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * One step's draft. The revision is read before the model is asked, so the draft is staged against the
    * text the model was given, and a document the user changes while it is being written is a conflict.
    */
-  async function draftStep(turn: Turn, step: PlanStep): Promise<Drafted> {
+  async function draftStep(turn: Turn, step: PlanStep, revise?: { readonly notes: readonly CritiqueNote[] }): Promise<Drafted> {
     const { state } = harness;
     // The history every call of this turn may draw on: the turns before it (L6), and their activity rows for the outcomes.
     const readPolicy = harness.readPolicy();
@@ -2576,7 +2576,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       if (mode === 'rewrite_selection' && (selection === undefined || selection.exact === '')) return refusedDraft(NO_SELECTION);
       if (callsLeft(turn) < 1) return refusedDraft(tooCostly(step.tool, 1, 0, maxModelCalls));
       const revision = getRevision(state, node.value.id);
-      const instruction = String(step.params['instruction'] ?? '');
+      const brief = String(step.params['instruction'] ?? '');
+      // Revise with notes: one drafter round against the ticked notes alone, and never a second review of its answer.
+      const instruction = revise === undefined ? brief : revisionBrief(brief, revise.notes);
       const targetWords = typeof step.params['target_words'] === 'number' ? step.params['target_words'] : undefined;
       const call = await assembleForDraft(turn, {
       nonce: turn.nonce,
@@ -2600,7 +2602,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       let text = draft.text;
       let words = draft.words;
       let cut = draft.cut;
-      if (reviewSettings?.review === true && mode === 'draft') {
+      if (reviewSettings?.review === true && mode === 'draft' && revise === undefined) {
         const handoff: Handoff<DraftPayload> = {
           from: 'drafter',
           to: 'critic',
@@ -3437,7 +3439,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * Brings the drafts a card needs up to date. A draft that fails is named and the card kept as it was.
    * `which` picks the steps to draft again, and only a model-backed step is ever drafted.
    */
-  async function redraft(turn: Turn, editable: EditableSteps, which: (index: number) => boolean): Promise<{ readonly editable: EditableSteps; readonly refusal?: string }> {
+  async function redraft(turn: Turn, editable: EditableSteps, which: (index: number) => boolean, revise?: { readonly notes: readonly CritiqueNote[] }): Promise<{ readonly editable: EditableSteps; readonly refusal?: string }> {
     if (skillDraftBlocked(editable)) return { editable, refusal: SKILL_BEFORE_DRAFT };
     const proposals = [...editable.proposals];
     const stale = [...editable.stale];
@@ -3448,7 +3450,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         stale[index] = false;
         continue;
       }
-      const drafted = await draftFor(turn, step);
+      const drafted = await draftFor(turn, step, revise);
       if (!drafted.ok) return { editable, refusal: drafted.message };
       proposals[index] = drafted.proposal;
       stale[index] = false;
@@ -3529,6 +3531,21 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       if (state.kind === 'approved' || state.kind === 'cancelled' || state.kind === 'refused') {
         const { kind: settled, ...result } = state;
         return { settled, ...result };
+      }
+      if (state.kind === 'revising') {
+        const editable = state.previous.editable;
+        const wanted = state.revise;
+        const at = editable.steps.findIndex((_step, index) => callIdFor(kind, prefix, index) === wanted.callId);
+        const proposal = at === -1 ? undefined : (editable.proposals[at] as SceneProposal | undefined);
+        // Only the ticked notes of that draft's review steer the round; a ghost whose review is gone revises nothing.
+        const notes = proposal?.review?.notes.filter((note) => wanted.noteIds.includes(note.id)) ?? [];
+        if (at === -1 || notes.length === 0) {
+          state = move({ type: 'redrafted', editable });
+          continue;
+        }
+        const result = await redraft(turn, editable, (index) => index === at, { notes });
+        state = move({ type: 'redrafted', ...result });
+        continue;
       }
       if (state.kind === 'retrying') {
         const editable = state.previous.editable;
@@ -3634,6 +3651,10 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       }
       if (decision.action === 'retry') {
         state = move({ type: 'retry' });
+        continue;
+      }
+      if (decision.action === 'revise') {
+        state = move({ type: 'revise', callId: decision.callId, noteIds: decision.noteIds });
         continue;
       }
       state = move({ type: 'edit', edits: decision.edits });

@@ -148,7 +148,8 @@ export type Decision =
   | { readonly action: 'approve'; readonly acceptTruncated?: boolean }
   | { readonly action: 'cancel' }
   | { readonly action: 'retry' }
-  | { readonly action: 'edit'; readonly edits: readonly PlanEdit[] };
+  | { readonly action: 'edit'; readonly edits: readonly PlanEdit[] }
+  | { readonly action: 'revise'; readonly callId: string; readonly noteIds: readonly string[] };
 
 /** A card that is waiting for a decision. The session asks `decide` with it and does not run anything until it answers. */
 export interface PendingCard {

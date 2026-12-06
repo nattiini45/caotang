@@ -18446,6 +18446,11 @@ msgstr "Prüfungen"
 msgid "Reviews cover changed, readable passages, not the full manuscript."
 msgstr "Prüfungen beziehen sich auf geänderte, lesbare Passagen, nicht auf das ganze Manuskript."
 
+#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#: apps/desktop/src/components/EditorPane.tsx
+msgid "Revise with notes"
+msgstr "Mit Anmerkungen überarbeiten"
+
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Revoke automatic starts"
@@ -22077,6 +22082,11 @@ msgstr "Die Kontextvorschau konnte nicht geladen werden."
 msgid "The context preview could not load. Edit the request to try again."
 msgstr "Die Kontextvorschau konnte nicht geladen werden. Bearbeiten Sie die Anfrage, um es erneut zu versuchen."
 
+#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#: apps/desktop/src/components/EditorPane.tsx
+msgid "The continuity checks found {introducedCount, plural, one {# new finding} other {# new findings}} in the draft."
+msgstr "Die Kontinuitätsprüfungen haben {introducedCount, plural, one {# neueFeststellung} other {# neue Feststellungen}} im Entwurf gefunden."
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "The conversation change could not be saved: {reason}. Keep this tab open and try again."
@@ -22184,6 +22194,11 @@ msgstr "Die Dialogtabelle folgt darauf: Ein Yarn-Ziel schreibt eine Yarn-Strings
 #: apps/desktop/src/components/InspectorDialogue.tsx
 msgid "The dialogue table writes it on each line. The Ink story puts it in the file name. Empty uses the project’s language in the table."
 msgstr "Die Dialogtabelle schreibt es in jede Zeile. Die Ink-Geschichte legt es in den Dateinamen. Leer verwendet die Projektsprache in der Tabelle."
+
+#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#: apps/desktop/src/components/EditorPane.tsx
+msgid "The draft was revised once against the review."
+msgstr "Der Entwurf wurde einmal anhand der Prüfung überarbeitet."
 
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
 #: apps/desktop/src/media/prompt-edit-model.ts
@@ -23538,6 +23553,11 @@ msgstr "Die Wiederherstellung stoppte auf halbem Weg, weil die Änderung nicht z
 #: apps/desktop/src/app/session.ts
 msgid "The restore stopped part way, because the step could not be taken back: {reason}.{later}{some} Nothing before the step was touched."
 msgstr "Die Wiederherstellung hat mittendrin angehalten, weil der Schritt nicht zurückgenommen werden konnte: {reason}.{later}{some} Nichts vor dem Schritt wurde angetastet."
+
+#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#: apps/desktop/src/components/EditorPane.tsx
+msgid "The review could not be read: {critiqueError}. The draft is shown without it."
+msgstr "Die Prüfung konnte nicht gelesen werden: {critiqueError}. Der Entwurf wird ohnesie gezeigt."
 
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts

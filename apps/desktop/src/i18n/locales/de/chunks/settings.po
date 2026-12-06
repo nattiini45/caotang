@@ -304,13 +304,7 @@ msgstr "Eine „Nie“-Regel hat Vorrang vor einer „Zuerst fragen“-Regel, un
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
 msgid "A drafted scene can be read before you see it: a critic reads the draft cold against your brief, and the continuity checks run on it. The notes appear with the draft, which is always still yours to apply, retry or discard. Each reviewed draft costs one extra model call for the critic, and a revision one more."
-msgstr ""
-"Eine entworfene Szene kann gelesen werden, bevor Sie sie sehen: Ein"
-"Kritiker liest den Entwurf unvoreingenommen gegen Ihren Auftrag, und die"
-"Kontinuitätsprüfungen laufen darüber. Die Anmerkungen erscheinen beim"
-"Entwurf, der wie immer Ihnen gehört: anwenden, wiederholen oder"
-"verwerfen. Jede Prüfung kostet einen weiteren Modellaufruf für den"
-"Kritiker, eine Überarbeitung noch einen."
+msgstr "Eine entworfene Szene kann gelesen werden, bevor Sie sie sehen: EinKritiker liest den Entwurf unvoreingenommen gegen Ihren Auftrag, und dieKontinuitätsprüfungen laufen darüber. Die Anmerkungen erscheinen beimEntwurf, der wie immer Ihnen gehört: anwenden, wiederholen oderverwerfen. Jede Prüfung kostet einen weiteren Modellaufruf für denKritiker, eine Überarbeitung noch einen."
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
@@ -1940,9 +1934,7 @@ msgstr "An. Die Server unten können verbunden werden. Ihre Werkzeuge sind erst 
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
 msgid "Only when the critic finds something serious. Costs one more model call."
-msgstr ""
-"Nur wenn der Kritiker etwas Schwerwiegendes findet. Kostet einen"
-"weiteren Modellaufruf."
+msgstr "Nur wenn der Kritiker etwas Schwerwiegendes findet. Kostet einenweiteren Modellaufruf."
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
