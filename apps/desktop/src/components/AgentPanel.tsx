@@ -275,7 +275,10 @@ export function AgentPanel({
   const handled = useRef(memoryFor(agent).started);
   const intentRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const bodyStuckToEnd = useRef(true);
+  // A setup surface before the turns starts at its top; an ordinary conversation starts glued to its newest end.
+  const bodyStuckToEnd = useRef(beforeTurns === undefined || beforeTurns === null || snapshot.turns.length > 0);
+  const seenTurns = useRef(snapshot.turns.length);
+  const wasBusy = useRef(snapshot.busy);
   // The form's own Enter path: its implicit submit does not pass through resolveKey (ui-modules §2.5).
   const intentIme = useComposingEnter();
 
@@ -553,6 +556,10 @@ export function AgentPanel({
       />
     </Suspense></div> : null;
   useEffect(() => {
+    // Starting a turn glues the conversation again, but a stream alone never pulls the writer away from where they scrolled.
+    if (snapshot.turns.length > seenTurns.current || (snapshot.busy && !wasBusy.current)) bodyStuckToEnd.current = true;
+    seenTurns.current = snapshot.turns.length;
+    wasBusy.current = snapshot.busy;
     const needsDecision = snapshot.pending !== null || snapshot.offer !== null;
     if (!inWindow || (!bodyStuckToEnd.current && !needsDecision)) return;
     const body = bodyRef.current;

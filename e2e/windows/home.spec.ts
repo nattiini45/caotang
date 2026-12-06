@@ -41,7 +41,8 @@ test('without a project the desktop holds the Projects window beside the home ag
   await expect(projects.getByLabel('Project name')).toBeVisible();
   await expect(projects).toHaveAttribute('data-focused', '');
   await expect(agent.getByRole('heading', { name: 'Add a provider' })).toBeVisible();
-  // The inline provider setup must not move focus to the agent when it finishes loading.
+  // Inline setup starts at its top rather than scrolled into the middle, and must not move focus to the agent when it loads.
+  await expect(agent.locator('.agent-body')).toHaveJSProperty('scrollTop', 0);
   await expect(projects).toHaveAttribute('data-focused', '');
   const projectsBox = await projects.boundingBox();
   const agentBox = await agent.boundingBox();
