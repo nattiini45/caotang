@@ -421,6 +421,9 @@ importers:
       '@caotang/skills':
         specifier: workspace:*
         version: link:../../packages/skills
+      '@caotang/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
       '@caotang/store':
         specifier: workspace:*
         version: link:../../packages/store
@@ -454,6 +457,9 @@ importers:
       '@ui-sdk/react':
         specifier: 0.1.0-beta.1
         version: 0.1.0-beta.1(@types/react@19.3.0)(@ui-sdk/core@0.1.0-beta.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      pdfjs-dist:
+        specifier: 6.4.299
+        version: 6.4.299(patch_hash=46b2a208bc95b4b52b8f2e8a528cae219ac55d4577ecb1adcbee6af7e1c1292c)
       react:
         specifier: ^19.3.0
         version: 19.3.0

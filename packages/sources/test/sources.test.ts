@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ProjectionPage } from '../src/projection.js';
 import {
   dehyphenated,
   joined,
@@ -33,6 +34,16 @@ function anchor(exact: string, from = 0, page = 0): SourceAnchor {
 describe('the reading projection', () => {
   it('joins lines with one collapsed whitespace run without folding characters', () => {
     expect(joined(['ß stays', '  and   spacing   collapses', '“curly” ≠ "straight"'])).toBe('ß stays and spacing collapses “curly” ≠ "straight"');
+  });
+
+  it('types the item boxes a PDF page projection carries', () => {
+    const page: ProjectionPage = {
+      width: 612,
+      height: 792,
+      lines: ['The first line.'],
+      items: [{ line: 0, text: 'The first line.', x: 0.1, y: 0.2, w: 0.3, h: 0.02 }],
+    };
+    expect(page.items?.[0]).toMatchObject({ line: 0, x: 0.1, y: 0.2, w: 0.3, h: 0.02 });
   });
 
   it('removes only a lowercase hyphenated line break in the fallback projection', () => {

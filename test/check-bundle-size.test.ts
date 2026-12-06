@@ -47,6 +47,7 @@ describe('chunkName', () => {
     expect(chunkName('fontkit.es-B1-xruQ9.js')).toBe('fontkit.es');
     expect(chunkName('NotoSansMonoCJKsc-Regular-ChO2Pj-J.js')).toBe('NotoSansMonoCJKsc-Regular');
     expect(chunkName('vendor-react-BF-f0fsR.js')).toBe('vendor-react');
+    expect(chunkName('pdf.worker.min-CjEcRF4W.mjs')).toBe('pdf.worker.min');
   });
 
   it('leaves a name without a hash as it is', () => {
@@ -192,13 +193,14 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
-    expect(BUDGET.totalJs).toBe(9_885_000);
+    expect(BUDGET.totalJs).toBe(11_590_000);
   });
 
-  it('pins the approved ceilings: all JS 9,885,000 bytes and the first load 1,127,000 gzip', () => {
-    expect(BUDGET.totalJs).toBe(9_885_000);
+  it('pins the approved ceilings: all JS 11,590,000 bytes and the first load 1,127,000 gzip', () => {
+    expect(BUDGET.totalJs).toBe(11_590_000);
     expect(BUDGET.allow.index).toBeUndefined();
     expect(BUDGET.allow['app-shared']).toBe(812_000);
+    expect(BUDGET.allow['pdf.worker.min']).toBe(1_265_000);
     expect(BUDGET.allow['package-shared']).toBe(535_000);
     expect(BUDGET.allow['vendor-store']).toBe(736_000);
     expect(BUDGET.initialGzip).toBe(1_127_000);
@@ -234,15 +236,17 @@ describe('readBuild', () => {
     writeFileSync(join(dist, 'index.html'), '<script type="module" src="/assets/index-aVYiHL54.js"></script>');
     writeFileSync(join(dist, 'assets', 'index-aVYiHL54.js'), 'x'.repeat(2000));
     writeFileSync(join(dist, 'assets', 'index-aVYiHL54.js.map'), '{}');
+    writeFileSync(join(dist, 'assets', 'pdf.worker.min-CjEcRF4W.mjs'), 'y'.repeat(3000));
     writeFileSync(join(dist, 'assets', 'index-DVvcK7w0.css'), 'a{}');
     const build = readBuild(dist);
     expect(build.initial).toEqual(['index-aVYiHL54.js']);
     expect(build.styles.files.map((file) => file.file)).toEqual(['index-DVvcK7w0.css']);
     expect(build.styles.initial).toEqual([]);
-    expect(build.chunks).toHaveLength(1);
+    expect(build.chunks).toHaveLength(2);
     expect(build.chunks[0]).toMatchObject({ file: 'index-aVYiHL54.js', bytes: 2000 });
     expect(build.chunks[0]?.gzip).toBeGreaterThan(0);
     expect(build.chunks[0]?.gzip).toBeLessThan(200);
+    expect(build.chunks[1]).toMatchObject({ file: 'pdf.worker.min-CjEcRF4W.mjs', bytes: 3000 });
   });
 
   it('fails and says to build first when there is no build', () => {
