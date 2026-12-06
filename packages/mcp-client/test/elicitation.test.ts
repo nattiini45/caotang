@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createMcpClient, createMcpTransport, type McpClient } from '../src/index.js';
-import { checkAsk, checkFormSchema, secretFieldOf, type ElicitationAnswer, type ElicitationAsk } from '../src/elicitation.js';
+import { checkAsk, checkFormSchema, type ElicitationAnswer, type ElicitationAsk } from '../src/elicitation.js';
 import { FIXED_NOW, serverFor, startInProcessServer, textResult, type InProcessServer } from './support.js';
 
 const KEY = 's_AAAAAAAAAA';
@@ -67,17 +67,17 @@ describe('checkFormSchema', () => {
 
 describe('checkAsk', () => {
   it('accepts an https URL ask and refuses a plain http one off loopback', () => {
-    const good = checkAsk(KEY, { message: 'sign in', url: 'https://login.example.test/auth' });
+    const good = checkAsk(KEY, 'Story Bible', { message: 'sign in', url: 'https://login.example.test/auth' });
     expect(good.ok).toBe(true);
     if (good.ok && good.ask.mode === 'url') expect(good.ask.url).toBe('https://login.example.test/auth');
-    expect(checkAsk(KEY, { message: 'sign in', url: 'http://login.example.test/auth' }).ok).toBe(false);
-    expect(checkAsk(KEY, { message: 'sign in', url: 'http://127.0.0.1:8080/auth' }).ok).toBe(true);
-    expect(checkAsk(KEY, { message: 'sign in', url: 'not a url' }).ok).toBe(false);
+    expect(checkAsk(KEY, 'Story Bible', { message: 'sign in', url: 'http://login.example.test/auth' }).ok).toBe(false);
+    expect(checkAsk(KEY, 'Story Bible', { message: 'sign in', url: 'http://127.0.0.1:8080/auth' }).ok).toBe(true);
+    expect(checkAsk(KEY, 'Story Bible', { message: 'sign in', url: 'not a url' }).ok).toBe(false);
   });
 
   it('refuses an empty message and cuts a long one', () => {
-    expect(checkAsk(KEY, { message: '' }).ok).toBe(false);
-    const long = checkAsk(KEY, { message: 'x'.repeat(3000), requestedSchema: { type: 'object', properties: {} } });
+    expect(checkAsk(KEY, 'Story Bible', { message: '' }).ok).toBe(false);
+    const long = checkAsk(KEY, 'Story Bible', { message: 'x'.repeat(3000), requestedSchema: { type: 'object', properties: {} } });
     expect(long.ok).toBe(true);
     if (long.ok) expect(long.ask.message).toHaveLength(2000);
   });

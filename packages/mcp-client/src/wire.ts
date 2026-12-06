@@ -411,7 +411,7 @@ class StreamableHttpWire implements McpWire {
     if (elicit === undefined) return;
     const serverKey = this.server.key;
     client.setRequestHandler('elicitation/create', async (request, ctx) => {
-      const checked = checkAsk(serverKey, (request as { params?: unknown }).params);
+      const checked = checkAsk(serverKey, this.server.name, (request as { params?: unknown }).params);
       if (!checked.ok) {
         // A malformed or credential-shaped ask is declined, never shown: the spec forbids it, and the writer
         // cannot judge what the card cannot render faithfully.
