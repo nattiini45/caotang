@@ -272,6 +272,12 @@ interface FixtureServer {
    * caller stops it. `globalThis.__caotangMcpFixtureCancelled` counts the calls that ended without an answer.
    */
   readonly slow?: { readonly tool: string; readonly progress?: readonly WireProgress[]; readonly hold?: boolean };
+  /**
+   * A mid-call question the fixture's server asks when `tool` is called: the raw params are checked through the client's
+   * own validation before the card opens, exactly as the real wire does. The writer's answer is recorded on
+   * `globalThis.__caotangMcpFixtureElicit` for the test.
+   */
+  readonly elicit?: { readonly tool: string; readonly params: unknown };
 }
 
 /**
@@ -309,15 +315,22 @@ export function fixtureWireFactory(): WireFactory | undefined {
           }),
       respond: () => ({ content: [...(fixture.content ?? [])], isError: false }),
       run: (tool, _args, call) => {
+        const elicit = fixture.elicit;
         const slow = fixture.slow;
-        if (slow === undefined || slow.tool !== tool) return undefined;
+        if ((slow === undefined || slow.tool !== tool) && (elicit === undefined || elicit.tool !== tool)) return undefined;
         return (async () => {
+          if (elicit !== undefined && elicit.tool === tool) {
+            const answer = await call.elicit(elicit.params);
+            const counter = globalThis as { __caotangMcpFixtureElicit?: unknown };
+            counter.__caotangMcpFixtureElicit = answer;
+            if (answer.action !== 'accept') throw new WireError('abort', `the writer answered ${answer.action}`);
+          }
           try {
-            for (const report of slow.progress ?? []) {
+            for (const report of slow?.progress ?? []) {
               await call.wait(300);
               call.progress(report);
             }
-            if (slow.hold === true) await call.wait(60 * 60 * 1000);
+            if (slow?.hold === true) await call.wait(60 * 60 * 1000);
           } catch (error) {
             const counter = globalThis as { __caotangMcpFixtureCancelled?: number };
             counter.__caotangMcpFixtureCancelled = (counter.__caotangMcpFixtureCancelled ?? 0) + 1;
@@ -326,6 +339,6 @@ export function fixtureWireFactory(): WireFactory | undefined {
           return { content: [...(fixture.content ?? [])], isError: false };
         })();
       },
-    });
+    }, { serverKey: server.key, serverName: server.name, ...(deps.elicit === undefined ? {} : { elicit: deps.elicit }) });
   };
 }

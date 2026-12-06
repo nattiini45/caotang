@@ -35,7 +35,7 @@ import {
   type jsonSchemaValidator as SchemaValidatorProvider,
 } from '@modelcontextprotocol/client';
 
-import { checkAsk, type ElicitationAnswer } from './elicitation.js';
+import { checkAsk, type ElicitationAnswer, type ElicitationAsk } from './elicitation.js';
 import { egressAllowed } from './egress.js';
 import type { McpServerConfig } from './config.js';
 import { cleanProgress, type WireProgress } from './progress.js';
@@ -187,7 +187,7 @@ export interface WireDeps {
    * evals that do not script one — the client declares no elicitation capability, so a server never asks.
    * The answer is whatever the writer chose; nothing else may answer it.
    */
-  readonly elicit?: (ask: import('./elicitation.js').ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
+  readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
 }
 
 export type WireFactory = (server: McpServerConfig, deps: WireDeps) => McpWire;
