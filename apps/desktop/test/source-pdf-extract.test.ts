@@ -42,6 +42,16 @@ describe('source PDF projection extraction', () => {
     await destroy();
   });
 
+  it('places item boxes from a page view with a nonzero origin', async () => {
+    const item = { str: 'x', width: 10, height: 10, transform: [10, 0, 0, 10, 75, 150], hasEOL: false };
+    const document = {
+      numPages: 1,
+      getPage: async () => ({ view: [50, 100, 150, 300], getTextContent: async () => ({ items: [item] }) }),
+    };
+    const extracted = await extractPdfProjection(document);
+    expect(extracted.projection.pages?.[0]?.items?.[0]).toMatchObject({ x: 0.25, y: 0.7, w: 0.1, h: 0.05 });
+  });
+
   it('does not invent an empty line after a trailing end-of-line mark', async () => {
     const item = { str: 'x', width: 10, height: 10, transform: [10, 0, 0, 10, 10, 80], hasEOL: true };
     const document = {
