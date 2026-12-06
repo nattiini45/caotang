@@ -183,8 +183,8 @@ import {
   type SynopsisDoc,
   type SynopsisProposal,
 } from './drafting.js';
-import { continuityWhatIf, reviewSceneDraft, revisionBrief, type ScanOnce } from './draft-review.js';
-import { CRITIQUE_HINT, type CritiqueNote, type DraftPayload, type Handoff } from './roles.js';
+import type { ScanOnce } from './draft-review.js';
+import type { CritiqueNote, DraftPayload, Handoff } from './roles.js';
 import { synopsisInstruction, synopsisSourceView } from './synopsis.js';
 import {
   callArgs,
@@ -2578,7 +2578,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       const revision = getRevision(state, node.value.id);
       const brief = String(step.params['instruction'] ?? '');
       // Revise with notes: one drafter round against the ticked notes alone, and never a second review of its answer.
-      const instruction = revise === undefined ? brief : revisionBrief(brief, revise.notes);
+      // The review pipeline is a lazy chunk: it loads only when a draft is reviewed or revised, never on first load.
+      const revising = revise === undefined ? undefined : (await import('./draft-review.js')).revisionBrief(brief, revise.notes);
+      const instruction = revising ?? brief;
       const targetWords = typeof step.params['target_words'] === 'number' ? step.params['target_words'] : undefined;
       const call = await assembleForDraft(turn, {
       nonce: turn.nonce,
@@ -2603,6 +2605,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       let words = draft.words;
       let cut = draft.cut;
       if (reviewSettings?.review === true && mode === 'draft' && revise === undefined) {
+        const [{ continuityWhatIf, reviewSceneDraft, revisionBrief }, { CRITIQUE_HINT }] = await Promise.all([import('./draft-review.js'), import('./roles.js')]);
         const handoff: Handoff<DraftPayload> = {
           from: 'drafter',
           to: 'critic',

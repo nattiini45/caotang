@@ -29,7 +29,7 @@ import { isolate } from '@caotang/i18n';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { lazy, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
-import { plural, t } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import { isModern } from '../app/interface.js';
 import { documentSaveState, saveConflictWords } from '../app/save-conflict.js';
 import { keyboardLayoutStore, shortcutLabel } from '../app/keymap.js';
@@ -75,6 +75,7 @@ import { useStoreRebase } from './use-store-rebase.js';
 
 /** The review bar and the hold on the marks are fetched only by an editor in review mode (Settings > Writing), so the default path does not carry them. */
 const ReviewSide = lazy(() => import('./ReviewSide.js').then((module) => ({ default: module.ReviewSide })));
+const GhostReviewBlock = lazy(() => import('./GhostReview.js').then((module) => ({ default: module.GhostReview })));
 
 /* lingui-set comment="Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note" */
 
@@ -713,11 +714,7 @@ function GhostBar({
   onRevise: (noteIds: readonly string[]) => void;
 }): ReactNode {
   useLingui();
-  const [ticked, setTicked] = useState<readonly string[]>([]);
   const review = draft.review;
-  // A JSX interpolation must be a bare name to reach the catalogue as {critiqueError}, not positional {0}.
-  const critiqueError = draft.review?.critiqueError ?? '';
-  const introducedCount = draft.review?.introduced ?? 0;
   useEffect(() => {
     ghost.highlightQuotes(review?.notes.map((note) => note.quote).filter((quote) => quote !== '') ?? []);
   }, [ghost, review, draft.callId]);
@@ -742,55 +739,9 @@ function GhostBar({
         {modern ? null : ` ${t`Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is.`}`}
       </p>
       {draft.review === undefined ? null : (
-        <div className="ghost-review" data-testid="ghost-review">
-          {draft.review.critiqueError !== undefined ? (
-            <p className="ghost-review-error" role="status">
-              <Trans>The review could not be read: {critiqueError}. The draft is shown without it.</Trans>
-            </p>
-          ) : null}
-          {draft.review.revisions === 1 ? (
-            <p className="ghost-review-revised">
-              <Trans>The draft was revised once against the review.</Trans>
-            </p>
-          ) : null}
-          {draft.review.notes.length > 0 ? (
-            <>
-              <ul className="ghost-review-notes">
-                {draft.review.notes.map((note) => (
-                  <li key={note.id} data-severity={note.severity}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={ticked.includes(note.id)}
-                        onChange={(event) => setTicked(event.target.checked ? [...ticked, note.id] : ticked.filter((id) => id !== note.id))}
-                      />
-                      <span className="ghost-review-category">{note.category}</span>{' '}
-                      {note.quote === '' ? null : <q className="ghost-review-quote">{note.quote}</q>}{' '}
-                      {note.note}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                className="button"
-                disabled={!live || ticked.length === 0}
-                data-testid="ghost-revise"
-                onClick={() => {
-                  onRevise(ticked);
-                  setTicked([]);
-                }}
-              >
-                <Trans>Revise with notes</Trans>
-              </button>
-            </>
-          ) : null}
-          {draft.review.introduced > 0 ? (
-            <p className="ghost-review-continuity">
-              {t`The continuity checks found ${plural(introducedCount, { one: '# new finding', other: '# new findings' })} in the draft.`}
-            </p>
-          ) : null}
-        </div>
+        <Suspense fallback={null}>
+          <GhostReviewBlock review={draft.review} live={live} onRevise={onRevise} />
+        </Suspense>
       )}
       <div className="ghost-actions">
         <button type="button" className="button is-primary" disabled={!live || !approvable || !ghost.canApply()} onClick={() => ghost.apply()}>
