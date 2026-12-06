@@ -399,6 +399,7 @@ export type EncodingResume =
       readonly coherence: string | undefined;
       readonly tasks: string | undefined;
       readonly sources: string | undefined;
+      readonly sourcesBytes: Uint8Array | undefined;
       readonly sourceFiles: Readonly<Record<string, Uint8Array>>;
     }
   /** An accepted recovery: the write already ran, so the answers are applied and the result adopted. */
@@ -599,18 +600,23 @@ export interface ExportedBundle {
 }
 
 /** The live source shelf and the artifact files under `sources/`, as a bundle's separate text and byte inputs. Recovery generations stay in the runtime set only. */
-function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sources?: string; readonly sourceFiles: Record<string, Uint8Array> } {
+function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
   const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith('sources/')));
   const shelf = files[SOURCES_FILE_NAME];
   return {
-    ...(shelf === undefined ? {} : { sources: new TextDecoder('utf-8', { fatal: true }).decode(shelf) }),
+    ...(shelf === undefined ? {} : { sourcesBytes: shelf }),
     sourceFiles,
   };
 }
 
 /** The runtime artifact set for a bundle's shelf text and artifact bytes. */
-function sourceArtifactSet(sources: string | undefined, sourceFiles: Readonly<Record<string, Uint8Array>>): Record<string, Uint8Array> {
+function sourceArtifactSet(
+  sources: string | undefined,
+  sourceFiles: Readonly<Record<string, Uint8Array>>,
+  sourcesBytes: Uint8Array | undefined,
+): Record<string, Uint8Array> {
   return {
+    ...(sourcesBytes === undefined ? {} : { [SOURCES_FILE_NAME]: new Uint8Array(sourcesBytes) }),
     ...(sources === undefined ? {} : { [SOURCES_FILE_NAME]: new TextEncoder().encode(sources) }),
     ...sourceFiles,
   };
@@ -636,7 +642,7 @@ export async function exportBundle(store: RuntimeStore, session: ProjectSession)
     }
   }
   const sourceParts = sourceBundleParts(await readSourceFiles(store, session.projectId));
-  const bundle = await bundleOf(session.state, sessions, session.assets, coherenceTextOf(session), session.tasksHome()?.text(), sourceParts.sources, sourceParts.sourceFiles, 'user', () => session.saveHookWarnings());
+  const bundle = await bundleOf(session.state, sessions, session.assets, coherenceTextOf(session), session.tasksHome()?.text(), sourceParts.sourcesBytes, sourceParts.sourceFiles, 'user', () => session.saveHookWarnings());
   session.markExported();
   return historyUnavailable
     ? { ...bundle, notices: [...bundle.notices, t`The folder’s writing history could not be read, so it is not in the backup.`] }
@@ -667,7 +673,7 @@ export async function exportStoredBundle(
   // The browser's copy is listed before the bundle reads the pictures, so a reloaded page's pictures are in the bundle.
   await assets.ready();
   const sourceParts = sourceBundleParts(await readSourceFiles(store, projectId));
-  return bundleOf(state, sessions, assets, coherence, tasks, sourceParts.sources, sourceParts.sourceFiles, copyFor);
+  return bundleOf(state, sessions, assets, coherence, tasks, sourceParts.sourcesBytes, sourceParts.sourceFiles, copyFor);
 }
 
 /**
@@ -684,7 +690,7 @@ async function bundleOf(
   assets: ProjectAssets,
   coherence: string | undefined,
   tasks: string | undefined,
-  sources: string | undefined,
+  sourcesBytes: Uint8Array | undefined,
   sourceFiles: Readonly<Record<string, Uint8Array>>,
   copyFor: 'user' | 'internal' = 'user',
   saveWarnings?: () => readonly string[],
@@ -705,7 +711,7 @@ async function bundleOf(
     assets: assetFiles,
     ...(coherence === undefined ? {} : { coherence }),
     ...(tasks === undefined ? {} : { tasks }),
-    ...(sources === undefined ? {} : { sources }),
+    ...(sourcesBytes === undefined ? {} : { sourcesBytes }),
     sourceFiles,
     copyFor,
   });
@@ -733,6 +739,7 @@ async function bundleOf(
 /** The source shelf and artifact bytes an adopt carries into the runtime store. */
 interface AdoptedSourceArtifacts {
   readonly sources?: string | undefined;
+  readonly sourcesBytes?: Uint8Array | undefined;
   readonly sourceFiles?: Readonly<Record<string, Uint8Array>>;
 }
 
@@ -762,7 +769,7 @@ export async function adopt(
   }
   // A bundle that carried a domain file gives the working copy its set before the session reads it, so the file the bundle
   // holds is the one the project opens with (coherence.md §3, §7, sources-and-evidence.md §2.2).
-  const sourceSet = sourceArtifactSet(sourceArtifacts.sources, sourceArtifacts.sourceFiles ?? {});
+  const sourceSet = sourceArtifactSet(sourceArtifacts.sources, sourceArtifacts.sourceFiles ?? {}, sourceArtifacts.sourcesBytes);
   if (coherence !== undefined || tasks !== undefined || Object.keys(sourceSet).length > 0) {
     // The project row must exist before its sets can be attached to it, so the state is written first; the session's own first
     // write then replaces the same row, and keeps the sets. The recurring tasks come
@@ -1109,7 +1116,7 @@ export async function importBundle(store: RuntimeStore, bytes: Uint8Array, name:
         name,
         issues: loaded.encodingIssues,
         fs: unpacked.fs,
-        resume: { kind: 'bundle', sessions: unpacked.sessions, assets: unpacked.assets, coherence, tasks, sources: unpacked.sources, sourceFiles: unpacked.sourceFiles },
+        resume: { kind: 'bundle', sessions: unpacked.sessions, assets: unpacked.assets, coherence, tasks, sources: unpacked.sources, sourcesBytes: unpacked.sourcesBytes, sourceFiles: unpacked.sourceFiles },
         cancelNote: '',
       },
     };

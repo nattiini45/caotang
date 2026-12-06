@@ -30,6 +30,21 @@ describe('the bundle carries source artifacts byte-exact', () => {
     expect(await imported.fs.read('sources.json')).toBe(SHELF);
   });
 
+  it('carries a damaged shelf byte-exact without decoding it', async () => {
+    const damaged = Uint8Array.from([0xff, 0x00, 0x41]);
+    const exported = await exportProjectZip(project(), { now: NOW, sourcesBytes: damaged });
+    const imported = await importProjectZip(exported.bytes);
+    expect(imported.sources).toBeUndefined();
+    expect(Array.from(imported.sourcesBytes ?? [])).toEqual(Array.from(damaged));
+    expect(Array.from(await imported.fs.readBytes('sources.json'))).toEqual(Array.from(damaged));
+  });
+
+  it('refuses a shelf given as both text and bytes', async () => {
+    await expect(exportProjectZip(project(), { now: NOW, sources: SHELF, sourcesBytes: new TextEncoder().encode(SHELF) })).rejects.toThrow(
+      'both text and bytes',
+    );
+  });
+
   it('keeps the same bytes through a second export, so an unchanged source bundle is stable', async () => {
     const options = { now: NOW, sources: SHELF, sourceFiles: { [PDF]: PDF_BYTES } };
     const state = project();

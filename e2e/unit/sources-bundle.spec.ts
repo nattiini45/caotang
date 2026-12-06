@@ -93,6 +93,24 @@ test('a stored source shelf and its artifacts survive a bundle export and import
   await opened.session.close();
 });
 
+test('a stored shelf whose bytes are not UTF-8 survives a bundle export and import byte-for-byte', async () => {
+  const invalidShelf = Uint8Array.from([0xff, 0x00, 0x41]);
+  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-invalid-bundle');
+  const state = project('Invalid shelf');
+  await writeProjectState(store, state, { now: NOW });
+  await writeSourceFiles(store, state.manifest.project.id, { 'sources.json': invalidShelf, [PDF_PATH]: PDF });
+
+  const exported = await exportStoredBundle(store, state.manifest.project.id);
+  const outcome = await importBundle(store, exported.bytes, 'Invalid.caotang');
+
+  const openedProject = await openedOf(Promise.resolve(outcome));
+  const files = await readSourceFiles(store, openedProject.session.projectId);
+  expect(Array.from(files['sources.json'] ?? [])).toEqual(Array.from(invalidShelf));
+  expect(Array.from(files[PDF_PATH] ?? [])).toEqual(Array.from(PDF));
+  await openedProject.session.close();
+  store.close();
+});
+
 test('a bundle paused for a document encoding still carries its source shelf and artifacts into the adopt', async () => {
   const state = project('Encoding pause');
   const node = addDocument(state, { parentId: 'manuscript', title: 'Notes', body: 'A scene.', now: NOW });
