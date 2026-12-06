@@ -1,17 +1,22 @@
 import { expect, test } from '@playwright/test';
 
 import {
+  MANIFEST_FILE,
+  MemoryArtifactFs,
   MemoryIndexedDb,
+  ZIP_ENGINE,
+  addDocument,
   createEmptyManifest,
   createProjectState,
   openRuntimeStore,
   readSourceFiles,
+  writeProject,
   writeProjectState,
   writeSourceFiles,
   type ProjectState,
 } from '../../packages/store/src/index.js';
 
-import { createFolderProject, exportStoredBundle, importBundle, removeProject, type Opened, type OpenOutcome } from '../../apps/desktop/src/app/lifecycle.js';
+import { completeEncodingReview, createFolderProject, exportStoredBundle, importBundle, removeProject, type Opened, type OpenOutcome } from '../../apps/desktop/src/app/lifecycle.js';
 import { folderArtifactFs } from '../../apps/desktop/src/app/fs-access.js';
 
 import { zipEntries } from '../zip-entries.js';
@@ -86,6 +91,37 @@ test('a stored source shelf and its artifacts survive a bundle export and import
   expectBytes(imported[PDF_PATH], PDF);
   expectBytes(imported[PROJECTION_PATH], PROJECTION);
   await opened.session.close();
+});
+
+test('a bundle paused for a document encoding still carries its source shelf and artifacts into the adopt', async () => {
+  const state = project('Encoding pause');
+  const node = addDocument(state, { parentId: 'manuscript', title: 'Notes', body: 'A scene.', now: NOW });
+  const fs = new MemoryArtifactFs();
+  await writeProject(fs, state, { now: NOW });
+  const path = `docs/${node.id}.md`;
+  const documentBytes = Uint8Array.from([0xff, 0xfe, 0x41]);
+  const { zipSync } = await ZIP_ENGINE.load();
+  const bytes = zipSync({
+    [MANIFEST_FILE]: new TextEncoder().encode(fs.snapshot()[MANIFEST_FILE]!),
+    [path]: documentBytes,
+    'sources.json': SHELF_BYTES,
+    [PDF_PATH]: PDF,
+    [PROJECTION_PATH]: PROJECTION,
+  });
+  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-encoding-bundle');
+
+  const outcome = await importBundle(store, bytes, 'Encoding.caotang');
+  expect(outcome.kind).toBe('encoding');
+  if (outcome.kind !== 'encoding') return;
+  const done = await completeEncodingReview(store, outcome.encoding, [{ path, action: 'leave' }]);
+
+  const openedProject = await openedOf(Promise.resolve(done));
+  const files = await readSourceFiles(store, openedProject.session.projectId);
+  expect(Array.from(files['sources.json'] ?? [])).toEqual(Array.from(SHELF_BYTES));
+  expect(Array.from(files[PDF_PATH] ?? [])).toEqual(Array.from(PDF));
+  expect(Array.from(files[PROJECTION_PATH] ?? [])).toEqual(Array.from(PROJECTION));
+  await openedProject.session.close();
+  store.close();
 });
 
 test('copying a stored project into a new folder writes its source shelf and artifacts byte-for-byte', async () => {
