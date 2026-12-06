@@ -24248,6 +24248,11 @@ msgstr ""
 msgid "The write scope has no live binder item. Choose another binder item or the whole project."
 msgstr ""
 
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp.ts
+msgid "the writer answered {action}"
+msgstr ""
+
 #. Interpolated values: count, day, days, error
 #: apps/desktop/src/components/WritingHistory.tsx
 msgid "The writing history could not be read: {error}"
