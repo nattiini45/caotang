@@ -125,7 +125,18 @@ describe('sources.json artifact storage', () => {
     fs.files.set('sources.json', JSON.stringify({ version: 2, sources: [], annotations: [] }));
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'read-only', writable: false });
-    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/newer/);
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'read-only' });
+  });
+
+  it('does not write anything when a read-only load meets a non-UTF-8 shelf', async () => {
+    const fs = new MemoryFs();
+    const damaged = Uint8Array.from([0xff, 0x00, 0x61]);
+    fs.files.set('sources.json', damaged);
+    const before = [...fs.files.keys()];
+    const result = await loadSources(fs, { readOnly: true });
+    expect(result.status).toBe('recovered');
+    expect([...fs.files.keys()]).toEqual(before);
+    expect(Array.from(await fs.readBytes('sources.json'))).toEqual(Array.from(damaged));
   });
 
   it('keeps a non-UTF-8 shelf byte-exact and recovers without throwing', async () => {
@@ -146,7 +157,7 @@ describe('sources.json artifact storage', () => {
     expect(result).toMatchObject({ status: 'read-only', writable: false });
     expect(result.notices[0]?.code).toBe('foreign-file');
     expect([...fs.files.keys()]).toEqual(before);
-    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'read-only' });
     expect(fs.files.get('sources.json')).toBe(foreign);
   });
 
@@ -156,7 +167,7 @@ describe('sources.json artifact storage', () => {
     const loaded = await loadSources(fs);
     const newer = JSON.stringify({ version: 2, sources: [], annotations: [] });
     fs.files.set('sources.json', newer);
-    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toThrow(/newer/);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({ code: 'read-only' });
     expect(fs.files.get('sources.json')).toBe(newer);
   });
 
@@ -179,13 +190,27 @@ describe('sources.json artifact storage', () => {
     expect(result.notices[0]?.code).toBe('foreign-file');
   });
 
-  it('loads a non-list shelf field read-only because saving it would drop the value', async () => {
+  it('loads a non-list shelf field but refuses its save because saving it would drop the value', async () => {
     const fs = new MemoryFs();
     fs.files.set('sources.json', JSON.stringify({ version: 1, sources: { future: true }, annotations: [] }));
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'loaded', writable: false });
     expect(result.notices[0]?.message).toMatch(/not a list/);
-    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: expect.stringMatching(/^(?!.*read-only).*cannot save sources\.json without dropping that value/),
+    });
+    expect(fs.files.get('sources.json')).toBe(JSON.stringify({ version: 1, sources: { future: true }, annotations: [] }));
+  });
+
+  it('names every non-list shelf field in its save refusal', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: { future: true }, annotations: { future: true } }));
+    const result = await loadSources(fs);
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: expect.stringMatching(/sources field is not a list[\s\S]*annotations field is not a list/),
+    });
   });
 
   it('keeps a restored snapshot read-only when its shelf field is not a list', async () => {
@@ -203,7 +228,10 @@ describe('sources.json artifact storage', () => {
     const loaded = await loadSources(fs);
     const nonList = JSON.stringify({ version: 1, sources: [], annotations: { future: true } });
     fs.files.set('sources.json', nonList);
-    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: expect.stringMatching(/^(?!.*read-only).*annotations field is not a list/),
+    });
     expect(fs.files.get('sources.json')).toBe(nonList);
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
   });
@@ -224,19 +252,41 @@ describe('sources.json artifact storage', () => {
     const loaded = await loadSources(fs);
     const foreign = JSON.stringify({ version: 1, findings: [] });
     fs.files.set('sources.json', foreign);
-    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({ code: 'read-only' });
     expect(fs.files.get('sources.json')).toBe(foreign);
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
   });
 
-  it('loads a non-list annotations field read-only because saving it would drop the value', async () => {
+  it('keeps the readable entries of a shelf whose other field is not a list', async () => {
+    const annotation = {
+      id: 'h_0123456789',
+      sourceId: validSource.id,
+      kind: 'highlight',
+      anchor: { address: { page: 0 }, from: 0, to: 1, exact: 'a', prefix: '', suffix: '', sourceSha: 's', textSha: 't' },
+      origin: 'writer',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: { future: true }, annotations: [annotation] }));
+    const result = await loadSources(fs);
+    expect(result).toMatchObject({ status: 'loaded', writable: false });
+    expect(result.file.annotations).toEqual([annotation]);
+    expect(result.notices[0]?.message).toMatch(/still shows the entries it can read/);
+    expect(result.notices[0]?.message).not.toMatch(/read-only/);
+  });
+
+  it('loads a non-list annotations field but refuses its save because saving it would drop the value', async () => {
     const fs = new MemoryFs();
     const original = JSON.stringify({ version: 1, sources: [], annotations: { future: true } });
     fs.files.set('sources.json', original);
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'loaded', writable: false });
     expect(result.notices[0]?.message).toMatch(/not a list/);
-    await expect(saveSources(fs, result, result.file)).rejects.toThrow(/read-only/);
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: expect.stringMatching(/^(?!.*read-only).*cannot save sources\.json without dropping that value/),
+    });
     expect(fs.files.get('sources.json')).toBe(original);
   });
 });

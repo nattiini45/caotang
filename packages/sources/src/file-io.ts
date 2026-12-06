@@ -112,10 +112,10 @@ const LOSS_MESSAGE = 'No earlier version of sources.json could be read. The shel
 
 function unreadableNotices(parsed: Extract<ParseSourcesResult, { ok: true }>): readonly SourcesLoadNotice[] {
   const sourceNotice = (entry: { readonly index: number }) => entry.index < 0
-    ? { code: 'unpreservable-field', message: 'The sources field is not a list. This build cannot save sources.json without dropping it, so the shelf is read-only until the file is put right.' }
+    ? { code: 'unpreservable-field', message: 'The sources field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.' }
     : { code: 'unreadable-source', message: `Source entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
   const annotationNotice = (entry: { readonly index: number }) => entry.index < 0
-    ? { code: 'unpreservable-field', message: 'The annotations field is not a list. This build cannot save sources.json without dropping it, so the shelf is read-only until the file is put right.' }
+    ? { code: 'unpreservable-field', message: 'The annotations field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.' }
     : { code: 'unreadable-annotation', message: `Annotation entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
   return [
     ...parsed.unreadableSources.map(sourceNotice),
@@ -264,7 +264,8 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
     return;
   }
   if (unpreservable(parsed)) {
-    throw new SourceStorageError('read-only', 'sources.json is read-only because it was replaced by a shelf this one cannot save without dropping a value, and it cannot be saved over.');
+    const message = unreadableNotices(parsed).filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
+    throw new SourceStorageError('unpreservable', message);
   }
   const oldest = sourcesSnapshotFile(SOURCES_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);
@@ -280,12 +281,13 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
 export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult, file: SourcesFileData, options: { now?: Date } = {}): Promise<void> {
   if (!load.writable) {
     const codes = new Set(load.notices.map((notice) => notice.code));
+    const unpreservableMessage = load.notices.filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
     const message = codes.has('foreign-file')
       ? 'sources.json is read-only because it is not a Caotang sources file, and it cannot be saved by this one.'
       : codes.has('newer-format')
         ? 'sources.json was written by a newer Caotang and cannot be saved by this one.'
-        : 'sources.json is read-only because saving it would drop a value this build cannot preserve.';
-    throw new SourceStorageError('read-only', message);
+        : unpreservableMessage;
+    throw new SourceStorageError(codes.has('unpreservable-field') ? 'unpreservable' : 'read-only', message);
   }
   const text = serializeSourcesData(load, file);
   await rotateSources(fs, text, options.now ?? new Date());
