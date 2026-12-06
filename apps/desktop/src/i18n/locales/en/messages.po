@@ -26470,6 +26470,7 @@ msgid "Wait for the project to finish saving before restoring it."
 msgstr "Wait for the project to finish saving before restoring it."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Wait for the resource to finish reading, then send the request again."
 msgstr "Wait for the resource to finish reading, then send the request again."
