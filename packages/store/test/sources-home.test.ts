@@ -1,0 +1,265 @@
+/** The runtime store's per-project home for the source shelf's artifact set (sources-and-evidence.md §2.2). */
+
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  addDocument,
+  createEmptyManifest,
+  createProjectState,
+  deleteProject,
+  readCoherenceFiles,
+  readProjectState,
+  readSourceFiles,
+  readTaskFiles,
+  writeCoherenceFiles,
+  writeDocumentBody,
+  writeSourceFiles,
+  writeTaskFiles,
+  type ProjectState,
+  type RuntimeStore,
+} from '../src/index.js';
+import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
+import { MAX_RUNTIME_DB_VERSION, ProjectNotFoundError, SOURCE_ARTIFACT_STORE, commitProject, openRuntimeStore, writeProjectState } from '../src/runtime/store.js';
+
+const OPENED = new Date('2026-12-05T10:00:00.000Z');
+const LATER = new Date('2026-12-05T11:00:00.000Z');
+const DB = 'caotang-sources-home';
+const PROJECT = 'p_9XK2M4Q7RZ';
+const PDF = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x00, 0xff]);
+const SHELF = new TextEncoder().encode('{"version":1,"sources":[],"annotations":[]}\n');
+
+function fixtureProject(): ProjectState {
+  const manifest = createEmptyManifest('Research', OPENED);
+  manifest.project.id = PROJECT;
+  const state = createProjectState(manifest);
+  addDocument(state, { parentId: 'manuscript', title: 'Notes', body: 'A scene.', now: OPENED, id: 'n_7K2QX9M4A1' });
+  return state;
+}
+
+const opened: RuntimeStore[] = [];
+async function openStore(factory: MemoryIndexedDb, name: string = DB): Promise<RuntimeStore> {
+  const store = await openRuntimeStore(factory, name);
+  opened.push(store);
+  return store;
+}
+afterEach(() => {
+  for (const store of opened.splice(0)) store.close();
+});
+
+describe('the source artifact set in the runtime store', () => {
+  it('reads as none for a project without sources and refuses a project the store does not hold', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await expect(readSourceFiles(store, PROJECT)).rejects.toBeInstanceOf(ProjectNotFoundError);
+    await expect(writeSourceFiles(store, PROJECT, { 'sources.json': SHELF })).rejects.toBeInstanceOf(ProjectNotFoundError);
+    expect(store.db.version).toBe(6);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+    await commitProject(store, { projectId: PROJECT, manifest: fixtureProject().manifest, now: OPENED });
+    expect(await readSourceFiles(store, PROJECT)).toEqual({});
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+  });
+
+  it('captures Node Buffer bytes at call time rather than aliasing their memory', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const bytes = Buffer.from(PDF);
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': bytes });
+    bytes[0] = 0;
+    await writing;
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('captures plain byte arrays at call time rather than aliasing their memory', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const bytes = PDF.slice();
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': bytes });
+    bytes[0] = 0;
+    await writing;
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('keeps artifact bytes off the project row', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    const row = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      const request = store.db.transaction(['projects'], 'readonly').objectStore('projects').get(PROJECT);
+      request.onsuccess = () => resolve(request.result as Record<string, unknown>);
+      request.onerror = () => reject(request.error);
+    });
+    expect(JSON.stringify(row)).not.toContain('sources/s_0123456789.pdf');
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = store.db.transaction([SOURCE_ARTIFACT_STORE], 'readonly').objectStore(SOURCE_ARTIFACT_STORE).count();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    expect(count).toBe(1);
+  });
+
+  it('removes an artifact whose path is an inherited object property', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { constructor: PDF });
+    await writeSourceFiles(store, PROJECT, {});
+    expect(await readSourceFiles(store, PROJECT)).toEqual({});
+  });
+
+  it('queues a second first write while the lazy artifact-store upgrade is in flight', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const first = writeSourceFiles(store, PROJECT, { 'sources.json': SHELF });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    await expect(first).resolves.toBeUndefined();
+    await expect(second).resolves.toBeUndefined();
+    expect(Object.keys(await readSourceFiles(store, PROJECT))).toEqual(['sources/s_0123456789.pdf']);
+  });
+
+  it('queues a read behind an in-flight lazy artifact-store upgrade', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await expect(readSourceFiles(store, PROJECT)).resolves.toEqual({ 'sources/s_0123456789.pdf': PDF });
+    await writing;
+  });
+
+  it('retries a write queued behind another write’s failed lazy upgrade', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const missing = writeSourceFiles(store, 'p_missing', { 'sources.json': SHELF });
+    const queued = writeSourceFiles(store, PROJECT, { 'sources.json': SHELF });
+    await expect(missing).rejects.toMatchObject({ name: 'ProjectNotFoundError' });
+    await expect(queued).resolves.toBeUndefined();
+    expect(await readSourceFiles(store, PROJECT)).toEqual({ 'sources.json': SHELF });
+  });
+
+  it('writes the whole set as bytes and a later write replaces it rather than adding to it', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const mutable = PDF.slice();
+    await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF, 'sources/s_0123456789.pdf': mutable });
+    mutable[0] = 0;
+    const read = await readSourceFiles(store, PROJECT);
+    expect(Array.from(read['sources.json'] ?? [])).toEqual(Array.from(SHELF));
+    expect(Array.from(read['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+    await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF });
+    expect(Object.keys(await readSourceFiles(store, PROJECT))).toEqual(['sources.json']);
+  });
+
+  it('keeps the set across a structural commit, a wholesale write and a reopen of the database', async () => {
+    const factory = new MemoryIndexedDb();
+    const store = await openStore(factory);
+    const state = fixtureProject();
+    await writeProjectState(store, state, { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF, 'sources/s_0123456789.pdf': PDF });
+
+    await commitProject(store, { projectId: PROJECT, manifest: state.manifest, now: LATER });
+    await writeProjectState(store, state, { now: LATER });
+    expect(Object.keys(await readSourceFiles(store, PROJECT))).toEqual(['sources.json', 'sources/s_0123456789.pdf']);
+
+    store.close();
+    opened.splice(opened.indexOf(store), 1);
+    const reopened = await openStore(factory);
+    const read = await readSourceFiles(reopened, PROJECT);
+    expect(Array.from(read['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('leaves the manifest, bodies and neighbouring artifact sets as they were', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const before = await readProjectState(store, PROJECT);
+    await writeCoherenceFiles(store, PROJECT, { 'coherence.json': '{}' });
+    await writeTaskFiles(store, PROJECT, { 'tasks.json': '{}' });
+    await writeSourceFiles(store, PROJECT, { 'sources.json': SHELF, 'sources/s_0123456789.pdf': PDF });
+
+    const after = await readProjectState(store, PROJECT);
+    expect(after.manifest).toEqual(before.manifest);
+    expect(after.documents.get('n_7K2QX9M4A1')?.body).toBe('A scene.');
+    expect(await readCoherenceFiles(store, PROJECT)).toEqual({ 'coherence.json': '{}' });
+    expect(await readTaskFiles(store, PROJECT)).toEqual({ 'tasks.json': '{}' });
+
+    await writeCoherenceFiles(store, PROJECT, {});
+    await writeTaskFiles(store, PROJECT, {});
+    expect(Object.keys(await readSourceFiles(store, PROJECT))).toEqual(['sources.json', 'sources/s_0123456789.pdf']);
+
+    await writeDocumentBody(store, { projectId: PROJECT, docId: 'n_7K2QX9M4A1', body: 'A changed scene.' });
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('adds its artifact store to an existing runtime database and keeps the project readable', async () => {
+    const factory = new MemoryIndexedDb();
+    const name = 'caotang-sources-upgrade';
+    const manifest = fixtureProject().manifest;
+    await new Promise<void>((resolve, reject) => {
+      const request = factory.open(name, 6);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore('projects', { keyPath: 'id' });
+        db.createObjectStore('documents', { keyPath: ['projectId', 'id'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('sessions', { keyPath: ['projectId', 'index'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('snapshots', { keyPath: ['projectId', 'docId', 'revision'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('runs', { keyPath: 'runId' }).createIndex('byProject', 'projectId');
+        db.createObjectStore('runEvents', { keyPath: ['runId', 'seq'] }).createIndex('byRun', 'runId');
+        db.createObjectStore('agentSessions', { keyPath: ['projectId', 'sessionId'] }).createIndex('byProject', 'projectId');
+        db.createObjectStore('goalRuns', { keyPath: 'goalId' }).createIndex('byProject', 'projectId');
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(['projects'], 'readwrite');
+        tx.objectStore('projects').put({ id: PROJECT, manifest, storedAt: OPENED.toISOString() });
+        tx.onabort = () => reject(tx.error);
+        tx.oncomplete = () => { db.close(); resolve(); };
+      };
+    });
+
+    const store = await openStore(factory, name);
+    expect(store.db.version).toBe(6);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+    await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(true);
+    expect(store.db.version).toBeGreaterThan(6);
+    expect(store.db.version).toBeLessThanOrEqual(MAX_RUNTIME_DB_VERSION);
+    expect(Array.from((await readSourceFiles(store, PROJECT))['sources/s_0123456789.pdf'] ?? [])).toEqual(Array.from(PDF));
+    expect((await readProjectState(store, PROJECT)).manifest.project.id).toBe(PROJECT);
+  });
+
+  it('drops a project’s artifact rows with the project', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    expect(await deleteProject(store, PROJECT)).toBe(true);
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = store.db.transaction([SOURCE_ARTIFACT_STORE], 'readonly').objectStore(SOURCE_ARTIFACT_STORE).count();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    expect(count).toBe(0);
+  });
+
+  it('never leaves artifact rows behind when deletion races the first artifact write', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF }).then(() => true, () => false);
+    const deleting = deleteProject(store, PROJECT);
+    expect(await writing).toBe(true);
+    expect(await deleting).toBe(true);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(true);
+    const count = await new Promise<number>((resolve, reject) => {
+      const request = store.db.transaction([SOURCE_ARTIFACT_STORE], 'readonly').objectStore(SOURCE_ARTIFACT_STORE).count();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    expect(count).toBe(0);
+  });
+
+  it('does not resurrect artifacts when the first artifact write is ordered after deletion', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const deleting = deleteProject(store, PROJECT);
+    const writing = writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+    await expect(writing).rejects.toBeInstanceOf(ProjectNotFoundError);
+    expect(await deleting).toBe(true);
+    expect(store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)).toBe(false);
+  });
+});
