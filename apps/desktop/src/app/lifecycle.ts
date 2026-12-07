@@ -2045,6 +2045,7 @@ async function writeFolder(
     // The pictures are copied before the manifest names them, so the folder never holds a manifest without the files it names. A folder
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
+    await (await import('./lifecycle-sources.js')).copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
     const state = copyState(session.state);
     // As with documents, only the copy's own folder can hold skill files this session removed. Any other folder keeps every file it has.
     if (held === null) {

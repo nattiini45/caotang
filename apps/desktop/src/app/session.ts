@@ -91,6 +91,7 @@ import {
   createAssetStaging,
   createProjectCommandRegistry,
   createSkillStaging,
+  createMemorySourceStaging,
   createSessionTracker,
   domFlushSignals,
   evictSnapshots,
@@ -120,6 +121,7 @@ import {
   type SessionRecord,
   type SkillStaging,
   type SessionTracker,
+  type SourceStaging,
   type WriteDocumentResult,
 } from '@caotang/store';
 import { newId } from '@caotang/ids';
@@ -150,6 +152,7 @@ import { CodexMentions } from './codex-model.js';
 import { ExportStore } from './exports.js';
 import { inkCompilerStatus, requestInkCompiler, requestInkCompilerFor } from './ink-compiler.js';
 import { ProjectAssets, coverFileHeld } from './project-assets.js';
+import type { SourcePdfHost } from '../source-pdf/host.js';
 import { browserPictureDecoder } from './picture-decoder.js';
 import { SkillReviews } from './skill-reviews.js';
 import { skillsView, type SkillsView } from './skills-model.js';
@@ -412,6 +415,9 @@ export class ProjectSession {
   private largePhotoAnswer: CommandParams['asset.importBatch']['largePhotos'] = undefined;
   /** The skill folders the writer has chosen and the next `skill.import` will take: held in memory, and single-use. */
   private readonly skillStaging: SkillStaging = createSkillStaging();
+  /** The PDF bytes and projections the writer chose and the next source import takes: held in memory, retryable after a failed write and scoped to this project. */
+  private readonly sourceStaging: SourceStaging;
+  private sourcePdfHost: SourcePdfHost | null = null;
   /** The writer's reviews of this project's skills. A skill the writer has not read is not offered to the agent (extensibility.md §10). */
   readonly skillReviews: SkillReviews;
   /** The identity fields this open filled in (epub-metadata.md). Non-empty means the project must be saved once. */
@@ -500,6 +506,7 @@ export class ProjectSession {
     this.detachSaveChannels = [this.coherenceSaves, ...this.appSaveChannels].map((channel) => channel.subscribe(() => this.bump()));
     this.appRules = options.appRules ?? (() => []);
     this.projectId = options.projectId;
+    this.sourceStaging = createMemorySourceStaging(options.projectId);
     this.state = options.state;
     this.runtime = options.store;
     this.onClosed = options.onClosed;
@@ -564,6 +571,10 @@ export class ProjectSession {
       },
       // The skills the writer imports are staged here, and the command names them (extensibility.md §10).
       skillStaging: this.skillStaging,
+      sources: {
+        staging: this.sourceStaging,
+        fs: () => import('@caotang/store/runtime-source-artifact-fs').then((module) => module.runtimeSourceArtifactFs(options.store, options.projectId)),
+      },
     });
 
     // The undo store and the log are the session's, made here so no command waits for the harness; the harness registers its calls in
@@ -966,6 +977,51 @@ export class ProjectSession {
     const result = await executeAsync(command, this.bus, this.registry);
     if (!result.ok) this.rejections.push({ command: command.name, issuedBy: command.issuedBy, code: result.error.code });
     await this.refreshAssetRecords();
+    this.afterCommand();
+    return result;
+  }
+
+  /**
+   * Extracts one chosen PDF in the source worker and stages its bytes and projection for a later `source.import`. The token is
+   * scoped to this project and never becomes a command param; the UI owns retry and discard because a failed write leaves it usable.
+   */
+  async stageSourcePdf(bytes: Uint8Array, signal?: AbortSignal): Promise<string> {
+    if (this.sourcePdfHost === null) {
+      const module = await import('../source-pdf/host.js');
+      this.sourcePdfHost ??= new module.SourcePdfHost();
+    }
+    const extraction = await this.sourcePdfHost.extract(bytes, signal);
+    return this.sourceStaging.stage({ bytes, extraction });
+  }
+
+  /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */
+  discardStagedSources(ids: readonly string[]): void {
+    this.sourceStaging.discard(ids);
+  }
+
+  /**
+   * Imports staged source PDFs through the command bus. One file is one `source.import`; several are the batch's all-or-nothing
+   * undo group. A refusal is kept for the status line, as every dispatch's is, and a failed write leaves its token retryable.
+   */
+  async importStagedSources(items: readonly { readonly stagingId: string; readonly fileName: string; readonly via?: 'file' | 'drop' | 'import' }[]): Promise<Result<ExecutionOutcome, CommandError>> {
+    const first = items[0];
+    if (first === undefined) throw new Error('at least one staged source is required');
+    const result = items.length === 1
+      ? await executeAsync({
+        id: newId('cmd'),
+        name: 'source.import',
+        params: { stagingId: first.stagingId, fileName: first.fileName, ...(first.via === undefined ? {} : { via: first.via }) },
+        issuedBy: 'user',
+        createdAt: Date.now(),
+      } satisfies Command<CommandParams['source.import']>, this.bus, this.registry)
+      : await executeAsync({
+        id: newId('cmd'),
+        name: 'source.importBatch',
+        params: { items: items.map((item) => ({ stagingId: item.stagingId, fileName: item.fileName, ...(item.via === undefined ? {} : { via: item.via }) })) },
+        issuedBy: 'user',
+        createdAt: Date.now(),
+      } satisfies Command<CommandParams['source.importBatch']>, this.bus, this.registry);
+    if (!result.ok) this.rejections.push({ command: items.length === 1 ? 'source.import' : 'source.importBatch', issuedBy: 'user', code: result.error.code });
     this.afterCommand();
     return result;
   }
@@ -2306,6 +2362,8 @@ export class ProjectSession {
         this.scanController?.abort();
         this.cpuWorker?.dispose();
         this.cpuWorker = null;
+        this.sourcePdfHost?.dispose();
+        this.sourcePdfHost = null;
         this.harnessRuntime?.dispose();
         this.detachPendingKeep();
         if (this.pendingTimer !== null) clearTimeout(this.pendingTimer);

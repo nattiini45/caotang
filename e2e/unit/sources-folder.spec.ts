@@ -8,10 +8,11 @@ import {
   openRuntimeStore,
   readSourceFiles,
   writeProject,
+  writeSourceFile,
   type ProjectState,
 } from '../../packages/store/src/index.js';
 
-import { answerFolderDiffers, completeRecovery, openFolder } from '../../apps/desktop/src/app/lifecycle.js';
+import { answerFolderDiffers, completeRecovery, openFolder, saveFolder } from '../../apps/desktop/src/app/lifecycle.js';
 import { folderArtifactFs } from '../../apps/desktop/src/app/fs-access.js';
 
 import { memoryFolder } from './memory-folder.js';
@@ -85,6 +86,25 @@ test('a folder open carries the live shelf, its artifacts and its recovery files
   expectBytes(files[PDF_PATH], PDF);
   expectBytes(files[PROJECTION_PATH], PROJECTION);
   expect(files['sources/not-a-source.pdf']).toBeUndefined();
+  await outcome.opened.session.close();
+  store.close();
+});
+
+
+test('a folder save copies a source artifact the runtime mirror holds before the shelf metadata', async () => {
+  const { handle: root } = memoryFolder();
+  await writeFixture(root);
+  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-folder-save');
+  const outcome = await openFolder(store, root);
+  expect(outcome.kind).toBe('opened');
+  if (outcome.kind !== 'opened') return;
+  const added = 'sources/s_1123456789.pdf';
+  await writeSourceFile(store, outcome.opened.session.projectId, added, PDF);
+
+  const saved = await saveFolder(outcome.opened.session, root);
+
+  expect(saved).toEqual({ kind: 'saved' });
+  expectBytes(await folderArtifactFs(root).readBytes(added), PDF);
   await outcome.opened.session.close();
   store.close();
 });

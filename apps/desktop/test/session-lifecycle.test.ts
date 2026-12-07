@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryIndexedDb, openRuntimeStore } from '@caotang/store';
+import { MemoryIndexedDb, openRuntimeStore, readSourceFile, writeProjectState } from '@caotang/store';
 
 import { createProject } from '../src/app/lifecycle.js';
 import { acquireProjectLease } from '../src/app/project-lease.js';
@@ -8,6 +8,20 @@ import * as coherenceIo from '../src/app/coherence-io.js';
 import { pendingRows, trayOf, updateTray, forgetTray } from '../src/app/timeline-tray.js';
 import { project, IDS } from '../../../e2e/unit/fixtures.js';
 import { SaveChannel } from '../src/app/save-channel.js';
+
+
+vi.mock('../src/source-pdf/host.js', () => ({
+  SourcePdfHost: class {
+    async extract(): Promise<unknown> {
+      return {
+        projection: { version: 1, extractor: 'session-test', pages: [{ width: 100, height: 100, lines: ['A passage worth citing.'] }] },
+        metadata: { title: 'A staged source' },
+        scan: false,
+      };
+    }
+    dispose(): void {}
+  },
+}));
 
 beforeEach(() => {
   vi.stubGlobal('document', new EventTarget());
@@ -59,6 +73,27 @@ it('forgets only the closing session’s timeline rows, ticks and suggestion pre
     await session.close();
     forgetTray(session.projectId);
     forgetTray('another-open-project');
+    store.close();
+  }
+});
+
+
+it('stages a PDF outside command params and imports it through the session registry', async () => {
+  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const state = project();
+  await writeProjectState(store, state);
+  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  try {
+    const bytes = new TextEncoder().encode('%PDF-1.7\na staged source\n%%EOF\n');
+    const stagingId = await session.stageSourcePdf(bytes);
+    const outcome = await session.importStagedSources([{ stagingId, fileName: 'staged.pdf', via: 'import' }]);
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    if (!outcome.ok) return;
+    const result = outcome.value.result as { sourceId: string; outcome: string; scan: boolean };
+    expect(result).toMatchObject({ outcome: 'imported', scan: false });
+    expect(await readSourceFile(store, session.projectId, `sources/${result.sourceId}.pdf`)).toEqual(bytes);
+  } finally {
+    await session.close();
     store.close();
   }
 });

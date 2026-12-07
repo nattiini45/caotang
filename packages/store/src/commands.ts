@@ -177,6 +177,7 @@ import { assetIdsInText, type UndoRetentionLedger } from './picture-retention.js
 import { pictureCommandRegistrations } from './commands-pictures.js';
 import { agentFileCommandRegistrations } from './commands-agent-files.js';
 import { skillCommandRegistrations, type SkillStaging } from './commands-skills.js';
+import type { ProjectSourcePort } from './commands-sources-import.js';
 import { hookCommandRegistrations } from './commands-hooks.js';
 import { codexImportCommandRegistrations } from './commands-codex-import.js';
 import { macroCommandRegistrations } from './commands-macros.js';
@@ -269,6 +270,11 @@ export interface ProjectCommandOptions {
    * the token. Without it `skill.import` stays descriptor-only and is refused as not wired; the other three skill commands need nothing.
    */
   readonly skillStaging?: SkillStaging;
+  /**
+   * The project source port for `source.import` and `source.importBatch` (sources-and-evidence.md §2.4). Injected by the host,
+   * which owns both the single-use staging tokens and the artifact filesystem; without it the names stay descriptor-only.
+   */
+  readonly sources?: ProjectSourcePort;
 }
 
 /** A shot command's report for the activity row (command-bus §8): the nodes it touched, and what it did. */
@@ -2145,7 +2151,13 @@ export function createProjectCommandRegistry(
   );
 
   // The source shelf's commands (sources-and-evidence.md §2.4). Their applies are import-on-use chunks: a project that never reads
-  // a source does not pay for the artifact writer. Its import applies are a composition-root addition until the host stages bytes and extraction.
+  // a source does not pay for the artifact writer. The import applies join only when the host injects its staging and artifact port.
+  if (options.sources !== undefined) {
+    const sources = options.sources;
+    for (const name of ['source.import', 'source.importBatch'] as const) {
+      (registry[name] as { apply?: CommandApply }).apply = (state, params, context) => import('./commands-sources-import.js').then((module) => module.sourceImportApplies(clock, sources)[name](state, params, context));
+    }
+  }
   for (const name of ['source.annotate', 'source.delete'] as const) {
     (registry[name] as { apply?: CommandApply }).apply = (state, params, context) => import('./commands-sources.js').then((module) => module.apply(name, clock, state as ProjectState, params, context));
   }

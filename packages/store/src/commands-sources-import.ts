@@ -2,10 +2,8 @@
 
 import {
   ApplyRefusal,
-  sourceCommands,
   type ApplyContext,
   type CommandApply,
-  type CommandRegistry,
   type SourceImportBatchParams,
   type SourceImportItemParams,
   type SourceImportParams,
@@ -29,7 +27,8 @@ import type { SourceStaging, StagedSourceExtraction } from './source-staging.js'
 
 export interface ProjectSourcePort {
   readonly staging: SourceStaging;
-  readonly fs: SourcesArtifactFs;
+  /** The artifact filesystem, or its lazy binding when the host keeps the runtime row code out of startup. */
+  readonly fs: SourcesArtifactFs | (() => Promise<SourcesArtifactFs>);
   readonly randomBytes?: RandomBytes;
 }
 
@@ -55,6 +54,10 @@ function refusal(code: 'invalid-params' | 'limit-exceeded' | 'not-found' | 'io-e
 
 function shelfOf(state: ProjectState): SourcesFileData {
   return state.sources ?? { version: 1, sources: [], annotations: [] };
+}
+
+async function fsOf(port: ProjectSourcePort): Promise<SourcesArtifactFs> {
+  return typeof port.fs === 'function' ? port.fs() : port.fs;
 }
 
 function titleOf(fileName: string, guessed: string | undefined): string {
@@ -100,6 +103,7 @@ async function unrecordedPdfIds(fs: SourcesArtifactFs, recorded: ReadonlySet<str
 async function prepare(
   state: ProjectState,
   port: ProjectSourcePort,
+  fs: SourcesArtifactFs,
   requests: readonly SourceImportItemParams[],
   now: Date,
 ): Promise<{ prepared: Prepared[]; release(): void; commit(): void; cancelled(): boolean }> {
@@ -139,11 +143,11 @@ async function prepare(
     const unrecorded = new Map<string, string>();
     if (missingHashes.size > 0) {
       const recorded = new Set(shelf.sources.map((source) => source.id));
-      for (const id of await unrecordedPdfIds(port.fs, recorded)) {
+      for (const id of await unrecordedPdfIds(fs, recorded)) {
         if (missingHashes.size === 0) break;
         let bytes: Uint8Array;
         try {
-          bytes = await port.fs.readBytes(`sources/${id}.pdf`);
+          bytes = await fs.readBytes(`sources/${id}.pdf`);
         } catch {
           continue;
         }
@@ -227,15 +231,15 @@ async function prepare(
   }
 }
 
-async function writeArtifacts(port: ProjectSourcePort, prepared: readonly Prepared[], cancelled: () => boolean): Promise<void> {
+async function writeArtifacts(fs: SourcesArtifactFs, prepared: readonly Prepared[], cancelled: () => boolean): Promise<void> {
   const written = new Set<string>();
   for (const item of prepared) {
     if (written.has(item.id)) continue;
     if (cancelled()) throw refusal('internal', 'the import was cancelled, so nothing was published', 'choose the files again when you are ready');
     try {
-      if (item.writeOriginal) await writeSourceBytes(port.fs, item.id, 'pdf', item.bytes);
-      else await port.fs.ensureDir('sources');
-      if (item.projectionText !== undefined) await port.fs.writeAtomic(sourceProjectionPath(item.id), item.projectionText);
+      if (item.writeOriginal) await writeSourceBytes(fs, item.id, 'pdf', item.bytes);
+      else await fs.ensureDir('sources');
+      if (item.projectionText !== undefined) await fs.writeAtomic(sourceProjectionPath(item.id), item.projectionText);
     } catch (error) {
       if (error instanceof ApplyRefusal) throw error;
       throw refusal('io-error', `the source file could not be written: ${error instanceof Error ? error.message : String(error)}`, 'check the project storage and try again');
@@ -265,9 +269,10 @@ function publish(state: ProjectState, prepared: readonly Prepared[], context: Ap
 }
 
 async function run(state: ProjectState, port: ProjectSourcePort, clock: CommandClock, context: ApplyContext, items: readonly SourceImportItemParams[]): Promise<Prepared[]> {
-  const planned = await prepare(state, port, items, new Date(clock.now()));
+  const fs = await fsOf(port);
+  const planned = await prepare(state, port, fs, items, new Date(clock.now()));
   try {
-    await writeArtifacts(port, planned.prepared, planned.cancelled);
+    await writeArtifacts(fs, planned.prepared, planned.cancelled);
     if (planned.cancelled()) throw refusal('internal', 'the import was cancelled, so nothing was published', 'choose the files again when you are ready');
     publish(state, planned.prepared, context);
     planned.commit();
@@ -294,15 +299,6 @@ export function sourceImportBatchApply(clock: CommandClock, port: ProjectSourceP
     if (!valid.ok) throw new ApplyRefusal(valid.error);
     const imported = await run(state, port, clock, context, valid.value.items);
     return { items: imported.map((item) => ({ sourceId: item.id, outcome: item.outcome, scan: item.scan })) };
-  };
-}
-
-/** The explicit composition-root registration for a host that can stage and write source artifacts. */
-export function sourceImportCommandRegistrations(options: { readonly clock: CommandClock; readonly sources: ProjectSourcePort }): Partial<CommandRegistry> {
-  const applies = sourceImportApplies(options.clock, options.sources);
-  return {
-    'source.import': { descriptor: sourceCommands.sourceImport, apply: applies['source.import'] },
-    'source.importBatch': { descriptor: sourceCommands.sourceImportBatch, apply: applies['source.importBatch'] },
   };
 }
 
