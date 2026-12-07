@@ -22,6 +22,7 @@ import {
   MemoryArtifactFs,
   readProject,
   writeProject,
+  ProjectWriteConflictError,
   type ProjectState,
   type RuntimeStore,
 } from '../src/index.js';
@@ -117,6 +118,38 @@ describe('the source artifact set in the runtime store', () => {
     const reread = await readProjectState(store, PROJECT);
     expect(reread.documents.get('n_7K2QX9M4A1')?.body).toBe('A scene.');
     expect(await readSourceFile(store, PROJECT, 'sources.json')).toEqual(foreign);
+  });
+
+  it('refuses a wholesale shelf write whose planned bytes were replaced before its transaction', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFile(store, PROJECT, 'sources/s_0123456789.pdf', PDF);
+    await deleteSourceFile(store, PROJECT, 'sources/s_0123456789.pdf');
+
+    const attempted = fixtureProject();
+    attempted.documents.get('n_7K2QX9M4A1')!.body = 'Replacement.';
+    attempted.sources = { version: 1, sources: [], annotations: [] };
+    const racingShelf = new TextEncoder().encode('{"version":1,"sources":[],"annotations":[]}');
+    let racing: Promise<void> | undefined;
+    let planReads = 0;
+    const transaction = store.db.transaction.bind(store.db);
+    store.db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode, options?: IDBTransactionOptions) => {
+      const tx = transaction(storeNames as string[], mode, options);
+      if (mode === 'readonly' && (Array.isArray(storeNames) ? storeNames : [storeNames]).includes(SOURCE_ARTIFACT_STORE)) {
+        planReads += 1;
+        // The fourth planning read is the last shelf existence check. Queueing the independent write here puts its
+        // readwrite transaction after the plan reads but before the wholesale write transaction, which is the race.
+        if (planReads === 4 && racing === undefined) racing = writeSourceFile(store, PROJECT, 'sources.json', racingShelf);
+      }
+      return tx;
+    }) as typeof store.db.transaction;
+
+    const wholesale = writeProjectState(store, attempted, { now: LATER });
+    await expect(wholesale).rejects.toBeInstanceOf(ProjectWriteConflictError);
+    await expect(racing).resolves.toBeUndefined();
+    const reread = await readProjectState(store, PROJECT);
+    expect(reread.documents.get('n_7K2QX9M4A1')?.body).toBe('A scene.');
+    expect(await readSourceFile(store, PROJECT, 'sources.json')).toEqual(racingShelf);
   });
 
   it('writes the shelf into a folder artifact through the unknown-preserving shelf save', async () => {

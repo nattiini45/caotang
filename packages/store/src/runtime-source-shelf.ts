@@ -4,6 +4,7 @@ import { loadSources, saveSources, type SourcesFileData } from '@caotang/sources
 import { runtimeSourceArtifactFs } from './runtime-source-artifact-fs.js';
 import {
   ProjectNotFoundError,
+  ProjectWriteConflictError,
   SOURCE_ARTIFACT_STORE,
   type RuntimeStore,
 } from './runtime/store.js';
@@ -13,6 +14,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 export interface SourceShelfWritePlan {
+  readonly before: Readonly<Record<string, Uint8Array | undefined>>;
   readonly writes: Readonly<Record<string, Uint8Array>>;
   readonly removals: readonly string[];
   readonly apply: (tx: IDBTransaction, projectId: string, done: () => void, fail: (error: unknown) => void) => void;
@@ -66,7 +68,8 @@ export async function plan(store: RuntimeStore, projectId: string, file: Sources
   };
   const load = await loadSources(memory, { readOnly: true });
   await saveSources(memory, load, file);
-  const plan = { writes, removals: [...removals].sort() };
+  for (const path of Object.keys(writes)) before[path] ??= undefined;
+  const plan = { before, writes, removals: [...removals] };
   return { ...plan, apply: applySourceShelfWritePlan.bind(undefined, plan) };
 }
 
@@ -78,10 +81,29 @@ function applySourceShelfWritePlan(
   fail: (error: unknown) => void,
 ): void {
   const artifacts = tx.objectStore(SOURCE_ARTIFACT_STORE);
+  const names = Object.keys(plan.before);
+  const current: Record<string, Uint8Array | undefined> = {};
+  let left = names.length;
   try {
-    for (const path of plan.removals) artifacts.delete([projectId, path]);
-    for (const [path, bytes] of Object.entries(plan.writes)) artifacts.put({ projectId, path, bytes });
-    done();
+    for (const path of names) {
+      const request = artifacts.get([projectId, path]);
+      request.onerror = () => fail(request.error);
+      request.onsuccess = () => {
+        current[path] = (request.result as { bytes?: Uint8Array } | undefined)?.bytes;
+        if (--left !== 0) return;
+        for (const name of names) {
+          const wanted = plan.before[name];
+          const actual = current[name];
+          if (wanted === undefined ? actual !== undefined : actual === undefined || wanted.length !== actual.length || wanted.some((byte, index) => byte !== actual[index])) {
+            fail(new ProjectWriteConflictError());
+            return;
+          }
+        }
+        for (const path of plan.removals) artifacts.delete([projectId, path]);
+        for (const [path, bytes] of Object.entries(plan.writes)) artifacts.put({ projectId, path, bytes });
+        done();
+      };
+    }
   } catch (error) {
     fail(error);
   }
