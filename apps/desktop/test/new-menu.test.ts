@@ -75,9 +75,9 @@ describe('where New puts things', () => {
 });
 
 describe('the views bar', () => {
-  it('shows all five views, and a hall only reorders them', () => {
-    expect(ORNAMENT_VIEWS).toEqual(['write', 'board', 'timeline', 'codex', 'pictures']);
+  it('shows all six views, and a hall only reorders them', () => {
+    expect(ORNAMENT_VIEWS).toEqual(['write', 'board', 'timeline', 'codex', 'pictures', 'sources']);
     expect(orderViews()).toEqual([...ORNAMENT_VIEWS]);
-    expect(orderViews(['pictures', 'x', 'pictures'])).toEqual(['pictures', 'write', 'board', 'timeline', 'codex']);
+    expect(orderViews(['pictures', 'x', 'pictures'])).toEqual(['pictures', 'write', 'board', 'timeline', 'codex', 'sources']);
   });
 });

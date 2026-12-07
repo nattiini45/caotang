@@ -164,6 +164,17 @@ To attach a picture to one paragraph, select the paragraph's text in its documen
 
 In the Inspector, **Pictures** lists the pictures placed on the selected item: add a note to each, make one the **card picture**, **Link** a picture the project holds, **Import pictures here…**, or **Open on the board**.
 
+
+## The sources shelf
+
+Choose **Sources** above the centre of the window to keep research PDFs beside the project. A PDF stays byte-for-byte as the file you chose, in the project on this machine; importing or reading it sends nothing anywhere.
+
+- **Add PDFs.** Choose **Import a PDF**, drop PDF files on the shelf, or paste them. You can add up to 20 files at once, each up to 32 MB. The same PDF is not added twice; the shelf says it was already there. If writing the files fails before the import finishes, **Try again** uses the copies already prepared, and **Discard** forgets them.
+- **The shelf.** Each source shows its title, authors and year when the PDF carries them, its kind, its pages and its annotations. Search matches words in the title, authors, year, tags and original file name.
+- **The reader.** Choose a source to read it one page at a time. **Previous** and **Next** change the page, and **−** and **+** change the zoom. The page keeps its own text layer, so you can select passages in the PDF as text.
+- **Find in source.** Type a word or phrase and press Enter to go to a page that contains it. The count says how many pages contain it.
+- **A scan.** A PDF without selectable text still opens as pages. Caotang says that it cannot search or quote it; it does not guess text from the image.
+
 ## The timeline
 
 Choose **Timeline** above the centre of the window to see the story laid out in time. Nothing on it writes to your project on its own: every change you make on it becomes a proposed change that you apply in one step (see [Proposing changes on the timeline](#proposing-changes-on-the-timeline)). Give a scene a day in the Inspector (see [The inspector](#the-inspector)) and it appears here.

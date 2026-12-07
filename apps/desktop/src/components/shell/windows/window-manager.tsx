@@ -141,6 +141,8 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
           return t`Codex`;
         case 'pictures':
           return t`Pictures`;
+        case 'sources':
+          return t`Sources`;
         case 'findings':
           return t`Findings`;
         case 'activity':
@@ -697,6 +699,8 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
         return <LazyBoundary label={t`the timeline`}>{regions.timeline}</LazyBoundary>;
       case 'pictures':
         return <LazyBoundary label={t`the pictures`}>{regions.pictures}</LazyBoundary>;
+      case 'sources':
+        return <LazyBoundary label={t`the sources`}>{regions.sources}</LazyBoundary>;
       case 'codex':
         return <LazyBoundary label={t`the codex`}>{regions.codex}</LazyBoundary>;
       case 'findings':

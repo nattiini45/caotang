@@ -78,7 +78,7 @@ import {
 
 
 /* lingui-set comment="Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title." */
-export type CenterMode = 'editor' | 'corkboard' | 'timeline' | 'pictures';
+export type CenterMode = 'editor' | 'corkboard' | 'timeline' | 'pictures' | 'sources';
 
 export interface BinderProps {
   readonly session: ProjectSession;

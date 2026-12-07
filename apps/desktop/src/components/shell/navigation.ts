@@ -13,6 +13,7 @@ export const CENTER_OF: Readonly<Record<Exclude<ModernView, 'codex'>, CenterMode
   board: 'corkboard',
   timeline: 'timeline',
   pictures: 'pictures',
+  sources: 'sources',
 };
 
 /** The rail tab that replaces the codex when another view is chosen. */

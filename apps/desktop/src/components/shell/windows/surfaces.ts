@@ -10,7 +10,7 @@ import type { CenterMode } from '../../Binder.js';
 import type { RailTab } from '../regions.js';
 
 /** Every kind the desktop opens, in Start's order: the views first, then the panels, then the agent. */
-export const DESKTOP_KINDS = ['document', 'board', 'timeline', 'codex', 'pictures', 'binder', 'inspector', 'findings', 'activity', 'trace', 'agent'] as const satisfies readonly SurfaceKind[];
+export const DESKTOP_KINDS = ['document', 'board', 'timeline', 'codex', 'pictures', 'sources', 'binder', 'inspector', 'findings', 'activity', 'trace', 'agent'] as const satisfies readonly SurfaceKind[];
 export type DesktopKind = (typeof DESKTOP_KINDS)[number];
 
 /** The kinds the taskbar always shows, open or closed, in its order (W-1); any other kind shows while its window is open. */
@@ -86,6 +86,7 @@ export function kindOfCenter(center: CenterMode): DesktopKind | null {
       return 'board';
     case 'timeline':
     case 'pictures':
+    case 'sources':
       return center;
     default:
       return null;

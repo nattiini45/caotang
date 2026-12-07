@@ -51,7 +51,7 @@ for (const language of ['de', 'ar-XB']) {
     await page.getByTestId('modern-binder-bar').getByRole('button').first().click();
     await expect(binder).toHaveAttribute('data-state', 'open');
     const bar = page.getByTestId('modern-bottom-ornament');
-    await expect(bar.getByRole('button').or(bar.getByRole('radio'))).toHaveCount(7);
+    await expect(bar.getByRole('button').or(bar.getByRole('radio'))).toHaveCount(8);
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       for (const width of [1280, 1141, 960]) {

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { lingui } from '@lingui/vite-plugin';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, minifySync, type Plugin } from 'vite';
 
 // The notices generator and the size budget are plain modules with types beside them (tools/*.d.mts).
 import { BUDGET } from '../../tools/check-bundle-size.mjs';
@@ -22,6 +22,27 @@ function thirdPartyNotices(): Plugin {
     apply: 'build',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: NOTICES_FILE, source: generateNotices({ root: REPO_ROOT, filters: ['./apps/desktop'] }) });
+    },
+  };
+}
+
+
+/**
+ * Minifies pdf.js's emitted worker asset. pdf.js ships that file as a static asset rather than a module in this build, so Rolldown's
+ * own minifier never visits it; running the same Oxc minifier here keeps the worker lazy while removing only dead compressor weight.
+ * Its license banner is restored after minification, and the full licence also travels in THIRD-PARTY-NOTICES.md.
+ */
+function minifyPdfWorkerAsset(): Plugin {
+  return {
+    name: 'caotang-minify-pdf-worker-asset',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'asset' || !/(^|\/)pdf\.worker\.min-[\w-]+\.mjs$/.test(output.fileName)) continue;
+        const source = typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source);
+        const licence = /^\/\*\*[\s\S]*?@licend[\s\S]*?\*\//u.exec(source)?.[0] ?? '';
+        output.source = licence + minifySync(output.fileName, source, { compress: true, mangle: true }).code;
+      }
     },
   };
 }
@@ -202,7 +223,7 @@ export default defineConfig(({ command, mode }) => ({
   // app's `.tsx` and turns import of a `.po` file into that locale's compiled message catalogue. The same
   // option is set in vitest.config.ts, so the macro contract is one transform in both pipelines.
   plugins: [
-    lingui({ macroTransform: true, failOnCompileError: true }), react(), thirdPartyNotices(),
+    lingui({ macroTransform: true, failOnCompileError: true }), react(), thirdPartyNotices(), minifyPdfWorkerAsset(),
     retryChunkUrl('src/i18n/de-catalogue-url.ts', 'src/i18n/locales/de/messages.po', 'deCatalogueUrl', 'messages'),
     retryChunkUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl', 'run-recovery'),
     retrySourceUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl'),
@@ -242,7 +263,7 @@ export default defineConfig(({ command, mode }) => ({
     // Modern's wallpaper is a hashed same-origin file, never a data: URL inlined into the stylesheet (modern-interface.md §5.3, §12):
     // it stays out of Modern's CSS budget and is cached on its own. Every other asset keeps Vite's default.
     assetsInlineLimit: (file: string) => (/[\\/]shell[\\/]modern[\\/]wallpaper-[a-z]+\.svg$/.test(file) ? false : undefined),
-    sourcemap: mode !== 'native-account',
+    sourcemap: mode === 'native-account' ? false : 'hidden',
     // Vite's own warning is turned down to the highest cap on the script's allow-list: tools/check-bundle-size.mjs is the gate.
     chunkSizeWarningLimit: Math.max(...Object.values(BUDGET.allow)) / 1000,
     // Modern's narrow panels (#312) are a chunk of their own (with their stylesheet) that only `modern-shell` imports, and every other

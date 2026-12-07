@@ -86,7 +86,7 @@ test('Write, Board and Codex are one radio group with a lens; the keys choose, a
   const before = await selectionOf(page);
 
   const group = views(page).getByRole('radiogroup', { name: 'View' });
-  await expect(group.getByRole('radio')).toHaveText(['Write', 'Board', 'Timeline', 'Codex', 'Pictures']);
+  await expect(group.getByRole('radio')).toHaveText(['Write', 'Board', 'Timeline', 'Codex', 'Pictures', 'Sources']);
   const write = group.getByRole('radio', { name: 'Write' });
   const board = group.getByRole('radio', { name: 'Board' });
   const codex = group.getByRole('radio', { name: 'Codex' });
@@ -110,6 +110,7 @@ test('Write, Board and Codex are one radio group with a lens; the keys choose, a
   // Board → Timeline → Codex (#475: every view is in the group, in the base order).
   const timeline = group.getByRole('radio', { name: 'Timeline' });
   const pictures = group.getByRole('radio', { name: 'Pictures' });
+  const sources = group.getByRole('radio', { name: 'Sources' });
   await page.keyboard.press('ArrowRight');
   await expect(timeline).toBeFocused();
   await expect(main).toHaveAttribute('data-view', 'timeline');
@@ -126,13 +127,16 @@ test('Write, Board and Codex are one radio group with a lens; the keys choose, a
   await expect(pictures).toBeFocused();
   await expect(main).toHaveAttribute('data-view', 'pictures');
   await page.keyboard.press('ArrowRight');
+  await expect(sources).toBeFocused();
+  await expect(main).toHaveAttribute('data-view', 'sources');
+  await page.keyboard.press('ArrowRight');
   await expect(write).toBeFocused();
   await page.keyboard.press('End');
-  await expect(pictures).toBeFocused();
+  await expect(sources).toBeFocused();
   await page.keyboard.press('Home');
   await expect(write).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(pictures).toHaveAttribute('aria-checked', 'true');
+  await expect(sources).toHaveAttribute('aria-checked', 'true');
   await board.click();
   await write.click();
 
@@ -353,12 +357,12 @@ test('a docked Scene info and the agent window stack at the inline-end edge, and
   await expect(info).toHaveClass(/is-popover/);
 });
 
-test('the ornaments show ten controls, each at least 44 by 44 px, and every ⋯ item is 44 px tall', { tag: '@modern' }, async ({ page }) => {
+test('the ornaments show eleven controls, each at least 44 by 44 px, and every ⋯ item is 44 px tall', { tag: '@modern' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await modernScene(page, 'Target Book');
   const controls = page.locator('[data-testid="modern-top-ornament"] button, [data-testid="modern-bottom-ornament"] button');
-  // Top: the title capsule, + New and ⋯; bottom: the five views (#475), Ask and Search.
-  await expect(controls).toHaveCount(10);
+  // Top: the title capsule, + New and ⋯; bottom: the six views, Ask and Search.
+  await expect(controls).toHaveCount(11);
   for (const control of await controls.all()) {
     const box = await control.boundingBox();
     expect(box?.width ?? 0, await control.innerText()).toBeGreaterThanOrEqual(44);

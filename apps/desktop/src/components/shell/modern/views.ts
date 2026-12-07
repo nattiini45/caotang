@@ -17,7 +17,7 @@ import { CENTER_OF } from '../navigation.js';
 export { chooseView, RAIL_AFTER_CODEX, showSidebarTab } from '../navigation.js';
 
 /** The bottom ornament's radio group, in order: every view, always shown (#475). */
-export const ORNAMENT_VIEWS = ['write', 'board', 'timeline', 'codex', 'pictures'] as const satisfies readonly ModernView[];
+export const ORNAMENT_VIEWS = ['write', 'board', 'timeline', 'codex', 'pictures', 'sources'] as const satisfies readonly ModernView[];
 export type OrnamentView = (typeof ORNAMENT_VIEWS)[number];
 
 /**

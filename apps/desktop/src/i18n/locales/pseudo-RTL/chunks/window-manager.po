@@ -414,6 +414,11 @@ msgid "Snap to the start half"
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "Sources"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
 #. Windowed desktop: windows and the taskbar.
@@ -452,6 +457,11 @@ msgstr ""
 #. Windowed desktop: windows and the taskbar.
 #: apps/desktop/src/components/shell/windows/window-manager.tsx
 msgid "the pictures"
+msgstr ""
+
+#. Windowed desktop: windows and the taskbar.
+#: apps/desktop/src/components/shell/windows/window-manager.tsx
+msgid "the sources"
 msgstr ""
 
 #. Windowed desktop: windows and the taskbar.

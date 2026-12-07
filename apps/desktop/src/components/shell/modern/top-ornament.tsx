@@ -52,6 +52,7 @@ const VIEW_NAMES: Readonly<Record<ModernView, () => string>> = {
   codex: () => t`Codex`,
   timeline: () => t`Timeline`,
   pictures: () => t`Pictures`,
+  sources: () => t`Sources`,
 };
 
 const DOCUMENT_ICONS = { scene: 'scene', screenplay: 'screenplay', dialogue: 'ask', storyboard: 'board', 'comic-page': 'comic', 'av-script': 'screenplay' } as const;

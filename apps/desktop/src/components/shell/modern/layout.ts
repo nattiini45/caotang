@@ -30,7 +30,7 @@ import { COMPANION_WIDTH, companionAreaEnd, companionWidth } from './companion-m
 import type { StageGeometry } from './geometry.js';
 
 /** The page's views: the three of the bottom ornament, and the two Classic centre views reached from **⋯**. */
-export type ModernView = 'write' | 'board' | 'codex' | 'timeline' | 'pictures';
+export type ModernView = 'write' | 'board' | 'codex' | 'timeline' | 'pictures' | 'sources';
 
 export interface LayoutInput {
   readonly viewport: { readonly width: number; readonly height: number };
@@ -87,6 +87,7 @@ export const VIEW_WIDTH: Readonly<Record<ModernView, number>> = {
   codex: 1000,
   timeline: 1120,
   pictures: 1120,
+  sources: 1120,
 };
 
 export function viewWidth(view: ModernView, viewportWidth: number): number {

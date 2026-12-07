@@ -1,0 +1,230 @@
+/* The Sources shelf and its PDF reader (sources-and-evidence.md §2.7). Logical properties only, so a right-to-left interface mirrors it. */
+
+.source-shelf-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+  padding: 14px 18px 20px;
+}
+
+.source-shelf-head,
+.source-reader-head,
+.source-reader-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.source-shelf-head h2,
+.source-reader-head h3,
+.source-shelf-head p,
+.source-reader-head p {
+  margin: 0;
+}
+
+.source-shelf-head p,
+.source-reader-head p,
+.source-row-meta,
+.source-row-facts,
+.source-reader-counts,
+.source-limitation {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.source-shelf-body {
+  display: grid;
+  grid-template-columns: minmax(230px, 310px) minmax(0, 1fr);
+  gap: 14px;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.source-list-pane,
+.source-reader-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.source-dropzone {
+  display: block;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius, 8px);
+  color: var(--muted);
+  text-align: center;
+}
+
+.source-dropzone [data-part='trigger'] {
+  margin-inline-start: 0.25em;
+}
+
+.source-retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+  background: var(--panel);
+}
+
+.source-retry p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.source-search,
+.source-find {
+  display: grid;
+  gap: 3px;
+}
+
+.source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+  background: var(--panel);
+}
+
+.source-row {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: calc(var(--radius, 8px) - 2px);
+}
+
+.source-row[data-selected] {
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 16%, transparent));
+}
+
+.source-row-title {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.source-row-meta,
+.source-row-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.source-row-meta:empty {
+  display: none;
+}
+
+.source-kind {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.82em;
+}
+
+.source-reader-pane {
+  overflow: hidden;
+}
+
+.source-reader-head {
+  align-items: flex-start;
+}
+
+.source-reader-counts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  max-inline-size: 40%;
+  overflow-wrap: anywhere;
+}
+
+.source-reader-tools {
+  justify-content: flex-start;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+  background: var(--panel);
+}
+
+.source-find {
+  min-inline-size: 12em;
+  flex: 1 1 12em;
+}
+
+.source-page-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 18px;
+  background: color-mix(in srgb, var(--panel) 72%, var(--line));
+}
+
+.source-page {
+  position: relative;
+  margin-inline: auto;
+  background: white;
+  box-shadow: 0 2px 18px rgb(0 0 0 / 0.22);
+}
+
+.source-page canvas,
+.source-text-layer {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.source-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  direction: ltr;
+}
+
+.source-text-layer span {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  line-height: 1;
+  transform-origin: 0 0;
+  cursor: text;
+}
+
+.source-text-layer span::selection {
+  color: transparent;
+  background: rgb(80 120 255 / 0.35);
+}
+
+.source-reader-empty {
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+  background: var(--panel);
+}
+
+@media (max-width: 760px) {
+  .source-shelf-body {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .source-list-pane {
+    max-block-size: 45%;
+  }
+
+  .source-reader-pane {
+    min-block-size: 480px;
+  }
+}
+

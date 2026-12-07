@@ -39,6 +39,10 @@
           "hash": "35d7c859",
           "anchor": "die-bildtafel"
         },
+        "the-sources-shelf": {
+          "hash": "e8af0169",
+          "anchor": "die-quellenablage"
+        },
         "the-timeline": {
           "hash": "fb356458",
           "anchor": "die-zeitachse"

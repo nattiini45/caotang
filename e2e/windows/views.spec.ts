@@ -23,6 +23,7 @@ const START = [
   ['Timeline', 'timeline'],
   ['Codex', 'codex'],
   ['Pictures', 'pictures'],
+  ['Sources', 'sources'],
   ['Binder', 'binder'],
   ['Scene info', 'inspector'],
   ['Findings', 'findings'],
@@ -96,7 +97,7 @@ test('Start opens every surface as a window of its own, and a second open brings
   await expect(win(page, 'board').locator('.corkboard')).toBeVisible();
   await expect(win(page, 'codex').getByRole('searchbox', { name: 'Search the codex' })).toBeVisible();
   // Each window has its own taskbar button, after the four that are always there.
-  await expect(taskbar(page).getByRole('button')).toHaveText(['Binder', 'Harbour Book', 'Scene info', 'Agent', 'Board', 'Timeline', 'Codex', 'Pictures', 'Findings', 'Activity', 'Trace']);
+  await expect(taskbar(page).getByRole('button')).toHaveText(['Binder', 'Harbour Book', 'Scene info', 'Agent', 'Board', 'Timeline', 'Codex', 'Pictures', 'Sources', 'Findings', 'Activity', 'Trace']);
 
   // A second open brings the window forward instead of opening another.
   await startByKeys(page, 'Board');

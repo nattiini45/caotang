@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Source, SourceAnnotation } from '@caotang/sources';
+
+import { importedSourceRows, readableProjection, sourceShelfRows } from '../src/components/source-shelf-model.js';
+
+function source(id: string, title: string, addedAt: string, extra: Partial<Source> = {}): Source {
+  return {
+    id,
+    kind: 'pdf',
+    title,
+    origin: { importedAt: addedAt, via: 'file' },
+    addedAt,
+    updatedAt: addedAt,
+    ...extra,
+  };
+}
+
+function annotation(id: string, sourceId: string): SourceAnnotation {
+  return {
+    id,
+    sourceId,
+    anchor: { sourceSha: 'a'.repeat(64), textSha: 'b'.repeat(64), page: 1, exact: 'passage' },
+    color: 'yellow',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+describe('sourceShelfRows', () => {
+  it('orders newest first, counts annotations and filters the shelf text', () => {
+    const rows = sourceShelfRows(
+      [
+        source('s_old', 'Old study', '2025-01-01T00:00:00.000Z'),
+        source('s_new', 'New study', '2026-01-01T00:00:00.000Z', { authors: ['Ada Writer'], year: 2026 }),
+      ],
+      [annotation('h_one', 's_new'), annotation('h_two', 's_new')],
+      'ada 2026',
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.source.id).toBe('s_new');
+    expect(rows[0]?.annotations).toBe(2);
+
+    expect(sourceShelfRows([source('s_b', 'B', '2025-01-02T00:00:00.000Z'), source('s_a', 'A', '2025-01-01T00:00:00.000Z')], [], '')[0]?.source.id).toBe('s_b');
+  });
+});
+
+describe('importedSourceRows', () => {
+  it('reads both command result shapes', () => {
+    expect(importedSourceRows({ sourceId: 's_one', outcome: 'imported', scan: false })).toEqual([{ sourceId: 's_one', outcome: 'imported', scan: false }]);
+    expect(importedSourceRows({ items: [{ sourceId: 's_one', outcome: 'existing', scan: true }] })).toEqual([{ sourceId: 's_one', outcome: 'existing', scan: true }]);
+    expect(importedSourceRows(null)).toEqual([]);
+  });
+});
+
+describe('readableProjection', () => {
+  it('accepts the stored projection shape and refuses damaged project data', () => {
+    expect(readableProjection({ version: 1, pages: [{ width: 1, height: 2, lines: ['line'], items: [{ line: 0, text: 'line', x: 0, y: 0, w: 1, h: 0.1 }] }] })).not.toBeNull();
+    expect(readableProjection({ version: 1, pages: [{ width: 1, height: 2, lines: ['line'], items: [{ line: 0, text: 'line', x: Number.NaN, y: 0, w: 1, h: 0.1 }] }] })).toBeNull();
+    expect(readableProjection({ version: 2, pages: [] })).toBeNull();
+  });
+});

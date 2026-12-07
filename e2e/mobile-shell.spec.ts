@@ -476,7 +476,7 @@ test.describe('what a phone leaves to a desktop', () => {
     await makeUnderChapter(page, 'New screenplay scene here');
     const scene = page.getByRole('region', { name: 'Screenplay: Untitled scene' });
     await expect(scene).toBeVisible();
-    await scene.getByRole('radio', { name: 'Source' }).tap();
+    await scene.getByRole('radio', { name: 'Source', exact: true }).tap();
     await expect(page.getByRole('textbox', { name: 'Fountain source' })).toBeVisible();
     await scene.getByRole('radio', { name: 'Pages' }).tap();
     const pages = notice(page, 'screenplay-pages');
