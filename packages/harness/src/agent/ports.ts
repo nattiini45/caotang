@@ -558,12 +558,40 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
     if (draft === undefined || !node.ok) return undefined;
     const body = getBody(state, node.value.id);
     const selection = params['selection'] as TextAnchor | undefined;
+    const mode = typeof params['mode'] === 'string' ? params['mode'] : 'draft';
+    // §75's review view diffs the draft against what it changes: nothing for a draft into an empty
+    // scene, the join's tail for a continue, and the selection's resolved range — with context — for
+    // a rewrite. Resolution here is advisory (the apply resolves again, edit-anchors §3), which the
+    // view names rather than hides.
+    let before = '';
+    let range: { readonly from: number; readonly to: number } | undefined;
+    let resolution: unknown;
+    if (mode === 'continue') {
+      before = body.slice(Math.max(0, body.length - 600));
+      range = { from: before.length, to: before.length };
+    } else if (mode === 'rewrite_selection' && selection !== undefined) {
+      const resolved = resolveAnchor(selection, body, 0);
+      if (resolved.status === 'ok') {
+        const contextBefore = 200;
+        const start = Math.max(0, resolved.range.from - contextBefore);
+        const end = Math.min(body.length, resolved.range.to + contextBefore);
+        before = body.slice(start, end);
+        range = { from: resolved.range.from - start, to: resolved.range.to - start };
+        resolution = { rung: resolved.method };
+      } else {
+        before = body.slice(0, 400);
+        resolution = { askBack: { reason: resolved.reason, revisionDrift: resolved.revisionDrift } };
+      }
+    }
     return {
       doc: node.value.title,
-      mode: typeof params['mode'] === 'string' ? params['mode'] : 'draft',
+      mode,
       words: draft.words,
       currentWords: wordsOf(body),
       text: draft.text,
+      before,
+      ...(range === undefined ? {} : { range }),
+      ...(resolution === undefined ? {} : { resolution }),
       ...(selection === undefined ? {} : { selection: { exact: selection.exact, prefix: selection.prefix, suffix: selection.suffix } }),
     };
   }
@@ -573,7 +601,7 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
     const rows = batch.items.map((item) => {
       const node = state.manifest.tree.find((candidate) => candidate.id === item.docId);
       const previous = node?.synopsis ?? '';
-      return { doc: node?.title ?? item.docId, action: previous.trim() === '' ? 'create' : 'replace', synopsis: item.synopsis, words: wordsOf(item.synopsis) };
+      return { doc: node?.title ?? item.docId, action: previous.trim() === '' ? 'create' : 'replace', synopsis: item.synopsis, words: wordsOf(item.synopsis), previous };
     });
     return { rows };
   }
@@ -587,8 +615,8 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
     if (typeof drafted?.ink !== 'string') return undefined;
     const checked = dialogueDraftTool(params, { state, proposal: { ink: drafted.ink } });
     if (!checked.ok) return undefined;
-    const { title, newBeats, warnings } = checked.value.data;
-    return { container: title, ink: drafted.ink, newBeats, warnings };
+    const { title, newBeats, warnings, containerId } = checked.value.data;
+    return { container: title, ink: drafted.ink, newBeats, warnings, before: getBody(state, containerId) };
   }
   if (tool === 'shots.derive') {
     // The shot list and the storyboard folder an approved derive creates (storyboard.md §4), planned from the staged proposal. A plan the
