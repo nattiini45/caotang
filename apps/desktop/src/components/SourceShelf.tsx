@@ -234,7 +234,7 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
           ) : (
             <>
               {passageTotal <= passageHits.length ? null : <p>{t`First ${{ count: passageHits.length }} of ${{ total: passageTotal }} passages.`}</p>}
-              <Listbox aria-label={t`Passages in all sources`} activation="automatic" className="source-passage-hits" onValueChange={(value) => {
+              <Listbox aria-label={t`Passages in all sources`} activation="manual" value={null} className="source-passage-hits" onValueChange={(value) => {
                 if (typeof value !== 'string') return;
                 const hit = passageHits[Number(value)];
                 if (hit !== undefined) openPassageHit(hit);

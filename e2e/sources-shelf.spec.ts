@@ -253,9 +253,33 @@ test('find in all sources lists matching passages and opens one in its reader', 
   await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 2');
   await expect(page.locator('.source-text-layer')).toContainText('Shared passage on every page.');
 
+  await page.getByRole('listbox', { name: 'Sources' }).getByRole('option', { name: /A Study/ }).click();
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
+  await results.getByRole('option').first().click();
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 2');
+
   await page.getByLabel('Find in all sources').fill('nothing like this is anywhere');
   await page.keyboard.press('Enter');
   await expect(page.locator('.source-shelf-view')).toContainText('No passage matches.');
+});
+
+
+test('find in all sources stays usable in the narrow shelf layout', async ({ page }) => {
+  await createProject(page, 'Source Shelf Narrow Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([
+    { name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(twoPageSourcePdfFixtureBytes()) },
+  ]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('two-pages');
+
+  await page.setViewportSize({ width: 792, height: 800 });
+  await page.getByLabel('Find in all sources').fill('shared passage');
+  await page.keyboard.press('Enter');
+  const results = page.getByRole('listbox', { name: 'Passages in all sources' });
+  await expect(results).toContainText('Shared passage on every page.');
+  const box = await results.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box?.height ?? 0).toBeGreaterThan(40);
 });
 
 

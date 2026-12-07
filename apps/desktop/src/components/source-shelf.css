@@ -269,8 +269,8 @@
     flex: none;
   }
 
-  .source-list-pane {
-    max-block-size: 45dvh;
+  .source-list {
+    max-block-size: 28dvh;
   }
 
   .source-reader-pane {
@@ -343,6 +343,7 @@
 }
 
 .source-passage-hits {
+  flex: none;
   margin-block-start: var(--space-2);
   max-block-size: 14rem;
   overflow-y: auto;
