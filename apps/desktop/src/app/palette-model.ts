@@ -31,7 +31,7 @@ import type { ShellAction, ShellActionId } from './shell-actions.js';
 import { namesCollator } from '../i18n/locale.js';
 
 /** The Modern views a writer can go to (§6): Write, Board and Codex, and the two lazy views. */
-export const PALETTE_VIEWS = ['editor', 'corkboard', 'codex', 'timeline', 'pictures'] as const;
+export const PALETTE_VIEWS = ['editor', 'corkboard', 'codex', 'timeline', 'pictures', 'sources'] as const;
 export type PaletteView = (typeof PALETTE_VIEWS)[number];
 
 /** The sidebar's own tabs (§7.2): Binder, Findings, Activity and Trace. The codex is a view, not a tab. */
@@ -149,6 +149,7 @@ const VIEW_LABELS = {
   codex: msg`Codex`,
   timeline: msg`Timeline`,
   pictures: msg`Pictures`,
+  sources: msg`Sources`,
 } satisfies Readonly<Record<PaletteView, MessageDescriptor>>;
 
 const TAB_LABELS = {

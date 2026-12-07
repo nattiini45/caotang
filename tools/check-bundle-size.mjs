@@ -62,8 +62,8 @@ export const BUDGET = {
   // PR side before the merge: I6's catalogue growth, measured bytes plus 5%, rounded up to 1,000; owner-approved basis in i18n.md §3.5.
   allow: {
     'fontkit.es': 750_000,
-    // pdf.js's parser worker is one indivisible upstream file, emitted only when a PDF source is opened; 1,264,342 B measured (#833).
-    'pdf.worker.min': 1_265_000,
+    // pdf.js's parser worker is one indivisible upstream file, emitted only when a PDF source is opened; 1,172,469 B measured after the build's own minify pass (#833).
+    'pdf.worker.min': 1_173_000,
     // 1,495.9 kB measured with the narrow layout (#18) and external-call progress (#79) together, on top of wave 22; the cap is that plus about 1%.
     // 1,516.6 kB measured with the result schemas of every callable row (#58), whose specs the registry builds at start; the cap is that plus about 1%.
     // 1,532.9 kB measured with those and hooks (#59) together: the bus's hook reader and commands, the store's loader and serializer, the harness's runner and
@@ -507,7 +507,7 @@ export const BUDGET = {
   // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
   // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared
   // `src` chunk rather than in a second copy here; the cap is the measurement plus about 1%.
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200 },
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 12_000 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

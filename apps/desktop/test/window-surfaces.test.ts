@@ -20,7 +20,7 @@ import {
 
 describe('the desktop surfaces', () => {
   it('lists every kind of W-4 once, views first and the agent last, without settings and projects', () => {
-    expect(DESKTOP_KINDS).toEqual(['document', 'board', 'timeline', 'codex', 'pictures', 'binder', 'inspector', 'findings', 'activity', 'trace', 'agent']);
+    expect(DESKTOP_KINDS).toEqual(['document', 'board', 'timeline', 'codex', 'pictures', 'sources', 'binder', 'inspector', 'findings', 'activity', 'trace', 'agent']);
   });
 
   it('gives each kind one window id, and documents their first window', () => {
@@ -43,6 +43,7 @@ describe('the desktop surfaces', () => {
     expect(kindOfCenter('corkboard')).toBe('board');
     expect(kindOfCenter('timeline')).toBe('timeline');
     expect(kindOfCenter('pictures')).toBe('pictures');
+    expect(kindOfCenter('sources')).toBe('sources');
     expect(kindOfCenter('editor')).toBeNull();
     expect(kindOfRail('codex')).toBe('codex');
     expect(kindOfRail('findings')).toBe('findings');

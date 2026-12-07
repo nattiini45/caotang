@@ -103,7 +103,7 @@ describe('the empty palette', () => {
     const results = paletteResults('', sources());
     expect(groupIds(results)).toEqual(['recent', 'places', 'new', 'commands']);
     expect(labels(results, 'recent')).toEqual(['The harbour', 'Zoë at the pier', 'Lin’s ticket', '林在码头']);
-    expect(labels(results, 'places')).toEqual(['Write', 'Board', 'Codex', 'Timeline', 'Pictures']);
+    expect(labels(results, 'places')).toEqual(['Write', 'Board', 'Codex', 'Timeline', 'Pictures', 'Sources']);
     expect(results.groups[2]?.items.map((item) => item.target)).toEqual([
       { kind: 'new', newKind: 'scene' },
       { kind: 'new', newKind: 'chapter' },
@@ -288,6 +288,7 @@ describe('commands, places and settings', () => {
       'Codex',
       'Timeline',
       'Pictures',
+      'Sources',
     ]);
     expect(PALETTE_TABS.map((tab) => paletteResults('sidebar', sources()).items.some((item) => item.target.kind === 'tab' && item.target.tab === tab))).toEqual([
       true,

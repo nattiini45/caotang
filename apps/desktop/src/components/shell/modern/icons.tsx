@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Glyph, PANEL_PATHS } from '../../panel-glyph.js';
 
-export type IconName = 'write' | 'board' | 'codex' | 'pictures' | 'ask' | 'search' | 'more' | 'check' | 'binder' | 'close' | 'manuscript' | 'scene' | 'plus' | 'findings' | 'agent' | 'pin' | 'loading' | 'error' | 'trace' | 'screenplay' | 'comic' | 'timeline';
+export type IconName = 'write' | 'board' | 'codex' | 'pictures' | 'sources' | 'ask' | 'search' | 'more' | 'check' | 'binder' | 'close' | 'manuscript' | 'scene' | 'plus' | 'findings' | 'agent' | 'pin' | 'loading' | 'error' | 'trace' | 'screenplay' | 'comic' | 'timeline';
 
 const PATHS: Readonly<Record<IconName, ReactNode>> = {
   ...PANEL_PATHS,
@@ -19,6 +19,11 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
     <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
     <circle cx="9" cy="9" r="2" />
     <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+  </>),
+  sources: (<>
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z" />
+    <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
+    <path d="M9 7h7" />
   </>),
   ask: (<>
     <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />

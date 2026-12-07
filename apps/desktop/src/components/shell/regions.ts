@@ -159,6 +159,8 @@ export interface ShellRegions {
   readonly timeline: ReactNode;
   /** The picture board (pictures.md §7), a lazy chunk the shell shows inside a loading boundary. */
   readonly pictures: ReactNode;
+  /** The sources shelf and reader (sources-and-evidence.md §2.7), a lazy chunk the shell shows inside a loading boundary. */
+  readonly sources: ReactNode;
   /** A media node's own view (a screenplay scene, a storyboard, a dialogue), or its "Open on desktop", or `null`. */
   readonly media: ReactNode;
   /** The agent panel as Classic's drawer, at the foot of the centre. */

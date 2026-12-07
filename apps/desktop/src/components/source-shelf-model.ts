@@ -1,0 +1,72 @@
+import type { Source, SourceAnnotation } from '@caotang/sources';
+
+export interface SourceShelfRow {
+  readonly source: Source;
+  readonly annotations: number;
+}
+
+function folded(text: string): string {
+  return text.toLocaleLowerCase();
+}
+
+function searchText(source: Source): string {
+  return folded([
+    source.title,
+    ...(source.authors ?? []),
+    ...(source.year === undefined ? [] : [String(source.year)]),
+    ...(source.tags ?? []),
+    source.origin.fileName ?? '',
+  ].join('\n'));
+}
+
+/** The shelf rows in their default order: newest first, with a small folded-text filter. */
+export function sourceShelfRows(
+  sources: readonly Source[],
+  annotations: readonly SourceAnnotation[],
+  query: string,
+): SourceShelfRow[] {
+  const wanted = folded(query.trim()).split(/\s+/u).filter((part) => part !== '');
+  const counts = new Map<string, number>();
+  for (const annotation of annotations) counts.set(annotation.sourceId, (counts.get(annotation.sourceId) ?? 0) + 1);
+  return [...sources]
+    .sort((a, b) => b.addedAt.localeCompare(a.addedAt) || a.id.localeCompare(b.id))
+    .filter((source) => wanted.length === 0 || wanted.every((part) => searchText(source).includes(part)))
+    .map((source) => ({ source, annotations: counts.get(source.id) ?? 0 }));
+}
+
+/** The import result shapes of one file and a batch, reduced to the rows the shelf selects and reports. */
+export function importedSourceRows(result: unknown): readonly { readonly sourceId: string; readonly outcome: string; readonly scan: boolean }[] {
+  if (typeof result !== 'object' || result === null) return [];
+  const value = result as { sourceId?: unknown; outcome?: unknown; scan?: unknown; items?: unknown };
+  if (typeof value.sourceId === 'string') {
+    return [{ sourceId: value.sourceId, outcome: String(value.outcome), scan: value.scan === true }];
+  }
+  if (!Array.isArray(value.items)) return [];
+  return value.items.flatMap((item) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const row = item as { sourceId?: unknown; outcome?: unknown; scan?: unknown };
+    return typeof row.sourceId === 'string' ? [{ sourceId: row.sourceId, outcome: String(row.outcome), scan: row.scan === true }] : [];
+  });
+}
+
+/** Whether a projection page has enough shape for the reader's text layer; project files are untrusted input. */
+export function readableProjection(value: unknown): { readonly pages?: readonly { readonly width: number; readonly height: number; readonly lines: readonly string[]; readonly items?: readonly { readonly line: number; readonly text: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] }[] } | null {
+  if (typeof value !== 'object' || value === null || (value as { version?: unknown }).version !== 1) return null;
+  const pages = (value as { pages?: unknown }).pages;
+  if (pages === undefined) return value as never;
+  if (!Array.isArray(pages)) return null;
+  for (const page of pages) {
+    if (typeof page !== 'object' || page === null) return null;
+    const candidate = page as { width?: unknown; height?: unknown; lines?: unknown; items?: unknown };
+    if (typeof candidate.width !== 'number' || typeof candidate.height !== 'number' || !Array.isArray(candidate.lines) || candidate.lines.some((line) => typeof line !== 'string')) return null;
+    if (candidate.items !== undefined) {
+      if (!Array.isArray(candidate.items)) return null;
+      for (const item of candidate.items) {
+        if (typeof item !== 'object' || item === null) return null;
+        const box = item as { line?: unknown; text?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown };
+        if (typeof box.line !== 'number' || typeof box.text !== 'string' || ![box.x, box.y, box.w, box.h].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+      }
+    }
+  }
+  return value as never;
+}

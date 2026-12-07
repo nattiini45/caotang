@@ -26,7 +26,7 @@ import type { RailTab, ShellRegions } from './regions.js';
 /** The rail's tabs in the order the arrow keys walk them (WAI-ARIA tabs). */
 export const RAIL_TABS: readonly RailTab[] = ['binder', 'codex', 'activity', 'trace', 'findings'];
 /** The centre views, in the order the arrow keys walk the radio group. */
-export const CENTER_VIEWS: readonly CenterMode[] = ['editor', 'corkboard', 'timeline', 'pictures'];
+export const CENTER_VIEWS: readonly CenterMode[] = ['editor', 'corkboard', 'timeline', 'pictures', 'sources'];
 
 /** The id of a rail tab, which its tabpanel names itself by (`aria-labelledby`). */
 export function railTabId(tab: RailTab): string {
@@ -233,6 +233,17 @@ export function ClassicLayout({ regions }: { regions: ShellRegions }): ReactNode
           >
             <Trans>Pictures</Trans>
           </button>
+          <button
+            type="button"
+            id="center-sources"
+            role="radio"
+            aria-checked={center === 'sources'}
+            tabIndex={center === 'sources' ? 0 : -1}
+            className="segmented-item"
+            onClick={() => setCenter('sources')}
+          >
+            <Trans>Sources</Trans>
+          </button>
         </div>
         {regions.storageBanner}
         {regions.media}
@@ -250,6 +261,7 @@ export function ClassicLayout({ regions }: { regions: ShellRegions }): ReactNode
         ) : null}
         {center === 'corkboard' && regions.media === null && !narrow ? <LazyBoundary label={t`the corkboard`}>{regions.corkboard}</LazyBoundary> : null}
         {center === 'pictures' ? <LazyBoundary label={t`the pictures`}>{regions.pictures}</LazyBoundary> : null}
+        {center === 'sources' ? <LazyBoundary label={t`the sources`}>{regions.sources}</LazyBoundary> : null}
         {center === 'timeline' ? <LazyBoundary label={t`the timeline`}>{regions.timeline}</LazyBoundary> : null}
         {hideRails ? null : <LazyBoundary label={t`the agent`}>{regions.agent}</LazyBoundary>}
       </main>

@@ -105,7 +105,7 @@ test('the palette reaches every view and reopens Binder, Findings and the last A
   test.setTimeout(90_000);
   await createProject(page, 'Navigation book');
   await modern(page);
-  for (const [label, value] of [['Board', 'board'], ['Timeline', 'timeline'], ['Codex', 'codex'], ['Pictures', 'pictures'], ['Write', 'write']] as const) {
+  for (const [label, value] of [['Board', 'board'], ['Timeline', 'timeline'], ['Codex', 'codex'], ['Pictures', 'pictures'], ['Sources', 'sources'], ['Write', 'write']] as const) {
     await go(page, label, `${label} View`);
     await expect(page.getByRole('main')).toHaveAttribute('data-view', value);
   }

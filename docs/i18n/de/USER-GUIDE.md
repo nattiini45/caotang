@@ -174,6 +174,18 @@ Um ein Bild an einen einzelnen Absatz anzuhängen, markieren Sie Text in diesem 
 
 Im Inspektor listet **Bilder** die Bilder, die auf dem ausgewählten Element platziert sind: Fügen Sie jedem eine Notiz hinzu, machen Sie eines zum **card picture**, verknüpfen Sie mit **Verknüpfen** ein Bild, das das Projekt besitzt, **Bilder hier importieren…**, oder **Auf dem Board öffnen**.
 
+
+## Die Quellenablage
+<!-- source: e8af0169 -->
+
+Wählen Sie **Quellen** über der Mitte des Fensters, um Research-PDFs neben dem Projekt aufzubewahren. Ein PDF bleibt Byte für Byte die Datei, die Sie gewählt haben, im Projekt auf diesem Rechner; das Importieren oder Lesen sendet nichts irgendwohin.
+
+- **PDFs hinzufügen.** Wählen Sie **PDF importieren**, legen Sie PDF-Dateien auf der Ablage ab oder fügen Sie sie ein. Sie können bis zu 20 Dateien zugleich hinzufügen, jede bis zu 32 MB. Dasselbe PDF wird nicht zweimal hinzugefügt; die Ablage sagt, dass es schon dort war. Wenn das Schreiben der Dateien vor dem Ende des Imports fehlschlägt, verwendet **Erneut versuchen** die bereits vorbereiteten Kopien, und **Verwerfen** vergisst sie.
+- **Die Ablage.** Jede Quelle zeigt ihren Titel, ihre Autorinnen und Autoren und ihr Jahr, soweit das PDF sie enthält, sowie ihre Art, ihre Seiten und ihre Anmerkungen. Die Suche findet Wörter in Titel, Autorennamen, Jahr, Tags und ursprünglichem Dateinamen.
+- **Der Reader.** Wählen Sie eine Quelle, um sie Seite für Seite zu lesen. **Zurück** und **Weiter** wechseln die Seite, und **−** und **+** ändern den Zoom. Die Seite behält ihre eigene Textebene, sodass Sie Passagen im PDF als Text markieren können.
+- **In Quelle suchen.** Geben Sie ein Wort oder eine Wendung ein und drücken Sie Enter, um zu einer Seite zu gehen, die sie enthält. Die Zahl sagt, auf wie vielen Seiten sie vorkommt.
+- **Ein Scan.** Ein PDF ohne markierbaren Text öffnet sich weiterhin als Seiten. Caotang sagt, dass es ihn nicht durchsuchen oder zitieren kann; es rät keinen Text aus dem Bild.
+
 ## Die Zeitachse
 <!-- source: fb356458 -->
 

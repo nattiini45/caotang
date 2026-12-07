@@ -45,6 +45,7 @@ export function PageContent({ regions, view, agentOnPage }: { regions: ShellRegi
       ) : null}
       {center === 'corkboard' && regions.media === null && !narrow ? <LazyBoundary label={t`the corkboard`}>{regions.corkboard}</LazyBoundary> : null}
       {center === 'pictures' ? <LazyBoundary label={t`the pictures`}>{regions.pictures}</LazyBoundary> : null}
+      {center === 'sources' ? <LazyBoundary label={t`the sources`}>{regions.sources}</LazyBoundary> : null}
       {center === 'timeline' ? <LazyBoundary label={t`the timeline`}>{regions.timeline}</LazyBoundary> : null}
       {agentOnPage && !hideRails ? <LazyBoundary label={t`the agent`}>{regions.agent}</LazyBoundary> : null}
     </>

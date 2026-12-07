@@ -125,6 +125,7 @@ import './project-dialogs.css';
 
 /** The timeline is its own chunk: the view and its package are fetched when the writer first opens it. */
 const PictureBoard = lazyView(() => import('../media/PictureBoard.js').then((module) => ({ default: module.PictureBoard })));
+const SourceShelf = lazyView(() => import('./SourceShelf.js').then((module) => ({ default: module.SourceShelf })));
 const TimelineView = lazyView(() => import('./timeline/TimelineView.js').then((module) => ({ default: module.TimelineView })));
 const AgentPanel = lazyView(() => import('./AgentPanel.js').then((module) => ({ default: module.AgentPanel })));
 const WindowAgentPanel = lazyView(() => import('./shell/modern/window-agent.js'));
@@ -538,7 +539,7 @@ export function Workspace({
   // In the narrow layout a storyboard and a dialogue container say "Open on desktop" in place of their view (ui-modules §1).
   const desktopOnly = narrow && mediaNode !== undefined ? narrowMediaFeature(mediaKindOf(mediaNode)) : null;
   const mediaView =
-    mediaNode !== undefined && center !== 'timeline' && center !== 'pictures' && (center === 'editor' || mediaKindOf(mediaNode) === 'storyboard') ? (
+    mediaNode !== undefined && center !== 'timeline' && center !== 'pictures' && center !== 'sources' && (center === 'editor' || mediaKindOf(mediaNode) === 'storyboard') ? (
       desktopOnly !== null ? (
         <OpenOnDesktop
           feature={desktopOnly}
@@ -1260,6 +1261,7 @@ export function Workspace({
     pictures: (
       <PictureBoard session={session} focus={pictureFocus} onFocusHandled={() => setPictureFocus(null)} onOpenNode={openPictureNode} />
     ),
+    sources: <SourceShelf session={session} />,
     media: mediaView,
     // The agent arrives with its lazy chunk; until it exists the boundary shows nothing.
     agent:

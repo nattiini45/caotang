@@ -10,6 +10,7 @@ export type SurfaceKind =
   | 'timeline'
   | 'codex'
   | 'pictures'
+  | 'sources'
   | 'binder'
   | 'inspector'
   | 'findings'
@@ -25,6 +26,7 @@ export const SURFACE_KINDS: readonly SurfaceKind[] = [
   'timeline',
   'codex',
   'pictures',
+  'sources',
   'binder',
   'inspector',
   'findings',
