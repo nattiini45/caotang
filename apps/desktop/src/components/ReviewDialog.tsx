@@ -9,7 +9,7 @@
  * every edit does, and **Approve plan** stays on the card.
  */
 
-import { t } from '@lingui/core/macro';
+import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -18,8 +18,6 @@ import { isolate } from '@caotang/i18n';
 import type { PlanCardView } from '@caotang/harness';
 
 import { editsForLeftOut, reviewItemsOf, type ReviewItem } from '../app/review-model.js';
-import { formatterLocale } from '../i18n/format-locale.js';
-import { numberFormat } from '@caotang/i18n';
 import { Modal } from './modal.js';
 import './review-dialog.css';
 
@@ -84,14 +82,14 @@ function DiffBody({ before, after }: { readonly before: string; readonly after: 
   }, [before, after]);
   if (chunks === null) return <p className="review-diff-loading" role="status"><Trans>Comparing…</Trans></p>;
   const folded = foldChunks(chunks);
-  const locale = formatterLocale();
   return (
     <div className="review-diff" data-testid="review-diff">
       {folded.map((chunk, index) => {
         if (chunk.op === 'folded') {
+          const words = chunk.words;
           return (
             <span key={index} className="review-folded">
-              {t({ message: `… ${numberFormat(locale).format(chunk.words)} unchanged words …`, comment: 'A folded run of unchanged text in the review diff; the number is a locale-formatted word count.' })}
+              {plural(words, { one: '… # unchanged word …', other: '… # unchanged words …' })}
             </span>
           );
         }
@@ -118,9 +116,13 @@ export function ReviewDialog({ card, reviewed, onReviewed, onLeaveOut, onClose }
   const item = items[selected];
   const listRef = useRef<HTMLUListElement>(null);
 
-  // Opening an item's diff marks it reviewed at this card revision — never a stale one.
+  // Opening an item's diff marks it reviewed at this card revision — never a stale one, and never
+  // twice: the marking bumps the controller, which re-renders this dialog with a fresh callback.
+  const markedRef = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (item !== undefined && !item.stale) onReviewed(item.stepIndex, item.key);
+    if (item === undefined || item.stale || markedRef.current.has(item.key)) return;
+    markedRef.current = new Set([...markedRef.current, item.key]);
+    onReviewed(item.stepIndex, item.key);
   }, [item, onReviewed]);
 
   const move = useCallback(

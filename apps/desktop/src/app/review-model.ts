@@ -160,7 +160,7 @@ export function editsForLeftOut(card: PlanCardView, leftOut: ReadonlySet<string>
       continue;
     }
     const kept = refs.filter((_, index) => !leftOut.has(`${step.origin}:${index}`));
-    edits.push({ op: 'set', index: step.index, path: ['docs'], value: kept });
+    edits.push({ op: 'set', index: step.index, path: ['params', 'docs'], value: kept });
   }
   return edits;
 }

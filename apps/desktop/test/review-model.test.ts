@@ -139,7 +139,7 @@ describe('editsForLeftOut', () => {
         },
       }),
     ]);
-    expect(editsForLeftOut(c, new Set(['0:1']))).toEqual([{ op: 'set', index: 0, path: ['docs'], value: ['The Landing'] }]);
+    expect(editsForLeftOut(c, new Set(['0:1']))).toEqual([{ op: 'set', index: 0, path: ['params', 'docs'], value: ['The Landing'] }]);
   });
 
   it('drops the step when every row is left out', () => {

@@ -2939,7 +2939,9 @@ export class AgentController {
    */
   markReviewedInDialog(stepIndex: number): void {
     if (this.pending === null) return;
-    this.reviewedInDialog.add(`${this.pending.card.revision}:${stepIndex}`);
+    const key = `${this.pending.card.revision}:${stepIndex}`;
+    if (this.reviewedInDialog.has(key)) return;
+    this.reviewedInDialog.add(key);
     this.bump();
   }
 
