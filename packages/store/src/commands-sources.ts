@@ -17,7 +17,7 @@ type SourceApply<P> = CommandApply<P, ProjectState>;
 const narrow = <P>(apply: SourceApply<P>) => apply as CommandApply;
 
 function shelfOf(state: ProjectState): SourcesFileData {
-  if (state.sources === undefined) throw new Error('a source command reached its apply with no source shelf');
+  if (state.sources === undefined) throw new Error('no shelf');
   return state.sources;
 }
 
@@ -53,8 +53,8 @@ export function sourceAnnotateApply(options: { clock: CommandClock }): SourceApp
     params = valid.value;
     // Preflight every id before the first write: a batch is one undoable gesture, never a partial one.
     for (const op of params.ops) {
-      if (op.action === 'create' && !shelf.sources.some((source) => source.id === op.sourceId)) throw new Error(`source.annotate reached its apply with no source "${op.sourceId}"`);
-      if (op.action !== 'create' && !shelf.annotations.some((annotation) => annotation.id === op.annotationId)) throw new Error(`source.annotate reached its apply with no annotation "${op.annotationId}"`);
+      if (op.action === 'create' && !shelf.sources.some((source) => source.id === op.sourceId)) throw new Error(`no source "${op.sourceId}"`);
+      if (op.action !== 'create' && !shelf.annotations.some((annotation) => annotation.id === op.annotationId)) throw new Error(`no annotation "${op.annotationId}"`);
     }
     const before = cloneShelf(shelf);
     const stamp = new Date(options.clock.now()).toISOString();
@@ -109,7 +109,7 @@ export function sourceDeleteApply(): SourceApply<SourceDeleteParams> {
     if (!valid.ok) throw new ApplyRefusal(valid.error);
     params = valid.value;
     const source = shelf.sources.find((candidate) => candidate.id === params.sourceId);
-    if (source === undefined) throw new Error(`source.delete reached its apply with no source "${params.sourceId}"`);
+    if (source === undefined) throw new Error(`no source "${params.sourceId}"`);
     const before = cloneShelf(shelf);
     const annotations = shelf.annotations.filter((annotation) => annotation.sourceId === params.sourceId).length;
     state.sources = {
@@ -126,6 +126,11 @@ export function sourceDeleteApply(): SourceApply<SourceDeleteParams> {
     });
     return { sourceId: params.sourceId, removedAnnotations: annotations };
   };
+}
+
+/** Apply one source command through the lazy module, keeping the startup registration a single dynamic-import seam. */
+export function apply(name: 'source.annotate' | 'source.delete', clock: CommandClock, state: ProjectState, params: unknown, context: ApplyContext): unknown {
+  return sourceApplyFactories({ clock })[name](state, params as never, context);
 }
 
 /** The lazy applies by command name, so startup registration carries one lookup instead of two copies of the import seam. */

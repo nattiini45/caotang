@@ -5,7 +5,10 @@ import { invalid, isRecord, limitExceeded, notFound, requireDeclaredParams, requ
 import { ok, type CommandError, type Result } from './result.js';
 import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams } from './descriptors-sources.js';
 
-export const SOURCE_ID_PATTERN = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
+const SOURCE_HINT = 'choose a source from the shelf';
+const ANNOTATION_HINT = 'choose an annotation from the inspector';
+const ANCHOR_HINT = 'capture the passage again in the reader';
+const SOURCE_ID_PATTERN = /^s_[0-9A-HJKMNP-TV-Z]{10}$/;
 export const ANNOTATION_ID_PATTERN = /^h_[0-9A-HJKMNP-TV-Z]{10}$/;
 export const SOURCE_ANNOTATION_BATCH_MAX = 50;
 export const SOURCE_ANNOTATIONS_MAX = 8_000;
@@ -59,15 +62,15 @@ function validateCreate(op: Record<string, unknown>, snapshot: ValidationSnapsho
   if (extra.length > 0) return invalid(`a create op does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only action, sourceId, kind, anchor, note and tags', 'ops');
   const sourceId = requireNonBlankString(op, 'sourceId', { maxChars: 13 });
   if (!sourceId.ok) return sourceId;
-  if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.ops[].sourceId "${sourceId.value}" is not a source id`, 'choose a source from the shelf', 'sourceId');
+  if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.ops[].sourceId "${sourceId.value}" is not a source id`, SOURCE_HINT, 'sourceId');
   const source = sourcesOf(snapshot).sources.find((candidate) => candidate.id === sourceId.value);
-  if (source === undefined) return notFound(`there is no source "${sourceId.value}" on the shelf`, 'choose a source from the shelf', 'sourceId');
+  if (source === undefined) return notFound(`there is no source "${sourceId.value}" on the shelf`, SOURCE_HINT, 'sourceId');
   if (source.text === undefined) return invalid(`the source "${source.title}" has no selectable text, so it cannot take a highlight or citation`, 'choose a source with a reading projection', 'sourceId');
   if (op['kind'] !== 'highlight' && op['kind'] !== 'citation') return invalid('params.ops[].kind must be "highlight" or "citation"', 'pass kind as "highlight" or "citation"', 'kind');
-  if (!validAnchor(op['anchor'])) return invalid('params.ops[].anchor is not a complete passage anchor', 'capture the passage again in the reader', 'anchor');
+  if (!validAnchor(op['anchor'])) return invalid('params.ops[].anchor is not a complete passage anchor', ANCHOR_HINT, 'anchor');
   const anchor = op['anchor'];
-  if (source.sha256 !== undefined && anchor.sourceSha !== source.sha256) return invalid('params.ops[].anchor does not belong to the source’s saved bytes', 'capture the passage again in the reader', 'anchor');
-  if (anchor.textSha !== source.text.sha256) return invalid('params.ops[].anchor does not belong to the source’s reading projection', 'capture the passage again in the reader', 'anchor');
+  if (source.sha256 !== undefined && anchor.sourceSha !== source.sha256) return invalid('params.ops[].anchor does not belong to the source’s saved bytes', ANCHOR_HINT, 'anchor');
+  if (anchor.textSha !== source.text.sha256) return invalid('params.ops[].anchor does not belong to the source’s reading projection', ANCHOR_HINT, 'anchor');
   if (!validOptionalNote(op['note'])) return limitExceeded(`a source annotation note is limited to ${SOURCE_ANNOTATION_NOTE_MAX} characters`, 'shorten the note', 'note');
   if (op['tags'] !== undefined && !validTags(op['tags'])) return invalid(`source annotation tags are limited to ${SOURCE_ANNOTATION_TAGS_MAX} non-empty tags of ${SOURCE_ANNOTATION_TAG_MAX} characters`, 'shorten the tags', 'tags');
   return ok({
@@ -86,8 +89,8 @@ function validateUpdate(op: Record<string, unknown>, snapshot: ValidationSnapsho
   if (extra.length > 0) return invalid(`an update op does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only action, annotationId, note and tags', 'ops');
   const annotationId = requireNonBlankString(op, 'annotationId', { maxChars: 13 });
   if (!annotationId.ok) return annotationId;
-  if (!ANNOTATION_ID_PATTERN.test(annotationId.value)) return invalid(`params.ops[].annotationId "${annotationId.value}" is not an annotation id`, 'choose an annotation from the inspector', 'annotationId');
-  if (!sourcesOf(snapshot).annotations.some((annotation) => annotation.id === annotationId.value)) return notFound(`there is no source annotation "${annotationId.value}"`, 'choose an annotation from the inspector', 'annotationId');
+  if (!ANNOTATION_ID_PATTERN.test(annotationId.value)) return invalid(`params.ops[].annotationId "${annotationId.value}" is not an annotation id`, ANNOTATION_HINT, 'annotationId');
+  if (!sourcesOf(snapshot).annotations.some((annotation) => annotation.id === annotationId.value)) return notFound(`there is no source annotation "${annotationId.value}"`, ANNOTATION_HINT, 'annotationId');
   const note = op['note'];
   const tags = op['tags'];
   if (note === undefined && tags === undefined) return invalid('an update op changes neither note nor tags', 'pass note or tags', 'ops');
@@ -106,8 +109,8 @@ function validateDelete(op: Record<string, unknown>, snapshot: ValidationSnapsho
   if (extra.length > 0) return invalid(`a delete op does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only action and annotationId', 'ops');
   const annotationId = requireNonBlankString(op, 'annotationId', { maxChars: 13 });
   if (!annotationId.ok) return annotationId;
-  if (!ANNOTATION_ID_PATTERN.test(annotationId.value)) return invalid(`params.ops[].annotationId "${annotationId.value}" is not an annotation id`, 'choose an annotation from the inspector', 'annotationId');
-  if (!sourcesOf(snapshot).annotations.some((annotation) => annotation.id === annotationId.value)) return notFound(`there is no source annotation "${annotationId.value}"`, 'choose an annotation from the inspector', 'annotationId');
+  if (!ANNOTATION_ID_PATTERN.test(annotationId.value)) return invalid(`params.ops[].annotationId "${annotationId.value}" is not an annotation id`, ANNOTATION_HINT, 'annotationId');
+  if (!sourcesOf(snapshot).annotations.some((annotation) => annotation.id === annotationId.value)) return notFound(`there is no source annotation "${annotationId.value}"`, ANNOTATION_HINT, 'annotationId');
   return ok({ action: 'delete', annotationId: annotationId.value });
 }
 
@@ -159,8 +162,8 @@ const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
     if (!p.ok) return p;
     const sourceId = requireNonBlankString(p.value, 'sourceId', { maxChars: 13 });
     if (!sourceId.ok) return sourceId;
-    if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.sourceId "${sourceId.value}" is not a source id`, 'choose a source from the shelf', 'sourceId');
-    if (!sourcesOf(snapshot).sources.some((source) => source.id === sourceId.value)) return notFound(`there is no source "${sourceId.value}" on the shelf`, 'choose a source from the shelf', 'sourceId');
+    if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.sourceId "${sourceId.value}" is not a source id`, SOURCE_HINT, 'sourceId');
+    if (!sourcesOf(snapshot).sources.some((source) => source.id === sourceId.value)) return notFound(`there is no source "${sourceId.value}" on the shelf`, SOURCE_HINT, 'sourceId');
     const deleteCitations = p.value['deleteCitations'];
     if (deleteCitations !== undefined && typeof deleteCitations !== 'boolean') return invalid('params.deleteCitations must be a boolean', 'pass deleteCitations as true only when the citations may be deleted with the source', 'deleteCitations');
     const citations = sourcesOf(snapshot).annotations.filter((annotation) => annotation.sourceId === sourceId.value && annotation.kind === 'citation').length;

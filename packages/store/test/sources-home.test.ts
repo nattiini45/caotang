@@ -104,6 +104,21 @@ describe('the source artifact set in the runtime store', () => {
     expect(reread.sources?.sources[0]?.title).toBe('A paper');
   });
 
+  it('leaves the wholesale project write unchanged when the shelf cannot be saved', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    const before = fixtureProject();
+    await writeProjectState(store, before, { now: OPENED });
+    const foreign = new TextEncoder().encode('{"not":"caotang"}\n');
+    await writeSourceFile(store, PROJECT, 'sources.json', foreign);
+    const attempted = fixtureProject();
+    attempted.documents.get('n_7K2QX9M4A1')!.body = 'Replacement.';
+    attempted.sources = { version: 1, sources: [], annotations: [] };
+    await expect(writeProjectState(store, attempted, { now: LATER })).rejects.toMatchObject({ code: 'read-only' });
+    const reread = await readProjectState(store, PROJECT);
+    expect(reread.documents.get('n_7K2QX9M4A1')?.body).toBe('A scene.');
+    expect(await readSourceFile(store, PROJECT, 'sources.json')).toEqual(foreign);
+  });
+
   it('writes the shelf into a folder artifact through the unknown-preserving shelf save', async () => {
     const fs = new MemoryArtifactFs();
     const state = fixtureProject();

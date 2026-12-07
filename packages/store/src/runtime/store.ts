@@ -724,12 +724,18 @@ function openRuntimeConnection(
   });
 }
 
-function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, body: TransactionBody<T>): Promise<T> {
+function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, body: TransactionBody<T>, sourceArtifacts = false): Promise<T> {
   const minimum = manifest.formatVersion >= CODEX_TYPES_FORMAT_VERSION ? CODEX_TYPES_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_RELATIONS_FORMAT_VERSION ? CODEX_RELATIONS_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_REFERENCES_FORMAT_VERSION ? CODEX_REFERENCES_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_DETAILS_FORMAT_VERSION ? CODEX_DETAILS_RUNTIME_DB_VERSION : RUNTIME_DB_VERSION;
-  return transactionWithUpgrade(store, minimum, [PROJECT_STORE, DOCUMENT_STORE], body);
+  return transactionWithUpgrade(
+    store,
+    sourceArtifacts ? Math.max(minimum, SOURCE_ARTIFACTS_RUNTIME_DB_VERSION) : minimum,
+    sourceArtifacts ? [PROJECT_STORE, DOCUMENT_STORE, SOURCE_ARTIFACT_STORE] : [PROJECT_STORE, DOCUMENT_STORE],
+    body,
+    sourceArtifacts ? createSourceArtifactStore : undefined,
+  );
 }
 
 export function transactionWithUpgrade<T>(
@@ -1195,6 +1201,9 @@ export async function writeProjectState(
   const projectId = state.manifest.project.id;
   const storedAt = (options.now ?? new Date()).toISOString();
   const manifest = persistedManifest(state.manifest);
+  const sourceShelf = state.sources === undefined
+    ? undefined
+    : await (await import('../runtime-source-shelf.js')).plan(store, projectId, state.sources);
   const written = await writeProjectTransaction<WriteProjectStateResult>(
     store,
     manifest,
@@ -1268,14 +1277,17 @@ export async function writeProjectState(
             removed.push(row.id);
             documents.delete(documentKey(projectId, row.id));
           }
-          done({ removedDocumentIds: removed.sort() });
+          const finish = () => done({ removedDocumentIds: removed.sort() });
+          if (sourceShelf === undefined) {
+            finish();
+            return;
+          }
+          sourceShelf.apply(tx, projectId, finish, fail);
         });
       });
     },
+    state.sources !== undefined,
   );
-  if (state.sources !== undefined) {
-    await (await import('../runtime-source-shelf.js')).writeProjectSourceShelf(store, projectId, state.sources);
-  }
   return written;
 }
 
