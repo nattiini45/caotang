@@ -309,7 +309,7 @@ test('Home is on the wallpaper with its sections on paper, and every control on 
   await start(page);
   const home = page.locator('.home');
   const look = await home.evaluate((element) => getComputedStyle(element).backgroundImage);
-  expect(look).toMatch(/url\("?[^)]*wallpaper-light[^)]*\.svg"?\)/);
+  expect(look).toMatch(/url\("?[^)]*harbour-light[^)]*\.svg"?\)/);
 
   const sections = page.locator('.home > .home-head, .home > .home-section');
   expect(await sections.count()).toBeGreaterThanOrEqual(3);

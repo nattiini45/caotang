@@ -234,7 +234,8 @@ export default defineConfig(({ command, mode }) => ({
     devCsp(),
   ],
   ...(command === 'serve' ? { html: { cspNonce: DEV_NONCE } } : {}),
-  optimizeDeps: { include: ['@ui-sdk/react/agent', 'pdfjs-dist/build/pdf.min.mjs'] },
+  // Lazy-only entries Vite cannot see at start: a late discovery re-optimises and reloads the dev page mid-test.
+  optimizeDeps: { include: ['@ui-sdk/react/agent', '@ui-sdk/react/file-input', 'pdfjs-dist/build/pdf.min.mjs'] },
   // The import preview's reader Worker (import-preview/reader.worker.ts) is a same-origin module Worker (`worker-src 'self'`, no
   // `blob:`) and imports each reader on first use, so it needs ES format: 'iife' cannot code-split a worker's dynamic imports.
   worker: {
@@ -262,7 +263,7 @@ export default defineConfig(({ command, mode }) => ({
     outDir: mode === 'native-account' ? 'dist-account' : 'dist',
     // Modern's wallpaper is a hashed same-origin file, never a data: URL inlined into the stylesheet (modern-interface.md §5.3, §12):
     // it stays out of Modern's CSS budget and is cached on its own. Every other asset keeps Vite's default.
-    assetsInlineLimit: (file: string) => (/[\\/]shell[\\/]modern[\\/]wallpaper-[a-z]+\.svg$/.test(file) ? false : undefined),
+    assetsInlineLimit: (file: string) => (/[\\/]shell[\\/]modern[\\/]wallpapers[\\/][a-z]+-(?:light|dark)\.svg$/.test(file) ? false : undefined),
     sourcemap: mode === 'native-account' ? false : 'hidden',
     // Vite's own warning is turned down to the highest cap on the script's allow-list: tools/check-bundle-size.mjs is the gate.
     chunkSizeWarningLimit: Math.max(...Object.values(BUDGET.allow)) / 1000,

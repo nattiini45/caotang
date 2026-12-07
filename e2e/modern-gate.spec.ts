@@ -102,11 +102,11 @@ const SCHEMES = ['light', 'dark'] as const;
 const MATERIALS = ['glass', 'solid'] as const;
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-/** Every colour each scheme's wallpaper draws (its gradient stops, fills and strokes). */
+/** Every colour each scheme's built-in wallpapers draw (their gradient stops, fills and strokes). */
 const WALLPAPER: Readonly<Record<'light' | 'dark', readonly string[]>> = Object.fromEntries(
   SCHEMES.map((scheme) => [
     scheme,
-    [...new Set([...read(`../apps/desktop/src/components/shell/modern/wallpaper-${scheme}.svg`).matchAll(/#[0-9a-f]{6}\b/gi)].map((match) => match[0].toLowerCase()))],
+    [...new Set(['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'].flatMap((id) => [...read(`../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`).matchAll(/#[0-9a-f]{6}\b/gi)].map((match) => match[0].toLowerCase())))],
   ]),
 ) as Record<'light' | 'dark', string[]>;
 

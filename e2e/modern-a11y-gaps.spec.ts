@@ -27,14 +27,16 @@ test.use({ storageState: NO_PIN, viewport: { width: 1440, height: 900 } });
 const SCHEMES = ['light', 'dark'] as const;
 type Scheme = (typeof SCHEMES)[number];
 
-/** Every colour each scheme's wallpaper draws: the backdrop the glass is composited over (each taken as opaque, the worst case). */
+/** Every colour each scheme's built-in wallpapers draw: the backdrop the glass is composited over (each taken as opaque, the worst case). */
 const WALLPAPER: Readonly<Record<Scheme, readonly string[]>> = Object.fromEntries(
   SCHEMES.map((scheme) => [
     scheme,
     [
       ...new Set(
-        [...readFileSync(fileURLToPath(new URL(`../apps/desktop/src/components/shell/modern/wallpaper-${scheme}.svg`, import.meta.url)), 'utf8').matchAll(/#[0-9a-f]{6}\b/gi)].map((match) =>
-          match[0].toLowerCase(),
+        ['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'].flatMap((id) =>
+          [...readFileSync(fileURLToPath(new URL(`../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`, import.meta.url)), 'utf8').matchAll(/#[0-9a-f]{6}\b/gi)].map((match) =>
+            match[0].toLowerCase(),
+          ),
         ),
       ),
     ],

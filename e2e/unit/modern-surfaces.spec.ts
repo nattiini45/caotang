@@ -19,10 +19,12 @@ const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, 
 const SURFACES = read('../../apps/desktop/src/components/shell/modern/surfaces-modern.css');
 const MODERN = read('../../apps/desktop/src/tokens/modern.css');
 const CLASSIC = read('../../apps/desktop/src/tokens/classic.css');
-const WALLPAPER = {
-  light: read('../../apps/desktop/src/components/shell/modern/wallpaper-light.svg'),
-  dark: read('../../apps/desktop/src/components/shell/modern/wallpaper-dark.svg'),
-} as const;
+/** Every built-in wallpaper (app/wallpaper.ts), each scheme's SVGs read together: the gate holds over all of their colours. */
+const BUILT_INS = ['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'] as const;
+const WALLPAPER_FILES = Object.fromEntries(
+  (['light', 'dark'] as const).map((scheme) => [scheme, BUILT_INS.map((id) => read(`../../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`))]),
+) as Record<'light' | 'dark', string[]>;
+const WALLPAPER = { light: WALLPAPER_FILES.light.join('\n'), dark: WALLPAPER_FILES.dark.join('\n') } as const;
 
 function bodyOf(css: string, marker: string): string {
   const start = css.indexOf(marker);

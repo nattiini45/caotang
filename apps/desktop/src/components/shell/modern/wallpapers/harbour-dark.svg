@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
-<!-- Caotang's Modern wallpaper, dark (night harbour; modern-interface.md §5.3). Decorative, drawn once, never animated. -->
+<!-- Caotang’s Modern wallpaper "Harbour", dark (night harbour; modern-interface.md §5.3). Decorative, drawn once, never animated. -->
 <defs>
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1440"/><stop offset=".36" stop-color="#2b1d5a"/><stop offset=".58" stop-color="#4b2463"/><stop offset=".78" stop-color="#183a64"/><stop offset="1" stop-color="#0d5a63"/></linearGradient>
 <radialGradient id="sun"><stop offset="0" stop-color="#fff4d6"/><stop offset=".55" stop-color="#e8c27a" stop-opacity=".9"/><stop offset="1" stop-color="#e8c27a" stop-opacity="0"/></radialGradient>

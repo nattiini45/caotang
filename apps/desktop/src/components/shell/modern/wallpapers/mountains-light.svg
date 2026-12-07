@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+<!-- Caotang's Modern wallpaper "Mountains", light (misty ink ridges at morning, a thatched hut; modern-interface.md §5.3). Decorative, drawn once, never animated. -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6ece0"/><stop offset="0.45" stop-color="#f3d9c8"/><stop offset="0.75" stop-color="#d9dcec"/><stop offset="1" stop-color="#c7d8e6"/></linearGradient>
+<radialGradient id="sun"><stop offset="0" stop-color="#fff6e0"/><stop offset="0.5" stop-color="#ffd9a8" stop-opacity="0.8"/><stop offset="1" stop-color="#ffd9a8" stop-opacity="0"/></radialGradient>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
+<filter id="mist" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect width="1440" height="900" fill="url(#sky)"/>
+<g filter="url(#soft)" opacity=".7"><circle cx="1200" cy="180" r="260" fill="#f5b8a8"/><circle cx="160" cy="300" r="240" fill="#b8c4f0" opacity=".7"/></g>
+<circle cx="1050" cy="260" r="170" fill="url(#sun)"/><circle cx="1050" cy="260" r="54" fill="#fff6e0" opacity=".95"/>
+<path d="M-240 900 L-240 430 C-200 421 -80 382 0 376 C80 370 160 385 240 393 C320 401 400 436 480 425 C560 414 640 334 720 327 C800 320 880 374 960 381 C1040 388 1120 369 1200 368 C1280 367 1360 373 1440 374 C1520 375 1640 373 1680 373 L1680 900 Z" fill="#a9b4cf" opacity=".55"/>
+<rect y="500" width="1440" height="90" fill="#ffffff" opacity=".45" filter="url(#mist)"/>
+<path d="M-240 900 L-240 542 C-200 542 -80 547 0 540 C80 533 160 510 240 500 C320 490 400 479 480 481 C560 483 640 505 720 514 C800 524 880 535 960 538 C1040 541 1120 544 1200 533 C1280 522 1360 483 1440 473 C1520 463 1640 472 1680 472 L1680 900 Z" fill="#8d9bbd" opacity=".7"/>
+<rect y="640" width="1440" height="70" fill="#ffffff" opacity=".4" filter="url(#mist)"/>
+<path d="M-240 900 L-240 670 C-200 657 -80 606 0 592 C80 578 160 586 240 584 C320 583 400 579 480 583 C560 587 640 593 720 606 C800 619 880 662 960 661 C1040 661 1120 603 1200 603 C1280 603 1360 650 1440 659 C1520 668 1640 658 1680 658 L1680 900 Z" fill="#7787ab" opacity=".85"/>
+<g fill="#5d5a78" opacity=".8"><path d="M262 712 h76 v40 h-76 z"/><path d="M246 716 C262 700 280 682 300 676 C320 682 338 700 354 716 Z"/></g><rect x="292" y="726" width="16" height="26" rx="2" fill="#c7d8e6" opacity=".8"/>
+<path d="M-240 900 L-240 782 C-200 776 -80 750 0 745 C80 740 160 751 240 754 C320 757 400 759 480 762 C560 765 640 772 720 774 C800 776 880 776 960 774 C1040 772 1120 766 1200 762 C1280 758 1360 752 1440 750 C1520 748 1640 749 1680 749 L1680 900 Z" fill="#6f86a4"/>
+</svg>

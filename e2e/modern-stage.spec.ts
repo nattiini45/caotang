@@ -115,7 +115,7 @@ test('choosing Modern shows the stage, the wallpaper and one page of paper with 
   const wallpaper = page.getByTestId('modern-wallpaper');
   await expect(wallpaper).toHaveAttribute('aria-hidden', 'true');
   const wall = await look(page, '[data-testid="modern-wallpaper"]');
-  expect(wall.backgroundImage).toMatch(/url\("?[^)]*wallpaper-light[^)]*\.svg"?\)/);
+  expect(wall.backgroundImage).toMatch(/url\("?[^)]*harbour-light[^)]*\.svg"?\)/);
   expect(wall.backgroundImage).not.toContain('data:');
 
   // The page: a main named by the project, paper (opaque, unblurred), 36 px corners, holding today's centre content.

@@ -27,8 +27,8 @@ const out = resolve(root, outArg >= 0 && args[outArg + 1] ? args[outArg + 1] : '
 const STATIC = ['landing.css', 'llms.txt', 'robots.txt', 'sitemap.xml', 'favicon.svg'];
 /** Files taken from the app so the page and the product it opens never drift apart: Modern's harbour wallpapers. */
 const FROM_APP = {
-  'wallpaper-light.svg': 'apps/desktop/src/components/shell/modern/wallpaper-light.svg',
-  'wallpaper-dark.svg': 'apps/desktop/src/components/shell/modern/wallpaper-dark.svg',
+  'wallpaper-light.svg': 'apps/desktop/src/components/shell/modern/wallpapers/harbour-light.svg',
+  'wallpaper-dark.svg': 'apps/desktop/src/components/shell/modern/wallpapers/harbour-dark.svg',
 };
 
 function fail(message) {
