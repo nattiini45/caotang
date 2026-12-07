@@ -1187,7 +1187,7 @@ export interface WriteProjectStateResult {
  * reported. Anything else would resurrect a document the author deleted the
  * next time the project was exported.
  */
-export function writeProjectState(
+export async function writeProjectState(
   store: RuntimeStore,
   state: ProjectState,
   options: { now?: Date; expected?: ProjectState; expectedCoherence?: string | null; coherence?: string } = {},
@@ -1195,7 +1195,7 @@ export function writeProjectState(
   const projectId = state.manifest.project.id;
   const storedAt = (options.now ?? new Date()).toISOString();
   const manifest = persistedManifest(state.manifest);
-  return writeProjectTransaction<WriteProjectStateResult>(
+  const written = await writeProjectTransaction<WriteProjectStateResult>(
     store,
     manifest,
     (tx, done, fail) => {
@@ -1273,6 +1273,10 @@ export function writeProjectState(
       });
     },
   );
+  if (state.sources !== undefined) {
+    await (await import('../runtime-source-shelf.js')).writeProjectSourceShelf(store, projectId, state.sources);
+  }
+  return written;
 }
 
 /**

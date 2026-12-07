@@ -48,6 +48,7 @@ import {
   createUndoStore,
   createViewState,
   execute,
+  executeAsync,
   type ActivityEntry,
   type ActivityLog,
   type BusContext,
@@ -89,6 +90,7 @@ const PICTURE_TWO = 'a_3W8RN2TQ6C';
 const LINK_ONE = 'l_7K2QX9M4A1';
 const LINK_TWO = 'l_3W8RN2TQ6C';
 const LINK_PARAGRAPH = 'l_PARAGRAPH0';
+const SOURCE_ID = 's_7K2QX9M4A1';
 
 function pictureRecord(id: string): NonNullable<ProjectState['manifest']['assets']>[number] {
   return { id, file: `${id}.png`, mime: 'image/png', sha256: id.slice(2).toLowerCase().padEnd(64, '0'), bytes: 1024, createdAt: OPENED.toISOString() };
@@ -104,7 +106,7 @@ interface Harness {
   readonly bus: BusContext<ProjectState>;
   readonly log: ActivityLog;
   readonly notified: ExecutionOutcome[];
-  run(command: Command): ExecutionOutcome;
+  run(command: Command): Promise<ExecutionOutcome>;
   /** The single row the command wrote. */
   row(name: CommandName): ActivityEntry;
 }
@@ -129,8 +131,8 @@ function harnessOver(state: ProjectState): Harness {
     bus,
     log,
     notified,
-    run(command) {
-      const result = execute(command, bus, registry);
+    async run(command) {
+      const result = await executeAsync(command, bus, registry);
       if (!result.ok) throw new Error(`${command.name} was refused: ${result.error.message}`);
       return result.value;
     },
@@ -189,6 +191,8 @@ interface Case {
   readonly picture?: boolean;
   /** The case needs a hall in the manifest: `hall.clear` refuses a project that has neither of the keys it clears. */
   readonly hall?: boolean;
+  /** The case needs one PDF source with a reading projection on the shelf. */
+  readonly source?: boolean;
 }
 
 /** The finding the coherence cases act on: one open finding that quotes the storm scene. */
@@ -661,6 +665,27 @@ const CASES: readonly Case[] = [
     titles: ['Marta (wiki)'],
     digestMentions: 'imported 1 codex entry and 1 research page',
   },
+  {
+    name: 'source.annotate',
+    params: {
+      ops: [{
+        action: 'create',
+        sourceId: SOURCE_ID,
+        kind: 'highlight',
+        anchor: { address: { page: 0 }, from: 4, to: 9, exact: 'ferry', prefix: 'The ', suffix: ' came', sourceSha: 'a'.repeat(64), textSha: 'b'.repeat(64) },
+      }],
+    },
+    titles: [],
+    digestMentions: 'changed source annotations',
+    source: true,
+  },
+  {
+    name: 'source.delete',
+    params: { sourceId: SOURCE_ID },
+    titles: [],
+    digestMentions: 'deleted the source "Crossing notes"',
+    source: true,
+  },
 ];
 
 describe('§8 — the activity row for every shipped store apply', () => {
@@ -719,7 +744,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
   });
 
   for (const testCase of CASES) {
-    it(`${testCase.name} writes §8's row, with human titles and a digest that says what changed`, () => {
+    it(`${testCase.name} writes §8's row, with human titles and a digest that says what changed`, async () => {
       const state = fixture();
       if (testCase.coherence === true) state.coherence = coherenceWithFinding();
       if (testCase.skill === true) state.skills.set('close-third', [{ path: 'SKILL.md', bytes: new TextEncoder().encode(['---', 'name: close-third', 'description: d', '---', 'Body', ''].join('\n')) }]);
@@ -753,6 +778,24 @@ describe('§8 — the activity row for every shipped store apply', () => {
           });
         }
       }
+      if (testCase.source === true) {
+        state.sources = {
+          version: 1,
+          sources: [{
+            id: SOURCE_ID,
+            kind: 'pdf',
+            title: 'Crossing notes',
+            origin: { importedAt: OPENED.toISOString(), via: 'file' },
+            file: `sources/${SOURCE_ID}.pdf`,
+            sha256: 'a'.repeat(64),
+            bytes: 1024,
+            text: { extractor: 'pdfjs', sha256: 'b'.repeat(64), extractedAt: OPENED.toISOString(), pages: 1 },
+            addedAt: OPENED.toISOString(),
+            updatedAt: OPENED.toISOString(),
+          }],
+          annotations: [],
+        };
+      }
       if (testCase.comic === true) {
         const book = addNode(state, { parentId: CHAPTER_ONE, title: 'Issue One', kind: 'comic', now: OPENED, id: BOOK });
         book.comic = structuredClone(BOOK_SETTINGS);
@@ -776,7 +819,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
         addDocument(state, { parentId: SHOW, title: 'Episode 12', kind: 'av-script', body: '## Open\nHOST: Hi.\n', now: OPENED, id: EPISODE });
       }
       const h = harnessOver(state);
-      h.run(cmd(testCase.name, testCase.params));
+      await h.run(cmd(testCase.name, testCase.params));
 
       const row = h.row(testCase.name);
 
@@ -799,9 +842,9 @@ describe('§8 — the activity row for every shipped store apply', () => {
       expect(h.notified.at(-1)?.affected).toBe(row.affected);
     });
   }
-  it('a codex.upsert that attaches nothing reports no affected node, and says so in the digest', () => {
+  it('a codex.upsert that attaches nothing reports no affected node, and says so in the digest', async () => {
     const h = harnessOver(fixture());
-    h.run(
+    await h.run(
       cmd('codex.upsert', {
         entries: [{ action: 'create', name: 'Marta', type: 'character', description: 'The keeper.' }],
       }),
@@ -813,10 +856,10 @@ describe('§8 — the activity row for every shipped store apply', () => {
     expect(h.row('codex.upsert').affected).toEqual([]);
   });
 
-  it('a setMeta whose keywords were all already present says unchanged rather than claiming an addition', () => {
+  it('a setMeta whose keywords were all already present says unchanged rather than claiming an addition', async () => {
     const h = harnessOver(fixture());
     // 'sea' is on the fixture node already, so this command writes nothing.
-    h.run(cmd('binder.setMeta', { nodeId: LANDING, patch: { keywords_add: ['sea'] } }));
+    await h.run(cmd('binder.setMeta', { nodeId: LANDING, patch: { keywords_add: ['sea'] } }));
     const row = h.row('binder.setMeta');
     // The reachable-empty branch: §9 admits this command, and a digest built from
     // the keys it was handed would claim a keyword was added. The wording is the
@@ -827,14 +870,14 @@ describe('§8 — the activity row for every shipped store apply', () => {
     expect(row.affected.map((a) => a.title)).toEqual(['The Landing']);
   });
 
-  it('codex.attach reports the delta, not the request: a re-attach lists no node', () => {
+  it('codex.attach reports the delta, not the request: a re-attach lists no node', async () => {
     const h = harnessOver(fixture());
-    h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
+    await h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
     // The same command again: the id is already attached, so nothing changed and
     // §3 has nothing to re-render. The entry's attachment list is unchanged, and
     // listing it would tell every subscriber to re-render a node that looks the
     // same — the "the delta, not the request" rule, asserted where it bites.
-    h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
+    await h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
     const rows = h.log.entries().filter((entry) => entry.command === 'codex.attach');
     expect(rows).toHaveLength(2);
     expect(rows[0]!.affected.map((a) => a.nodeId)).toEqual([LANDING]);
@@ -842,9 +885,9 @@ describe('§8 — the activity row for every shipped store apply', () => {
     expect(rows[1]!.summary).toContain('as it was');
   });
 
-  it('every row carries source: native, and none carries a tokensSpent', () => {
+  it('every row carries source: native, and none carries a tokensSpent', async () => {
     const h = harnessOver(fixture());
-    h.run(cmd('notes.set', { nodeId: STORM, notes: 'Rain all night.' }));
+    await h.run(cmd('notes.set', { nodeId: STORM, notes: 'Rain all night.' }));
     const row = h.row('notes.set');
     // §8 reserves 'mcp' for the v0.2 client and says "default 'native'". Stamped,
     // so a reader never infers it from the absence of a tag.

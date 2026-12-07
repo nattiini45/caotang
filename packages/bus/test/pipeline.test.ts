@@ -1159,10 +1159,10 @@ describe('the three view commands, through the shipped registry with no fakes', 
     // the set above is not "everything that happens to have a descriptor". The count below is the five view
     // names; the total is asserted further down, and `test/registry.test.ts` holds the names §9 does not tabulate.
     expect(withApply.length).toBe(5);
-    // The count itself is `test/registry.test.ts`'s job: it reads §9's 87 rows back out of the spec (89 names, because the view row
+    // The count itself is `test/registry.test.ts`'s job: it reads §9's 89 rows back out of the spec (91 names, because the view row
     // names three) and holds `COMMAND_NAMES` to them, so a name added without its row fails there rather than here. This is the
     // total, asserted once so a change to `COMMAND_NAMES` is never silent about its size.
-    expect(COMMAND_NAMES.length).toBe(89);
+    expect(COMMAND_NAMES.length).toBe(91);
   });
 
   it('an agent may emit a view command, and it is granted as a read', () => {

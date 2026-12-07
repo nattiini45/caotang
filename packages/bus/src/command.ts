@@ -59,6 +59,7 @@ import type { ScriptSetEpisodeMetaParams, ScriptSetShowMetaParams } from './desc
 import type { RecipeScriptFont, SceneNumbersOption } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
 import type { MacroDraft } from './macro-rules.js';
+import type { SourceAnnotateParams, SourceDeleteParams } from './descriptors-sources.js';
 
 /**
  * §9's closed v0.1 registry, in the order the spec tabulates it.
@@ -204,6 +205,11 @@ export const COMMAND_NAMES = [
   'asset.sweep',
   'asset.relink',
   'asset.storeWorkingCopies',
+  // The source shelf's metadata commands (sources-and-evidence.md §2.4): annotations are created, edited and removed in one
+  // batchable shape, and a source record is deleted with its annotations. Bytes and projections are artifact files; these
+  // params never carry them. Their descriptors are descriptors-sources.ts, the applies the store's (commands-sources.ts).
+  'source.annotate',
+  'source.delete',
   // The comic track's seven commands (comics.md §3.2): a book, its settings, a page's whole value, the optional script link,
   // the script written from the pages, and the script-to-pages derive and lettering writes. Their descriptors are
   // descriptors-comic.ts, the applies the store's (commands-comic.ts).
@@ -421,6 +427,24 @@ export interface ValidationSnapshot {
   readonly skills?: ReadonlyMap<string, readonly ValidationSkillFile[]>;
   /** The agent's files (project-format.md §1): CAOTANG.md and the memory notes. Additive — absent means none. */
   readonly agentFiles?: ValidationAgentFiles;
+  /** The source shelf's metadata, when the project holds one. Kept structural so the bus need not depend on the shelf package. */
+  readonly sources?: {
+    readonly sources: readonly {
+      readonly id: string;
+      readonly kind: string;
+      readonly title: string;
+      readonly file?: string;
+      readonly sha256?: string;
+      readonly text?: { readonly sha256: string };
+    }[];
+    readonly annotations: readonly {
+      readonly id: string;
+      readonly sourceId: string;
+      readonly kind: string;
+      readonly note?: string;
+      readonly tags?: readonly string[];
+    }[];
+  };
 }
 
 /** The agent's files as a validate reads them. */
@@ -757,6 +781,8 @@ export interface CommandParams {
   'asset.sweep': AssetSweepParams;
   'asset.relink': AssetRelinkParams;
   'asset.storeWorkingCopies': AssetStoreWorkingCopiesParams;
+  'source.annotate': SourceAnnotateParams;
+  'source.delete': SourceDeleteParams;
   'comic.createBook': ComicCreateBookParams;
   'comic.setBook': ComicSetBookParams;
   'comic.setPage': ComicSetPageParams;

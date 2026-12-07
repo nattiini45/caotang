@@ -463,6 +463,11 @@ export async function writeProject(
   // 2e. The agent's files (agent-files-fs.ts): CAOTANG.md and memory/. Changed-only, and nothing is created for a project that has none.
   await writeAgentFiles(fs, state.agentFiles, { guard, written: report.written, pruned: report.pruned, newline });
 
+  // 2f. The source shelf's metadata (sources-and-evidence.md §2.2). Originals and projections are immutable artifact files.
+  if (state.sources !== undefined) {
+    await (await import('./project-source-shelf.js')).writeProjectSourceShelfFolder(fs, state.sources, guard, report);
+  }
+
   // 3. `.gitignore` — only in a folder that is already a git working tree (a `.git`
   //    directory or file at the root), and only when absent. A plain folder gets none.
   //    An existing one is the author's file, and silently replacing it is the one

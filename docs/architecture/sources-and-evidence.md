@@ -72,6 +72,7 @@ The rules that make both files safe to add, and the ones the slices must keep:
 - **The folder digest and the save guard cover both files**, so a `sources.json` another program changed since the load is a refused save, exactly as a changed `caotang.json` is.
 - **The project zip carries the live shelf and artifacts** at the zip root (`exportProjectZip`, `packages/store/src/zip.ts`), beside `coherence.json` and `tasks.json`: `sources.json` byte-for-byte as text and every `sources/<id>.*` original or projection byte-for-byte. The `.bak.N` generations and kept corrupt copies are local recovery files and stay out of a bundle, as the manifest's snapshots do. Another file under `sources/` is foreign rather than a source artifact; it is preserved in place but is not a bundle artifact.
 - **A browser project keeps the same artifact set in its runtime store** as bytes: `sources.json`, its recovery generations and the flat `sources/` originals and projections. The runtime store is the browser project's home and a folder project's mirror, not a second truth; byte identity is evidence, and browser storage quota is the meter where no folder disk exists.
+- **Only the metadata becomes project state.** A load reads `sources.json` into the state's records and annotations so command validation and the shelf list can use them; original bytes and reading projections stay artifact files and are never copied into the state. A save writes the metadata through the shelf's own unknown-preserving save and rotation, never by serializing the state straight over the file.
 
 `research.json` is separate from `sources.json` for one measured reason: the shelf is read on load (the shelf list, the pin picker, the `@` completion list) and records are not. Splitting keeps the load path small as a hired-out thesis accumulates fifty saved answers.
 
@@ -268,14 +269,14 @@ The same picker answers the manuscript's question "which passage does this citat
 
 ### 5.4 When a source changes under a citation
 
-- **A cited source is not deleted by accident.** Deleting a source that a record cites is refused, listing the records (`asset.delete`'s typed-use rule). The writer can delete the citations with it in one command, or keep the source.
+- **A cited source is not deleted by accident.** Deleting a source that a record cites is refused, listing the records (`asset.delete`'s typed-use rule). Before the research record exists, the same rule applies to citation annotations on the shelf: `source.delete` is refused while one exists unless `deleteCitations: true`, and the refusal names their count. The writer can delete the citations with it in one command, or keep the source.
 - **A changed file** (a re-import with different bytes) is a new source; the old one stays, its annotations and citations with it (§2.6).
 - **A re-extraction** (`source.retext`) re-verifies every annotation and citation first and shows the count that would change status before it writes; a citation that would become `drifted` keeps its old range and the run proceeds only on the writer's confirmation.
 - **A project opened on a machine without the file** (a folder project whose `sources/` is not there, a partially-copied zip): the record loads, the reader says "The file for this source is not in the project.", and its citations stay `missing` with their stored quotes — so the writer still sees what was cited, which is the point of storing the quote.
 
 ### 5.5 Annotations
 
-A highlight or a note is a `SourceAnnotation`, written by `source.annotate` (create, update, delete; one undo step per call, one undo group for a batch):
+A highlight or a note is a `SourceAnnotation`, written by `source.annotate` (create, update, delete; one undo step per call, one undo group for a batch). The command's params are `{ops}`: a non-empty list of at most 50 operations, each `{action: 'create', sourceId, kind, anchor, note?, tags?}`, `{action: 'update', annotationId, note?, tags?}` or `{action: 'delete', annotationId}`. In an update, `null` clears `note` or `tags`; an absent field is unchanged. A create needs a source with a reading projection, because a scan has no passage to anchor. Its anchor's `textSha` is the projection's current hash, and its `sourceSha` agrees with the saved-bytes hash the record carries; a mismatch is refused rather than stored as evidence of another projection. The startup descriptor closes the envelope, and the lazy apply re-runs the full pure validator before its first write (command-bus.md §2), so the schema's size stays out of the first load without letting a bad batch mutate the shelf.
 
 ```ts
 SourceAnnotation {

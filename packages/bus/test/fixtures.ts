@@ -65,6 +65,8 @@ export function makeSnapshot(overrides: {
   agentFiles?: ValidationAgentFiles;
   /** The hall the project chose (halls.md §4.1), for `hall.clear`'s refusal of a project that has none. Absent means no hall. */
   hall?: { readonly id: string; readonly version: number; readonly starter?: string };
+  /** The source shelf's records and annotations, for the `source.*` rows. Absent means no shelf. */
+  sources?: NonNullable<ValidationSnapshot['sources']>;
 } = {}): ValidationSnapshot {
   const tree =
     overrides.tree ??
@@ -111,6 +113,7 @@ export function makeSnapshot(overrides: {
     documents,
     ...(overrides.coherence === undefined ? {} : { coherence: overrides.coherence }),
     ...(overrides.agentFiles === undefined ? {} : { agentFiles: overrides.agentFiles }),
+    ...(overrides.sources === undefined ? {} : { sources: overrides.sources }),
     ...(overrides.skills === undefined
       ? {}
       : { skills: new Map(Object.entries(overrides.skills).map(([folder, files]) => [folder, files.map((f) => ({ path: f.path, bytes: { length: f.length } }))])) }),

@@ -18,9 +18,18 @@ export async function bundleWorkSource(file: URL, names: readonly string[], over
         return sources.get(id);
       },
     }],
-    build: { write: false, minify: false, lib: { entry: 'measured-work-entry', formats: ['cjs'] } },
+    build: {
+      write: false,
+      minify: false,
+      lib: { entry: 'measured-work-entry', formats: ['cjs'] },
+      rolldownOptions: { output: { codeSplitting: false } },
+    },
   });
-  const output = [result].flat().flatMap((build) => 'output' in build ? build.output : []);
+  const built = [result].flat().flatMap((build) => 'output' in build ? build.output : []);
+  // An unreachable dynamic import can leave an unreferenced zero-export facade behind; that empty facade is not another source bundle.
+  const output = built.filter((candidate) => !(candidate.type === 'chunk'
+    && !candidate.isEntry && !candidate.isDynamicEntry && candidate.facadeModuleId === null && candidate.exports.length === 0
+    && !built.some((other) => other !== candidate && other.type === 'chunk' && [...other.imports, ...other.dynamicImports].includes(candidate.fileName))));
   if (output.length !== 1 || output[0]?.type !== 'chunk' || output[0].imports.length !== 0 || output[0].dynamicImports.length !== 0) {
     throw new Error('The work counter needs one self-contained source bundle');
   }
