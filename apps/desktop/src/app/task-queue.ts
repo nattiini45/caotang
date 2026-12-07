@@ -400,12 +400,27 @@ export class TaskQueue {
     await this.update(id, { steps: [...task.steps, ...steps.map((step) => structuredClone(step))] });
   }
 
-  /** Moves an unattended task along its machine: the run drives it, in the pump's place. Unknown transitions are the machine's own no-ops. */
+  /**
+   * Moves an unattended task along its machine: the run drives it, in the pump's place. Unlike the pump's own
+   * tasks it is never the active entry, so the transient phases (starting, cancelling) are stepped through, not
+   * held: the machine is followed transition by transition and every landing state is persisted.
+   */
   async advanceUnattended(id: string, event: TaskStatusEvent): Promise<void> {
     const task = this.find(id);
     if (task?.kind !== 'unattended') return;
-    await this.move(id, event);
+    // The machine is followed transition by transition. Transient phases never persist — they belong to the
+    // pump's active entry, which an unattended task never is — so they are tracked here for the chain's sake:
+    // pump lands on starting, and the agent-ready that follows leaves it for running, which does persist.
+    const from = this.unattendedPhases.get(id) ?? task.status;
+    if (!canMove(taskStatusTable, from, event)) return;
+    const to = taskStatusTable.on[from][event]?.[0];
+    if (to === undefined) return;
+    this.unattendedPhases.set(id, to);
+    if (to === 'starting' || to === 'cancelling') return;
+    await this.update(id, { status: to });
   }
+
+  private readonly unattendedPhases = new Map<string, TaskQueueStatus>();
 
   private async update(id: string, patch: Partial<Omit<TaskRecord, 'id' | 'projectId'>>): Promise<TaskRecord | undefined> {
     const task = this.find(id);
