@@ -20,10 +20,12 @@ import { expect, test } from '@playwright/test';
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const MODERN = read('../../apps/desktop/src/tokens/modern.css');
 const CLASSIC = read('../../apps/desktop/src/tokens/classic.css');
-const WALLPAPER = {
-  light: read('../../apps/desktop/src/components/shell/modern/wallpaper-light.svg'),
-  dark: read('../../apps/desktop/src/components/shell/modern/wallpaper-dark.svg'),
-} as const;
+/** Every built-in wallpaper (app/wallpaper.ts), each scheme's SVGs read together: the gate holds over all of their colours. */
+const BUILT_INS = ['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'] as const;
+const WALLPAPER_FILES = Object.fromEntries(
+  (['light', 'dark'] as const).map((scheme) => [scheme, BUILT_INS.map((id) => read(`../../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`))]),
+) as Record<'light' | 'dark', string[]>;
+const WALLPAPER = { light: WALLPAPER_FILES.light.join('\n'), dark: WALLPAPER_FILES.dark.join('\n') } as const;
 
 /** The body of the first rule whose selector text is `marker`, from its opening brace to the matching close. */
 function bodyOf(css: string, marker: string): string {
@@ -52,7 +54,9 @@ function declared(block: string): Map<string, string> {
 }
 
 const PREFIX = ":root[data-shell='modern']";
-const base = declared(bodyOf(MODERN, `\n${PREFIX} {`));
+// The harbour is the wallpaper `--wp-light` and `--wp-dark` name when no other is chosen (wallpapers.css).
+const WALLPAPERS_CSS = read('../../apps/desktop/src/components/shell/modern/wallpapers.css');
+const base = new Map([...declared(bodyOf(MODERN, `\n${PREFIX} {`)), ...declared(bodyOf(WALLPAPERS_CSS, `\n${PREFIX},`))]);
 const light = declared(bodyOf(MODERN, `${PREFIX}:not([data-theme='dark']) {`));
 const systemDark = declared(bodyOf(MODERN, `${PREFIX}:not([data-theme='light']) {`));
 const chosenDark = declared(bodyOf(MODERN, `${PREFIX}[data-theme='dark'] {`));
@@ -234,12 +238,13 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('the wallpaper is a light and a dark SVG with no script, no link out and no embedded image', () => {
+test('every built-in wallpaper is a light and a dark SVG with no script, no link out and no embedded image', () => {
   for (const scheme of ['light', 'dark'] as const) {
-    const svg = WALLPAPER[scheme];
-    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
-    expect(svg).not.toMatch(/<script|<foreignObject|href=|<image/i);
-    expect(svg.length).toBeLessThan(40_000);
-    expect(wallpaperColours(scheme).length).toBeGreaterThan(8);
+    for (const svg of WALLPAPER_FILES[scheme]) {
+      expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+      expect(svg).not.toMatch(/<script|<foreignObject|href=|<image/i);
+      expect(svg.length).toBeLessThan(40_000);
+      expect(new Set(svg.match(/#[0-9a-f]{6}\b/gi)).size).toBeGreaterThan(8);
+    }
   }
 });

@@ -132,7 +132,7 @@
   --m-glow: 0 0 10px rgba(255, 255, 255, 0.55);
   --m-lift: 0 1px 1px rgba(40, 20, 60, 0.06), 0 10px 24px -6px rgba(60, 30, 80, 0.22), 0 30px 60px -20px rgba(60, 30, 80, 0.28);
   --m-page-shadow: 0 2px 4px rgba(60, 30, 40, 0.05), 0 24px 50px -18px rgba(80, 40, 70, 0.3), 0 60px 120px -40px rgba(80, 40, 90, 0.35);
-  --m-wallpaper: url('../components/shell/modern/wallpaper-light.svg');
+  --m-wallpaper: var(--wp-light);
 }
 
 /* 2b. Dark (night harbour): the system's dark scheme while no theme is chosen. */
@@ -166,7 +166,7 @@
     --m-glow: 0 0 10px rgba(10, 8, 20, 0.6);
     --m-lift: 0 1px 1px rgba(0, 0, 0, 0.3), 0 10px 24px -6px rgba(0, 0, 0, 0.5), 0 30px 60px -20px rgba(0, 0, 0, 0.6);
     --m-page-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 24px 50px -18px rgba(0, 0, 0, 0.6), 0 60px 120px -40px rgba(0, 0, 0, 0.7);
-    --m-wallpaper: url('../components/shell/modern/wallpaper-dark.svg');
+    --m-wallpaper: var(--wp-dark);
   }
 }
 
@@ -200,7 +200,7 @@
   --m-glow: 0 0 10px rgba(10, 8, 20, 0.6);
   --m-lift: 0 1px 1px rgba(0, 0, 0, 0.3), 0 10px 24px -6px rgba(0, 0, 0, 0.5), 0 30px 60px -20px rgba(0, 0, 0, 0.6);
   --m-page-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 24px 50px -18px rgba(0, 0, 0, 0.6), 0 60px 120px -40px rgba(0, 0, 0, 0.7);
-  --m-wallpaper: url('../components/shell/modern/wallpaper-dark.svg');
+  --m-wallpaper: var(--wp-dark);
 }
 
 /* 3a. Reduced transparency, from the system: every glass an opaque surface, no blur, no rim, no glow. */

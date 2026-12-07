@@ -8,7 +8,7 @@
  */
 /* lingui-set comment="Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size" */
 
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, lazy, Suspense } from 'react';
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg, plural, t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -82,6 +82,9 @@ import { probeFailureMessage } from './provider-probe-message.js';
 export { settingsCatalogueReady } from './settings-catalogue.js';
 
 /** A message beside a form: inline, next to what it is about, and never a toast alone. */
+// Modern's wallpaper choice names the wallpaper assets, so it loads only while Modern is chosen (modern-interface.md §5.3).
+const WallpaperSettings = lazy(() => import('./WallpaperSettings.js').then((module) => ({ default: module.WallpaperSettings })));
+
 interface FormFeedback {
   readonly text: string;
   readonly tone: 'info' | 'error';
@@ -1239,6 +1242,7 @@ function AppearanceSection({ services }: { readonly services: AppServices }): Re
           </p>
         </fieldset>
       ) : null}
+      {shell === 'modern' ? <Suspense fallback={null}><WallpaperSettings /></Suspense> : null}
 
       <fieldset className="settings-radios" data-testid="interface-language">
         <legend>{t`Interface language`}</legend>

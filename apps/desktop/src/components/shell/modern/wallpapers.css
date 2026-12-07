@@ -1,0 +1,64 @@
+/*
+ * Modern's wallpapers (modern-interface.md §5.3): the built-in light and dark pairs, and a picture of the writer's own. The scheme
+ * blocks of tokens/modern.css set --m-wallpaper to --wp-light or --wp-dark; each built-in names its assets only here, under its own
+ * `data-wallpaper` (app/wallpaper.ts), so the browser fetches only the chosen one. A picture is a blob URL in --wp-picture, and its
+ * scrim, thick glass and frost take the densities app/wallpaper-glass.ts measured for it, in --wp-<material>-<scheme>; without a
+ * measurement they are solid.
+ */
+
+:root[data-shell='modern'],
+:root[data-shell='modern'][data-wallpaper='harbour'] {
+  --wp-light: url('./wallpapers/harbour-light.svg');
+  --wp-dark: url('./wallpapers/harbour-dark.svg');
+}
+
+:root[data-shell='modern'][data-wallpaper='mountains'] {
+  --wp-light: url('./wallpapers/mountains-light.svg');
+  --wp-dark: url('./wallpapers/mountains-dark.svg');
+}
+
+:root[data-shell='modern'][data-wallpaper='dunes'] {
+  --wp-light: url('./wallpapers/dunes-light.svg');
+  --wp-dark: url('./wallpapers/dunes-dark.svg');
+}
+
+:root[data-shell='modern'][data-wallpaper='lake'] {
+  --wp-light: url('./wallpapers/lake-light.svg');
+  --wp-dark: url('./wallpapers/lake-dark.svg');
+}
+
+:root[data-shell='modern'][data-wallpaper='meadow'] {
+  --wp-light: url('./wallpapers/meadow-light.svg');
+  --wp-dark: url('./wallpapers/meadow-dark.svg');
+}
+
+:root[data-shell='modern'][data-wallpaper='tide'] {
+  --wp-light: url('./wallpapers/tide-light.svg');
+  --wp-dark: url('./wallpapers/tide-dark.svg');
+}
+
+:root[data-shell='modern'][data-wallpaper='picture'] {
+  --wp-light: var(--wp-picture, none);
+  --wp-dark: var(--wp-picture, none);
+}
+
+/* A picture's glass, in the same three scheme blocks as tokens/modern.css. */
+:root[data-shell='modern']:not([data-theme='dark'])[data-wallpaper='picture'] {
+  --m-scrim: var(--wp-scrim-light, var(--m-solid));
+  --m-thick: var(--wp-thick-light, var(--m-solid));
+  --m-frost: var(--wp-frost-light, var(--m-solid));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-shell='modern']:not([data-theme='light'])[data-wallpaper='picture'] {
+    --m-scrim: var(--wp-scrim-dark, var(--m-solid));
+    --m-thick: var(--wp-thick-dark, var(--m-solid));
+    --m-frost: var(--wp-frost-dark, var(--m-solid));
+  }
+}
+
+:root[data-shell='modern'][data-theme='dark'][data-wallpaper='picture'] {
+  --m-scrim: var(--wp-scrim-dark, var(--m-solid));
+  --m-thick: var(--wp-thick-dark, var(--m-solid));
+  --m-frost: var(--wp-frost-dark, var(--m-solid));
+}

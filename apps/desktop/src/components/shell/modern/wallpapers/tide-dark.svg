@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
 <!-- Caotang's Modern wallpaper "Tide", dark (deep colour fields and long wave bands, no scenery; modern-interface.md §5.3). Decorative, drawn once, never animated. -->
 <defs>
-<linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1232"/><stop offset="0.5" stop-color="#151a3a"/><stop offset="1" stop-color="#0e2a32"/></linearGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1232"/><stop offset="0.35" stop-color="#181638"/><stop offset="0.65" stop-color="#13203a"/><stop offset="1" stop-color="#0e2a32"/></linearGradient>
 <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
 <filter id="mist" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
 </defs>
 <rect width="1440" height="900" fill="url(#sky)"/>
-<g filter="url(#soft)" opacity=".8"><circle cx="220" cy="180" r="300" fill="#6a2a6e"/><circle cx="1220" cy="240" r="280" fill="#3a3496"/><circle cx="900" cy="820" r="320" fill="#16706a"/><circle cx="160" cy="820" r="220" fill="#3a3496" opacity=".6"/></g>
+<g filter="url(#soft)" opacity=".8"><circle cx="220" cy="180" r="300" fill="#6a2a6e"/><circle cx="1220" cy="240" r="280" fill="#3a3496"/><circle cx="900" cy="820" r="320" fill="#16706a"/><circle cx="160" cy="820" r="220" fill="#4a2a86" opacity=".6"/><circle cx="700" cy="380" r="200" fill="#1e3a6e" opacity=".5"/></g>
 <g fill="none" stroke-linecap="round">
 <path d="M-40 520 C240 440 480 600 760 520 S1240 440 1480 520" stroke="#c8c0ff" stroke-width="60" opacity=".22"/>
 <path d="M-40 620 C260 540 520 700 800 620 S1260 540 1480 620" stroke="#5ad0c0" stroke-width="40" opacity=".22"/>

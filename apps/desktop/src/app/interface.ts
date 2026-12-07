@@ -15,6 +15,7 @@
 import { assertNever, defineMachine, type MachineTable } from '@caotang/machine';
 
 import { applyModernPreferences } from './modern-preferences.js';
+import { applyWallpaper } from './wallpaper-boot.js';
 import { applySkin } from './skin.js';
 
 export type Interface = 'classic' | 'modern';
@@ -133,6 +134,7 @@ export function rememberInterface(value: Interface): void {
 export async function applyInterface(value: Interface): Promise<unknown> {
   document.documentElement.dataset['shell'] = value;
   applyModernPreferences();
+  applyWallpaper();
   const requested = ++requests;
   publish({ type: 'choose', value });
   try {

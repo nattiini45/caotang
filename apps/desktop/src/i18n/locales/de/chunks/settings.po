@@ -1131,6 +1131,10 @@ msgstr "Wird entworfen"
 msgid "Drafts"
 msgstr "Entwürfe"
 
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Dunes"
+msgstr "Dünen"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Each kind of call can run on its own profile, model and thinking level. Drafting and background follow the chat choice unless they are pinned; chat with no pin is the active profile."
@@ -1145,6 +1149,10 @@ msgstr "Jede Art von Schritt kann auf einem eigenen Profil laufen; ein Schritt a
 #: apps/desktop/src/components/RequestParamsFields.tsx
 msgid "Each setting follows what {provider} accepts for the model until you change it."
 msgstr "Jede Einstellung folgt dem, was {provider} für das Modell annimmt, bis Sie sie ändern."
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Each wallpaper has a light and a dark version that follow the theme. Your own picture stays in this browser, never in a project or an export, and is made smaller on the way in. Glass over it gets denser by itself wherever text would be hard to read."
+msgstr "Jedes Hintergrundbild hat eine helle und eine dunkle Fassung, die dem Design folgen. Ihr eigenes Bild bleibt in diesem Browser, nie in einem Projekt oder einem Export, und wird beim Übernehmen verkleinert. Das Glas darüber wird von selbst dichter, wo Text sonst schwer lesbar wäre."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
@@ -1386,6 +1394,10 @@ msgstr "Vollständige Beschreibung der Vorlage {name}"
 msgid "Give the macro a name."
 msgstr "Geben Sie dem Makro einen Namen."
 
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Harbour"
+msgstr "Hafen"
+
 #. Interpolated values: count, number, total
 #: apps/desktop/src/components/ProviderFormParts.tsx
 msgid "Header {number} name"
@@ -1538,6 +1550,10 @@ msgstr "Für die Antwort reserviert: {kept} Tokens{parts}. Die Chat-Rolle läuft
 msgid "Label for <0>{key}</0>"
 msgstr "Beschriftung für <0>{key}</0>"
 
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Lake"
+msgstr "See"
+
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
 msgid "Leave empty to keep the stored key."
@@ -1664,6 +1680,10 @@ msgstr "MCP-Server"
 msgid "MCP tool"
 msgstr "MCP-Werkzeug"
 
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Meadow"
+msgstr "Wiese"
+
 #. Interpolated values: model, provider, values
 #: apps/desktop/src/components/RequestParamsFields.tsx
 msgid "Medium"
@@ -1749,6 +1769,14 @@ msgstr "Weitere Anbieter"
 #: apps/desktop/src/components/CoherenceSettings.tsx
 msgid "Most findings one model review may add (1–{MAX_FINDINGS_CAP})"
 msgstr "Die meisten Feststellungen, die eine Modellprüfung hinzufügen darf (1–{MAX_FINDINGS_CAP})"
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Mountains"
+msgstr "Berge"
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "My picture"
+msgstr "Mein Bild"
 
 #. Interpolated values: model, profile
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
@@ -2223,6 +2251,10 @@ msgstr "{profile} entfernen"
 #: apps/desktop/src/components/ProviderFormParts.tsx
 msgid "Remove header {number}"
 msgstr "Kopfzeile {number} entfernen"
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Remove my picture"
+msgstr "Mein Bild entfernen"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -2865,6 +2897,14 @@ msgstr "Nur Text – keine dokumentierten Fähigkeiten darüber hinaus."
 msgid "Text to test"
 msgstr "Zu testender Text"
 
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "That file could not be read as a picture. Choose a JPEG, PNG, WebP, AVIF or GIF file."
+msgstr "Diese Datei konnte nicht als Bild gelesen werden. Wählen Sie eine JPEG-, PNG-, WebP-, AVIF- oder GIF-Datei."
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "That file is over 40 MB. Choose a smaller picture."
+msgstr "Diese Datei ist größer als 40 MB. Wählen Sie ein kleineres Bild."
+
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "The action did not finish: {reason}"
@@ -3036,6 +3076,10 @@ msgstr "Die meisten Feststellungen, die eine Prüfung hinzufügen darf, ist eine
 #: apps/desktop/src/app/context-preview.ts
 msgid "The open document is not a scene the agent drafts. Open a scene to see the prompt it would send."
 msgstr "Das geöffnete Dokument ist keine Szene, die der Agent entwirft. Öffnen Sie eine Szene, um den Prompt zu sehen, den er senden würde."
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "The picture could not be loaded. Try again."
+msgstr "Das Bild konnte nicht geladen werden. Versuchen Sie es erneut."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
@@ -3214,6 +3258,10 @@ msgstr "Dieser Browser kann keine MCP-Hooks speichern. Öffnen Sie Caotang in ei
 msgid "This browser cannot save model hooks. Open Caotang in a browser that allows local storage."
 msgstr "Dieser Browser kann keine Modell-Hooks speichern. Öffnen Sie Caotang in einem Browser, der lokalen Speicher zulässt."
 
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "This browser could not keep the picture. Check that site data is allowed, then try again."
+msgstr "Dieser Browser konnte das Bild nicht aufbewahren. Prüfen Sie, ob Websitedaten erlaubt sind, und versuchen Sie es erneut."
+
 #. Interpolated values: size and budget are formatted sizes; count is a number.
 #: apps/desktop/src/components/PictureStorageMeter.tsx
 msgid "This browser has not promised to keep these pictures. Attach a folder, or export a bundle, for a copy of them that stays yours."
@@ -3312,6 +3360,10 @@ msgstr "Dieser Test prüft das Formular oben, einschließlich ungespeicherter Ä
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "This tool is no longer available for hooks. Review it in MCP & tools, then choose it again."
 msgstr "Dieses Werkzeug ist für Hooks nicht mehr verfügbar. Prüfen Sie es unter „MCP und Werkzeuge“ und wählen Sie es danach erneut aus."
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Tide"
+msgstr "Gezeiten"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
@@ -3448,10 +3500,18 @@ msgstr "Anderen Schlüssel verwenden"
 msgid "Use a whole session count from 1 to {count} and days from 1 to {days}."
 msgstr "Geben Sie eine ganze Sitzungsanzahl von 1 bis {count} und eine Tagesanzahl von 1 bis {days} ein."
 
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Use another picture…"
+msgstr "Anderes Bild verwenden…"
+
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Use external tool servers"
 msgstr "Externe Tool-Server verwenden"
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Use my own picture…"
+msgstr "Eigenes Bild verwenden…"
 
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/ProviderSetup.tsx
@@ -3478,6 +3538,10 @@ msgstr "Wert, von 0 bis 2"
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Verified"
 msgstr "Verifiziert"
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Wallpaper"
+msgstr "Hintergrundbild"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -3591,6 +3655,10 @@ msgstr "x-my-header"
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "You have no rules of your own."
 msgstr "Sie haben keine eigenen Regeln."
+
+#: apps/desktop/src/components/WallpaperSettings.tsx
+msgid "Your picture is the wallpaper. Glass over it is made as dense as the text needs to stay readable."
+msgstr "Ihr Bild ist jetzt das Hintergrundbild. Das Glas darüber wird so dicht, wie der Text es braucht, um lesbar zu bleiben."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx

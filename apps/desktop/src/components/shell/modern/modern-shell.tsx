@@ -17,6 +17,7 @@ import { Suspense, lazy, useLayoutEffect, useRef, useState, useSyncExternalStore
 
 import '../../../tokens/modern.css';
 import './shell-modern.css';
+import './wallpapers.css';
 import './surfaces-modern.css';
 import './controls-modern.css';
 import './editor-modern.css';

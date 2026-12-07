@@ -25,6 +25,7 @@
       "apps/desktop/src/components/RequestParamsFields.tsx",
       "apps/desktop/src/components/Settings.tsx",
       "apps/desktop/src/components/UsagePanel.tsx",
+      "apps/desktop/src/components/WallpaperSettings.tsx",
       "apps/desktop/src/components/provider-probe-message.ts"
     ]
   },
