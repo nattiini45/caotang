@@ -126,6 +126,7 @@ import {
   createBudgetMeter,
   type UnattendedJob,
   type UnattendedJobOutcome,
+  type MorningReport,
   type UnattendedPolicy,
 } from '@caotang/harness';
 import { computeReview, emptyCoherenceFile, emptyReviewCheckpoint, planReview, publishReview, reviewExecutionPlanOf, type CoherenceRun, type DeterministicCheckId, type ReviewCheckpoint, type ReviewComputed, type ReviewExecutionPlan, type ReviewPlan, type ScopeSpec } from '@caotang/coherence';
@@ -3452,6 +3453,9 @@ export class AgentController {
   }
 
   /** The session of a task role, made on its first use (see `sessions`). The harness has loaded (`harnessLoop`) before this runs. */
+  /** The live unattended run, if one is: its handle, how many jobs have ended, and the report when it finishes. */
+  private unattendedRun: { readonly handle: UnattendedRunHandle; readonly total: number; done: number; report: MorningReport | null } | null = null;
+
   private sessionFor(role: TaskRole, loop: HarnessModule): AgentSession {
     const kept = this.sessions.get(role);
     if (kept !== undefined) return kept;
@@ -3631,6 +3635,8 @@ export class AgentController {
       const task = queued.task;
       const sessionId = `${this.sessionId}.unattended.${task.id}`;
       const stagedKeys = new Set<string>();
+      const persistStaged: Promise<void>[] = [];
+      let stagedPersistError: string | null = null;
       const emit = (event: AgentEvent): void => {
         if (event.type !== 'staged') return;
         // Each staged step becomes one reviewable item, keyed by its turn and step so a resume never duplicates it.
@@ -3641,12 +3647,17 @@ export class AgentController {
           proposal: entry.proposal,
         }));
         for (const item of items) stagedKeys.add(item.key);
-        void this.tasks.addStagedItems(task.id, items);
+        // The job is not done until its staged items are durable: a reload before then must not lose what the report claims was staged.
+        persistStaged.push(this.tasks.addStagedItems(task.id, items).catch((error: unknown) => {
+          stagedPersistError = error instanceof Error ? error.message : 'the staged items could not be saved';
+        }));
       };
       const agent = await this.agentForUnattended(sessionId, Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), decide, emit, meter);
       if (typeof agent === 'string') return { ok: false, reason: agent };
       try {
         const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
+        await Promise.all(persistStaged);
+        if (stagedPersistError !== null) return { ok: false, reason: stagedPersistError };
         const staged = report.staged?.length ?? stagedKeys.size;
         const applied = report.steps.filter((step) => step.status === 'done').length;
         if (report.status === 'failed' || report.status === 'cancelled') {
@@ -3655,10 +3666,43 @@ export class AgentController {
         return { ok: true, report, staged, applied };
       } catch (error) {
         return { ok: false, reason: error instanceof Error ? error.message : 'the job failed', providerFailure: true };
+      } finally {
+        if (this.unattendedRun !== null) {
+          this.unattendedRun.done += 1;
+          this.bump();
+        }
       }
     };
     const handle = startUnattendedRun(jobs, policy, { meter, runJob, ...(wakeLock === undefined ? {} : { wakeLock }) });
+    const tracked = { handle, total: jobs.length, done: 0, report: null as MorningReport | null };
+    this.unattendedRun = tracked;
+    this.bump();
+    void handle.report.then((report) => {
+      tracked.report = report;
+      this.bump();
+      if (document.hidden) this.notifyUnattendedDone(report);
+    });
     return { ok: true, handle };
+  }
+
+  /** What the panel shows of the live or just-finished unattended run; null before the first run of this visit. */
+  unattendedState(): { readonly running: boolean; readonly done: number; readonly total: number; readonly report: MorningReport | null } | null {
+    if (this.unattendedRun === null) return null;
+    return { running: this.unattendedRun.report === null, done: this.unattendedRun.done, total: this.unattendedRun.total, report: this.unattendedRun.report };
+  }
+
+  /** The writer stops the live unattended run: the active job's turn is cut and the queue behind it never starts. */
+  stopUnattended(): void {
+    this.unattendedRun?.handle.stop();
+  }
+
+  /** The run ended out of sight: a notification, only when the writer already allows them. Never a prompt out of the blue. */
+  private notifyUnattendedDone(report: MorningReport): void {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const done = report.jobs.filter((job) => job.status === 'done').length;
+    const title = t`Overnight run finished`;
+    const body = t`${{ done: formatCount(done) }} of ${{ total: formatCount(report.jobs.length) }} jobs finished. What they wrote waits in the Review Inbox.`;
+    new Notification(title, { body });
   }
 
   /** The queue changed: the panel redraws, and a task that reached a state the writer should hear about is announced. */

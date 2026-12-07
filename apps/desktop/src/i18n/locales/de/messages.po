@@ -1692,6 +1692,12 @@ msgstr "{done} / {total} erstellt · {used} von {cap} Modellaufrufen · {tokens}
 msgid "{done} / {total} drafted · Call allowance: {used} of {cap} reserved or used."
 msgstr "{done} / {total} erstellt · Aufrufkontingent: {used} von {cap} reserviert oder verwendet."
 
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "{done} of {total} jobs finished. What they wrote waits in the Review Inbox."
+msgstr ""
+"{done} von {total} Aufgaben abgeschlossen. Was sie geschrieben haben, wartet im Prüfungseingang."
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "{dropped, plural, one {# context item left out} other {# context items left out}}"
@@ -4133,6 +4139,11 @@ msgstr "Aus einer Fountain-Datei werden Drehbuchszenen unter ihren Abschnitten."
 msgid "A gap in time"
 msgstr "Eine zeitliche Lücke"
 
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A goal cannot run unattended in this build yet."
+msgstr "Ein Ziel kann in diesem Build noch nicht unbeaufsichtigt laufen."
+
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "A goal needs a whole number of characters above zero."
@@ -5673,6 +5684,12 @@ msgstr "Übernehmen"
 msgid "Apply selected ({count})"
 msgstr "Ausgewählte übernehmen ({count})"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Apply write-auto steps (metadata and notes) without review — drafts of prose still wait for review"
+msgstr ""
+"Write-auto-Schritte (Metadaten und Notizen) ohne Prüfung anwenden — Prosanentwürfe warten weiterhin auf Prüfung"
+
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is."
@@ -5946,6 +5963,11 @@ msgstr "Höchstens {words} Wörter je Synopsis."
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "At most {words} words."
 msgstr "Höchstens {words} Wörter."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "At most this many tokens"
+msgstr "Höchstens so viele Token"
 
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #: apps/desktop/src/media/PromptPackPanel.tsx
@@ -6559,6 +6581,7 @@ msgstr "Kampagnen-Übersicht"
 #. Interpolated values: tokens, coveredTurns
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Save-as-macro dialog. Interpolated values: name is the macro's name, steps is the step count, step and path name a value to mark, label is a leaf's label.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
@@ -6587,6 +6610,7 @@ msgstr "Kampagnen-Übersicht"
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
+#: apps/desktop/src/components/OvernightRuns.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/PlanOfferCard.tsx
 #: apps/desktop/src/components/RecoveryDialog.tsx
@@ -9208,6 +9232,11 @@ msgstr "Entwurf für Schritt {number}"
 msgid "Draft preview"
 msgstr "Entwurfsvorschau"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Draft the missing scene in chapter 4"
+msgstr "Entwirf die fehlende Szene in Kapitel 4"
+
 #: apps/desktop/src/app/demo.ts
 msgid "Draft the opening scene"
 msgstr "Die Eröffnungsszene entwerfen"
@@ -9407,6 +9436,12 @@ msgstr "Jede Datei wird als Szene und jeder Ordner als Kapitel angeboten, nach n
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "Each is shown below as its code in brackets, like ⟦U+200B⟧."
 msgstr "Jeder wird unten als sein Code in Klammern angezeigt, etwa ⟦U+200B⟧."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Each job runs in turn, unattended. Cards it would write are staged for your review in the Inbox — nothing is applied. The run ends at its deadline or its spending limit, whichever comes first."
+msgstr ""
+"Jede Aufgabe läuft der Reihe nach, unbeaufsichtigt. Karten, die sie schreiben würde, werden im Eingang zur Prüfung vorgemerkt — nichts wird angewendet. Der Lauf endet an seiner Zeitgrenze oder seiner Kostengrenze, je nachdem, was zuerst eintritt."
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -10228,6 +10263,11 @@ msgstr "Fakten, die Sie durch die Besetzung verfolgen möchten. Deklarieren Sie 
 msgid "Failed"
 msgstr "Fehlgeschlagen"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason}"
+msgstr "fehlgeschlagen: {reason}"
+
 #. Interpolated values: done, intent, outdated, staged, total
 #: apps/desktop/src/app/task-model.ts
 msgid "Failed: nothing could be drafted"
@@ -10468,6 +10508,11 @@ msgstr "Feststellungen, die dies lösen würde"
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "Finish or stop the current turn and clear the queue before changing sessions."
 msgstr "Beenden oder stoppen Sie den aktuellen Durchgang und leeren Sie die Warteschlange, bevor Sie die Sitzung wechseln."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "finished: {staged} staged for review"
+msgstr "abgeschlossen: {staged} zur Prüfung vorgemerkt"
 
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
@@ -12284,6 +12329,11 @@ msgstr "Ihre Einstellungen sind in „{title}“."
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "Its text encoding could not be recognised. Save it as UTF-8 and import it again."
 msgstr "Seine Textkodierung konnte nicht erkannt werden. Speichern Sie es als UTF-8 und importieren Sie es erneut."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Jobs, one per line"
+msgstr "Aufgaben, eine pro Zeile"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
@@ -14900,6 +14950,11 @@ msgstr "Nicht bepreist; Limit {limit}"
 msgid "Not ready"
 msgstr "Nicht bereit"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "not run: {reason}"
+msgstr "nicht gelaufen: {reason}"
+
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #: apps/desktop/src/app/integrity-model.ts
 msgid "Not saved to browser storage yet. Your words are safe in this tab and are written again on the next change."
@@ -15711,6 +15766,11 @@ msgstr "Optional, zum Beispiel Verbündeter oder Rivale."
 msgid "Options"
 msgstr "Optionen"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "or at most this cost in USD"
+msgstr "oder höchstens diese Kosten in USD"
+
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Or use an image already in the project"
@@ -15813,6 +15873,17 @@ msgstr "Sich überschneidende Szenen"
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "overlaps {names}"
 msgstr "überschneidet {names}"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Overnight run finished"
+msgstr "Nachtlauf abgeschlossen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Overnight runs"
+msgstr "Nachtläufe"
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -16062,6 +16133,11 @@ msgstr "Eingefügt"
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "Pause"
 msgstr "Pausieren"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "paused: {reason}"
+msgstr "pausiert: {reason}"
 
 #. The review of returned photographs. Interpolated values: number and count are page and panel numbers; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPhotoReturn.tsx
@@ -16934,6 +17010,12 @@ msgstr "Diese Prüfung einreihen"
 #: apps/desktop/src/components/TaskChecklist.tsx
 msgid "Queued"
 msgstr "Eingereiht"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Queued jobs run one at a time with the hard limits you set. Everything they write waits in the Review Inbox; nothing is applied automatically."
+msgstr ""
+"Aufgaben in der Warteschlange laufen eine nach der anderen mit den harten Grenzen, die du setzt. Alles, was sie schreiben, wartet im Prüfungseingang; nichts wird automatisch angewendet."
 
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
@@ -18614,6 +18696,16 @@ msgstr "„Im Hintergrund ausführen“ gibt die unten gezeigte Prüfung frei. S
 msgid "Run in background drafts one call at a time while you keep writing, up to {calls} calls. Nothing is applied until you review the drafts."
 msgstr "Im Hintergrund wird jeweils ein Aufruf entworfen, während Sie weiterschreiben, bis zu {calls} Aufrufen. Es wird nichts übernommen, bevor Sie die Entwürfe geprüft haben."
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Run jobs overnight"
+msgstr "Aufgaben über Nacht laufen lassen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Run jobs overnight…"
+msgstr "Aufgaben über Nacht laufen lassen …"
+
 #. Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation.
 #: apps/desktop/src/components/InterruptedRuns.tsx
 msgid "Run log and details"
@@ -18681,6 +18773,11 @@ msgstr "läuft"
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Running"
 msgstr "Läuft"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Running job {done} of {total}."
+msgstr "Aufgabe {done} von {total} läuft."
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -20418,6 +20515,21 @@ msgstr "Sprechtempo"
 msgid "Spend"
 msgstr "Verbrauch"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Spending so far is counted against the run's limits."
+msgstr "Die bisherigen Kosten werden auf die Grenzen des Laufs angerechnet."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Spent: {tokens} tokens"
+msgstr "Verbraucht: {tokens} Token"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Spent: {tokens} tokens · ${cost}"
+msgstr "Verbraucht: {tokens} Token · {cost} $"
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Splash"
@@ -20492,6 +20604,11 @@ msgstr "Das Ziel starten"
 msgid "Start the review"
 msgstr "Prüfung starten"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Start the run"
+msgstr "Lauf starten"
+
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Start the scene. Your words are saved in this browser as you go."
@@ -20510,6 +20627,11 @@ msgstr "begann {startMs} ms nach Start und dauerte {durationMs} ms"
 #: apps/desktop/src/app/trace-model.ts
 msgid "started {startMs} ms in, still running"
 msgstr "begann {startMs} ms nach Start, läuft noch"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Starting…"
+msgstr "Startet …"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -20701,6 +20823,11 @@ msgstr "Stopp"
 msgid "Stop after iterations without progress"
 msgstr "Nach Durchläufen ohne Fortschritt stoppen"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Stop by"
+msgstr "Spätestens bis"
+
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Stop declaring {words} under Knows"
@@ -20727,6 +20854,11 @@ msgstr "{title} nicht mehr folgen"
 #: apps/desktop/src/components/Workspace.tsx
 msgid "Stop the review"
 msgstr "Prüfung stoppen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Stop the run"
+msgstr "Lauf stoppen"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -21221,6 +21353,11 @@ msgstr "tasks.json im Projektordner konnte nicht gelesen werden: {reason}. Die K
 #: apps/desktop/src/app/tasks-io.ts
 msgid "tasks.json in the project folder was changed by another program since Caotang last read or saved it, so it was not replaced."
 msgstr "tasks.json im Projektordner wurde seit Caotangs letztem Lesen oder Speichern von einem anderen Programm geändert, daher wurde sie nicht ersetzt."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Tell me with a notification when the run ends"
+msgstr "Mit einer Benachrichtigung melden, wenn der Lauf endet"
 
 #. js-lingui-explicit-id
 #: packages/gateway/src/profiles.ts
@@ -23346,6 +23483,12 @@ msgstr "Der Projektordner ist schreibgeschützt. Gib den Ordner zum Schreiben fr
 msgid "The project is not open here, so the plan can only run now."
 msgstr "Das Projekt ist hier nicht geöffnet, daher kann der Plan nur jetzt ausgeführt werden."
 
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The project is not open here, so the run can only start when it is."
+msgstr ""
+"Das Projekt ist hier nicht geöffnet; der Lauf kann erst starten, wenn es geöffnet ist."
+
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
 msgid "The project must stay open in this tab. Changed text, read access or model settings can stop the review and require a new preview."
@@ -23471,6 +23614,11 @@ msgstr "Die vorgeschlagene Änderung an dieser Szene wird entfernt."
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "The provider did not return a usable verdict. Start a new goal to try again."
 msgstr "Der Anbieter hat kein verwertbares Prüfurteil geliefert. Starte ein neues Ziel für einen weiteren Versuch."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The provider failed repeatedly, so the run paused."
+msgstr "Der Anbieter ist wiederholt fehlgeschlagen, also pausierte der Lauf."
 
 #. Interpolated values: tag
 #: apps/desktop/src/i18n/runtime.ts
@@ -23693,6 +23841,12 @@ msgstr "Das RTFD-Paket konnte nicht gelesen werden: {problem}"
 msgid "The RTFD package is too large to import."
 msgstr "Das RTFD-Paket ist zu groß für den Import."
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run has ended. What it wrote waits in the Review Inbox below."
+msgstr ""
+"Der Lauf ist zu Ende. Was er geschrieben hat, wartet unten im Prüfungseingang."
+
 #. Interpolated values: id is the local run id; number is the step number; tool and status are recorded identifiers; detail is the recorded step detail; calls, reserved, prompt, completion, estimated and steps are counts; cost is recorded USD cost or unknown; active is milliseconds.
 #: apps/desktop/src/app/run-log-export.ts
 msgid "The run id is not safe for a folder log."
@@ -23728,10 +23882,25 @@ msgstr "Der Scan vom {at} wird verworfen. Rückgängig macht das ungeschehen."
 msgid "The run reached a limit"
 msgstr "Der Scan hat ein Limit erreicht"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run reached its deadline."
+msgstr "Der Lauf hat seine Zeitgrenze erreicht."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run reached its spending limit."
+msgstr "Der Lauf hat seine Kostengrenze erreicht."
+
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "The run stopped unexpectedly: {error}"
 msgstr "Der Durchlauf stoppte unerwartet: {error}"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run was interrupted."
+msgstr "Der Lauf wurde unterbrochen."
 
 #. Interpolated values: error
 #: apps/desktop/src/App.tsx
@@ -24652,6 +24821,12 @@ msgstr "Dieser Browser würde keine Ersatzkopie des ungespeicherten Textes aufbe
 #: apps/desktop/src/app/task-queue.ts
 msgid "This browser would not keep the review, so it can only run now."
 msgstr "Dieser Browser kann die Prüfung nicht behalten, daher kann sie nur sofort laufen."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This browser would not keep the run, so it cannot start unattended."
+msgstr ""
+"Dieser Browser würde den Lauf nicht behalten; er kann daher nicht unbeaufsichtigt starten."
 
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
@@ -27171,6 +27346,11 @@ msgstr "Schreiben Sie eine Szene ins Manuskript, und die Zeitachse zeigt sie. Sz
 msgid "Write a script from the pages?"
 msgstr "Ein Skript aus den Seiten schreiben?"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Write at least one job, one per line."
+msgstr "Schreibe mindestens eine Aufgabe, eine pro Zeile."
+
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.codexWrite.none.content"
@@ -27321,6 +27501,11 @@ msgstr "Sie haben {manualEdits} gemacht. {keepThem} mit der neuen Regel behalten
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "You need to approve the rewrite yourself, even in Auto mode."
 msgstr "Geben Sie die Änderung selbst frei, auch im Auto-Modus."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "You stopped the run."
+msgstr "Du hast den Lauf gestoppt."
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.

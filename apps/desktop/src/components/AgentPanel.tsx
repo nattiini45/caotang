@@ -68,6 +68,7 @@ import { PlanCard, planHeading, type TranscriptionRouteChoice } from './PlanCard
 import { SaveAsMacro } from './SaveAsMacro.js';
 import { PlanOfferCard } from './PlanOfferCard.js';
 import { BackgroundTasks } from './BackgroundTasks.js';
+import { OvernightRuns } from './OvernightRuns.js';
 import { RecurringTasksPanel } from './RecurringTasks.js';
 import { TaskOffers } from './TaskOffers.js';
 import { GoalRecovery } from './GoalRecovery.js';
@@ -830,6 +831,7 @@ export function AgentPanel({
             headingLevel={sectionHeading}
           />
 
+          <OvernightRuns agent={agent} />
           <BackgroundTasks agent={agent} tasks={agent.taskViews()} headingLevel={sectionHeading} onOpenFindings={onOpenTaskFindings} focusTask={inboxFocus} onTaskFocused={onInboxFocused} />
 
           {/* In the window it is one line under the turns, its explanation shown with a task's form (#363, companion.css). */}
