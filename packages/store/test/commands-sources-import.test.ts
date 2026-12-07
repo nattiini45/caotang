@@ -25,7 +25,6 @@ import {
   type StagedSource,
 } from '../src/index.js';
 import { createMemorySourceStaging } from '../src/source-staging.js';
-import { sourceImportCommandRegistrations } from '../src/commands-sources-import.js';
 
 const NOW = new Date('2026-12-07T10:00:00.000Z');
 const clock = { now: () => NOW.getTime() };
@@ -61,7 +60,7 @@ function harness(fs: MemoryArtifactFs = new MemoryArtifactFs(), stagingScope?: s
   const state = createProjectState(createEmptyManifest('Research notes', NOW));
   const staging = createMemorySourceStaging(stagingScope ?? state.manifest.project.id);
   const port: ProjectSourcePort = { staging, fs, randomBytes: deterministicBytes() };
-  const registry = { ...createProjectCommandRegistry({ clock }), ...sourceImportCommandRegistrations({ clock, sources: port }) };
+  const registry = createProjectCommandRegistry({ clock, sources: port });
   const undo = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
   const handle: { bus: BusContext<ProjectState> } = {
     bus: { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined },
@@ -282,5 +281,24 @@ describe('wiring', () => {
     expect(registry['source.import']?.apply).toBeUndefined();
     expect(registry['source.importBatch']?.apply).toBeUndefined();
     expect(h.registry['source.import']?.apply).toBeDefined();
+  });
+
+  it('loads the artifact filesystem when the first import runs', async () => {
+    const fs = new MemoryArtifactFs();
+    const h = harness(fs);
+    let loads = 0;
+    const port: ProjectSourcePort = {
+      ...h.port,
+      fs: async () => {
+        loads += 1;
+        return fs;
+      },
+    };
+    const registry = createProjectCommandRegistry({ clock, sources: port });
+    const token = h.staging.stage(staged());
+    expect(loads).toBe(0);
+    const result = await executeAsync(command('source.import', { stagingId: token, fileName: 'lazy.pdf' }), h.bus, registry);
+    expect(result.ok).toBe(true);
+    expect(loads).toBe(1);
   });
 });

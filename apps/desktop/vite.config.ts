@@ -47,17 +47,6 @@ function retryChunkUrl(urlPath: string, sourcePath: string, exportName: string, 
   };
 }
 
-/** Emits the source PDF host before its first caller lands, so the extraction path is built and measured as a lazy chunk in this slice. */
-function emitSourcePdfHost(): Plugin {
-  return {
-    name: 'caotang-emit-source-pdf-host',
-    apply: 'build',
-    buildStart() {
-      this.emitFile({ type: 'chunk', id: fileURLToPath(new URL('src/source-pdf/host.ts', import.meta.url)), name: 'source-pdf', preserveSignature: 'strict' });
-    },
-  };
-}
-
 /**
  * The dev server's counterpart of `retryChunkUrl`: Vite serves the module as source, so its URL is the source file's own, and a fresh
  * query asks for it again after a failed load. Vitest does not load this config, so its module mocks still see the ordinary import.
@@ -221,7 +210,6 @@ export default defineConfig(({ command, mode }) => ({
     retryChunkUrl('src/app/text-search-worker-url.ts', 'src/app/text-search.worker.ts', 'textSearchWorkerUrl', 'text-search.worker'),
     retryChunkUrl('src/import-preview/reader-worker-url.ts', 'src/import-preview/reader.worker.ts', 'readerWorkerUrl', 'reader.worker'),
     retryChunkUrl('src/source-pdf/worker-url.ts', 'src/source-pdf/pdf.worker.ts', 'sourcePdfWorkerUrl', 'source-pdf.worker'),
-    emitSourcePdfHost(),
     devCsp(),
   ],
   ...(command === 'serve' ? { html: { cspNonce: DEV_NONCE } } : {}),
@@ -264,9 +252,14 @@ export default defineConfig(({ command, mode }) => ({
       resolveDependencies: (filename, deps, { hostId }) => {
         // Workers cannot use Vite's DOM-based module preloader: it inserts link elements through document.
         if (/(^|\/)[\w.-]*worker[\w.-]*\.js$/.test(hostId)) return [];
+        // A lazy chunk's static imports are loaded by the module graph whether or not they are preloaded. The startup
+        // chunks are already evaluated before any of those imports can run, so repeating their hashed names in every lazy
+        // chunk only spends the all-JavaScript ceiling. Keep the chunk itself and its genuinely lazy dependencies.
+        const startup = /(^|\/)(?:index|rolldown-runtime|app-shared|package-shared|locale-en|vendor-(?:react|editor|markdown|store)|worker-(?:harness|text-search))-[\w-]+\.js$/;
+        const eager = hostId.endsWith('.js') ? deps.filter((dep) => dep === filename || !startup.test(dep)) : deps;
         return /(^|\/)narrow-panels-[\w-]+\.js$/.test(filename) && /(^|\/)modern-shell-[\w-]+\.js$/.test(hostId)
-          ? deps.filter((dep) => dep === filename || /(^|\/)narrow-panels-[\w-]+\.css$/.test(dep))
-          : deps;
+          ? eager.filter((dep) => dep === filename || /(^|\/)narrow-panels-[\w-]+\.css$/.test(dep))
+          : eager;
       },
     },
     rolldownOptions: {
@@ -286,6 +279,13 @@ export default defineConfig(({ command, mode }) => ({
         // make a Worker evaluate the application shell, the editor pipeline or the DOM preloader.
         codeSplitting: {
           groups: [
+            // `?url` modules are only the hashed URL string of a font, guide, locale or style asset. Keeping one chunk per
+            // string spends the all-JavaScript ceiling on module wrappers; grouping the strings changes no fetch order,
+            // because the assets they name still load only when the caller asks for them.
+            { name: 'asset-urls', test: /\?url$/, priority: 40, includeDependenciesRecursively: false },
+            // The UI SDK's small kernel and platform leaves otherwise become a wrapper chunk apiece, repeated in every
+            // dialog's preload list. They are the shared foundation every control already loads; components and motion stay split.
+            { name: 'ui-sdk-shared', test: /foundation[\\/](kernel|platform)[\\/]/, maxModuleSize: 5_000, priority: 25, includeDependenciesRecursively: false },
             // The shared XML reader keeps its own lazy chunk (#268) whichever importer reaches it: the Final Draft import, the
             // citation engine's style files, a project file. Without this group it is captured by a vendor chunk when a package
             // other than the importer imports it, and the prod check that it is fetched on use fails. It stays out of the

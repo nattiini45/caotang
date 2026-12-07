@@ -1,8 +1,7 @@
 /** Staged source bytes and extraction — sources-and-evidence.md §2.4. The host holds what the writer chose; a command names only the token. */
 
 import type { ReadingProjection } from '@caotang/sources';
-import { newId } from '@caotang/ids';
-import { assetStagingMachine, type AssetStagingState } from './asset-staging.js';
+import { createAssetStaging, StagingError } from './asset-staging.js';
 
 export interface StagedSourceMetadata {
   readonly title?: string;
@@ -44,79 +43,50 @@ export class SourceStagingError extends Error {
   }
 }
 
-const cancelled = (state: AssetStagingState): boolean => state.kind.includes('cancelled');
-
-const copySource = (source: StagedSource): StagedSource => ({
-  bytes: source.bytes.slice(),
-  extraction: {
-    projection: structuredClone(source.extraction.projection),
-    metadata: structuredClone(source.extraction.metadata),
-    scan: source.extraction.scan,
-  },
-});
-
-interface Held {
-  readonly source: StagedSource;
-  readonly scope: string | undefined;
-  state: AssetStagingState;
-}
-
 /** Memory source staging, scoped the same way picture staging is so one project's token cannot import into another. */
 export function createMemorySourceStaging(scope?: string): SourceStaging {
-  const held = new Map<string, Held>();
-  const reservations = new Map<string, readonly string[]>();
+  const bytes = createAssetStaging(scope);
+  const extractions = new Map<string, StagedSourceExtraction>();
+  const held = new Map<string, readonly string[]>();
   return {
     stage(source) {
-      const token = `stg_${newId('c').slice(2)}`;
-      held.set(token, { source: copySource(source), scope, state: { kind: 'staged' } });
+      const token = bytes.stage(source.bytes);
+      extractions.set(token, structuredClone(source.extraction));
       return token;
     },
-    reserve(ids, asking = scope) {
-      const entries: { id: string; entry: Held }[] = [];
-      for (const id of ids) {
-        const entry = held.get(id);
-        if (entry === undefined) throw new SourceStagingError('unknown', id);
-        if ((entry.state.kind !== 'staged' && entry.state.kind !== 'staged-cancelled') || entries.some((other) => other.id === id)) throw new SourceStagingError('reserved', id);
-        if (asking !== undefined && entry.scope !== undefined && entry.scope !== asking) throw new SourceStagingError('scope', id);
-        entries.push({ id, entry });
+    reserve(ids, asking) {
+      try {
+        const reservation = bytes.reserve(ids, asking);
+        held.set(reservation.id, [...ids]);
+        return {
+          id: reservation.id,
+          items: reservation.items.map((item) => {
+            const extraction = extractions.get(item.stagingId);
+            if (extraction === undefined) throw new SourceStagingError('unknown', item.stagingId);
+            return { stagingId: item.stagingId, source: { bytes: item.bytes, extraction } };
+          }),
+          isCancelled: () => reservation.isCancelled(),
+        };
+      } catch (error) {
+        if (error instanceof StagingError) throw new SourceStagingError(error.reason, error.stagingId);
+        throw error;
       }
-      const reservationId = `rsv_${newId('c').slice(2)}`;
-      for (const { entry } of entries) entry.state = assetStagingMachine.step(entry.state, { type: 'reserve', reservationId });
-      reservations.set(reservationId, [...ids]);
-      return {
-        id: reservationId,
-        items: entries.map(({ id, entry }) => ({ stagingId: id, source: entry.source })),
-        isCancelled: () => entries.some(({ entry }) => cancelled(entry.state)),
-      };
     },
     commit(reservationId) {
-      for (const id of reservations.get(reservationId) ?? []) {
-        const entry = held.get(id);
-        if (entry === undefined) continue;
-        entry.state = assetStagingMachine.step(entry.state, { type: 'commit', reservationId });
-        if (entry.state.kind === 'removed' || entry.state.kind === 'removed-cancelled') held.delete(id);
-      }
-      reservations.delete(reservationId);
+      bytes.commit(reservationId);
+      for (const id of held.get(reservationId) ?? []) extractions.delete(id);
+      held.delete(reservationId);
     },
     release(reservationId) {
-      for (const id of reservations.get(reservationId) ?? []) {
-        const entry = held.get(id);
-        if (entry !== undefined) entry.state = assetStagingMachine.step(entry.state, { type: 'release', reservationId });
-      }
-      reservations.delete(reservationId);
+      bytes.release(reservationId);
+      held.delete(reservationId);
     },
     discard(ids) {
-      for (const id of ids) {
-        const entry = held.get(id);
-        if (entry !== undefined) entry.state = assetStagingMachine.step(entry.state, { type: 'discard' });
-        held.delete(id);
-      }
+      bytes.discard(ids);
+      for (const id of ids) extractions.delete(id);
     },
     cancel(ids) {
-      for (const id of ids) {
-        const entry = held.get(id);
-        if (entry !== undefined) entry.state = assetStagingMachine.step(entry.state, { type: 'cancel' });
-      }
+      bytes.cancel(ids);
     },
   };
 }

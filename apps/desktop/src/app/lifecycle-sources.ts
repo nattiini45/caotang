@@ -89,6 +89,33 @@ export async function copyFolderSourceFiles(store: RuntimeStore, projectId: stri
   }
 }
 
+/**
+ * Copies the immutable source artifacts the runtime store holds into a folder save, one file at a time. The shelf itself is not
+ * copied here: `writeProject` writes its current metadata through the shelf writer, while these files are the byte-exact originals
+ * and projections that metadata names. A path the folder already holds must hold the same bytes; anything else is a collision and
+ * nothing is written.
+ */
+export async function copyStoredSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs): Promise<void> {
+  const paths = (await listSourceFilePaths(store, projectId)).filter(isSourceArtifactPath);
+  const missing: string[] = [];
+  for (const path of paths) {
+    if (!(await fs.exists(path))) {
+      missing.push(path);
+      continue;
+    }
+    const stored = await readSourceFile(store, projectId, path);
+    if (stored === undefined) continue;
+    const held = await fs.readBytes(path);
+    if (!sameBytes(held, stored)) throw new Error(`${path} is already in the folder with other contents, so nothing was written to the folder and nothing was overwritten. Move or rename that file, then try again.`);
+  }
+  if (missing.length === 0) return;
+  await fs.ensureDir('sources');
+  for (const path of missing) {
+    const stored = await readSourceFile(store, projectId, path);
+    if (stored !== undefined) await fs.writeBytesAtomic(path, stored);
+  }
+}
+
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   if (left.byteLength !== right.byteLength) return false;
   for (let index = 0; index < left.byteLength; index += 1) if (left[index] !== right[index]) return false;

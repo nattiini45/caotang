@@ -13,6 +13,7 @@
     "./encoding": "./src/encoding.ts",
     "./frontmatter": "./src/frontmatter.ts",
     "./source-staging": "./src/source-staging.ts",
+    "./runtime-source-artifact-fs": "./src/runtime-source-artifact-fs.ts",
     "./source-import-commands": "./src/commands-sources-import.ts"
   },
   "dependencies": {

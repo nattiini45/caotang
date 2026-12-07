@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 import { textZip } from '../packages/import-read/test/zip-fixtures.js';
+import { sourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
+import type { SourcePdfHost } from '../apps/desktop/src/source-pdf/host.js';
 import { NO_PIN } from './classic-pin.js';
 import { createGoalScene } from './goal-scene-flow.js';
 import { searchWhileTyping } from './text-search-flow.js';
@@ -86,6 +88,35 @@ function watchChunks(page: Page): () => string[] {
 async function violations(page: Page): Promise<string[]> {
   return page.evaluate(() => window.__cspViolations ?? ['the violation listener was not installed']);
 }
+
+test('a source PDF extracts in the built lazy Worker under the production CSP', async ({ page }) => {
+  const problems = await watchForProblems(page);
+  await page.goto('/');
+  const assets = resolve(process.cwd(), 'apps/desktop/dist/assets');
+  const hostFile = readdirSync(assets).find((file) => /^source-pdf-[\w-]+\.js$/.test(file));
+  expect(hostFile, 'the built source PDF host chunk').not.toBeUndefined();
+  const worker = page.waitForEvent('worker', (created) => /\/assets\/source-pdf\.worker-[\w-]+\.js$/.test(new URL(created.url()).pathname));
+  const result = await page.evaluate(async ({ path, data }) => {
+    const module = await import(path);
+    const exported = Object.values(module).find((value) => typeof value === 'object' && value !== null && 'SourcePdfHost' in value) as { SourcePdfHost: new () => SourcePdfHost } | undefined;
+    if (exported === undefined) throw new Error('The built source PDF host chunk exports no host.');
+    const host = new exported.SourcePdfHost();
+    try {
+      const extracted = await host.extract(new Uint8Array(data));
+      return { scan: extracted.scan, metadata: extracted.metadata, lines: extracted.projection.pages?.[0]?.lines };
+    } finally {
+      host.dispose();
+    }
+  }, { path: `/assets/${hostFile}`, data: [...sourcePdfFixtureBytes()] });
+  await worker;
+  expect(result).toEqual({
+    scan: false,
+    metadata: { title: 'A Study', authors: ['Jane Doe', 'John Roe'], year: 2020 },
+    lines: ['The first line of the page.', 'The second, with a hy-', 'phenated break.'],
+  });
+  expect(problems).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
 
 test('a web-page zip imports in a lazy same-origin Worker under the production CSP', async ({ page }) => {
   const problems = await watchForProblems(page);
