@@ -603,6 +603,14 @@ An unavailable `/mcp-…` command stays in the composer and is not sent to your 
 
 After a project restore, the turn says whether all or some of its project changes were taken back. Its earlier report stays unchanged under **Original result**; it is history, not a claim that those changes are still in the project. A restore confirmation keeps that original result separate from the warning about which edits will be taken back. Rewinding the conversation alone does not say project changes were undone.
 
+### Overnight runs
+
+The agent panel's **Overnight runs** section queues jobs that work while you are away. Write one job per line, set the time the run must stop by, and set the most it may spend in tokens or in cost — a run without a deadline or without a limit never starts, so the night has a hard edge. The jobs run one at a time, never in parallel, on the background model.
+
+Everything a job would write is staged for your review in the Inbox, exactly as if you had been there to see its card: nothing is applied while you are away. Steps that only set metadata or append notes can apply without review when you tick that choice for the run, and only then; drafts of prose always wait for you. A write a connected server offers is refused before it is even made. While the run is alive the section shows the job it is on, what it has spent so far, and **Stop the run**, which ends the active job as well as the queue behind it. When the run ends, the section shows its report: per job what was staged, why one failed, and what the night spent. If the provider fails three times in a row the run pauses rather than trying another profile.
+
+A run lives in the open tab. If the tab closes or the computer sleeps, the jobs that were staged stay in the Inbox — keyed so a resume never stages a duplicate — and the rest simply did not run. The report says which is which.
+
 ## Agent instructions and memory
 
 The agent replies in the language of your latest message, even if the interface is set to a different language. With no message from you it defaults to the interface language. Drafts, synopses and codex text still follow the project language.
@@ -1025,6 +1033,8 @@ If a document has a revision conflict, a later error does not clear it. The edit
 - **Local models, checked.** The three local model servers have been tried against test servers that imitate their browser settings, not against the real Ollama, LM Studio and llama-server. Firefox has not been tried, Safari is not verified, and none of the three has been tried in the desktop app. A server on another computer on your network is not supported: plain http is allowed only to this computer.
 - **What a local server reports.** Caotang does not yet ask a local server about the model it runs, so it assumes a small context window and no native tools or images.
 - **The MCP bundle.** The `.mcpb` bundle is not signed, so a host asks you to confirm the install, and it has not been tested in a real host.
+- **Overnight runs.** A job is a free-text instruction: a goal cannot run unattended yet. The run lives in the open tab — it does not continue after the tab closes, and there is no schedule that starts one on its own. Where Wake Lock is unavailable or refused the tab may still sleep, so a long run is not guaranteed to finish overnight.
+
 - **Writing through an AI tool's model.** Scenes, synopses, shots and dialogue have a brief and an apply; prompts and the review do not yet. How a real host shows the question and the text has not been seen. Each apply asks on its own: there is no way to stage several changes and confirm them once.
 - **Skill scripts and files.** Skills that include scripts: Caotang uses their instructions and does not run the scripts. Only text references and assets can be read, and there are no skills shared across projects. Only the project's `.agents/skills` folder is read.
 - **Commands.** The agent panel includes the nine built-ins and project commands. `/draft` cannot rewrite a selection, because a command line cannot carry the editor's selection: ask for a rewrite in words. These command turns stay in the foreground; the background queue does not yet preserve their restrictions or taint.
