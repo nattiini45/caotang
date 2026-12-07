@@ -76,6 +76,7 @@
  * available; the refusal exists for the caller that never asked for it.
  */
 import { distance } from 'fastest-levenshtein';
+import { loadDmp } from './load-dmp.js';
 
 import type { TextAnchor } from './seam.js';
 
@@ -217,24 +218,10 @@ export const boundAnchorLocator = (): BitapLocator | undefined => boundLocator;
  */
 export const preloadAnchorLibraries = async (): Promise<BitapLocator> => {
   if (boundLocator !== undefined) return boundLocator;
-  pendingLoad ??= import('diff-match-patch')
-    .then((module) => {
-      type Engine = {
-        Match_Threshold: number;
-        Match_Distance: number;
-        match_main(text: string, pattern: string, loc: number): number;
-      };
-      type EngineConstructor = new () => Engine;
-      const namespace = module as unknown as {
-        diff_match_patch?: EngineConstructor;
-        default?: { diff_match_patch?: EngineConstructor } & EngineConstructor;
-      };
-      const ctor = namespace.diff_match_patch ?? namespace.default?.diff_match_patch ?? namespace.default;
-      if (typeof ctor !== 'function') {
-        throw new Error(
-          'diff-match-patch@1.0.5 exported none of diff_match_patch, default.diff_match_patch, or a default constructor, so the anchor ladder cannot bind its Bitap locate. Steps 1 and 2 still work; steps 3 and 4 will refuse with that reason.',
-        );
-      }
+  // The import itself is the package's one lazy edge, shared with the prose-diff
+  // renderer (editor-engine §14.2) through load-dmp.ts, so both consumers ride one chunk.
+  pendingLoad ??= loadDmp()
+    .then((ctor) => {
       const engine = new ctor();
       // Assigned, not passed. This is the line that makes §3's ±2000 window real, and
       // it is the line the library's own comment ("redefine these in your program")

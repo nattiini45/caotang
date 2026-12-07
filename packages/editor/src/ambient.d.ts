@@ -40,6 +40,14 @@ declare module 'diff-match-patch' {
     readonly Match_MaxBits: number;
     /** Best index of `pattern` in `text` near `loc`, or `-1`. Three parameters — measured. */
     match_main(text: string, pattern: string, loc: number): number;
+    /** The diff of two texts as `[op, text]` tuples; op is `-1` delete, `0` equal, `1` insert. */
+    diff_main(text1: string, text2: string): [number, string][];
+    /** Maps each line of both texts to one code unit in the compact forms (the word-mode recipe clones it). */
+    diff_linesToChars(text1: string, text2: string): { chars1: string; chars2: string; lineArray: string[] };
+    /** Re-inflates a compact-form diff's tuples back to their tokens. */
+    diff_charsToLines(diffs: [number, string][], lineArray: string[]): void;
+    /** Snaps noisy boundaries to word boundaries and merges adjacent chunks; mutates in place. */
+    diff_cleanupSemantic(diffs: [number, string][]): void;
   }
 
   const patch: diff_match_patch;
