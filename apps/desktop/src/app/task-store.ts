@@ -51,7 +51,7 @@ export const FINISHED_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['
 
 const STATUSES: ReadonlySet<string> = new Set<TaskStatus>(['queued', 'running', 'ready', 'failed', 'cancelled', 'interrupted', 'applied', 'completed']);
 
-export type TaskKind = 'draft' | 'review' | 'mixed';
+export type TaskKind = 'draft' | 'review' | 'mixed' | 'unattended';
 
 export type TaskReviewPhase = 'extracting' | 'verifying' | 'publishing';
 
@@ -206,7 +206,7 @@ function reviewReportOk(value: unknown): boolean {
 
 function reviewMetadataOk(value: Record<string, unknown>): boolean {
   const kind = value['kind'];
-  if (kind !== undefined && kind !== 'draft' && kind !== 'review' && kind !== 'mixed') return false;
+  if (kind !== undefined && kind !== 'draft' && kind !== 'review' && kind !== 'mixed' && kind !== 'unattended') return false;
   if (value['review'] !== undefined && !reviewApprovalOk(value['review'])) return false;
   if (value['reviewCheckpoint'] !== undefined && !reviewCheckpointOk(value['reviewCheckpoint'])) return false;
   if (value['report'] !== undefined && !reviewReportOk(value['report'])) return false;

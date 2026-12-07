@@ -343,6 +343,53 @@ export class TaskQueue {
     }
   }
 
+  /**
+   * Queues an unattended job (agent-harness §14): a task of kind `unattended` whose steps the planner chooses as it
+   * runs, so it starts with none. Its items arrive as the run stages cards (`addStagedItems`), keyed so a resume
+   * never stages a duplicate.
+   */
+  async enqueueUnattended(intent: string, cap: number): Promise<EnqueueResult> {
+    const unavailable = this.unavailable();
+    if (unavailable !== null) return { ok: false, reason: unavailable };
+    if (this.closed) return { ok: false, reason: t`The project is not open here, so the run can only start when it is.` };
+    const at = this.now();
+    const task: TaskRecord = {
+      id: (this.options.newId ?? newTaskId)(),
+      projectId: this.options.projectId,
+      intent,
+      steps: [],
+      status: 'queued',
+      items: [],
+      cap: Math.max(1, cap),
+      used: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      runs: 0,
+      skills: 'independent',
+      createdAt: at,
+      updatedAt: at,
+      kind: 'unattended',
+    };
+    try {
+      await this.options.store.save(task);
+    } catch {
+      return { ok: false, reason: t`This browser would not keep the run, so it cannot start unattended.` };
+    }
+    this.tasks = [...this.tasks, task];
+    this.notify();
+    return { ok: true, task };
+  }
+
+  /** Adds the items a staged card produced to an unattended task. A key already present is not duplicated: a resume re-stages nothing. */
+  async addStagedItems(id: string, items: readonly TaskItem[], extra: Partial<TaskRecord> = {}): Promise<void> {
+    const task = this.find(id);
+    if (task === undefined) return;
+    const known = new Set(task.items.map((item) => item.key));
+    const fresh = items.filter((item) => !known.has(item.key));
+    if (fresh.length === 0 && Object.keys(extra).length === 0) return;
+    await this.update(id, { ...extra, items: [...task.items, ...fresh] });
+  }
+
   private async update(id: string, patch: Partial<Omit<TaskRecord, 'id' | 'projectId'>>): Promise<TaskRecord | undefined> {
     const task = this.find(id);
     if (task === undefined) return undefined;
