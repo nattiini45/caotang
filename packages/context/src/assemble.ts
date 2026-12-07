@@ -215,7 +215,7 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
 
   // L0 and L7 are fixed text: never truncated, and outside every budget (§2).
   const system = systemPrompt(task.tool === 'goal.verify' ? undefined : app.tools, config.responseFormat);
-  const taskBody = taskText(task);
+  const taskBody = taskText(task, app.nonce);
 
   // Step 2: the flow-up chain, L3 then L4 then L5.
   let carry = 0;
@@ -465,6 +465,13 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
       kept.push({ label: focus.item.label, reason: focus.item.reason, tokens: tokensForChars(focus.text.length), ref: { kind: 'doc', id: focus.report.doc } });
     }
     if (included && id === 'L5') kept.push(...keptReports(pins.block));
+    if (included && id === 'L7') {
+      kept.push(...(task.attachments ?? []).map((attachment) => ({
+        label: `${attachment.source.serverName} › ${attachment.source.uri}`,
+        reason: 'attached external resource, sent as untrusted data',
+        tokens: attachment.tokens,
+      })));
+    }
 
     const cuts: DropRecord[] = [];
     for (const cutBlock of [...(block === undefined ? [] : [block]), ...(id === 'L5' ? [pins.block] : [])]) {

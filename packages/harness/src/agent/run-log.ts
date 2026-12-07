@@ -22,7 +22,7 @@ import { assertRunStatusTransition, parseRules } from '@caotang/store';
 
 import { isCommandName } from '../commands/slash.js';
 import type { PlanStep } from '../plan.js';
-import type { ContextOverrides } from '@caotang/context';
+import type { ContextOverrides, ContextResourceAttachment } from '@caotang/context';
 import { contextOverridesOk } from './context.js';
 import { canonicalJson } from '../util.js';
 import type { BudgetSpend } from './budget.js';
@@ -50,6 +50,9 @@ export interface OutsidePrompt {
   readonly text: string;
 }
 
+/** An external resource the writer attached to a planner turn, stored so an interrupted first request can be rebuilt exactly. */
+export type RunAttachment = ContextResourceAttachment;
+
 export type RunEvent =
   | (Stamp & {
       readonly t: 'turn.start';
@@ -68,6 +71,7 @@ export type RunEvent =
       readonly command?: string;
       readonly hiddenFromPlanner?: boolean;
       readonly outsidePrompt?: OutsidePrompt;
+      readonly attachments?: readonly RunAttachment[];
       readonly compaction?: { readonly focus?: string };
       readonly contextOverrides?: ContextOverrides;
     })
@@ -349,6 +353,14 @@ function outsidePromptOk(value: unknown): value is OutsidePrompt {
   return isRecord(value) && isString(value['serverName']) && isString(value['name']) && isString(value['text']);
 }
 
+function attachmentOk(value: unknown): value is RunAttachment {
+  if (!isRecord(value) || value['untrusted'] !== true || !isString(value['text']) || !Number.isSafeInteger(value['tokens']) || (value['tokens'] as number) < 0) return false;
+  const source = value['source'];
+  return isRecord(source) && isString(source['serverKey']) && source['serverKey'] !== '' && isString(source['serverName']) && source['serverName'] !== '' && isString(source['uri']) && source['uri'] !== '' && (value['mimeType'] === undefined || isString(value['mimeType']));
+}
+
+const attachmentsOk = (value: unknown): value is readonly RunAttachment[] => Array.isArray(value) && value.length <= 8 && value.every(attachmentOk);
+
 function compactionsOk(value: unknown, turnId: unknown): boolean {
   return Array.isArray(value) && value.every((entry: unknown) => isRecord(entry) && isAmount(entry['at']) && entry['at'] <= 8.64e15 &&
     ['auto', 'manual'].includes(entry['origin'] as string) && ['chat', 'drafting', 'background'].includes(entry['role'] as string) &&
@@ -371,7 +383,7 @@ function hookRewriteOk(value: unknown): boolean {
 }
 
 const SHAPES: Readonly<Record<RunEvent['t'], (event: Record<string, unknown>) => boolean>> = {
-  'turn.start': (e) => e['v'] === RUN_LOG_VERSION && isString(e['turnId']) && isString(e['intent']) && (e['wire'] === 'planner' || e['wire'] === 'plan') && typeof e['native'] === 'boolean' && (e['withheld'] === undefined || (Array.isArray(e['withheld']) && e['withheld'].every(isString))) && (e['command'] === undefined || isCommandName(e['command'])) && (e['hiddenFromPlanner'] === undefined || typeof e['hiddenFromPlanner'] === 'boolean') && (e['outsidePrompt'] === undefined || outsidePromptOk(e['outsidePrompt'])) && (e['contextOverrides'] === undefined || contextOverridesOk(e['contextOverrides'])) && (e['compaction'] === undefined || (isRecord(e['compaction']) && Object.keys(e['compaction']).every((key) => key === 'focus') && (e['compaction']['focus'] === undefined || isString(e['compaction']['focus'])))),
+  'turn.start': (e) => e['v'] === RUN_LOG_VERSION && isString(e['turnId']) && isString(e['intent']) && (e['wire'] === 'planner' || e['wire'] === 'plan') && typeof e['native'] === 'boolean' && (e['withheld'] === undefined || (Array.isArray(e['withheld']) && e['withheld'].every(isString))) && (e['command'] === undefined || isCommandName(e['command'])) && (e['hiddenFromPlanner'] === undefined || typeof e['hiddenFromPlanner'] === 'boolean') && (e['outsidePrompt'] === undefined || outsidePromptOk(e['outsidePrompt'])) && (e['attachments'] === undefined || attachmentsOk(e['attachments'])) && (e['contextOverrides'] === undefined || contextOverridesOk(e['contextOverrides'])) && (e['compaction'] === undefined || (isRecord(e['compaction']) && Object.keys(e['compaction']).every((key) => key === 'focus') && (e['compaction']['focus'] === undefined || isString(e['compaction']['focus'])))),
   messages: (e) => isString(e['turnId']) && messagesOk(e['appended']),
   'skills.loading': (e) => isString(e['turnId']),
   'skills.loaded': (e) => isString(e['turnId']) && skillsOk(e['skills']),
@@ -446,6 +458,7 @@ export interface RunReplay {
   readonly command?: string;
   readonly hiddenFromPlanner?: boolean;
   readonly outsidePrompt?: OutsidePrompt;
+  readonly attachments?: readonly RunAttachment[];
   /** The conversation as it was last written down, every message verbatim. */
   readonly messages: readonly ChatMessage[];
   readonly skills?: readonly LoadedSkill[];
@@ -488,6 +501,7 @@ function replayOf(events: readonly RunEvent[]): Replayed {
   let command: string | undefined;
   let hiddenFromPlanner = false;
   let outsidePrompt: OutsidePrompt | undefined;
+  let attachments: readonly RunAttachment[] | undefined;
   let compaction: RunReplay['compaction'];
   let contextOverrides: ContextOverrides | undefined;
   const messages: ChatMessage[] = [];
@@ -516,6 +530,7 @@ function replayOf(events: readonly RunEvent[]): Replayed {
           command = event.command;
           hiddenFromPlanner = event.hiddenFromPlanner === true;
           outsidePrompt = event.outsidePrompt;
+          attachments = event.attachments;
           compaction = event.compaction;
           contextOverrides = event.contextOverrides;
           wire = event.wire;
@@ -585,6 +600,7 @@ function replayOf(events: readonly RunEvent[]): Replayed {
     ...(command === undefined ? {} : { command }),
     ...(hiddenFromPlanner ? { hiddenFromPlanner: true } : {}),
     ...(outsidePrompt === undefined ? {} : { outsidePrompt }),
+    ...(attachments === undefined ? {} : { attachments }),
     ...(compaction === undefined ? {} : { compaction }),
     ...(contextOverrides === undefined ? {} : { contextOverrides }),
     messages,

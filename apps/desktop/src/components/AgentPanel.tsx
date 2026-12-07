@@ -30,10 +30,12 @@ import {
   type StatusCard,
   type TurnReport,
   type ContextOverrides,
+  type ContextResourceAttachment,
   type ContextRef,
   type RequestContextPreview,
 } from '@caotang/harness';
 import type { ProjectState } from '@caotang/store';
+import type { ExternalResourceDescriptor } from '@caotang/mcp-client';
 
 import { DEMO_CHOICES } from '../app/demo.js';
 import { askBackOptions, delegationViewOf, elapsedOf, formatElapsed, isSettled, MODE_HINTS, phaseLabel, progressViewOf, promptCacheLines, savesAsMacro, spendLine, stepMenuOf, type DelegationCardView, type TurnView } from '../app/agent-model.js';
@@ -158,16 +160,22 @@ interface PendingRestore {
  * What outlives one panel instance, by agent: switching Classic and Modern remounts the panel (drawer or window), and the new one must
  * neither replay a start intent or palette draft the old one took nor lose the unsent Intent text.
  */
+type ResourceChip =
+  | { readonly status: 'reading'; readonly key: string; readonly choice: ExternalResourceDescriptor }
+  | { readonly status: 'ready'; readonly key: string; readonly choice: ExternalResourceDescriptor; readonly attachment: ContextResourceAttachment }
+  | { readonly status: 'failed'; readonly key: string; readonly choice: ExternalResourceDescriptor; readonly error: string };
+
 interface PanelMemory {
   contextOverrides: ContextOverrides;
   intent: string;
   started: number;
   drafted: number;
+  resources: readonly ResourceChip[];
 }
 const panelMemory = new WeakMap<AgentController, PanelMemory>();
 function memoryFor(agent: AgentController): PanelMemory {
   let memory = panelMemory.get(agent);
-  if (memory === undefined) panelMemory.set(agent, (memory = { intent: '', contextOverrides: {}, started: 0, drafted: 0 }));
+  if (memory === undefined) panelMemory.set(agent, (memory = { intent: '', contextOverrides: {}, started: 0, drafted: 0, resources: [] }));
   return memory;
 }
 
@@ -224,7 +232,7 @@ export function AgentPanel({
   const pictureNames = useMemo(() => new Map([...pictures.values()].map((picture) => [picture.id, picture.fileName] as const)), [pictures]);
   const transcriptionRoutes = agent.transcriptionRoutes();
   const waitingSkills = session.skills().waiting;
-  const [, refreshCommands] = useState(0);
+  const [commandsVersion, refreshCommands] = useState(0);
   useEffect(() => {
     const client = session.commandClient();
     const refresh = (): void => refreshCommands((value) => value + 1);
@@ -256,21 +264,65 @@ export function AgentPanel({
     memoryFor(agent).contextOverrides = next;
     setContextOverrides(next);
   };
+  const [resources, setResources] = useState<readonly ResourceChip[]>(() => memoryFor(agent).resources);
+  useEffect(() => {
+    memoryFor(agent).resources = resources;
+  }, [agent, resources]);
+  const resourceKey = (choice: ExternalResourceDescriptor): string => `${choice.serverKey}:${choice.uri}`;
+  const readyAttachments = useMemo(() => resources.flatMap((resource) => resource.status === 'ready' ? [resource.attachment] : []), [resources]);
+  const resourceChoices = useMemo(() => {
+    void commandsVersion;
+    const client = session.commandClient();
+    if (client === undefined) return [];
+    return client.settings().servers.flatMap((server) => server.enabled && client.healthOf(server.key)?.state !== 'configured'
+      ? client.listResources(server.key).filter((resource) => !resource.template)
+      : []);
+  }, [session, commandsVersion]);
+  useEffect(() => {
+    if (!open || !/(?:^|\s)@[^\s@]*$/u.test(intent)) return undefined;
+    const client = session.commandClient();
+    if (client === undefined) return undefined;
+    let current = true;
+    for (const server of client.settings().servers) {
+      if (!server.enabled || client.healthOf(server.key)?.state === 'configured') continue;
+      void client.refreshCatalog(server.key).catch(() => undefined).then(() => {
+        if (current) refreshCommands((value) => value + 1);
+      });
+    }
+    return () => { current = false; };
+  }, [agent, intent, open, session]);
+  const attachResource = (choice: ExternalResourceDescriptor): void => {
+    const key = resourceKey(choice);
+    if (resources.length >= 8 || resources.some((resource) => resource.key === key && resource.status !== 'failed')) return;
+    setResources((current) => [...current.filter((resource) => resource.key !== key), { status: 'reading', key, choice }]);
+    void session.readMcpResource(choice.serverKey, choice.uri).then((result) => {
+      setResources((current) => current.map((resource) => {
+        if (resource.key !== key || resource.status !== 'reading') return resource;
+        return result.ok
+          ? { status: 'ready', key, choice, attachment: result.value }
+          : { status: 'failed', key, choice, error: result.error.message };
+      }));
+    }).catch((error: unknown) => {
+      setResources((current) => current.map((resource) => resource.key === key && resource.status === 'reading'
+        ? { status: 'failed', key, choice, error: error instanceof Error ? error.message : String(error) }
+        : resource));
+    });
+  };
   const choose = (ref: ContextRef, choice: 'pin' | 'exclude' | 'remove'): void => updateContext(chooseContext(contextOverrides, ref, choice));
-  const [typedContext, setTypedContext] = useState<{ intent: string; choices: ContextOverrides; source: AgentSnapshot; version: number; request: RequestContextPreview } | null>(null);
+  const [typedContext, setTypedContext] = useState<{ intent: string; choices: ContextOverrides; attachments: readonly ContextResourceAttachment[]; source: AgentSnapshot; version: number; request: RequestContextPreview } | null>(null);
   const [contextError, setContextError] = useState<string | null>(null);
   useEffect(() => {
     if (!open || snapshot.busy || snapshot.providerName === null || intent.trim() === '' || intent.trimStart().startsWith('/')) return;
     let current = true;
     const timer = window.setTimeout(() => {
-      void agent.previewRequest(intent, { contextOverrides }).then((request) => {
+      void agent.previewRequest(intent, { contextOverrides, attachments: readyAttachments }).then((request) => {
         if (!current) return;
         setContextError(null);
-        if (request !== null) setTypedContext({ intent, choices: contextOverrides, source: snapshot, version: sessionVersion, request });
+        if (request !== null) setTypedContext({ intent, choices: contextOverrides, attachments: readyAttachments, source: snapshot, version: sessionVersion, request });
       }).catch(() => { if (current) setContextError(t`The context preview could not load. Edit the request to try again.`); });
     }, 300);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [agent, intent, contextOverrides, open, sessionVersion, snapshot]);
+  }, [agent, intent, contextOverrides, readyAttachments, open, sessionVersion, snapshot]);
   useEffect(() => {
     memoryFor(agent).intent = intent;
   }, [agent, intent]);
@@ -325,9 +377,18 @@ export function AgentPanel({
   const send = (line: string, values?: Readonly<Record<string, string>>, promptSelection?: string): void => {
     const text = line.trim();
     if (text === '') return;
-    const outcome = agent.sendLine(text, values, promptSelection, contextOverrides);
+    if (resources.some((resource) => resource.status === 'reading')) {
+      setContextError(t`Wait for the resource to finish reading, then send the request again.`);
+      return;
+    }
+    setContextError(null);
+    const outcome = agent.sendLine(text, values, promptSelection, contextOverrides, readyAttachments);
     if (outcome.kind === 'kept') return;
-    if (outcome.kind === 'sent') updateContext({});
+    if (outcome.kind === 'sent') {
+      updateContext({});
+      // A plan or macro makes no planner call, so it cannot carry the attachments: the chips stay for the next request (extensibility §8).
+      if (outcome.attachmentsConsumed !== false) setResources([]);
+    }
     setIntent('');
     setOldInstruction(null);
     if (outcome.kind === 'restore') openRestore(restoreOf(agent, outcome.turnId, outcome.summary, false));
@@ -350,9 +411,15 @@ export function AgentPanel({
       setHeld({ text, cardKey });
       setIntent('');
     } else if (result === 'idle') {
+      if (resources.some((resource) => resource.status === 'reading')) {
+        setContextError(t`Wait for the resource to finish reading, then send the request again.`);
+        return;
+      }
+      setContextError(null);
       setIntent('');
-      void agent.submit(text, { contextOverrides });
+      void agent.submit(text, { contextOverrides, attachments: readyAttachments });
       updateContext({});
+      setResources([]);
     }
   };
 
@@ -484,7 +551,7 @@ export function AgentPanel({
   const included = new Set((contextOverrides.include ?? []).map(contextKey));
   const docCount = new Set((contextOverrides.include ?? []).filter((ref) => ref.kind === 'doc').map((ref) => ref.id)).size;
   const request = snapshot.busy ? running === undefined || isSettled(running) ? undefined : running.requestContext : intent.trim() !== '' && !intent.trimStart().startsWith('/') ? typedContext?.request : undefined;
-  const contextPending = !snapshot.busy && typedContext !== null && (typedContext.intent !== intent || typedContext.choices !== contextOverrides || typedContext.source !== snapshot || typedContext.version !== sessionVersion);
+  const contextPending = !snapshot.busy && typedContext !== null && (typedContext.intent !== intent || typedContext.choices !== contextOverrides || typedContext.attachments !== readyAttachments || typedContext.source !== snapshot || typedContext.version !== sessionVersion);
   const droppedPins = new Set(!snapshot.busy && !contextPending && request !== undefined
     ? droppedContextPins(request.preview.layers, contextOverrides.include).map((drop) => contextKey(drop.ref!)) : []);
   const contextControls = <div className="composer-context">
@@ -505,6 +572,25 @@ export function AgentPanel({
         </button></li>;
       })}
     </ul>}
+    {resources.length === 0 ? null : <ul className="context-chips resource-chips" aria-label={t`External resources for the next request`}>
+      {resources.map((resource) => {
+        const remove = (): void => {
+          setResources((current) => current.filter((candidate) => candidate.key !== resource.key));
+          intentRef.current?.focus();
+        };
+        return <li key={resource.key}>
+          <button type="button" className="button is-quiet" onClick={remove} aria-label={t`Remove external resource ${{ name: isolate(resource.choice.name) }}`}>
+            {resource.status === 'reading' ? <>
+              <Trans>Reading resource</Trans>: <UserText value={resource.choice.name} /> · <UserText value={resource.choice.serverName} />
+            </> : resource.status === 'failed' ? <>
+              <Trans>Resource not attached</Trans>: <UserText value={resource.choice.name} /> · <UserText value={resource.choice.serverName} /> · {resource.error} · <Trans>Remove</Trans>
+            </> : <>
+              <Trans>Attached resource</Trans>: <UserText value={resource.choice.name} /> · <UserText value={resource.choice.serverName} /> · {t`${{ tokens: formatCount(resource.attachment.tokens) }} tokens`} · <Trans>Remove</Trans>
+            </>}
+          </button>
+        </li>;
+      })}
+    </ul>}
     {contextError !== null && !snapshot.busy ? <p role="status">{contextError}</p> : request === undefined ? null : <RequestContext request={request} running={snapshot.busy} pending={contextPending} pinned={snapshot.busy ? undefined : contextOverrides.include}
       onExclude={snapshot.busy ? undefined : (ref) => choose(ref, 'exclude')} onRestore={snapshot.busy ? undefined : (ref) => choose(ref, 'remove')} />}
   </div>;
@@ -513,8 +599,10 @@ export function AgentPanel({
     <form className="agent-intent" onKeyDown={intentIme.noteKey} onSubmit={submit}>
       <CommandComposer
         contextChoices={choices.filter((choice) => !included.has(contextKey(choice)) && (choice.kind !== 'doc' || docCount < 3))}
+        resourceChoices={resources.length >= 8 ? [] : resourceChoices.filter((choice) => !resources.some((resource) => resource.key === resourceKey(choice) && resource.status !== 'failed'))}
         documentPinLimitReached={docCount >= 3}
         onPin={(choice) => choose(choice, 'pin')}
+        onResource={attachResource}
         commands={agent.commands()}
         inputRef={intentRef}
         value={intent}
@@ -714,7 +802,7 @@ export function AgentPanel({
             </p>
           ) : null}
 
-          {snapshot.command !== null ? <CommandNoteView note={snapshot.command} onRun={send} onDismiss={() => agent.dismissCommandNote()}
+          {snapshot.command !== null ? <CommandNoteView note={snapshot.command} onRun={send} onDismiss={() => agent.dismissCommandNote()} onConfirmPrompt={() => agent.confirmPrompt()}
             contextOverrides={contextOverrides} onContextChoice={(ref, choice) => {
               const next = chooseContext(contextOverrides, ref, choice);
               updateContext(next);
@@ -877,10 +965,11 @@ export function AgentPanel({
 }
 
 /** What the last slash command said: help, a missing or ambiguous argument, the context, or why a line was kept. It is the panel's, not a turn's. */
-function CommandNoteView({ note, onDismiss, onRun, contextOverrides, onContextChoice }: {
+function CommandNoteView({ note, onDismiss, onRun, onConfirmPrompt, contextOverrides, onContextChoice }: {
   note: CommandNote;
   onDismiss: () => void;
   onRun: (line: string, values?: Readonly<Record<string, string>>, promptSelection?: string) => void;
+  onConfirmPrompt: () => void;
   contextOverrides: ContextOverrides;
   onContextChoice: (ref: ContextRef, choice: 'remove' | 'exclude') => void;
 }): ReactNode {
@@ -890,6 +979,11 @@ function CommandNoteView({ note, onDismiss, onRun, contextOverrides, onContextCh
       {note.requestContext === undefined ? null : <RequestContext request={note.requestContext} running={note.contextRunning === true} pinned={note.contextRunning ? undefined : contextOverrides.include}
         onExclude={note.contextRunning ? undefined : (ref) => onContextChoice(ref, 'exclude')} onRestore={note.contextRunning ? undefined : (ref) => onContextChoice(ref, 'remove')} />}
       {note.argument === undefined ? null : <CommandArgument key={`${note.argument.promptSelection ?? ''}:${note.argument.line}:${note.argument.name}`} argument={note.argument} onRun={onRun} />}
+      {note.prompt === undefined ? null : <>
+        <p><Trans>Read the messages in full before sending them. Nothing has been sent.</Trans></p>
+        <pre className="mcp-prompt-preview" data-testid="mcp-prompt-preview">{note.prompt.text}</pre>
+        <button type="button" className="button is-primary" onClick={onConfirmPrompt}><Trans>Send these messages</Trans></button>
+      </>}
       {note.requestContext !== undefined ? <p>{note.contextRunning ? t`This is the active turn’s request. No additional request was sent.` : t`No request was sent to work this out.`}</p> : note.lines.length === 0 ? null : (
         <ul>
           {note.lines.map((line, index) => (

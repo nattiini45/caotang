@@ -60,6 +60,15 @@ export interface ContextOverrides {
   readonly exclude?: readonly ContextRef[];
 }
 
+/** A resource the writer attached to this turn. It is verbatim server text, never trimmed, and L7 renders it as untrusted data. */
+export interface ContextResourceAttachment {
+  readonly untrusted: true;
+  readonly source: { readonly serverKey: string; readonly serverName: string; readonly uri: string };
+  readonly mimeType?: string;
+  readonly text: string;
+  readonly tokens: number;
+}
+
 /** One model call's task: the tool, its instruction and parameters, and what it is about. */
 export interface AgentTask {
   readonly conversation?: boolean;
@@ -79,6 +88,8 @@ export interface AgentTask {
   readonly scope?: readonly string[];
   /** §4's per-call opt-in: include the synopses of later scenes. Default false. */
   readonly includeForwardOutline?: boolean;
+  /** External resources the writer attached to this turn, rendered in L7 as untrusted data. */
+  readonly attachments?: readonly ContextResourceAttachment[];
   /** §7's retry rung: halves the L2 and L4 budgets. */
   readonly compact?: boolean;
 }

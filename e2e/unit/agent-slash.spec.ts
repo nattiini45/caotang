@@ -170,6 +170,22 @@ for (const kind of ['integer', 'number'] as const) {
   }
 }
 
+test('a macro or app-built plan send does not consume attachments, so the chips stay for the next request', async () => {
+  const { controller, session } = await rig([], (state) => {
+    state.manifest.macros = [{ id: 'm_0123456789', slug: 'tide-note', name: 'Tide note', description: 'Record a note.', params: { kind: 'object', description: 'Values', properties: { text: { kind: 'string', description: 'Note' } }, required: ['text'] }, steps: [{ tool: 'notes.append', params: { doc: 'The Landing', text: { $param: 'text' } }, expect: 'The note is appended' }] }];
+  });
+  const attachment = { untrusted: true as const, source: { serverKey: 'story', serverName: 'Story', uri: 'mcp://story/notes' }, text: 'server text', tokens: 12 };
+  // The macro replays a fixed plan without a planner call: the attachment cannot reach the model, so it is not consumed.
+  expect(controller.sendLine('/macro-tide-note text="Check the tide."', {}, undefined, undefined, [attachment])).toEqual({ kind: 'sent', attachmentsConsumed: false });
+  controller.answer({ action: 'cancel' });
+  await settled(controller);
+  // A request that does reach the planner consumes them.
+  expect(controller.sendLine('a plain note for later', {}, undefined, undefined, [attachment])).toEqual({ kind: 'sent' });
+  controller.stop();
+  await settled(controller);
+  await session.close();
+});
+
 test('stopping a prompt read starts no turn and preserves queued text for explicit resumption', async () => {
   let release = (_result: WirePromptResult): void => {};
   const answer = new Promise<WirePromptResult>((resolve) => { release = resolve; });

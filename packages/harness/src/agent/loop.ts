@@ -71,7 +71,7 @@
 
 import { preloadAnchorLibraries } from '@caotang/editor';
 import { entryOfCall, err, ok, type CommandError, type Result, type UndoOutcome } from '@caotang/bus';
-import { buildPreview, ContextError, memoryReadable, meterOf, RESERVED_TOKENS, summaryPrefix, type AgentTask, type AssembledPrompt, type ContextMeter, type ContextOverrides, type PromptPreview, type RecentTurn, type SessionSummary } from '@caotang/context';
+import { buildPreview, ContextError, memoryReadable, meterOf, RESERVED_TOKENS, summaryPrefix, type AgentTask, type AssembledPrompt, type ContextMeter, type ContextOverrides, type ContextResourceAttachment, type PromptPreview, type RecentTurn, type SessionSummary } from '@caotang/context';
 import { costOf, estimateTokens, promptTokensOf, ProviderError, redact, textOf, usageFor, type AttemptTarget, type ChatChunk, type ChatMessage, type ChatRequest, type Gateway, type ModelLimits, type RoleTarget, type RouteHooks, type StepClass, type TaskRole, type ThinkingLevel, type ToolCall as WireToolCall, type ToolDef, type Usage } from '@caotang/gateway';
 import { newId } from '@caotang/ids';
 import { SKILL_CATALOG_TOKENS } from '@caotang/skills';
@@ -466,6 +466,8 @@ export interface SubmitOptions extends TurnOptions {
   readonly preload?: readonly ToolName[];
   readonly writerSkill?: { readonly name: string; readonly pin: string; readonly body: string };
   readonly outsidePrompt?: OutsidePrompt;
+  /** External resources the writer attached to this turn. They are rendered in L7 and taint it like any other outside text. */
+  readonly attachments?: readonly ContextResourceAttachment[];
 }
 
 /** What `AgentSession.contextPreview` reports: the layers of the planner's next request, their tokens and drops. */
@@ -781,6 +783,8 @@ interface Turn {
   readonly forcePlan: boolean;
   /** A plan the app built whose steps are all reads runs at once, with no card. */
   readonly readsWithoutCard: boolean;
+  /** External resources the writer attached to this turn, copied at its start. */
+  readonly attachments: readonly ContextResourceAttachment[];
   /** The id of the envelopes this turn's outside text sits in (`untrusted.ts`): fresh for each turn, the same under an eval's session id. */
   readonly nonce: string;
   /**
@@ -4535,12 +4539,12 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * summary as L1, and the request as L7. The skills list (context-assembly §2) is a second planner addendum beside the loaded-tools line,
    * in a user message after the system prompt and so never part of L0; a project with no skill on offer has none.
    */
-  function plannerAssembly(native: boolean, intent: string, priorTurns: readonly RecentTurn[], nonce?: string, languages?: LanguagePolicy, overrides?: ContextOverrides) {
+  function plannerAssembly(native: boolean, intent: string, priorTurns: readonly RecentTurn[], nonce?: string, languages?: LanguagePolicy, overrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []) {
     const readPolicy = harness.readPolicy();
     const planner = context.assemble({
       ...(nonce === undefined ? {} : { nonce }),
       ...(languages === undefined ? {} : { languages }),
-      task: { tool: 'meta', conversation: priorTurns.some((turn) => turn.rewound !== true && turn.hidden !== true), instruction: `Request: ${intent}`, ...(overrides === undefined ? {} : { overrides }) },
+      task: { tool: 'meta', conversation: priorTurns.some((turn) => turn.rewound !== true && turn.hidden !== true), instruction: `Request: ${intent}`, ...(overrides === undefined ? {} : { overrides }), ...(attachments.length === 0 ? {} : { attachments }) },
       // L0 is the core rows and nothing the turn loads, so it is the same bytes before and after a load (context-assembly §2).
       role: native ? plannerSystemNative(plannerListings(), loadEvery()) : plannerSystem(plannerListings(), loadEvery()),
       turns: priorTurns,
@@ -4616,7 +4620,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
     turn.native = nativeTools(turn) !== undefined;
     turn.converses = true;
     const instruction = submitOptions.writerSkill === undefined ? intent : skillBlock(harness.loadedSkills(turn.id));
-    const { planner, skills, dropped } = plannerAssembly(turn.native, instruction, turn.priorTurns, turn.nonce, turn.languages, turn.contextOverrides);
+    const { planner, skills, dropped } = plannerAssembly(turn.native, instruction, turn.priorTurns, turn.nonce, turn.languages, turn.contextOverrides, turn.attachments);
     turn.plannerPrompt = planner.prompt;
     turn.dropped.push(...dropped);
     emit({ type: 'context', turnId: turn.id, layers: planner.prompt.layers.map((layer) => ({ id: layer.id, tokens: layer.tokens })), dropped });
@@ -4852,10 +4856,14 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       command: isCommandName(turnOptions.command) ? turnOptions.command : undefined,
       forcePlan: turnOptions.forcePlan === true,
       readsWithoutCard: turnOptions.readsWithoutCard === true,
+      attachments: (turnOptions.attachments ?? []).map((attachment) => ({ ...attachment, source: { ...attachment.source } })),
       nonce: turnNonce(id),
-      tainted: turnOptions.outsidePrompt !== undefined,
+      tainted: turnOptions.outsidePrompt !== undefined || (turnOptions.attachments?.length ?? 0) > 0,
       hooks: [],
-      taintedBy: turnOptions.outsidePrompt === undefined ? [] : [{ serverName: turnOptions.outsidePrompt.serverName, label: sourceName(turnOptions.outsidePrompt.serverName, turnOptions.outsidePrompt.name) }],
+      taintedBy: [
+        ...(turnOptions.outsidePrompt === undefined ? [] : [{ serverName: turnOptions.outsidePrompt.serverName, label: sourceName(turnOptions.outsidePrompt.serverName, turnOptions.outsidePrompt.name) }]),
+        ...(turnOptions.attachments ?? []).map((attachment) => ({ serverName: attachment.source.serverName, label: sourceName(attachment.source.serverName, attachment.source.uri) })),
+      ],
     };
   }
 
@@ -4901,6 +4909,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         ...(turn.contextOverrides === undefined ? {} : { contextOverrides: turn.contextOverrides }),
         ...(turn.hiddenFromPlanner ? { hiddenFromPlanner: true } : {}),
         ...(submitOptions.outsidePrompt === undefined ? {} : { outsidePrompt: submitOptions.outsidePrompt }),
+        ...(submitOptions.attachments === undefined || submitOptions.attachments.length === 0 ? {} : { attachments: submitOptions.attachments }),
         ...(compactionRequest === undefined ? {} : { compaction: compactionRequest }),
         // A restored card builds no new prompt, so the conversation behind it keeps the filter it was built with.
         withheld: plan.mode === 'resume' && plan.replay.card !== undefined ? plan.replay.withheld : [...harness.withheldAnywhere()].sort(),
@@ -5155,6 +5164,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       return plannedTurn(turn, replay.intent, [], {
         ...(writer === undefined ? {} : { writerSkill: { name: writer.name, pin: writer.pin, body: writer.body } }),
         ...(replay.outsidePrompt === undefined ? {} : { outsidePrompt: replay.outsidePrompt }),
+        ...(replay.attachments === undefined ? {} : { attachments: replay.attachments }),
       });
     }
     turn.readPolicy = undefined;
@@ -5258,7 +5268,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       }
     }
     // A resumed macro run stays the writer's: after a reload only the logged command says which turn it was.
-    const resumed: SubmitOptions = { ...resumeOptions, contextOverrides: replay.contextOverrides, ...(replay.command === undefined ? {} : { command: replay.command }), ...(replay.hiddenFromPlanner === true || isMacroCommand(replay.command) || replay.compaction !== undefined ? { hiddenFromPlanner: true } : {}), ...(replay.outsidePrompt === undefined ? {} : { outsidePrompt: replay.outsidePrompt }) };
+    const resumed: SubmitOptions = { ...resumeOptions, contextOverrides: replay.contextOverrides, ...(replay.command === undefined ? {} : { command: replay.command }), ...(replay.hiddenFromPlanner === true || isMacroCommand(replay.command) || replay.compaction !== undefined ? { hiddenFromPlanner: true } : {}), ...(replay.outsidePrompt === undefined ? {} : { outsidePrompt: replay.outsidePrompt }), ...(replay.attachments === undefined ? {} : { attachments: replay.attachments }) };
     return runTurn(intent, resumed, (turn) => resumedTurn(turn, replay), { mode: 'resume', runId, replay, ...(verdict.rerun === undefined ? {} : { rerun: verdict.rerun }) });
   }
 
@@ -5460,7 +5470,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       const pins: Pins = { profileId: pinned.profileId ?? options.profileId, model: pinned.model ?? options.model, thinking: pinned.thinking ?? options.thinking };
       return previewWithPins(pins, () => {
         const nonce = turnNonce(`${sessionName}.turn-${turnCounter + 1}`);
-        const { planner, skills } = plannerAssembly(nativeToolsFor(pins) !== undefined, intent, recentTurns(), nonce, pinned.languages ?? options.languages?.(), pinned.contextOverrides);
+        const { planner, skills } = plannerAssembly(nativeToolsFor(pins) !== undefined, intent, recentTurns(), nonce, pinned.languages ?? options.languages?.(), pinned.contextOverrides, pinned.attachments);
         const wanted = new Set<string>([...(pinned.preload ?? []), ...(skills === undefined ? [] : ['skill.load'])]);
         const rows = loadEvery() ? [] : harness.tools().filter((tool) => wanted.has(tool.name) && tool.load === 'deferred' && tool.callable && tool.wired && tool.externalOnly !== true && tool.name !== 'skill.read');
         const messages = [...planner.messages, ...plannerAddenda(skills, rows)];
