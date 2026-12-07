@@ -27,3 +27,15 @@ export function metadataLine(source: Source): string {
 export function pageCount(source: Source): number | undefined {
   return source.text?.pages;
 }
+
+/** The one-line report a finished source import gives, in the shelf's own words. */
+export function importOutcomeText(rows: readonly { readonly outcome: string; readonly scan: boolean }[]): string {
+  const imported = rows.filter((row) => row.outcome === 'imported').length;
+  const existing = rows.length - imported;
+  const scans = rows.filter((row) => row.scan).length;
+  const parts: string[] = [];
+  if (imported > 0) parts.push(t`${plural(imported, { one: 'Imported # source.', other: 'Imported # sources.' })}`);
+  if (existing > 0) parts.push(t`${plural(existing, { one: '# file was already on the shelf.', other: '# files were already on the shelf.' })}`);
+  if (scans > 0) parts.push(t`${plural(scans, { one: '# PDF has no selectable text.', other: '# PDFs have no selectable text.' })}`);
+  return parts.join(' ');
+}

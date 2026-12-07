@@ -18,17 +18,17 @@ msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, one {# Seite} other {# Seiten}}"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
+#: apps/desktop/src/components/source-shelf-format.ts
 msgid "{existing, plural, one {# file was already on the shelf.} other {# files were already on the shelf.}}"
 msgstr "{existing, plural, one {# Datei war bereits auf der Ablage.} other {# Dateien waren bereits auf der Ablage.}}"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
+#: apps/desktop/src/components/source-shelf-format.ts
 msgid "{imported, plural, one {Imported # source.} other {Imported # sources.}}"
 msgstr "{imported, plural, one {# Quelle importiert.} other {# Quellen importiert.}}"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
+#: apps/desktop/src/components/source-shelf-format.ts
 msgid "{scans, plural, one {# PDF has no selectable text.} other {# PDFs have no selectable text.}}"
 msgstr "{scans, plural, one {# PDF hat keinen markierbaren Text.} other {# PDFs haben keinen markierbaren Text.}}"
 
@@ -102,9 +102,19 @@ msgid "Filter sources"
 msgstr "Quellen filtern"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "Find in all sources"
+msgstr "In allen Quellen suchen"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Find in source"
 msgstr "In Quelle suchen"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "First {count} of {total} passages."
+msgstr "Erste {count} von {total} Passagen."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -158,6 +168,11 @@ msgstr "Keine Treffer"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
+msgid "No passage matches."
+msgstr "Keine Passage passt."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
 msgid "No sources match."
 msgstr "Keine Quellen passen."
 
@@ -193,8 +208,10 @@ msgstr "Original-PDFs bleiben Byte für Byte auf diesem Rechner. Nichts wird hoc
 
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
+#: apps/desktop/src/components/SourceShelf.tsx
 msgid "Page {number}"
 msgstr "Seite {number}"
 
@@ -213,6 +230,11 @@ msgstr "Seite {page} von {pages}"
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Page text"
 msgstr "Seitentext"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "Passages in all sources"
+msgstr "Passagen in allen Quellen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
@@ -248,6 +270,11 @@ msgstr "Quelldetails werden gespeichert"
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Search sources"
 msgstr "Quellen suchen"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "Searching every source…"
+msgstr "Durchsuche jede Quelle…"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
