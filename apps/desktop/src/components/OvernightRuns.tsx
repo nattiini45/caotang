@@ -23,7 +23,7 @@ export function OvernightRuns({ agent }: { readonly agent: AgentController }): R
     <section className="agent-tasks overnight-runs" aria-label={t`Overnight runs`} data-testid="overnight-runs">
       <h4><Trans>Overnight runs</Trans></h4>
       <p className="agent-tasks-note muted"><Trans>Queued jobs run one at a time with the hard limits you set. Everything they write waits in the Review Inbox; nothing is applied automatically.</Trans></p>
-      {running || state?.report != null ? (
+      {running || state?.report !== null ? (
         <div className="overnight-state" data-testid="overnight-state">
           {running ? (
             <>
@@ -32,7 +32,7 @@ export function OvernightRuns({ agent }: { readonly agent: AgentController }): R
               <button type="button" className="button" data-testid="overnight-stop" onClick={() => agent.stopUnattended()}><Trans>Stop the run</Trans></button>
             </>
           ) : null}
-          {state?.report != null ? (
+          {state?.report !== null ? (
             <div className="overnight-report" data-testid="overnight-report">
               <p className="agent-task-status"><Trans>The run has ended. What it wrote waits in the Review Inbox below.</Trans></p>
               <ul className="overnight-report-rows">
