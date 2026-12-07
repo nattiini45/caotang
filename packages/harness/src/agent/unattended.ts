@@ -105,6 +105,11 @@ export interface UnattendedRunnerOptions {
   readonly now?: () => number;
   /** The writer's Stop: ends the whole run, not only the current job. */
   readonly signal?: AbortSignal;
+  /**
+   * Jobs an interrupted earlier session of this run already finished, by id: Resume skips them, so the
+   * continuation never stages a duplicate. Their rows are carried into the report as done.
+   */
+  readonly completedJobIds?: readonly string[];
 }
 
 const DEFAULT_PAUSE_AFTER = 3;
@@ -134,7 +139,12 @@ export async function runUnattendedJobs(
 
   const intentOf = (job: UnattendedJob): string => (job.kind === 'intent' ? job.intent : job.goal.intent ?? 'the goal');
 
+  const resumed = new Set(options.completedJobIds ?? []);
   for (const [index, job] of jobs.entries()) {
+    if (resumed.has(job.id)) {
+      rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: 0, applied: 0, reason: 'Finished before the interruption.' });
+      continue;
+    }
     if (options.signal?.aborted === true) {
       stop = { reason: 'writer' };
       for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The writer stopped the run.' });

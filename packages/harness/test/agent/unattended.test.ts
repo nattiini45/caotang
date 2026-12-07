@@ -211,6 +211,24 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
     expect((report.stop as { dimension: string }).dimension).toBe('tokens');
   });
 
+
+  it('Resume after an interruption runs only the unfinished jobs, with no duplicates', async () => {
+    const order: string[] = [];
+    const meter = createBudgetMeter(policy.limits);
+    const report = await runUnattendedJobs([job('a'), job('b'), job('c')], policy, {
+      meter,
+      now: () => 0,
+      completedJobIds: ['a'],
+      runJob: async (j) => {
+        order.push(j.id);
+        return okOutcome;
+      },
+    });
+    expect(order).toEqual(['b', 'c']);
+    expect(report.jobs.map((row) => row.status)).toEqual(['done', 'done', 'done']);
+    expect(report.jobs[0]?.reason).toBe('Finished before the interruption.');
+  });
+
   it('onJobFailure stop skips the rest after the first failure', async () => {
     const meter = createBudgetMeter(policy.limits);
     const report = await runUnattendedJobs([job('a'), job('b')], { ...policy, onJobFailure: 'stop' }, {
