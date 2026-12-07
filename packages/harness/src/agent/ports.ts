@@ -598,12 +598,26 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
   if (tool === 'synopsis.fill') {
     const batch = asSynopsisProposal(proposal);
     if (batch === undefined) return undefined;
-    const rows = batch.items.map((item) => {
+    // Rows follow the step's `docs` order, so the review view's per-row leave-out edit can
+    // align a row with its entry in the params array (issue #75). A drafted row whose document
+    // the params no longer list rides at the end rather than vanishing.
+    const refs = Array.isArray(params['docs']) ? (params['docs'] as readonly string[]) : [];
+    const rowOf = (item: { docId: string; synopsis: string }) => {
       const node = state.manifest.tree.find((candidate) => candidate.id === item.docId);
       const previous = node?.synopsis ?? '';
       return { doc: node?.title ?? item.docId, action: previous.trim() === '' ? 'create' : 'replace', synopsis: item.synopsis, words: wordsOf(item.synopsis), previous };
-    });
-    return { rows };
+    };
+    const ordered: { docId: string; synopsis: string }[] = [];
+    const rest: { docId: string; synopsis: string }[] = [];
+    for (const ref of refs) {
+      const node = resolveNode(state, ref, DOCUMENT, 'document', 'docs');
+      const item = node.ok ? batch.items.find((candidate) => candidate.docId === node.value.id) : undefined;
+      if (item !== undefined && !ordered.includes(item)) ordered.push(item);
+    }
+    for (const item of batch.items) {
+      if (!ordered.includes(item)) rest.push(item);
+    }
+    return { rows: [...ordered, ...rest].map(rowOf) };
   }
   if (tool === 'continuity.scan') {
     const found = asFindingsProposal(proposal);
