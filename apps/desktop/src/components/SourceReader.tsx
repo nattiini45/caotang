@@ -282,13 +282,6 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
                 tabIndex={0}
                 role="document"
                 aria-label={t`Page text`}
-                onKeyDownCapture={(event) => {
-                  if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-                  if (passage === null) return;
-                  event.preventDefault();
-                  const box = event.currentTarget.getBoundingClientRect();
-                  event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + box.width / 2, clientY: box.top }));
-                }}
               >
                 {selectionModel.items.map((item, index) => {
                   const rect = rotateRect(item, rotation);
