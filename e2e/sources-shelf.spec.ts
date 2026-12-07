@@ -78,6 +78,33 @@ test('the inspector edits source details through undoable commands', async ({ pa
   await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
 });
 
+
+test('the inspector and narrow shelf layout stay inside their space', async ({ page }) => {
+  await createProject(page, 'Source Layout Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+  const desktopOverflow = await page.locator('.source-inspector').evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(desktopOverflow).toBeLessThanOrEqual(1);
+
+  await createProject(page, 'Source Narrow Book');
+  await page.locator('#center-sources').click();
+  await page.setViewportSize({ width: 692, height: 720 });
+  const emptyListHeight = await page.locator('.source-list-pane').evaluate((node) => node.getBoundingClientRect().height);
+  expect(emptyListHeight).toBeGreaterThan(100);
+  await expect(page.locator('.source-reader-empty')).toBeHidden();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+  const heights = await page.evaluate(() => Object.fromEntries(['.source-list-pane', '.source-reader-pane', '.source-inspector'].map((selector) => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return [selector, box?.height ?? 0];
+  })));
+  expect(heights['.source-list-pane']).toBeGreaterThan(100);
+  expect(heights['.source-reader-pane']).toBeGreaterThan(300);
+  expect(heights['.source-inspector']).toBeGreaterThan(100);
+  await expect(page.locator('.source-inspector').getByRole('button', { name: 'Save details' })).toBeVisible();
+});
+
 test('a selected passage becomes a highlighted note that returns to its page', async ({ page }) => {
   await createProject(page, 'Source Annotation Book');
   await page.locator('#center-sources').click();
