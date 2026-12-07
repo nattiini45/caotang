@@ -18,6 +18,7 @@ import { Suspense, lazy, useLayoutEffect, useRef, useState, useSyncExternalStore
 import '../../../tokens/modern.css';
 import './shell-modern.css';
 import './wallpapers.css';
+import { applyWallpaper } from '../../../app/wallpaper-boot.js';
 import './surfaces-modern.css';
 import './controls-modern.css';
 import './editor-modern.css';
@@ -36,6 +37,9 @@ import { MODERN_SLOTS, type ModernSlot, type ModernSlots } from './slots.js';
 import { Page, Stage, type StageGeometry } from './stage.js';
 import { modernViewOf } from './views.js';
 import type * as NarrowPanelsModule from './narrow-panels.js';
+
+// The wallpaper choice is applied as Modern's chunk loads, before Modern paints, so it costs Classic's first load nothing.
+applyWallpaper();
 
 export { MODERN_SLOTS, type ModernSlot, type ModernSlotProps, type ModernSlots } from './slots.js';
 export { Page, Stage, geometryProperties, type StageGeometry } from './stage.js';

@@ -20,8 +20,6 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
-  lazy,
-  Suspense,
 } from 'react';
 import { defaultTitleOf, isolate } from '@caotang/i18n';
 import { isStructuralFolder, type ProjectState, type TreeNode } from '@caotang/store';
@@ -62,6 +60,7 @@ import { newGroups, type NewKind } from '../app/new-menu.js';
 import { openDialog } from './dialog-requests.js';
 import { useNarrow } from './narrow.js';
 import { EmptyState, InlineText, Menu, useReport, useSession, wordsLabel, type MenuAnchor, type MenuItem } from './shared.js';
+import { ManuscriptImportActions } from './ManuscriptImport.js';
 import { PanelGlyph as Icon } from './panel-glyph.js';
 import { ScriptImportActions } from './ScriptImport.js';
 import {
@@ -76,9 +75,6 @@ import {
   setLabel,
   setStatus,
 } from './actions.js';
-
-// The manuscript import buttons and their handlers are a lazy chunk: nothing in them is needed until the writer opens Import….
-const ManuscriptImportActions = lazy(() => import('./ManuscriptImport.js').then((module) => ({ default: module.ManuscriptImportActions })));
 
 
 /* lingui-set comment="Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title." */
@@ -605,9 +601,7 @@ export function Binder(props: BinderProps): ReactNode {
         </button>
       </div>
       <ScriptImportActions session={session}>
-        <Suspense fallback={null}>
-          <ManuscriptImportActions />
-        </Suspense>
+        <ManuscriptImportActions />
       </ScriptImportActions>
       <BinderFilterBar session={session} />
       {filtered !== null && filtered.matchCount === 0 ? (

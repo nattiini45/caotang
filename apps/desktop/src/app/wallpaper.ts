@@ -2,7 +2,7 @@
  * Modern's wallpaper choice (modern-interface.md §5.3): one of the built-in pairs, or a picture of the writer's own. Both are kept
  * in this browser only, never in a project, a bundle or an export.
  *
- * The choice lives in local storage, read before the first paint with the interface (wallpaper-boot.ts, the only part in the first load):
+ * The choice lives in local storage, read as Modern's chunk loads, before Modern paints (wallpaper-boot.ts; nothing of it is in Classic's first load):
  * `caotang.modern.wallpaper` holds the built-in's id (no key is the harbour), and `caotang.modern.wallpaper.picture` holds, while a
  * picture is kept, whether it is shown, the glass it needs in each scheme (wallpaper-glass.ts) and the material colours that
  * glass gives, so the first paint needs no arithmetic. The picture's pixels are in the
@@ -103,7 +103,7 @@ export function wallpaperRevision(): number {
   return revision;
 }
 
-/** The declarations a shown picture's colours make, as wallpaper-boot.ts applies them before the first paint. */
+/** The declarations a shown picture's colours make, as wallpaper-boot.ts applies them before Modern paints. */
 export function pictureCss(glass: PictureGlass): string {
   return Object.entries(pictureProperties(glass)).map(([name, value]) => `${name}: ${value};`).join('');
 }

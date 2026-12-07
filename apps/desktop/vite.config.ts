@@ -234,7 +234,8 @@ export default defineConfig(({ command, mode }) => ({
     devCsp(),
   ],
   ...(command === 'serve' ? { html: { cspNonce: DEV_NONCE } } : {}),
-  optimizeDeps: { include: ['@ui-sdk/react/agent', 'pdfjs-dist/build/pdf.min.mjs'] },
+  // Lazy-only entries Vite cannot see at start: a late discovery re-optimises and reloads the dev page mid-test.
+  optimizeDeps: { include: ['@ui-sdk/react/agent', '@ui-sdk/react/file-input', 'pdfjs-dist/build/pdf.min.mjs'] },
   // The import preview's reader Worker (import-preview/reader.worker.ts) is a same-origin module Worker (`worker-src 'self'`, no
   // `blob:`) and imports each reader on first use, so it needs ES format: 'iife' cannot code-split a worker's dynamic imports.
   worker: {

@@ -1,7 +1,7 @@
 /**
- * The part of Modern's wallpaper choice that runs before the first paint (wallpaper.ts has the rest, loaded with Settings or a
- * picture): the kept choice goes on `<html>` as `data-wallpaper` and, for a shown picture, the material colours measured for it
- * (`css`, custom property declarations only). Kept this small on purpose, because it is in the first load.
+ * The part of Modern's wallpaper choice that runs before Modern's first paint, as its chunk loads (modern-shell.tsx; wallpaper.ts
+ * has the rest, loaded with Settings or a picture): the kept choice goes on `<html>` as `data-wallpaper` and, for a shown picture,
+ * the material colours measured for it (`css`, custom property declarations only).
  */
 
 export const WALLPAPER_KEY = 'caotang.modern.wallpaper';
@@ -19,7 +19,7 @@ export function readBootWallpaper(store: Pick<Storage, 'getItem'> | null): { sho
   }
 }
 
-/** Puts the kept choice on `<html>` (interface.ts, with the interface); a shown picture's pixels load lazily. */
+/** Puts the kept choice on `<html>`; a shown picture's pixels load lazily. */
 export function applyWallpaper(): void {
   let store: Storage | null = null;
   try {
