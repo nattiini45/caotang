@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+<!-- Caotang's Modern wallpaper "Meadow", light (green hills and a footpath on a spring morning; modern-interface.md §5.3). Decorative, drawn once, never animated. -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6f2f6"/><stop offset="0.6" stop-color="#eef3e4"/><stop offset="1" stop-color="#f6ecd4"/></linearGradient>
+<radialGradient id="sun"><stop offset="0" stop-color="#fffbe8"/><stop offset="0.5" stop-color="#fff0b8" stop-opacity="0.8"/><stop offset="1" stop-color="#fff0b8" stop-opacity="0"/></radialGradient>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
+<filter id="mist" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect width="1440" height="900" fill="url(#sky)"/>
+<g filter="url(#soft)" opacity=".6"><circle cx="260" cy="180" r="260" fill="#cfe8f0"/><circle cx="1240" cy="200" r="220" fill="#f8d8c0"/></g>
+<circle cx="1180" cy="300" r="150" fill="url(#sun)"/><circle cx="1180" cy="300" r="48" fill="#fffbe8" opacity=".95"/>
+<g fill="#ffffff" opacity=".55" filter="url(#mist)"><ellipse cx="360" cy="260" rx="170" ry="30"/><ellipse cx="900" cy="200" rx="200" ry="26"/></g>
+<path d="M0 540 C240 460 480 470 720 520 C960 570 1200 480 1440 470 L1440 900 L0 900 Z" fill="#b8d8a4"/>
+<path d="M0 640 C300 570 560 600 820 640 C1060 676 1260 610 1440 590 L1440 900 L0 900 Z" fill="#9cc88a"/>
+<path d="M0 780 C260 720 540 730 800 770 C1040 806 1260 760 1440 740 L1440 900 L0 900 Z" fill="#86b878"/>
+<path d="M1000 900 C960 820 820 780 760 720 C710 670 760 620 840 590" stroke="#f4e6c4" stroke-width="16" fill="none" stroke-linecap="round" opacity=".55"/>
+<g fill="#5f8f5a"><circle cx="300" cy="600" r="26"/><rect x="297" y="616" width="6" height="22"/><circle cx="352" cy="612" r="18"/><rect x="350" y="624" width="4" height="16"/><circle cx="1180" cy="566" r="22"/><rect x="1177" y="580" width="6" height="18"/></g>
+</svg>
