@@ -122,6 +122,11 @@ import {
   type TurnOptions,
   type TurnReport,
   type SubmitOptions as SessionSubmitOptions,
+  unattendedPolicyProblem,
+  createBudgetMeter,
+  type UnattendedJob,
+  type UnattendedJobOutcome,
+  type UnattendedPolicy,
 } from '@caotang/harness';
 import { computeReview, emptyCoherenceFile, emptyReviewCheckpoint, planReview, publishReview, reviewExecutionPlanOf, type CoherenceRun, type DeterministicCheckId, type ReviewCheckpoint, type ReviewComputed, type ReviewExecutionPlan, type ReviewPlan, type ScopeSpec } from '@caotang/coherence';
 import { goalWatchOf, type GoalWatchView } from './goal-watch.js';
@@ -162,6 +167,7 @@ import { formatCount } from '../i18n/locale.js';
 import { sessionSelectionMachine, type SessionSelection } from './agent-session-state.js';
 import { saveChannelMachine, type SaveChannelState } from './save-channel.js';
 import { projectSessionTurn, recordedSessionTokens, recentSessionTurns, sessionMarkdown, sessionPresentation, type SessionTurnPresentation } from './agent-session-model.js';
+import { createWakeLockRequest, startUnattendedRun, type UnattendedRunHandle } from './unattended';
 
 /** The agent loop's factories and the session's harness, a separate download that the first turn or task asks for (lazy-harness.ts). */
 type HarnessModule = typeof LazyHarness;
@@ -3562,6 +3568,97 @@ export class AgentController {
       ...(resolved?.model === undefined ? {} : { model: resolved.model }),
       ...(resolved?.thinking === undefined ? {} : { thinking: resolved.thinking }),
     });
+  }
+
+  /**
+   * One unattended job's planner session (agent-harness §14): the same wiring a staged task gets, except the decider
+   * is the run's staging decider and the events go to the run, so what it stages is collected for the morning's review.
+   * No card ever waits on the writer: the decider answers every one.
+   */
+  private async agentForUnattended(
+    sessionId: string,
+    maxModelCalls: number,
+    decide: (pending: PendingCard) => Promise<Decision>,
+    emit: (event: AgentEvent) => void,
+    meter: BudgetMeter,
+  ): Promise<AgentSession | string> {
+    const resolved = this.providers.resolveForRole?.('background');
+    const profile = resolved?.profile ?? this.providers.active();
+    if (profile === undefined) return noProviderText();
+    this.session.setPictureVision(() => this.providers.gateway.modelCaps(profile.id, resolved?.model).vision === true);
+    const [loop, harness] = await Promise.all([loadHarnessModule(), this.session.harnessReady()]);
+    return loop.createAgentSession({
+      harness,
+      gateway: this.providers.gateway,
+      pictureOutbox: this.session.pictureOutbox,
+      transcribe: (input) => this.session.transcribePictures(input),
+      transcriptionRoute: (profileId, model) => this.transcriptionRoute(profileId, model),
+      context: loop.createContextPort({ state: this.session.state, config: this.contextConfigFor(() => pinsOf(resolved) ?? { profileId: profile.id }), withheld: (tool) => harness.withheld(tool), computeAsync: this.contextCompute() }),
+      decide,
+      emit,
+      meter: () => meter,
+      languages: () => this.languagePolicy(),
+      role: 'background',
+      sessionId,
+      usageSessionId: this.sessionId,
+      maxModelCalls,
+      clock: this.clock,
+      trace: this.traceSink,
+      loadEveryTool: this.loadEveryTool,
+      profileId: profile.id,
+      ...(resolved?.model === undefined ? {} : { model: resolved.model }),
+      ...(resolved?.thinking === undefined ? {} : { thinking: resolved.thinking }),
+    });
+  }
+
+  /**
+   * Starts an unattended run (agent-harness §14): the jobs run one at a time, each as a task of kind `unattended` in the
+   * writer's Inbox, everything they stage lands there keyed so a resume never duplicates, and the morning report is the
+   * run's answer. The reason a run may not start, in words, or the handle when it may.
+   */
+  async startUnattended(
+    jobs: readonly UnattendedJob[],
+    policy: UnattendedPolicy,
+  ): Promise<{ readonly ok: true; readonly handle: UnattendedRunHandle } | { readonly ok: false; readonly reason: string }> {
+    const problem = unattendedPolicyProblem(policy);
+    if (problem !== undefined) return { ok: false, reason: problem };
+    const meter = createBudgetMeter(policy.limits);
+    const wakeLock = typeof navigator === 'undefined' ? undefined : createWakeLockRequest(navigator as Pick<Navigator, 'wakeLock'>);
+    const runJob = async (job: UnattendedJob, decide: (pending: PendingCard) => Promise<Decision>, signal?: AbortSignal): Promise<UnattendedJobOutcome> => {
+      if (job.kind !== 'intent') return { ok: false, reason: t`A goal cannot run unattended in this build yet.` };
+      const queued = await this.tasks.enqueueUnattended(job.intent, Math.max(1, Math.floor((policy.limits.maxTokens ?? 100_000) / 10_000)));
+      if (!queued.ok) return { ok: false, reason: queued.reason };
+      const task = queued.task;
+      const sessionId = `${this.sessionId}.unattended.${task.id}`;
+      const stagedKeys = new Set<string>();
+      const emit = (event: AgentEvent): void => {
+        if (event.type !== 'staged') return;
+        // Each staged step becomes one reviewable item, keyed by its turn and step so a resume never duplicates it.
+        const items = event.steps.map((entry, index) => ({
+          key: `${event.turnId}/${index}`,
+          step: index,
+          state: 'staged' as const,
+          proposal: entry.proposal,
+        }));
+        for (const item of items) stagedKeys.add(item.key);
+        void this.tasks.addStagedItems(task.id, items);
+      };
+      const agent = await this.agentForUnattended(sessionId, Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), decide, emit, meter);
+      if (typeof agent === 'string') return { ok: false, reason: agent };
+      try {
+        const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
+        const staged = report.staged?.length ?? stagedKeys.size;
+        const applied = report.steps.filter((step) => step.status === 'done').length;
+        if (report.status === 'failed' || report.status === 'cancelled') {
+          return { ok: false, reason: report.summary };
+        }
+        return { ok: true, report, staged, applied };
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : 'the job failed', providerFailure: true };
+      }
+    };
+    const handle = startUnattendedRun(jobs, policy, { meter, runJob, ...(wakeLock === undefined ? {} : { wakeLock }) });
+    return { ok: true, handle };
   }
 
   /** The queue changed: the panel redraws, and a task that reached a state the writer should hear about is announced. */

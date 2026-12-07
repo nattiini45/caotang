@@ -53,4 +53,21 @@ describe('the wake lock of an unattended run (agent-harness §14)', () => {
     expect(report.stop).toEqual({ reason: 'writer' });
     expect(released).toBe(true);
   });
+
+  it('interrupts the active job, not only the queue behind it', async () => {
+    let seenSignal: AbortSignal | undefined;
+    const handle = startUnattendedRun([jobA, { ...jobA, id: 'b' }], policy, {
+      meter: createBudgetMeter(policy.limits),
+      runJob: async (_job, _decide, signal) => {
+        seenSignal = signal;
+        handle.stop();
+        // The active job honours the signal: it ends now rather than running to its end.
+        return { ok: false, reason: signal?.aborted === true ? 'stopped mid-job' : 'the signal never arrived' };
+      },
+    });
+    const report = await handle.report;
+    expect(seenSignal).toBeDefined();
+    expect(report.jobs[0]?.reason).toBe('stopped mid-job');
+    expect(report.jobs[1]?.status).toBe('skipped');
+  });
 });

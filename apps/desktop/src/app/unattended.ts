@@ -7,7 +7,7 @@
  * sleep or a reload, and the runner's keyed items never stage a duplicate.
  */
 
-import { runUnattendedJobs, stagingDecider, type MorningReport, type UnattendedJob, type UnattendedJobOutcome, type UnattendedPolicy } from '@caotang/harness';
+import { runUnattendedJobs, type Decision, type MorningReport, type PendingCard, type UnattendedJob, type UnattendedJobOutcome, type UnattendedPolicy } from '@caotang/harness';
 import type { BudgetMeter } from '@caotang/harness';
 
 /** The screen wake lock, held while a run is alive and asked again whenever the tab becomes visible. */
@@ -32,7 +32,7 @@ export function createWakeLockRequest(target: Pick<Navigator, 'wakeLock'> | unde
 }
 
 /** What one job's session produced, as the runner port reports it. */
-export type UnattendedSessionRun = (job: UnattendedJob, decide: ReturnType<typeof stagingDecider>, onStaged: (count: number) => void) => Promise<UnattendedJobOutcome>;
+export type UnattendedSessionRun = (job: UnattendedJob, decide: (pending: PendingCard) => Promise<Decision>, signal?: AbortSignal) => Promise<UnattendedJobOutcome>;
 
 export interface UnattendedRunHandle {
   readonly report: Promise<MorningReport>;
@@ -64,7 +64,7 @@ export function startUnattendedRun(
         meter: options.meter,
         signal: controller.signal,
         ...(options.now === undefined ? {} : { now: options.now }),
-        runJob: (job, decide) => options.runJob(job, decide, () => undefined),
+        runJob: (job, decide, signal) => options.runJob(job, decide, signal),
       });
     } finally {
       await lock?.release();

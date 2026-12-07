@@ -98,8 +98,11 @@ export type UnattendedJobOutcome =
   | { readonly ok: true; readonly report: TurnReport | GoalRun; readonly staged: number; readonly applied: number }
   | { readonly ok: false; readonly reason: string; readonly providerFailure?: boolean };
 
-/** Runs one job to its end with the staging decider as its session's decider. The desktop wires real sessions; a test wires the mock. */
-export type UnattendedJobRunner = (job: UnattendedJob, decide: ReturnType<typeof stagingDecider>) => Promise<UnattendedJobOutcome>;
+/**
+ * Runs one job to its end with the staging decider as its session's decider. The desktop wires real sessions; a test wires the mock.
+ * The run's Stop signal reaches the job, so the writer's Stop interrupts the active turn, not only the queue behind it.
+ */
+export type UnattendedJobRunner = (job: UnattendedJob, decide: ReturnType<typeof stagingDecider>, signal?: AbortSignal) => Promise<UnattendedJobOutcome>;
 
 export interface UnattendedRunnerOptions {
   readonly runJob: UnattendedJobRunner;
@@ -163,7 +166,7 @@ export async function runUnattendedJobs(
       for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The run reached its limit.' });
       break;
     }
-    const outcome = await options.runJob(job, decide);
+    const outcome = await options.runJob(job, decide, options.signal);
     if (outcome.ok) {
       consecutiveProviderFailures = 0;
       rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: outcome.staged, applied: outcome.applied, result: outcome.report });
