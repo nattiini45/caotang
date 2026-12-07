@@ -124,7 +124,7 @@ const diffTokenLists = (
  */
 const repairGraphemeBoundaries = (diffs: [number, string][], locale: string | undefined): void => {
   const whole = diffs.map(([, text]) => text).join('');
-  if (!/[\u0300-\u036f\u200d\ufe0f\u{10000}-\u{10ffff}]/u.test(whole)) return;
+  if (!/[\u0300-\u036f\u{10000}-\u{10ffff}]/u.test(whole) && !whole.includes('\u200d') && !whole.includes('\ufe0f')) return;
   const segmenter = new Intl.Segmenter(locale, { granularity: 'grapheme' });
   const boundaries = new Set<number>([0]);
   let offset = 0;
