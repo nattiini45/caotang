@@ -67,7 +67,11 @@ export async function plan(store: RuntimeStore, projectId: string, file: Sources
     },
   };
   const load = await loadSources(memory, { readOnly: true });
-  await saveSources(memory, load, file);
+  const beforeData = { version: 1, sources: load.file.sources, annotations: load.file.annotations };
+  const afterData = { version: 1, sources: file.sources, annotations: file.annotations };
+  // A wholesale write that did not change the shelf leaves the file bytes alone: formatting, a BOM and even an unreadable
+  // foreign file are evidence the bundle/copy paths carry byte-exact. The first real shelf change canonicalizes through saveSources.
+  if (!load.writable || JSON.stringify(beforeData) !== JSON.stringify(afterData)) await saveSources(memory, load, file);
   for (const path of Object.keys(writes)) before[path] ??= undefined;
   const plan = { before, writes, removals: [...removals] };
   return { ...plan, apply: applySourceShelfWritePlan.bind(undefined, plan) };
