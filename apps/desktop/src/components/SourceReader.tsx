@@ -57,6 +57,7 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
   const [passage, setPassage] = useState<{ readonly exact: string; readonly rects: readonly SourceRect[]; readonly approximateStart?: number } | null>(null);
   const [editingNote, setEditingNote] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const [annotationBusy, setAnnotationBusy] = useState(false);
+  const [passageMenuOpen, setPassageMenuOpen] = useState(false);
 
   const currentProjection = projection?.pages?.[page - 1];
   const selectionModel = useMemo(() => {
@@ -274,7 +275,7 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
             }))}
           </div>
           {viewport === null || selectionModel === undefined ? null : (
-            <Menu onAction={(value) => { if (value === 'highlight') void highlight(); }}>
+            <Menu open={passageMenuOpen} onOpenChange={setPassageMenuOpen} onAction={(value) => { if (value === 'highlight') void highlight(); }}>
               <MenuContextTrigger
                 ref={textLayer}
                 className="source-text-layer"
@@ -282,6 +283,12 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
                 tabIndex={0}
                 role="document"
                 aria-label={t`Page text`}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+                  if (passage === null) return;
+                  event.preventDefault();
+                  setPassageMenuOpen(true);
+                }}
               >
                 {selectionModel.items.map((item, index) => {
                   const rect = rotateRect(item, rotation);
