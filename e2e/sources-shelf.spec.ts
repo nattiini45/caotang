@@ -50,6 +50,74 @@ test('the same PDF is already on the shelf and the shelf filter uses title, auth
   await expect(page.getByRole('heading', { name: 'No sources match.' })).toBeVisible();
 });
 
+
+test('the inspector edits source details through undoable commands', async ({ page }) => {
+  await createProject(page, 'Source Inspector Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+
+  const inspector = page.locator('.source-inspector');
+  await expect(inspector.getByRole('heading', { name: 'Source details' })).toBeVisible();
+  const yearInput = inspector.getByLabel('Year');
+  const saveDetails = inspector.getByRole('button', { name: 'Save details' });
+  const yearIsInvalid = () => yearInput.evaluate((node) => !(node as HTMLInputElement).checkValidity());
+  await yearInput.fill('not a year');
+  await saveDetails.click();
+  await expect(yearInput).toBeFocused();
+  await expect.poll(yearIsInvalid).toBe(true);
+  await expect(inspector).toContainText('Use a whole year from 1 to 2200, or leave Year empty.');
+  await yearInput.fill('2201');
+  await saveDetails.click();
+  await expect(yearInput).toBeFocused();
+  await expect.poll(yearIsInvalid).toBe(true);
+
+  await inspector.getByLabel('Title').fill('A Study Renamed');
+  await inspector.getByLabel('Authors').fill('Jane Doe, John Roe, Ana Example');
+  await yearInput.fill('2021');
+  await inspector.getByLabel('Bibliography key').fill('doe2021');
+  await inspector.getByLabel('Tags', { exact: true }).fill('method, evidence');
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study Renamed');
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('Jane Doe · John Roe · Ana Example · 2021');
+  await expect(page.locator('.source-reader-head')).toContainText('A Study Renamed');
+  await expect.poll(() => countOf(page, 'source.rename')).toBe(1);
+  await expect.poll(() => countOf(page, 'source.setMeta')).toBe(1);
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('Jane Doe · John Roe · 2020');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+});
+
+
+test('the inspector and narrow shelf layout stay inside their space', async ({ page }) => {
+  await createProject(page, 'Source Layout Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+  const desktopOverflow = await page.locator('.source-inspector').evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(desktopOverflow).toBeLessThanOrEqual(1);
+
+  await createProject(page, 'Source Narrow Book');
+  await page.locator('#center-sources').click();
+  await page.setViewportSize({ width: 692, height: 720 });
+  const emptyListHeight = await page.locator('.source-list-pane').evaluate((node) => node.getBoundingClientRect().height);
+  expect(emptyListHeight).toBeGreaterThan(100);
+  await expect(page.locator('.source-reader-empty')).toBeHidden();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+  const heights = await page.evaluate(() => Object.fromEntries(['.source-list-pane', '.source-reader-pane', '.source-inspector'].map((selector) => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return [selector, box?.height ?? 0];
+  })));
+  expect(heights['.source-list-pane']).toBeGreaterThan(100);
+  expect(heights['.source-reader-pane']).toBeGreaterThan(300);
+  expect(heights['.source-inspector']).toBeGreaterThan(100);
+  await expect(page.locator('.source-inspector').getByRole('button', { name: 'Save details' })).toBeVisible();
+});
+
 test('a selected passage becomes a highlighted note that returns to its page', async ({ page }) => {
   await createProject(page, 'Source Annotation Book');
   await page.locator('#center-sources').click();
@@ -75,6 +143,13 @@ test('a selected passage becomes a highlighted note that returns to its page', a
   await page.getByLabel('Annotation note').fill('Check this against the chapter.');
   await page.getByRole('button', { name: 'Save note' }).click();
   await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('Check this against the chapter.');
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('1 annotation');
+
+  await page.getByRole('combobox', { name: 'Filter sources' }).click();
+  await page.getByRole('option', { name: 'No annotations' }).click();
+  await expect(page.getByRole('heading', { name: 'No sources match.' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Filter sources' }).click();
+  await page.getByRole('option', { name: 'All sources' }).click();
   await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('1 annotation');
 
   await page.getByRole('list', { name: 'Annotations' }).getByRole('button', { name: 'Delete' }).click();

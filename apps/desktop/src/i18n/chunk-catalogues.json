@@ -66,6 +66,7 @@
       "apps/desktop/src/components/SourceShelf.tsx",
       "apps/desktop/src/components/source-shelf-model.ts",
       "apps/desktop/src/components/SourceReader.tsx",
+        "apps/desktop/src/components/SourceInspector.tsx",
       "apps/desktop/src/components/source-shelf-format.ts"
     ]
   }

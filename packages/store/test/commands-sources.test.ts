@@ -48,6 +48,10 @@ function makeState(): ProjectState {
       id: SOURCE_ID,
       kind: 'pdf',
       title: 'Crossing notes',
+      authors: ['Ada Example'],
+      year: 2020,
+      bibliographyKey: 'crossing2020',
+      tags: ['crossing'],
       origin: { importedAt: OPENED.toISOString(), via: 'file' },
       file: `sources/${SOURCE_ID}.pdf`,
       sha256: 'a'.repeat(64),
@@ -195,6 +199,56 @@ describe('source.delete', () => {
     const h = harness();
     const before = structuredClone(h.state.sources);
     const outcome = await executeAsync(command('source.delete', { sourceId: 's_ZZZZZZZZZZ' }), h.bus, h.registry);
+    expect(outcome.ok).toBe(false);
+    expect(h.state.sources).toEqual(before);
+  });
+});
+
+
+describe('source.rename and source.setMeta', () => {
+  it('renames a source and one undo restores the shelf', async () => {
+    const h = harness();
+    const before = structuredClone(h.state.sources);
+    const outcome = await h.run(command('source.rename', { sourceId: SOURCE_ID, title: 'Crossing studies' }));
+    expect(outcome.result).toEqual({ sourceId: SOURCE_ID, title: 'Crossing studies' });
+    expect(h.state.sources?.sources[0]?.title).toBe('Crossing studies');
+    const undone = h.undo.undo(outcome.undoGroupId!);
+    expect(undone.ok).toBe(true);
+    expect(h.state.sources).toEqual(before);
+  });
+
+  it('sets and clears source metadata as one undoable write', async () => {
+    const h = harness();
+    const before = structuredClone(h.state.sources);
+    const outcome = await h.run(command('source.setMeta', {
+      sourceId: SOURCE_ID,
+      patch: { authors: ['Ada Example', 'Ben Example'], year: 2021, bibliographyKey: 'example2021', tags: ['method'] },
+    }));
+    expect(outcome.result).toEqual({ sourceId: SOURCE_ID, changed: ['authors', 'year', 'bibliographyKey', 'tags'] });
+    expect(h.state.sources?.sources[0]).toMatchObject({ authors: ['Ada Example', 'Ben Example'], year: 2021, bibliographyKey: 'example2021', tags: ['method'] });
+
+    const cleared = await h.run(command('source.setMeta', {
+      sourceId: SOURCE_ID,
+      patch: { authors: null, year: null, bibliographyKey: null, tags: null },
+    }));
+    expect(cleared.result).toEqual({ sourceId: SOURCE_ID, changed: ['authors', 'year', 'bibliographyKey', 'tags'] });
+    const source = h.state.sources?.sources[0];
+    expect(source).not.toHaveProperty('authors');
+    expect(source).not.toHaveProperty('year');
+    expect(source).not.toHaveProperty('bibliographyKey');
+    expect(source).not.toHaveProperty('tags');
+    const undone = h.undo.undo(cleared.undoGroupId!);
+    expect(undone.ok).toBe(true);
+    expect(h.state.sources?.sources[0]).toMatchObject({ authors: ['Ada Example', 'Ben Example'], year: 2021, bibliographyKey: 'example2021', tags: ['method'] });
+    const undoneRename = h.undo.undo(outcome.undoGroupId!);
+    expect(undoneRename.ok).toBe(true);
+    expect(h.state.sources).toEqual(before);
+  });
+
+  it('re-runs full metadata validation before the lazy apply writes', async () => {
+    const h = harness();
+    const before = structuredClone(h.state.sources);
+    const outcome = await executeAsync(command('source.setMeta', { sourceId: SOURCE_ID, patch: { year: 2020.5 } }), h.bus, h.registry);
     expect(outcome.ok).toBe(false);
     expect(h.state.sources).toEqual(before);
   });

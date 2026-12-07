@@ -1,9 +1,10 @@
 /** The source shelf's metadata commands — sources-and-evidence.md §2.4. Bytes and projections never travel in params. */
 
+import { CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import type { CommandDescriptor, ValidationSnapshot } from './command.js';
 import { invalid, isRecord, limitExceeded, notFound, requireDeclaredParams, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
-import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams } from './descriptors-sources.js';
+import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceRenameParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 const SOURCE_HINT = 'choose a source from the shelf';
 const ANNOTATION_HINT = 'choose an annotation from the inspector';
@@ -15,6 +16,12 @@ export const SOURCE_ANNOTATIONS_MAX = 8_000;
 export const SOURCE_ANNOTATION_NOTE_MAX = 4_000;
 export const SOURCE_ANNOTATION_TAGS_MAX = 20;
 export const SOURCE_ANNOTATION_TAG_MAX = 80;
+export const SOURCE_TITLE_MAX = 300;
+export const SOURCE_AUTHORS_MAX = 20;
+export const SOURCE_AUTHOR_MAX = 200;
+export const SOURCE_TAGS_MAX = 20;
+export const SOURCE_TAG_MAX = 80;
+const SOURCE_KEY_PATTERN = /^[A-Za-z0-9_:.#$%&+?<>~/-]+$/;
 
 const NOTE_LIMIT = `a source annotation note is limited to ${SOURCE_ANNOTATION_NOTE_MAX} characters`;
 const TAG_LIMIT = `source annotation tags are limited to ${SOURCE_ANNOTATION_TAGS_MAX} non-empty tags of ${SOURCE_ANNOTATION_TAG_MAX} characters`;
@@ -162,6 +169,91 @@ const sourceAnnotate: CommandDescriptor<SourceAnnotateParams> = {
   },
 };
 
+
+function sourceParam(value: Record<string, unknown>, snapshot: ValidationSnapshot) {
+  const sourceId = idParam(value, 'sourceId');
+  if (!sourceId.ok) return sourceId;
+  if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.sourceId "${sourceId.value}" is not a source id`, SOURCE_HINT, 'sourceId');
+  const source = sourcesOf(snapshot).sources.find((candidate) => candidate.id === sourceId.value);
+  if (source === undefined) return noSource(sourceId.value);
+  return ok({ sourceId: sourceId.value, source });
+}
+
+function validSourceList(value: unknown, countMax: number, charsMax: number): value is readonly string[] {
+  return Array.isArray(value)
+    && value.length <= countMax
+    && value.every((entry) => typeof entry === 'string' && entry.trim() !== '' && [...entry].length <= charsMax);
+}
+
+function sameList(left: readonly unknown[] | undefined, right: readonly unknown[] | undefined): boolean {
+  return left?.length === right?.length && (left ?? []).every((entry, index) => entry === right?.[index]);
+}
+
+const sourceRename: CommandDescriptor<SourceRenameParams> = {
+  mutates: 'project',
+  agentRisk: 'write-auto',
+  undo: 'compensable',
+  validate: (params, snapshot): Result<SourceRenameParams, CommandError> => {
+    const p = requireDeclaredParams('source.rename', params);
+    if (!p.ok) return p;
+    const found = sourceParam(p.value, snapshot);
+    if (!found.ok) return found;
+    if (typeof p.value['title'] !== 'string') return invalid('params.title must be a string', 'pass the source title', 'title');
+    const title = p.value['title'].trim();
+    if (title === '') return invalid('params.title must not be blank', 'pass the source title', 'title');
+    if ([...title].length > SOURCE_TITLE_MAX) return limitExceeded(`a source title is limited to ${SOURCE_TITLE_MAX} characters`, 'shorten the title', 'title');
+    if (title === found.value.source.title) return invalid('the source already has that title', 'change the title before saving', 'title');
+    return ok({ sourceId: found.value.sourceId, title });
+  },
+};
+
+const sourceSetMeta: CommandDescriptor<SourceSetMetaParams> = {
+  mutates: 'project',
+  agentRisk: 'write-auto',
+  undo: 'compensable',
+  validate: (params, snapshot): Result<SourceSetMetaParams, CommandError> => {
+    const p = requireDeclaredParams('source.setMeta', params);
+    if (!p.ok) return p;
+    const found = sourceParam(p.value, snapshot);
+    if (!found.ok) return found;
+    const raw = p.value['patch'];
+    if (!isRecord(raw)) return invalid('params.patch must be an object', 'pass the metadata fields to change', 'patch');
+    const extra = extraKeys(raw, ['authors', 'year', 'bibliographyKey', 'tags']);
+    if (extra.length > 0) return invalid(`a source metadata patch does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only authors, year, bibliographyKey and tags', 'patch');
+    if (Object.keys(raw).length === 0) return invalid('a source metadata patch is empty', 'pass at least one metadata field', 'patch');
+    const source = found.value.source;
+    const patch: Record<string, unknown> = {};
+    const changed: string[] = [];
+    if (raw['authors'] !== undefined) {
+      const value = raw['authors'];
+      if (value !== null && !validSourceList(value, SOURCE_AUTHORS_MAX, SOURCE_AUTHOR_MAX)) return invalid(`source authors are limited to ${SOURCE_AUTHORS_MAX} non-empty names of ${SOURCE_AUTHOR_MAX} characters`, 'shorten the author list, or pass null to remove it', 'authors');
+      patch['authors'] = value === null ? null : [...(value as readonly string[])];
+      if (value === null ? source.authors !== undefined : !sameList(source.authors, value as readonly string[])) changed.push('authors');
+    }
+    if (raw['year'] !== undefined) {
+      const value = raw['year'];
+      if (value !== null && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < CITATION_YEAR_MIN || value > CITATION_YEAR_MAX)) return invalid(`params.patch.year must be a whole year from ${CITATION_YEAR_MIN} to ${CITATION_YEAR_MAX} or null`, 'pass a printing year, or null to remove it', 'year');
+      patch['year'] = value;
+      if (value !== source.year) changed.push('year');
+    }
+    if (raw['bibliographyKey'] !== undefined) {
+      const value = raw['bibliographyKey'];
+      if (value !== null && (typeof value !== 'string' || value.trim() === '' || !SOURCE_KEY_PATTERN.test(value.trim()))) return invalid('params.patch.bibliographyKey must be a citation key or null', 'use letters, digits and _ : . # $ % & + ? < > ~ / - only, or pass null to remove it', 'bibliographyKey');
+      patch['bibliographyKey'] = typeof value === 'string' ? value.trim() : null;
+      if (patch['bibliographyKey'] !== source.bibliographyKey) changed.push('bibliographyKey');
+    }
+    if (raw['tags'] !== undefined) {
+      const value = raw['tags'];
+      if (value !== null && !validSourceList(value, SOURCE_TAGS_MAX, SOURCE_TAG_MAX)) return invalid(`source tags are limited to ${SOURCE_TAGS_MAX} non-empty tags of ${SOURCE_TAG_MAX} characters`, 'shorten the tag list, or pass null to remove it', 'tags');
+      patch['tags'] = value === null ? null : [...(value as readonly string[])];
+      if (value === null ? source.tags !== undefined : !sameList(source.tags, value as readonly string[])) changed.push('tags');
+    }
+    if (changed.length === 0) return invalid('the source metadata patch changes nothing', 'change a field before saving', 'patch');
+    for (const key of Object.keys(patch)) if (!changed.includes(key)) delete patch[key];
+    return ok({ sourceId: found.value.sourceId, patch: patch as SourceMetaPatch });
+  },
+};
+
 const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
   mutates: 'project',
   // Deleting a source also removes its annotations, so an agent needs the writer's confirmation (§2.4).
@@ -188,4 +280,4 @@ const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
   },
 };
 
-export const sourceValidationCommands = { sourceAnnotate, sourceDelete } as const;
+export const sourceValidationCommands = { sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete } as const;

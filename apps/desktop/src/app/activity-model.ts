@@ -101,6 +101,8 @@ export const COMMAND_TITLES: Readonly<Record<CommandName, MessageDescriptor>> = 
   'source.import': msg`Source imported`,
   'source.importBatch': msg`Sources imported`,
   'source.annotate': msg`Source annotations changed`,
+  'source.rename': msg`Source renamed`,
+  'source.setMeta': msg`Source details changed`,
   'source.delete': msg`Source deleted`,
   'asset.sweep': msg`Unneeded picture files removed`,
   'asset.relink': msg`Picture file renamed`,

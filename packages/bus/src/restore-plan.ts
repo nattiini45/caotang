@@ -178,6 +178,8 @@ export const FOOTPRINT_CLASS: Readonly<Record<CommandName, 'content' | 'move' | 
   'source.import': 'global',
   'source.importBatch': 'global',
   'source.annotate': 'global',
+  'source.rename': 'global',
+  'source.setMeta': 'global',
   'source.delete': 'global',
   'comic.createBook': 'global',
   'comic.setBook': 'global',

@@ -43,6 +43,14 @@ describe('sourceShelfRows', () => {
 
     expect(sourceShelfRows([source('s_b', 'B', '2025-01-02T00:00:00.000Z'), source('s_a', 'A', '2025-01-01T00:00:00.000Z')], [], '')[0]?.source.id).toBe('s_b');
   });
+
+  it('filters by one tag and by sources with no annotations', () => {
+    const tagged = source('s_tagged', 'Tagged', '2026-01-01T00:00:00.000Z', { tags: ['method'] });
+    const plain = source('s_plain', 'Plain', '2026-01-02T00:00:00.000Z');
+    const rows = [tagged, plain];
+    expect(sourceShelfRows(rows, [], '', { kind: 'tag', tag: 'method' }).map((row) => row.source.id)).toEqual(['s_tagged']);
+    expect(sourceShelfRows(rows, [annotation('h_one', 's_tagged')], '', { kind: 'no-annotations' }).map((row) => row.source.id)).toEqual(['s_plain']);
+  });
 });
 
 describe('importedSourceRows', () => {
