@@ -755,6 +755,15 @@ export class ProjectSession {
     }, options.compileAnyway === true);
   }
 
+  /** Writes source shelf annotations through the command bus. Their apply is asynchronous because it validates the shelf before writing it. */
+  async annotateSource(params: CommandParams['source.annotate']): Promise<Result<ExecutionOutcome, CommandError>> {
+    const command: Command<CommandParams['source.annotate']> = { id: newId('cmd'), name: 'source.annotate', params, issuedBy: 'user', createdAt: Date.now() };
+    const result = await executeAsync(command, this.bus, this.registry);
+    if (!result.ok) this.rejections.push({ command: command.name, issuedBy: command.issuedBy, code: result.error.code });
+    this.afterCommand();
+    return result;
+  }
+
   saveHookWarnings(): readonly string[] {
     return hookMessages(createHookRunner(() => this.state.manifest.agent?.hooks, { state: this.state }).run({
       event: 'project.save', issuedBy: 'user', tool: '', params: {}, affected: this.state.manifest.tree.filter((node) => node.type === 'document').map((node) => node.id),

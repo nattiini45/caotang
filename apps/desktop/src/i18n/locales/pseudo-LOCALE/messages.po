@@ -979,11 +979,6 @@ msgstr ""
 msgid "{count, plural, one {{value} shortcode kept its words but not its formatting} other {{value} shortcodes kept their words but not their formatting}}"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "{count, plural, one {# annotation} other {# annotations}}"
-msgstr ""
-
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "{count, plural, one {# Bear tag kept as a keyword.} other {# Bear tags kept as keywords.}}"
@@ -1118,9 +1113,7 @@ msgstr ""
 msgid "{count, plural, one {# page to review} other {# pages to review}}"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
-#: apps/desktop/src/components/SourceShelf.tsx
 #: apps/desktop/src/components/timeline/TimelineMedia.tsx
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr ""
@@ -1779,11 +1772,6 @@ msgstr ""
 msgid "{eventAttrs, plural, one {# event handler} other {# event handlers}} removed."
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "{existing, plural, one {# file was already on the shelf.} other {# files were already on the shelf.}}"
-msgstr ""
-
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
 msgid "{extraction, plural, one {# model call} other {# model calls}} to read the documents, then up to {verification} to check their pairs. Up to {tokens} tokens (an estimate)."
@@ -2128,11 +2116,6 @@ msgstr ""
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/model.ts
 msgid "{images, plural, one {# image} other {# images}}"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "{imported, plural, one {Imported # source.} other {Imported # sources.}}"
 msgstr ""
 
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -2898,11 +2881,6 @@ msgstr ""
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
 msgid "{runs, plural, one {# run recorded; the latest is {at} ({status}).} other {# runs recorded; the latest is {at} ({status}).}}"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "{scans, plural, one {# PDF has no selectable text.} other {# PDFs have no selectable text.}}"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -3707,11 +3685,6 @@ msgstr ""
 msgid "← All entries"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "+"
-msgstr ""
-
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Binder.tsx
@@ -3794,11 +3767,6 @@ msgstr ""
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "| # | Time | Command | Summary | Issued by | Source | Undo group |"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "−"
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
@@ -4719,11 +4687,6 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "About {extractCalls, plural, one {# model call} other {# model calls}} to read them, then up to {verifyCalls} to check the pairs they raise; about {tokens} tokens at most (an estimate)."
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "about {size}"
 msgstr ""
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
@@ -7494,11 +7457,6 @@ msgstr ""
 msgid "Choose one of the providers."
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Choose PDF files, up to 20 at once and 32 MB each."
-msgstr ""
-
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
@@ -8945,9 +8903,7 @@ msgid "Diff against the approved text of {file}:"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/EditorPane.tsx
-#: apps/desktop/src/components/SourceShelf.tsx
 msgid "Discard"
 msgstr ""
 
@@ -9373,11 +9329,6 @@ msgstr ""
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Drop a .zip or .scriv folder here."
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Drop a PDF here, or choose <0>Import a PDF</0>."
 msgstr ""
 
 #. Interpolated values: refusal
@@ -10445,11 +10396,6 @@ msgstr ""
 msgid "Filters"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Find in source"
-msgstr ""
-
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.textSearch.content"
@@ -11383,11 +11329,6 @@ msgstr ""
 msgid "Import a manuscript"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Import a PDF to keep its original file beside your project."
-msgstr ""
-
 #: apps/desktop/src/components/CardPictureDialog.tsx
 msgid "Import a picture file…"
 msgstr ""
@@ -11704,11 +11645,6 @@ msgstr ""
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Imported timeline"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Importing"
 msgstr ""
 
 #. Interpolated values: title
@@ -14174,15 +14110,11 @@ msgid "Newest 5"
 msgstr ""
 
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/ReviewBar.tsx
-#: apps/desktop/src/components/SourceShelf.tsx
 msgid "Next"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
-#: apps/desktop/src/components/SourceShelf.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "Next page"
 msgstr ""
@@ -14449,9 +14381,7 @@ msgid "No loose end, dead end or unknown speaker in this container."
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/SourceShelf.tsx
 msgid "No matches"
 msgstr ""
 
@@ -14758,11 +14688,6 @@ msgstr ""
 #. Interpolated values: bytes, folder, max, name, path, problem, size, taken
 #: apps/desktop/src/app/skills-model.ts
 msgid "No skill was imported."
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "No sources match."
 msgstr ""
 
 #. Interpolated values: id is the local run id; number is the step number; tool and status are recorded identifiers; detail is the recorded step detail; calls, reserved, prompt, completion, estimated and steps are counts; cost is recorded USD cost or unknown; active is milliseconds.
@@ -15201,11 +15126,6 @@ msgstr ""
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "Nothing is written to the project until you apply. Applying is one step, and Undo takes it back."
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Nothing on the shelf yet."
 msgstr ""
 
 #: apps/desktop/src/components/shared.tsx
@@ -15757,11 +15677,6 @@ msgstr ""
 msgid "Opening the folder"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Opening the PDF…"
-msgstr ""
-
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/Home.tsx
 msgid "Opening the project"
@@ -15814,11 +15729,6 @@ msgstr ""
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Order links"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Original PDFs stay byte-for-byte on this machine. Nothing is uploaded."
 msgstr ""
 
 #: apps/desktop/src/components/RestoreResult.tsx
@@ -15923,17 +15833,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Page {number}: covered lines {before} → {after}"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Page {page}"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Page {page} of {pages}"
 msgstr ""
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
@@ -16659,15 +16558,11 @@ msgid "Preview this request"
 msgstr ""
 
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/ReviewBar.tsx
-#: apps/desktop/src/components/SourceShelf.tsx
 msgid "Previous"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
-#: apps/desktop/src/components/SourceShelf.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "Previous page"
 msgstr ""
@@ -17308,7 +17203,6 @@ msgstr ""
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scapple import. Interpolated values: file, title, value and count.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -17316,7 +17210,6 @@ msgstr ""
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/components/SourceShelf.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/captions-source.ts
 #: apps/desktop/src/import-preview/docx-source.ts
@@ -19586,11 +19479,6 @@ msgstr ""
 msgid "Search scenes, codex and commands"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Search sources"
-msgstr ""
-
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Search the codex"
@@ -20465,11 +20353,6 @@ msgstr ""
 msgid "Source imported"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Source reader"
-msgstr ""
-
 #. Interpolated values: source, summary
 #: apps/desktop/src/components/ActivityPanel.tsx
 msgid "Source: {source}"
@@ -20477,14 +20360,10 @@ msgstr ""
 
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
-#: apps/desktop/src/components/SourceShelf.tsx
 msgid "Sources"
 msgstr ""
 
@@ -22805,11 +22684,6 @@ msgstr ""
 msgid "the images of this project could not be listed ({error}), so no export was written"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "The import did not finish. The PDFs are still ready to try again."
-msgstr ""
-
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "The import of “{file}” could not be finished: {reason}"
@@ -24184,11 +24058,6 @@ msgstr ""
 msgid "The spoken lines, one row each"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "The stored PDF file is missing."
-msgstr ""
-
 #: apps/desktop/src/app/narrow-model.ts
 msgid "the storyboard"
 msgstr ""
@@ -25522,11 +25391,6 @@ msgstr ""
 msgid "This skill is not in the project any more."
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "This source has no stored file."
-msgstr ""
-
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "This step changes no scene’s day, duration, part or place."
@@ -25998,13 +25862,11 @@ msgstr ""
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #. Interpolated values: subject
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/AgentSessions.tsx
 #: apps/desktop/src/components/HomeAgentPanel.tsx
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 #: apps/desktop/src/components/InkGate.tsx
 #: apps/desktop/src/components/lazy-view.tsx
-#: apps/desktop/src/components/SourceShelf.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
@@ -26013,11 +25875,6 @@ msgstr ""
 
 #: apps/desktop/src/app/picture-transcoder.ts
 msgid "Try again, or choose a smaller picture."
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Try another title, author, year or tag."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
@@ -27591,17 +27448,7 @@ msgstr ""
 msgid "Zoom"
 msgstr ""
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Zoom in"
-msgstr ""
-
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
 #: apps/desktop/src/components/timeline/TimelineView.tsx
 msgid "Zoom into this"
-msgstr ""
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceShelf.tsx
-msgid "Zoom out"
 msgstr ""

@@ -168,6 +168,8 @@ SourceAnchor {
 
 `rects` are stored rather than re-derived, so a highlight still paints when the extractor's boxes move. The coordinates are the page's own — unrotated, top-left origin, page fractions — so a rotated page and a render at another zoom paint the same passage, which is the same space the comic panels' rects use (`comics.md` §2) and the same one Pero's reader stores.
 
+The text layer preserves the extraction's inferred word and line spaces, because `selection.toString()` is the writer's evidence of what they selected. When the selected words occur more than once on the page, the selection's position in that layer chooses the occurrence. If the position cannot be read or still does not choose one occurrence, no highlight is written and the writer is asked for a longer selection; Caotang never guesses the first match. Painted selection rectangles are converted back into the page's unrotated fractions before they are stored, and stored rectangles are rotated forward only for painting.
+
 ## 3. The reading projection, and how a quote is checked
 
 ### 3.1 `sources/<id>.text.json`
