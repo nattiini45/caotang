@@ -1,6 +1,6 @@
 /** The source shelf metadata save shared by the runtime store's wholesale write paths. Kept out of the startup module graph. */
 
-import { loadSources, saveSources, type SourcesFileData } from '@caotang/sources';
+import { loadSources, sameSourcesFileData, saveSources, type SourcesFileData } from '@caotang/sources';
 import { runtimeSourceArtifactFs } from './runtime-source-artifact-fs.js';
 import {
   ProjectNotFoundError,
@@ -67,11 +67,8 @@ export async function plan(store: RuntimeStore, projectId: string, file: Sources
     },
   };
   const load = await loadSources(memory, { readOnly: true });
-  const beforeData = { version: 1, sources: load.file.sources, annotations: load.file.annotations };
-  const afterData = { version: 1, sources: file.sources, annotations: file.annotations };
-  // A wholesale write that did not change the shelf leaves the file bytes alone: formatting, a BOM and even an unreadable
-  // foreign file are evidence the bundle/copy paths carry byte-exact. The first real shelf change canonicalizes through saveSources.
-  if (!load.writable || JSON.stringify(beforeData) !== JSON.stringify(afterData)) await saveSources(memory, load, file);
+  // A wholesale write that did not change the shelf leaves its bytes alone; the first real change canonicalizes through saveSources.
+  if (!load.writable || !sameSourcesFileData(load.file, file)) await saveSources(memory, load, file);
   for (const path of Object.keys(writes)) before[path] ??= undefined;
   const plan = { before, writes, removals: [...removals] };
   return { ...plan, apply: applySourceShelfWritePlan.bind(undefined, plan) };

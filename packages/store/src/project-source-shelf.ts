@@ -23,15 +23,13 @@ export async function writeProjectSourceShelfFolder(
   guard: (path: string) => Promise<void>,
   report: WriteReport,
 ): Promise<void> {
-  const { loadSources, saveSources } = await import('@caotang/sources');
+  const { loadSources, sameSourcesFileData, saveSources } = await import('@caotang/sources');
   await guard('sources.json');
   for (const path of BACKUPS) await guard(path);
   const before = (await fs.exists('sources.json')) ? await fs.read('sources.json') : undefined;
   const load = await loadSources(fs, { readOnly: true });
-  const beforeData = { version: 1, sources: load.file.sources, annotations: load.file.annotations };
-  const afterData = { version: 1, sources: sources.sources, annotations: sources.annotations };
   // A folder write that did not change the shelf leaves its bytes alone, including a BOM, foreign JSON and unreadable text.
-  if (!load.writable || JSON.stringify(beforeData) !== JSON.stringify(afterData)) await saveSources(fs, load, sources);
+  if (!load.writable || !sameSourcesFileData(load.file, sources)) await saveSources(fs, load, sources);
   const after = await fs.read('sources.json');
   if (before === after) return;
   report.written.push('sources.json');

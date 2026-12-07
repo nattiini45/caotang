@@ -51,11 +51,6 @@ export function sourceAnnotateApply(options: { clock: CommandClock }): SourceApp
     const valid = sourceValidationCommands.sourceAnnotate.validate(params, state);
     if (!valid.ok) throw new ApplyRefusal(valid.error);
     params = valid.value;
-    // Preflight every id before the first write: a batch is one undoable gesture, never a partial one.
-    for (const op of params.ops) {
-      if (op.action === 'create' && !shelf.sources.some((source) => source.id === op.sourceId)) throw new Error(`no source "${op.sourceId}"`);
-      if (op.action !== 'create' && !shelf.annotations.some((annotation) => annotation.id === op.annotationId)) throw new Error(`no annotation "${op.annotationId}"`);
-    }
     const before = cloneShelf(shelf);
     const stamp = new Date(options.clock.now()).toISOString();
     const next = cloneShelf(shelf);

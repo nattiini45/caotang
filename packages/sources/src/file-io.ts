@@ -70,6 +70,11 @@ export interface LoadSourcesResult {
   readonly parsed?: Extract<ParseSourcesResult, { ok: true }>;
 }
 
+/** Whether two shelf metadata values name the same sources and annotations. Byte preservation uses it to leave an untouched shelf file alone. */
+export function sameSourcesFileData(a: SourcesFileData, b: SourcesFileData): boolean {
+  return JSON.stringify([a.sources, a.annotations]) === JSON.stringify([b.sources, b.annotations]);
+}
+
 export interface LoadSourcesOptions {
   readonly now?: Date;
   readonly readOnly?: boolean;
