@@ -2158,7 +2158,7 @@ export function createProjectCommandRegistry(
       (registry[name] as { apply?: CommandApply }).apply = (state, params, context) => import('./commands-sources-import.js').then((module) => module.sourceImportApplies(clock, sources)[name](state, params, context));
     }
   }
-  for (const name of ['source.annotate', 'source.delete'] as const) {
+  for (const name of ['source.annotate', 'source.rename', 'source.setMeta', 'source.delete'] as const) {
     (registry[name] as { apply?: CommandApply }).apply = (state, params, context) => import('./commands-sources.js').then((module) => module.apply(name, clock, state as ProjectState, params, context));
   }
 

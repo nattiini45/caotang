@@ -20350,8 +20350,18 @@ msgstr "Quelle gelöscht"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
+msgid "Source details changed"
+msgstr "Quelldetails geändert"
+
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
 msgid "Source imported"
 msgstr "Quelle importiert"
+
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
+msgid "Source renamed"
+msgstr "Quelle umbenannt"
 
 #. Interpolated values: source, summary
 #: apps/desktop/src/components/ActivityPanel.tsx

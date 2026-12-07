@@ -6,10 +6,12 @@ import {
   type CommandApply,
   type SourceAnnotateParams,
   type SourceDeleteParams,
+  type SourceRenameParams,
+  type SourceSetMetaParams,
 } from '@caotang/bus';
 import { sourceValidationCommands } from '@caotang/bus/descriptors-sources-validate';
 import { newId } from '@caotang/ids';
-import type { SourceAnnotation, SourcesFileData } from '@caotang/sources';
+import type { Source, SourceAnnotation, SourcesFileData } from '@caotang/sources';
 import type { CommandClock } from './commands.js';
 import type { ProjectState } from './state.js';
 
@@ -97,6 +99,55 @@ export function sourceAnnotateApply(options: { clock: CommandClock }): SourceApp
   };
 }
 
+
+function patchSource(source: Source, patch: SourceSetMetaParams['patch'], stamp: string): Source {
+  const next: Record<string, unknown> = { ...source, updatedAt: stamp };
+  for (const key of ['authors', 'year', 'bibliographyKey', 'tags'] as const) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    if (value === null) delete next[key];
+    else next[key] = Array.isArray(value) ? [...value] : value;
+  }
+  return next as Source;
+}
+
+export function sourceRenameApply(options: { clock: CommandClock }): SourceApply<SourceRenameParams> {
+  return (state, params, context) => {
+    const shelf = shelfOf(state);
+    const valid = sourceValidationCommands.sourceRename.validate(params, state);
+    if (!valid.ok) throw new ApplyRefusal(valid.error);
+    params = valid.value;
+    const before = cloneShelf(shelf);
+    const stamp = new Date(options.clock.now()).toISOString();
+    const next = cloneShelf(shelf);
+    const index = next.sources.findIndex((source) => source.id === params.sourceId);
+    next.sources[index] = { ...next.sources[index]!, title: params.title, updatedAt: stamp };
+    state.sources = next;
+    compensateShelf(context, 'restore the source title', state, before);
+    context.report({ affected: [], summary: context.issuedBy === 'agent' ? `the agent’s rename of the source to “${params.title}”` : `renamed the source to "${params.title}"` });
+    return { sourceId: params.sourceId, title: params.title };
+  };
+}
+
+export function sourceSetMetaApply(options: { clock: CommandClock }): SourceApply<SourceSetMetaParams> {
+  return (state, params, context) => {
+    const shelf = shelfOf(state);
+    const valid = sourceValidationCommands.sourceSetMeta.validate(params, state);
+    if (!valid.ok) throw new ApplyRefusal(valid.error);
+    params = valid.value;
+    const before = cloneShelf(shelf);
+    const stamp = new Date(options.clock.now()).toISOString();
+    const next = cloneShelf(shelf);
+    const index = next.sources.findIndex((source) => source.id === params.sourceId);
+    next.sources[index] = patchSource(next.sources[index]!, params.patch, stamp);
+    state.sources = next;
+    compensateShelf(context, 'restore the source details', state, before);
+    const changed = (['authors', 'year', 'bibliographyKey', 'tags'] as const).filter((key) => params.patch[key] !== undefined);
+    context.report({ affected: [], summary: context.issuedBy === 'agent' ? 'the agent’s source metadata change' : `changed source details (${changed.join(', ')})` });
+    return { sourceId: params.sourceId, changed };
+  };
+}
+
 export function sourceDeleteApply(): SourceApply<SourceDeleteParams> {
   return (state, params, context) => {
     const shelf = shelfOf(state);
@@ -124,14 +175,16 @@ export function sourceDeleteApply(): SourceApply<SourceDeleteParams> {
 }
 
 /** Apply one source command through the lazy module, keeping the startup registration a single dynamic-import seam. */
-export function apply(name: 'source.annotate' | 'source.delete', clock: CommandClock, state: ProjectState, params: unknown, context: ApplyContext): unknown {
+export function apply(name: 'source.annotate' | 'source.rename' | 'source.setMeta' | 'source.delete', clock: CommandClock, state: ProjectState, params: unknown, context: ApplyContext): unknown {
   return sourceApplyFactories({ clock })[name](state, params as never, context);
 }
 
 /** The lazy applies by command name, so startup registration carries one lookup instead of two copies of the import seam. */
-export function sourceApplyFactories(options: { clock: CommandClock }): Record<'source.annotate' | 'source.delete', CommandApply> {
+export function sourceApplyFactories(options: { clock: CommandClock }): Record<'source.annotate' | 'source.rename' | 'source.setMeta' | 'source.delete', CommandApply> {
   return {
     'source.annotate': narrow(sourceAnnotateApply(options)),
+    'source.rename': narrow(sourceRenameApply(options)),
+    'source.setMeta': narrow(sourceSetMetaApply(options)),
     'source.delete': narrow(sourceDeleteApply()),
   };
 }

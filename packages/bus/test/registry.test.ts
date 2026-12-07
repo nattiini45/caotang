@@ -49,11 +49,11 @@ const specPath = resolve(__dirname, '../../../docs/architecture/command-bus.md')
 const descriptorsPath = resolve(__dirname, '../src/descriptors.ts');
 
 /**
- * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 93 names in `COMMAND_NAMES`.
- * The arithmetic, stated once: §9 tabulates **93 names in 91 rows**, and one row names three commands (the view row, which is why
- * it and only it has no literal key set). Every later row names one command, so the count is 38 names in the first 36 rows and 53
- * names in the 53 rows after them. The view row's three names are the only ones §9 states as "various" rather than as a `{...}`
- * literal, so 90 of the 93 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
+ * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 95 names in `COMMAND_NAMES`.
+ * The arithmetic, stated once: §9 tabulates **95 names in 93 rows**, and one row names three commands (the view row, which is why
+ * it and only it has no literal key set). Every later row names one command, so the count is 38 names in the first 36 rows and 55
+ * names in the 55 rows after them. The view row's three names are the only ones §9 states as "various" rather than as a `{...}`
+ * literal, so 92 of the 95 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
  * A name added to `COMMAND_NAMES` must get its §9 row in the same change. The stale check below
  * stays: a name listed here that §9 also tabulates fails it.
  */
@@ -371,7 +371,7 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
   'asset.relink': { pairs: [{ assetId: PICTURE_ID, file: 'a_ZZZZZZZZZZ.png' }] },
   'asset.storeWorkingCopies': { assetIds: [UNUSED_PICTURE_ID] },
   'asset.sweep': {},
-  // The four source rows (sources-and-evidence.md §2.4). The record and annotation the metadata rows name are in SOURCE_STATE.
+  // The six source rows (sources-and-evidence.md §2.4). The record and annotation the metadata rows name are in SOURCE_STATE.
   'source.import': { stagingId: 'stg_ABCDEF0123', fileName: 'paper.pdf', via: 'file' },
   'source.importBatch': { items: [{ stagingId: 'stg_ABCDEF0123', fileName: 'paper.pdf', via: 'drop' }] },
   'source.annotate': {
@@ -386,6 +386,8 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
       textSha: 'b'.repeat(64),
     }, note: 'For the crossing', tags: ['crossing'] }],
   },
+  'source.rename': { sourceId: SOURCE_ID, title: 'Crossing studies' },
+  'source.setMeta': { sourceId: SOURCE_ID, patch: { authors: ['Ada Example'], year: 2021, bibliographyKey: 'example2021', tags: ['method'] } },
   'source.delete': { sourceId: SOURCE_ID, deleteCitations: true },
   // The five comic rows (comics.md §3.2). The book, its page and the script they name are in COMIC_STATE and COMIC_LINKED_STATE.
   'comic.createBook': { parentId: CHAPTER_ONE, title: 'Issue One', settings: { readingDirection: 'rtl' }, pages: 2 },
@@ -552,6 +554,10 @@ const SOURCE_STATE = makeSnapshot({
       id: SOURCE_ID,
       kind: 'pdf',
       title: 'Crossing notes',
+      authors: ['Ada Example'],
+      year: 2020,
+      bibliographyKey: 'crossing2020',
+      tags: ['crossing'],
       file: 'sources/s_7K2QX9M4A1.pdf',
       sha256: 'a'.repeat(64),
       text: { sha256: 'b'.repeat(64) },
@@ -569,6 +575,8 @@ const MACRO_STATE = makeSnapshot({ macros: [{ id: MACRO_ID, slug: 'revise-chapte
 const HOOK_STATE = makeSnapshot({ hooks: [{ id: HOOK_ID }] });
 const ROW_STATE: Partial<Record<CommandName, ValidationSnapshot>> = {
   'source.annotate': SOURCE_STATE,
+  'source.rename': SOURCE_STATE,
+  'source.setMeta': SOURCE_STATE,
   'source.delete': SOURCE_STATE,
   'macro.delete': MACRO_STATE,
   'hook.delete': HOOK_STATE,
@@ -632,8 +640,8 @@ describe('§9 the closed v0.1 registry', () => {
     // 93: the 38 names of the first 36 rows, and the fifty-five names of the fifty-five rows after them. The count is a
     // claim about the parse, not about the registry — if §9's table loses a row this fails, which is the whole point of asserting
     // it separately.
-    expect(specRows).toHaveLength(93);
-    expect(new Set(specRows.map((r) => r.name)).size).toBe(93);
+    expect(specRows).toHaveLength(95);
+    expect(new Set(specRows.map((r) => r.name)).size).toBe(95);
   });
 
   it('registers exactly the names §9 tabulates, in §9 order, plus the stated exceptions', () => {
@@ -644,7 +652,7 @@ describe('§9 the closed v0.1 registry', () => {
   it('holds the exceptions to exactly the names §9 does not tabulate, which is none', () => {
     const tabulated = new Set(specRows.map((r) => r.name));
     // The arithmetic, stated once: 91 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
-    expect(COMMAND_NAMES, '93 names: every one tabulated in §9').toHaveLength(93);
+    expect(COMMAND_NAMES, '95 names: every one tabulated in §9').toHaveLength(95);
     expect(specRows.length + UNTABULATED_NAMES.length).toBe(COMMAND_NAMES.length);
     for (const name of UNTABULATED_NAMES) {
       // A stale exception is a red test, not a silent allowance: once §9 lists the
@@ -693,7 +701,7 @@ describe('§9 the closed v0.1 registry', () => {
     const project = COMMAND_NAMES.filter(
       (name) => !(view as readonly string[]).includes(name) && name !== 'mcp.invoke' && name !== 'mcp.readResource',
     );
-    expect(project, 'the project names: 93 less five view names and the two external names').toHaveLength(86);
+    expect(project, 'the project names: 95 less five view names and the two external names').toHaveLength(88);
     for (const name of project) {
       expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('project');
     }
@@ -766,9 +774,9 @@ describe("§9's Params column against the code's accepted keys", () => {
     // the parity loop below iterates over nothing, and the suite stays green
     // while guarding nothing at all. That is precisely what the first draft of
     // this guard did during this build; the numbers here are what made it loud.
-    // 93 names less the view row's three, which are exempt, leave 88 with a literal (93 - 3 = 90).
-    expect(specRows).toHaveLength(93);
-    expect(withKeys).toHaveLength(90);
+    // 95 names less the view row's three, which are exempt, leave 88 with a literal (95 - 3 = 92).
+    expect(specRows).toHaveLength(95);
+    expect(withKeys).toHaveLength(92);
     expect(exempt.map((r) => r.name)).toEqual(['view.setSelection', 'view.setActiveDoc', 'view.setScroll']);
     // …and the exemption is earned by the word "various", not by a hardcoded name.
     for (const row of exempt) expect(row.params).toBe('various');
@@ -915,7 +923,7 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
   const withKeys = specRows.filter((r) => specParamKeys(r.params) !== undefined);
   const exempt = specRows.filter((r) => specParamKeys(r.params) === undefined);
 
-  it('declares a key set for all 93 names — the closed set cannot have a hole', () => {
+  it('declares a key set for all 95 names — the closed set cannot have a hole', () => {
     // 89 = every name §9 tabulates (see UNTABULATED_NAMES above, which is empty).
     expect(Object.keys(DECLARED_PARAMS).sort()).toEqual([...COMMAND_NAMES].sort());
     for (const name of COMMAND_NAMES) {
@@ -932,7 +940,7 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
   });
 
   it('declares exactly the keys §9 declares, for the 90 names §9 spells out', () => {
-    expect(withKeys).toHaveLength(90);
+    expect(withKeys).toHaveLength(92);
     for (const row of withKeys) {
       const name = row.name as CommandName;
       // §9 names `kind` on binder.create (command-bus §9 was widened with the media track), so no key is exempt here.
@@ -1230,11 +1238,11 @@ describe('one lookup, and the half-built state', () => {
 
   it('the unimplemented set is exactly the eighty-six names that are not the view family', () => {
     // The control for the test above: the five view names are the only ones the bus's own registry gives an apply, so the
-    // refused set is exactly the other 88 (93 less five).
+    // refused set is exactly the other 90 (95 less five).
     const withApply = COMMAND_NAMES.filter((name) => COMMAND_REGISTRY[name].apply !== undefined);
     expect(withApply).toHaveLength(5);
     expect(new Set(withApply)).toEqual(new Set(VIEW_COMMAND_NAMES));
-    expect(COMMAND_NAMES.length - withApply.length, '93 names less the five view applies').toBe(88);
+    expect(COMMAND_NAMES.length - withApply.length, '95 names less the five view applies').toBe(90);
     expect(COMMAND_REGISTRY['export.compile'].apply).toBeUndefined();
   });
 

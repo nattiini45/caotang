@@ -764,6 +764,25 @@ export class ProjectSession {
     return result;
   }
 
+
+  /** Renames one source through the command bus. */
+  async renameSource(params: CommandParams['source.rename']): Promise<Result<ExecutionOutcome, CommandError>> {
+    const command: Command<CommandParams['source.rename']> = { id: newId('cmd'), name: 'source.rename', params, issuedBy: 'user', createdAt: Date.now() };
+    const result = await executeAsync(command, this.bus, this.registry);
+    if (!result.ok) this.rejections.push({ command: command.name, issuedBy: command.issuedBy, code: result.error.code });
+    this.afterCommand();
+    return result;
+  }
+
+  /** Writes one source's editable metadata through the command bus. */
+  async setSourceMeta(params: CommandParams['source.setMeta']): Promise<Result<ExecutionOutcome, CommandError>> {
+    const command: Command<CommandParams['source.setMeta']> = { id: newId('cmd'), name: 'source.setMeta', params, issuedBy: 'user', createdAt: Date.now() };
+    const result = await executeAsync(command, this.bus, this.registry);
+    if (!result.ok) this.rejections.push({ command: command.name, issuedBy: command.issuedBy, code: result.error.code });
+    this.afterCommand();
+    return result;
+  }
+
   saveHookWarnings(): readonly string[] {
     return hookMessages(createHookRunner(() => this.state.manifest.agent?.hooks, { state: this.state }).run({
       event: 'project.save', issuedBy: 'user', tool: '', params: {}, affected: this.state.manifest.tree.filter((node) => node.type === 'document').map((node) => node.id),

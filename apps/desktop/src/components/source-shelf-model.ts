@@ -5,6 +5,11 @@ export interface SourceShelfRow {
   readonly annotations: number;
 }
 
+export type SourceShelfFilter =
+  | { readonly kind: 'all' }
+  | { readonly kind: 'tag'; readonly tag: string }
+  | { readonly kind: 'no-annotations' };
+
 function folded(text: string): string {
   return text.toLocaleLowerCase();
 }
@@ -24,6 +29,7 @@ export function sourceShelfRows(
   sources: readonly Source[],
   annotations: readonly SourceAnnotation[],
   query: string,
+  filter: SourceShelfFilter = { kind: 'all' },
 ): SourceShelfRow[] {
   const wanted = folded(query.trim()).split(/\s+/u).filter((part) => part !== '');
   const counts = new Map<string, number>();
@@ -31,7 +37,12 @@ export function sourceShelfRows(
   return [...sources]
     .sort((a, b) => b.addedAt.localeCompare(a.addedAt) || a.id.localeCompare(b.id))
     .filter((source) => wanted.length === 0 || wanted.every((part) => searchText(source).includes(part)))
-    .map((source) => ({ source, annotations: counts.get(source.id) ?? 0 }));
+    .map((source) => ({ source, annotations: counts.get(source.id) ?? 0 }))
+    .filter((row) => {
+      if (filter.kind === 'tag') return (row.source.tags ?? []).includes(filter.tag);
+      if (filter.kind === 'no-annotations') return row.annotations === 0;
+      return true;
+    });
 }
 
 /** The import result shapes of one file and a batch, reduced to the rows the shelf selects and reports. */

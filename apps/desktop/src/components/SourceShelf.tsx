@@ -7,6 +7,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { Listbox, ListboxItem } from '@ui-sdk/react/listbox';
+import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
@@ -20,7 +21,7 @@ import { explain } from './actions.js';
 import { lazyView } from './lazy-view.js';
 import { EmptyState, useReport, useSession } from './shared.js';
 import { countAnnotations, countPages, errorText, metadataLine, pageCount } from './source-shelf-format.js';
-import { importedSourceRows, sourceShelfRows } from './source-shelf-model.js';
+import { importedSourceRows, sourceShelfRows, type SourceShelfFilter } from './source-shelf-model.js';
 
 import './source-shelf.css';
 
@@ -48,6 +49,7 @@ function outcomeText(rows: readonly { readonly outcome: string; readonly scan: b
 export { sourcesCatalogueReady } from './source-shelf-catalogue.js';
 
 const SourceReader = lazyView(async () => ({ default: (await import('./SourceReader.js')).SourceReader }));
+const SourceInspector = lazyView(async () => ({ default: (await import('./SourceInspector.js')).SourceInspector }));
 
 export interface SourceShelfProps {
   readonly session: ProjectSession;
@@ -61,13 +63,17 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
   const sources = useMemo(() => shelf?.sources ?? [], [shelf]);
   const annotations = useMemo(() => shelf?.annotations ?? [], [shelf]);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<SourceShelfFilter>({ kind: 'all' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [retryItems, setRetryItems] = useState<readonly StagedItem[] | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
-  const rows = sourceShelfRows(sources, annotations, query);
+  const rows = sourceShelfRows(sources, annotations, query, filter);
   const totalBytes = sources.reduce((total, source) => total + (source.bytes ?? 0), 0);
   const selected = sources.find((source) => source.id === selectedId) ?? rows[0]?.source;
+  const filterTags = useMemo(() => [...new Set(sources.flatMap((source) => source.tags ?? []))].sort((left, right) => left.localeCompare(right)), [sources]);
+  const filterValue = filter.kind === 'tag' ? `tag:${filter.tag}` : filter.kind;
+  const filterOptions = filter.kind === 'tag' && !filterTags.includes(filter.tag) ? [filter.tag, ...filterTags] : filterTags;
 
   const finishImport = useCallback(async (items: readonly StagedItem[]): Promise<void> => {
     const outcome = await session.importStagedSources(items);
@@ -146,7 +152,7 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
         <span>{t`about ${{ size: formatBytes(totalBytes) }}`}</span>
         {busy === null ? null : <span role="status">{t`Reading ${{ file: busy }}…`}</span>}
       </header>
-      <div className="source-shelf-body">
+      <div className="source-shelf-body" data-inspector={selected === undefined ? undefined : true}>
         <aside className="source-list-pane">
           {importControl}
           {retryItems === null ? null : (
@@ -160,6 +166,22 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
             <FieldLabel><Trans>Search sources</Trans></FieldLabel>
             <Input value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
           </Field>
+          <Select
+            value={filterValue}
+            onValueChange={(value) => {
+              if (typeof value !== 'string') return;
+              if (value === 'all' || value === 'no-annotations') setFilter({ kind: value });
+              else if (value.startsWith('tag:')) setFilter({ kind: 'tag', tag: value.slice(4) });
+            }}
+          >
+            <SelectLabel className="field-label"><Trans>Filter sources</Trans></SelectLabel>
+            <SelectTrigger className="source-filter"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all"><Trans>All sources</Trans></SelectItem>
+              <SelectItem value="no-annotations"><Trans>No annotations</Trans></SelectItem>
+              {filterOptions.map((tag) => <SelectItem key={tag} value={`tag:${tag}`}>{tag}</SelectItem>)}
+            </SelectContent>
+          </Select>
           {rows.length === 0 ? (
             sources.length === 0 ? (
               <EmptyState title={t`Nothing on the shelf yet.`}>
@@ -197,6 +219,7 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
         ) : (
           <SourceReader key={selected.id} session={session} source={selected} annotations={annotations.filter((annotation) => annotation.sourceId === selected.id)} />
         )}
+        {selected === undefined ? null : <SourceInspector session={session} source={selected} annotationCount={annotations.filter((annotation) => annotation.sourceId === selected.id).length} />}
       </div>
     </section>
   );
