@@ -187,15 +187,18 @@ Initial: `shown`. Final: `approved`, `cancelled`, `refused`.
 | `held` | `hold` | `held` |
 | `held` | `refuse` | `refused` |
 | `held` | `retry` | `retrying` |
+| `held` | `revise` | `revising` |
 | `held` | `show` | `held` |
 | `refused` | — | — |
 | `retrying` | `redrafted` | `held`, `refused`, `shown` |
+| `revising` | `redrafted` | `held`, `refused`, `shown` |
 | `shown` | `approve` | `approved`, `refused`, `shown` |
 | `shown` | `cancel` | `cancelled` |
 | `shown` | `edit` | `editing`, `refused`, `shown` |
 | `shown` | `hold` | `held` |
 | `shown` | `refuse` | `refused` |
 | `shown` | `retry` | `retrying` |
+| `shown` | `revise` | `revising` |
 | `shown` | `show` | `shown` |
 
 ## card.status

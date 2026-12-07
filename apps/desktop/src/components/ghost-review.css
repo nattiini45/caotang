@@ -1,0 +1,41 @@
+/* The review block in the ghost bar: the critic's notes with their ticks for Revise with notes. Lazy with GhostReview. */
+.caotang-ghost-quote {
+  background: color-mix(in srgb, var(--accent, #4a6fa5) 22%, transparent);
+  border-radius: 2px;
+}
+
+.ghost-review {
+  margin-block: 0.4rem;
+}
+
+.ghost-review-notes {
+  list-style: none;
+  margin: 0 0 0.4rem;
+  padding: 0;
+}
+
+.ghost-review-notes li {
+  margin-block: 0.25rem;
+}
+
+.ghost-review-notes label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.ghost-review-category {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.ghost-review-quote {
+  font-style: italic;
+}
+
+.ghost-review-error,
+.ghost-review-revised,
+.ghost-review-continuity {
+  margin-block: 0.25rem;
+}

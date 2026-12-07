@@ -99,6 +99,10 @@
           "hash": "0ec2dd7e",
           "anchor": "sprecher-in-einem-drehbuch-und-seinem-dialog"
         },
+        "the-agent": {
+          "hash": "72266680",
+          "anchor": "der-agent"
+        },
         "agent-instructions-and-memory": {
           "hash": "f71db44f",
           "anchor": "anweisungen-und-gedächtnis-des-agenten"

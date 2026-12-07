@@ -18446,6 +18446,11 @@ msgstr ""
 msgid "Reviews cover changed, readable passages, not the full manuscript."
 msgstr ""
 
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "Revise with notes"
+msgstr ""
+
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Revoke automatic starts"
@@ -22077,6 +22082,11 @@ msgstr ""
 msgid "The context preview could not load. Edit the request to try again."
 msgstr ""
 
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "The continuity checks found {introducedCount, plural, one {# new finding} other {# new findings}} in the draft."
+msgstr ""
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "The conversation change could not be saved: {reason}. Keep this tab open and try again."
@@ -22183,6 +22193,11 @@ msgstr ""
 
 #: apps/desktop/src/components/InspectorDialogue.tsx
 msgid "The dialogue table writes it on each line. The Ink story puts it in the file name. Empty uses the project’s language in the table."
+msgstr ""
+
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "The draft was revised once against the review."
 msgstr ""
 
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
@@ -23537,6 +23552,11 @@ msgstr ""
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/session.ts
 msgid "The restore stopped part way, because the step could not be taken back: {reason}.{later}{some} Nothing before the step was touched."
+msgstr ""
+
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "The review could not be read: {critiqueError}. The draft is shown without it."
 msgstr ""
 
 #. Interpolated values: calls, cap, error

@@ -370,6 +370,10 @@ interface SceneMeta {
 - **Fixtures (the build inherits them):** the same character in both media (none); `Marisol` in the screenplay and `Marisol Vega` in the dialogue with the codex knowing one of them (one info finding naming both spellings, in either direction), and knowing both as two characters (one finding); two spellings of one codex character (none); a container character the scene does not cue and the reverse (one info finding each); a scene with no link (none, counted in the note); a container no scene points at (none); a link to a container the run did not read, and a link on a prose scene (none, counted); a dismissal that survives an edit above the cue; a full scan clearing a finding the writer fixed, a narrower scan leaving it; no dialogue speakers (not evaluated, noted); a file without the field (loads unchanged), a malformed id (dropped with a notice).
 - **Still open (§11-A4):** storyboard to dialogue. It needs its own pointer and its own rule.
 
+### 5.7 The continuity role's what-if scan (agent draft review)
+
+The continuity role of the draft-review pipeline ([agent-harness.md](agent-harness.md) §8, "The review before the ghost") is this module's deterministic scan used as a measurement, never as a writer: `computeDeterministic` (§5.1) runs twice, once over a clone of the project as it stands and once over a clone whose document body is the draft, and the report is the diff — the findings keyed by check id and fact group that the draft introduces. Both scans run on clones of `ProjectState`; the store's state is never mutated, no run id is minted, nothing is upserted and `coherence.json` is never written — the what-if state exists only for the comparison and is dropped with the turn. The scan runs in full-project mode rather than a document scope because a scope naming an empty document is refused, and the before-state of a first draft is exactly that; the diff, not the scope, is what limits the report to what the draft introduces. A failing scan is advisory like the critic: the draft is still shown, without continuity findings.
+
 ## 6. Findings lifecycle
 
 ### 6.1 Upsert semantics (dedupe across runs)

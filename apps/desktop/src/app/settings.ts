@@ -104,6 +104,14 @@ export interface AgentSettings {
   /** The limits a turn is held to. A limit left out keeps the harness's default, or is not enforced (agent-harness §4, §7.1). */
   readonly budget: AgentBudgetSettings;
   /**
+   * Review drafts before showing them (agent-harness §8): the critic reads a scene draft cold against the brief and the
+   * continuity role scans a what-if project carrying it, before the ghost is shown. Off by default — a reviewed scene
+   * costs one to three extra model calls.
+   */
+  readonly reviewDrafts: boolean;
+  /** Revise automatically when the review finds a serious problem: at most one round, counted against the turn budget. Off by default. */
+  readonly autoReviseDrafts: boolean;
+  /**
    * The writer's own rules for the agent, in every project (agent-harness §4, Rules): deny, ask or allow a tool, never a folder, since a binder id
    * belongs to one project. A rule for a folder is made in the binder and kept in that project's file.
    */
@@ -127,7 +135,7 @@ export interface AgentBudgetSettings {
   readonly maxSteps?: number;
 }
 
-export const DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask', lockAuto: false, budget: Object.freeze({}), rules: Object.freeze([]), keepTraces: true });
+export const DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask', lockAuto: false, budget: Object.freeze({}), rules: Object.freeze([]), keepTraces: true, reviewDrafts: false, autoReviseDrafts: false });
 
 /** The whole numbers a budget field may hold. A field outside them reads as unset. */
 export const AGENT_BUDGET_RANGES = {
@@ -156,6 +164,8 @@ export function normalizeAgent(raw: unknown): AgentSettings {
   return {
     loadEveryTool: source['loadEveryTool'] === true,
     keepTraces: source['keepTraces'] !== false,
+    reviewDrafts: source['reviewDrafts'] === true,
+    autoReviseDrafts: source['autoReviseDrafts'] === true,
     defaultMode: stored === 'auto' && lockAuto ? 'ask' : stored,
     lockAuto,
     budget: limits,

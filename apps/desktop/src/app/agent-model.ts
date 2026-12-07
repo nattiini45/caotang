@@ -48,6 +48,23 @@ export interface DraftEvent {
   readonly text: string;
   readonly words: number;
   readonly cut: boolean;
+  /** The review before the ghost (agent-harness §8), present only when the writer turns draft review on. */
+  readonly review?: DraftReviewView;
+}
+
+/** The review a ghost carries: the critic's notes, the introduced-finding count, whether a revision ran, and the keyed error of a malformed critique. */
+export interface DraftReviewView {
+  readonly notes: readonly {
+    readonly id: string;
+    readonly category: string;
+    readonly severity: string;
+    readonly quote: string;
+    readonly note: string;
+    readonly suggestion?: string;
+  }[];
+  readonly introduced: number;
+  readonly critiqueError?: string;
+  readonly revisions: 0 | 1;
 }
 
 /** A draft as the controller holds it: the event, and the document its reference names (`null` when it names none). */

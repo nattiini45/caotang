@@ -75,6 +75,7 @@ import { useStoreRebase } from './use-store-rebase.js';
 
 /** The review bar and the hold on the marks are fetched only by an editor in review mode (Settings > Writing), so the default path does not carry them. */
 const ReviewSide = lazy(() => import('./ReviewSide.js').then((module) => ({ default: module.ReviewSide })));
+const GhostReviewBlock = lazy(() => import('./GhostReview.js').then((module) => ({ default: module.GhostReview })));
 
 /* lingui-set comment="Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note" */
 
@@ -649,6 +650,7 @@ function DocumentEditor({
             live={snapshot.pending !== null}
             approvable={snapshot.approvable}
             barRef={barRef}
+            onRevise={(noteIds) => agentRef.current?.answer({ action: 'revise', callId: ghostFor.callId, noteIds })}
           />
         ) : null}
 
@@ -701,6 +703,7 @@ function GhostBar({
   live,
   approvable,
   barRef,
+  onRevise,
 }: {
   ghost: GhostPreview;
   draft: GhostView;
@@ -708,8 +711,13 @@ function GhostBar({
   live: boolean;
   approvable: boolean;
   barRef: RefObject<HTMLElement | null>;
+  onRevise: (noteIds: readonly string[]) => void;
 }): ReactNode {
   useLingui();
+  const review = draft.review;
+  useEffect(() => {
+    ghost.highlightQuotes(review?.notes.map((note) => note.quote).filter((quote) => quote !== '') ?? []);
+  }, [ghost, review, draft.callId]);
   const modern = isModern();
   const rest = (
     <>
@@ -730,6 +738,11 @@ function GhostBar({
         {/* Modern says it once: the buttons name what they do (#361). */}
         {modern ? null : ` ${t`Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is.`}`}
       </p>
+      {draft.review === undefined ? null : (
+        <Suspense fallback={null}>
+          <GhostReviewBlock review={draft.review} live={live} onRevise={onRevise} />
+        </Suspense>
+      )}
       <div className="ghost-actions">
         <button type="button" className="button is-primary" disabled={!live || !approvable || !ghost.canApply()} onClick={() => ghost.apply()}>
           <Trans>Apply</Trans>

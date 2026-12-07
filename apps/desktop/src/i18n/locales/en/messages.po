@@ -18446,6 +18446,11 @@ msgstr "Reviews"
 msgid "Reviews cover changed, readable passages, not the full manuscript."
 msgstr "Reviews cover changed, readable passages, not the full manuscript."
 
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "Revise with notes"
+msgstr "Revise with notes"
+
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Revoke automatic starts"
@@ -22077,6 +22082,11 @@ msgstr "The context preview could not load."
 msgid "The context preview could not load. Edit the request to try again."
 msgstr "The context preview could not load. Edit the request to try again."
 
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "The continuity checks found {introducedCount, plural, one {# new finding} other {# new findings}} in the draft."
+msgstr "The continuity checks found {introducedCount, plural, one {# new finding} other {# new findings}} in the draft."
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "The conversation change could not be saved: {reason}. Keep this tab open and try again."
@@ -22184,6 +22194,11 @@ msgstr "The dialogue table follows it: a Yarn target writes a Yarn strings file,
 #: apps/desktop/src/components/InspectorDialogue.tsx
 msgid "The dialogue table writes it on each line. The Ink story puts it in the file name. Empty uses the project’s language in the table."
 msgstr "The dialogue table writes it on each line. The Ink story puts it in the file name. Empty uses the project’s language in the table."
+
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "The draft was revised once against the review."
+msgstr "The draft was revised once against the review."
 
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
 #: apps/desktop/src/media/prompt-edit-model.ts
@@ -23538,6 +23553,11 @@ msgstr "The restore stopped part way, because the change could not be taken back
 #: apps/desktop/src/app/session.ts
 msgid "The restore stopped part way, because the step could not be taken back: {reason}.{later}{some} Nothing before the step was touched."
 msgstr "The restore stopped part way, because the step could not be taken back: {reason}.{later}{some} Nothing before the step was touched."
+
+#. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
+#: apps/desktop/src/components/GhostReview.tsx
+msgid "The review could not be read: {critiqueError}. The draft is shown without it."
+msgstr "The review could not be read: {critiqueError}. The draft is shown without it."
 
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts

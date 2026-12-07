@@ -17,6 +17,7 @@ import type { MockScript } from '@caotang/gateway/mock';
 
 import { createAgentSession, createContextPort, createAgentPorts, CHECKPOINT_LABEL, type AgentEvent, type ContextPort, type Decision, type StatusCard } from '../../src/index.js';
 import { evaluate, type Scenario, type ScenarioRun } from '../../src/agent/eval.js';
+import { CRITIC_SYSTEM_PREFIX } from '../../src/agent/roles.js';
 import { CHAPTER_TWO, checkedHarness, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, STORM } from '../fixtures.js';
 import { mockGateway } from './gateway.js';
 import { answer, prose, steps, transcript } from './scripts.js';
@@ -1223,5 +1224,74 @@ describe('a planner reply the provider cut (issue #97)', () => {
     expect(seen[1]?.maxOutputTokens).toBeUndefined();
     expect(run.report.cutReplies).toBeUndefined();
     expect(run.report.malformedReplies).toBe(1);
+  });
+});
+
+describe('revise with notes (agent-harness §8)', () => {
+  it('runs one drafter round with only the ticked notes in the brief, counted against the turn budget', async () => {
+    const TICKED = 'The brief says she locked it, but the door stands open.';
+    const UNTICKED = 'The sentence rhythm slows the opening.';
+    const FIRST = 'The cellar door stood open, though Anna had locked it twice.';
+    const REVISED = 'The cellar door stood shut, the lock turned twice, and still the draft came up the stairs.';
+    const revisedBriefs: string[] = [];
+    const gateway = await mockGateway([
+      transcript('Draft the opening of The Friend.', [
+        steps({ tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open the friend.', mode: 'draft' }, expect: 'drafted' }),
+      ]),
+      // The revise round first: its brief carries the original instruction, so a general draft matcher would win it otherwise.
+      {
+        match: (req) => req.responseFormat === 'text' && userTextOf(req).includes('Revise it against these notes'),
+        respond: (req) => {
+          revisedBriefs.push(userTextOf(req));
+          return { content: REVISED };
+        },
+      },
+      {
+        match: (req) => req.responseFormat === 'text' && userTextOf(req).includes('Brief: Open the friend.'),
+        respond: () => ({ content: FIRST }),
+      },
+      {
+        match: (req) => textOf(req.messages.find((message) => message.role === 'system')?.content ?? '').startsWith(CRITIC_SYSTEM_PREFIX),
+        respond: () => ({
+          content: JSON.stringify({
+            notes: [
+              { category: 'brief', severity: 'high', quote: 'stood open', note: TICKED },
+              { category: 'pacing', severity: 'low', quote: 'twice', note: UNTICKED },
+            ],
+          }),
+        }),
+      },
+    ]);
+    const harness = checkedHarness({ state: makeState(), ports: createAgentPorts() });
+    const events: AgentEvent[] = [];
+    let asked = 0;
+    const session = createAgentSession({
+      harness,
+      gateway,
+      context: createContextPort({ state: harness.state }),
+      draftReview: () => ({ review: true, autoRevise: false }),
+      decide: async () => {
+        asked += 1;
+        if (asked === 1) {
+          const ghost = events.find((event) => event.type === 'ghost');
+          if (ghost === undefined || ghost.type !== 'ghost' || ghost.review === undefined) throw new Error('the revise test needs a reviewed ghost before the first decision');
+          const ticked = ghost.review.notes[0];
+          if (ticked === undefined) throw new Error('the review carries no notes');
+          return { action: 'revise', callId: ghost.callId, noteIds: [ticked.id] };
+        }
+        return { action: 'approve' };
+      },
+      emit: (event) => events.push(event),
+    });
+    const report = await session.submit('Draft the opening of The Friend.');
+    expect(report.status).toBe('applied');
+    // One revise round ran, and only the ticked note steered it: the unticked one never reaches the drafter.
+    expect(revisedBriefs).toHaveLength(1);
+    expect(revisedBriefs[0]).toContain(TICKED);
+    expect(revisedBriefs[0]).not.toContain(UNTICKED);
+    expect(revisedBriefs[0]).toContain('Open the friend.');
+    // The round counts against the turn budget: the planner, the first draft, the critic and the revise are four calls.
+    expect(report.modelCalls).toBe(4);
+    expect(harness.state.documents.get(FRIEND)?.body).toBe(REVISED);
   });
 });
