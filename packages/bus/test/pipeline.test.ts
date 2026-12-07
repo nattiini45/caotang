@@ -1162,7 +1162,7 @@ describe('the three view commands, through the shipped registry with no fakes', 
     // The count itself is `test/registry.test.ts`'s job: it reads §9's 89 rows back out of the spec (91 names, because the view row
     // names three) and holds `COMMAND_NAMES` to them, so a name added without its row fails there rather than here. This is the
     // total, asserted once so a change to `COMMAND_NAMES` is never silent about its size.
-    expect(COMMAND_NAMES.length).toBe(95);
+    expect(COMMAND_NAMES.length).toBe(96);
   });
 
   it('an agent may emit a view command, and it is granted as a read', () => {
