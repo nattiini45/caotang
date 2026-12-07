@@ -176,7 +176,7 @@ Im Inspektor listet **Bilder** die Bilder, die auf dem ausgewählten Element pla
 
 
 ## Die Quellenablage
-<!-- source: e22262e7 -->
+<!-- source: dcf516dc -->
 
 Wählen Sie **Quellen** über der Mitte des Fensters, um Research-PDFs neben dem Projekt aufzubewahren. Ein PDF bleibt Byte für Byte die Datei, die Sie gewählt haben, im Projekt auf diesem Rechner; das Importieren oder Lesen sendet nichts irgendwohin.
 
@@ -185,7 +185,7 @@ Wählen Sie **Quellen** über der Mitte des Fensters, um Research-PDFs neben dem
 - **Der Reader.** Wählen Sie eine Quelle, um sie Seite für Seite zu lesen. **Zurück** und **Weiter** wechseln die Seite, und **−** und **+** ändern den Zoom. Die Seite behält ihre eigene Textebene, sodass Sie Passagen im PDF als Text markieren können.
 - **In Quelle suchen.** Geben Sie ein Wort oder eine Wendung ein und drücken Sie Enter, um zu einer Seite zu gehen, die sie enthält. Die Zahl sagt, auf wie vielen Seiten sie vorkommt.
 - **Markierungen und Notizen.** Markieren Sie eine Passage auf der Seite und wählen Sie **Markieren**. Wenn dieselben Wörter mehrmals vorkommen, verwendet Caotang die Stelle, die Sie ausgewählt haben; wenn nicht erkennbar ist, welche Sie meinen, bittet Caotang Sie, eine längere Passage auszuwählen, statt zu raten. Die Anmerkungsliste unter dem Reader zeigt die Passage und ihre Seite. **Zur Stelle gehen** kehrt zu ihrer Seite zurück, **Notiz** fügt eine Notiz hinzu oder bearbeitet sie, **Notiz speichern** behält sie, und **Löschen** entfernt die Anmerkung. Eine leere Notiz wird entfernt. Jede Änderung ist ein Befehl, sodass **Rückgängig** sie zurücknehmen kann.
-- **Quelldetails.** Der Inspektor neben dem Reader bearbeitet Titel, Autorinnen und Autoren, Jahr, Bibliografieschlüssel und Tags. Trennen Sie Autorinnen und Autoren sowie Tags mit Kommas. Der Titel bleibt erforderlich; leeren Sie Autoren, Jahr, Schlüssel oder Tags, um sie zu entfernen. Wählen Sie **Details speichern**. Umbenennen und Details bearbeiten sind getrennte rückgängig zu machende Befehle, sodass **Rückgängig** eine Änderung nach der anderen zurücknimmt.
+- **Quelldetails.** Der Inspektor neben dem Reader bearbeitet Titel, Autorinnen und Autoren, Jahr, Bibliografieschlüssel und Tags. Trennen Sie Autorinnen und Autoren sowie Tags mit Kommas. Der Titel bleibt erforderlich; leeren Sie Autoren, Jahr, Schlüssel oder Tags, um sie zu entfernen. Wählen Sie **Details speichern**. Umbenennen und Details bearbeiten sind getrennte rückgängig zu machende Befehle, sodass **Rückgängig** eine Änderung nach der anderen zurücknimmt. Unter den Feldern listet der Inspektor die Anmerkungen der Quelle mit ihren Passagen und Seiten; **Zur Stelle gehen** kehrt zur Passage im Reader zurück.
 - **Ein Scan.** Ein PDF ohne markierbaren Text öffnet sich weiterhin als Seiten. Caotang sagt, dass es ihn nicht durchsuchen oder zitieren kann; es rät keinen Text aus dem Bild.
 
 ## Die Zeitachse

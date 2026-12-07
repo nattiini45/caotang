@@ -137,12 +137,12 @@ test('a selected passage becomes a highlighted note that returns to its page', a
   const highlightItem = page.getByRole('menuitem', { name: 'Highlight' });
   await expect(highlightItem).toBeVisible();
   await highlightItem.click();
-  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The first line of the page.');
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page.');
 
-  await page.getByRole('list', { name: 'Annotations' }).getByRole('button', { name: 'Note' }).click();
+  await page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('button', { name: 'Note' }).click();
   await page.getByLabel('Annotation note').fill('Check this against the chapter.');
   await page.getByRole('button', { name: 'Save note' }).click();
-  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('Check this against the chapter.');
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Check this against the chapter.');
   await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('1 annotation');
 
   await page.getByRole('combobox', { name: 'Filter sources' }).click();
@@ -152,11 +152,11 @@ test('a selected passage becomes a highlighted note that returns to its page', a
   await page.getByRole('option', { name: 'All sources' }).click();
   await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('1 annotation');
 
-  await page.getByRole('list', { name: 'Annotations' }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.source-annotations')).toContainText('No annotations yet.');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The first line of the page.');
-  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('Check this against the chapter.');
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page.');
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Check this against the chapter.');
 });
 
 test('a repeated word is highlighted at the selected line, not guessed from the first match', async ({ page }) => {
@@ -177,7 +177,7 @@ test('a repeated word is highlighted at the selected line, not guessed from the 
     selection?.addRange(range);
   });
   await page.getByRole('button', { name: 'Highlight' }).click();
-  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The');
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The');
   await expect(page.locator('.source-highlight-layer span')).toHaveCount(1);
 
   const target = await secondLine.boundingBox();
@@ -207,7 +207,31 @@ test('a selection across extracted lines keeps the line break space in its ancho
     selection?.addRange(range);
   });
   await page.getByRole('button', { name: 'Highlight' }).click();
-  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The first line of the page. The');
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page. The');
+});
+
+
+test('the inspector lists annotations and returns to their passage', async ({ page }) => {
+  await createProject(page, 'Source Inspector Annotation Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(twoPageSourcePdfFixtureBytes()) }]);
+  await expect(page.locator('.source-text-layer')).toContainText('Shared passage on every page.');
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.getByRole('button', { name: 'Highlight' }).click();
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Shared passage on every page.');
+
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 2 of 2');
+  const inspectorAnnotations = page.locator('.source-inspector').getByRole('list', { name: 'Source annotations' });
+  await expect(inspectorAnnotations).toContainText('Shared passage on every page.');
+  await inspectorAnnotations.getByRole('button', { name: 'Go to passage' }).click();
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 2');
 });
 
 

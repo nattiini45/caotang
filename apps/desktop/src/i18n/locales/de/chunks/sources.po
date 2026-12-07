@@ -58,6 +58,7 @@ msgid "Annotation note"
 msgstr "Notiz zur Anmerkung"
 
 #. The Sources inspector. count is a number of annotations or pages.
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceInspector.tsx
@@ -105,7 +106,9 @@ msgstr "Quellen filtern"
 msgid "Find in source"
 msgstr "In Quelle suchen"
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Go to passage"
 msgstr "Zur Stelle gehen"
@@ -141,7 +144,9 @@ msgstr "Nächste Seite"
 msgid "No annotations"
 msgstr "Keine Anmerkungen"
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "No annotations yet."
 msgstr "Noch keine Anmerkungen."
@@ -186,7 +191,9 @@ msgstr "Ursprungsdatei"
 msgid "Original PDFs stay byte-for-byte on this machine. Nothing is uploaded."
 msgstr "Original-PDFs bleiben Byte für Byte auf diesem Rechner. Nichts wird hochgeladen."
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Page {number}"
 msgstr "Seite {number}"
@@ -257,7 +264,9 @@ msgstr "Trennen Sie Autorinnen und Autoren mit Kommas."
 msgid "Separate tags with commas."
 msgstr "Trennen Sie Tags mit Kommas."
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Source annotations"
 msgstr "Anmerkungen zur Quelle"
