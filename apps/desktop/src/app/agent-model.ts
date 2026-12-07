@@ -511,6 +511,8 @@ export interface DraftedStep {
   /** The draft the loop staged for this step, or `null` when there is none. */
   readonly draft: GhostView | null;
   readonly onScreen: boolean;
+  /** The draft's diff was opened in the review view while this card revision was shown. */
+  readonly reviewedInDialog: boolean;
   readonly previewed: boolean;
 }
 
@@ -534,6 +536,8 @@ export function draftCheckOf(args: {
   readonly sceneOf: (ref: string) => SceneRef | null;
   readonly onScreen: (docId: string) => boolean;
   readonly previewed: (draft: GhostView) => boolean;
+  /** Whether the step's diff was opened in the review view at this card revision (issue #75). */
+  readonly reviewedInDialog?: (stepIndex: number) => boolean;
 }): DraftCheck {
   const steps: DraftedStep[] = args.card.steps
     .filter((step) => step.status !== 'done' && step.tool === 'scene.draft')
@@ -552,7 +556,10 @@ export function draftCheckOf(args: {
         title: scene?.title ?? ref,
         draft,
         onScreen: docId !== null && args.onScreen(docId),
-        previewed: draft !== null && (shownInCard || args.previewed(draft)),
+        // A second way to count as previewed (issue #75): the draft's diff was opened in the
+        // review view while this card revision was shown. The preview is still read before apply.
+        reviewedInDialog: args.reviewedInDialog?.(step.index) === true,
+        previewed: draft !== null && (shownInCard || args.previewed(draft) || args.reviewedInDialog?.(step.index) === true),
       };
     });
   return { steps, blocked: blockedBy(steps, args.card) };

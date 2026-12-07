@@ -1,0 +1,95 @@
+/* The review-changes dialog (issue #75): full height over the centre column, the document list
+   left and the word diff right. Insertions are underlined and deletions struck through, so the
+   two are distinguishable without colour; the tints ride the existing semantic colours. */
+.review-dialog {
+  width: min(64rem, 92vw);
+  height: min(44rem, 88vh);
+  max-width: none;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+}
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border, currentColor);
+}
+.review-head h3 {
+  margin: 0;
+}
+.review-body {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+  gap: 1rem;
+  flex: 1;
+  min-height: 0;
+  padding-top: 0.75rem;
+}
+.review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--border, currentColor);
+}
+.review-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.review-item.is-selected {
+  border-left-color: var(--accent, currentColor);
+  background: var(--surface-raised, rgba(127, 127, 127, 0.12));
+}
+.review-item-title {
+  font-weight: 600;
+}
+.review-item-badge,
+.review-item-stats,
+.review-item-state {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.review-item-state.is-stale {
+  color: var(--warning, #a36b00);
+  opacity: 1;
+}
+.review-detail {
+  overflow-y: auto;
+  min-width: 0;
+}
+.review-detail-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.review-diff {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.review-diff ins.review-insert {
+  text-decoration: underline;
+  background: rgba(30, 130, 60, 0.18);
+  border-radius: 2px;
+}
+.review-diff del.review-delete {
+  text-decoration: line-through;
+  background: rgba(170, 40, 40, 0.15);
+  border-radius: 2px;
+}
+.review-folded {
+  display: inline-block;
+  opacity: 0.6;
+  font-style: italic;
+  padding: 0 0.25rem;
+}
+.review-equal {
+  opacity: 0.85;
+}

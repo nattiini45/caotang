@@ -57,6 +57,8 @@ import { accessibleText } from '../i18n/accessible-text.js';
 import { UserText } from '../i18n/UserText.js';
 import { chooseContext, contextKey, droppedContextPins } from '../app/context-choices.js';
 import { contextDropText, contextLayerLabel } from './context-labels.js';
+import { editsForLeftOut, reviewOffered } from '../app/review-model.js';
+import { ReviewDialog } from './ReviewDialog.js';
 import './plan-card.css';
 
 /* lingui-set comment="Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name." */
@@ -86,6 +88,10 @@ export interface PlanCardProps {
   /** The project's pictures by asset id, as their file names: a codex step's visual references are named by these (video-prompt-pack §3). */
   readonly pictureNames: ReadonlyMap<string, string>;
   readonly onDecide: (decision: Decision) => void;
+  /** Keys (`${stepIndex}`) already read in the review view at this card revision, for the list's Reviewed state. */
+  readonly reviewedInDialog?: ReadonlySet<number>;
+  /** The review view showed a step's diff (issue #75); the controller counts it as previewed. */
+  readonly onReviewedInDialog?: (stepIndex: number) => void;
   /** The mode's policy approved this card, so the writer was not asked (agent-harness §4). */
   readonly auto?: boolean;
 }
@@ -96,7 +102,7 @@ export function planHeading(card: PlanCardView): string {
   return card.kind === 'confirm' ? t`One step to confirm` : plural(count, { one: 'Plan, # step', other: 'Plan, # steps' });
 }
 
-export function PlanCard({ card, live, drafts, project, session, transcriptionRoutes = [], pictureNames, onDecide, auto = false }: PlanCardProps): ReactNode {
+export function PlanCard({ card, live, drafts, project, session, transcriptionRoutes = [], pictureNames, onDecide, reviewedInDialog, onReviewedInDialog, auto = false }: PlanCardProps): ReactNode {
   useLingui();
   const pending = card.steps.filter((step) => step.status !== 'done');
   // A retry drafts again the steps the loop drafts (agent-harness §8); a step with no draft is not one of them.
@@ -114,6 +120,19 @@ export function PlanCard({ card, live, drafts, project, session, transcriptionRo
   // A step that sends project text out asks twice: the first click arms the button for this showing of the card, the second approves.
   const showing = `${card.id}:${card.revision}`;
   const [armedFor, setArmedFor] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const showReview = live && reviewOffered(card);
+  // The list's Reviewed state, keyed as the items are: the controller tracks step indexes, the items key by origin.
+  const reviewedKeys = new Set(
+    [...(reviewedInDialog ?? [])]
+      .map((stepIndex) => card.steps[stepIndex]?.origin)
+      .filter((origin): origin is number => typeof origin === 'number')
+      .map((origin) => `${origin}`),
+  );
+  const leaveOut = (keys: readonly string[]): void => {
+    setReviewOpen(false);
+    edit(editsForLeftOut(card, new Set(keys)));
+  };
   const needsSecond = live && caution?.requiresSecondClick === true;
   const armed = armedFor === showing;
   const approve = (): void => {
@@ -180,6 +199,11 @@ export function PlanCard({ card, live, drafts, project, session, transcriptionRo
 
       {/* A card the mode approved has nothing left to decide. In Modern's window a settled card shows none either (companion.css). */}
       <div className="plan-actions" hidden={auto}>
+        {showReview ? (
+          <button type="button" className="button" onClick={() => setReviewOpen(true)} data-testid="review-changes">
+            {t`Review changes`}
+          </button>
+        ) : null}
         <button type="button" className="button is-primary" disabled={!approvable} onClick={approve}>
           {needsSecond && armed ? t`Click again to send this text` : card.kind === 'confirm' ? t`Approve` : t`Approve plan`}
         </button>
@@ -207,7 +231,16 @@ export function PlanCard({ card, live, drafts, project, session, transcriptionRo
           <Trans>Cancel</Trans>
         </button>
       </div>
-    </section>
+          {reviewOpen ? (
+        <ReviewDialog
+          card={card}
+          reviewed={reviewedKeys}
+          onReviewed={(stepIndex) => onReviewedInDialog?.(stepIndex)}
+          onLeaveOut={leaveOut}
+          onClose={() => setReviewOpen(false)}
+        />
+      ) : null}
+</section>
   );
 }
 
@@ -677,7 +710,7 @@ function TimelineFindings({ heading, empty, list, total }: { heading: string; em
         </ul>
       )}
       {unlisted > 0 ? <p className="field-note">{plural(unlisted, { one: '# more finding is not listed here.', other: '# more findings are not listed here.' })}</p> : null}
-    </section>
+</section>
   );
 }
 
