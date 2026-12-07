@@ -68,5 +68,18 @@
         "apps/desktop/src/components/SourceInspector.tsx",
       "apps/desktop/src/components/source-shelf-format.ts"
     ]
+  },
+  {
+    "name": "agent",
+    "include": [
+      "apps/desktop/src/app/agent.ts",
+      "apps/desktop/src/app/task-queue.ts",
+      "apps/desktop/src/components/AgentPanel.tsx",
+      "apps/desktop/src/components/AgentQueue.tsx",
+      "apps/desktop/src/components/HomeAgentPanel.tsx",
+      "apps/desktop/src/components/OvernightRuns.tsx",
+      "apps/desktop/src/components/TaskAllowanceDialog.tsx",
+      "apps/desktop/src/components/shell/modern/window-agent.ts"
+    ]
   }
 ]

@@ -734,11 +734,6 @@ msgstr ""
 msgid "{callouts, plural, one {# callout stayed a labelled blockquote} other {# callouts stayed labelled blockquotes}}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{calls, plural, one {# model call · about {prompt} tokens in, {completion} out} other {# model calls · about {prompt} tokens in, {completion} out}}"
-msgstr ""
-
 #. Number of model calls reserved for the delegated agent.
 #: apps/desktop/src/app/agent-model.ts
 msgid "{calls, plural, one {# model call reserved} other {# model calls reserved}}"
@@ -1019,11 +1014,9 @@ msgstr ""
 msgid "{count, plural, one {# day} other {# days}}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "{count, plural, one {# finding} other {# findings}}"
 msgstr ""
@@ -1313,11 +1306,6 @@ msgstr ""
 msgid "{count, plural, one {One file is not UTF-8 text} other {# files are not UTF-8 text}}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{count, plural, one {Plan only: # step not run} other {Plan only: # steps not run}}"
-msgstr ""
-
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "{count, plural, one {Plan, # step} other {Plan, # steps}}"
@@ -1451,16 +1439,6 @@ msgstr ""
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "{count} as typed."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{count} calls · done"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{count} calls · running"
 msgstr ""
 
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
@@ -1690,11 +1668,6 @@ msgstr ""
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "{done} / {total} drafted · Call allowance: {used} of {cap} reserved or used."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{dropped, plural, one {# context item left out} other {# context items left out}}"
 msgstr ""
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
@@ -2180,11 +2153,6 @@ msgstr ""
 msgid "{label}+{first} to {last}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{later, plural, one {Restored to before that turn. # later change was taken back with it.} other {Restored to before that turn. # later changes were taken back with it.}}"
-msgstr ""
-
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{lines, plural, one {# empty line} other {# empty lines}}"
@@ -2273,11 +2241,6 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "{mentions} {mentionCount, plural, one {mention} other {mentions}} in {documents} {documentCount, plural, one {document} other {documents}}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{message} The conversation was not rewound."
 msgstr ""
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
@@ -2848,11 +2811,6 @@ msgstr ""
 msgid "{rest, plural, one {one other picture} other {# more pictures}}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{restored} The conversation was rewound too."
-msgstr ""
-
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "{resultCut} characters of this result were cut to keep the record small."
@@ -2976,11 +2934,6 @@ msgstr ""
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "{selected} changes are selected. Accept and Reject act on all of them."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{send} queues it for the next turn, {steer} sends it to this one"
 msgstr ""
 
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
@@ -3299,11 +3252,6 @@ msgstr ""
 msgid "{timed} of {total}"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "{title} · fork {number}"
-msgstr ""
-
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{title} ({name})"
@@ -3400,9 +3348,7 @@ msgid "{tokens} recorded tokens"
 msgstr ""
 
 #. A prompt layer with no budget: its token count.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "{tokens} tokens"
 msgstr ""
@@ -3445,11 +3391,6 @@ msgstr ""
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "{trashCount, plural, one {Import Trash (# document)} other {Import Trash (# documents)}}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{turnCount, plural, one {Rewound - not sent to the model (# turn)} other {Rewound - not sent to the model (# turns)}}"
 msgstr ""
 
 #. Interpolated values: turns
@@ -3584,11 +3525,6 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "{waiting, plural, one {# skill is waiting for you to read and approve it.} other {# skills are waiting for you to read and approve them.}}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "{waitingSkills, plural, one {# skill is waiting for you to approve it, so the agent cannot use it yet.} other {# skills are waiting for you to approve them, so the agent cannot use them yet.}}"
 msgstr ""
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
@@ -3906,11 +3842,6 @@ msgstr ""
 msgid "A binder document or folder"
 msgstr ""
 
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "A card is waiting for your decision. Your note: <0><1/></0>"
-msgstr ""
-
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/session.ts
@@ -3935,21 +3866,6 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "A codex entry is never named in the manuscript"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A coherence review"
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "A coherence review needs its approved estimate before it can be queued. Run it here, or approve the queue preview."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "A coherence review needs its own approved estimate each time, so this task stays offered when it is due."
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -4147,9 +4063,6 @@ msgstr ""
 msgid "A goal of this project."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "A goal or turn is active. Wait for it to finish."
 msgstr ""
@@ -4172,19 +4085,9 @@ msgstr ""
 msgid "A habit or a preference the agent kept so you do not have to say it again. A fact about the story belongs in the codex, not here."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "A hook stopped the step"
-msgstr ""
-
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "A keyword is at most {limit} characters."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "A larger budget does not enlarge this model’s window. Choose a model with a larger window in Settings › Providers, compact the earlier Chat conversation, or start a new session. Send your request again when ready."
 msgstr ""
 
 #. Interpolated values: page
@@ -4243,11 +4146,6 @@ msgstr ""
 msgid "gateway.invalid.mockBaseUrl"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A model call’s usage was not recorded. Any token, cost or active-time limits are treated as spent."
-msgstr ""
-
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "A name is at most {MACRO_NAME_MAX} characters."
@@ -4284,11 +4182,6 @@ msgstr ""
 
 #: apps/desktop/src/app/run-recovery.ts
 msgid "A newer stored project refused the restore. No restore files were written. This tab’s previous content is kept; copy unsaved text before reloading."
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "A note while a card waits"
 msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
@@ -4390,11 +4283,6 @@ msgstr ""
 msgid "A quoted cell that starts on line {line} never closes; the text read so far is kept."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A read rule now keeps a document this review approved. Approve the queue preview again."
-msgstr ""
-
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "A relation that cannot be shown"
 msgstr ""
@@ -4419,16 +4307,6 @@ msgstr ""
 #: apps/desktop/src/app/recurring-tasks.ts
 #: apps/desktop/src/app/session.ts
 msgid "A review is running. Wait for it to finish before scanning."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A rule now refuses this review: {reason} Approve the queue preview again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A rule refuses this review: {reason}"
 msgstr ""
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
@@ -4602,26 +4480,6 @@ msgstr ""
 msgid "A tracked change was not kept."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A turn in this session could not be read. Keep its run log and try again from Activity."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A turn is running"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A turn is running. Wait for it to end or stop it, then send the command again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "A turn is running. Wait for it to end, or stop it, then run the macro."
-msgstr ""
-
 #. Interpolated values: count, total, size, width, height, megapixels are numbers or formatted sizes; name, title, label and tag are the writer's own text or a file name; reason is a sentence.
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "A visual reference of “{name}”"
@@ -4672,11 +4530,6 @@ msgstr ""
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
 #: apps/desktop/src/components/UsageBreakdown.tsx
 msgid "About {cost} for this session."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "About {cost} for this turn, using recorded call costs."
 msgstr ""
 
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
@@ -4766,11 +4619,6 @@ msgstr ""
 #: apps/desktop/src/components/ReviewBar.tsx
 #: apps/desktop/src/components/TurnReview.tsx
 msgid "Accept all"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Accept edits"
 msgstr ""
 
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
@@ -4895,11 +4743,6 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Add a picture"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Add a provider"
 msgstr ""
 
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
@@ -5043,12 +4886,6 @@ msgstr ""
 msgid "Add the first shot with the button below. Each card takes an image and the camera fields. To derive a scene’s shots, open the scene."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Add the missing argument to run this command."
-msgstr ""
-
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Add thread"
@@ -5172,9 +5009,6 @@ msgstr ""
 msgid "Agenda: every scene, grouped by part, with its day, length and open findings."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. Modern interface: the agent's companion window.
@@ -5186,7 +5020,6 @@ msgstr ""
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/activity-model.ts
 #: apps/desktop/src/app/palette-model.ts
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -5316,20 +5149,8 @@ msgid "All turns in this tab"
 msgstr ""
 
 #. Interpolated values: calls
-#. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "Allow automatic starts"
-msgstr ""
-
-#. Interpolated values: calls
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "Allow this task to start by itself?"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Allow write access to the project folder, then retry the folder copy."
 msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
@@ -5424,11 +5245,6 @@ msgstr ""
 msgid "An AV speaker matches no codex entry"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
-msgstr ""
-
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "An embedded object was not kept."
@@ -5481,11 +5297,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.shotsAnnotate.active"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Another agent action is active. Wait for it to finish, then try again."
 msgstr ""
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
@@ -5552,19 +5363,9 @@ msgstr ""
 msgid "Another task is running. Run this one when it has finished."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Another turn started. Open the restore confirmation again."
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "answered"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Answered"
 msgstr ""
 
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
@@ -5626,11 +5427,6 @@ msgstr ""
 msgid "AO3 safety"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "App settings are unavailable. The folder copy was not enabled."
-msgstr ""
-
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
@@ -5649,10 +5445,8 @@ msgstr ""
 msgid "applied"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: done, intent, outdated, staged, total
 #: apps/desktop/src/app/task-model.ts
-#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Applied"
 msgstr ""
 
@@ -5777,14 +5571,7 @@ msgstr ""
 msgid "Arc/plotline"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Argument"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Arguments"
 msgstr ""
@@ -5808,9 +5595,7 @@ msgstr ""
 msgid "As codex type"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Modern interface, the bottom ornament: the Write, Board, Timeline, Codex and Pictures views, Ask (the agent) and Search.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/shell/modern/bottom-ornament.tsx
 msgid "Ask"
 msgstr ""
@@ -5823,11 +5608,6 @@ msgstr ""
 #. Save-as-macro dialog. Interpolated values: name is the macro's name, steps is the step count, step and path name a value to mark, label is a leaf's label.
 #: apps/desktop/src/components/SaveAsMacro.tsx
 msgid "Ask for {label}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Ask it to draft a scene, fill the synopses of a chapter, or check the manuscript for continuity. It proposes each change first, and nothing is written until you approve it."
 msgstr ""
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
@@ -5846,11 +5626,6 @@ msgstr ""
 #. Modern interface, the bottom ornament: the Write, Board, Timeline, Codex and Pictures views, Ask (the agent) and Search.
 #: apps/desktop/src/components/shell/modern/bottom-ornament.tsx
 msgid "Ask the agent ({shortcut})"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Ask the agent to draft, fill, or check something, or type / for commands"
 msgstr ""
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -5874,9 +5649,7 @@ msgid "Asking…"
 msgstr ""
 
 #. Interpolated values: calls
-#. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "Asks before it changes anything"
 msgstr ""
 
@@ -5918,11 +5691,6 @@ msgstr ""
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "At most"
-msgstr ""
-
-#. Interpolated values: calls
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "At most {calls} model calls per run. A lower limit in Settings still applies."
 msgstr ""
 
 #. Interpolated values: max
@@ -5975,11 +5743,6 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Attached codex entries"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Attached resource"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
@@ -6053,21 +5816,6 @@ msgstr ""
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Authority"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Auto"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Auto is turned off in Settings › Agent."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Auto-approved"
 msgstr ""
 
 #. Interpolated values: tokens, coveredTurns
@@ -6189,11 +5937,6 @@ msgstr ""
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Background tasks"
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "Background tasks need a browser feature this one does not have, so this plan can only run now."
 msgstr ""
 
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
@@ -6425,11 +6168,6 @@ msgstr ""
 msgid "Break lines only ({count})"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Brief"
-msgstr ""
-
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/Home.tsx
 msgid "Bring a project in"
@@ -6551,7 +6289,6 @@ msgstr ""
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: calls
-#. Interpolated values: calls
 #. Interpolated values: calls, cap
 #. Interpolated values: confirm, file, files, generation, name, path
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -6596,7 +6333,6 @@ msgstr ""
 #: apps/desktop/src/components/shared.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 #: apps/desktop/src/components/TargetQuickSet.tsx
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
 #: apps/desktop/src/components/timeline/CalendarDialog.tsx
 #: apps/desktop/src/components/TracePanel.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
@@ -6629,21 +6365,11 @@ msgstr ""
 msgid "cancelled"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #. Interpolated values: done, intent, outdated, staged, total
 #: apps/desktop/src/app/agent-model.ts
 #: apps/desktop/src/app/task-model.ts
-#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Cancelled"
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#. Interpolated values: calls, cap, error
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-#: apps/desktop/src/app/task-queue.ts
-msgid "Cancelled before it started."
 msgstr ""
 
 #. Interpolated values: calls, cap
@@ -7135,11 +6861,6 @@ msgstr ""
 msgid "Characters"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "characters {from}–{to}, {similarity}% alike"
-msgstr ""
-
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Characters cued"
@@ -7215,11 +6936,6 @@ msgstr ""
 #. Picture drops on a storyboard. Interpolated values: name and title are a file name and a shot title; number is a shot number; reason is a sentence ending or a failure message; where is a shot position; shotId is an id; counts are numbers.
 #: apps/desktop/src/media/shot-image-model.ts
 msgid "Checking the project’s pictures"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Checkpoint · restore to before this turn"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -7318,11 +7034,6 @@ msgstr ""
 #: apps/desktop/src/components/CardPictureDialog.tsx
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Choose a picture…"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Choose a provider in Settings, then run /context again. No request was sent."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
@@ -7602,12 +7313,6 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgctxt "agent window"
-msgid "Close"
-msgstr ""
-
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Close details"
 msgstr ""
@@ -7627,11 +7332,6 @@ msgstr ""
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/narrow-panels.tsx
 msgid "Close panels"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Close the agent ({shortcut}). A running turn keeps working."
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
@@ -7749,11 +7449,6 @@ msgstr ""
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
 msgid "Coherence report: {title}"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Coherence review: {scope}"
 msgstr ""
 
 #. Interpolated values: error
@@ -7894,11 +7589,6 @@ msgstr ""
 msgid "Command name"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Command result"
-msgstr ""
-
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Slash command replies. Interpolated values: id and name are a context layer's key and name, tokens and budget are token counts, budgetNote is the budget phrase, topic is a command name, drop is a dropped layer, number and arg are turn numbers.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -7908,35 +7598,9 @@ msgstr ""
 msgid "Commands"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Commands that start or restore a turn run between turns. Wait for this one to end or stop it, then send the line again."
-msgstr ""
-
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
 msgid "Compact"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Compact Chat conversation"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Compact earlier conversation turns."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Compact earlier conversation turns. Focus: {focus}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Compact makes a separate Background request within your current limits. It does not retry the stopped request or change the manuscript."
 msgstr ""
 
 #. Interpolated values: tokens, coveredTurns
@@ -8028,11 +7692,6 @@ msgstr ""
 msgid "Confirm adding line ids"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Connect a provider in Settings before starting a goal."
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Connect a provider in Settings to review the story with a model."
@@ -8084,24 +7743,9 @@ msgstr ""
 msgid "Context"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Context choices"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Context choices for the next request"
-msgstr ""
-
 #. Interpolated values: tokens (estimated prompt tokens), budget (configured token budget), window (model context window), reserve (reserved output, thinking and system tokens)
 #: apps/desktop/src/components/RequestContext.tsx
 msgid "Context estimate: about {tokens} of {budget} budgeted tokens"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Context preview is unavailable."
 msgstr ""
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
@@ -8114,9 +7758,7 @@ msgstr ""
 msgid "Continue this role’s conversation for at least three turns before compacting."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: turns
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/CompactionActivity.tsx
 msgid "Conversation compaction"
 msgstr ""
@@ -8128,11 +7770,6 @@ msgstr ""
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
 msgid "Conversation memory"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Conversation rewound. The agent no longer sees that turn or the ones after it."
 msgstr ""
 
 #. Interpolated values: tokens, coveredTurns
@@ -8361,13 +7998,6 @@ msgstr ""
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "Current"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Current request context"
 msgstr ""
 
 #. Interpolated values: tokens (estimated prompt tokens), budget (configured token budget), window (model context window), reserve (reserved output, thinking and system tokens)
@@ -8724,8 +8354,6 @@ msgstr ""
 msgid "Delimiter"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/FirstRun.tsx
 msgid "Demo intents"
 msgstr ""
@@ -8976,8 +8604,6 @@ msgstr ""
 msgid "Discarding the goal…"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
@@ -8985,7 +8611,6 @@ msgstr ""
 #. Interpolated values: storageSentence.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/BackgroundTasks.tsx
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
 #: apps/desktop/src/components/EditorPane.tsx
@@ -9107,7 +8732,6 @@ msgid "done"
 msgstr ""
 
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #. Interpolated values: done, limit, total, used
 #. Interpolated values: name
@@ -9116,7 +8740,6 @@ msgstr ""
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/app/agent-model.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
@@ -9435,11 +9058,6 @@ msgstr ""
 msgid "Earlier"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Earlier conversation summarised. Read or edit the summary above."
-msgstr ""
-
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Earlier in reading order"
@@ -9467,14 +9085,12 @@ msgstr ""
 #. Interpolated values: parent, title, amount
 #. Interpolated values: title is the writer's reference title.
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/plan-preview.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
-#: apps/desktop/src/components/AgentQueue.tsx
 #: apps/desktop/src/components/BinderFooter.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
@@ -9509,12 +9125,6 @@ msgstr ""
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Edit notes"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Edit queued message {number}"
 msgstr ""
 
 #. Interpolated values: title is the writer's reference title.
@@ -10192,11 +9802,6 @@ msgstr ""
 msgid "External resources"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "External resources for the next request"
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "External tool called"
@@ -10221,9 +9826,7 @@ msgstr ""
 msgid "Facts you want to track through the cast. Declare who learns each one, and who is shown knowing it, in a scene’s Inspector; the scan reports a character who knows a fact before they learn it."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: done, limit, total, used
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
 msgid "Failed"
 msgstr ""
@@ -10428,7 +10031,6 @@ msgstr ""
 msgid "Finding status changed"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
@@ -10444,7 +10046,6 @@ msgstr ""
 #: apps/desktop/src/app/integrity-model.ts
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/palette-model.ts
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/InspectorDialogue.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -10555,11 +10156,6 @@ msgstr ""
 msgid "Focus"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Focus a document and select saved text in the editor, then send the command again."
-msgstr ""
-
 #. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
 #: apps/desktop/src/components/timeline/SceneChanges.tsx
 msgid "Focus a scene on the timeline to change it."
@@ -10659,11 +10255,6 @@ msgstr ""
 msgid "For example, Second pass"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "For the next request"
-msgstr ""
-
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "For you. Never sent to the model."
@@ -10703,11 +10294,6 @@ msgstr ""
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "Forgot “{title}”. Undo brings it back."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Fork from here"
 msgstr ""
 
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
@@ -10776,11 +10362,6 @@ msgstr ""
 #. Interpolated values: count, total, size, width, height, megapixels are numbers or formatted sizes; name, title, label and tag are the writer's own text or a file name; reason is a sentence.
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "From a tool"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "From an earlier visit"
 msgstr ""
 
 #. Interpolated values: count, total, size, width, height, megapixels are numbers or formatted sizes; name, title, label and tag are the writer's own text or a file name; reason is a sentence.
@@ -10862,11 +10443,6 @@ msgstr ""
 msgid "Go to the field"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Goal"
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "Goal changed"
@@ -10892,11 +10468,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Goal run in progress"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Goal runs need Web Locks to prevent two tabs from running the same goal."
 msgstr ""
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
@@ -11052,11 +10623,6 @@ msgstr ""
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
 msgid "Help"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Hide the agent"
 msgstr ""
 
 #. Interpolated values: count, day, days, error
@@ -11942,12 +11508,6 @@ msgstr ""
 msgid "Interface"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Interrupted agent runs could not be checked: {reason}"
-msgstr ""
-
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Into"
@@ -11965,11 +11525,6 @@ msgstr ""
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "ISO year-month-day"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "It also takes back these later changes, oldest first:"
 msgstr ""
 
 #. Task offers. Interpolated values: name is a task's name, calls is the model-call cap.
@@ -12390,11 +11945,6 @@ msgstr ""
 msgid "Keep this tab"
 msgstr ""
 
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Keep waiting"
-msgstr ""
-
 #. Interpolated values: count, files
 #: apps/desktop/src/components/FolderChangeStatus.tsx
 msgid "Keep writing"
@@ -12408,11 +11958,6 @@ msgstr ""
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
 msgid "Keeps the agent out of"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Keeps the conversation; the agent is told the changes are gone."
 msgstr ""
 
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
@@ -12609,11 +12154,6 @@ msgstr ""
 msgid "Later"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Later changes"
-msgstr ""
-
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Later in reading order"
@@ -12711,12 +12251,6 @@ msgstr ""
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 msgid "Left out for the manuscript you chose"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Left out of {title} to fit the budget: {key}"
 msgstr ""
 
 #. Names of codex entries or blocks the prompt budget left out; the value is writer content.
@@ -12963,20 +12497,6 @@ msgstr ""
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "Loading sessions…"
-msgstr ""
-
-#: apps/desktop/src/components/HomeAgentPanel.tsx
-msgid "Loading the agent…"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Loading the context preview…"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Loading the goal form…"
 msgstr ""
 
 #: apps/desktop/src/components/InkGate.tsx
@@ -13303,9 +12823,7 @@ msgid "Maximum words per synopsis (optional)"
 msgstr ""
 
 #. Interpolated values: calls
-#. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "May not change anything"
 msgstr ""
 
@@ -13398,11 +12916,6 @@ msgstr ""
 msgid "Merge consecutive cues of one speaker"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Messages from {serverName}, not written by you"
-msgstr ""
-
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
 msgid "met"
@@ -13437,10 +12950,8 @@ msgstr ""
 msgid "Minutes"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/Agenda.tsx
 msgid "Mode"
@@ -13466,11 +12977,6 @@ msgstr ""
 msgid "Mode or strand"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Mode: {modeKey, select, planOnly {Plan only} ask {Ask} acceptEdits {Accept edits} auto {Auto} other {Ask}}. It applies from the next card."
-msgstr ""
-
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "Model call failed"
@@ -13478,11 +12984,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Model calls"
-msgstr ""
-
-#. Interpolated values: calls
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing the plan, schedule, permission or cap requires a new allowance."
 msgstr ""
 
 #. Interpolated values: id is the local run id; number is the step number; tool and status are recorded identifiers; detail is the recorded step detail; calls, reserved, prompt, completion, estimated and steps are counts; cost is recorded USD cost or unknown; active is milliseconds.
@@ -13666,16 +13167,6 @@ msgstr ""
 msgid "Move out of folder"
 msgstr ""
 
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Move queued message {number} down"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Move queued message {number} up"
-msgstr ""
-
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Move shot {number} earlier"
@@ -13822,11 +13313,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Needs work"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Needs your input"
 msgstr ""
 
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
@@ -14031,13 +13517,11 @@ msgstr ""
 msgid "New segment at a gap of"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
-#: apps/desktop/src/app/agent.ts
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "New session"
 msgstr ""
@@ -14119,11 +13603,6 @@ msgstr ""
 msgid "Next page"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Next steps"
-msgstr ""
-
 #. Interpolated values: parent, title, amount
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/app/plan-preview.ts
@@ -14136,11 +13615,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/gateway/src/errors.ts
 msgid "gateway.endpoint"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "No active planner request is available yet."
 msgstr ""
 
 #. Interpolated values: scope, title
@@ -14258,21 +13732,13 @@ msgstr ""
 msgid "No findings file is open for this project, so facts cannot be kept."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "No findings file is open for this project, so the review cannot publish."
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "No findings file is open for this project, so there is nothing to review into."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/agent.ts
 #: apps/desktop/src/app/session.ts
 msgid "No findings file is open for this project."
 msgstr ""
@@ -14484,11 +13950,6 @@ msgstr ""
 msgid "No price is listed for this route."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "No project folder is attached. Save or open this project in its folder first."
-msgstr ""
-
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "No project goals yet. Select the manuscript or a folder, then add one in the inspector."
@@ -14502,16 +13963,6 @@ msgstr ""
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/Home.tsx
 msgid "No projects here yet"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "No provider"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "No provider is active. Add one in Settings > Providers to use the agent."
 msgstr ""
 
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
@@ -14540,11 +13991,6 @@ msgstr ""
 msgid "No readable context matches. Refine the name, or press Escape to keep this as text."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "No readable documents are in this review's scope. Widen the scope, or check the read rules."
-msgstr ""
-
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
 #: apps/desktop/src/components/UsageBreakdown.tsx
 msgid "No recorded cost."
@@ -14569,10 +14015,8 @@ msgstr ""
 msgid "No reply recorded yet."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Slash command replies. Interpolated values: id and name are a context layer's key and name, tokens and budget are token counts, budgetNote is the budget phrase, topic is a command name, drop is a dropped layer, number and arg are turn numbers.
 #: apps/desktop/src/app/slash-model.ts
-#: apps/desktop/src/components/AgentPanel.tsx
 msgid "No request was sent to work this out."
 msgstr ""
 
@@ -14716,11 +14160,6 @@ msgstr ""
 #. Interpolated values: name
 #: apps/desktop/src/components/VocabularyEditor.tsx
 msgid "No statuses yet. Add the first one below."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "No step of this plan needs a model call."
 msgstr ""
 
 #. Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation.
@@ -14931,11 +14370,6 @@ msgstr ""
 msgid "Not saved: {parts}. Your changes are kept in this tab. Try the change again."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Not sent in this estimate"
-msgstr ""
-
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
@@ -14981,27 +14415,6 @@ msgstr ""
 msgid "Note id {value} is used more than once; both notes import, but connections to it may be ambiguous."
 msgstr ""
 
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Note not read in time"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Note sent. The agent reads it at its next step."
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Note, read after your decision:"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Note, read at the next step:"
-msgstr ""
-
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
 msgid "Note: {text}"
@@ -15012,7 +14425,6 @@ msgstr ""
 msgid "Note: <0/>"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
@@ -15026,7 +14438,6 @@ msgstr ""
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #: apps/desktop/src/app/coherence-report-words.ts
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -15056,19 +14467,9 @@ msgstr ""
 msgid "Notes on shot {number}"
 msgstr ""
 
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Notes sent to the agent"
-msgstr ""
-
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Notes this step writes"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Notes you sent during this turn"
 msgstr ""
 
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
@@ -15303,11 +14704,6 @@ msgstr ""
 msgid "Offer it to me"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Older tool results cleared to fit the model window"
-msgstr ""
-
 #. Interpolated values: calls
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -15361,16 +14757,6 @@ msgstr ""
 #. Interpolated values: bytes, folder, max, name, path, problem, size, taken
 #: apps/desktop/src/app/skills-model.ts
 msgid "Only {max} skills can be taken at once; the rest were left out."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Only a plan can stage its results in the Inbox."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Only a saved, settled turn can be forked."
 msgstr ""
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
@@ -15542,11 +14928,6 @@ msgstr ""
 msgid "Open on the board"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Open provider settings"
-msgstr ""
-
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
 #: apps/desktop/src/components/timeline/TimelineView.tsx
 msgid "Open scene"
@@ -15695,11 +15076,6 @@ msgstr ""
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
 msgid "Opens the agent with this in the Intent box. Nothing is sent until you send it."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Optional context left out"
 msgstr ""
 
 #: apps/desktop/src/components/CodexRelations.tsx
@@ -16211,11 +15587,6 @@ msgstr ""
 msgid "Pictures reordered"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Pinned"
-msgstr ""
-
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
@@ -16227,14 +15598,7 @@ msgstr ""
 msgid "Pinned for this request"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Pins and leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Pins and leave-outs stay with this request when it runs in the background."
 msgstr ""
@@ -16352,30 +15716,10 @@ msgstr ""
 msgid "Plan and confirm cards wait for your decision unless an eligible Settings allow rule approves them."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Plan only"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Plan only mode does not run reviews. Switch to Ask, then queue the review again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Plan only mode does not run reviews. Switch to Ask, then queue the review."
-msgstr ""
-
 #. Interpolated values: calls
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Plan steps"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Plan, not run"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -16587,11 +15931,6 @@ msgstr ""
 msgid "Progress"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Progress of {name}"
-msgstr ""
-
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Progress toward {title}"
@@ -16633,11 +15972,6 @@ msgstr ""
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
 msgid "Project details: title, author, language, ISBN and cover"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Project first; the conversation is rewound only if that works."
 msgstr ""
 
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
@@ -16841,15 +16175,6 @@ msgstr ""
 msgid "Provider default"
 msgstr ""
 
-#: apps/desktop/src/components/HomeAgentPanel.tsx
-msgid "Provider setup"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Provider: {provider}"
-msgstr ""
-
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
 msgid "Providers"
@@ -16901,26 +16226,12 @@ msgstr ""
 msgid "Put them back as new documents"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Queue"
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Queue a review"
 msgstr ""
 
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Queue as next turn"
-msgstr ""
-
 #. Interpolated values: calls, cap
-#. Interpolated values: calls, cap, error
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-#: apps/desktop/src/app/task-queue.ts
 #: apps/desktop/src/components/PlanOfferCard.tsx
 msgid "Queue one coherence review at a time. Split this plan into one review per task."
 msgstr ""
@@ -16933,17 +16244,6 @@ msgstr ""
 #. Interpolated values: done, limit, total, used
 #: apps/desktop/src/components/TaskChecklist.tsx
 msgid "Queued"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Queued messages"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Queued. {count} {waiting, plural, one {message} other {messages}} waiting."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
@@ -16997,11 +16297,6 @@ msgstr ""
 #. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
 #: apps/desktop/src/components/timeline/calendar-examples.ts
 msgid "Rains"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Ran on <0/>"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
@@ -17062,11 +16357,6 @@ msgstr ""
 msgid "Read again"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Read and approve this skill in Skills, then send the command again."
-msgstr ""
-
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "Read and approve…"
@@ -17110,11 +16400,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.memoryRead.bare.content"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Read the messages in full before sending them. Nothing has been sent."
 msgstr ""
 
 #. Interpolated values: doc
@@ -17284,11 +16569,6 @@ msgstr ""
 msgid "Reading order"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Reading resource"
-msgstr ""
-
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.binderReadTree.active"
@@ -17297,11 +16577,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.codexRead.bare.active"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Reading the connected-server prompt…"
 msgstr ""
 
 #: apps/desktop/src/import-preview/reader-host.ts
@@ -17673,9 +16948,6 @@ msgstr ""
 msgid "Remote pictures"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
@@ -17685,12 +16957,9 @@ msgstr ""
 #. Interpolated values: title is the writer's reference title.
 #. Interpolated values: title is the writer's reference title.
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/AgentPanel.tsx
-#: apps/desktop/src/components/AgentQueue.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Home.tsx
@@ -17738,16 +17007,6 @@ msgstr ""
 msgid "Remove change {n}: {plain}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Remove context choice {name} ({id})"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Remove external resource {name}"
-msgstr ""
-
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Remove keyword {keyword}"
@@ -17761,11 +17020,6 @@ msgstr ""
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Remove picture"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Remove queued message {number}"
 msgstr ""
 
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
@@ -18006,10 +17260,8 @@ msgstr ""
 msgid "Reply"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Report"
 msgstr ""
@@ -18071,52 +17323,14 @@ msgstr ""
 msgid "Resolves:"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Resource not attached"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: calls
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Restore"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore both"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore only this step (keep your later edits)"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore only this turn (keep your later edits)"
 msgstr ""
 
 #. Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation.
 #: apps/desktop/src/components/InterruptedRuns.tsx
 msgid "Restore project"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore project to before this step"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore project to before this turn"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore the project and rewind the conversation?"
 msgstr ""
 
 #. Interpolated values: calls
@@ -18136,54 +17350,9 @@ msgstr ""
 msgid "Restore to before this run…"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore to before this step?"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore to before this turn"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore to before this turn?"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restore would also take back these later changes, oldest first:"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restored from step {step}: the steps before it are still in the project."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restored to before {what}. Your {kept, plural, one {# later change was} other {# later changes were}} kept."
-msgstr ""
-
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Restored to before that run."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restored to before that step."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restored to before that step. {later, plural, one {# later change was} other {# later changes were}} taken back with it."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Restored to before that turn."
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -18206,11 +17375,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.binderRestructure.active"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Result"
 msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
@@ -18238,11 +17402,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Resume the goal"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Resuming the run."
 msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
@@ -18364,11 +17523,6 @@ msgstr ""
 msgid "Review reports ({count})"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Review skills"
-msgstr ""
-
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "Review the agent’s changes"
@@ -18456,26 +17610,6 @@ msgstr ""
 msgid "Revoke automatic starts"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Rewind conversation to before this turn"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Rewind options for step {step}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Rewound the conversation to before that turn. The project was not changed."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Rewound turns"
-msgstr ""
-
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.notesReplace.bare.content"
@@ -18554,11 +17688,6 @@ msgstr ""
 msgid "Rules"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Run /context again to retry. No request was sent."
-msgstr ""
-
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Run a plan"
@@ -18584,11 +17713,6 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Run again the scan of {at}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Run command"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
@@ -18619,11 +17743,6 @@ msgstr ""
 msgid "Run log and details"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Run log discarded. What the agent wrote stays in the project."
-msgstr ""
-
 #: apps/desktop/src/components/RunHistory.tsx
 msgid "Run logs and restore points stay in this browser. Export a log before deleting it if you want to keep it."
 msgstr ""
@@ -18652,17 +17771,6 @@ msgstr ""
 msgid "Run now prepares this plan in the current turn. Its review steps still wait for the usual approval."
 msgstr ""
 
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Run the queue"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Run the selected connected-server prompt."
-msgstr ""
-
 #. Interpolated values: calls, cap
 #: apps/desktop/src/components/PlanOfferCard.tsx
 msgid "Run this plan"
@@ -18675,11 +17783,6 @@ msgstr ""
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "running"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Running"
 msgstr ""
 
 #. Interpolated values: calls
@@ -18798,11 +17901,6 @@ msgstr ""
 #. Save-as-macro dialog. Interpolated values: name is the macro's name, steps is the step count, step and path name a value to mark, label is a leaf's label.
 #: apps/desktop/src/components/SaveAsMacro.tsx
 msgid "Save macro"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Save or open this project in a folder and allow write access first."
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
@@ -19075,7 +18173,6 @@ msgid "Saving writes this tab’s version over them. The folder’s version is k
 msgstr ""
 
 #. Interpolated values: calls
-#. Interpolated values: calls
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
@@ -19083,7 +18180,6 @@ msgstr ""
 #: apps/desktop/src/components/EditorPane.tsx
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
 #: apps/desktop/src/media/screenplay-model.ts
 msgid "Saving…"
 msgstr ""
@@ -19614,11 +18710,6 @@ msgstr ""
 msgid "Semicolon"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Send"
-msgstr ""
-
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Send it to"
@@ -19627,16 +18718,6 @@ msgstr ""
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 msgid "Send them to your account"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Send these messages"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Send with Cancel"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -19696,11 +18777,6 @@ msgstr ""
 msgid "Series-level plotlines outside this book were not imported."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Session opened. The manuscript has not changed."
-msgstr ""
-
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
 msgid "Session summary"
@@ -19709,11 +18785,6 @@ msgstr ""
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "Sessions"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Sessions could not be loaded: {reason}. Your saved conversations have not been changed. Try again."
 msgstr ""
 
 #. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
@@ -19758,11 +18829,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.synopsisSet.content"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Set up a goal run"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -20463,11 +19529,6 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Start a new session"
-msgstr ""
-
 #. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
 #: apps/desktop/src/components/timeline/CalendarDialog.tsx
 msgid "Start from an example"
@@ -20511,18 +19572,8 @@ msgstr ""
 msgid "started {startMs} ms in, still running"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Starts a new conversation through this turn. The manuscript stays as it is now."
-msgstr ""
-
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Starts an agent goal that may call your model provider and change this project under your permission mode"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Starts from: <0/>"
 msgstr ""
 
 #. Interpolated values: calls, cap
@@ -20600,21 +19651,6 @@ msgstr ""
 msgid "Statuses and labels"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Steer"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Steer now"
-msgstr ""
-
-#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
-#: apps/desktop/src/components/AgentQueue.tsx
-msgid "Steer now with queued message {number}"
-msgstr ""
-
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
 msgid "Step {index}: {was} → {now}{which}"
@@ -20690,9 +19726,7 @@ msgstr ""
 msgid "Stitch"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "Stop"
 msgstr ""
@@ -20728,16 +19762,6 @@ msgstr ""
 msgid "Stop the review"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Stop the turn ({shortcut} with the Intent box empty)"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Stop the whole goal ({shortcut} with the Intent box empty)"
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "stopped"
@@ -20746,21 +19770,6 @@ msgstr ""
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #: apps/desktop/src/app/agent-model.ts
 msgid "Stopped"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Stopped by you"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Stopped by you."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Stopped by you. The next queued message runs now."
 msgstr ""
 
 #. Interpolated values: done, intent, outdated, staged, total
@@ -20777,16 +19786,6 @@ msgstr ""
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "Stopped."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Stopping the turn."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Stopping…"
 msgstr ""
 
 #: apps/desktop/src/media/picture-hooks.tsx
@@ -20952,11 +19951,6 @@ msgstr ""
 msgid "Suggested follow-ups"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Summarising earlier conversation with Background…"
-msgstr ""
-
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -20964,11 +19958,6 @@ msgstr ""
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Summary"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Summary changed locally. No provider call was made."
 msgstr ""
 
 #. Interpolated values: turns
@@ -20986,11 +19975,6 @@ msgstr ""
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Sweep unused files…"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Switch to Ask and run this plan"
 msgstr ""
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -21137,19 +20121,9 @@ msgstr ""
 msgid "Take the card picture off"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Taken back"
-msgstr ""
-
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Taken off <0/>"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Takes back this step and the ones after it. The steps before it stay."
 msgstr ""
 
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
@@ -21333,11 +20307,6 @@ msgstr ""
 msgid "TextPack file"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That card is no longer waiting for a decision, so nothing was sent."
-msgstr ""
-
 #. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
 #: apps/desktop/src/app/review-text.ts
 msgid "That change could not be resolved. Ctrl+Z still undoes what you did here, and ‘Restore to before this turn’ is on that turn’s card in the agent panel."
@@ -21387,17 +20356,6 @@ msgstr ""
 msgid "That folder is not empty"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That goal can no longer be resumed."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That goal’s conversation is no longer saved. Discard the goal record."
-msgstr ""
-
 #. Interpolated values: refusal
 #: apps/desktop/src/app/binder-model.ts
 msgid "That is already where it is."
@@ -21418,11 +20376,6 @@ msgstr ""
 msgid "That link names a project this copy of Caotang does not have. Open the folder once, and the link will work."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That macro is not in the project any more."
-msgstr ""
-
 #. Lost paragraph placements. name is a picture's caption or file name, the writer's own text.
 #. Lost paragraph placements. name is a picture's caption or file name, the writer's own text.
 #: apps/desktop/src/media/lost-paragraph-model.ts
@@ -21440,12 +20393,6 @@ msgstr ""
 msgid "That placement is no longer in the project, so nothing was changed."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That plan offer is no longer held. Ask for the plan again."
-msgstr ""
-
 #. Interpolated values: error
 #: apps/desktop/src/App.tsx
 msgid "That project is already in this browser, so the file opened as a separate copy."
@@ -21460,44 +20407,12 @@ msgstr ""
 msgid "That relation could not be saved."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That review preview is no longer held. Approve the queue preview again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That run can no longer be resumed."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That run is no longer in this project."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That session is no longer available."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "that step"
-msgstr ""
-
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "That task is gone."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That task is no longer ready to review."
 msgstr ""
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
@@ -21508,18 +20423,6 @@ msgstr ""
 #. Shot coverage refusals. Interpolated values: shotId is a shot's id; places is a count.
 #: apps/desktop/src/media/coverage-model.ts
 msgid "that text appears more than once in the document ({places} places); select a longer passage"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "that turn"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "That turn wrote nothing, so there is nothing to restore."
 msgstr ""
 
 #. Interpolated values: folder, max, path, reason, size
@@ -21618,43 +20521,14 @@ msgstr ""
 msgid "The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene."
 msgstr ""
 
-#: apps/desktop/src/components/HomeAgentPanel.tsx
-msgid "The agent could not be loaded."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The agent could not be started: {error}"
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The agent could not be started."
-msgstr ""
-
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "The agent drafts a first CAOTANG.md from your manuscript, and you approve it on a card"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The agent forgets this turn and the ones after it. The project is not changed."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The agent gave no notes."
-msgstr ""
-
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "The agent has kept no notes yet."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The agent has not run yet"
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
@@ -21667,20 +20541,10 @@ msgstr ""
 msgid "The agent is busy with another turn. Let it finish, then fix the finding."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The agent is loading."
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The agent is not ready for this project yet. Open the agent panel, then try again."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The agent is stopping."
 msgstr ""
 
 #. Modern interface, the bottom ornament: the Write, Board, Timeline, Codex and Pictures views, Ask (the agent) and Search.
@@ -21693,29 +20557,9 @@ msgstr ""
 msgid "The agent is working"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The agent is working on another turn. Open this task when it has finished."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The agent is working on another turn. Resume the goal when it has finished."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The agent is working on another turn. Resume the run when it has finished."
-msgstr ""
-
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "The agent is working on another turn. Run the task when it has finished."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The agent is working on another turn. Start the goal when it has finished."
 msgstr ""
 
 #. A root of the picture sweep's inventory, named in the sentence that says why a sweep was refused. key is a document's journal key; root is the name of another root; reason is a sentence.
@@ -21723,19 +20567,9 @@ msgstr ""
 msgid "the agent run restore points"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The agent then forgets this turn and the ones after it."
-msgstr ""
-
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "The agent will no longer see this note, and its file leaves the project at the next save. Undo brings it back."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "the agent’s drafts"
 msgstr ""
 
 #. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
@@ -21791,11 +20625,6 @@ msgstr ""
 msgid "the aspect ratio is one of the ratios in the list"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The attached project folder changed. Enable copying for the new folder explicitly."
-msgstr ""
-
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/session.ts
 #: apps/desktop/src/workers/harness-worker-port.ts
@@ -21809,11 +20638,6 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The background review preview could not load. Try preparing the review again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The Background route changed since this review was approved. Approve the queue preview again."
 msgstr ""
 
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
@@ -21974,16 +20798,6 @@ msgstr ""
 msgid "The call"
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The call allowance could not be saved, so no model request was sent. Try again after checking browser storage."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The call records remain. The model can call the tools again if it needs their results."
-msgstr ""
-
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "The card cannot be approved until this step is checked again"
@@ -21997,11 +20811,6 @@ msgstr ""
 #. Interpolated values: count, total, size, width, height, megapixels are numbers or formatted sizes; name, title, label and tag are the writer's own text or a file name; reason is a sentence.
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "The card picture of “{title}”"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The change did not check out"
 msgstr ""
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
@@ -22106,49 +20915,9 @@ msgstr ""
 msgid "The content is too large for a safe line comparison in the question. If you choose to replace it, the full folder version is kept in .caotang-backup."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The context choices could not be kept. Run this plan here, or send the request again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The context preview could not load."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The context preview could not load. Edit the request to try again."
-msgstr ""
-
 #. Interpolated values: critiqueError is the keyed error of a malformed critique; introducedCount is how many findings the draft introduces
 #: apps/desktop/src/components/GhostReview.tsx
 msgid "The continuity checks found {introducedCount, plural, one {# new finding} other {# new findings}} in the draft."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The conversation change could not be saved: {reason}. Keep this tab open and try again."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The conversation could not be rewound: a turn is running."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The conversation could not be rewound: that turn is no longer available to rewind."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The conversation could not be saved: {reason}. Keep this tab open and try again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The conversation could not be saved: {reason}. The run log is still available in Activity. Try again before closing this project."
 msgstr ""
 
 #. Modern interface: the stage and the page.
@@ -22247,11 +21016,6 @@ msgstr ""
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "The duration is a number of seconds, at least zero"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The earlier summary was restored with the conversation markers."
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -22475,16 +21239,6 @@ msgstr ""
 msgid "The findings file could not be read from this browser: {error}. The findings are shown empty, and nothing is saved over the stored file until the project is opened again."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The findings file is read-only, so a review cannot publish to it."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The findings file is read-only, so the review cannot publish to it."
-msgstr ""
-
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/session.ts
 msgid "The findings file is read-only. Reopen the project with a readable findings file before restoring a run."
@@ -22534,11 +21288,6 @@ msgstr ""
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "The folder “{folderName}” already has files in it, so nothing was saved there. A new folder for this project must be empty. Choose another folder, or make an empty one in the folder picker."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The folder copy could not be written: {reason}. The browser’s run log is safe. Check folder access, then retry."
 msgstr ""
 
 #. Interpolated values: folder is the writer's folder name; backup is the local backup path; error is the save failure message
@@ -22595,21 +21344,6 @@ msgstr ""
 msgid "The gallery pictures no entity uses became one Campaign gallery page."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The goal could not be resumed: {reason}"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The goal could not be saved, so it was not started: {reason}"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The goal iteration already completed an MCP action. Discard the goal record rather than repeating it."
-msgstr ""
-
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "The goal of “{title}” is too long; text after {value} characters is left out."
@@ -22617,27 +21351,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "The goal starts only when you choose Start the goal."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The goal stopped unexpectedly: {error}"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The goal was stopped."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The goal’s conversation could not be checked. Reopen the project to try again, or discard the goal record."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The goal’s interruption could not be saved. Reopen the project to try again, or discard the goal record."
 msgstr ""
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -22755,11 +21468,6 @@ msgstr ""
 msgid "The instructions are longer than {max} KB. Move part of them into a second file."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The Intent box holds your draft. The rewound instruction was:"
-msgstr ""
-
 #: apps/desktop/src/i18n/language.ts
 msgid "The interface language changed, but the choice could not be saved in this browser. It will go back to the saved language when you reload."
 msgstr ""
@@ -22802,11 +21510,6 @@ msgstr ""
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "The last day of the month"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The last turn stopped on a question. Answer it or choose Run the queue."
 msgstr ""
 
 #: apps/desktop/src/components/StaleTabNotice.tsx
@@ -22870,11 +21573,6 @@ msgstr ""
 msgid "The model answered with no text."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The model call failed: {error}"
-msgstr ""
-
 #. Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation.
 #: apps/desktop/src/components/InterruptedRuns.tsx
 msgid "The model call that was in flight when the page closed was lost, and its cost counts as spent. A plan card comes back needing your approval again, and the undo for steps already applied did not survive the reload."
@@ -22883,11 +21581,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "The model hook “<0/>” proposed a rewrite."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The model returned nothing for this step."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
@@ -22965,9 +21658,7 @@ msgstr ""
 msgid "The new token was not kept, and the old one could not be put back. Enter the token again for this server."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Slash command replies. Interpolated values: id and name are a context layer's key and name, tokens and budget are token counts, budgetNote is the budget phrase, topic is a command name, drop is a dropped layer, number and arg are turn numbers.
-#: apps/desktop/src/app/agent.ts
 #: apps/desktop/src/app/slash-model.ts
 msgid "The next request would send about {tokens} tokens"
 msgstr ""
@@ -23281,17 +21972,6 @@ msgstr ""
 msgid "The project changed. Review the restore again."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The project closed before the review could continue."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The project closed before the review could start."
-msgstr ""
-
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/session.ts
@@ -23341,11 +22021,6 @@ msgstr ""
 msgid "The project folder is read-only. Make it writable, then try again."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The project is not open here, so the plan can only run now."
-msgstr ""
-
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
 msgid "The project must stay open in this tab. Changed text, read access or model settings can stop the review and require a new preview."
@@ -23375,21 +22050,6 @@ msgstr ""
 msgid "The project was restored in this tab, but it could not be saved. Keep this tab open and retry the failed save."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The project was restored to before this run. Conversation and recorded spend were kept."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The project was restored, but a turn is running, so the conversation was not rewound."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The project was restored, but that turn is no longer in this session’s conversation, so nothing was rewound."
-msgstr ""
-
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "The project word target becomes a manuscript goal with its deadline."
@@ -23398,21 +22058,6 @@ msgstr ""
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "The project word target becomes a manuscript goal."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The project’s images could not be listed again ({reason}), so the export was not applied. Approve it again to try once more."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The project’s images could not be listed again ({reason}). The turn was stopped, so nothing was exported."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The project’s images could not be listed again, so this export was not applied automatically. Approve it to try again."
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
@@ -23433,12 +22078,6 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "The prompt pack names these pictures for the scenes this entry appears in, so you can attach them in your video tool. Caotang uploads none of them."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The prompt was not run. Review the server in Settings › MCP, then try again."
 msgstr ""
 
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
@@ -23548,22 +22187,12 @@ msgstr ""
 msgid "The rest are listed here: {rest}"
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The restore could not finish: {reason}. Check the project’s save status before trying again."
-msgstr ""
-
 #: apps/desktop/src/app/run-baseline.ts
 msgid "The restore point contains an unsupported project path."
 msgstr ""
 
 #: apps/desktop/src/app/run-baseline.ts
 msgid "The restore point contains unsupported binary data."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The restore point could not be prepared: {reason}. Nothing was restored. Try again after saving the project."
 msgstr ""
 
 #: apps/desktop/src/app/run-baseline.ts
@@ -23598,11 +22227,6 @@ msgstr ""
 msgid "The review could not be read: {critiqueError}. The draft is shown without it."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The review could not be started: {error}"
-msgstr ""
-
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "The review did not complete because this goal was stopped or a deterministic check regressed."
 msgstr ""
@@ -23610,11 +22234,6 @@ msgstr ""
 #. Interpolated values: done, intent, outdated, staged, total
 #: apps/desktop/src/app/task-model.ts
 msgid "The review did not publish. Its other steps are ready for review."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The review failed."
 msgstr ""
 
 #. Interpolated values: done, intent, outdated, staged, total
@@ -23632,38 +22251,8 @@ msgstr ""
 msgid "The review marks could not be loaded, so the agent’s edit replaced the text. Try again after reloading Caotang."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The review reached its approved limit of {cap} model calls."
-msgstr ""
-
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "The review used shortened excerpts."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The review was cancelled."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The review will not run here, but this browser could not keep that record. Check Tasks after reopening the project."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The review's approval could not be kept. Approve the queue preview again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The review's documents or read rules changed since it was approved. Approve the queue preview again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The review's provider is no longer available. Add it again in Settings › Providers."
 msgstr ""
 
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
@@ -23698,34 +22287,9 @@ msgstr ""
 msgid "The run id is not safe for a folder log."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The run log could not be discarded: {reason}"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The run log could not be exported: {reason}. Try again, or keep the log here."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The run log could not be read: {readError}. The run was not resumed. Try again, or discard the log."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The run log export is ready."
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The run of {at} is discarded. Undo puts it back."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The run reached a limit"
 msgstr ""
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
@@ -23949,11 +22513,6 @@ msgstr ""
 msgid "The selected story has no passage to import."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The selected text could not be found"
-msgstr ""
-
 #. Shot coverage refusals. Interpolated values: shotId is a shot's id; places is a count.
 #: apps/desktop/src/media/coverage-model.ts
 msgid "the selected text could not be found in the stored text, so select it again"
@@ -23962,21 +22521,6 @@ msgstr ""
 #. Shot coverage refusals. Interpolated values: shotId is a shot's id; places is a count.
 #: apps/desktop/src/media/coverage-model.ts
 msgid "the selection is longer than the 2000 characters a coverage can hold, so cover a shorter passage"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The server says: "
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The session action could not finish: {reason}. Try again."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The session could not be exported: {reason}. Your saved session has not changed."
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -24092,16 +22636,6 @@ msgstr ""
 msgid "The summary became the synopsis."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The summary changed while you were editing it. Read the current summary before replacing it."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The summary could not be changed: {reason}"
-msgstr ""
-
 #. The picture board's storage actions. count, removed and remaining are numbers; name and title are a picture's caption or a file name; reason and detail are a sentence a command or a browser wrote.
 #: apps/desktop/src/media/picture-storage-model.ts
 msgid "The sweep stopped early ({detail}). {removed, plural, one {# file was removed} other {# files were removed}}, and {remaining, plural, one {# file is still there} other {# files are still there}}."
@@ -24148,11 +22682,6 @@ msgstr ""
 msgid "The task has been asked to stop. Check Background tasks for its final status."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "The task's allowance could not be kept, so it stays offered when it is due."
-msgstr ""
-
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "The tasks file cannot be saved here, so tasks cannot be made or changed."
@@ -24181,11 +22710,6 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "The text between the two lines of dashes at the top gives the skill its name and says when to use it. Everything after it is what the agent reads. Saving a change means you approve the skill again before the agent can use it."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "The text changed under this draft"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
@@ -24289,11 +22813,6 @@ msgstr ""
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "The turn did not run."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "The turn stopped unexpectedly: {error}"
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -24549,11 +23068,6 @@ msgstr ""
 msgid "Thin"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Thinking"
-msgstr ""
-
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
 msgid "Thinking level: {level}."
@@ -24577,16 +23091,6 @@ msgstr ""
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
 msgid "This allow rule has no effect because it names a folder or path."
-msgstr ""
-
-#. Interpolated values: calls
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "This allowance stays in this browser. Drafts wait in the Inbox for your review. Nothing is applied automatically."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This approval is already saving your typing. Wait for it to finish."
 msgstr ""
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
@@ -24615,11 +23119,6 @@ msgstr ""
 msgid "This browser cannot open HEIC photos."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "This browser cannot run a queued review here, so the review can only run now."
-msgstr ""
-
 #. The value is the image format name, JPEG or PNG.
 #: apps/desktop/src/app/picture-transcoder.ts
 msgid "This browser cannot write {format} pictures."
@@ -24646,16 +23145,6 @@ msgstr ""
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "This browser would not keep a spare copy of the unsaved text, so a reload in the next moment could lose it."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "This browser would not keep the review, so it can only run now."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "This browser would not keep the task, so this plan can only run now."
 msgstr ""
 
 #. Interpolated values: count, path, reason
@@ -24698,12 +23187,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "This comes after the agent read text from {sources}. Check that it is what you asked for."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This command stays in the foreground so its skill restrictions or outside-text warnings are kept."
 msgstr ""
 
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
@@ -24921,19 +23404,9 @@ msgstr ""
 msgid "This is not valid JSON, so it cannot be a calendar yet: {detail}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "This is the active turn’s request. No additional request was sent."
-msgstr ""
-
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "This line cannot be {element, select, scene_heading {scene heading} action {action} character {character} parenthetical {parenthetical} dialogue {dialogue} transition {transition} centered {centered} note {note} page_break {page break} other {that}} here."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This log belongs to {count} sessions. Open Discard log again to confirm removing the turn from all of them."
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
@@ -24949,12 +23422,6 @@ msgstr ""
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
 msgid "this model has no price row, so the cost is not known here"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This model has no price, so the estimate is unknown, not zero."
 msgstr ""
 
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
@@ -25038,16 +23505,6 @@ msgstr ""
 msgid "This picture is still used, so it cannot be deleted:"
 msgstr ""
 
-#. Interpolated values: calls
-#: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "This plan calls no model."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "This plan has no coherence review to queue."
-msgstr ""
-
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "This plan is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review."
 msgstr ""
@@ -25060,18 +23517,6 @@ msgstr ""
 #. Interpolated values: calls, cap
 #: apps/desktop/src/components/PlanOfferCard.tsx
 msgid "This plan needs {calls} {calls, plural, one {model call} other {model calls}}"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This plan needs {calls} {calls, plural, one {model call} other {model calls}}. Choose how it runs."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -25184,33 +23629,13 @@ msgstr ""
 msgid "This request is already included in the turn and session totals."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "This request needs about {promptTokens} prompt tokens plus {reserveTokens} reserved tokens. The model window is {windowTokens} tokens. No request was sent."
-msgstr ""
-
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "This request’s usage is uncertain. A possibly sent request is not repeated; affected run limits are treated as spent on recovery."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "This restore point was kept for the tab it was made in."
 msgstr ""
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "This restores the project to its state before the run of “{name}”. Everything you changed since then is included in the restore."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "This restores the project to its state before this step of the turn. The steps after it, and your edits since then, are included in the restore. The steps before it stay."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "This restores the project to its state before this turn. Your edits since then are included in the restore."
 msgstr ""
 
 #. Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation.
@@ -25245,21 +23670,6 @@ msgstr ""
 
 #: apps/desktop/src/app/run-recovery.ts
 msgid "This run has no restore point."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This run’s log could not be read just now. It has not been changed; reopen the project to try again, or discard it."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This run’s log is damaged or was written by another version of Caotang, so it cannot be resumed."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This run’s log is damaged or was written by another version of Caotang, so the run was not resumed. You can discard the log."
 msgstr ""
 
 #. The Scapple import. Interpolated values: file, title, value and count.
@@ -25411,11 +23821,6 @@ msgstr ""
 msgid "This step creates the script document and links it to the book."
 msgstr ""
 
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "This step needs {calls} model {calls, plural, one {call} other {calls}}, which would go past the task's limit of {cap}."
-msgstr ""
-
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
 msgid "This summary is not sent to the model because the read rules changed. Start a new session to continue without this earlier memory."
@@ -25455,22 +23860,6 @@ msgstr ""
 msgid "This task changed while its allowance was open. Review it again before allowing it."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This task has no review approval."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This task is no longer allowed to start by itself. Review its allowance before running it again."
-msgstr ""
-
-#. Interpolated values: calls, cap, error
-#: apps/desktop/src/app/task-queue.ts
-msgid "This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground."
-msgstr ""
-
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/manuscript-import-open.ts
 msgid "This TextPack is too large to import."
@@ -25479,12 +23868,6 @@ msgstr ""
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "This turn"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "This turn belongs to a goal. Resume the goal instead."
 msgstr ""
 
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
@@ -25768,11 +24151,6 @@ msgstr ""
 msgid "Tool call: {callId}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Tool calls"
-msgstr ""
-
 #. Ink diagnostics. Interpolated values: line is a line number; message is the engine's own message.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/media/dialogue-model.ts
@@ -25838,11 +24216,6 @@ msgstr ""
 msgid "harness.progress.picturesTranscribe.active"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Transcript ({count})"
-msgstr ""
-
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Transcription plan"
@@ -25873,7 +24246,6 @@ msgstr ""
 #. Interpolated values: subject
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
-#: apps/desktop/src/components/HomeAgentPanel.tsx
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 #: apps/desktop/src/components/InkGate.tsx
 #: apps/desktop/src/components/lazy-view.tsx
@@ -25928,16 +24300,6 @@ msgstr ""
 msgid "Turn {number}"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Turn actions"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Turn actions for “{intent}”"
-msgstr ""
-
 #. Interpolated values: calls
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -25959,11 +24321,6 @@ msgstr ""
 
 #: apps/desktop/src/components/PictureNotices.tsx
 msgid "Turn this reminder off"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Turns"
 msgstr ""
 
 #. Interpolated values: choices, count, entries, file, name, scenes, sections, stripped
@@ -26018,11 +24375,6 @@ msgstr ""
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Type of {name}"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Unavailable context"
 msgstr ""
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
@@ -26370,16 +24722,6 @@ msgstr ""
 msgid "URL"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Usage by profile, model and role"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Usage was not recorded for this earlier turn."
-msgstr ""
-
 #. Interpolated values: turns
 #: apps/desktop/src/components/CompactionActivity.tsx
 msgid "Usage was not recorded for this request."
@@ -26434,11 +24776,6 @@ msgstr ""
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
 msgid "Use the light theme"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Use the old instruction"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
@@ -26576,30 +24913,12 @@ msgstr ""
 msgid "Visual references"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Wait for the conversation to load, or reopen the project to try again."
-msgstr ""
-
 #: apps/desktop/src/app/persistence.ts
 msgid "Wait for the project to finish saving before restoring it."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Wait for the resource to finish reading, then send the request again."
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Waiting for approval"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: done, limit, total, used
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
 msgid "Waiting for you"
@@ -26823,11 +25142,6 @@ msgstr ""
 msgid "What the project carried"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "What the prompt left out"
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "What the quick scan checks"
@@ -27013,16 +25327,6 @@ msgstr ""
 msgid "Why is this not a problem?"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Why it did not finish"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Why it did not run"
-msgstr ""
-
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Why the task stopped"
@@ -27056,11 +25360,6 @@ msgstr ""
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
 #: apps/desktop/src/components/context-labels.ts
 msgid "withheld by a read rule"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Withheld by a read rule: {title}"
 msgstr ""
 
 #. Interpolated values: tokens (estimated prompt tokens), budget (configured token budget), window (model context window), reserve (reserved output, thinking and system tokens)
@@ -27121,11 +25420,6 @@ msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Working copy"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Working…"
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -27292,11 +25586,6 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "You added:"
-msgstr ""
-
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "You deleted the marker of footnote {label} (“{text}”). Its note is still at the end of the scene. Delete the note too?"
@@ -27328,11 +25617,6 @@ msgstr ""
 msgid "Your account has the changes."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Your approval is being processed."
-msgstr ""
-
 #. Interpolated values: product
 #. js-lingui-explicit-id
 #: packages/gateway/src/errors.ts
@@ -27358,11 +25642,6 @@ msgstr ""
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "Your instructions to the agent"
-msgstr ""
-
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
-msgid "Your later changes are in other parts of the project, so this can be taken back on its own and they stay. Restore takes them back too."
 msgstr ""
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
@@ -27415,16 +25694,6 @@ msgstr ""
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/session.ts
 msgid "your typing"
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Your typing could not be saved, so the card was not applied. Approve it again once your words are saved."
-msgstr ""
-
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent.ts
-msgid "Your typing could not be saved, so this card was not applied automatically. Approve it once your words are saved."
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.

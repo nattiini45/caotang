@@ -15,7 +15,7 @@ import { Trans } from '@lingui/react/macro';
 
 import { MACRO_DESCRIPTION_MAX, MACRO_NAME_MAX, MACRO_SLUG_MAX, isMacroSlug, placeholdersOf, type MacroDraft, type MacroStep, type ProjectMacro } from '@caotang/bus';
 
-import { agentFor } from '../app/agent.js';
+import { agentFor } from '../app/agent-registry.js';
 import { fieldsOf, macroRows, riskWord, slugFromName, stepLines, valuesOf, type MacroField, type MacroRow } from '../app/macro-model.js';
 import type { ProjectSession } from '../app/session.js';
 import { explain } from './actions.js';

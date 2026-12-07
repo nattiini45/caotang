@@ -67,6 +67,8 @@ function entryFor(store: RuntimeStore, services: AppServices, actions: () => Hom
 
 const ProviderSetup = lazyView(() => import('./ProviderSetup.js').then((module) => ({ default: module.ProviderSetup })));
 
+export { agentCatalogueReady } from './agent-catalogue.js';
+
 export interface HomeAgentPanelProps {
   readonly store: RuntimeStore;
   readonly services: AppServices;

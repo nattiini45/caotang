@@ -132,8 +132,18 @@ const SourceShelf = lazyView(async () => {
   return { default: module.SourceShelf };
 });
 const TimelineView = lazyView(() => import('./timeline/TimelineView.js').then((module) => ({ default: module.TimelineView })));
-const AgentPanel = lazyView(() => import('./AgentPanel.js').then((module) => ({ default: module.AgentPanel })));
-const WindowAgentPanel = lazyView(() => import('./shell/modern/window-agent.js'));
+const AgentPanel = lazyView(async () => {
+  const module = await import('./AgentPanel.js');
+  // The panel's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.
+  await module.agentCatalogueReady;
+  return { default: module.AgentPanel };
+});
+const WindowAgentPanel = lazyView(async () => {
+  const module = await import('./shell/modern/window-agent.js');
+  const { agentCatalogueReady } = await import('./AgentPanel.js');
+  await agentCatalogueReady;
+  return module;
+});
 const ExportDialog = lazyView(async () => {
   const module = await import('./ExportDialog.js');
   // The dialog's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.

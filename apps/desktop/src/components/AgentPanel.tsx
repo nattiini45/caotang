@@ -10,6 +10,7 @@
 
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import './request-context.css';
+import './confirm-div.css';
 // The Skills note in this panel's list is styled by the sheet the Skills dialog also uses.
 import './skills-dialog.css';
 import { plural, t } from '@lingui/core/macro';
@@ -68,6 +69,7 @@ import { PlanCard, planHeading, type TranscriptionRouteChoice } from './PlanCard
 import { SaveAsMacro } from './SaveAsMacro.js';
 import { PlanOfferCard } from './PlanOfferCard.js';
 import { BackgroundTasks } from './BackgroundTasks.js';
+import { OvernightRuns } from './OvernightRuns.js';
 import { RecurringTasksPanel } from './RecurringTasks.js';
 import { TaskOffers } from './TaskOffers.js';
 import { GoalRecovery } from './GoalRecovery.js';
@@ -178,6 +180,8 @@ function memoryFor(agent: AgentController): PanelMemory {
   if (memory === undefined) panelMemory.set(agent, (memory = { intent: '', contextOverrides: {}, started: 0, drafted: 0, resources: [] }));
   return memory;
 }
+
+export { agentCatalogueReady } from './agent-catalogue.js';
 
 export function AgentPanel({
   session,
@@ -830,6 +834,7 @@ export function AgentPanel({
             headingLevel={sectionHeading}
           />
 
+          <OvernightRuns agent={agent} headingLevel={sectionHeading} />
           <BackgroundTasks agent={agent} tasks={agent.taskViews()} headingLevel={sectionHeading} onOpenFindings={onOpenTaskFindings} focusTask={inboxFocus} onTaskFocused={onInboxFocused} />
 
           {/* In the window it is one line under the turns, its explanation shown with a task's form (#363, companion.css). */}

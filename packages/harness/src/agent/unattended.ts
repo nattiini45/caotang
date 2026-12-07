@@ -1,0 +1,200 @@
+/**
+ * Unattended runs — agent-harness §11. A run the writer starts and leaves alone: every write-confirm
+ * card is staged for the morning's review, never approved, and the planner is told the truth about the
+ * deferred step so it can go on with what does not depend on it.
+ *
+ * The pieces here are the harness half: the one decider an unattended run may have, the job and policy
+ * types, and the morning report's shape. The queue, the storage and the review surface are the background
+ * task queue's (#50); the deadline and the caps are the run limits' (#63); resuming is the durable run
+ * log's (#65).
+ */
+
+import type { RunLimits, BudgetMeter, BudgetStop } from './budget.js';
+import type { Decision, PendingCard, TurnReport } from './events.js';
+import type { PlanStep } from '../plan.js';
+import type { Goal, GoalRun } from './goal.js';
+
+/** A job an unattended run works through, one at a time. */
+export type UnattendedJob =
+  | { readonly kind: 'intent'; readonly id: string; readonly intent: string }
+  | { readonly kind: 'goal'; readonly id: string; readonly goal: Goal };
+
+export interface UnattendedPolicy {
+  /** Required: a deadline, plus maxTokens or maxCostUsd. A run without them is refused before any request. */
+  readonly limits: RunLimits & { readonly deadline: number };
+  /** Write-auto steps (`meta.set`, `notes.append`) apply without review when the writer ticked it for this run. Default false: they are staged too. */
+  readonly applyWriteAuto: boolean;
+  /** What the run does when one job fails: go on with the next, or stop the night there. Default continue. */
+  readonly onJobFailure: 'continue' | 'stop';
+  /** Consecutive provider failures (auth, egress, 5xx/429 after the gateway's own retries) before the run pauses. Default 3. */
+  readonly pauseAfterProviderFailures: number;
+  /** The profile that pays for the run's calls. Default background. */
+  readonly role: 'background' | 'drafting';
+  /** "Start at 01:00": the job list waits for this time; the tab must stay open. Absent means start now. */
+  readonly startAt?: number;
+}
+
+/** What one staged card becomes in the morning's review: its steps and the proposals exactly as the loop built them. */
+export interface StagedCardItem {
+  readonly turnId: string;
+  readonly kind: PendingCard['kind'];
+  readonly steps: readonly { readonly step: PlanStep; readonly proposal: unknown }[];
+}
+
+/**
+ * The only decider an unattended run gets. It never answers 'approve' for a write: a card holding a step
+ * whose risk is not a read is staged, so nothing is applied and the planner continues. A read-only card is
+ * approved, because a read is what the planner needed to go on. An external write is cancelled outright —
+ * its call is the effect and cannot be staged, so it is refused in an unattended job.
+ */
+export function stagingDecider(options: { readonly applyWriteAuto?: boolean } = {}): (pending: PendingCard) => Promise<Decision> {
+  return async (pending: PendingCard): Promise<Decision> => {
+    const steps = pending.card.steps.filter((step) => step.status !== 'done');
+    const externalWrite = steps.some((step) => step.tool.startsWith('mcp__') && step.risk !== 'read');
+    if (externalWrite) return { action: 'cancel' };
+    // With the writer's per-run tick a write-auto step applies without review, as it does inside an approved plan today;
+    // everything confirm-class is still staged, and without the tick the write-auto steps are staged with it.
+    const write = steps.some((step) => step.risk !== 'read' && !(options.applyWriteAuto === true && step.risk === 'write-auto'));
+    // The card's steps and their proposals reach the review through the session's `staged` event, which the
+    // loop emits with them exactly as it built them; the decider itself only answers.
+    return write ? { action: 'stage' } : { action: 'approve' };
+  };
+}
+
+export type UnattendedStop = BudgetStop | { readonly reason: 'deadline' | 'provider' | 'writer' | 'interrupted' };
+
+/** What the morning's Inbox shows for the run: per job, what was staged, what failed and why, the spend against the limits, and the stop. */
+export interface MorningReport {
+  readonly runId: string;
+  readonly startedAt: number;
+  readonly endedAt: number;
+  readonly stop?: UnattendedStop;
+  readonly jobs: readonly {
+    readonly id: string;
+    readonly intent: string;
+    readonly status: 'done' | 'failed' | 'skipped' | 'paused';
+    readonly staged: number;
+    /** Writes that applied without review: positive only when the writer ticked applyWriteAuto. */
+    readonly applied: number;
+    readonly result?: TurnReport | GoalRun;
+    readonly reason?: string;
+  }[];
+  readonly spend: ReturnType<BudgetMeter['spend']>;
+}
+
+/** The problem a policy is refused for, in words; undefined when it may start. */
+export function unattendedPolicyProblem(policy: UnattendedPolicy): string | undefined {
+  if (typeof policy.limits.deadline !== 'number' || !Number.isFinite(policy.limits.deadline)) {
+    return 'An unattended run needs a deadline. Set the time it must stop by.';
+  }
+  if (policy.limits.maxTokens === undefined && policy.limits.maxCostUsd === undefined) {
+    return 'An unattended run needs a token or cost limit. Set the most it may spend.';
+  }
+  return undefined;
+}
+
+/** How one job ended, as the port reports it. `providerFailure` counts toward the run's pause. */
+export type UnattendedJobOutcome =
+  | { readonly ok: true; readonly report: TurnReport | GoalRun; readonly staged: number; readonly applied: number }
+  | { readonly ok: false; readonly reason: string; readonly providerFailure?: boolean };
+
+/**
+ * Runs one job to its end with the staging decider as its session's decider. The desktop wires real sessions; a test wires the mock.
+ * The run's Stop signal reaches the job, so the writer's Stop interrupts the active turn, not only the queue behind it.
+ */
+export type UnattendedJobRunner = (job: UnattendedJob, decide: ReturnType<typeof stagingDecider>, signal?: AbortSignal) => Promise<UnattendedJobOutcome>;
+
+export interface UnattendedRunnerOptions {
+  readonly runJob: UnattendedJobRunner;
+  readonly meter: BudgetMeter;
+  readonly now?: () => number;
+  /** The writer's Stop: ends the whole run, not only the current job. */
+  readonly signal?: AbortSignal;
+  /**
+   * Jobs an interrupted earlier session of this run already finished, by id: Resume skips them, so the
+   * continuation never stages a duplicate. Their rows are carried into the report as done.
+   */
+  readonly completedJobIds?: readonly string[];
+}
+
+const DEFAULT_PAUSE_AFTER = 3;
+
+/**
+ * Works the jobs one at a time under the shared meter, never in parallel, and assembles the morning report.
+ * A job is not started once the deadline has passed or the meter has stopped; consecutive provider failures
+ * pause the run with everything staged so far kept. The runner never retries a job on its own and never
+ * switches profile or provider.
+ */
+export async function runUnattendedJobs(
+  jobs: readonly UnattendedJob[],
+  policy: UnattendedPolicy,
+  options: UnattendedRunnerOptions,
+): Promise<MorningReport> {
+  const now = options.now ?? (() => Date.now());
+  const startedAt = now();
+  const decide = stagingDecider({ applyWriteAuto: policy.applyWriteAuto });
+  const pauseAfter = policy.pauseAfterProviderFailures || DEFAULT_PAUSE_AFTER;
+  type Row = {
+    id: string; intent: string; status: 'done' | 'failed' | 'skipped' | 'paused';
+    staged: number; applied: number; result?: TurnReport | GoalRun; reason?: string;
+  };
+  const rows: Row[] = [];
+  let consecutiveProviderFailures = 0;
+  let stop: UnattendedStop | undefined;
+
+  const intentOf = (job: UnattendedJob): string => (job.kind === 'intent' ? job.intent : job.goal.intent ?? 'the goal');
+
+  const resumed = new Set(options.completedJobIds ?? []);
+  for (const [index, job] of jobs.entries()) {
+    if (resumed.has(job.id)) {
+      rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: 0, applied: 0, reason: 'Finished before the interruption.' });
+      continue;
+    }
+    if (options.signal?.aborted === true) {
+      stop = { reason: 'writer' };
+      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The writer stopped the run.' });
+      break;
+    }
+    if (now() >= policy.limits.deadline) {
+      stop = { reason: 'deadline' };
+      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The deadline passed.' });
+      break;
+    }
+    const meterStop = options.meter.stopped();
+    if (meterStop !== undefined) {
+      stop = meterStop;
+      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The run reached its limit.' });
+      break;
+    }
+    const outcome = await options.runJob(job, decide, options.signal);
+    if (outcome.ok) {
+      consecutiveProviderFailures = 0;
+      rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: outcome.staged, applied: outcome.applied, result: outcome.report });
+      continue;
+    }
+    if (outcome.providerFailure === true) {
+      consecutiveProviderFailures += 1;
+    } else {
+      consecutiveProviderFailures = 0;
+    }
+    rows.push({ id: job.id, intent: intentOf(job), status: 'failed', staged: 0, applied: 0, reason: outcome.reason });
+    if (consecutiveProviderFailures >= pauseAfter) {
+      stop = { reason: 'provider' };
+      for (const rest of jobs.slice(index + 1)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'paused', staged: 0, applied: 0, reason: `The provider failed ${pauseAfter} times in a row: ${outcome.reason}` });
+      break;
+    }
+    if (policy.onJobFailure === 'stop') {
+      for (const rest of jobs.slice(index + 1)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The run stops on a failed job.' });
+      break;
+    }
+  }
+
+  return {
+    runId: `unattended-${startedAt}`,
+    startedAt,
+    endedAt: now(),
+    ...(stop === undefined ? {} : { stop }),
+    jobs: rows,
+    spend: options.meter.spend(),
+  };
+}
