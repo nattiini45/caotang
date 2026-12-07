@@ -3657,7 +3657,7 @@ export class AgentController {
           this.tasks.addStagedItems(task.id, items),
           this.tasks.addUnattendedSteps(task.id, steps),
         ]).then(() => undefined).catch((error: unknown) => {
-          stagedPersistError = error instanceof Error ? error.message : 'the staged items could not be saved';
+          stagedPersistError = error instanceof Error ? error.message : t`the staged items could not be saved`;
         }));
       };
       const agent = await this.agentForUnattended(sessionId, Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), decide, emit, meter);
@@ -3688,7 +3688,7 @@ export class AgentController {
       } catch (error) {
         await Promise.all(persistStaged);
         await this.tasks.advanceUnattended(task.id, 'fail');
-        return { ok: false, reason: error instanceof Error ? error.message : 'the job failed', providerFailure: true };
+        return { ok: false, reason: error instanceof Error ? error.message : t`the job failed`, providerFailure: true };
       } finally {
         if (this.unattendedRun !== null) {
           this.unattendedRun.done += 1;
