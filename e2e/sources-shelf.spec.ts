@@ -235,6 +235,30 @@ test('the inspector lists annotations and returns to their passage', async ({ pa
 });
 
 
+test('find in all sources lists matching passages and opens one in its reader', async ({ page }) => {
+  await createProject(page, 'Source Shelf Search Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([
+    { name: 'study.pdf', mimeType: 'application/pdf', buffer: fixture.buffer },
+    { name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(twoPageSourcePdfFixtureBytes()) },
+  ]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+
+  await page.getByLabel('Find in all sources').fill('shared passage');
+  await page.keyboard.press('Enter');
+  const results = page.getByRole('listbox', { name: 'Passages in all sources' });
+  await expect(results).toContainText('Shared passage on every page.');
+  await expect(results).toContainText('Page 1');
+  await results.getByRole('option').first().click();
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 2');
+  await expect(page.locator('.source-text-layer')).toContainText('Shared passage on every page.');
+
+  await page.getByLabel('Find in all sources').fill('nothing like this is anywhere');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.source-shelf-view')).toContainText('No passage matches.');
+});
+
+
 test('changing pages clears a retained selection instead of highlighting it elsewhere', async ({ page }) => {
   await createProject(page, 'Source Page Selection Book');
   await page.locator('#center-sources').click();

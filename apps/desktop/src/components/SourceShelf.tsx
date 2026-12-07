@@ -8,20 +8,21 @@ import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { Listbox, ListboxItem } from '@ui-sdk/react/listbox';
 import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
-import { plural, t } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { SOURCE_LIMITS, type SourceAnnotation } from '@caotang/sources';
+import { readSourceFile } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
 import { formatBytes } from '../app/storage.js';
 import { explain } from './actions.js';
 import { lazyView } from './lazy-view.js';
 import { EmptyState, useReport, useSession } from './shared.js';
-import { countAnnotations, countPages, errorText, metadataLine, pageCount } from './source-shelf-format.js';
-import { importedSourceRows, sourceShelfRows, type SourceShelfFilter } from './source-shelf-model.js';
+import { countAnnotations, countPages, errorText, importOutcomeText, metadataLine, pageCount } from './source-shelf-format.js';
+import { importedSourceRows, readableProjection, searchProjectionPages, sourceShelfRows, type ShelfPassageHit, type SourceShelfFilter } from './source-shelf-model.js';
 import type { SourcePassageRequest } from './SourceReader.js';
 
 import './source-shelf.css';
@@ -34,17 +35,6 @@ interface StagedItem {
   readonly stagingId: string;
   readonly fileName: string;
   readonly via: Via;
-}
-
-function outcomeText(rows: readonly { readonly outcome: string; readonly scan: boolean }[]): string {
-  const imported = rows.filter((row) => row.outcome === 'imported').length;
-  const existing = rows.length - imported;
-  const scans = rows.filter((row) => row.scan).length;
-  const parts: string[] = [];
-  if (imported > 0) parts.push(t`${plural(imported, { one: 'Imported # source.', other: 'Imported # sources.' })}`);
-  if (existing > 0) parts.push(t`${plural(existing, { one: '# file was already on the shelf.', other: '# files were already on the shelf.' })}`);
-  if (scans > 0) parts.push(t`${plural(scans, { one: '# PDF has no selectable text.', other: '# PDFs have no selectable text.' })}`);
-  return parts.join(' ');
 }
 
 export { sourcesCatalogueReady } from './source-shelf-catalogue.js';
@@ -80,6 +70,47 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
     passageSerial.current += 1;
     setPassageRequest({ serial: passageSerial.current, sourceId: selected.id, page: annotation.anchor.address.page + 1 });
   };
+  const [passageQuery, setPassageQuery] = useState('');
+  const [passageHits, setPassageHits] = useState<readonly ShelfPassageHit[] | null>(null);
+  const [passageTotal, setPassageTotal] = useState(0);
+  const [searchingPassages, setSearchingPassages] = useState(false);
+  const projectionCache = useRef(new Map<string, readonly { readonly lines: readonly string[] }[]>());
+  const searchSources = async (): Promise<void> => {
+    const wanted = passageQuery.trim();
+    if (wanted === '' || searchingPassages) return;
+    setSearchingPassages(true);
+    try {
+      const hits: ShelfPassageHit[] = [];
+      for (const source of sources) {
+        if (source.text === undefined || source.file === undefined) continue;
+        const key = `${source.id}:${source.text.sha256}`;
+        let pages = projectionCache.current.get(key);
+        if (pages === undefined) {
+          const bytes = await readSourceFile(session.runtimeStore(), session.projectId, source.file.replace(/\.pdf$/u, '.text.json'));
+          if (bytes === undefined) continue;
+          try {
+            pages = readableProjection(JSON.parse(new TextDecoder().decode(bytes)))?.pages ?? [];
+            projectionCache.current.set(key, pages);
+          } catch {
+            continue;
+          }
+        }
+        hits.push(...searchProjectionPages(source.id, pages, wanted));
+      }
+      setPassageTotal(hits.length);
+      setPassageHits(hits.slice(0, 100));
+    } catch (error) {
+      report({ text: errorText(error), tone: 'error' });
+    } finally {
+      setSearchingPassages(false);
+    }
+  };
+  const openPassageHit = (hit: ShelfPassageHit): void => {
+    if (!sources.some((source) => source.id === hit.sourceId)) return;
+    setSelectedId(hit.sourceId);
+    passageSerial.current += 1;
+    setPassageRequest({ serial: passageSerial.current, sourceId: hit.sourceId, page: hit.page + 1 });
+  };
   const filterTags = useMemo(() => [...new Set(sources.flatMap((source) => source.tags ?? []))].sort((left, right) => left.localeCompare(right)), [sources]);
   const filterValue = filter.kind === 'tag' ? `tag:${filter.tag}` : filter.kind;
   const filterOptions = filter.kind === 'tag' && !filterTags.includes(filter.tag) ? [filter.tag, ...filterTags] : filterTags;
@@ -94,7 +125,7 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
     setRetryItems(null);
     const imported = importedSourceRows(outcome.value.result);
     if (imported[0] !== undefined) setSelectedId(imported[0].sourceId);
-    report({ text: outcomeText(imported), tone: 'info' });
+    report({ text: importOutcomeText(imported), tone: 'info' });
   }, [report, session]);
 
   const importFiles = useCallback(async (files: readonly File[], via: Via): Promise<void> => {
@@ -191,6 +222,35 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
               {filterOptions.map((tag) => <SelectItem key={tag} value={`tag:${tag}`}>{tag}</SelectItem>)}
             </SelectContent>
           </Select>
+          <form className="source-passage-search" onSubmit={(event) => { event.preventDefault(); void searchSources(); }}>
+            <Field>
+              <FieldLabel><Trans>Find in all sources</Trans></FieldLabel>
+              <Input value={passageQuery} disabled={searchingPassages} onChange={(event) => setPassageQuery(event.currentTarget.value)} />
+            </Field>
+          </form>
+          {searchingPassages ? <p role="status"><Trans>Searching every source…</Trans></p> : null}
+          {passageHits === null || searchingPassages ? null : passageHits.length === 0 ? (
+            <p className="source-passage-hits-empty"><Trans>No passage matches.</Trans></p>
+          ) : (
+            <>
+              {passageTotal <= passageHits.length ? null : <p>{t`First ${{ count: passageHits.length }} of ${{ total: passageTotal }} passages.`}</p>}
+              <Listbox aria-label={t`Passages in all sources`} activation="automatic" className="source-passage-hits" onValueChange={(value) => {
+                if (typeof value !== 'string') return;
+                const hit = passageHits[Number(value)];
+                if (hit !== undefined) openPassageHit(hit);
+              }}>
+                {passageHits.map((hit, index) => {
+                  const hitSource = sources.find((source) => source.id === hit.sourceId);
+                  return (
+                    <ListboxItem key={`${hit.sourceId}:${hit.page}:${index}`} value={String(index)} className="source-passage-hit">
+                      <span className="source-row-title">{hitSource?.title ?? hit.sourceId}</span>
+                      <span className="source-row-meta">{t`Page ${{ number: hit.page + 1 }}`} — {hit.snippet}</span>
+                    </ListboxItem>
+                  );
+                })}
+              </Listbox>
+            </>
+          )}
           {rows.length === 0 ? (
             sources.length === 0 ? (
               <EmptyState title={t`Nothing on the shelf yet.`}>
