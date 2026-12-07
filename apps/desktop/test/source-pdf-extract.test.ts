@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { extractPdfProjection, PDFJS_EXTRACTOR, PdfExtractionError } from '../src/source-pdf/extract.js';
-import { sourcePdfFixtureBytes } from './source-pdf/fixture.js';
+import { scanSourcePdfFixtureBytes, sourcePdfFixtureBytes } from './source-pdf/fixture.js';
 
-async function fixtureDocument() {
+async function fixtureDocument(bytes = sourcePdfFixtureBytes()) {
   const dir = join(process.cwd(), 'apps', 'desktop', 'node_modules', 'pdfjs-dist');
   const pdfjs = await import(/* @vite-ignore */ pathToFileURL(join(dir, 'legacy', 'build', 'pdf.mjs')).href);
   const task = pdfjs.getDocument({
-    data: sourcePdfFixtureBytes(),
+    data: bytes,
     verbosity: 0,
     standardFontDataUrl: `${join(dir, 'standard_fonts')}/`,
     useSystemFonts: false,
@@ -39,6 +39,17 @@ describe('source PDF projection extraction', () => {
       expect(item.x + item.w).toBeLessThanOrEqual(1);
       expect(item.y + item.h).toBeLessThanOrEqual(1);
     }
+    await destroy();
+  });
+
+  it('keeps an image-only PDF as a scan with metadata and no projection text', async () => {
+    const { document, destroy } = await fixtureDocument(scanSourcePdfFixtureBytes());
+    const extracted = await extractPdfProjection(document);
+
+    expect(extracted.scan).toBe(true);
+    expect(extracted.metadata).toEqual({ title: 'A Scanned Study', authors: ['Scan Example'], year: 2020 });
+    expect(extracted.projection.pages).toHaveLength(1);
+    expect(extracted.projection.pages?.[0]?.lines).toEqual([]);
     await destroy();
   });
 
