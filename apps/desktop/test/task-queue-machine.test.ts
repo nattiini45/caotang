@@ -179,3 +179,27 @@ describe('the background task status machine', () => {
     expect((await h.store.list(PROJECT))[0]?.status).toBe('ready');
   });
 });
+
+describe('an unattended task whose agent never initializes', () => {
+  it('reaches failed from queued, rather than stranding there', async () => {
+    const rows = new Map<string, unknown>();
+    const db: AppDb = {
+      async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
+      async put(key, value) { rows.set(key, structuredClone(value)); },
+      async list<T>(prefix: string) {
+        return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
+      },
+      async delete(key) { rows.delete(key); },
+      close() {},
+    };
+    const store = new TaskStore(db);
+    const queue = new TaskQueue({ projectId: PROJECT, store, agentFor: () => 'No provider.', foregroundBusy: () => false, locksAvailable: () => true, newId: () => 'task_TEST000002' });
+    await queue.open();
+    const queued = await queue.enqueueUnattended('write the scene', 4);
+    if (!queued.ok) throw new Error('enqueue refused');
+    // The unattended driver fires fail when its provider cannot initialize (agent.ts startUnattended): the machine
+    // must carry a queued task to terminal rather than stranding it, because the pump never picks an unattended task up.
+    await queue.advanceUnattended(queued.task.id, 'fail');
+    expect(queue.find(queued.task.id)?.status).toBe('failed');
+  });
+});

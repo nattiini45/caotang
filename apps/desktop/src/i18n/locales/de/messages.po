@@ -4295,7 +4295,7 @@ msgstr "Ein entfernter Eintrag"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "A replay answers “would another model have done this as well?”. It runs on a copy of the project, so nothing here changes your manuscript, and it reaches only a provider you have already set up."
-msgstr ""
+msgstr "Eine Wiederholung beantwortet die Frage „Hätte ein anderes Modell das auch so gemacht?“. Sie läuft auf einer Kopie des Projekts, hier ändert sich also nichts an Ihrem Manuskript, und sie erreicht nur einen Anbieter, den Sie bereits eingerichtet haben."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
@@ -5371,7 +5371,7 @@ msgstr "beantwortet"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Answers from the recording itself, with no key and no cost, so a bug report reproduces here."
-msgstr ""
+msgstr "Antwortet aus der Aufzeichnung selbst, ohne Schlüssel und ohne Kosten, damit sich eine Fehlermeldung hier nachvollziehen lässt."
 
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/components/ElicitationCard.tsx
@@ -10372,7 +10372,7 @@ msgstr "Vom Agenten"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "From the recording, free"
-msgstr ""
+msgstr "Aus der Aufzeichnung, kostenlos"
 
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
@@ -13968,7 +13968,7 @@ msgstr "Hier noch keine Projekte"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "No provider is saved yet, so there is nowhere to send a replay. Add one in Settings, then open this dialog again."
-msgstr ""
+msgstr "Es ist noch kein Anbieter gespeichert, es gibt also kein Ziel für eine Wiederholung. Fügen Sie einen in den Einstellungen hinzu und öffnen Sie diesen Dialog dann erneut."
 
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
@@ -14723,7 +14723,7 @@ msgstr "Je eine Zeile"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "One model call"
-msgstr ""
+msgstr "Ein Modellaufruf"
 
 #: apps/desktop/src/app/timeline-proposals.ts
 msgid "one of its scenes has no day now"
@@ -17238,12 +17238,12 @@ msgstr "Ersetzt „{removed}“ durch „{added}“"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Replay"
-msgstr ""
+msgstr "Wiederholen"
 
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Replay this turn"
-msgstr ""
+msgstr "Diesen Zug wiederholen"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
@@ -17253,7 +17253,7 @@ msgstr "Wiederholen…"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Replaying…"
-msgstr ""
+msgstr "Wird wiederholt…"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
@@ -17798,7 +17798,7 @@ msgstr "Durchläufe auf diesem Rechner ({runs})"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Runs the turn again from its instruction on a copy of the project, with the same approvals."
-msgstr ""
+msgstr "Führt den Zug erneut aus, von seiner Anweisung aus, auf einer Kopie des Projekts und mit denselben Freigaben."
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
@@ -18713,7 +18713,7 @@ msgstr "Semikolon"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Send it to"
-msgstr ""
+msgstr "Senden an"
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #: apps/desktop/src/components/HostedSaveNotice.tsx
@@ -18733,7 +18733,7 @@ msgstr "sendet"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Sends the one recorded request again, word for word. No tool runs, so nothing can change."
-msgstr ""
+msgstr "Sendet die eine aufgezeichnete Anfrage erneut, Wort für Wort. Kein Tool läuft, es kann sich also nichts ändern."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
@@ -19714,7 +19714,7 @@ msgstr "Die Schritte {earlierNumber} und {number} entwerfen beide „{title}“.
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "Steps that differ"
-msgstr ""
+msgstr "Schritte, die abweichen"
 
 #. Interpolated values: id is the local run id; number is the step number; tool and status are recorded identifiers; detail is the recorded step detail; calls, reserved, prompt, completion, estimated and steps are counts; cost is recorded USD cost or unknown; active is milliseconds.
 #: apps/desktop/src/app/run-log-export.ts
@@ -22044,7 +22044,7 @@ msgstr "Projekttitel, Autor und Wortziel bleiben auf einem Recherche-Dokument; d
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "The project was not changed. Nothing is applied from a replay."
-msgstr ""
+msgstr "Das Projekt wurde nicht geändert. Aus einer Wiederholung wird nichts übernommen."
 
 #: apps/desktop/src/app/run-recovery.ts
 msgid "The project was restored in this tab, but it could not be saved. Keep this tab open and retry the failed save."
@@ -22146,7 +22146,7 @@ msgstr "Die Wiederherstellung wurde geschrieben, und die Dateien des Projekts si
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "The replay changed no text, so there is nothing to read side by side."
-msgstr ""
+msgstr "Die Wiederholung hat keinen Text geändert, es gibt also nichts zum Gegenüberstellen."
 
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
@@ -22885,7 +22885,7 @@ msgstr "Das ganze Manuskript"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "The whole turn"
-msgstr ""
+msgstr "Der ganze Zug"
 
 #. Modern interface: the stage and the page.
 #: apps/desktop/src/components/shell/modern/modern-shell.tsx
@@ -23873,7 +23873,7 @@ msgstr "Dieser Zug"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "This turn cannot be replayed yet. Its recorded start is kept only while traces are on, and the turn and recorded-answer modes also need one. Turn traces on, run a turn, then open it here."
-msgstr ""
+msgstr "Dieser Zug lässt sich noch nicht wiederholen. Sein aufgezeichneter Anfang wird nur aufbewahrt, solange die Aufzeichnung an ist, und die Modi für den ganzen Zug und für die aufgezeichnete Antwort brauchen ihn ebenfalls. Schalten Sie die Aufzeichnung an, führen Sie einen Zug aus und öffnen Sie ihn dann hier."
 
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
@@ -25041,7 +25041,7 @@ msgstr "Was es darf"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "What it would cost"
-msgstr ""
+msgstr "Was es kosten würde"
 
 #. The encoding dialog. Interpolated values: path, name and profile are the writer's own file or provider names; encoding names a text encoding; size and count are numbers; reason is a failure message.
 #: apps/desktop/src/components/EncodingDialog.tsx
@@ -25150,7 +25150,7 @@ msgstr "Was der Schnellscan prüft"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "What the replay would change"
-msgstr ""
+msgstr "Was die Wiederholung ändern würde"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
@@ -25206,7 +25206,7 @@ msgstr "Was exportiert werden soll"
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
 #: apps/desktop/src/components/ReplayDialog.tsx
 msgid "What to replay"
-msgstr ""
+msgstr "Was wiederholt wird"
 
 #. Interpolated values: calls
 #. Interpolated values: calls

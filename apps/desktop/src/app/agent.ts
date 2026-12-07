@@ -3660,8 +3660,18 @@ export class AgentController {
           stagedPersistError = error instanceof Error ? error.message : t`the staged items could not be saved`;
         }));
       };
-      const agent = await this.agentForUnattended(sessionId, Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), decide, emit, meter);
-      if (typeof agent === 'string') return { ok: false, reason: agent };
+      let agent: Awaited<ReturnType<typeof this.agentForUnattended>>;
+      try {
+        agent = await this.agentForUnattended(sessionId, Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), decide, emit, meter);
+      } catch (error) {
+        // A rejected initialization must not strand the persisted task in queued: it is terminal before the reason returns.
+        await this.tasks.advanceUnattended(task.id, 'fail');
+        return { ok: false, reason: error instanceof Error ? error.message : t`the job failed` };
+      }
+      if (typeof agent === 'string') {
+        await this.tasks.advanceUnattended(task.id, 'fail');
+        return { ok: false, reason: agent };
+      }
       await this.tasks.advanceUnattended(task.id, 'pump');
       await this.tasks.advanceUnattended(task.id, 'agent-ready');
       try {

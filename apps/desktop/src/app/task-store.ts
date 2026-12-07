@@ -33,7 +33,7 @@ export const taskStatusTable: MachineTable<{ kind: TaskQueueStatus }, { type: Ta
   initial: 'queued',
   final: ['failed', 'cancelled', 'applied', 'completed'],
   on: {
-    queued: { pump: ['starting'], cancel: ['cancelled'], close: ['interrupted'], reload: ['interrupted'] },
+    queued: { pump: ['starting'], cancel: ['cancelled'], close: ['interrupted'], reload: ['interrupted'], fail: ['failed'] },
     starting: { 'agent-ready': ['running'], cancel: ['cancelling'], close: ['interrupted'], ready: ['ready'], fail: ['failed'], complete: ['completed'] },
     running: { cancel: ['cancelling'], close: ['interrupted'], reload: ['interrupted'], ready: ['ready'], fail: ['failed'], complete: ['completed'] },
     cancelling: { settle: ['cancelled'], complete: ['completed'], ready: ['ready'] },

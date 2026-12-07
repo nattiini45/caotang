@@ -726,6 +726,7 @@ Initial: `queued`. Final: `applied`, `cancelled`, `completed`, `failed`.
 | `interrupted` | `settle` | `interrupted` |
 | `queued` | `cancel` | `cancelled` |
 | `queued` | `close` | `interrupted` |
+| `queued` | `fail` | `failed` |
 | `queued` | `pump` | `starting` |
 | `queued` | `reload` | `interrupted` |
 | `ready` | `apply` | `applied` |
