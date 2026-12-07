@@ -2,7 +2,7 @@
  * A picture of the writer's own as Modern's wallpaper (modern-interface.md §5.3), loaded only when a picture is chosen or shown.
  *
  * A chosen file is decoded, scaled so its longer edge is at most {@link MAX_EDGE} pixels, and saved again as a JPEG, which drops
- * its metadata (a photo's location among it). The JPEG is kept in this browser's app database under {@link PICTURE_DB_KEY}, never
+ * its metadata (a photo's location among it). The JPEG's bytes are kept in this browser's app database under {@link PICTURE_DB_KEY}, never
  * in a project, a bundle or an export. Its colours are measured on a small copy, as the backdrop blur sees them, and
  * wallpaper-glass.ts works out the glass it needs; wallpaper.ts keeps that measurement with the choice, so the glass is right from
  * the first paint, before the picture itself has loaded.
@@ -49,6 +49,12 @@ function encode(source: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) => source.toBlob(resolve, 'image/jpeg', QUALITY));
 }
 
+// The bytes, not the Blob: WebKit's IndexedDB refuses to store a Blob in some contexts.
+interface KeptBytes {
+  readonly type: string;
+  readonly bytes: ArrayBuffer;
+}
+
 let shownUrl: string | null = null;
 
 function show(blob: Blob | null): void {
@@ -88,7 +94,7 @@ export async function choosePicture(file: File, db: AppDb | null = activeAppDb()
   if (blob === null) return { kind: 'not-a-picture' };
   try {
     if (db === null) throw new Error('No app database.');
-    await db.put(PICTURE_DB_KEY, blob);
+    await db.put(PICTURE_DB_KEY, { type: blob.type, bytes: await blob.arrayBuffer() } satisfies KeptBytes);
   } catch {
     return { kind: 'not-kept' };
   }
@@ -101,13 +107,13 @@ export async function choosePicture(file: File, db: AppDb | null = activeAppDb()
 export async function loadPicture(db: AppDb | null = activeAppDb()): Promise<void> {
   const choice = currentWallpaper();
   if (choice.picture?.shown !== true || shownUrl !== null) return;
-  let blob: unknown;
+  let kept: Partial<KeptBytes> | undefined;
   try {
-    blob = await (db ?? (await openAppDb(indexedDB))).get<Blob>(PICTURE_DB_KEY);
+    kept = await (db ?? (await openAppDb(indexedDB))).get<KeptBytes>(PICTURE_DB_KEY);
   } catch {
     return;
   }
-  if (blob instanceof Blob) show(blob);
+  if (kept?.bytes instanceof ArrayBuffer) show(new Blob([kept.bytes], { type: kept.type ?? 'image/jpeg' }));
   else setWallpaper({ builtIn: choice.builtIn, picture: null });
 }
 
