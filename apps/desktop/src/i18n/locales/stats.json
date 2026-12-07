@@ -14,8 +14,8 @@
   "catalogues": {
     "chunks/agent": {
       "de": {
-        "total": 592,
-        "translated": 592,
+        "total": 574,
+        "translated": 574,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
@@ -91,8 +91,8 @@
     },
     "messages": {
       "de": {
-        "total": 4724,
-        "translated": 4724,
+        "total": 4742,
+        "translated": 4742,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,

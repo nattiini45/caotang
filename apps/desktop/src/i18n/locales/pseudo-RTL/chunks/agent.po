@@ -152,16 +152,8 @@ msgstr ""
 msgid "{title} · fork {number}"
 msgstr ""
 
-#. A prompt layer: its tokens against its budget.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{tokens} of {budget} tokens"
-msgstr ""
-
-#. A prompt layer with no budget: its token count.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/AgentPanel.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 msgid "{tokens} tokens"
 msgstr ""
 
@@ -208,11 +200,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "<0/>, word by word from the old to the new ({wordsBefore} words to {wordsAfter}), shown before approval: every later request carries it"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "<0>Focus</0>: {focusSummary}"
 msgstr ""
 
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
@@ -604,16 +591,6 @@ msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
-msgid "Clear leave-out"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Clear leave-out for {name} ({id})"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
 msgid "Click again to send this text"
 msgstr ""
 
@@ -636,11 +613,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Codex entries this step writes"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Codex included"
 msgstr ""
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
@@ -882,17 +854,7 @@ msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
-msgid "Excluded context"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
 msgid "Expected effect of step {number}"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "External resources"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -980,11 +942,6 @@ msgstr ""
 msgid "Hook “{name}”:"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Included context"
-msgstr ""
-
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Inline"
@@ -1036,34 +993,9 @@ msgstr ""
 msgid "Later changes"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Layers"
-msgstr ""
-
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Leave out"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Leave out {name} from optional context for this request ({id})"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Leave out optional context"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Left out"
 msgstr ""
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
@@ -1075,11 +1007,6 @@ msgstr ""
 #. Names of codex entries or blocks the prompt budget left out; the value is writer content.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Left out of its prompt: {names}"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Left out of optional context for this request."
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -1432,17 +1359,6 @@ msgstr ""
 msgid "Pinned"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Pinned context not sent"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Pinned for this request"
-msgstr ""
-
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Pins and leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
@@ -1498,11 +1414,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Prologue"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Prompt for this step: about {promptTokens} tokens in, {completionTokens} out"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -2835,11 +2746,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Timeline changes this step makes"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Token breakdown"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.

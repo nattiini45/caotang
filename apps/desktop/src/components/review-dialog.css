@@ -33,7 +33,7 @@
   margin: 0;
   padding: 0;
   overflow-y: auto;
-  border-right: 1px solid var(--border, currentColor);
+  border-inline-end: 1px solid var(--border, currentColor);
 }
 .review-item {
   display: flex;
@@ -41,10 +41,10 @@
   gap: 0.15rem;
   padding: 0.5rem 0.75rem;
   cursor: pointer;
-  border-left: 3px solid transparent;
+  border-inline-start: 3px solid transparent;
 }
 .review-item.is-selected {
-  border-left-color: var(--accent, currentColor);
+  border-inline-start-color: var(--accent, currentColor);
   background: var(--surface-raised, rgba(127, 127, 127, 0.12));
 }
 .review-item-title {

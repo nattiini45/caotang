@@ -3247,6 +3247,11 @@ msgstr "{toc, plural, one {# Zeile des erzeugten Inhaltsverzeichnisses wurde aus
 msgid "{tokens, plural, one {# token} other {# tokens}}"
 msgstr "{tokens, plural, one {# Token} other {# Tokens}}"
 
+#. A prompt layer: its tokens against its budget.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "{tokens} of {budget} tokens"
+msgstr "{tokens} von {budget} Token"
+
 #. Live token spend against its limit; both values are locale-formatted counts.
 #: apps/desktop/src/app/agent-model.ts
 msgid "{tokens} of {tokenLimit} tokens used"
@@ -3256,6 +3261,12 @@ msgstr "{tokens} von {tokenLimit} Token verbraucht"
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "{tokens} recorded tokens"
 msgstr "{tokens} erfasste Token"
+
+#. A prompt layer with no budget: its token count.
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "{tokens} tokens"
+msgstr "{tokens} Token"
 
 #. Live token spend; tokens is a locale-formatted count.
 #: apps/desktop/src/app/agent-model.ts
@@ -3568,6 +3579,11 @@ msgstr "<0>caotang.json</0> wurde in diesem Ordner von einem anderen Programm ge
 #: apps/desktop/src/components/Workspace.tsx
 msgid "<0>caotang.json</0> in this folder was changed by another program while Caotang was saving it, so the folder now holds that program’s version."
 msgstr "<0>caotang.json</0> wurde in diesem Ordner von einem anderen Programm geändert, während Caotang ihn speicherte, daher enthält der Ordner jetzt die Version dieses Programms."
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "<0>Focus</0>: {focusSummary}"
+msgstr "<0>Fokus</0>: {focusSummary}"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -7025,6 +7041,16 @@ msgstr "Filter zurücksetzen"
 msgid "Clear filters"
 msgstr "Filter zurücksetzen"
 
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Clear leave-out"
+msgstr "Ausschluss aufheben"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Clear leave-out for {name} ({id})"
+msgstr "Ausschluss für {name} aufheben ({id})"
+
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Clear selection"
@@ -7152,6 +7178,11 @@ msgstr "Codex-Einträge importiert"
 #: apps/desktop/src/app/activity-model.ts
 msgid "Codex entry saved"
 msgstr "Kodexeintrag gespeichert"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Codex included"
+msgstr "Kodex einbezogen"
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
@@ -9207,6 +9238,11 @@ msgstr "Alles ist ausgelassen, sodass es nichts zu importieren gibt. Markieren S
 msgid "Exclude phrases"
 msgstr "Ausschlussbegriffe"
 
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Excluded context"
+msgstr "Ausgeschlossener Kontext"
+
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #: apps/desktop/src/components/Binder.tsx
 msgid "Excluded from compile"
@@ -9446,6 +9482,11 @@ msgstr "Externe Ressource"
 #: apps/desktop/src/app/activity-model.ts
 msgid "External resource read"
 msgstr "Externe Ressource gelesen"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "External resources"
+msgstr "Externe Ressourcen"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -10935,6 +10976,11 @@ msgstr "Einbeziehungsregel"
 msgid "Include this page"
 msgstr "Diese Seite einbeziehen"
 
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Included context"
+msgstr "Einbezogener Kontext"
+
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/plan-preview.ts
 msgid "Included in drafting"
@@ -11764,6 +11810,11 @@ msgstr "Später in der Lesereihenfolge"
 msgid "Later in the panel"
 msgstr "Später im Panel"
 
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Layers"
+msgstr "Ebenen"
+
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/InspectorSections.tsx
@@ -11808,20 +11859,40 @@ msgstr "Vorerst so lassen"
 msgid "Leave it out"
 msgstr "Weglassen"
 
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Leave out {name} from optional context for this request ({id})"
+msgstr "{name} für diese Anfrage aus dem optionalen Kontext weglassen ({id})"
+
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "Leave out manuscript text"
 msgstr "Manuskripttext weglassen"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Leave out optional context"
+msgstr "Optionalen Kontext weglassen"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/Workspace.tsx
 msgid "Leave with proposed timeline changes?"
 msgstr "Mit vorgeschlagenen Änderungen an der Zeitachse verlassen?"
 
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
+msgstr "Das Weglassen betrifft nur optionalen Kontext. Erforderliche Eingaben für Werkzeuge, der Gesprächsverlauf und Leseberechtigungen bleiben unverändert."
+
 #: apps/desktop/src/app/keymap.ts
 msgctxt "keyboard key"
 msgid "Left"
 msgstr "Links"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Left out"
+msgstr "Ausgelassen"
 
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
@@ -11829,7 +11900,9 @@ msgid "Left out for the manuscript you chose"
 msgstr "Für das von Ihnen gewählte Manuskript ausgelassen"
 
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/context-labels.ts
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Left out of optional context for this request."
 msgstr "Für diese Anfrage aus dem optionalen Kontext weggelassen."
 
@@ -15036,6 +15109,17 @@ msgstr "Bilder an einen Handlungstag geheftet"
 msgid "Pictures reordered"
 msgstr "Bilder neu sortiert"
 
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Pinned context not sent"
+msgstr "Angehefteter Kontext nicht gesendet"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Pinned for this request"
+msgstr "Für diese Anfrage angeheftet"
+
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Pipe"
@@ -15493,6 +15577,11 @@ msgstr "Prompt-Cache: In diesem Zug wurde keine Eingabe aus dem Cache des Anbiet
 #: apps/desktop/src/media/ShotPromptEditor.tsx
 msgid "Prompt for {vendor}"
 msgstr "Prompt für {vendor}"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Prompt for this step: about {promptTokens} tokens in, {completionTokens} out"
+msgstr "Prompt für diesen Schritt: etwa {promptTokens} Token eingehend, {completionTokens} ausgehend"
 
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #: apps/desktop/src/media/prompt-pack-model.ts
@@ -23346,6 +23435,11 @@ msgstr "Das heutige Ziel ist erreicht."
 #: apps/desktop/src/app/native-os.ts
 msgid "Toggle full screen"
 msgstr "Vollbild umschalten"
+
+#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/PromptPreview.tsx
+msgid "Token breakdown"
+msgstr "Tokenaufteilung"
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Token limit"

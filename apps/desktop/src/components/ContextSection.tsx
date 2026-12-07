@@ -30,7 +30,7 @@ import {
   type ContextLayerId,
   type ContextSettings,
 } from '../app/settings.js';
-import { PromptPreview } from './PlanCard.js';
+import { PromptPreview } from './PromptPreview.js';
 import { contextLayerLabel as layerLabel } from './context-labels.js';
 import { formatCount, useComposingEnter } from './shared.js';
 
