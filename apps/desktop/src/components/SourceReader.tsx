@@ -235,6 +235,18 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
   };
 
   const rotation = viewport?.rotation ?? 0;
+  const firstPassageRect = passage?.rects[0];
+  const passageAnchor = useMemo(() => firstPassageRect === undefined ? undefined : ({
+    getBoundingClientRect: () => {
+      const box = textLayer.current?.getBoundingClientRect() ?? new DOMRect();
+      return new DOMRect(
+        box.left + firstPassageRect.x * box.width,
+        box.top + firstPassageRect.y * box.height,
+        Math.max(1, firstPassageRect.w * box.width),
+        Math.max(1, firstPassageRect.h * box.height),
+      );
+    },
+  }), [firstPassageRect]);
   const pageAnnotations = annotations.filter((annotation) => 'page' in annotation.anchor.address && annotation.anchor.address.page === page - 1);
 
   return (
@@ -309,7 +321,7 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
                   );
                 })}
               </MenuContextTrigger>
-              <MenuContent className="source-passage-menu" aria-label={t`Selected passage`}>
+              <MenuContent className="source-passage-menu" aria-label={t`Selected passage`} anchor={passageAnchor}>
                 <MenuItem value="highlight" disabled={annotationBusy}><Trans>Highlight</Trans></MenuItem>
               </MenuContent>
             </Menu>
