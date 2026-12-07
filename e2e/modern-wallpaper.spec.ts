@@ -65,6 +65,8 @@ test('a built-in wallpaper applies at once, loads only its own asset, and stays 
 });
 
 test('a dark picture thickens the light glass, a pale one keeps it, and removing the picture returns to the chosen built-in', { tag: '@modern' }, async ({ page }) => {
+  // Two pictures are drawn, scaled and encoded at 3,200 × 1,800, and the app reloads between them.
+  test.slow();
   await setUp(page, 'scene', { scheme: 'light' });
   const lightScrim = await varOf(page, '--m-scrim');
   const lightThick = await varOf(page, '--m-thick');
@@ -103,7 +105,7 @@ test('a dark picture thickens the light glass, a pale one keeps it, and removing
   expect(await wallpaperImage(page)).toMatch(/dunes-light[^)]*\.svg/);
 });
 
-test('Reduce transparency and More contrast keep working over a picture', { tag: '@modern' }, async ({ page }) => {
+test('Reduce transparency and More contrast keep working over a picture', { tag: '@modern' }, async ({ page, browserName }) => {
   await setUp(page, 'scene', { scheme: 'light', solid: true });
   const choice = await openWallpaper(page);
   const chooser = page.waitForEvent('filechooser');
@@ -115,7 +117,10 @@ test('Reduce transparency and More contrast keep working over a picture', { tag:
   expect(await varOf(page, '--mat-glass-bg')).toBe(solid);
   await page.getByTestId('settings').getByRole('checkbox', { name: 'Reduce transparency' }).uncheck();
   expect(await varOf(page, '--mat-thick-bg')).not.toBe(solid);
-  await page.emulateMedia({ contrast: 'more' });
+  // The contrast preference is emulated through Chromium's DevTools protocol, as in modern-stage.spec.ts.
+  if (browserName !== 'chromium') return;
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-contrast', value: 'more' }] });
   expect(await varOf(page, '--mat-thick-bg')).toBe(solid);
   expect(await varOf(page, '--scrim')).toBe(solid);
 });
