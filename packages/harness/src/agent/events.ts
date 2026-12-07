@@ -6,6 +6,7 @@
  * asserts on them. Nothing here depends on a renderer.
  */
 
+import type { CritiqueNote } from './roles.js';
 import type { CommandError } from '@caotang/bus';
 
 import type { ContextMeter, LayerReport, PromptPreview, SessionSummary } from '@caotang/context';
@@ -148,7 +149,8 @@ export type Decision =
   | { readonly action: 'approve'; readonly acceptTruncated?: boolean }
   | { readonly action: 'cancel' }
   | { readonly action: 'retry' }
-  | { readonly action: 'edit'; readonly edits: readonly PlanEdit[] };
+  | { readonly action: 'edit'; readonly edits: readonly PlanEdit[] }
+  | { readonly action: 'revise'; readonly callId: string; readonly noteIds: readonly string[] };
 
 /** A card that is waiting for a decision. The session asks `decide` with it and does not run anything until it answers. */
 export interface PendingCard {
@@ -159,6 +161,14 @@ export interface PendingCard {
 
 /** How many model requests a turn may make unless the session says otherwise (agent-harness §2). */
 export const DEFAULT_MAX_MODEL_CALLS = 8;
+
+/** The review a ghost carries (agent-harness §8): the critic's notes, the introduced-finding count, whether a revision ran, and the keyed error of a malformed critique. */
+export interface DraftReviewView {
+  readonly notes: readonly CritiqueNote[];
+  readonly introduced: number;
+  readonly critiqueError?: string;
+  readonly revisions: 0 | 1;
+}
 
 export type AgentEvent =
   /** A phase change. `started` carries the mode the turn begins in. */
@@ -188,7 +198,9 @@ export type AgentEvent =
   /** `auto` marks a card the mode's policy approved instead of the writer (agent-harness §4): it is shown collapsed, with an auto-approved badge. */
   | { readonly type: 'plan'; readonly turnId: string; readonly card: PlanCardView; readonly auto?: true }
   /** The ghost-preview handoff (agent-harness §8): a generated draft, waiting for apply, retry or discard. */
-  | { readonly type: 'ghost'; readonly turnId: string; readonly callId: string; readonly docTitle: string; readonly text: string; readonly words: number; readonly cut?: boolean }
+  | { readonly type: 'ghost'; readonly turnId: string; readonly callId: string; readonly docTitle: string; readonly text: string; readonly words: number; readonly cut?: boolean; readonly review?: DraftReviewView }
+  /** The review before the ghost (agent-harness §8): what the critic and the continuity role said of a draft, emitted before its ghost row. */
+  | { readonly type: 'review'; readonly turnId: string; readonly callId: string; readonly notes: number; readonly introduced: number; readonly revised: 0 | 1; readonly critiqueError?: string }
   | { readonly type: 'findings'; readonly turnId: string; readonly callId: string; readonly findings: readonly Finding[] }
   | { readonly type: 'ladder'; readonly turnId: string; readonly callId: string; readonly attempt: number; readonly askBack: AskBack }
   /** The checkpoint row (command-bus §5): the turn's undo group, and the label that says what one click does. */

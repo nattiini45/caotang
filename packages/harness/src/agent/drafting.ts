@@ -33,7 +33,10 @@ import type { PromptPreview } from '@caotang/context';
 import { param, type ObjectSpec } from '../schema.js';
 import { checkParams } from '../validate.js';
 import { stripJsonCodeFence } from './json-fence.js';
+import type { DraftFinding } from '@caotang/coherence';
+
 import { DRAFT_SYSTEM_PREFIX } from './protocol.js';
+import type { CritiqueNote } from './roles.js';
 import { estimateTokens } from '../tokens.js';
 import { isRecord } from '../util.js';
 
@@ -244,6 +247,16 @@ export interface SceneProposal {
   readonly cut?: boolean;
   /** The prompt that produced this draft, as the card shows it (context-assembly §5). */
   readonly context?: PromptPreview;
+  /**
+   * The review before the ghost (agent-harness §8): the critic's notes, the continuity role's introduced findings, and whether
+   * the draft was revised once after them. Present only when the writer turned draft review on; the apply path never reads it.
+   */
+  readonly review?: {
+    readonly notes: readonly CritiqueNote[];
+    readonly introduced: readonly DraftFinding[];
+    readonly critiqueError?: string;
+    readonly revisions: 0 | 1;
+  };
 }
 
 export interface SynopsisProposal {

@@ -44,6 +44,7 @@ describe('the registered turn and card tables', () => {
   it('covers every decision state, guard, stall boundary and ignored event without mutating inputs', () => {
     const states: CardDecisionState[] = [shown, held, { ...shown, stalls: 4 }, { ...held, stalls: 4 },
       { kind: 'retrying', previous: shown }, { kind: 'retrying', previous: held }, { kind: 'retrying', previous: { ...shown, stalls: 4 } },
+      { kind: 'revising', previous: shown, revise: { callId: 'c1', noteIds: ['n0'] } }, { kind: 'revising', previous: held, revise: { callId: 'c1', noteIds: [] } },
       { kind: 'editing', previous: shown, next: editable, applied: 1 },
       { kind: 'editing', previous: held, next: editable, applied: 1 },
       { kind: 'editing', previous: { ...shown, stalls: 4 }, next: editable, applied: 1 },
@@ -53,7 +54,7 @@ describe('the registered turn and card tables', () => {
     const events: CardDecisionEvent[] = [
       { type: 'show' }, { type: 'hold', reason: 'Wait.' }, approve, { ...approve, auto: true },
       { ...approve, approvable: false }, { ...approve, approvable: false, canAcceptCut: true, acceptTruncated: true },
-      { type: 'cancel' }, { type: 'retry' }, { type: 'edit', edits: [] }, { type: 'edit', edits: [validEdit] },
+      { type: 'cancel' }, { type: 'retry' }, { type: 'revise', callId: 'c1', noteIds: ['n0'] }, { type: 'revise', callId: 'c1', noteIds: [] }, { type: 'edit', edits: [] }, { type: 'edit', edits: [validEdit] },
       { type: 'edit', edits: [invalidEdit] }, { type: 'edit', edits: [validEdit, invalidEdit] },
       { type: 'redrafted', editable }, { type: 'redrafted', editable, refusal: 'Draft refused.' },
       { type: 'refuse', error: refusal('invalid-params', 'Refused.') },

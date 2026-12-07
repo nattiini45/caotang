@@ -36,7 +36,9 @@
  * Apply is unavailable, and a later append is ignored. The harness calls it when the gateway
  * aborts or errors, so the ghost never shows a stream that has stopped as if it were complete.
  */
-import { Editor } from '@tiptap/core';
+import { Editor, Extension } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import type { GhostController } from '../seam.js';
@@ -82,6 +84,12 @@ export interface GhostPreview extends GhostController {
   retry(): void;
   /** Clears the ghost, then calls `onDiscard`. */
   discard(): void;
+  /**
+   * Highlights every occurrence of the critic's quotes in the preview (agent-harness §8's reviewed draft): each exact
+   * match inside one paragraph gains the `caotang-ghost-quote` decoration. The quotes are kept and re-applied after every
+   * append and cleared with the text, so the order of streaming and highlighting never matters. An empty list clears them.
+   */
+  highlightQuotes(quotes: readonly string[]): void;
   /** Destroys the preview's editor. The ghost is unusable afterwards. */
   destroy(): void;
 }
@@ -96,9 +104,35 @@ export const createGhostPreview = (
   callbacks: GhostCallbacks = {},
   labels: EditorLabels = DEFAULT_EDITOR_LABELS,
 ): GhostPreview => {
+  // The review's quote highlights are inline decorations in the ghost's own instance — never the focus document's —
+  // stored in this plugin's state and rewritten wholesale whenever the text or the quotes change.
+  const quoteKey = new PluginKey<DecorationSet>('caotangGhostQuotes');
+  const quotePlugin = Extension.create({
+    name: 'caotangGhostQuotes',
+    addProseMirrorPlugins() {
+      return [
+        new Plugin<DecorationSet>({
+          key: quoteKey,
+          state: {
+            init: () => DecorationSet.empty,
+            apply: (tr, set) => {
+              const next = tr.getMeta(quoteKey) as DecorationSet | undefined;
+              return next === undefined ? set.map(tr.mapping, tr.doc) : next;
+            },
+          },
+          props: {
+            decorations(state) {
+              return quoteKey.getState(state);
+            },
+          },
+        }),
+      ];
+    },
+  });
+  let quotes: readonly string[] = [];
   const editor = new Editor({
     element,
-    extensions: caotangExtensions({ role: 'ghost', labels }),
+    extensions: [...caotangExtensions({ role: 'ghost', labels }), quotePlugin],
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
     editable: false,
     injectCSS: false,
@@ -157,6 +191,31 @@ export const createGhostPreview = (
     );
   };
 
+  /** Every occurrence of each quote inside one paragraph, capped so a pathological review cannot flood the view. */
+  const scanQuotes = (): DecorationSet => {
+    if (quotes.length === 0) return DecorationSet.empty;
+    const found: Decoration[] = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (!node.isTextblock || found.length >= 64) return false;
+      const text = node.textContent;
+      for (const quote of quotes) {
+        if (quote === '') continue;
+        let at = text.indexOf(quote);
+        while (at !== -1 && found.length < 64) {
+          found.push(Decoration.inline(pos + 1 + at, pos + 1 + at + quote.length, { class: 'caotang-ghost-quote' }));
+          at = text.indexOf(quote, at + 1);
+        }
+      }
+      return true;
+    });
+    return DecorationSet.create(editor.state.doc, found);
+  };
+
+  const redecorate = (): void => {
+    if (destroyed) return;
+    editor.view.dispatch(markLane(editor.state.tr.setMeta(quoteKey, scanQuotes()), { historyExcluded: true }));
+  };
+
   return {
     append(delta: string): void {
       // After a failure nothing more arrives: the partial text is what the stream produced.
@@ -172,6 +231,7 @@ export const createGhostPreview = (
         });
         return tr;
       });
+      redecorate();
     },
 
     clear(): void {
@@ -206,6 +266,12 @@ export const createGhostPreview = (
       if (destroyed) return;
       clearGhost();
       callbacks.onDiscard?.();
+    },
+
+    highlightQuotes(next: readonly string[]): void {
+      if (destroyed) return;
+      quotes = next;
+      redecorate();
     },
 
     destroy(): void {

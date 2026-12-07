@@ -100,8 +100,8 @@ import { cardDecisionTable, decideCard as stepCardDecision, type CardDecisionEve
 import { CONTINUITY_MAX_DOCS, SYNOPSIS_MAX_DOCS } from '../tools/ports.js';
 import type { DelegateParams } from '../tools/delegate.js';
 import { fitsCap } from '../tokens.js';
-import { LARGE_SCOPE_APPROVAL, LARGE_SCOPE_APPROVAL_KEY } from '../tools/coherence.js';
-import type { LlmCategory, ReviewPlan } from '@caotang/coherence';
+import { countIn, heldFile, LARGE_SCOPE_APPROVAL, LARGE_SCOPE_APPROVAL_KEY } from '../tools/coherence.js';
+import { computeDeterministic, type LlmCategory, type ReviewPlan } from '@caotang/coherence';
 import { pictureViewMessage, type PictureOutbox } from '../tools/pictures.js';
 import type { PictureTranscriptionGeneration, PictureTranscriptionPlan, TranscriptionSecondRead } from '../tools/transcription.js';
 import {
@@ -183,6 +183,8 @@ import {
   type SynopsisDoc,
   type SynopsisProposal,
 } from './drafting.js';
+import type { ScanOnce } from './draft-review.js';
+import type { CritiqueNote, DraftPayload, Handoff } from './roles.js';
 import { synopsisInstruction, synopsisSourceView } from './synopsis.js';
 import {
   callArgs,
@@ -287,6 +289,12 @@ export interface AgentSessionOptions {
    * The prompt-pack's calls are stamped 'drafting' instead. Absent, no role is sent.
    */
   readonly role?: TaskRole;
+  /**
+   * The writer's draft-review settings (agent-harness §8), read at each drafted step: `review` runs the critic and the
+   * continuity what-if before a scene draft's ghost is shown, `autoRevise` allows one automatic revise round on a serious
+   * finding. Both default off — a reviewed scene costs one to three extra model calls.
+   */
+  readonly draftReview?: () => { readonly review: boolean; readonly autoRevise: boolean };
   readonly modelHookRoute?: () => { readonly profileId: string; readonly model: string; readonly thinking?: ThinkingLevel } | undefined;
   /**
    * The effort level a model request is sent with (`ChatRequest.thinking`) unless the turn pins its own. Absent,
@@ -2507,13 +2515,13 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * One step's draft. A step the assembly refuses (`ContextError`) is a refusal to the model, like every other
    * refusal here: the assembly's own checks are the backstop behind the ones this file makes first.
    */
-  async function draftFor(turn: Turn, step: PlanStep): Promise<Drafted> {
+  async function draftFor(turn: Turn, step: PlanStep, revise?: { readonly notes: readonly CritiqueNote[] }): Promise<Drafted> {
     const denied = ruleOf(step, turn.id).denied;
     if (denied !== undefined) return refusedDraft(refusalSentence(denied.message, denied.correctiveHint));
     // The documents the draft reads, as they are before the model is asked: a restored card checks its draft against them.
     turn.reads.set(step, revisionsOf(harness.state, step));
     try {
-      return await draftStep(turn, step);
+      return await draftStep(turn, step, revise);
     } catch (error) {
       if (error instanceof ContextError) return refusedDraft(error.message);
       throw error;
@@ -2547,7 +2555,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * One step's draft. The revision is read before the model is asked, so the draft is staged against the
    * text the model was given, and a document the user changes while it is being written is a conflict.
    */
-  async function draftStep(turn: Turn, step: PlanStep): Promise<Drafted> {
+  async function draftStep(turn: Turn, step: PlanStep, revise?: { readonly notes: readonly CritiqueNote[] }): Promise<Drafted> {
     const { state } = harness;
     // The history every call of this turn may draw on: the turns before it (L6), and their activity rows for the outcomes.
     const readPolicy = harness.readPolicy();
@@ -2568,7 +2576,11 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       if (mode === 'rewrite_selection' && (selection === undefined || selection.exact === '')) return refusedDraft(NO_SELECTION);
       if (callsLeft(turn) < 1) return refusedDraft(tooCostly(step.tool, 1, 0, maxModelCalls));
       const revision = getRevision(state, node.value.id);
-      const instruction = String(step.params['instruction'] ?? '');
+      const brief = String(step.params['instruction'] ?? '');
+      // Revise with notes: one drafter round against the ticked notes alone, and never a second review of its answer.
+      // The review pipeline is a lazy chunk: it loads only when a draft is reviewed or revised, never on first load.
+      const revising = revise === undefined ? undefined : (await import('./draft-review.js')).revisionBrief(brief, revise.notes);
+      const instruction = revising ?? brief;
       const targetWords = typeof step.params['target_words'] === 'number' ? step.params['target_words'] : undefined;
       const call = await assembleForDraft(turn, {
       nonce: turn.nonce,
@@ -2583,7 +2595,96 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       emit({ type: 'draft.delta', turnId: turn.id, docTitle, delta: '', start: true });
       const draft = await draftScene(modelCall(turn, { step: 'draft', delta: (delta) => emit({ type: 'draft.delta', turnId: turn.id, docTitle, delta }) }), call.messages);
       if (draft.text.trim() === '') return refusedDraft('the model returned an empty draft for this scene');
-      const proposal: SceneProposal = { text: draft.text, words: draft.words, revision, cut: draft.cut, context: call.preview };
+      // The review before the ghost (agent-harness §8): when the writer turned it on, the critic reads the draft cold against
+      // the brief and the continuity role scans a what-if project carrying it. Both are advisory — a malformed critique is a
+      // keyed error beside a draft that is still shown, and the what-if is a clone nothing persists. Only a full draft is
+      // reviewed: a continue or rewrite writes a passage, and the what-if scan reads whole bodies.
+      const reviewSettings = options.draftReview?.();
+      let review: SceneProposal['review'];
+      let text = draft.text;
+      let words = draft.words;
+      let cut = draft.cut;
+      if (reviewSettings?.review === true && mode === 'draft' && revise === undefined) {
+        const [{ continuityWhatIf, reviewSceneDraft, revisionBrief }, { CRITIQUE_HINT }] = await Promise.all([import('./draft-review.js'), import('./roles.js')]);
+        const handoff: Handoff<DraftPayload> = {
+          from: 'drafter',
+          to: 'critic',
+          docId: node.value.id,
+          revision,
+          agentPath: `${turn.id}/scene.draft`,
+          payload: { text: draft.text, words: draft.words, cut: draft.cut, brief: instruction },
+        };
+        // The scan is zero-model-call work: it runs even when the turn cannot afford the critic. Both clones are discarded.
+        // A full scan, not a document scope: a scope that names an empty document is refused, and the before-state of a
+        // first draft is exactly that. The introduced-findings diff keeps only what the draft adds, wherever it quotes.
+        const scan: ScanOnce = (scanState, _docId) =>
+          computeDeterministic(scanState, heldFile(scanState), {
+            scope: { mode: 'full' },
+            detector: countIn,
+          }).drafts;
+        const criticInput = {
+          parts: call.prompt.parts,
+          brief: instruction,
+          node: node.value,
+          draftText: draft.text,
+        };
+        let reviewed;
+        if (callsLeft(turn) < 1) {
+          reviewed = {
+            critiqueError: 'the turn cannot afford the critic: its call is over the model-call budget, so only the continuity scan ran',
+            continuity: undefined,
+            serious: false,
+          };
+          // The scan is advisory here as the critic is: a scan failure leaves continuity undefined and the draft is still shown.
+          try {
+            const continuityReport = continuityWhatIf(state, scan, node.value.id, draft.text);
+            reviewed = { ...reviewed, continuity: continuityReport, serious: continuityReport.introduced.length > 0 };
+          } catch {
+            reviewed = { ...reviewed, continuity: undefined, serious: false };
+          }
+        } else {
+          reviewed = await reviewSceneDraft(state, handoff, criticInput, {
+            criticComplete: async (messages) => complete(modelCall(turn, { step: 'review' }), [...messages], { jsonSchemaHint: CRITIQUE_HINT }),
+            scan,
+          });
+        }
+        // One automatic revise round, only when the writer asked for it and the review found something serious: the drafter
+        // runs again with the notes in its brief, counted against the turn budget, and the ghost says it was revised once.
+        let revisions: 0 | 1 = 0;
+        if (reviewSettings.autoRevise === true && reviewed.serious && callsLeft(turn) >= 1) {
+          const notes = reviewed.critique?.notes ?? [];
+          const revisedCall = await assembleForDraft(turn, {
+            nonce: turn.nonce,
+            ...history,
+            task: withSkills(turn, sceneTask(node.value.title, node.value.id, mode, revisionBrief(instruction, notes, reviewed.continuity?.introduced ?? []), selection, targetWords, step.params['include_forward_outline'] === true), step.contextOverrides),
+            role: sceneRole(targetWords, node.value.kind, mode),
+            limits: limitsFor(turn, options.role, 'draft'),
+          });
+          const revised = await draftScene(modelCall(turn, { step: 'draft' }), revisedCall.messages);
+          if (revised.text.trim() !== '') {
+            text = revised.text;
+            words = revised.words;
+            cut = revised.cut;
+            revisions = 1;
+          }
+        }
+        review = {
+          notes: reviewed.critique?.notes ?? [],
+          introduced: reviewed.continuity?.introduced ?? [],
+          ...(reviewed.critiqueError === undefined ? {} : { critiqueError: reviewed.critiqueError }),
+          revisions,
+        };
+        emit({
+          type: 'review',
+          turnId: turn.id,
+          callId: `${turn.id}/scene.draft`,
+          notes: review.notes.length,
+          introduced: review.introduced.length,
+          revised: revisions,
+          ...(reviewed.critiqueError === undefined ? {} : { critiqueError: reviewed.critiqueError }),
+        });
+      }
+      const proposal: SceneProposal = { text, words, revision, cut, context: call.preview, ...(review === undefined ? {} : { review }) };
       return { ok: true, proposal };
     }
     if (step.tool === 'shots.derive') {
@@ -3346,7 +3447,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * Brings the drafts a card needs up to date. A draft that fails is named and the card kept as it was.
    * `which` picks the steps to draft again, and only a model-backed step is ever drafted.
    */
-  async function redraft(turn: Turn, editable: EditableSteps, which: (index: number) => boolean): Promise<{ readonly editable: EditableSteps; readonly refusal?: string }> {
+  async function redraft(turn: Turn, editable: EditableSteps, which: (index: number) => boolean, revise?: { readonly notes: readonly CritiqueNote[] }): Promise<{ readonly editable: EditableSteps; readonly refusal?: string }> {
     if (skillDraftBlocked(editable)) return { editable, refusal: SKILL_BEFORE_DRAFT };
     const proposals = [...editable.proposals];
     const stale = [...editable.stale];
@@ -3357,7 +3458,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         stale[index] = false;
         continue;
       }
-      const drafted = await draftFor(turn, step);
+      const drafted = await draftFor(turn, step, revise);
       if (!drafted.ok) return { editable, refusal: drafted.message };
       proposals[index] = drafted.proposal;
       stale[index] = false;
@@ -3379,6 +3480,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         text: proposal.text,
         words: proposal.words,
         ...(proposal.cut === true ? { cut: true } : {}),
+        ...(proposal.review !== undefined
+          ? { review: { notes: proposal.review.notes, introduced: proposal.review.introduced.length, ...(proposal.review.critiqueError !== undefined ? { critiqueError: proposal.review.critiqueError } : {}), revisions: proposal.review.revisions } }
+          : {}),
       });
     }
   }
@@ -3435,6 +3539,21 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       if (state.kind === 'approved' || state.kind === 'cancelled' || state.kind === 'refused') {
         const { kind: settled, ...result } = state;
         return { settled, ...result };
+      }
+      if (state.kind === 'revising') {
+        const editable = state.previous.editable;
+        const wanted = state.revise;
+        const at = editable.steps.findIndex((_step, index) => callIdFor(kind, prefix, index) === wanted.callId);
+        const proposal = at === -1 ? undefined : (editable.proposals[at] as SceneProposal | undefined);
+        // Only the ticked notes of that draft's review steer the round; a ghost whose review is gone revises nothing.
+        const notes = proposal?.review?.notes.filter((note) => wanted.noteIds.includes(note.id)) ?? [];
+        if (at === -1 || notes.length === 0) {
+          state = move({ type: 'redrafted', editable });
+          continue;
+        }
+        const result = await redraft(turn, editable, (index) => index === at, { notes });
+        state = move({ type: 'redrafted', ...result });
+        continue;
       }
       if (state.kind === 'retrying') {
         const editable = state.previous.editable;
@@ -3540,6 +3659,10 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       }
       if (decision.action === 'retry') {
         state = move({ type: 'retry' });
+        continue;
+      }
+      if (decision.action === 'revise') {
+        state = move({ type: 'revise', callId: decision.callId, noteIds: decision.noteIds });
         continue;
       }
       state = move({ type: 'edit', edits: decision.edits });

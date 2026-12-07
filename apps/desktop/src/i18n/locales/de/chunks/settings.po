@@ -288,6 +288,11 @@ msgstr "<0>Jedes Werkzeug bei jeder Anfrage laden</0>"
 
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "<0>Review drafts before showing them</0>"
+msgstr "<0>Entwürfe vor dem Anzeigen prüfen</0>"
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
 msgid "<0>Turn Auto mode off</0>"
 msgstr "<0>Auto-Modus ausschalten</0>"
 
@@ -295,6 +300,11 @@ msgstr "<0>Auto-Modus ausschalten</0>"
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "A “never” rule wins over an “ask first” rule, and an “ask first” rule wins over an “allow” rule. Asking first keeps approval cards even in Auto. Allow can skip a native tool’s approval card in Ask mode only when you create the rule here in Settings. Each automatic approval is logged with its rule."
 msgstr "Eine „Nie“-Regel hat Vorrang vor einer „Zuerst fragen“-Regel, und eine „Zuerst fragen“-Regel hat Vorrang vor einer „Erlauben“-Regel. Zuerst fragen behält Freigabekarten auch im Auto-Modus bei. Erlauben kann die Freigabekarte eines nativen Tools im Fragen-Modus nur überspringen, wenn Sie die Regel hier in den Einstellungen erstellen. Jede automatische Freigabe wird mit ihrer Regel protokolliert."
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "A drafted scene can be read before you see it: a critic reads the draft cold against your brief, and the continuity checks run on it. The notes appear with the draft, which is always still yours to apply, retry or discard. Each reviewed draft costs one extra model call for the critic, and a revision one more."
+msgstr "Eine entworfene Szene kann gelesen werden, bevor Sie sie sehen: EinKritiker liest den Entwurf unvoreingenommen gegen Ihren Auftrag, und dieKontinuitätsprüfungen laufen darüber. Die Anmerkungen erscheinen beimEntwurf, der wie immer Ihnen gehört: anwenden, wiederholen oderverwerfen. Jede Prüfung kostet einen weiteren Modellaufruf für denKritiker, eine Überarbeitung noch einen."
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
@@ -1106,6 +1116,11 @@ msgstr "Dokumente pro Zug"
 msgid "Done"
 msgstr "Erledigt"
 
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Draft review"
+msgstr "Entwurfsprüfung"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Drafting"
@@ -1916,6 +1931,11 @@ msgstr "An. Ein Host darf dieses Projekt ändern: Er schreibt dieselben Dateien 
 msgid "On. The servers below may be connected. Their tools are searchable only once their tool list has been reviewed."
 msgstr "An. Die Server unten können verbunden werden. Ihre Werkzeuge sind erst durchsuchbar, sobald ihre Werkzeugliste geprüft wurde."
 
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Only when the critic finds something serious. Costs one more model call."
+msgstr "Nur wenn der Kritiker etwas Schwerwiegendes findet. Kostet einenweiteren Modellaufruf."
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "Open a project to manage its hooks."
@@ -2331,6 +2351,11 @@ msgstr "Werkzeugliste prüfen"
 #: apps/desktop/src/components/Settings.tsx
 msgid "Reviews"
 msgstr "Prüfungen"
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Revise a reviewed draft once"
+msgstr "Einen geprüften Entwurf einmal überarbeiten"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx

@@ -188,7 +188,7 @@ export interface Scenario {
   /** The session's model-call bound (agent-harness §2). Absent, the session's default applies. */
   readonly modelCallBound?: number;
   /** The permission mode, its budgets and the other options that belong to it (agent-harness §4). Absent, `ask`. */
-  readonly modeOptions?: Pick<AgentSessionOptions, 'mode' | 'lockAuto' | 'taint' | 'noHuman' | 'budget' | 'sessionBudget' | 'price' | 'beforeAutoApply'>;
+  readonly modeOptions?: Pick<AgentSessionOptions, 'mode' | 'lockAuto' | 'taint' | 'noHuman' | 'budget' | 'sessionBudget' | 'price' | 'beforeAutoApply' | 'draftReview'>;
   /**
    * Wires the coherence review through the scenario's gateway, as the app wires it, so a scenario that asks for a review runs one.
    * Off by default: a wired review adds its schema to every planner call, which other scenarios' token ceilings do not count.

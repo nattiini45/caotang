@@ -767,6 +767,7 @@ button.chip {
   min-height: 0;
 }
 
+/* A quote the critic named, highlighted where it sits in the draft (editor-engine §8's reviewed draft). */
 /* The surface. These are the rules the editor's own stylesheet would have carried. */
 /* Scripts that need more room between lines than the Latin default carry it through the project's content language (i18n.md §5.4). */
 .ProseMirror:lang(ar),

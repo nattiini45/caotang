@@ -288,12 +288,22 @@ msgstr ""
 
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "<0>Review drafts before showing them</0>"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
 msgid "<0>Turn Auto mode off</0>"
 msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "A “never” rule wins over an “ask first” rule, and an “ask first” rule wins over an “allow” rule. Asking first keeps approval cards even in Auto. Allow can skip a native tool’s approval card in Ask mode only when you create the rule here in Settings. Each automatic approval is logged with its rule."
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "A drafted scene can be read before you see it: a critic reads the draft cold against your brief, and the continuity checks run on it. The notes appear with the draft, which is always still yours to apply, retry or discard. Each reviewed draft costs one extra model call for the critic, and a revision one more."
 msgstr ""
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
@@ -1106,6 +1116,11 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Draft review"
+msgstr ""
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Drafting"
@@ -1916,6 +1931,11 @@ msgstr ""
 msgid "On. The servers below may be connected. Their tools are searchable only once their tool list has been reviewed."
 msgstr ""
 
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Only when the critic finds something serious. Costs one more model call."
+msgstr ""
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "Open a project to manage its hooks."
@@ -2330,6 +2350,11 @@ msgstr ""
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Reviews"
+msgstr ""
+
+#. Interpolated values: defaultSteps, defaultTokens, field, max, min
+#: apps/desktop/src/components/AgentModeSettings.tsx
+msgid "Revise a reviewed draft once"
 msgstr ""
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
