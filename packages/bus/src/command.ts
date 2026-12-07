@@ -59,7 +59,7 @@ import type { ScriptSetEpisodeMetaParams, ScriptSetShowMetaParams } from './desc
 import type { RecipeScriptFont, SceneNumbersOption } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
 import type { MacroDraft } from './macro-rules.js';
-import type { SourceAnnotateParams, SourceDeleteParams } from './descriptors-sources.js';
+import type { SourceAnnotateParams, SourceDeleteParams, SourceImportBatchParams, SourceImportParams } from './descriptors-sources.js';
 
 /**
  * §9's closed v0.1 registry, in the order the spec tabulates it.
@@ -205,9 +205,11 @@ export const COMMAND_NAMES = [
   'asset.sweep',
   'asset.relink',
   'asset.storeWorkingCopies',
-  // The source shelf's metadata commands (sources-and-evidence.md §2.4): annotations are created, edited and removed in one
-  // batchable shape, and a source record is deleted with its annotations. Bytes and projections are artifact files; these
-  // params never carry them. Their descriptors are descriptors-sources.ts, the applies the store's (commands-sources.ts).
+  // The source shelf's commands (sources-and-evidence.md §2.4): a staged PDF is imported, annotations are created, edited
+  // and removed in one batchable shape, and a source record is deleted with its annotations. Bytes and projections are artifact
+  // files; these params never carry them. Their descriptors are descriptors-sources.ts, the applies the store's (commands-sources.ts).
+  'source.import',
+  'source.importBatch',
   'source.annotate',
   'source.delete',
   // The comic track's seven commands (comics.md §3.2): a book, its settings, a page's whole value, the optional script link,
@@ -781,6 +783,8 @@ export interface CommandParams {
   'asset.sweep': AssetSweepParams;
   'asset.relink': AssetRelinkParams;
   'asset.storeWorkingCopies': AssetStoreWorkingCopiesParams;
+  'source.import': SourceImportParams;
+  'source.importBatch': SourceImportBatchParams;
   'source.annotate': SourceAnnotateParams;
   'source.delete': SourceDeleteParams;
   'comic.createBook': ComicCreateBookParams;

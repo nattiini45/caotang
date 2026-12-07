@@ -2144,9 +2144,8 @@ export function createProjectCommandRegistry(
     }),
   );
 
-  // The source shelf's metadata commands (sources-and-evidence.md §2.4). Their applies are import-on-use chunks like the import
-  // commit's: a project that never annotates a source does not pay for the batch writer. Import is wired later with the host that
-  // stages and extracts artifact bytes.
+  // The source shelf's commands (sources-and-evidence.md §2.4). Their applies are import-on-use chunks: a project that never reads
+  // a source does not pay for the artifact writer. Its import applies are a composition-root addition until the host stages bytes and extraction.
   for (const name of ['source.annotate', 'source.delete'] as const) {
     (registry[name] as { apply?: CommandApply }).apply = (state, params, context) => import('./commands-sources.js').then((module) => module.apply(name, clock, state as ProjectState, params, context));
   }

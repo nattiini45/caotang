@@ -574,6 +574,8 @@ export { pictureCommandRegistrations } from './commands-pictures.js';
 export { applyAssetTranscribe, type TranscribePage, type TranscribeParams } from './commands-transcription.js';
 export { StagingError, isRetryable } from './asset-staging.js';
 export type { AssetReservation, RetryableAssetStaging } from './asset-staging.js';
+export type { SourceReservation, SourceStaging, StagedSource, StagedSourceExtraction, StagedSourceMetadata } from './source-staging.js';
+export type { ProjectSourcePort } from './commands-sources-import.js';
 export { backfillAssetRecords } from './picture-backfill.js';
 export type { BackfillResult } from './picture-backfill.js';
 export { PictureWriteError, planPictureImport, publishPlan, undoPublished } from './picture-import.js';

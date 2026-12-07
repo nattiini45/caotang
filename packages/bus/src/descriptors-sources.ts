@@ -36,9 +36,34 @@ export type SourceAnnotationOp = SourceAnnotationCreateOp | SourceAnnotationUpda
 export type SourceAnnotateParams = { readonly ops: readonly SourceAnnotationOp[] };
 export type SourceDeleteParams = { readonly sourceId: string; readonly deleteCitations?: boolean };
 
+/** One staged, already-extracted PDF the host is holding. `via` is how the writer gave the file to Caotang. */
+export type SourceImportItemParams = {
+  readonly stagingId: string;
+  readonly fileName: string;
+  readonly via?: 'file' | 'drop' | 'import';
+};
+export type SourceImportParams = SourceImportItemParams;
+export type SourceImportBatchParams = { readonly items: readonly SourceImportItemParams[] };
+
 // The startup half only closes the key set. The lazy apply re-runs the full validator before any write and raises its
 // refusal, so a malformed operation still cannot mutate the shelf; keeping the second half out of this module keeps it lazy.
 const shared = { mutates: 'project', agentRisk: 'write-confirm', undo: 'compensable', asyncApply: true } as const;
+
+const sourceImport: CommandDescriptor<SourceImportParams> = {
+  mutates: 'project',
+  agentRisk: 'write-auto',
+  undo: 'compensable',
+  asyncApply: true,
+  validate: (params) => requireDeclaredParams('source.import', params) as Result<SourceImportParams, CommandError>,
+};
+
+const sourceImportBatch: CommandDescriptor<SourceImportBatchParams> = {
+  mutates: 'project',
+  agentRisk: 'write-auto',
+  undo: 'compensable',
+  asyncApply: true,
+  validate: (params) => requireDeclaredParams('source.importBatch', params) as Result<SourceImportBatchParams, CommandError>,
+};
 
 const sourceAnnotate: CommandDescriptor<SourceAnnotateParams> = {
   ...shared,
@@ -50,4 +75,4 @@ const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
   validate: (params) => requireDeclaredParams('source.delete', params) as Result<SourceDeleteParams, CommandError>,
 };
 
-export const sourceCommands = { sourceAnnotate, sourceDelete } as const;
+export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceDelete } as const;

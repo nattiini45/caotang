@@ -176,6 +176,10 @@ describe('never-exposed commands', () => {
       () => primitiveTool(specFor('hall.apply')),
       // @ts-expect-error removing a hall is the same decision as applying one; the agent cannot remove one either
       () => primitiveTool(specFor('hall.clear')),
+      // @ts-expect-error a source import takes a file the writer chose and staged
+      () => primitiveTool(specFor('source.import')),
+      // @ts-expect-error a source batch import takes files the writer chose and staged
+      () => primitiveTool(specFor('source.importBatch')),
       // @ts-expect-error a source record's deletion is the writer's own destructive decision
       () => primitiveTool(specFor('source.delete')),
       // @ts-expect-error a memory note is the writer's to forget: hard-denied for an agent as a deletion

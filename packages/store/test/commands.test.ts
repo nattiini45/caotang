@@ -1847,8 +1847,8 @@ describe('the bus/store split these applies depend on', () => {
     // The import preview's commit adds `binder.importTree`, which registers only with the asset port: 85 names, 68 implemented.
     // The publish field patch adds `binder.setPublish`, with an apply of the store's own: 86 names, 69 implemented.
     // A hall's starter adds `hall.apply`, and removing one `hall.clear`, each with an apply of the store's own: 89 names, 71 implemented.
-    // The source shelf adds `source.annotate` and `source.delete`, each with an apply of the store's own: 91 names, 73 implemented.
-    expect(Object.keys(registry)).toHaveLength(91);
+    // The source shelf adds `source.annotate` and `source.delete`, each with an apply of the store's own. Its two import commands register only with the source port: 93 names, 73 implemented.
+    expect(Object.keys(registry)).toHaveLength(93);
     expect(implemented).toHaveLength(73);
   });
 });
