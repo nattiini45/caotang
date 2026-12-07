@@ -13,16 +13,17 @@ import { formatCount } from '../i18n/locale.js';
  * limits, the running state with its spend line and Stop, and the morning report once the run ends. Everything
  * the run writes waits in the Review Inbox; nothing here applies it.
  */
-export function OvernightRuns({ agent }: { readonly agent: AgentController }): ReactNode {
+export function OvernightRuns({ agent, headingLevel = 4 }: { readonly agent: AgentController; readonly headingLevel?: 3 | 4 }): ReactNode {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement | null>(null);
   const state = agent.unattendedState();
   const running = state?.running === true;
   const report = state?.report ?? null;
+  const Heading = headingLevel === 3 ? 'h3' : 'h4';
   return (
     <section className="agent-tasks overnight-runs" aria-label={t`Overnight runs`} data-testid="overnight-runs">
-      <h4><Trans>Overnight runs</Trans></h4>
+      <Heading><Trans>Overnight runs</Trans></Heading>
       <p className="agent-tasks-note muted"><Trans>Queued jobs run one at a time with the hard limits you set. Everything they write waits in the Review Inbox; nothing is applied automatically.</Trans></p>
       {running || report !== null ? (
         <div className="overnight-state" data-testid="overnight-state">

@@ -831,7 +831,7 @@ export function AgentPanel({
             headingLevel={sectionHeading}
           />
 
-          <OvernightRuns agent={agent} />
+          <OvernightRuns agent={agent} headingLevel={sectionHeading} />
           <BackgroundTasks agent={agent} tasks={agent.taskViews()} headingLevel={sectionHeading} onOpenFindings={onOpenTaskFindings} focusTask={inboxFocus} onTaskFocused={onInboxFocused} />
 
           {/* In the window it is one line under the turns, its explanation shown with a task's form (#363, companion.css). */}
