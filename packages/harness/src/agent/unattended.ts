@@ -90,3 +90,92 @@ export function unattendedPolicyProblem(policy: UnattendedPolicy): string | unde
   }
   return undefined;
 }
+
+/** How one job ended, as the port reports it. `providerFailure` counts toward the run's pause. */
+export type UnattendedJobOutcome =
+  | { readonly ok: true; readonly report: TurnReport | GoalRun; readonly staged: number; readonly applied: number }
+  | { readonly ok: false; readonly reason: string; readonly providerFailure?: boolean };
+
+/** Runs one job to its end with the staging decider as its session's decider. The desktop wires real sessions; a test wires the mock. */
+export type UnattendedJobRunner = (job: UnattendedJob, decide: ReturnType<typeof stagingDecider>) => Promise<UnattendedJobOutcome>;
+
+export interface UnattendedRunnerOptions {
+  readonly runJob: UnattendedJobRunner;
+  readonly meter: BudgetMeter;
+  readonly now?: () => number;
+  /** The writer's Stop: ends the whole run, not only the current job. */
+  readonly signal?: AbortSignal;
+}
+
+const DEFAULT_PAUSE_AFTER = 3;
+
+/**
+ * Works the jobs one at a time under the shared meter, never in parallel, and assembles the morning report.
+ * A job is not started once the deadline has passed or the meter has stopped; consecutive provider failures
+ * pause the run with everything staged so far kept. The runner never retries a job on its own and never
+ * switches profile or provider.
+ */
+export async function runUnattendedJobs(
+  jobs: readonly UnattendedJob[],
+  policy: UnattendedPolicy,
+  options: UnattendedRunnerOptions,
+): Promise<MorningReport> {
+  const now = options.now ?? (() => Date.now());
+  const startedAt = now();
+  const decide = stagingDecider();
+  const pauseAfter = policy.pauseAfterProviderFailures || DEFAULT_PAUSE_AFTER;
+  const rows: MorningReport['jobs'] = [];
+  let consecutiveProviderFailures = 0;
+  let stop: UnattendedStop | undefined;
+
+  const intentOf = (job: UnattendedJob): string => (job.kind === 'intent' ? job.intent : job.goal.intent ?? 'the goal');
+
+  for (const [index, job] of jobs.entries()) {
+    if (options.signal?.aborted === true) {
+      stop = { reason: 'writer' };
+      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The writer stopped the run.' });
+      break;
+    }
+    if (now() >= policy.limits.deadline) {
+      stop = { reason: 'deadline' };
+      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The deadline passed.' });
+      break;
+    }
+    const meterStop = options.meter.stopped();
+    if (meterStop !== undefined) {
+      stop = meterStop;
+      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The run reached its limit.' });
+      break;
+    }
+    const outcome = await options.runJob(job, decide);
+    if (outcome.ok) {
+      consecutiveProviderFailures = 0;
+      rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: outcome.staged, applied: outcome.applied, result: outcome.report });
+      continue;
+    }
+    if (outcome.providerFailure === true) {
+      consecutiveProviderFailures += 1;
+    } else {
+      consecutiveProviderFailures = 0;
+    }
+    rows.push({ id: job.id, intent: intentOf(job), status: 'failed', staged: 0, applied: 0, reason: outcome.reason });
+    if (consecutiveProviderFailures >= pauseAfter) {
+      stop = { reason: 'provider' };
+      for (const rest of jobs.slice(index + 1)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'paused', staged: 0, applied: 0, reason: `The provider failed ${pauseAfter} times in a row: ${outcome.reason}` });
+      break;
+    }
+    if (policy.onJobFailure === 'stop') {
+      for (const rest of jobs.slice(index + 1)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The run stops on a failed job.' });
+      break;
+    }
+  }
+
+  return {
+    runId: `unattended-${startedAt}`,
+    startedAt,
+    endedAt: now(),
+    ...(stop === undefined ? {} : { stop }),
+    jobs: rows,
+    spend: options.meter.spend(),
+  };
+}

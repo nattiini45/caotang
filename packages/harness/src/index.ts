@@ -246,11 +246,15 @@ export { recoverGoalVerifierCheckpoint, type GoalVerificationResult, type GoalVe
 export { createGoalVerifierPort, GoalVerifierPersistenceError } from './agent/goal-verifier-call.js';
 // Unattended runs (agent-harness §11): the one decider a run nobody watches may have, its job and policy types, and the morning report.
 export {
+  runUnattendedJobs,
   stagingDecider,
   unattendedPolicyProblem,
   type MorningReport,
   type StagedCardItem,
   type UnattendedJob,
+  type UnattendedJobOutcome,
+  type UnattendedJobRunner,
+  type UnattendedRunnerOptions,
   type UnattendedPolicy,
   type UnattendedStop,
 } from './agent/unattended.js';
