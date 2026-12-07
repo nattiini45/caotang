@@ -74,7 +74,10 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
     const capture = (): void => {
       const layer = textLayer.current;
       const selection = globalThis.getSelection();
-      if (layer === null || selection === null || selection.rangeCount === 0 || selection.isCollapsed) { setPassage(null); return; }
+      if (layer === null || selection === null || selection.rangeCount === 0) return;
+      // Opening the passage menu or pressing Highlight can collapse the browser selection before the action runs. A collapsed
+      // selection therefore does not erase the last passage the writer chose; the next non-empty selection outside this layer does.
+      if (selection.isCollapsed) return;
       const range = selection.getRangeAt(0);
       if (!layer.contains(range.commonAncestorContainer)) { setPassage(null); return; }
       const exact = selection.toString().replace(/\s+/gu, ' ').trim().normalize('NFC');
