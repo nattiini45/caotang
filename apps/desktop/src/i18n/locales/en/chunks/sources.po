@@ -58,6 +58,7 @@ msgid "Annotation note"
 msgstr "Annotation note"
 
 #. The Sources inspector. count is a number of annotations or pages.
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceInspector.tsx
@@ -105,7 +106,9 @@ msgstr "Filter sources"
 msgid "Find in source"
 msgstr "Find in source"
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Go to passage"
 msgstr "Go to passage"
@@ -141,7 +144,9 @@ msgstr "Next page"
 msgid "No annotations"
 msgstr "No annotations"
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "No annotations yet."
 msgstr "No annotations yet."
@@ -186,7 +191,9 @@ msgstr "Origin file"
 msgid "Original PDFs stay byte-for-byte on this machine. Nothing is uploaded."
 msgstr "Original PDFs stay byte-for-byte on this machine. Nothing is uploaded."
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Page {number}"
 msgstr "Page {number}"
@@ -257,7 +264,9 @@ msgstr "Separate authors with commas."
 msgid "Separate tags with commas."
 msgstr "Separate tags with commas."
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Source annotations"
 msgstr "Source annotations"
