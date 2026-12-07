@@ -173,6 +173,7 @@ Choose **Sources** above the centre of the window to keep research PDFs beside t
 - **The shelf.** Each source shows its title, authors and year when the PDF carries them, its kind, its pages and its annotations. Search matches words in the title, authors, year, tags and original file name.
 - **The reader.** Choose a source to read it one page at a time. **Previous** and **Next** change the page, and **−** and **+** change the zoom. The page keeps its own text layer, so you can select passages in the PDF as text.
 - **Find in source.** Type a word or phrase and press Enter to go to a page that contains it. The count says how many pages contain it.
+- **Highlights and notes.** Select a passage in the page and choose **Highlight**. If the same words appear more than once, Caotang uses the place you selected; when it cannot tell which one you mean, it asks you to select a longer passage rather than guessing. The annotation list under the reader shows the passage and its page. **Go to passage** returns to its page, **Note** adds or edits a note, **Save note** keeps it, and **Delete** removes the annotation. An empty note is cleared. Each change is one command, so **Undo** can take it back.
 - **A scan.** A PDF without selectable text still opens as pages. Caotang says that it cannot search or quote it; it does not guess text from the image.
 
 ## The timeline
