@@ -31,7 +31,12 @@ import { direction, frameId, minimiseMotion, SnapPreview, useFrameInteractions, 
 
 export { windowsCatalogueReady } from './window-catalogue.js';
 
-const HomeAgent = lazyView(() => import('../../HomeAgentPanel.js').then((module) => ({ default: module.HomeAgentPanel })));
+const HomeAgent = lazyView(async () => {
+  const module = await import('../../HomeAgentPanel.js');
+  // The panel's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.
+  await module.agentCatalogueReady;
+  return { default: module.HomeAgentPanel };
+});
 
 function homeTitle(kind: HomeKind): string {
   return kind === 'agent' ? t`Agent` : t`Projects`;

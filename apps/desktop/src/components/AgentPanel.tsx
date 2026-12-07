@@ -181,6 +181,8 @@ function memoryFor(agent: AgentController): PanelMemory {
   return memory;
 }
 
+export { agentCatalogueReady } from './agent-catalogue.js';
+
 export function AgentPanel({
   session,
   agent,

@@ -1,0 +1,2029 @@
+msgid ""
+msgstr """POT-Creation-Date: 2026-12-07 15:53+0000\n""MIME-Version: 1.0\n""Content-Type: text/plain; charset=utf-8\n""Content-Transfer-Encoding: 8bit\n""X-Generator: @lingui/cli\n""Language: de\n"
+"POT-Creation-Date: 2026-12-07 15:53+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: de\n"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{calls, plural, one {# model call · about {prompt} tokens in, {completion} out} other {# model calls · about {prompt} tokens in, {completion} out}}"
+msgstr "{calls, plural, one {# Modellaufruf · etwa {prompt} Token ein, {completion} aus} other {# Modellaufrufe · etwa {prompt} Token ein, {completion} aus}}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{count, plural, one {# finding} other {# findings}}"
+msgstr "{count, plural, one {# Feststellung} other {# Feststellungen}}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{count, plural, one {Plan only: # step not run} other {Plan only: # steps not run}}"
+msgstr "{count, plural, one {Nur Plan: # Schritt nicht ausgeführt} other {Nur Plan: # Schritte nicht ausgeführt}}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{count} calls · done"
+msgstr "{count} Aufrufe · erledigt"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{count} calls · running"
+msgstr "{count} Aufrufe · läuft"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "{done} of {total} jobs finished. What they wrote waits in the Review Inbox."
+msgstr "\"\"{done} von {total} Aufgaben abgeschlossen. Was sie geschrieben haben, wartet im Prüfungseingang."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{dropped, plural, one {# context item left out} other {# context items left out}}"
+msgstr "{dropped, plural, one {# Kontexteintrag ausgelassen} other {# Kontexteinträge ausgelassen}}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{later, plural, one {Restored to before that turn. # later change was taken back with it.} other {Restored to before that turn. # later changes were taken back with it.}}"
+msgstr "{later, plural, one {Auf den Stand vor diesem Durchlauf zurückgesetzt. # spätere Änderung wurde damit zurückgenommen.} other {Auf den Stand vor diesem Durchlauf zurückgesetzt. # spätere Änderungen wurden damit zurückgenommen.}}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{message} The conversation was not rewound."
+msgstr "{message} Das Gespräch wurde nicht zurückgespult."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{restored} The conversation was rewound too."
+msgstr "{restored} Das Gespräch wurde ebenfalls zurückgespult."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{send} queues it for the next turn, {steer} sends it to this one"
+msgstr "{send} reiht es für den nächsten Zug in die Warteschlange ein, {steer} sendet es an diesen Zug"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "{title} · fork {number}"
+msgstr "{title} · Abzweigung {number}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{tokens} tokens"
+msgstr "{tokens} Token"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{turnCount, plural, one {Rewound - not sent to the model (# turn)} other {Rewound - not sent to the model (# turns)}}"
+msgstr "{turnCount, plural, one {Zurückgespult – nicht an das Modell gesendet (# Durchlauf)} other {Zurückgespult – nicht an das Modell gesendet (# Durchläufe)}}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "{waitingSkills, plural, one {# skill is waiting for you to approve it, so the agent cannot use it yet.} other {# skills are waiting for you to approve them, so the agent cannot use them yet.}}"
+msgstr "{waitingSkills, plural, one {# Skill wartet auf Ihre Genehmigung, daher kann der Agent sie noch nicht verwenden.} other {# Skills warten auf Ihre Genehmigung, daher kann der Agent sie noch nicht verwenden.}}"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "A card is waiting for your decision. Your note: <0><1/></0>"
+msgstr "Eine Karte wartet auf Ihre Entscheidung. Ihre Notiz: <0><1/></0>"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A coherence review"
+msgstr "Eine Kohärenzprüfung"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "A coherence review needs its approved estimate before it can be queued. Run it here, or approve the queue preview."
+msgstr "Eine Kohärenzprüfung braucht ihre freigegebene Schätzung, bevor sie eingereiht werden kann. Starten Sie sie hier oder geben Sie die Vorschau der Einreihung frei."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "A coherence review needs its own approved estimate each time, so this task stays offered when it is due."
+msgstr "Eine Kohärenzprüfung braucht jedes Mal eine eigene genehmigte Schätzung. Diese Aufgabe wird deshalb weiterhin angeboten, wenn sie fällig ist."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A goal cannot run unattended in this build yet."
+msgstr "Ein Ziel kann in diesem Build noch nicht unbeaufsichtigt laufen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "A goal or turn is active. Wait for it to finish."
+msgstr "Ein Ziellauf oder eine Agentenrunde ist aktiv. Warten Sie, bis die Arbeit beendet ist."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "A hook stopped the step"
+msgstr "Ein Hook hat den Schritt angehalten"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "A larger budget does not enlarge this model’s window. Choose a model with a larger window in Settings › Providers, compact the earlier Chat conversation, or start a new session. Send your request again when ready."
+msgstr "Ein höheres Budget vergrößert das Kontextfenster dieses Modells nicht. Wählen Sie unter Einstellungen › Anbieter ein Modell mit größerem Kontextfenster, fassen Sie das frühere Chat-Gespräch zusammen oder beginnen Sie eine neue Sitzung. Senden Sie Ihre Anfrage anschließend erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A model call’s usage was not recorded. Any token, cost or active-time limits are treated as spent."
+msgstr "Die Nutzung eines Modellaufrufs wurde nicht aufgezeichnet. Vorhandene Token-, Kosten- und Aktivzeitlimits gelten als ausgeschöpft."
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "A note while a card waits"
+msgstr "Eine Notiz, während eine Karte wartet"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A read rule now keeps a document this review approved. Approve the queue preview again."
+msgstr "Eine Leseregel hält jetzt ein Dokument zurück, das diese Prüfung freigegeben hat. Geben Sie die Vorschau der Einreihung erneut frei."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A rule now refuses this review: {reason} Approve the queue preview again."
+msgstr "Eine Regel verweigert diese Prüfung jetzt: {reason} Geben Sie die Vorschau der Einreihung erneut frei."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A rule refuses this review: {reason}"
+msgstr "Eine Regel lehnt diese Prüfung ab: {reason}"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A turn in this session could not be read. Keep its run log and try again from Activity."
+msgstr "Ein Durchgang dieser Sitzung konnte nicht gelesen werden. Behalten Sie sein Laufprotokoll und versuchen Sie es unter Aktivität erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A turn is running"
+msgstr "Ein Durchlauf läuft"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A turn is running. Wait for it to end or stop it, then send the command again."
+msgstr "Ein Durchlauf läuft. Warte, bis er endet, oder stoppe ihn. Sende den Befehl dann erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "A turn is running. Wait for it to end, or stop it, then run the macro."
+msgstr "Ein Durchlauf läuft. Warten Sie, bis er endet, oder stoppen Sie ihn, und führen Sie das Makro dann aus."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "About {cost} for this turn, using recorded call costs."
+msgstr "Etwa {cost} für diesen Zug, auf Basis der erfassten Aufrufkosten."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Accept edits"
+msgstr "Änderungen übernehmen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Add a provider"
+msgstr "Anbieter hinzufügen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Add the missing argument to run this command."
+msgstr "Ergänze das fehlende Argument, um diesen Befehl auszuführen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Agent"
+msgstr "Agent"
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "Allow automatic starts"
+msgstr "Automatische Starts erlauben"
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "Allow this task to start by itself?"
+msgstr "Diese Aufgabe automatisch starten lassen?"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Allow write access to the project folder, then retry the folder copy."
+msgstr "Erlauben Sie Schreibzugriff auf den Projektordner und versuchen Sie die Ordnerkopie erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
+msgstr "Eine frühere Zusammenfassung wurde entfernt, weil sich die darin erfassten Austausche geändert haben. Die ursprünglichen Austausche bleiben erhalten. Wählen Sie erneut Zusammenfassen, um eine neue Zusammenfassung zu erstellen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Another agent action is active. Wait for it to finish, then try again."
+msgstr "Eine andere Agent-Aktion ist aktiv. Warten Sie, bis sie beendet ist, und versuchen Sie es erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Another turn started. Open the restore confirmation again."
+msgstr "Ein anderer Durchlauf wurde gestartet. Öffnen Sie die Bestätigung der Wiederherstellung erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Answered"
+msgstr "Beantwortet"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "App settings are unavailable. The folder copy was not enabled."
+msgstr "Die App-Einstellungen sind nicht verfügbar. Die Ordnerkopie wurde nicht aktiviert."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Applied"
+msgstr "Angewendet"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Apply write-auto steps (metadata and notes) without review — drafts of prose still wait for review"
+msgstr "\"\"Write-auto-Schritte (Metadaten und Notizen) ohne Prüfung anwenden — Prosanentwürfe warten weiterhin auf Prüfung"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Argument"
+msgstr "Argument"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Arguments"
+msgstr "Argumente"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Ask"
+msgstr "Fragen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Ask it to draft a scene, fill the synopses of a chapter, or check the manuscript for continuity. It proposes each change first, and nothing is written until you approve it."
+msgstr "Bitten Sie ihn, eine Szene zu entwerfen, die Zusammenfassungen eines Kapitels auszufüllen oder das Manuskript auf Kontinuität zu prüfen. Er schlägt jede Änderung zuerst vor, und es wird nichts geschrieben, bis Sie sie genehmigen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Ask the agent to draft, fill, or check something, or type / for commands"
+msgstr "Bitten Sie den Agenten, etwas zu entwerfen, zu füllen oder zu prüfen, oder tippen Sie / für Befehle"
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "Asks before it changes anything"
+msgstr "Fragt vor jeder Änderung"
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "At most {calls} model calls per run. A lower limit in Settings still applies."
+msgstr "Höchstens {calls} Modellaufrufe pro Durchlauf. Eine niedrigere Grenze in den Einstellungen gilt weiterhin."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "At most this many tokens"
+msgstr "Höchstens so viele Token"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Attached resource"
+msgstr "Angehängte Ressource"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Auto"
+msgstr "Auto"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Auto is turned off in Settings › Agent."
+msgstr "Auto ist in Einstellungen › Agent ausgeschaltet."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Auto-approved"
+msgstr "Automatisch genehmigt"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "Background tasks need a browser feature this one does not have, so this plan can only run now."
+msgstr "Hintergrundaufgaben benötigen eine Browser-Funktion, die dieser nicht hat, daher kann dieser Plan nur jetzt ausgeführt werden."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Brief"
+msgstr "Kurzinfo"
+
+#. Interpolated values: calls
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "Cancel"
+msgstr "Abbrechen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+#: apps/desktop/src/app/task-queue.ts
+msgid "Cancelled before it started."
+msgstr "Vor dem Start abgebrochen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "characters {from}–{to}, {similarity}% alike"
+msgstr "Figuren {from}–{to}, {similarity} % gleich"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Checkpoint · restore to before this turn"
+msgstr "Sicherungspunkt · auf den Stand vor diesem Durchlauf zurücksetzen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Choose a provider in Settings, then run /context again. No request was sent."
+msgstr "Wählen Sie in den Einstellungen einen Anbieter und führen Sie /context erneut aus. Es wurde keine Anfrage gesendet."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgctxt "agent window"
+msgid "Close"
+msgstr "Schließen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Close the agent ({shortcut}). A running turn keeps working."
+msgstr "Agent schließen ({shortcut}). Ein laufender Durchlauf arbeitet weiter."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Coherence review: {scope}"
+msgstr "Kohärenzprüfung: {scope}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Command result"
+msgstr "Befehlsergebnis"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Commands that start or restore a turn run between turns. Wait for this one to end or stop it, then send the line again."
+msgstr "Befehle, die einen Durchlauf starten oder wiederherstellen, laufen zwischen den Durchläufen. Warten Sie, bis dieser endet, oder stoppen Sie ihn, und senden Sie die Zeile dann erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Compact Chat conversation"
+msgstr "Chat-Gespräch zusammenfassen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Compact earlier conversation turns."
+msgstr "Frühere Austausche im Gespräch zusammenfassen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Compact earlier conversation turns. Focus: {focus}"
+msgstr "Frühere Austausche im Gespräch zusammenfassen. Schwerpunkt: {focus}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Compact makes a separate Background request within your current limits. It does not retry the stopped request or change the manuscript."
+msgstr "Beim Zusammenfassen wird eine eigene Anfrage an den Hintergrundanbieter innerhalb Ihrer aktuellen Grenzen gesendet. Die gestoppte Anfrage wird nicht wiederholt und das Manuskript bleibt unverändert."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Connect a provider in Settings before starting a goal."
+msgstr "Verbinden Sie in den Einstellungen einen Anbieter, bevor Sie ein Ziel starten."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Context choices"
+msgstr "Kontextauswahl"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Context choices for the next request"
+msgstr "Kontextauswahl für die nächste Anfrage"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Context preview is unavailable."
+msgstr "Die Kontextvorschau ist nicht verfügbar."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Conversation compaction"
+msgstr "Gesprächszusammenfassung"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Conversation rewound. The agent no longer sees that turn or the ones after it."
+msgstr "Unterhaltung zurückgespult. Der Agent sieht diesen Durchlauf und die folgenden nicht mehr."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Current request context"
+msgstr "Kontext der aktuellen Anfrage"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Demo intents"
+msgstr "Demo-Intentionen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Dismiss"
+msgstr "Zurückweisen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Done"
+msgstr "Erledigt"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Draft the missing scene in chapter 4"
+msgstr "Entwirf die fehlende Szene in Kapitel 4"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Each job runs in turn, unattended. Cards it would write are staged for your review in the Inbox — nothing is applied. The run ends at its deadline or its spending limit, whichever comes first."
+msgstr "\"\"Jede Aufgabe läuft der Reihe nach, unbeaufsichtigt. Karten, die sie schreiben würde, werden im Eingang zur Prüfung vorgemerkt — nichts wird angewendet. Der Lauf endet an seiner Zeitgrenze oder seiner Kostengrenze, je nachdem, was zuerst eintritt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Earlier conversation summarised. Read or edit the summary above."
+msgstr "Das frühere Gespräch wurde zusammengefasst. Oben können Sie die Zusammenfassung lesen oder bearbeiten."
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Edit"
+msgstr "Bearbeiten"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Edit queued message {number}"
+msgstr "Wartende Nachricht {number} bearbeiten"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "External resources for the next request"
+msgstr "Externe Ressourcen für die nächste Anfrage"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Failed"
+msgstr "Fehlgeschlagen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason}"
+msgstr "fehlgeschlagen: {reason}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Findings"
+msgstr "Feststellungen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "finished: {staged} staged for review"
+msgstr "abgeschlossen: {staged} zur Prüfung vorgemerkt"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Focus a document and select saved text in the editor, then send the command again."
+msgstr "Öffne ein Dokument und wähle gespeicherten Text im Editor aus. Sende den Befehl dann erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "For the next request"
+msgstr "Für die nächste Anfrage"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Fork from here"
+msgstr "Ab hier abzweigen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "From an earlier visit"
+msgstr "Von einem früheren Besuch"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Goal"
+msgstr "Ziel"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Goal runs need Web Locks to prevent two tabs from running the same goal."
+msgstr "Zielläufe benötigen Web Locks, damit nicht zwei Tabs dasselbe Ziel ausführen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Hide the agent"
+msgstr "Den Agenten ausblenden"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Interrupted agent runs could not be checked: {reason}"
+msgstr "Unterbrochene Agentenläufe konnten nicht geprüft werden: {reason}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "It also takes back these later changes, oldest first:"
+msgstr "Es macht auch diese späteren Änderungen rückgängig, die ältesten zuerst:"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Jobs, one per line"
+msgstr "Aufgaben, eine pro Zeile"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Keep waiting"
+msgstr "Weiter warten"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Keeps the conversation; the agent is told the changes are gone."
+msgstr "Das Gespräch bleibt erhalten; der Agent erfährt, dass die Änderungen zurückgenommen wurden."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Later changes"
+msgstr "Spätere Änderungen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Left out of {title} to fit the budget: {key}"
+msgstr "Aus {title} ausgelassen, um das Budget einzuhalten: {key}"
+
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "Loading the agent…"
+msgstr "Der Agent wird geladen…"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Loading the context preview…"
+msgstr "Die Kontextvorschau wird geladen…"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Loading the goal form…"
+msgstr "Zielformular wird geladen…"
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "May not change anything"
+msgstr "Darf nichts ändern"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Messages from {serverName}, not written by you"
+msgstr "Nachrichten von {serverName}, nicht von Ihnen geschrieben"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Mode"
+msgstr "Modus"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Mode: {modeKey, select, planOnly {Plan only} ask {Ask} acceptEdits {Accept edits} auto {Auto} other {Ask}}. It applies from the next card."
+msgstr "Modus: {modeKey, select, planOnly {Nur planen} ask {Fragen} acceptEdits {Änderungen akzeptieren} auto {Auto} other {Fragen}}. Er gilt ab der nächsten Karte."
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing the plan, schedule, permission or cap requires a new allowance."
+msgstr "Modellaufrufe senden Projektkontext an Ihren konfigurierten Anbieter und können Kosten verursachen. Die Aufrufgrenze ist keine Kostengrenze. Änderungen am Plan, Zeitplan, an der Berechtigung oder Grenze brauchen eine neue Erlaubnis."
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Move queued message {number} down"
+msgstr "Wartende Nachricht {number} nach unten verschieben"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Move queued message {number} up"
+msgstr "Wartende Nachricht {number} nach oben verschieben"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Needs your input"
+msgstr "Benötigt Ihre Eingabe"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "New session"
+msgstr "Neue Sitzung"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Next steps"
+msgstr "Nächste Schritte"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "No active planner request is available yet."
+msgstr "Es ist noch keine aktive Planungsanfrage verfügbar."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "No findings file is open for this project, so the review cannot publish."
+msgstr "Für dieses Projekt ist keine Feststellungsdatei geöffnet, daher kann die Prüfung nicht veröffentlicht werden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "No findings file is open for this project."
+msgstr "Für dieses Projekt ist keine Feststellungsdatei geöffnet."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "No project folder is attached. Save or open this project in its folder first."
+msgstr "Es ist kein Projektordner verbunden. Speichern oder öffnen Sie dieses Projekt zuerst in seinem Ordner."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "No provider"
+msgstr "Kein Provider"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "No provider is active. Add one in Settings > Providers to use the agent."
+msgstr "Es ist kein Provider aktiv. Fügen Sie unter Einstellungen > Provider einen hinzu, um den Agenten zu nutzen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "No readable documents are in this review's scope. Widen the scope, or check the read rules."
+msgstr "Im Umfang dieser Prüfung gibt es keine lesbaren Dokumente. Erweitern Sie den Umfang oder prüfen Sie die Leseregeln."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "No request was sent to work this out."
+msgstr "Für diese Berechnung wurde keine Anfrage gesendet."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "No step of this plan needs a model call."
+msgstr "Kein Schritt dieses Plans benötigt einen Modellaufruf."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "not run: {reason}"
+msgstr "nicht gelaufen: {reason}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Not sent in this estimate"
+msgstr "In dieser Schätzung nicht gesendet"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Note not read in time"
+msgstr "Notiz nicht rechtzeitig gelesen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Note sent. The agent reads it at its next step."
+msgstr "Notiz gesendet. Der Agent liest sie bei seinem nächsten Schritt."
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Note, read after your decision:"
+msgstr "Notiz, nach Ihrer Entscheidung gelesen:"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Note, read at the next step:"
+msgstr "Notiz, beim nächsten Schritt gelesen:"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Notes"
+msgstr "Notizen"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Notes sent to the agent"
+msgstr "Notizen an den Agenten gesendet"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Notes you sent during this turn"
+msgstr "Notizen, die Sie während dieses Zugs gesendet haben"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Older tool results cleared to fit the model window"
+msgstr "Ältere Werkzeugergebnisse für das Kontextfenster des Modells entfernt"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Only a plan can stage its results in the Inbox."
+msgstr "Nur ein Plan kann seine Ergebnisse im Posteingang zur Prüfung bereitstellen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Only a saved, settled turn can be forked."
+msgstr "Nur ein gespeicherter, abgeschlossener Durchgang kann abgezweigt werden."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Open provider settings"
+msgstr "Anbietereinstellungen öffnen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Optional context left out"
+msgstr "Optionaler Kontext weggelassen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "or at most this cost in USD"
+msgstr "oder höchstens diese Kosten in USD"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Overnight run finished"
+msgstr "Nachtlauf abgeschlossen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Overnight runs"
+msgstr "Nachtläufe"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "paused: {reason}"
+msgstr "pausiert: {reason}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Pinned"
+msgstr "Angeheftet"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Pins and leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
+msgstr "Anheften und Weglassen betreffen nur optionalen Kontext. Erforderliche Eingaben für Werkzeuge, der Gesprächsverlauf und Leseberechtigungen bleiben unverändert."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Pins and leave-outs stay with this request when it runs in the background."
+msgstr "Angeheftete und ausgelassene Inhalte bleiben mit dieser Anfrage verknüpft, auch wenn sie im Hintergrund ausgeführt wird."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Plan only"
+msgstr "Nur Plan"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Plan only mode does not run reviews. Switch to Ask, then queue the review again."
+msgstr "Der Modus „Nur Plan“ führt keine Prüfungen aus. Wechseln Sie zu „Fragen“ und reihen Sie die Prüfung dann erneut ein."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Plan only mode does not run reviews. Switch to Ask, then queue the review."
+msgstr "Der Modus „Nur Plan“ führt keine Prüfungen aus. Wechseln Sie zu „Fragen“ und reihen Sie die Prüfung dann ein."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Plan, not run"
+msgstr "Plan, nicht ausgeführt"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Progress of {name}"
+msgstr "Fortschritt von {name}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Project first; the conversation is rewound only if that works."
+msgstr "Zuerst das Projekt; das Gespräch wird nur zurückgesetzt, wenn das gelingt."
+
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "Provider setup"
+msgstr "Provider-Einrichtung"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Provider: {provider}"
+msgstr "Provider: {provider}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Queue"
+msgstr "Warteschlange"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Queue as next turn"
+msgstr "Als nächster Zug einreihen"
+
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+#: apps/desktop/src/app/task-queue.ts
+msgid "Queue one coherence review at a time. Split this plan into one review per task."
+msgstr "Jeweils nur eine Kohärenzprüfung kann eingereiht werden. Teilen Sie diesen Plan in eine Prüfung pro Aufgabe auf."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Queued jobs run one at a time with the hard limits you set. Everything they write waits in the Review Inbox; nothing is applied automatically."
+msgstr "\"\"Aufgaben in der Warteschlange laufen eine nach der anderen mit den harten Grenzen, die du setzt. Alles, was sie schreiben, wartet im Prüfungseingang; nichts wird automatisch angewendet."
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Queued messages"
+msgstr "Eingereihte Nachrichten"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Queued. {count} {waiting, plural, one {message} other {messages}} waiting."
+msgstr "Eingereiht. {count} {waiting, plural, one {Nachricht} other {Nachrichten}} wartend."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Ran on <0/>"
+msgstr "Lief am <0/>"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Read and approve this skill in Skills, then send the command again."
+msgstr "Lies und genehmige diesen Skill unter Skills. Sende den Befehl dann erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Read the messages in full before sending them. Nothing has been sent."
+msgstr "Lesen Sie die Nachrichten vollständig, bevor Sie sie senden. Es wurde nichts gesendet."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Reading resource"
+msgstr "Ressource wird gelesen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Reading the connected-server prompt…"
+msgstr "Prompt des verbundenen Servers wird gelesen…"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Remove"
+msgstr "Entfernen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Remove context choice {name} ({id})"
+msgstr "Kontextauswahl {name} entfernen ({id})"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Remove external resource {name}"
+msgstr "Externe Ressource {name} entfernen"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Remove queued message {number}"
+msgstr "Eingereihte Nachricht {number} entfernen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Report"
+msgstr "Bericht"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Resource not attached"
+msgstr "Ressource nicht angehängt"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore both"
+msgstr "Beides wiederherstellen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore only this step (keep your later edits)"
+msgstr "Nur diesen Schritt wiederherstellen (spätere Bearbeitungen behalten)"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore only this turn (keep your later edits)"
+msgstr "Nur diesen Durchlauf wiederherstellen (spätere Bearbeitungen behalten)"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore project to before this step"
+msgstr "Projekt auf den Stand vor diesem Schritt zurücksetzen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore project to before this turn"
+msgstr "Projekt auf den Stand vor diesem Durchgang zurücksetzen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore the project and rewind the conversation?"
+msgstr "Projekt wiederherstellen und die Unterhaltung zurückspulen?"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore to before this step?"
+msgstr "Stand vor diesem Schritt wiederherstellen?"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore to before this turn"
+msgstr "Stand vor diesem Durchlauf wiederherstellen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore to before this turn?"
+msgstr "Stand vor diesem Durchlauf wiederherstellen?"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restore would also take back these later changes, oldest first:"
+msgstr "Die Wiederherstellung würde auch diese späteren Änderungen zurücknehmen, die älteste zuerst:"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restored from step {step}: the steps before it are still in the project."
+msgstr "Ab Schritt {step} wiederhergestellt: Die Schritte davor sind noch im Projekt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restored to before {what}. Your {kept, plural, one {# later change was} other {# later changes were}} kept."
+msgstr "Zustand vor {what} wiederhergestellt. Ihre {kept, plural, one {# spätere Änderung wurde} other {# späteren Änderungen wurden}} behalten."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restored to before that step."
+msgstr "Zustand vor jenem Schritt wiederhergestellt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restored to before that step. {later, plural, one {# later change was} other {# later changes were}} taken back with it."
+msgstr "Zustand vor jenem Schritt wiederhergestellt. {later, plural, one {# spätere Änderung wurde} other {# spätere Änderungen wurden}} mit zurückgenommen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Restored to before that turn."
+msgstr "Stand vor jenem Durchlauf wiederhergestellt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Result"
+msgstr "Ergebnis"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Resuming the run."
+msgstr "Der Lauf wird fortgesetzt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Review skills"
+msgstr "Skills prüfen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Rewind conversation to before this turn"
+msgstr "Gespräch auf den Stand vor diesem Durchgang zurücksetzen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Rewind options for step {step}"
+msgstr "Rückspul-Optionen für Schritt {step}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Rewound the conversation to before that turn. The project was not changed."
+msgstr "Das Gespräch wurde auf den Stand vor jenem Zug zurückgespult. Das Projekt wurde nicht geändert."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Rewound turns"
+msgstr "Zurückgespulte Durchläufe"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Run /context again to retry. No request was sent."
+msgstr "Führen Sie /context erneut aus, um es noch einmal zu versuchen. Es wurde keine Anfrage gesendet."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Run command"
+msgstr "Befehl ausführen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Run jobs overnight"
+msgstr "Aufgaben über Nacht laufen lassen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Run jobs overnight…"
+msgstr "Aufgaben über Nacht laufen lassen …"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Run log discarded. What the agent wrote stays in the project."
+msgstr "Laufprotokoll verworfen. Was der Agent geschrieben hat, bleibt im Projekt."
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Run the queue"
+msgstr "Warteschlange abarbeiten"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Run the selected connected-server prompt."
+msgstr "Den ausgewählten Prompt des verbundenen Servers ausführen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Running"
+msgstr "Läuft"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Running job {done} of {total}."
+msgstr "Aufgabe {done} von {total} läuft."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Save or open this project in a folder and allow write access first."
+msgstr "Speichern oder öffnen Sie dieses Projekt zuerst in einem Ordner und erlauben Sie Schreibzugriff."
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "Saving…"
+msgstr "Speichern…"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Send"
+msgstr "Senden"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Send these messages"
+msgstr "Diese Nachrichten senden"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Send with Cancel"
+msgstr "Mit „Abbrechen“ senden"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Session opened. The manuscript has not changed."
+msgstr "Sitzung geöffnet. Das Manuskript wurde nicht geändert."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Sessions could not be loaded: {reason}. Your saved conversations have not been changed. Try again."
+msgstr "Die Sitzungen konnten nicht geladen werden: {reason}. Ihre gespeicherten Gespräche wurden nicht geändert. Versuchen Sie es erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Set up a goal run"
+msgstr "Einen Ziellauf einrichten"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Spending so far is counted against the run's limits."
+msgstr "Die bisherigen Kosten werden auf die Grenzen des Laufs angerechnet."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Spent: {tokens} tokens"
+msgstr "Verbraucht: {tokens} Token"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Spent: {tokens} tokens · ${cost}"
+msgstr "Verbraucht: {tokens} Token · {cost} $"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Start a new session"
+msgstr "Neue Sitzung beginnen"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Start the run"
+msgstr "Lauf starten"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Starting…"
+msgstr "Startet …"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Starts a new conversation through this turn. The manuscript stays as it is now."
+msgstr "Beginnt ein neues Gespräch einschließlich dieses Durchgangs. Das Manuskript bleibt auf seinem jetzigen Stand."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Starts from: <0/>"
+msgstr "Beginnt bei: <0/>"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Steer"
+msgstr "Steuern"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Steer now"
+msgstr "Jetzt steuern"
+
+#. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
+#: apps/desktop/src/components/AgentQueue.tsx
+msgid "Steer now with queued message {number}"
+msgstr "Jetzt mit wartender Nachricht {number} steuern"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Stop"
+msgstr "Stopp"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Stop by"
+msgstr "Spätestens bis"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Stop the run"
+msgstr "Lauf stoppen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Stop the turn ({shortcut} with the Intent box empty)"
+msgstr "Durchlauf stoppen ({shortcut}, wenn das Intent-Feld leer ist)"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Stop the whole goal ({shortcut} with the Intent box empty)"
+msgstr "Das ganze Ziel stoppen ({shortcut} bei leerem Auftragsfeld)"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Stopped by you"
+msgstr "Von Ihnen gestoppt"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Stopped by you."
+msgstr "Von Ihnen gestoppt."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Stopped by you. The next queued message runs now."
+msgstr "Von Ihnen gestoppt. Die nächste wartende Nachricht läuft jetzt."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Stopping the turn."
+msgstr "Der Durchlauf wird gestoppt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Stopping…"
+msgstr "Stoppen…"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Summarising earlier conversation with Background…"
+msgstr "Das frühere Gespräch wird vom Hintergrundanbieter zusammengefasst…"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Summary changed locally. No provider call was made."
+msgstr "Zusammenfassung lokal geändert. Es wurde kein Anbieter aufgerufen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Switch to Ask and run this plan"
+msgstr "Zu Ask wechseln und diesen Plan ausführen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Taken back"
+msgstr "Zurückgenommen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Takes back this step and the ones after it. The steps before it stay."
+msgstr "Nimmt diesen Schritt und die danach zurück. Die Schritte davor bleiben."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Tell me with a notification when the run ends"
+msgstr "Mit einer Benachrichtigung melden, wenn der Lauf endet"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That card is no longer waiting for a decision, so nothing was sent."
+msgstr "Diese Karte wartet nicht mehr auf eine Entscheidung, daher wurde nichts gesendet."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That goal can no longer be resumed."
+msgstr "Dieses Ziel kann nicht mehr fortgesetzt werden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That goal’s conversation is no longer saved. Discard the goal record."
+msgstr "Die Unterhaltung dieses Ziels ist nicht mehr gespeichert. Verwerfen Sie den Zieldatensatz."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That macro is not in the project any more."
+msgstr "Dieses Makro ist nicht mehr im Projekt."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That plan offer is no longer held. Ask for the plan again."
+msgstr "Dieses Planangebot wird nicht mehr bereitgehalten. Fragen Sie erneut nach dem Plan."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That review preview is no longer held. Approve the queue preview again."
+msgstr "Diese Prüfungsvorschau wird nicht mehr vorgehalten. Geben Sie die Vorschau der Einreihung erneut frei."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That run can no longer be resumed."
+msgstr "Dieser Lauf kann nicht mehr fortgesetzt werden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That run is no longer in this project."
+msgstr "Dieser Durchlauf gehört nicht mehr zu diesem Projekt."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That session is no longer available."
+msgstr "Diese Sitzung ist nicht mehr verfügbar."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "that step"
+msgstr "jener Schritt"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That task is no longer ready to review."
+msgstr "Diese Aufgabe ist nicht mehr prüfbereit."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "that turn"
+msgstr "jener Zug"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "That turn wrote nothing, so there is nothing to restore."
+msgstr "Dieser Durchlauf hat nichts geschrieben, daher gibt es nichts wiederherzustellen."
+
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "The agent could not be loaded."
+msgstr "Der Agent konnte nicht geladen werden."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The agent could not be started: {error}"
+msgstr "Der Agent konnte nicht gestartet werden: {error}"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The agent could not be started."
+msgstr "Der Agent konnte nicht gestartet werden."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The agent forgets this turn and the ones after it. The project is not changed."
+msgstr "Der Agent vergisst diesen und die folgenden Durchgänge. Das Projekt wird nicht geändert."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The agent gave no notes."
+msgstr "Der Agent hat keine Notizen geliefert."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The agent has not run yet"
+msgstr "Der Agent wurde noch nicht ausgeführt"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The agent is loading."
+msgstr "Der Agent wird geladen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The agent is stopping."
+msgstr "Der Agent wird gestoppt."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The agent is working on another turn. Open this task when it has finished."
+msgstr "Der Agent arbeitet an einem anderen Durchlauf. Öffnen Sie diese Aufgabe, wenn er fertig ist."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The agent is working on another turn. Resume the goal when it has finished."
+msgstr "Der Agent arbeitet an einem anderen Durchlauf. Setzen Sie das Ziel fort, wenn er fertig ist."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The agent is working on another turn. Resume the run when it has finished."
+msgstr "Der Agent arbeitet an einem anderen Durchlauf. Setzen Sie den Lauf fort, wenn er fertig ist."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The agent is working on another turn. Start the goal when it has finished."
+msgstr "Der Agent arbeitet an einem anderen Durchlauf. Starten Sie das Ziel, wenn er fertig ist."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The agent then forgets this turn and the ones after it."
+msgstr "Der Agent vergisst dann diesen Durchlauf und die folgenden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "the agent’s drafts"
+msgstr "die Entwürfe des Agents"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The attached project folder changed. Enable copying for the new folder explicitly."
+msgstr "Der verbundene Projektordner hat sich geändert. Aktivieren Sie Kopien für den neuen Ordner ausdrücklich."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The Background route changed since this review was approved. Approve the queue preview again."
+msgstr "Die Hintergrundroute hat sich seit der Freigabe dieser Prüfung geändert. Geben Sie die Vorschau der Einreihung erneut frei."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The call allowance could not be saved, so no model request was sent. Try again after checking browser storage."
+msgstr "Das Aufrufkontingent konnte nicht gespeichert werden. Deshalb wurde keine Modellanfrage gesendet. Prüfen Sie den Browserspeicher und versuchen Sie es erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The call records remain. The model can call the tools again if it needs their results."
+msgstr "Die Aufrufe bleiben protokolliert. Das Modell kann die Werkzeuge erneut aufrufen, wenn es ihre Ergebnisse benötigt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The change did not check out"
+msgstr "Die Änderung hat die Prüfung nicht bestanden"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The context choices could not be kept. Run this plan here, or send the request again."
+msgstr "Die Kontextauswahl konnte nicht beibehalten werden. Führen Sie diesen Plan hier aus oder senden Sie die Anfrage erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The context preview could not load."
+msgstr "Die Kontextvorschau konnte nicht geladen werden."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The context preview could not load. Edit the request to try again."
+msgstr "Die Kontextvorschau konnte nicht geladen werden. Bearbeiten Sie die Anfrage, um es erneut zu versuchen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The conversation change could not be saved: {reason}. Keep this tab open and try again."
+msgstr "Die Gesprächsänderung konnte nicht gespeichert werden: {reason}. Lassen Sie diesen Tab geöffnet und versuchen Sie es erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The conversation could not be rewound: a turn is running."
+msgstr "Das Gespräch konnte nicht zurückgespult werden: Ein Zug läuft."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The conversation could not be rewound: that turn is no longer available to rewind."
+msgstr "Das Gespräch konnte nicht zurückgespult werden: Jener Zug steht zum Zurückspulen nicht mehr zur Verfügung."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The conversation could not be saved: {reason}. Keep this tab open and try again."
+msgstr "Das Gespräch konnte nicht gespeichert werden: {reason}. Lassen Sie diesen Tab geöffnet und versuchen Sie es erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The conversation could not be saved: {reason}. The run log is still available in Activity. Try again before closing this project."
+msgstr "Das Gespräch konnte nicht gespeichert werden: {reason}. Das Laufprotokoll ist weiterhin unter Aktivität verfügbar. Versuchen Sie es erneut, bevor Sie dieses Projekt schließen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The earlier summary was restored with the conversation markers."
+msgstr "Die frühere Zusammenfassung wurde mit den Gesprächsmarkierungen wiederhergestellt."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The findings file is read-only, so a review cannot publish to it."
+msgstr "Die Feststellungsdatei ist schreibgeschützt, daher kann eine Prüfung nicht darin veröffentlicht werden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The findings file is read-only, so the review cannot publish to it."
+msgstr "Die Feststellungsdatei ist schreibgeschützt, daher kann die Prüfung nicht darin veröffentlicht werden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The folder copy could not be written: {reason}. The browser’s run log is safe. Check folder access, then retry."
+msgstr "Die Ordnerkopie konnte nicht geschrieben werden: {reason}. Das Durchlaufprotokoll im Browser ist sicher. Prüfen Sie den Ordnerzugriff und versuchen Sie es erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The goal could not be resumed: {reason}"
+msgstr "Das Ziel konnte nicht fortgesetzt werden: {reason}"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The goal could not be saved, so it was not started: {reason}"
+msgstr "Das Ziel konnte nicht gespeichert werden und wurde deshalb nicht gestartet: {reason}"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The goal iteration already completed an MCP action. Discard the goal record rather than repeating it."
+msgstr "In diesem Zieldurchlauf wurde bereits eine MCP-Aktion abgeschlossen. Verwerfen Sie den Zieldatensatz, statt die Aktion zu wiederholen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The goal stopped unexpectedly: {error}"
+msgstr "Der Ziellauf wurde unerwartet beendet: {error}"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The goal was stopped."
+msgstr "Das Ziel wurde gestoppt."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The goal’s conversation could not be checked. Reopen the project to try again, or discard the goal record."
+msgstr "Die Unterhaltung dieses Ziels konnte nicht geprüft werden. Öffnen Sie das Projekt erneut, um es noch einmal zu versuchen, oder verwerfen Sie den Zieldatensatz."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The goal’s interruption could not be saved. Reopen the project to try again, or discard the goal record."
+msgstr "Die Unterbrechung dieses Ziels konnte nicht gespeichert werden. Öffnen Sie das Projekt erneut, um es noch einmal zu versuchen, oder verwerfen Sie den Zieldatensatz."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The Intent box holds your draft. The rewound instruction was:"
+msgstr "Das Intent-Feld hält Ihren Entwurf. Die zurückgespulte Anweisung war:"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "the job failed"
+msgstr "die Aufgabe ist fehlgeschlagen"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The last turn stopped on a question. Answer it or choose Run the queue."
+msgstr "Der letzte Zug endete an einer Frage. Beantworten Sie sie oder wählen Sie „Warteschlange ausführen“."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The model call failed: {error}"
+msgstr "Der Modell-Aufruf ist fehlgeschlagen: {error}"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The model returned nothing for this step."
+msgstr "Das Modell hat für diesen Schritt nichts zurückgegeben."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The next request would send about {tokens} tokens"
+msgstr "Die nächste Anfrage würde etwa {tokens} Token senden"
+
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The project closed before the review could continue."
+msgstr "Das Projekt wurde geschlossen, bevor die Prüfung fortgesetzt werden konnte."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The project closed before the review could start."
+msgstr "Das Projekt wurde geschlossen, bevor die Prüfung starten konnte."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The project is not open here, so the plan can only run now."
+msgstr "Das Projekt ist hier nicht geöffnet, daher kann der Plan nur jetzt ausgeführt werden."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The project is not open here, so the run can only start when it is."
+msgstr "\"\"Das Projekt ist hier nicht geöffnet; der Lauf kann erst starten, wenn es geöffnet ist."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The project was restored to before this run. Conversation and recorded spend were kept."
+msgstr "Das Projekt wurde auf den Stand vor diesem Durchlauf zurückgesetzt. Gespräch und erfasster Verbrauch blieben erhalten."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The project was restored, but a turn is running, so the conversation was not rewound."
+msgstr "Das Projekt wurde wiederhergestellt, aber ein Durchlauf läuft, daher wurde die Unterhaltung nicht zurückgespult."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The project was restored, but that turn is no longer in this session’s conversation, so nothing was rewound."
+msgstr "Das Projekt wurde wiederhergestellt, aber dieser Durchlauf ist nicht mehr in der Unterhaltung dieser Sitzung, daher wurde nichts zurückgespult."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The project’s images could not be listed again ({reason}), so the export was not applied. Approve it again to try once more."
+msgstr "Die Bilder des Projekts konnten nicht erneut aufgelistet werden ({reason}), daher wurde der Export nicht angewendet. Genehmigen Sie ihn erneut, um es noch einmal zu versuchen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The project’s images could not be listed again ({reason}). The turn was stopped, so nothing was exported."
+msgstr "Die Bilder des Projekts konnten nicht erneut aufgelistet werden ({reason}). Der Durchlauf wurde gestoppt, deshalb wurde nichts exportiert."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The project’s images could not be listed again, so this export was not applied automatically. Approve it to try again."
+msgstr "Die Bilder des Projekts konnten nicht erneut aufgelistet werden, daher wurde dieser Export nicht automatisch angewendet. Genehmigen Sie ihn, um es erneut zu versuchen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The prompt was not run. Review the server in Settings › MCP, then try again."
+msgstr "Der Prompt wurde nicht ausgeführt. Prüfe den Server unter Einstellungen › MCP und versuche es erneut."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The provider failed repeatedly, so the run paused."
+msgstr "Der Anbieter ist wiederholt fehlgeschlagen, also pausierte der Lauf."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The restore could not finish: {reason}. Check the project’s save status before trying again."
+msgstr "Die Wiederherstellung konnte nicht abgeschlossen werden: {reason}. Prüfen Sie den Speicherstatus des Projekts, bevor Sie es erneut versuchen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The restore point could not be prepared: {reason}. Nothing was restored. Try again after saving the project."
+msgstr "Der Wiederherstellungspunkt konnte nicht vorbereitet werden: {reason}. Es wurde nichts wiederhergestellt. Speichern Sie das Projekt und versuchen Sie es erneut."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The review could not be started: {error}"
+msgstr "Die Prüfung konnte nicht gestartet werden: {error}"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The review failed."
+msgstr "Die Prüfung ist fehlgeschlagen."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The review reached its approved limit of {cap} model calls."
+msgstr "Die Prüfung hat ihr freigegebenes Limit von {cap} Modellaufrufen erreicht."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The review was cancelled."
+msgstr "Die Prüfung wurde abgebrochen."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The review will not run here, but this browser could not keep that record. Check Tasks after reopening the project."
+msgstr "Die Prüfung wird hier nicht ausgeführt, aber dieser Browser konnte diesen Datensatz nicht speichern. Prüfen Sie die Aufgaben, nachdem Sie das Projekt erneut geöffnet haben."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The review's approval could not be kept. Approve the queue preview again."
+msgstr "Die Freigabe der Prüfung konnte nicht gespeichert werden. Geben Sie die Vorschau der Einreihung erneut frei."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The review's documents or read rules changed since it was approved. Approve the queue preview again."
+msgstr "Die Dokumente oder Leseregeln der Prüfung haben sich seit ihrer Freigabe geändert. Geben Sie die Vorschau der Einreihung erneut frei."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The review's provider is no longer available. Add it again in Settings › Providers."
+msgstr "Der Anbieter der Prüfung ist nicht mehr verfügbar. Fügen Sie ihn unter Einstellungen › Anbieter erneut hinzu."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run has ended. What it wrote waits in the Review Inbox below."
+msgstr "\"\"Der Lauf ist zu Ende. Was er geschrieben hat, wartet unten im Prüfungseingang."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The run log could not be discarded: {reason}"
+msgstr "Das Laufprotokoll konnte nicht verworfen werden: {reason}"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The run log could not be exported: {reason}. Try again, or keep the log here."
+msgstr "Das Durchlaufprotokoll konnte nicht exportiert werden: {reason}. Versuchen Sie es erneut oder behalten Sie das Protokoll hier."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The run log could not be read: {readError}. The run was not resumed. Try again, or discard the log."
+msgstr "Das Laufprotokoll konnte nicht gelesen werden: {readError}. Der Lauf wurde nicht fortgesetzt. Versuchen Sie es erneut, oder verwerfen Sie das Protokoll."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The run log export is ready."
+msgstr "Der Export des Durchlaufprotokolls ist bereit."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The run reached a limit"
+msgstr "Der Scan hat ein Limit erreicht"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run reached its deadline."
+msgstr "Der Lauf hat seine Zeitgrenze erreicht."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run reached its spending limit."
+msgstr "Der Lauf hat seine Kostengrenze erreicht."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "The run was interrupted."
+msgstr "Der Lauf wurde unterbrochen."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The selected text could not be found"
+msgstr "Der ausgewählte Text wurde nicht gefunden"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The server says: "
+msgstr "Der Server sagt: "
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The session action could not finish: {reason}. Try again."
+msgstr "Die Sitzungsaktion konnte nicht abgeschlossen werden: {reason}. Versuchen Sie es erneut."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The session could not be exported: {reason}. Your saved session has not changed."
+msgstr "Die Sitzung konnte nicht exportiert werden: {reason}. Ihre gespeicherte Sitzung wurde nicht geändert."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "the staged items could not be saved"
+msgstr "die vorgemerkten Einträge konnten nicht gesichert werden"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The summary changed while you were editing it. Read the current summary before replacing it."
+msgstr "Die Zusammenfassung hat sich während Ihrer Bearbeitung geändert. Lesen Sie die aktuelle Zusammenfassung, bevor Sie sie ersetzen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The summary could not be changed: {reason}"
+msgstr "Die Zusammenfassung konnte nicht geändert werden: {reason}"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The task's allowance could not be kept, so it stays offered when it is due."
+msgstr "Die Erlaubnis für diese Aufgabe konnte nicht gespeichert werden. Sie wird weiterhin angeboten, wenn sie fällig ist."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "The text changed under this draft"
+msgstr "Der Text hat sich unter diesem Entwurf geändert"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "The turn stopped unexpectedly: {error}"
+msgstr "Der Zug wurde unerwartet beendet: {error}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Thinking"
+msgstr "Denken"
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "This allowance stays in this browser. Drafts wait in the Inbox for your review. Nothing is applied automatically."
+msgstr "Diese Erlaubnis bleibt in diesem Browser. Entwürfe warten im Posteingang auf Ihre Prüfung. Nichts wird automatisch angewendet."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This approval is already saving your typing. Wait for it to finish."
+msgstr "Diese Freigabe speichert gerade deinen Text. Warte, bis sie abgeschlossen ist."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This browser cannot run a queued review here, so the review can only run now."
+msgstr "Dieser Browser kann hier keine eingereihte Prüfung ausführen, daher kann die Prüfung nur sofort laufen."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This browser would not keep the review, so it can only run now."
+msgstr "Dieser Browser kann die Prüfung nicht behalten, daher kann sie nur sofort laufen."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This browser would not keep the run, so it cannot start unattended."
+msgstr "\"\"Dieser Browser würde den Lauf nicht behalten; er kann daher nicht unbeaufsichtigt starten."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This browser would not keep the task, so this plan can only run now."
+msgstr "Dieser Browser würde die Aufgabe nicht aufbewahren, daher kann dieser Plan nur jetzt ausgeführt werden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This command stays in the foreground so its skill restrictions or outside-text warnings are kept."
+msgstr "Dieser Befehl bleibt im Vordergrund, damit seine Skill-Beschränkungen oder Warnungen vor externem Text erhalten bleiben."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "This is the active turn’s request. No additional request was sent."
+msgstr "Dies ist die Anfrage des aktiven Durchlaufs. Es wurde keine zusätzliche Anfrage gesendet."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This log belongs to {count} sessions. Open Discard log again to confirm removing the turn from all of them."
+msgstr "Dieses Protokoll gehört zu {count} Sitzungen. Öffnen Sie Protokoll verwerfen erneut, um das Entfernen des Durchgangs aus allen Sitzungen zu bestätigen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This model has no price, so the estimate is unknown, not zero."
+msgstr "Für dieses Modell gibt es keinen Preis, daher ist die Schätzung unbekannt, nicht null."
+
+#. Interpolated values: calls
+#: apps/desktop/src/components/TaskAllowanceDialog.tsx
+msgid "This plan calls no model."
+msgstr "Dieser Plan ruft kein Modell auf."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This plan has no coherence review to queue."
+msgstr "Dieser Plan hat keine Kohärenzprüfung zum Einreihen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This plan needs {calls} {calls, plural, one {model call} other {model calls}}. Choose how it runs."
+msgstr "Dieser Plan braucht {calls} {calls, plural, one {Modell-Aufruf} other {Modell-Aufrufe}}. Wählen Sie, wie er ausgeführt wird."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
+msgstr "Dieser Plan hat Skill-Anweisungen oder fremden Text verwendet. Wechseln Sie zu „Fragen“ und starten Sie den ursprünglichen Befehl oder die Anfrage erneut, damit die Einschränkungen und Warnungen erhalten bleiben."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "This request needs about {promptTokens} prompt tokens plus {reserveTokens} reserved tokens. The model window is {windowTokens} tokens. No request was sent."
+msgstr "Diese Anfrage benötigt etwa {promptTokens} Prompt-Tokens und {reserveTokens} reservierte Tokens. Das Kontextfenster des Modells umfasst {windowTokens} Tokens. Es wurde keine Anfrage gesendet."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "This restore point was kept for the tab it was made in."
+msgstr "Dieser Wiederherstellungspunkt wurde nur für den Tab aufbewahrt, in dem er erstellt wurde."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "This restores the project to its state before this step of the turn. The steps after it, and your edits since then, are included in the restore. The steps before it stay."
+msgstr "Dies stellt den Stand des Projekts vor diesem Schritt des Durchlaufs wieder her. Die Schritte danach und Ihre Bearbeitungen seitdem werden mit zurückgenommen. Die Schritte davor bleiben."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "This restores the project to its state before this turn. Your edits since then are included in the restore."
+msgstr "Dies stellt das Projekt auf den Stand vor diesem Durchlauf wieder her. Ihre Änderungen seitdem sind in der Wiederherstellung enthalten."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This run’s log could not be read just now. It has not been changed; reopen the project to try again, or discard it."
+msgstr "Das Protokoll dieses Laufs konnte gerade nicht gelesen werden. Es wurde nicht verändert; öffnen Sie das Projekt erneut, um es noch einmal zu versuchen, oder verwerfen Sie es."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This run’s log is damaged or was written by another version of Caotang, so it cannot be resumed."
+msgstr "Das Protokoll dieses Laufs ist beschädigt oder wurde von einer anderen Caotang-Version geschrieben, daher kann er nicht fortgesetzt werden."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This run’s log is damaged or was written by another version of Caotang, so the run was not resumed. You can discard the log."
+msgstr "Das Protokoll dieses Laufs ist beschädigt oder wurde von einer anderen Caotang-Version geschrieben, daher wurde der Lauf nicht fortgesetzt. Sie können das Protokoll verwerfen."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This step needs {calls} model {calls, plural, one {call} other {calls}}, which would go past the task's limit of {cap}."
+msgstr "Dieser Schritt braucht {calls} Modell-{calls, plural, one {Aufruf} other {Aufrufe}}, womit das Limit der Aufgabe von {cap} überschritten würde."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This task has no review approval."
+msgstr "Für diese Aufgabe liegt keine Freigabe der Prüfung vor."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This task is no longer allowed to start by itself. Review its allowance before running it again."
+msgstr "Diese Aufgabe darf nicht mehr automatisch starten. Prüfen Sie ihre Erlaubnis, bevor Sie sie erneut ausführen."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground."
+msgstr "Diese Aufgabe wurde von einer früheren Version von Caotang eingereiht und konnte nicht zeigen, dass sie von keinem Skill abhängt, den ihr Durchlauf geladen hatte. Deshalb wurden ihre Entwürfe nicht erstellt. Senden Sie die Anfrage erneut, um sie im Vordergrund auszuführen."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "This turn belongs to a goal. Resume the goal instead."
+msgstr "Dieser Durchlauf gehört zu einem Ziel. Setzen Sie stattdessen das Ziel fort."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Tool calls"
+msgstr "Tool-Aufrufe"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Transcript ({count})"
+msgstr "Transkript ({count})"
+
+#: apps/desktop/src/components/HomeAgentPanel.tsx
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Turn actions"
+msgstr "Aktionen zu dieser Anfrage"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Turn actions for “{intent}”"
+msgstr "Aktionen zur Anfrage „{intent}“"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Turns"
+msgstr "Züge"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Unavailable context"
+msgstr "Nicht verfügbarer Kontext"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Usage by profile, model and role"
+msgstr "Nutzung nach Profil, Modell und Rolle"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Usage was not recorded for this earlier turn."
+msgstr "Für diesen früheren Durchgang wurden keine Verbrauchsdaten aufgezeichnet."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Use the old instruction"
+msgstr "Die alte Anweisung verwenden"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Wait for the conversation to load, or reopen the project to try again."
+msgstr "Warten Sie, bis das Gespräch geladen ist, oder öffnen Sie das Projekt erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Wait for the resource to finish reading, then send the request again."
+msgstr "Warten Sie, bis die Ressource vollständig gelesen ist, und senden Sie die Anfrage dann erneut."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Waiting for approval"
+msgstr "Warten auf Genehmigung"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Waiting for you"
+msgstr "Warten auf Sie"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "What the prompt left out"
+msgstr "Was der Prompt ausgelassen hat"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Why it did not finish"
+msgstr "Warum er nicht fertig wurde"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Why it did not run"
+msgstr "Warum es nicht ausgeführt wurde"
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Withheld by a read rule: {title}"
+msgstr "Durch eine Leseregel zurückgehalten: {title}"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Working…"
+msgstr "Wird gearbeitet…"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Write at least one job, one per line."
+msgstr "Schreibe mindestens eine Aufgabe, eine pro Zeile."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "You added:"
+msgstr "Sie haben hinzugefügt:"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "You stopped the run."
+msgstr "Du hast den Lauf gestoppt."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Your approval is being processed."
+msgstr "Deine Zustimmung wird verarbeitet."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Your later changes are in other parts of the project, so this can be taken back on its own and they stay. Restore takes them back too."
+msgstr "Ihre späteren Änderungen liegen in anderen Teilen des Projekts, daher kann dies allein zurückgenommen werden, und sie bleiben. „Wiederherstellen“ nimmt sie mit zurück."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Your typing could not be saved, so the card was not applied. Approve it again once your words are saved."
+msgstr "Ihre Eingabe konnte nicht gespeichert werden, daher wurde die Karte nicht angewendet. Genehmigen Sie sie erneut, sobald Ihre Worte gespeichert sind."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent.ts
+msgid "Your typing could not be saved, so this card was not applied automatically. Approve it once your words are saved."
+msgstr "Ihre Eingabe konnte nicht gespeichert werden, daher wurde diese Karte nicht automatisch angewendet. Genehmigen Sie sie, sobald Ihre Worte gespeichert sind."
