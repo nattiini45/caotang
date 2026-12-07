@@ -49,3 +49,88 @@ test('the same PDF is already on the shelf and the shelf filter uses title, auth
   await page.getByLabel('Search sources').fill('missing');
   await expect(page.getByRole('heading', { name: 'No sources match.' })).toBeVisible();
 });
+
+test('a selected passage becomes a highlighted note that returns to its page', async ({ page }) => {
+  await createProject(page, 'Source Annotation Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+  await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  const highlightItem = page.getByRole('menuitem', { name: 'Highlight' });
+  await expect(highlightItem).toBeVisible();
+  await highlightItem.click();
+  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The first line of the page.');
+
+  await page.getByRole('list', { name: 'Annotations' }).getByRole('button', { name: 'Note' }).click();
+  await page.getByLabel('Annotation note').fill('Check this against the chapter.');
+  await page.getByRole('button', { name: 'Save note' }).click();
+  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('Check this against the chapter.');
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('1 annotation');
+
+  await page.getByRole('list', { name: 'Annotations' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.locator('.source-annotations')).toContainText('No annotations yet.');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The first line of the page.');
+  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('Check this against the chapter.');
+});
+
+test('a repeated word is highlighted at the selected line, not guessed from the first match', async ({ page }) => {
+  await createProject(page, 'Repeated Source Passage Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('The second, with a hy-');
+
+  const secondLine = page.locator('.source-text-layer span').nth(1);
+  await secondLine.evaluate((node) => {
+    const text = node.firstChild;
+    if (text === null) return;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 3);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.getByRole('button', { name: 'Highlight' }).click();
+  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The');
+  await expect(page.locator('.source-highlight-layer span')).toHaveCount(1);
+
+  const target = await secondLine.boundingBox();
+  const painted = await page.locator('.source-highlight-layer span').boundingBox();
+  expect(target).not.toBeNull();
+  expect(painted).not.toBeNull();
+  expect(Math.abs((painted?.y ?? 0) - (target?.y ?? 1))).toBeLessThan(4);
+});
+
+test('a selection across extracted lines keeps the line break space in its anchor', async ({ page }) => {
+  await createProject(page, 'Source Line Selection Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('phenated break.');
+
+  const spans = page.locator('.source-text-layer span');
+  await spans.first().evaluate((first) => {
+    const second = first.parentElement?.children[1];
+    const start = first.firstChild;
+    const end = second?.firstChild;
+    if (!(start instanceof Text) || !(end instanceof Text)) return;
+    const range = document.createRange();
+    range.setStart(start, 0);
+    range.setEnd(end, 3);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.getByRole('button', { name: 'Highlight' }).click();
+  await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The first line of the page. The');
+});

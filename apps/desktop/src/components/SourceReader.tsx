@@ -1,0 +1,346 @@
+/**
+ * The Sources shelf's PDF reader: one page canvas, its selectable projection text, and the writer's highlights and notes.
+ * It loads after the shelf list, when a source is chosen.
+ */
+
+import { Button } from '@ui-sdk/react/button';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Input } from '@ui-sdk/react/input';
+import { Menu, MenuContent, MenuContextTrigger, MenuItem } from '@ui-sdk/react/menu';
+import { Textarea } from '@ui-sdk/react/textarea';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import { joined, type Source, type SourceAnnotation, type SourceRect } from '@caotang/sources';
+import { readSourceFile } from '@caotang/store';
+
+import type { ProjectSession } from '../app/session.js';
+import { isImeEnter } from '../app/keymap.js';
+import { openSourcePdf, renderSourcePdfPage, type SourcePdfDocument, type SourcePdfViewport } from '../source-pdf/render.js';
+import { rotateRect, unrotateRect } from '../source-pdf/rotation.js';
+import { chooseOccurrence, itemLineOffsets, paddedItemText, projectionOffset } from '../source-pdf/text-items.js';
+import { explain } from './actions.js';
+import { useReport } from './shared.js';
+import { countAnnotations, countPages, errorText, metadataLine, pageCount } from './source-shelf-format.js';
+import { readableProjection } from './source-shelf-model.js';
+
+/* lingui-set comment="The Sources shelf and PDF reader. count is a number of sources, pages or annotations." */
+
+interface LoadedProjection {
+  readonly pages?: readonly {
+    readonly width: number;
+    readonly height: number;
+    readonly lines: readonly string[];
+    readonly items?: readonly { readonly line: number; readonly text: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }[];
+  }[];
+}
+
+function projectionPath(source: Source): string | undefined {
+  if (source.file === undefined || source.text === undefined) return undefined;
+  return source.file.replace(/\.pdf$/u, '.text.json');
+}
+
+export function SourceReader({ session, source, annotations }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[] }): ReactNode {
+  useLingui();
+  const report = useReport();
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [pdfDocument, setPdfDocument] = useState<SourcePdfDocument | null>(null);
+  const [projection, setProjection] = useState<LoadedProjection | null>(null);
+  const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [find, setFind] = useState('');
+  const textLayer = useRef<HTMLDivElement | null>(null);
+  const [passage, setPassage] = useState<{ readonly exact: string; readonly rects: readonly SourceRect[]; readonly approximateStart?: number } | null>(null);
+  const [editingNote, setEditingNote] = useState<{ readonly id: string; readonly text: string } | null>(null);
+  const [annotationBusy, setAnnotationBusy] = useState(false);
+
+  const currentProjection = projection?.pages?.[page - 1];
+  const selectionModel = useMemo(() => {
+    const items = currentProjection?.items;
+    if (currentProjection === undefined || items === undefined) return undefined;
+    return {
+      lines: currentProjection.lines,
+      items,
+      offsets: itemLineOffsets(currentProjection.lines, items),
+      raw: currentProjection.lines.join(' '),
+    };
+  }, [currentProjection]);
+
+  useEffect(() => {
+    const capture = (): void => {
+      const layer = textLayer.current;
+      const selection = globalThis.getSelection();
+      if (layer === null || selection === null || selection.rangeCount === 0 || selection.isCollapsed) { setPassage(null); return; }
+      const range = selection.getRangeAt(0);
+      if (!layer.contains(range.commonAncestorContainer)) { setPassage(null); return; }
+      const exact = selection.toString().replace(/\s+/gu, ' ').trim().normalize('NFC');
+      if (exact === '') { setPassage(null); return; }
+      const endpointOffset = (container: Node, offset: number): number | undefined => {
+        if (selectionModel === undefined) return undefined;
+        const itemSpan = container.nodeType === Node.TEXT_NODE
+          ? container.parentElement?.closest<HTMLElement>('[data-source-item]')
+          : container instanceof HTMLElement ? container.closest<HTMLElement>('[data-source-item]') : null;
+        const itemIndex = Number(itemSpan?.dataset.sourceItem);
+        const item = selectionModel.items[itemIndex];
+        const itemOffset = selectionModel.offsets[itemIndex];
+        if (itemSpan === null || itemSpan === undefined || item === undefined || itemOffset === undefined) return undefined;
+        let characterOffset = 0;
+        if (container.nodeType === Node.TEXT_NODE) characterOffset = offset;
+        else if (container instanceof HTMLElement) {
+          for (let index = 0; index < offset; index += 1) characterOffset += container.childNodes[index]?.textContent?.length ?? 0;
+        }
+        const lineStart = selectionModel.lines.slice(0, item.line).reduce((sum, line) => sum + line.length + 1, 0);
+        return projectionOffset(selectionModel.raw, lineStart + itemOffset.start + characterOffset);
+      };
+      const approximateStart = endpointOffset(range.startContainer, range.startOffset);
+      const box = layer.getBoundingClientRect();
+      const rects = [...range.getClientRects()].flatMap((rect) => {
+        const x = (rect.left - box.left) / box.width, y = (rect.top - box.top) / box.height, w = rect.width / box.width, h = rect.height / box.height;
+        return Number.isFinite(x + y + w + h) && w > 0 && h > 0 ? [{ x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), w: Math.max(0, Math.min(1, w)), h: Math.max(0, Math.min(1, h)) }] : [];
+      });
+      setPassage({ exact, rects, ...(approximateStart === undefined ? {} : { approximateStart }) });
+    };
+    document.addEventListener('selectionchange', capture);
+    return () => document.removeEventListener('selectionchange', capture);
+  }, [selectionModel]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let opened: SourcePdfDocument | null = null;
+    void (async () => {
+      try {
+        if (source.file === undefined) throw new Error(t`This source has no stored file.`);
+        const bytes = await readSourceFile(session.runtimeStore(), session.projectId, source.file);
+        if (bytes === undefined) throw new Error(t`The stored PDF file is missing.`);
+        opened = await openSourcePdf(bytes);
+        let loaded: LoadedProjection | null = null;
+        const path = projectionPath(source);
+        if (path !== undefined) {
+          const projectionBytes = await readSourceFile(session.runtimeStore(), session.projectId, path);
+          if (projectionBytes !== undefined) {
+            try {
+              loaded = readableProjection(JSON.parse(new TextDecoder().decode(projectionBytes)));
+            } catch {
+              loaded = null;
+            }
+          }
+        }
+        if (cancelled) {
+          await opened.destroy().catch(() => undefined);
+          return;
+        }
+        setPdfDocument(opened);
+        setProjection(loaded);
+        setLoading(false);
+      } catch (error) {
+        await opened?.destroy().catch(() => undefined);
+        opened = null;
+        if (!cancelled) {
+          setLoading(false);
+          report({ text: errorText(error), tone: 'error' });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      void opened?.destroy().catch(() => undefined);
+    };
+  }, [report, session, source]);
+
+  useEffect(() => {
+    const target = canvas.current;
+    if (pdfDocument === null || target === null) return;
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const box = await renderSourcePdfPage(pdfDocument, page, target, zoom);
+          if (!stale) setViewport(box);
+        } catch (error) {
+          if (!stale) report({ text: errorText(error), tone: 'error' });
+        }
+      })();
+    }, 80);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [page, pdfDocument, report, zoom]);
+
+  const pages = pdfDocument?.numPages ?? pageCount(source) ?? 0;
+  const matches = useMemo(() => {
+    const wanted = find.trim().toLocaleLowerCase();
+    if (wanted === '' || projection?.pages === undefined) return [];
+    return projection.pages.flatMap((candidate, index) => {
+      const text = candidate.lines.join('\n').toLocaleLowerCase();
+      return text.includes(wanted) || text.replace(/-\n/gu, '').includes(wanted) ? [index + 1] : [];
+    });
+  }, [find, projection]);
+
+  const goToMatch = (): void => {
+    const next = matches.find((candidate) => candidate > page) ?? matches[0];
+    if (next !== undefined) setPage(next);
+  };
+
+  const highlight = async (): Promise<void> => {
+    if (annotationBusy || passage === null || currentProjection === undefined || source.sha256 === undefined || source.text === undefined) return;
+    const text = joined(currentProjection.lines);
+    const occurrence = chooseOccurrence(text, passage.exact, passage.approximateStart);
+    if (typeof occurrence !== 'number') {
+      report({ text: t`This passage is repeated or does not match the stored page text. Select more of it so Caotang knows which one you mean.`, tone: 'error' });
+      return;
+    }
+    setAnnotationBusy(true);
+    try {
+      const from = occurrence;
+      const to = from + passage.exact.length;
+      const outcome = await session.annotateSource({ ops: [{ action: 'create', sourceId: source.id, kind: 'highlight', anchor: { address: { page: page - 1 }, from, to, exact: passage.exact, prefix: text.slice(Math.max(0, from - 32), from), suffix: text.slice(to, to + 32), ...(passage.rects.length === 0 ? {} : { rects: passage.rects.map((rect) => unrotateRect(rect, rotation)) }), sourceSha: source.sha256, textSha: source.text.sha256 } }] });
+      if (!outcome.ok) { report({ text: explain(outcome.error), tone: 'error' }); return; }
+      globalThis.getSelection()?.removeAllRanges();
+      setPassage(null);
+    } finally {
+      setAnnotationBusy(false);
+    }
+  };
+
+  const saveNote = async (): Promise<void> => {
+    if (annotationBusy || editingNote === null) return;
+    setAnnotationBusy(true);
+    try {
+      const outcome = await session.annotateSource({ ops: [{ action: 'update', annotationId: editingNote.id, note: editingNote.text.trim() === '' ? null : editingNote.text }] });
+      if (!outcome.ok) { report({ text: explain(outcome.error), tone: 'error' }); return; }
+      setEditingNote(null);
+    } finally {
+      setAnnotationBusy(false);
+    }
+  };
+
+  const removeAnnotation = async (annotationId: string): Promise<void> => {
+    if (annotationBusy) return;
+    setAnnotationBusy(true);
+    try {
+      const outcome = await session.annotateSource({ ops: [{ action: 'delete', annotationId }] });
+      if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
+    } finally {
+      setAnnotationBusy(false);
+    }
+  };
+
+  const rotation = viewport?.rotation ?? 0;
+  const pageAnnotations = annotations.filter((annotation) => 'page' in annotation.anchor.address && annotation.anchor.address.page === page - 1);
+
+  return (
+    <section className="source-reader-pane" aria-label={t`Source reader`}>
+      <header className="source-reader-head">
+        <div>
+          <h3>{source.title}</h3>
+          <p>{metadataLine(source)}</p>
+          {source.limitation === undefined ? null : <p className="source-limitation">{source.limitation}</p>}
+        </div>
+        <div className="source-reader-counts">
+          {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
+          <span>{source.origin.fileName}</span>
+        </div>
+      </header>
+      <div className="source-reader-tools">
+        <Button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label={t`Previous page`}><Trans>Previous</Trans></Button>
+        <span>{pages === 0 ? t`Page ${page}` : t`Page ${page} of ${pages}`}</span>
+        <Button disabled={pages !== 0 && page >= pages} onClick={() => setPage((value) => Math.min(pages || value + 1, value + 1))} aria-label={t`Next page`}><Trans>Next</Trans></Button>
+        <Button onClick={() => setZoom((value) => Math.max(0.5, Number((value - 0.1).toFixed(2))))} aria-label={t`Zoom out`}><Trans>−</Trans></Button>
+        <span>{Math.round(zoom * 100)}%</span>
+        <Button onClick={() => setZoom((value) => Math.min(3, Number((value + 0.1).toFixed(2))))} aria-label={t`Zoom in`}><Trans>+</Trans></Button>
+        <Field className="source-find">
+          <FieldLabel><Trans>Find in source</Trans></FieldLabel>
+          <Input value={find} onChange={(event) => setFind(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !isImeEnter(event)) { event.preventDefault(); goToMatch(); } }} />
+        </Field>
+        {find.trim() === '' ? null : <span>{matches.length === 0 ? t`No matches` : countPages(matches.length)}</span>}
+        <Button disabled={annotationBusy || passage === null || currentProjection === undefined} onClick={() => void highlight()}><Trans>Highlight</Trans></Button>
+      </div>
+      <div className="source-page-scroll">
+        {loading ? <p role="status"><Trans>Opening the PDF…</Trans></p> : null}
+        <div className="source-page" style={viewport === null ? undefined : { width: viewport.width, height: viewport.height }}>
+          <canvas ref={canvas} aria-label={t`Page ${page}`} />
+          <div className="source-highlight-layer" aria-hidden="true">
+            {pageAnnotations.flatMap((annotation) => (annotation.anchor.rects ?? []).map((stored, index) => {
+              const rect = rotateRect(stored, rotation);
+              return <span key={`${annotation.id}-${index}`} style={{ insetInlineStart: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%` }} />;
+            }))}
+          </div>
+          {viewport === null || selectionModel === undefined ? null : (
+            <Menu onAction={(value) => { if (value === 'highlight') void highlight(); }}>
+              <MenuContextTrigger
+                ref={textLayer}
+                className="source-text-layer"
+                disabled={passage === null}
+                tabIndex={0}
+                role="document"
+                aria-label={t`Page text`}
+                onKeyDownCapture={(event) => {
+                  if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+                  if (passage === null) return;
+                  event.preventDefault();
+                  const box = event.currentTarget.getBoundingClientRect();
+                  event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + box.width / 2, clientY: box.top }));
+                }}
+              >
+                {selectionModel.items.map((item, index) => {
+                  const rect = rotateRect(item, rotation);
+                  return (
+                    <span
+                      key={`${item.line}-${index}`}
+                      data-source-item={index}
+                      style={{
+                        insetInlineStart: `${rect.x * 100}%`,
+                        top: `${rect.y * 100}%`,
+                        width: `${rect.w * 100}%`,
+                        height: `${rect.h * 100}%`,
+                        fontSize: Math.max(1, rect.h * viewport.height * 0.82),
+                      }}
+                    >
+                      {paddedItemText(selectionModel.lines, selectionModel.items, index, selectionModel.offsets)}
+                    </span>
+                  );
+                })}
+              </MenuContextTrigger>
+              <MenuContent className="source-passage-menu" aria-label={t`Selected passage`}>
+                <MenuItem value="highlight" disabled={annotationBusy}><Trans>Highlight</Trans></MenuItem>
+              </MenuContent>
+            </Menu>
+          )}
+        </div>
+      </div>
+      <section className="source-annotations" aria-label={t`Source annotations`}>
+        <h3><Trans>Annotations</Trans></h3>
+        {annotations.length === 0 ? <p><Trans>No annotations yet.</Trans></p> : (
+          <ol aria-label={t`Annotations`}>
+            {annotations.map((annotation) => (
+              <li key={annotation.id}>
+                <blockquote>{annotation.anchor.exact}</blockquote>
+                <div className="source-annotation-meta">
+                  {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
+                  <Button onClick={() => { if ('page' in annotation.anchor.address) setPage(annotation.anchor.address.page + 1); }}><Trans>Go to passage</Trans></Button>
+                  <Button onClick={() => setEditingNote({ id: annotation.id, text: annotation.note ?? '' })}><Trans>Note</Trans></Button>
+                  <Button disabled={annotationBusy} onClick={() => void removeAnnotation(annotation.id)}><Trans>Delete</Trans></Button>
+                </div>
+                {annotation.note === undefined ? null : <p>{annotation.note}</p>}
+                {editingNote?.id !== annotation.id ? null : (
+                  <form onSubmit={(event) => { event.preventDefault(); void saveNote(); }}>
+                    <Field>
+                      <FieldLabel><Trans>Annotation note</Trans></FieldLabel>
+                      <Textarea rows={3} maxLength={4000} name="annotation-note" value={editingNote.text} onValueChange={(value) => setEditingNote({ id: annotation.id, text: value })} />
+                    </Field>
+                    <Button type="submit" disabled={annotationBusy}><Trans>Save note</Trans></Button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </section>
+  );
+}

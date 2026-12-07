@@ -125,7 +125,12 @@ import './project-dialogs.css';
 
 /** The timeline is its own chunk: the view and its package are fetched when the writer first opens it. */
 const PictureBoard = lazyView(() => import('../media/PictureBoard.js').then((module) => ({ default: module.PictureBoard })));
-const SourceShelf = lazyView(() => import('./SourceShelf.js').then((module) => ({ default: module.SourceShelf })));
+const SourceShelf = lazyView(async () => {
+  const module = await import('./SourceShelf.js');
+  // The shelf's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.
+  await module.sourcesCatalogueReady;
+  return { default: module.SourceShelf };
+});
 const TimelineView = lazyView(() => import('./timeline/TimelineView.js').then((module) => ({ default: module.TimelineView })));
 const AgentPanel = lazyView(() => import('./AgentPanel.js').then((module) => ({ default: module.AgentPanel })));
 const WindowAgentPanel = lazyView(() => import('./shell/modern/window-agent.js'));

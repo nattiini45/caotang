@@ -58,5 +58,14 @@
     "include": [
       "apps/desktop/src/components/ExportDialog.tsx"
     ]
+  },
+  {
+    "name": "sources",
+    "include": [
+      "apps/desktop/src/components/SourceShelf.tsx",
+      "apps/desktop/src/components/source-shelf-model.ts",
+      "apps/desktop/src/components/SourceReader.tsx",
+      "apps/desktop/src/components/source-shelf-format.ts"
+    ]
   }
 ]
