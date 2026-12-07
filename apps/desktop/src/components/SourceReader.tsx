@@ -11,7 +11,7 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { joined, type Source, type SourceAnnotation, type SourceRect } from '@caotang/sources';
 import { readSourceFile } from '@caotang/store';
@@ -261,6 +261,9 @@ export function SourceReader({ session, source, annotations, passageRequest }: {
     }
   };
 
+  const generatedId = useId();
+  const canSearch = source.text !== undefined;
+  const limitationId = source.limitation === undefined ? undefined : `${generatedId}-limitation`;
   const rotation = viewport?.rotation ?? 0;
   const firstPassageRect = passage?.rects[0];
   const passageAnchor = useMemo(() => firstPassageRect === undefined ? undefined : ({
@@ -282,7 +285,7 @@ export function SourceReader({ session, source, annotations, passageRequest }: {
         <div>
           <h3>{source.title}</h3>
           <p>{metadataLine(source)}</p>
-          {source.limitation === undefined ? null : <p className="source-limitation">{source.limitation}</p>}
+          {source.limitation === undefined ? null : <p id={limitationId} className="source-limitation">{source.limitation}</p>}
         </div>
         <div className="source-reader-counts">
           {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
@@ -298,10 +301,10 @@ export function SourceReader({ session, source, annotations, passageRequest }: {
         <Button onClick={() => setZoom((value) => Math.min(3, Number((value + 0.1).toFixed(2))))} aria-label={t`Zoom in`}><Trans>+</Trans></Button>
         <Field className="source-find">
           <FieldLabel><Trans>Find in source</Trans></FieldLabel>
-          <Input value={find} onChange={(event) => setFind(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !isImeEnter(event)) { event.preventDefault(); goToMatch(); } }} />
+          <Input value={find} disabled={!canSearch} aria-describedby={limitationId} onChange={(event) => setFind(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !isImeEnter(event)) { event.preventDefault(); goToMatch(); } }} />
         </Field>
         {find.trim() === '' ? null : <span>{matches.length === 0 ? t`No matches` : countPages(matches.length)}</span>}
-        <Button disabled={annotationBusy || passage === null || currentProjection === undefined} onClick={() => void highlight()}><Trans>Highlight</Trans></Button>
+        <Button disabled={annotationBusy || passage === null || currentProjection === undefined || !canSearch} focusableWhenDisabled={!canSearch} aria-describedby={canSearch ? undefined : limitationId} onClick={() => void highlight()}><Trans>Highlight</Trans></Button>
       </div>
       <div className="source-page-scroll">
         {loading ? <p role="status"><Trans>Opening the PDF…</Trans></p> : null}

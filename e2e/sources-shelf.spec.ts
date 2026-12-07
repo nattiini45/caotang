@@ -5,11 +5,12 @@
 
 import { expect, test } from '@playwright/test';
 
-import { sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
+import { scanSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
 import { countOf, createProject } from './support.js';
 
 const fixture = { name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from(sourcePdfFixtureBytes()) };
+const scanFixture = { name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from(scanSourcePdfFixtureBytes()) };
 
 test('the shelf imports a PDF, lists it, paints its page and finds its text', async ({ page }) => {
   await createProject(page, 'Source Book');
@@ -116,6 +117,25 @@ test('the inspector and narrow shelf layout stay inside their space', async ({ p
   expect(heights['.source-reader-pane']).toBeGreaterThan(300);
   expect(heights['.source-inspector']).toBeGreaterThan(100);
   await expect(page.locator('.source-inspector').getByRole('button', { name: 'Save details' })).toBeVisible();
+});
+
+test('a scan keeps its page visible and says why search and highlight are unavailable', async ({ page }) => {
+  await createProject(page, 'Source Scan Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([scanFixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Scanned Study');
+  await expect(page.locator('.source-limitation')).toContainText('cannot search it or quote it');
+  await expect(page.locator('.source-page canvas')).toBeVisible();
+  await expect(page.getByLabel('Find in source')).toBeDisabled();
+  const highlight = page.getByRole('button', { name: 'Highlight' }).first();
+  await expect(highlight).toHaveAttribute('aria-disabled', 'true');
+  const describedBy = await highlight.getAttribute('aria-describedby');
+  expect(describedBy).toBeTruthy();
+  await expect(page.locator(`[id="${describedBy}"]`)).toContainText('cannot search it or quote it');
+  await highlight.focus();
+  await expect(highlight).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await countOf(page, 'source.annotate')).toBe(0);
 });
 
 test('a selected passage becomes a highlighted note that returns to its page', async ({ page }) => {

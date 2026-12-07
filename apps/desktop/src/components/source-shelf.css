@@ -21,6 +21,11 @@
   gap: 8px 12px;
 }
 
+.source-reader-tools [data-slot='button'][aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .source-shelf-head h2,
 .source-reader-head h3,
 .source-shelf-head p,
