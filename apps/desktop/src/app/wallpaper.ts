@@ -96,6 +96,12 @@ export function pictureProperties(glass: PictureGlass): Record<string, string> {
 
 const listeners = new Set<() => void>();
 let current: WallpaperChoice | null = null;
+let revision = 0;
+
+/** Grows with every choice kept this visit, so a picture that finishes importing after a newer choice can tell (wallpaper-picture.ts). */
+export function wallpaperRevision(): number {
+  return revision;
+}
 
 /** Puts the choice on `<html>` (wallpaper-boot.ts) and tells Settings. */
 export function applyWallpaper(choice: WallpaperChoice = readWallpaper()): void {
@@ -127,6 +133,7 @@ export function setWallpaper(choice: WallpaperChoice, store: WallpaperStore | nu
     kept = false;
   }
   unkept = kept ? null : choice;
+  revision += 1;
   applyWallpaper(choice);
   return kept;
 }

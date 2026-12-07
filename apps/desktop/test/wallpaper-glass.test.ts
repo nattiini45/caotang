@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { GLASS_TOKENS, contrast, denser, glassFor, pictureGlass, type Rgb, type Scheme } from '../src/app/wallpaper-glass.js';
 import { coloursOf, scaledSize } from '../src/app/wallpaper-picture.js';
-import { PICTURE_KEY, WALLPAPERS, WALLPAPER_KEY, parsePicture, pictureProperties, readWallpaper, shownWallpaper } from '../src/app/wallpaper.js';
+import { PICTURE_KEY, WALLPAPERS, WALLPAPER_KEY, currentWallpaper, parsePicture, pictureProperties, readWallpaper, setWallpaper, shownWallpaper, wallpaperRevision } from '../src/app/wallpaper.js';
 import { PICTURE_PROPERTIES, readBootWallpaper } from '../src/app/wallpaper-boot.js';
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
@@ -150,5 +150,19 @@ describe('the first paint (app/wallpaper-boot.ts)', () => {
     const bad = { ...properties, '--wp-scrim-light': 'url(https://example.invalid/x)' };
     expect(readBootWallpaper(store({ [PICTURE_KEY]: JSON.stringify({ shown: true, properties: bad }) })).shown).toBe('harbour');
     expect(PICTURE_PROPERTIES.sort()).toEqual(Object.keys(properties).sort());
+  });
+});
+
+describe('a newer choice wins over a picture still importing', () => {
+  it('counts every kept choice, so an import that started before one can tell', () => {
+    vi.stubGlobal('document', { documentElement: { dataset: {} } });
+    try {
+      const before = wallpaperRevision();
+      setWallpaper({ builtIn: 'lake', picture: null }, null);
+      expect(wallpaperRevision()).toBe(before + 1);
+      expect(currentWallpaper().builtIn).toBe('lake');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

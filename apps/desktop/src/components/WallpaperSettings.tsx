@@ -76,7 +76,8 @@ export function WallpaperSettings(): ReactNode {
     void import('../app/wallpaper-picture.js')
       .then((picture) => picture.choosePicture(file))
       .then((result) => {
-        if (result.kind === 'shown') {
+        if (result.kind === 'kept') setNotice(null);
+        else if (result.kind === 'shown') {
           setNotice(denser(result.glass[scheme], scheme) ? { text: t`Your picture is the wallpaper. Glass over it is made as dense as the text needs to stay readable.`, tone: 'info' } : null);
         } else if (result.kind === 'too-large') setNotice({ text: t`That file is over 40 MB. Choose a smaller picture.`, tone: 'error' });
         else if (result.kind === 'not-a-picture') setNotice({ text: t`That file could not be read as a picture. Choose a JPEG, PNG, WebP, AVIF or GIF file.`, tone: 'error' });

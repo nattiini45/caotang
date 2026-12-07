@@ -9,7 +9,7 @@
  */
 
 import { activeAppDb, openAppDb, type AppDb } from './app-db.js';
-import { currentWallpaper, setWallpaper } from './wallpaper.js';
+import { currentWallpaper, setWallpaper, wallpaperRevision } from './wallpaper.js';
 import { pictureGlass, type PictureGlass, type Rgb } from './wallpaper-glass.js';
 
 export const PICTURE_DB_KEY = 'modern.wallpaper.picture';
@@ -21,6 +21,7 @@ const QUALITY = 0.86;
 
 export type PictureResult =
   | { readonly kind: 'shown'; readonly glass: PictureGlass }
+  | { readonly kind: 'kept'; readonly glass: PictureGlass }
   | { readonly kind: 'too-large' }
   | { readonly kind: 'not-a-picture' }
   | { readonly kind: 'not-kept' };
@@ -67,6 +68,7 @@ function show(blob: Blob | null): void {
 
 /** Reads, scales, measures and keeps a picture, and shows it. */
 export async function choosePicture(file: File, db: AppDb | null = activeAppDb()): Promise<PictureResult> {
+  const started = wallpaperRevision();
   if (file.size > MAX_FILE_BYTES) return { kind: 'too-large' };
   let bitmap: ImageBitmap;
   try {
@@ -98,9 +100,11 @@ export async function choosePicture(file: File, db: AppDb | null = activeAppDb()
   } catch {
     return { kind: 'not-kept' };
   }
-  setWallpaper({ builtIn: currentWallpaper().builtIn, picture: { shown: true, glass } });
-  show(blob);
-  return { kind: 'shown', glass };
+  // A wallpaper chosen while this picture was being read wins: the picture is kept as My picture, not shown over that choice.
+  const shown = wallpaperRevision() === started;
+  setWallpaper({ builtIn: currentWallpaper().builtIn, picture: { shown, glass } });
+  show(shown ? blob : null);
+  return { kind: shown ? 'shown' : 'kept', glass };
 }
 
 /** Shows the kept picture when the choice says so; a picture the database lost returns the stage to the chosen built-in. */
