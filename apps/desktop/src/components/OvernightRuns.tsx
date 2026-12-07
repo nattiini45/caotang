@@ -19,11 +19,12 @@ export function OvernightRuns({ agent }: { readonly agent: AgentController }): R
   const cancel = useRef<HTMLButtonElement | null>(null);
   const state = agent.unattendedState();
   const running = state?.running === true;
+  const report = state?.report ?? null;
   return (
     <section className="agent-tasks overnight-runs" aria-label={t`Overnight runs`} data-testid="overnight-runs">
       <h4><Trans>Overnight runs</Trans></h4>
       <p className="agent-tasks-note muted"><Trans>Queued jobs run one at a time with the hard limits you set. Everything they write waits in the Review Inbox; nothing is applied automatically.</Trans></p>
-      {running || state?.report !== null ? (
+      {running || report !== null ? (
         <div className="overnight-state" data-testid="overnight-state">
           {running ? (
             <>
@@ -32,11 +33,11 @@ export function OvernightRuns({ agent }: { readonly agent: AgentController }): R
               <button type="button" className="button" data-testid="overnight-stop" onClick={() => agent.stopUnattended()}><Trans>Stop the run</Trans></button>
             </>
           ) : null}
-          {state?.report !== null ? (
+          {report !== null ? (
             <div className="overnight-report" data-testid="overnight-report">
               <p className="agent-task-status"><Trans>The run has ended. What it wrote waits in the Review Inbox below.</Trans></p>
               <ul className="overnight-report-rows">
-                {state.report.jobs.map((row) => (
+                {report.jobs.map((row) => (
                   <li key={row.id} data-status={row.status}>
                     <q>{row.intent}</q> — {row.status === 'done'
                       ? t`finished: ${{ staged: formatCount(row.staged) }} staged for review`
@@ -48,13 +49,13 @@ export function OvernightRuns({ agent }: { readonly agent: AgentController }): R
                   </li>
                 ))}
               </ul>
-              {state.report.stop === undefined ? null : (
-                <p className="agent-task-meta muted">{'reason' in state.report.stop
-                  ? state.report.stop.reason === 'writer'
+              {report.stop === undefined ? null : (
+                <p className="agent-task-meta muted">{'reason' in report.stop
+                  ? report.stop.reason === 'writer'
                     ? t`You stopped the run.`
-                    : state.report.stop.reason === 'deadline'
+                    : report.stop.reason === 'deadline'
                       ? t`The run reached its deadline.`
-                      : state.report.stop.reason === 'provider'
+                      : report.stop.reason === 'provider'
                         ? t`The provider failed repeatedly, so the run paused.`
                         : t`The run was interrupted.`
                   : t`The run reached its spending limit.`}</p>
