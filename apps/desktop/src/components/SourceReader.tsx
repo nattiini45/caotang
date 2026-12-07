@@ -185,9 +185,16 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
     });
   }, [find, projection]);
 
+  const showPage = (next: number): void => {
+    if (next === page) return;
+    setPassage(null);
+    setPassageMenuOpen(false);
+    setPage(next);
+  };
+
   const goToMatch = (): void => {
     const next = matches.find((candidate) => candidate > page) ?? matches[0];
-    if (next !== undefined) setPage(next);
+    if (next !== undefined) showPage(next);
   };
 
   const highlight = async (): Promise<void> => {
@@ -263,9 +270,9 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
         </div>
       </header>
       <div className="source-reader-tools">
-        <Button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label={t`Previous page`}><Trans>Previous</Trans></Button>
+        <Button disabled={page <= 1} onClick={() => showPage(Math.max(1, page - 1))} aria-label={t`Previous page`}><Trans>Previous</Trans></Button>
         <span>{pages === 0 ? t`Page ${page}` : t`Page ${page} of ${pages}`}</span>
-        <Button disabled={pages !== 0 && page >= pages} onClick={() => setPage((value) => Math.min(pages || value + 1, value + 1))} aria-label={t`Next page`}><Trans>Next</Trans></Button>
+        <Button disabled={pages !== 0 && page >= pages} onClick={() => showPage(Math.min(pages || page + 1, page + 1))} aria-label={t`Next page`}><Trans>Next</Trans></Button>
         <Button onClick={() => setZoom((value) => Math.max(0.5, Number((value - 0.1).toFixed(2))))} aria-label={t`Zoom out`}><Trans>−</Trans></Button>
         <span>{Math.round(zoom * 100)}%</span>
         <Button onClick={() => setZoom((value) => Math.min(3, Number((value + 0.1).toFixed(2))))} aria-label={t`Zoom in`}><Trans>+</Trans></Button>
@@ -337,7 +344,7 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
                 <blockquote>{annotation.anchor.exact}</blockquote>
                 <div className="source-annotation-meta">
                   {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
-                  <Button onClick={() => { if ('page' in annotation.anchor.address) setPage(annotation.anchor.address.page + 1); }}><Trans>Go to passage</Trans></Button>
+                  <Button onClick={() => { if ('page' in annotation.anchor.address) showPage(annotation.anchor.address.page + 1); }}><Trans>Go to passage</Trans></Button>
                   <Button onClick={() => setEditingNote({ id: annotation.id, text: annotation.note ?? '' })}><Trans>Note</Trans></Button>
                   <Button disabled={annotationBusy} onClick={() => void removeAnnotation(annotation.id)}><Trans>Delete</Trans></Button>
                 </div>

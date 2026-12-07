@@ -5,7 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { sourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
+import { sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
 import { countOf, createProject } from './support.js';
 
@@ -133,4 +133,25 @@ test('a selection across extracted lines keeps the line break space in its ancho
   });
   await page.getByRole('button', { name: 'Highlight' }).click();
   await expect(page.getByRole('list', { name: 'Annotations' })).toContainText('The first line of the page. The');
+});
+
+
+test('changing pages clears a retained selection instead of highlighting it elsewhere', async ({ page }) => {
+  await createProject(page, 'Source Page Selection Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(twoPageSourcePdfFixtureBytes()) }]);
+  await expect(page.locator('.source-text-layer')).toContainText('Shared passage on every page.');
+
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 2 of 2');
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeDisabled();
+  await expect(page.locator('.source-annotations')).toContainText('No annotations yet.');
 });
