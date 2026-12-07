@@ -122,6 +122,7 @@ import {
   type SkillStaging,
   type SessionTracker,
   type SourceStaging,
+  type StagedSourceExtraction,
   type WriteDocumentResult,
 } from '@caotang/store';
 import { newId } from '@caotang/ids';
@@ -765,7 +766,17 @@ export class ProjectSession {
   }
 
 
+  /** Re-extracts one source's reading projection through the command bus (§5.4). */
+  async retextSource(params: CommandParams['source.retext']): Promise<Result<ExecutionOutcome, CommandError>> {
+    const command: Command<CommandParams['source.retext']> = { id: newId('cmd'), name: 'source.retext', params, issuedBy: 'user', createdAt: Date.now() };
+    const result = await executeAsync(command, this.bus, this.registry);
+    if (!result.ok) this.rejections.push({ command: command.name, issuedBy: command.issuedBy, code: result.error.code });
+    this.afterCommand();
+    return result;
+  }
+
   /** Renames one source through the command bus. */
+
   async renameSource(params: CommandParams['source.rename']): Promise<Result<ExecutionOutcome, CommandError>> {
     const command: Command<CommandParams['source.rename']> = { id: newId('cmd'), name: 'source.rename', params, issuedBy: 'user', createdAt: Date.now() };
     const result = await executeAsync(command, this.bus, this.registry);
@@ -1014,12 +1025,17 @@ export class ProjectSession {
    * scoped to this project and never becomes a command param; the UI owns retry and discard because a failed write leaves it usable.
    */
   async stageSourcePdf(bytes: Uint8Array, signal?: AbortSignal): Promise<string> {
+    return (await this.stageSourcePdfWithExtraction(bytes, signal)).stagingId;
+  }
+
+  /** `stageSourcePdf` that also hands the extraction back, for the re-extraction plan the inspector confirms before dispatching (§5.4). */
+  async stageSourcePdfWithExtraction(bytes: Uint8Array, signal?: AbortSignal): Promise<{ readonly stagingId: string; readonly extraction: StagedSourceExtraction }> {
     if (this.sourcePdfHost === null) {
       const module = await import('../source-pdf/host.js');
       this.sourcePdfHost ??= new module.SourcePdfHost();
     }
     const extraction = await this.sourcePdfHost.extract(bytes, signal);
-    return this.sourceStaging.stage({ bytes, extraction });
+    return { stagingId: this.sourceStaging.stage({ bytes, extraction }), extraction };
   }
 
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */

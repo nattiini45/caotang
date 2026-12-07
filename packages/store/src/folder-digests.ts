@@ -203,7 +203,7 @@ export function projectFileLabel(
   if (path === SOURCES_FILE_NAME) return 'the source shelf';
   if (path.startsWith(`${SOURCES_DIRECTORY}/`)) {
     const name = path.slice(SOURCES_DIRECTORY.length + 1);
-    return name.endsWith('.text.json') ? 'a source reading projection' : 'a source file';
+    return name.includes('.text.') ? 'a source reading projection' : 'a source file';
   }
   const id = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
   const title = current.get(id) ?? held.get(id);

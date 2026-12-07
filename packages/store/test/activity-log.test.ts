@@ -732,7 +732,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
     // unimplemented here for the same reason `mcp.invoke` is. Its row is asserted with the port in its own test file.
     // `shot.importImage` registers only with both the asset port and the storyboard port, so it
     // is unimplemented here too. Its row is asserted with both ports in `commands-shot-image.test.ts`.
-    // `source.import` and `source.importBatch` register only with the source port, so they are unimplemented here as well; their rows are asserted with the port in `commands-sources-import.test.ts`. `asset.import` and `asset.importBatch` register only with the asset port, so they are unimplemented here too; their rows
+    // `source.import` and `source.importBatch` register only with the source port, so they are unimplemented here as well; their rows are asserted with the port in `commands-sources-import.test.ts`. `source.retext` registers only with the source port too; its row is asserted with the port in `commands-sources-retext.test.ts`. `asset.import` and `asset.importBatch` register only with the asset port, so they are unimplemented here too; their rows
     // are asserted with the port in `pictures-import.test.ts`. `binder.importTree` (the import preview's commit) registers only
     // with the asset port for the same reason; its row is asserted with the port in `commands-import.test.ts`.
     expect(withoutApply).toEqual([
@@ -755,6 +755,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
       'skill.import',
       'source.import',
       'source.importBatch',
+      'source.retext',
       'storyboard.create',
     ]);
   });

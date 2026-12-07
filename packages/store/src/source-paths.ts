@@ -4,7 +4,7 @@ export const SOURCES_FILE_NAME = 'sources.json';
 export const SOURCES_DIRECTORY = 'sources';
 
 /** A saved source original or reading projection: flat, opaque-id, lower-case extension, with `.text.json` as the one compound suffix. */
-const SOURCE_ARTIFACT_PATH = /^sources\/s_[0-9A-HJKMNP-TV-Z]{10}\.(?:text\.json|[a-z0-9]{1,12})$/;
+const SOURCE_ARTIFACT_PATH = /^sources\/s_[0-9A-HJKMNP-TV-Z]{10}\.(?:text(?:\.[0-9a-f]{64})?\.json|[a-z0-9]{1,12})$/;
 
 export function isSourceArtifactPath(path: string): boolean {
   return SOURCE_ARTIFACT_PATH.test(path);

@@ -99,7 +99,12 @@ export const BUDGET = {
     // \`mintHookId\` rather than carrying copies, and every part is validated by the descriptor of the command it stands for, so no second
     // validator ships; the definitions themselves are fetched files and the planner is not in this chunk. What is left is the apply, one
     // restore and the activity summary. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-04]
-    'vendor-store': 736_000,
+    // The source re-extraction command (#833) adds `source.retext`'s descriptor, registration and declared params: 736.3 kB raw
+    // measured. Tried first: the apply rides the import commit's lazy chunk (it is excluded from this chunk with the imports), the
+    // inspector's section and its reading/hashing path are lazy components, the artifact-path regex shares its prefix, and the two
+    // cosmetic message edits were reverted. What is left is the irreducible cost of one command in the registry table. The first-load
+    // ceiling is untouched at 1,119.0 kB gzip measured. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
+    'vendor-store': 737_000,
     // H-11c (csl.md §14) adds the citation style a recipe names and the `citation` block a codex `source` entry carries — the recipe
     // option's validation and serializer, five new `codex.upsert` citation fields with their refusals, and the load's tolerant read of
     // the line. Measured at 733.6 kB raw (733,566 bytes) on the rebase onto main after H-3 and H-6, inside H-3's 736.0 kB cap with
@@ -490,7 +495,14 @@ export const BUDGET = {
   // smaller than the slack every change inherits. [bundle-raise rule 2026-12-04]
   // pdf.js extraction for sources (#833): 11,475,025 B measured with `pdf` and `pdf.worker.min` lazy and out of the first load; the ceiling is that plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-06]
   // The review view's word diff (#75): 11,593,615 B measured on the merge over main at 80c581d2a, whose own tree measures 11,579,932 — the branch costs 13,683 bytes. What grew, by where it ships: the review dialog, its model and its stylesheet, the prose-diff module, and their catalogue text, all inside the lazy agent chunk, with the prompt preview extracted to the entry unchanged; diff-match-patch was already a dependency in its own lazy chunk. The first load is unchanged (the chunk loads on use). The ceiling is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
-  totalJs: 11_710_000,
+  // `source.retext` (#833): 11,591,736 B measured on main 80c581d2 (which measures 11,579,932): the re-extraction's lazy section,
+  // plan and catalogue text, and one registry row. Tried first: the apply rides the import commit's lazy chunk, the inspector section,
+  // its plan and its hashing path are separate `React.lazy` chunks, and the vendor-store catch-all exclusion keeps the module out of
+  // the startup layers; what remains is the feature's own lazy weight. The ceiling is the measurement plus about 1% (11,707,653),
+  // rounded up to the thousand. The first-load ceiling does not move (1,118.8 kB gzip measured). [bundle-raise rule 2026-12-08]
+  // Merged over the word-diff raise: both features are lazy and disjoint, so their costs add — 11,608,814 B measured on the merged tree.
+  // The ceiling is the measurement plus about 1% (11,724,902), rounded up to the thousand. The first-load ceiling does not move. [bundle-raise rule 2026-12-08]
+  totalJs: 11_725_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
@@ -508,7 +520,12 @@ export const BUDGET = {
   // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
   // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared
   // `src` chunk rather than in a second copy here; the cap is the measurement plus about 1%.
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 12_000 },
+  // `SourceShelf` is the sources centre view (sources-and-evidence.md §5): 12,778 bytes raw measured with the re-extraction
+  // section (#833) on main a71a1873, whose own measurement is 11,880. The section's component, plan and hashing are separate lazy
+  // chunks behind `React.lazy` and a dynamic import, so what remains here is the section's English catalogue text, which i18n.md §3.3
+  // lays statically into the feature chunk's own catalogue, and the lazy glue; splitting the catalogue below the centre view is not a
+  // seam the catalogue architecture has. The cap is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 13_000 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

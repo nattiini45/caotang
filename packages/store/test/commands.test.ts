@@ -1848,7 +1848,8 @@ describe('the bus/store split these applies depend on', () => {
     // The publish field patch adds `binder.setPublish`, with an apply of the store's own: 86 names, 69 implemented.
     // A hall's starter adds `hall.apply`, and removing one `hall.clear`, each with an apply of the store's own: 89 names, 71 implemented.
     // The source shelf adds `source.annotate`, `source.rename`, `source.setMeta` and `source.delete`, each with an apply of the store's own. Its two import commands register only with the source port: 95 names, 75 implemented.
-    expect(Object.keys(registry)).toHaveLength(95);
+    // The re-extraction adds `source.retext`, which registers only with the source port like the imports: 96 names, 75 implemented.
+    expect(Object.keys(registry)).toHaveLength(96);
     expect(implemented).toHaveLength(75);
   });
 });

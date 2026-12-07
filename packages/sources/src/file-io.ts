@@ -316,6 +316,18 @@ export function sourceProjectionPath(id: string): string {
   return `${SOURCES_DIRECTORY}/${id}${SOURCES_PROJECTION_SUFFIX}`;
 }
 
+/** The content-named artifact a re-extraction writes (§5.4): immutable, so undo never needs its bytes back. */
+export function sourceRetextProjectionPath(id: string, sha256: string): string {
+  checkedSourceId(id);
+  if (!/^[0-9a-f]{64}$/u.test(sha256)) throw new SourceStorageError('invalid-artifact', 'a re-extraction artifact name carries the projection hash');
+  return `${SOURCES_DIRECTORY}/${id}.text.${sha256}.json`;
+}
+
+/** The artifact a record's current projection lives in: the explicit field, or the first extraction's canonical path. */
+export function sourceProjectionArtifactPath(source: { readonly id: string; readonly text?: { readonly artifact?: string } | undefined }): string {
+  return source.text?.artifact ?? sourceProjectionPath(source.id);
+}
+
 export async function writeSourceBytes(fs: SourcesArtifactFs, id: string, extension: string, bytes: Uint8Array): Promise<string> {
   if (bytes.byteLength > SOURCE_LIMITS.originalBytes) throw new SourceStorageError('cap', 'This file is larger than 32 MB, which is the limit for one source.');
   const path = sourceBytesPath(id, extension);

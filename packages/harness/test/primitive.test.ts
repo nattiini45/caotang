@@ -182,6 +182,8 @@ describe('never-exposed commands', () => {
       () => primitiveTool(specFor('source.importBatch')),
       // @ts-expect-error a source record's deletion is the writer's own destructive decision
       () => primitiveTool(specFor('source.delete')),
+      // @ts-expect-error a re-extraction consumes the host's staged extraction after the writer confirms its count
+      () => primitiveTool(specFor('source.retext')),
       // @ts-expect-error a memory note is the writer's to forget: hard-denied for an agent as a deletion
       () => primitiveTool(specFor('memory.forget')),
     ];

@@ -1,5 +1,5 @@
 export { sourceCommands } from './descriptors-sources.js';
-export type { SourceAnchorParams, SourceAnnotateParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceDeleteParams, SourceImportBatchParams, SourceMetaPatch, SourceRenameParams, SourceSetMetaParams, SourceImportItemParams, SourceImportParams } from './descriptors-sources.js';
+export type { SourceAnchorParams, SourceAnnotateParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceDeleteParams, SourceImportBatchParams, SourceMetaPatch, SourceRenameParams, SourceRetextParams, SourceSetMetaParams, SourceImportItemParams, SourceImportParams } from './descriptors-sources.js';
 export {
   COMMAND_NAMES,
   FIXED_ROOT_IDS,

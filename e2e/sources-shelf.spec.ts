@@ -138,6 +138,18 @@ test('a scan keeps its page visible and says why search and highlight are unavai
   expect(await countOf(page, 'source.annotate')).toBe(0);
 });
 
+test('a scan offers re-extraction and reports when no text is found', async ({ page }) => {
+  await createProject(page, 'Source Scan Retext Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([scanFixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Scanned Study');
+  const retext = page.getByRole('button', { name: 'Re-extract text' });
+  await expect(retext).toBeVisible();
+  await retext.click();
+  await expect(page.locator('.status-line')).toContainText('found no text, so nothing changed');
+  expect(await countOf(page, 'source.retext')).toBe(0);
+});
+
 test('a selected passage becomes a highlighted note that returns to its page', async ({ page }) => {
   await createProject(page, 'Source Annotation Book');
   await page.locator('#center-sources').click();
@@ -321,4 +333,40 @@ test('changing pages clears a retained selection instead of highlighting it else
   await expect(page.locator('.source-reader-tools')).toContainText('Page 2 of 2');
   await expect(page.getByRole('button', { name: 'Highlight' })).toBeDisabled();
   await expect(page.locator('.source-annotations')).toContainText('No annotations yet.');
+});
+
+test('the inspector re-extracts a source after the writer confirms the count', async ({ page }) => {
+  await createProject(page, 'Source Retext Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(twoPageSourcePdfFixtureBytes()) }]);
+  await expect(page.locator('.source-text-layer')).toContainText('Shared passage on every page.');
+
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Highlight' }).click();
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toHaveCount(1);
+
+  const inspector = page.locator('.source-inspector');
+  await inspector.getByRole('button', { name: 'Re-extract text' }).click();
+  const confirmation = inspector.getByRole('group', { name: 'Confirm re-extraction' });
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toContainText('none would change status');
+  await confirmation.getByRole('button', { name: 'Re-extract' }).click();
+  await expect(confirmation).toBeHidden();
+  await expect.poll(() => countOf(page, 'source.retext')).toBe(1);
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Shared passage on every page.');
+
+  // The re-extracted projection lives in its hash-named artifact, and the shelf-wide search reads it there.
+  await page.getByLabel('Find in all sources').fill('shared passage');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox', { name: 'Passages in all sources' })).toContainText('Shared passage on every page.');
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Shared passage on every page.');
 });
