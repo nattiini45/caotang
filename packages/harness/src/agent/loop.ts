@@ -848,7 +848,7 @@ interface Executed {
 
 /** The result of the decision loop for one card. `refused` means the steps could not be checked at all. */
 interface Decided {
-  readonly settled: 'approved' | 'cancelled' | 'refused';
+  readonly settled: 'approved' | 'cancelled' | 'staged' | 'refused';
   readonly editable: EditableSteps;
   readonly edits: number;
   readonly retries: number;
@@ -894,6 +894,10 @@ const MAX_CARD_HITS = 8;
 
 /** The reason a native call's tool message reports when the call never ran (the step was cancelled or edited away). */
 const NOT_RUN = 'the call did not run: its step was cancelled or changed before it ran';
+// The answer a staged step's wire call carries: the planner is told the truth about a deferred step,
+// in words close to the review it waits for (agent-harness §11).
+const STAGED_STEP = 'staged for the writer’s review, not applied; do not rely on its result in later steps';
+const STAGED_PLAN_MESSAGE = 'The steps on that card were staged for the writer’s review, not applied. Nothing they would have written exists. Each is staged for the writer’s review, not applied; do not rely on its result in later steps. Continue with steps that do not rely on their results; if every remaining step depends on them, end the turn.';
 
 /** The reason a step reports when the writer's stop ended its wait. */
 const STOPPED_STEP = 'the writer stopped the turn before this step finished';
@@ -3233,7 +3237,13 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
           callId = `${id}.confirm`;
           activeRead = { index, step, callId };
           const decided = await decideCard(turn, 'confirm', callId, { editable: oneStep(step, index, proposal), from: 0, revision: 0, humanOnly: true });
-          if (decided.settled === 'cancelled') {
+          if (decided.settled === 'staged') {
+            pushCard(turn, { kind: 'confirm', tools: [step.tool], decision: 'staged', edits: decided.edits, retries: decided.retries });
+            moveCard(turn, callId, 'cancelled');
+            turn.steps.push({ index, tool: step.tool, expect: step.expect, status: 'staged' });
+            emit({ type: 'staged', turnId: turn.id, kind: 'confirm', steps: [{ step, proposal }] });
+            outcome = { ok: false, error: refusal('permission-denied', STAGED_STEP, { target: step.tool }) };
+          } else if (decided.settled === 'cancelled') {
             pushCard(turn, { kind: 'confirm', tools: [step.tool], decision: 'cancelled', edits: decided.edits, retries: decided.retries });
             moveCard(turn, callId, 'cancelled');
             turn.steps.push({ index, tool: step.tool, expect: step.expect, status: 'cancelled' });
@@ -3242,7 +3252,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
           if (decided.settled === 'refused') {
             moveCard(turn, callId, 'cancelled');
             outcome = { ok: false, error: decided.error ?? refusal('internal', 'the card could not be checked', { correctiveHint: 'send the request again' }) };
-          } else {
+          } else if (decided.settled === 'approved') {
             // The card may have edited the step, so the run takes the step as the writer left it.
             const approved = decided.editable.steps[0] ?? step;
             activeRead = { index, step: approved, callId };
@@ -3536,7 +3546,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       return next;
     };
     for (;;) {
-      if (state.kind === 'approved' || state.kind === 'cancelled' || state.kind === 'refused') {
+      if (state.kind === 'approved' || state.kind === 'cancelled' || state.kind === 'staged' || state.kind === 'refused') {
         const { kind: settled, ...result } = state;
         return { settled, ...result };
       }
@@ -3648,6 +3658,10 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
 
       if (decision.action === 'cancel') {
         state = move({ type: 'cancel' });
+        continue;
+      }
+      if (decision.action === 'stage') {
+        state = move({ type: 'stage' });
         continue;
       }
       if (decision.action === 'approve') {
@@ -4290,6 +4304,27 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         return { status: 'failed', askBack: askBackFor(decided.error ?? refusal('internal', 'the card could not be checked', { correctiveHint: 'send the request again' })) };
       }
       const tools = editable.steps.slice(from).map((step) => step.tool);
+      if (decided.settled === 'staged') {
+        pushCard(turn, { kind, tools, decision: 'staged', edits, retries });
+        const stagedSteps: { step: PlanStep; proposal: unknown }[] = [];
+        for (const [index, step] of editable.steps.entries()) {
+          if (index < from || ranAt(editable, index)) continue;
+          const id = callIdFor(kind, attemptPrefix, index);
+          moveCard(turn, id, 'cancelled');
+          turn.steps.push({ index, tool: step.tool, expect: step.expect, status: 'staged' });
+          pushRow(turn, { tool: step.tool, callId: id, outcome: 'refused', params: step.params }, STAGED_STEP);
+          wireResult(turn, step, { ok: false, body: STAGED_STEP });
+          stagedSteps.push({ step, proposal: editable.proposals[index] });
+        }
+        emit({ type: 'staged', turnId: turn.id, kind, steps: stagedSteps });
+        // The planner is told the truth about a deferred step and the turn continues (agent-harness §11).
+        if (turn.converses && turn.signal?.aborted !== true) {
+          flushWire(turn);
+          turn.messages.push({ role: 'user', content: STAGED_PLAN_MESSAGE });
+          return 'continue';
+        }
+        return { status: 'cancelled' };
+      }
       if (decided.settled === 'cancelled') {
         pushCard(turn, { kind, tools, decision: 'cancelled', edits, retries });
         for (const [index, step] of editable.steps.entries()) {
@@ -4634,6 +4669,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       summary,
       ...(turn.compactions.length === 0 ? {} : { compactions: [...turn.compactions] }),
       steps: turn.steps,
+      ...(turn.steps.some((step) => step.status === 'staged') ? { staged: turn.steps.filter((step) => step.status === 'staged') } : {}),
       cards: turn.cards,
       trace: turn.trace,
       ...(turn.undoGroupId === undefined ? {} : { undoGroupId: turn.undoGroupId }),
