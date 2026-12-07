@@ -7,6 +7,7 @@
  *   · `prv_` provider profile (provider-gateway.md — the gateway mints its own today)
  *   · `task_` background task (agent-harness.md §2, kept in the app database, never in a project)
  *   · `t_` recurring task (agent-harness.md §12, in `tasks.json`)
+ *   · `s_` shelf source · `h_` source highlight or citation annotation (sources-and-evidence.md §2.1)
  *
  * 10 chars of Crockford base32 = 32^10 ≈ 10^15. The alphabet omits I, L, O and U
  * so an id can be read aloud or copied without ambiguity.
@@ -41,7 +42,7 @@ export const CROCKFORD_ALPHABET_ESCAPED = CROCKFORD_ALPHABET.replace(/[\\^\]-]/g
  * this generator, not by a caller that borrows another family's prefix and swaps it.
  * `prv` is the provider profile's (the gateway's `prv_` ids, PROFILE_ID_PATTERN).
  */
-export type IdPrefix = 'p' | 'n' | 'c' | 'cmd' | 'f' | 'r' | 'w' | 'k' | 'prv' | 'task' | 't' | 'ref' | 'rel' | 'g';
+export type IdPrefix = 'p' | 'n' | 'c' | 'cmd' | 'f' | 'r' | 'w' | 'k' | 'prv' | 'task' | 't' | 'ref' | 'rel' | 'g' | 's' | 'h';
 
 /**
  * The number of characters an id's body carries, after its prefix.

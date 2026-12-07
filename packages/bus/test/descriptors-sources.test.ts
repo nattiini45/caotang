@@ -1,0 +1,120 @@
+/** The source metadata descriptors' own validation rules. */
+
+import { describe, expect, it } from 'vitest';
+import { SOURCE_ANNOTATIONS_MAX, sourceValidationCommands as sourceCommands } from '../src/descriptors-sources-validate.js';
+import { makeSnapshot } from './fixtures.js';
+
+const SOURCE_ID = 's_7K2QX9M4A1';
+const ANNOTATION_ID = 'h_5T4RW9KZB2';
+const anchor = {
+  address: { page: 0 },
+  from: 0,
+  to: 4,
+  exact: 'note',
+  prefix: '',
+  suffix: '',
+  sourceSha: 'a'.repeat(64),
+  textSha: 'b'.repeat(64),
+};
+
+function snapshot(options: { text?: boolean; annotations?: number; citation?: boolean } = {}) {
+  return makeSnapshot({
+    sources: {
+      sources: [{
+        id: SOURCE_ID,
+        kind: 'pdf',
+        title: 'Crossing notes',
+        sha256: 'a'.repeat(64),
+        ...(options.text === false ? {} : { text: { sha256: 'b'.repeat(64) } }),
+      }],
+      annotations: Array.from({ length: options.annotations ?? 1 }, (_, index) => ({
+        id: index === 0 ? ANNOTATION_ID : `h_${String(index).padStart(10, '0')}`,
+        sourceId: SOURCE_ID,
+        kind: options.citation === true ? 'citation' : 'highlight',
+      })),
+    },
+  });
+}
+
+describe('source.annotate validation', () => {
+  it('refuses a batch that both updates and deletes one annotation', () => {
+    const result = sourceCommands.sourceAnnotate.validate({
+      ops: [
+        { action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor },
+        { action: 'update', annotationId: ANNOTATION_ID, note: null, tags: null },
+        { action: 'delete', annotationId: ANNOTATION_ID },
+      ],
+    }, snapshot());
+    expect(result.ok).toBe(false);
+  });
+
+  it('accepts independent create, update and delete operations', () => {
+    const result = sourceCommands.sourceAnnotate.validate({
+      ops: [
+        { action: 'create', sourceId: SOURCE_ID, kind: 'citation', anchor, note: 'Evidence', tags: ['crossing'] },
+        { action: 'update', annotationId: ANNOTATION_ID, note: null },
+      ],
+    }, snapshot());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.ops).toHaveLength(2);
+  });
+
+  it('refuses a scan, a duplicate target, an empty batch and the project cap', () => {
+    expect(sourceCommands.sourceAnnotate.validate({ ops: [{ action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor }] }, snapshot({ text: false })).ok).toBe(false);
+    expect(sourceCommands.sourceAnnotate.validate({ ops: [
+      { action: 'update', annotationId: ANNOTATION_ID, note: 'one' },
+      { action: 'delete', annotationId: ANNOTATION_ID },
+    ] }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceAnnotate.validate({ ops: [] }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceAnnotate.validate({ ops: [{ action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor }] }, snapshot({ annotations: SOURCE_ANNOTATIONS_MAX })).ok).toBe(false);
+  });
+
+  it('counts the batch whole, so a create replacing a delete passes at the cap', () => {
+    const result = sourceCommands.sourceAnnotate.validate({
+      ops: [
+        { action: 'delete', annotationId: ANNOTATION_ID },
+        { action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor },
+      ],
+    }, snapshot({ annotations: SOURCE_ANNOTATIONS_MAX }));
+    expect(result.ok).toBe(true);
+  });
+
+  it('refuses an anchor whose text, offsets, context or page fractions are outside the anchor contract', () => {
+    const create = (changed: object) => sourceCommands.sourceAnnotate.validate({
+      ops: [{ action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor: { ...anchor, ...changed } }],
+    }, snapshot());
+    expect(create({ exact: '' }).ok).toBe(false);
+    expect(create({ exact: 'x'.repeat(4_001), to: 4_001 }).ok).toBe(false);
+    expect(create({ to: 5 }).ok).toBe(false);
+    expect(create({ prefix: 'x'.repeat(33) }).ok).toBe(false);
+    expect(create({ suffix: 'x'.repeat(33) }).ok).toBe(false);
+    expect(create({ rects: [{ x: -0.1, y: 0, w: 0.5, h: 0.5 }] }).ok).toBe(false);
+    expect(create({ rects: [{ x: 0, y: 0, w: 1.1, h: 0.5 }] }).ok).toBe(false);
+    expect(create({ unseen: true }).ok).toBe(false);
+    expect(create({ sourceSha: 'c'.repeat(64) }).ok).toBe(false);
+    expect(create({ textSha: 'c'.repeat(64) }).ok).toBe(false);
+  });
+
+  it('refuses an undeclared operation key rather than dropping it', () => {
+    const result = sourceCommands.sourceAnnotate.validate({
+      ops: [{ action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor, origin: 'agent' }],
+    }, snapshot());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toContain('"origin"');
+  });
+});
+
+describe('source.delete validation', () => {
+  it('refuses a cited source until deleteCitations is true', () => {
+    const state = snapshot({ citation: true });
+    const refused = sourceCommands.sourceDelete.validate({ sourceId: SOURCE_ID }, state);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.message).toContain('cited once');
+    const accepted = sourceCommands.sourceDelete.validate({ sourceId: SOURCE_ID, deleteCitations: true }, state);
+    expect(accepted.ok).toBe(true);
+  });
+
+  it('accepts a source whose annotations are highlights without deleteCitations', () => {
+    expect(sourceCommands.sourceDelete.validate({ sourceId: SOURCE_ID }, snapshot()).ok).toBe(true);
+  });
+});

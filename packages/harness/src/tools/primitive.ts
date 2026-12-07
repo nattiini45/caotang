@@ -81,6 +81,8 @@ export const NEVER_EXPOSED = [
   // A hall is a structure and a vocabulary decision (halls.md §5.1): the agent cannot apply, change or remove one.
   'hall.apply',
   'hall.clear',
+  // A source record's deletion is the writer's own destructive decision: no primitive stands for it.
+  'source.delete',
   // A memory note is the writer's to forget: hard-denied for an agent as a deletion (command-bus §4).
   'memory.forget',
 ] as const satisfies readonly CommandName[];

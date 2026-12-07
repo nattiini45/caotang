@@ -724,12 +724,18 @@ function openRuntimeConnection(
   });
 }
 
-function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, body: TransactionBody<T>): Promise<T> {
+function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, body: TransactionBody<T>, sourceArtifacts = false): Promise<T> {
   const minimum = manifest.formatVersion >= CODEX_TYPES_FORMAT_VERSION ? CODEX_TYPES_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_RELATIONS_FORMAT_VERSION ? CODEX_RELATIONS_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_REFERENCES_FORMAT_VERSION ? CODEX_REFERENCES_RUNTIME_DB_VERSION
     : manifest.formatVersion >= CODEX_DETAILS_FORMAT_VERSION ? CODEX_DETAILS_RUNTIME_DB_VERSION : RUNTIME_DB_VERSION;
-  return transactionWithUpgrade(store, minimum, [PROJECT_STORE, DOCUMENT_STORE], body);
+  return transactionWithUpgrade(
+    store,
+    sourceArtifacts ? Math.max(minimum, SOURCE_ARTIFACTS_RUNTIME_DB_VERSION) : minimum,
+    sourceArtifacts ? [PROJECT_STORE, DOCUMENT_STORE, SOURCE_ARTIFACT_STORE] : [PROJECT_STORE, DOCUMENT_STORE],
+    body,
+    sourceArtifacts ? createSourceArtifactStore : undefined,
+  );
 }
 
 export function transactionWithUpgrade<T>(
@@ -806,7 +812,7 @@ export function listProjectIds(store: RuntimeStore): Promise<string[]> {
  * Revisions come back as stored, not as zero: see the module header on why a
  * reload must not restart the counter.
  */
-export function readProjectState(
+function readProjectStateRows(
   store: RuntimeStore,
   projectId: string,
 ): Promise<ProjectState> {
@@ -877,6 +883,25 @@ export function readProjectState(
       });
     },
   );
+}
+
+/**
+ * Rebuild the in-memory project state from the runtime store, including the source shelf's metadata.
+ *
+ * The shelf file is read after the project rows rather than in their transaction: it is an artifact row, not part of
+ * the manifest/documents transaction, and no original bytes or projections are copied into the state. Both the parser
+ * and the row port load on use so a project shell does not pay for the shelf before one exists.
+ */
+export async function readProjectState(store: RuntimeStore, projectId: string): Promise<ProjectState> {
+  const state = await readProjectStateRows(store, projectId);
+  if (!store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) return state;
+  const [{ runtimeSourceArtifactFs }, { loadSources }] = await Promise.all([
+    import('../runtime-source-artifact-fs.js'),
+    import('@caotang/sources'),
+  ]);
+  const shelf = await loadSources(runtimeSourceArtifactFs(store, projectId), { readOnly: true });
+  if (shelf.status !== 'absent') state.sources = shelf.file;
+  return state;
 }
 
 // ---------------------------------------------------------------------------
@@ -1168,7 +1193,7 @@ export interface WriteProjectStateResult {
  * reported. Anything else would resurrect a document the author deleted the
  * next time the project was exported.
  */
-export function writeProjectState(
+export async function writeProjectState(
   store: RuntimeStore,
   state: ProjectState,
   options: { now?: Date; expected?: ProjectState; expectedCoherence?: string | null; coherence?: string } = {},
@@ -1176,7 +1201,10 @@ export function writeProjectState(
   const projectId = state.manifest.project.id;
   const storedAt = (options.now ?? new Date()).toISOString();
   const manifest = persistedManifest(state.manifest);
-  return writeProjectTransaction<WriteProjectStateResult>(
+  const sourceShelf = state.sources === undefined
+    ? undefined
+    : await (await import('../runtime-source-shelf.js')).plan(store, projectId, state.sources);
+  const written = await writeProjectTransaction<WriteProjectStateResult>(
     store,
     manifest,
     (tx, done, fail) => {
@@ -1249,11 +1277,18 @@ export function writeProjectState(
             removed.push(row.id);
             documents.delete(documentKey(projectId, row.id));
           }
-          done({ removedDocumentIds: removed.sort() });
+          const finish = () => done({ removedDocumentIds: removed.sort() });
+          if (sourceShelf === undefined) {
+            finish();
+            return;
+          }
+          sourceShelf.apply(tx, projectId, finish, fail);
         });
       });
     },
+    state.sources !== undefined,
   );
+  return written;
 }
 
 /**

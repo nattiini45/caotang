@@ -19,6 +19,10 @@ import {
   writeSourceFileBatch,
   writeSourceFiles,
   writeTaskFiles,
+  MemoryArtifactFs,
+  readProject,
+  writeProject,
+  ProjectWriteConflictError,
   type ProjectState,
   type RuntimeStore,
 } from '../src/index.js';
@@ -51,6 +55,157 @@ afterEach(() => {
 });
 
 describe('the source artifact set in the runtime store', () => {
+  it("rehydrates the shelf metadata without taking an original byte payload into the project state", async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    const shelf = new TextEncoder().encode(JSON.stringify({
+      version: 1,
+      sources: [{
+        id: 's_0123456789',
+        kind: 'pdf',
+        title: 'A paper',
+        origin: { importedAt: OPENED.toISOString(), via: 'file' },
+        file: 'sources/s_0123456789.pdf',
+        sha256: 'A'.repeat(64),
+        bytes: PDF.byteLength,
+        addedAt: OPENED.toISOString(),
+        updatedAt: OPENED.toISOString(),
+      }],
+      annotations: [],
+    }) + '\n');
+    await writeSourceFiles(store, PROJECT, { 'sources.json': shelf, 'sources/s_0123456789.pdf': PDF });
+    const state = await readProjectState(store, PROJECT);
+    expect(state.sources?.sources[0]).toMatchObject({ id: 's_0123456789', title: 'A paper', bytes: PDF.byteLength });
+    expect(state.sources?.sources[0]).not.toHaveProperty('bytesData');
+  });
+
+  it('writes the shelf metadata on a wholesale runtime write and reads it back', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    const state = fixtureProject();
+    state.sources = {
+      version: 1,
+      sources: [{
+        id: 's_0123456789',
+        kind: 'pdf',
+        title: 'A paper',
+        origin: { importedAt: OPENED.toISOString(), via: 'file' },
+        file: 'sources/s_0123456789.pdf',
+        sha256: 'A'.repeat(64),
+        bytes: PDF.byteLength,
+        addedAt: OPENED.toISOString(),
+        updatedAt: OPENED.toISOString(),
+      }],
+      annotations: [],
+    };
+    await writeProjectState(store, state, { now: OPENED });
+    const shelf = await readSourceFile(store, PROJECT, 'sources.json');
+    expect(shelf).toBeDefined();
+    expect(JSON.parse(new TextDecoder().decode(shelf))).toMatchObject({ version: 1, sources: [{ id: 's_0123456789', title: 'A paper' }] });
+    const reread = await readProjectState(store, PROJECT);
+    expect(reread.sources?.sources[0]?.title).toBe('A paper');
+  });
+
+  it('leaves the wholesale project write unchanged when the shelf cannot be saved', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    const before = fixtureProject();
+    await writeProjectState(store, before, { now: OPENED });
+    const foreign = new TextEncoder().encode('{"not":"caotang"}\n');
+    await writeSourceFile(store, PROJECT, 'sources.json', foreign);
+    const attempted = fixtureProject();
+    attempted.documents.get('n_7K2QX9M4A1')!.body = 'Replacement.';
+    attempted.sources = { version: 1, sources: [], annotations: [] };
+    await expect(writeProjectState(store, attempted, { now: LATER })).rejects.toMatchObject({ code: 'read-only' });
+    const reread = await readProjectState(store, PROJECT);
+    expect(reread.documents.get('n_7K2QX9M4A1')?.body).toBe('A scene.');
+    expect(await readSourceFile(store, PROJECT, 'sources.json')).toEqual(foreign);
+  });
+
+  it('refuses a wholesale shelf write whose planned bytes were replaced before its transaction', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFile(store, PROJECT, 'sources/s_0123456789.pdf', PDF);
+    await deleteSourceFile(store, PROJECT, 'sources/s_0123456789.pdf');
+
+    const attempted = fixtureProject();
+    attempted.documents.get('n_7K2QX9M4A1')!.body = 'Replacement.';
+    attempted.sources = { version: 1, sources: [], annotations: [] };
+    const racingShelf = new TextEncoder().encode('{"version":1,"sources":[],"annotations":[]}');
+    let racing: Promise<void> | undefined;
+    let planReads = 0;
+    const transaction = store.db.transaction.bind(store.db);
+    store.db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode, options?: IDBTransactionOptions) => {
+      const tx = transaction(storeNames as string[], mode, options);
+      if (mode === 'readonly' && (Array.isArray(storeNames) ? storeNames : [storeNames]).includes(SOURCE_ARTIFACT_STORE)) {
+        planReads += 1;
+        // The fourth planning read is the last shelf existence check. Queueing the independent write here puts its
+        // readwrite transaction after the plan reads but before the wholesale write transaction, which is the race.
+        if (planReads === 4 && racing === undefined) racing = writeSourceFile(store, PROJECT, 'sources.json', racingShelf);
+      }
+      return tx;
+    }) as typeof store.db.transaction;
+
+    const wholesale = writeProjectState(store, attempted, { now: LATER });
+    await expect(wholesale).rejects.toBeInstanceOf(ProjectWriteConflictError);
+    await expect(racing).resolves.toBeUndefined();
+    const reread = await readProjectState(store, PROJECT);
+    expect(reread.documents.get('n_7K2QX9M4A1')?.body).toBe('A scene.');
+    expect(await readSourceFile(store, PROJECT, 'sources.json')).toEqual(racingShelf);
+  });
+
+  it('writes the shelf into a folder artifact through the unknown-preserving shelf save', async () => {
+    const fs = new MemoryArtifactFs();
+    const state = fixtureProject();
+    state.sources = {
+      version: 1,
+      sources: [{
+        id: 's_0123456789',
+        kind: 'pdf',
+        title: 'A paper',
+        origin: { importedAt: OPENED.toISOString(), via: 'file' },
+        file: 'sources/s_0123456789.pdf',
+        sha256: 'A'.repeat(64),
+        bytes: PDF.byteLength,
+        addedAt: OPENED.toISOString(),
+        updatedAt: OPENED.toISOString(),
+      }],
+      annotations: [],
+    };
+    const first = await writeProject(fs, state, { now: OPENED });
+    expect(first.written).toContain('sources.json');
+    expect(await fs.exists('sources.json')).toBe(true);
+    const opened = await readProject(fs);
+    expect(opened.state.sources?.sources[0]?.title).toBe('A paper');
+
+    const unchanged = await writeProject(fs, opened.state, { now: LATER });
+    expect(unchanged.written).not.toContain('sources.json');
+    expect(unchanged.rotated).not.toContain('sources.json.bak.1');
+
+    opened.state.sources!.annotations.push({
+      id: 'h_0123456789',
+      sourceId: 's_0123456789',
+      kind: 'highlight',
+      anchor: {
+        address: { page: 0 },
+        from: 0,
+        to: 4,
+        exact: 'note',
+        prefix: '',
+        suffix: '',
+        sourceSha: 'A'.repeat(64),
+        textSha: 'B'.repeat(64),
+      },
+      origin: 'writer',
+      createdAt: LATER.toISOString(),
+      updatedAt: LATER.toISOString(),
+    });
+    const changed = await writeProject(fs, opened.state, { now: LATER });
+    expect(changed.written).toContain('sources.json');
+    expect(changed.rotated).toContain('sources.json.bak.1');
+    expect(await fs.exists('sources.json.bak.1')).toBe(true);
+    const reopened = await readProject(fs);
+    expect(reopened.state.sources?.annotations[0]?.id).toBe('h_0123456789');
+  });
+
   it('reads as none for a project without sources and refuses a project the store does not hold', async () => {
     const store = await openStore(new MemoryIndexedDb());
     await expect(readSourceFiles(store, PROJECT)).rejects.toBeInstanceOf(ProjectNotFoundError);

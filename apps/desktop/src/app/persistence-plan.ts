@@ -24,6 +24,7 @@
  */
 
 import type { SkillFile } from '@caotang/skills';
+import type { SourcesFileData } from '@caotang/sources';
 import { cloneAgentFiles, createProjectState, type AgentFiles, type Manifest, type ProjectState } from '@caotang/store';
 
 export interface DocumentShadow {
@@ -45,6 +46,11 @@ export interface Shadow {
    * so two states hold the same files exactly when they hold the same object.
    */
   readonly agentFiles: AgentFiles;
+  /**
+   * The source shelf metadata the store holds. Commands replace this object rather than editing it in place, so inequality is
+   * enough; it is not diffed here because a shelf can carry thousands of annotations.
+   */
+  readonly sources: SourcesFileData | undefined;
 }
 
 export interface CreatedDocument {
@@ -87,7 +93,7 @@ export function shadowOf(state: ProjectState): Shadow {
   for (const [id, record] of state.documents) {
     docs.set(id, { body: record.body, revision: record.revision });
   }
-  return { manifestJson: JSON.stringify(state.manifest), docs, skills: new Map(state.skills), agentFiles: state.agentFiles };
+  return { manifestJson: JSON.stringify(state.manifest), docs, skills: new Map(state.skills), agentFiles: state.agentFiles, sources: state.sources };
 }
 
 /** Whether two sets of skills are the same arrays folder for folder (see {@link Shadow.skills}). */
@@ -134,6 +140,9 @@ export function planPersistence(shadow: Shadow | null, state: ProjectState): Per
     next.manifestJson !== shadow.manifestJson || createDocuments.length > 0 || removeDocumentIds.length > 0;
   const skillsChanged = !sameSkills(shadow.skills, state.skills);
   const agentFilesChanged = shadow.agentFiles !== state.agentFiles;
+  // A source-shelf change is written by the wholesale store path: the shelf is its own artifact file, not a manifest field,
+  // and keeping its unknown data intact is worth more than avoiding a restatement of rows whose bytes are unchanged.
+  if (shadow.sources !== state.sources) return fullPlan(state, next);
   if (!structural && bodies.length === 0 && !skillsChanged && !agentFilesChanged) return { kind: 'none' };
 
   return {
@@ -170,5 +179,6 @@ export function copyState(state: ProjectState): ProjectState {
   for (const path of state.removedSkillFiles) copy.removedSkillFiles.add(path);
   copy.agentFiles = cloneAgentFiles(state.agentFiles);
   for (const path of state.removedAgentFiles) copy.removedAgentFiles.add(path);
+  if (state.sources !== undefined) copy.sources = structuredClone(state.sources);
   return copy;
 }

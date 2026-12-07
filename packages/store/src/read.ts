@@ -533,6 +533,9 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
   dropDanglingCodexIds(state, notices);
   await importSkills(fs, state, notices);
   await importAgentFiles(fs, state, notices, encodingIssues);
+  if (await fs.exists('sources.json')) {
+    await (await import('./project-source-shelf.js')).readProjectSourceShelf(fs, state, notices);
+  }
 
   // §2's "loader recomputes on open if absent", and it runs **here** for a
   // reason that is not tidiness: an orphan document imported three lines above

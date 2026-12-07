@@ -56,8 +56,22 @@ function fallbackFonts(): Plugin {
   };
 }
 
+/** Inlining an unreachable dynamic import can leave an unreferenced zero-export facade behind; remove only a facade no chunk imports. */
+function pruneUnreferencedFacades(): Plugin {
+  return {
+    name: 'caotang-prune-duplicate-facades',
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter((output) => output.type === 'chunk');
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (output.type !== 'chunk' || output.isEntry || output.isDynamicEntry || output.facadeModuleId !== null || output.exports.length !== 0) continue;
+        if (!chunks.some((other) => other !== output && [...other.imports, ...other.dynamicImports].includes(output.fileName))) delete bundle[fileName];
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [fallbackFonts()],
+  plugins: [fallbackFonts(), pruneUnreferencedFacades()],
   build: {
     ssr: fileURLToPath(new URL('./src/bin.ts', import.meta.url)),
     outDir: 'dist',

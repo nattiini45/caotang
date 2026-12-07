@@ -1,0 +1,53 @@
+/** The source shelf's metadata commands — sources-and-evidence.md §2.4. Bytes and projections never travel in params. */
+
+import type { CommandDescriptor } from './command.js';
+import { requireDeclaredParams } from './params.js';
+import type { CommandError, Result } from './result.js';
+
+
+export type SourceAnchorParams = {
+  readonly address: { readonly page: number } | { readonly block: string };
+  readonly from: number;
+  readonly to: number;
+  readonly exact: string;
+  readonly prefix: string;
+  readonly suffix: string;
+  readonly rects?: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[];
+  readonly sourceSha: string;
+  readonly textSha: string;
+};
+
+export type SourceAnnotationCreateOp = {
+  readonly action: 'create';
+  readonly sourceId: string;
+  readonly kind: 'highlight' | 'citation';
+  readonly anchor: SourceAnchorParams;
+  readonly note?: string;
+  readonly tags?: readonly string[];
+};
+export type SourceAnnotationUpdateOp = {
+  readonly action: 'update';
+  readonly annotationId: string;
+  readonly note?: string | null;
+  readonly tags?: readonly string[] | null;
+};
+export type SourceAnnotationDeleteOp = { readonly action: 'delete'; readonly annotationId: string };
+export type SourceAnnotationOp = SourceAnnotationCreateOp | SourceAnnotationUpdateOp | SourceAnnotationDeleteOp;
+export type SourceAnnotateParams = { readonly ops: readonly SourceAnnotationOp[] };
+export type SourceDeleteParams = { readonly sourceId: string; readonly deleteCitations?: boolean };
+
+// The startup half only closes the key set. The lazy apply re-runs the full validator before any write and raises its
+// refusal, so a malformed operation still cannot mutate the shelf; keeping the second half out of this module keeps it lazy.
+const shared = { mutates: 'project', agentRisk: 'write-confirm', undo: 'compensable', asyncApply: true } as const;
+
+const sourceAnnotate: CommandDescriptor<SourceAnnotateParams> = {
+  ...shared,
+  validate: (params) => requireDeclaredParams('source.annotate', params) as Result<SourceAnnotateParams, CommandError>,
+};
+
+const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
+  ...shared,
+  validate: (params) => requireDeclaredParams('source.delete', params) as Result<SourceDeleteParams, CommandError>,
+};
+
+export const sourceCommands = { sourceAnnotate, sourceDelete } as const;

@@ -175,6 +175,8 @@ export const FOOTPRINT_CLASS: Readonly<Record<CommandName, 'content' | 'move' | 
   'asset.sweep': 'global',
   'asset.relink': 'global',
   'asset.storeWorkingCopies': 'global',
+  'source.annotate': 'global',
+  'source.delete': 'global',
   'comic.createBook': 'global',
   'comic.setBook': 'global',
   'comic.setPage': 'global',

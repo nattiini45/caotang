@@ -1639,6 +1639,9 @@ importers:
       '@caotang/skills':
         specifier: workspace:*
         version: link:../skills
+      '@caotang/sources':
+        specifier: workspace:*
+        version: link:../sources
       fflate:
         specifier: 0.8.3
         version: 0.8.3

@@ -37,6 +37,7 @@ import * as scriptDescriptors from './descriptors-script.js';
 import * as skillDescriptors from './descriptors-skills.js';
 import { timelineApply } from './descriptors-timeline.js';
 import * as pictureDescriptors from './descriptors-pictures.js';
+import { sourceCommands } from './descriptors-sources.js';
 import * as transcriptionDescriptors from './descriptors-transcription.js';
 import * as comicDescriptors from './descriptors-comic.js';
 import * as calendarDescriptors from './descriptors-calendar.js';
@@ -175,6 +176,8 @@ export function buildRegistry(): CommandRegistry {
     'asset.sweep': { descriptor: pictureDescriptors.pictureCommands.assetSweep },
     'asset.relink': { descriptor: pictureDescriptors.pictureCommands.assetRelink },
     'asset.storeWorkingCopies': { descriptor: pictureDescriptors.pictureCommands.assetStoreWorkingCopies },
+    'source.annotate': { descriptor: sourceCommands.sourceAnnotate },
+    'source.delete': { descriptor: sourceCommands.sourceDelete },
     // The comic track (comics.md §3.2). Descriptors only; the applies are the store's (`commands-comic.ts`).
     'comic.createBook': { descriptor: comicDescriptors.comicCreateBook },
     'comic.setBook': { descriptor: comicDescriptors.comicSetBook },

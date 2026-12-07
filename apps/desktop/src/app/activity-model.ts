@@ -98,6 +98,8 @@ export const COMMAND_TITLES: Readonly<Record<CommandName, MessageDescriptor>> = 
   'asset.repin': msg`Picture pinned to its paragraph again`,
   'asset.reorderLinks': msg`Pictures reordered`,
   'asset.delete': msg`Picture deleted`,
+  'source.annotate': msg`Source annotations changed`,
+  'source.delete': msg`Source deleted`,
   'asset.sweep': msg`Unneeded picture files removed`,
   'asset.relink': msg`Picture file renamed`,
   'asset.storeWorkingCopies': msg`Working copies stored`,
