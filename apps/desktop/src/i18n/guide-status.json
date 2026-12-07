@@ -107,6 +107,10 @@
           "hash": "72266680",
           "anchor": "der-agent"
         },
+        "overnight-runs": {
+          "hash": "24ec684b",
+          "anchor": "nachtläufe"
+        },
         "agent-instructions-and-memory": {
           "hash": "f71db44f",
           "anchor": "anweisungen-und-gedächtnis-des-agenten"
@@ -172,7 +176,7 @@
           "anchor": "wenn-etwas-nicht-stimmt"
         },
         "what-is-not-in-this-build-yet": {
-          "hash": "0397930f",
+          "hash": "eed03f09",
           "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }
