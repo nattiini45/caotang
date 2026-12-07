@@ -74,7 +74,7 @@ test('a shot covers an AV script line, and both the shot and the episode show th
   await page.getByRole('menuitem', { name: 'New episode here' }).click();
   await page.keyboard.press('Escape');
 
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await page.getByRole('textbox', { name: 'Episode source' }).fill('Maya: Hello there. [0:02]\n');
   await expect.poll(async () => page.evaluate(() => {
     const tree = (globalThis as unknown as { __caotang?: { tree(): { title: string; id: string }[] } }).__caotang?.tree() ?? [];

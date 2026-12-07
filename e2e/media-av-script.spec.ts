@@ -35,7 +35,7 @@ test('a writer makes a show and an episode, writes its source, and reads its seg
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Lines' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Source' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: 'Source', exact: true })).toHaveAttribute('aria-checked', 'true');
   const source = page.getByRole('textbox', { name: 'Episode source' });
   await expect(source).toBeVisible();
   await source.fill(SCRIPT);
@@ -45,7 +45,7 @@ test('a writer makes a show and an episode, writes its source, and reads its seg
   await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sc_');
   await waitForSaved(page);
 
-  await page.getByRole('radio', { name: 'Source' }).focus();
+  await page.getByRole('radio', { name: 'Source', exact: true }).focus();
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await expect(episodeMode).toHaveAttribute('aria-checked', 'true');
@@ -66,7 +66,7 @@ test('a writer edits one AV line without losing its timing or minted id', async 
   await createProject(page, 'Signal');
   await makeEpisode(page);
 
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await page.getByRole('textbox', { name: 'Episode source' }).fill(SCRIPT);
   const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
   await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sl_');
@@ -93,7 +93,7 @@ test('a mint while Source is not showing leaves no stale caret behind', async ({
   await createProject(page, 'Signal');
   await makeEpisode(page);
 
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   const source = page.getByRole('textbox', { name: 'Episode source' });
   await source.fill('## Main\nNarrator: Start. [0:02]\n');
   const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
@@ -108,7 +108,7 @@ test('a mint while Source is not showing leaves no stale caret behind', async ({
   await page.getByRole('radio', { name: 'Episode' }).click();
   await expect.poll(async () => (((await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '').match(/lineId: sl_/g) ?? []).length).toBe(2);
 
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await source.evaluate((field) => {
     const area = field as HTMLTextAreaElement;
     area.focus();
@@ -122,7 +122,7 @@ test('a mint keeps the caret where several lines gained ids', async ({ page }) =
   await createProject(page, 'Signal');
   await makeEpisode(page);
 
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   const source = page.getByRole('textbox', { name: 'Episode source' });
   await source.fill('## Main\nNarrator: One.\nNarrator: Two.\n');
   const at = '## Main\nNarrator:'.length;
@@ -142,7 +142,7 @@ test('an episode keeps the text typed after an undo, across a reload', async ({ 
   await createProject(page, 'Undo Signal');
   await makeEpisode(page);
 
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   const source = page.getByRole('textbox', { name: 'Episode source' });
   const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
   const episodeBody = async (): Promise<string> => (await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '';
@@ -164,7 +164,7 @@ test('an episode keeps the text typed after an undo, across a reload', async ({ 
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
   await page.getByRole('button', { name: 'Expand Untitled show' }).click();
   await binderTitle(page, 'Untitled episode').click();
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Episode source' })).toHaveValue(/Narrator: Second\. <!-- lineId: sl_/);
 });
 
@@ -172,7 +172,7 @@ test('the Findings scan reports an untimed segment and an unknown speaker in an 
   await createProject(page, 'Signal');
   await makeEpisode(page);
 
-  await page.getByRole('radio', { name: 'Source' }).click();
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await page.getByRole('textbox', { name: 'Episode source' }).fill('## Music\nmusic: Theme starts\n## Main\nMaya: Hello there. [0:02]\n');
   await waitForSaved(page);
 
