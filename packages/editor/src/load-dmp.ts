@@ -15,7 +15,9 @@
  * shapes throws rather than binding a half-working engine: a loader that cannot fail
  * turns a packaging accident into a silent wrong answer.
  */
-export type DmpEngine = InstanceType<typeof import('diff-match-patch').diff_match_patch>;
+import type { diff_match_patch } from 'diff-match-patch';
+
+export type DmpEngine = InstanceType<typeof diff_match_patch>;
 export type DmpConstructor = new () => DmpEngine;
 
 let boundConstructor: DmpConstructor | undefined;
