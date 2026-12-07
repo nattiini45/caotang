@@ -11,7 +11,9 @@
     ".": "./src/index.ts",
     "./artifact-fs": "./src/artifact-fs.ts",
     "./encoding": "./src/encoding.ts",
-    "./frontmatter": "./src/frontmatter.ts"
+    "./frontmatter": "./src/frontmatter.ts",
+    "./source-staging": "./src/source-staging.ts",
+    "./source-import-commands": "./src/commands-sources-import.ts"
   },
   "dependencies": {
     "@caotang/machine": "workspace:*",

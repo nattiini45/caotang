@@ -145,6 +145,8 @@ function vendorChunkOf(id: string): string | null {
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-import\.ts$/.test(path)) return null;
   // The source metadata applies load with their first command, not with the startup store.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-sources\.ts$/.test(path)) return null;
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-sources-import\.ts$/.test(path)) return null;
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]source-staging\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]project-source-shelf\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime-source-shelf\.ts$/.test(path)) return null;
   // Source artifact byte rows are shelf operations, not startup storage. Their port binding and row operations load with a source

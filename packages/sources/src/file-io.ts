@@ -355,12 +355,17 @@ function validProjection(value: unknown): value is ReadingProjection {
     && blocksValid;
 }
 
-export async function writeReadingProjection(fs: SourcesArtifactFs, id: string, projection: ReadingProjection): Promise<string> {
+/** The canonical projection artifact text, capped before a caller writes it. */
+export function serializeReadingProjection(projection: ReadingProjection): string {
   const text = `${JSON.stringify(projection, null, 2)}\n`;
   if (new TextEncoder().encode(text).byteLength > SOURCE_LIMITS.projectionBytes) throw new SourceStorageError('cap', 'The text of this source is larger than the 16 MB a source may carry.');
+  return text;
+}
+
+export async function writeReadingProjection(fs: SourcesArtifactFs, id: string, projection: ReadingProjection): Promise<string> {
   const path = sourceProjectionPath(id);
   await fs.ensureDir(SOURCES_DIRECTORY);
-  await fs.writeAtomic(path, text);
+  await fs.writeAtomic(path, serializeReadingProjection(projection));
   return path;
 }
 

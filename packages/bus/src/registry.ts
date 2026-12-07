@@ -57,6 +57,9 @@ import {
 } from './view.js';
 import { HINT_READ_TREE } from './params.js';
 
+/** One registration record. Keeping the shape behind one function is also the smaller representation of a ninety-row table. */
+const registrationOf = <D>(descriptor: D): { readonly descriptor: D } => ({ descriptor });
+
 /**
  * The table. `CommandRegistry` is a mapped type over the closed set, so a name
  * in `COMMAND_NAMES` with no entry here is a **compile error** — the set cannot
@@ -78,22 +81,22 @@ import { HINT_READ_TREE } from './params.js';
  */
 export function buildRegistry(): CommandRegistry {
   return {
-    'binder.create': { descriptor: descriptors.binderCreate },
-    'binder.move': { descriptor: descriptors.binderMove },
-    'binder.rename': { descriptor: descriptors.binderRename },
-    'binder.setMeta': { descriptor: descriptors.binderSetMeta },
-    'binder.setSynopsis': { descriptor: descriptors.binderSetSynopsis },
-    'binder.setPublish': { descriptor: descriptors.binderSetPublish },
-    'notes.set': { descriptor: descriptors.notesSet },
-    'notes.append': { descriptor: descriptors.notesAppend },
-    'doc.write': { descriptor: descriptors.docWrite },
-    'editor.insert': { descriptor: descriptors.editorInsert },
-    'editor.replaceRange': { descriptor: descriptors.editorReplaceRange },
-    'codex.upsert': { descriptor: descriptors.codexUpsert },
-    'codex.attach': { descriptor: descriptors.codexAttach },
-    'export.compile': { descriptor: descriptors.exportCompile },
-    'export.compileSelection': { descriptor: descriptors.exportCompileSelection },
-    'project.deleteNode': { descriptor: descriptors.projectDeleteNode },
+    'binder.create': registrationOf(descriptors.binderCreate),
+    'binder.move': registrationOf(descriptors.binderMove),
+    'binder.rename': registrationOf(descriptors.binderRename),
+    'binder.setMeta': registrationOf(descriptors.binderSetMeta),
+    'binder.setSynopsis': registrationOf(descriptors.binderSetSynopsis),
+    'binder.setPublish': registrationOf(descriptors.binderSetPublish),
+    'notes.set': registrationOf(descriptors.notesSet),
+    'notes.append': registrationOf(descriptors.notesAppend),
+    'doc.write': registrationOf(descriptors.docWrite),
+    'editor.insert': registrationOf(descriptors.editorInsert),
+    'editor.replaceRange': registrationOf(descriptors.editorReplaceRange),
+    'codex.upsert': registrationOf(descriptors.codexUpsert),
+    'codex.attach': registrationOf(descriptors.codexAttach),
+    'export.compile': registrationOf(descriptors.exportCompile),
+    'export.compileSelection': registrationOf(descriptors.exportCompileSelection),
+    'project.deleteNode': registrationOf(descriptors.projectDeleteNode),
     'view.setSelection': { descriptor: descriptors.viewSetSelection, apply: viewSetSelectionApply },
     'view.setActiveDoc': { descriptor: descriptors.viewSetActiveDoc, apply: viewSetActiveDocApply },
     'view.setScroll': { descriptor: descriptors.viewSetScroll, apply: viewSetScrollApply },
@@ -104,104 +107,106 @@ export function buildRegistry(): CommandRegistry {
     },
     // The coherence file is project state, so its two applies live in the store with the
     // rest of the project's (`createProjectCommandRegistry`), and this file carries only the descriptors.
-    'coherence.setSceneMeta': { descriptor: descriptors.coherenceSetSceneMeta },
-    'coherence.setFindingStatus': { descriptor: descriptors.coherenceSetFindingStatus },
+    'coherence.setSceneMeta': registrationOf(descriptors.coherenceSetSceneMeta),
+    'coherence.setFindingStatus': registrationOf(descriptors.coherenceSetFindingStatus),
     // The run history's removal. Its descriptor is in descriptors-coherence.ts, its apply in the store (commands-coherence.ts).
-    'coherence.discardRun': { descriptor: coherenceDiscardRun },
+    'coherence.discardRun': registrationOf(coherenceDiscardRun),
     // The knowledge facts. Descriptors in descriptors-coherence.ts, applies in the store (commands-coherence.ts).
-    'coherence.addKnowledgeFact': { descriptor: coherenceAddKnowledgeFact },
-    'coherence.editKnowledgeFact': { descriptor: coherenceEditKnowledgeFact },
-    'coherence.removeKnowledgeFact': { descriptor: coherenceRemoveKnowledgeFact },
+    'coherence.addKnowledgeFact': registrationOf(coherenceAddKnowledgeFact),
+    'coherence.editKnowledgeFact': registrationOf(coherenceEditKnowledgeFact),
+    'coherence.removeKnowledgeFact': registrationOf(coherenceRemoveKnowledgeFact),
     // The external-call command. Descriptor only: its apply reaches a server, so the store
     // registry injects it with the client's own descriptor (`ProjectCommandOptions.mcpInvoke`).
-    'mcp.invoke': { descriptor: descriptors.mcpInvoke },
+    'mcp.invoke': registrationOf(descriptors.mcpInvoke),
     // The writer's own read of a resource they picked. Descriptor only, like `mcp.invoke`: the store registry injects the client's.
-    'mcp.readResource': { descriptor: descriptors.mcpReadResource },
+    'mcp.readResource': registrationOf(descriptors.mcpReadResource),
     // The storyboard module's shot commands (storyboard.md §3.1). Descriptors here; the applies are
     // the store registry's, injected with the storyboard module's guards (`ProjectCommandOptions.shots`).
-    'storyboard.create': { descriptor: descriptors.storyboardCreate },
-    'shot.create': { descriptor: descriptors.shotCreate },
-    'shot.setMeta': { descriptor: descriptors.shotSetMeta },
+    'storyboard.create': registrationOf(descriptors.storyboardCreate),
+    'shot.create': registrationOf(descriptors.shotCreate),
+    'shot.setMeta': registrationOf(descriptors.shotSetMeta),
     // The project block, the saved recipes, the vocabulary and the cover import. Descriptors here; the applies are
     // the store's (`createProjectCommandRegistry`, commands-project.ts), and `project.importAsset` needs its staged bytes.
-    'project.rename': { descriptor: projectDescriptors.projectRename },
-    'project.restoreRun': { descriptor: projectRestoreRun },
-    'project.setMetadata': { descriptor: projectDescriptors.projectSetMetadata },
-    'project.importAsset': { descriptor: projectDescriptors.projectImportAsset },
-    'vocabulary.upsert': { descriptor: projectDescriptors.vocabularyUpsert },
-    'vocabulary.remove': { descriptor: projectDescriptors.vocabularyRemove },
-    'recipe.save': { descriptor: projectDescriptors.recipeSave },
-    'recipe.delete': { descriptor: projectDescriptors.recipeDelete },
+    'project.rename': registrationOf(projectDescriptors.projectRename),
+    'project.restoreRun': registrationOf(projectRestoreRun),
+    'project.setMetadata': registrationOf(projectDescriptors.projectSetMetadata),
+    'project.importAsset': registrationOf(projectDescriptors.projectImportAsset),
+    'vocabulary.upsert': registrationOf(projectDescriptors.vocabularyUpsert),
+    'vocabulary.remove': registrationOf(projectDescriptors.vocabularyRemove),
+    'recipe.save': registrationOf(projectDescriptors.recipeSave),
+    'recipe.delete': registrationOf(projectDescriptors.recipeDelete),
     // The saved-filter and project-goal descriptors (binder-filters §5, goals-progress §4). The applies
     // are the store's, injected through `createProjectCommandRegistry`, so these are descriptor-only here.
-    'binder.saveFilter': { descriptor: furnitureDescriptors.binderSaveFilter },
-    'binder.deleteFilter': { descriptor: furnitureDescriptors.binderDeleteFilter },
-    'project.saveGoal': { descriptor: furnitureDescriptors.projectSaveGoal },
-    'project.deleteGoal': { descriptor: furnitureDescriptors.projectDeleteGoal },
+    'binder.saveFilter': registrationOf(furnitureDescriptors.binderSaveFilter),
+    'binder.deleteFilter': registrationOf(furnitureDescriptors.binderDeleteFilter),
+    'project.saveGoal': registrationOf(furnitureDescriptors.projectSaveGoal),
+    'project.deleteGoal': registrationOf(furnitureDescriptors.projectDeleteGoal),
     // Storyboard: the shot's image import. Descriptor only; its apply is the store's (`commands-shot-image.ts`).
-    'shot.importImage': { descriptor: shotImageDescriptors.shotImportImage },
-    'shot.importImages': { descriptor: shotImageDescriptors.shotImportImages },
+    'shot.importImage': registrationOf(shotImageDescriptors.shotImportImage),
+    'shot.importImages': registrationOf(shotImageDescriptors.shotImportImages),
     // The two imports and the container settings (screenplay.md §2.2, dialogue-narrative.md §2.1, §4). The applies
     // are the store's (`commands-script.ts`), injected through `createProjectCommandRegistry`, so these are descriptor-only here.
-    'screenplay.import': { descriptor: scriptDescriptors.screenplayImport },
-    'dialogue.importInk': { descriptor: scriptDescriptors.dialogueImportInk },
-    'dialogue.setMeta': { descriptor: scriptDescriptors.dialogueSetMeta },
+    'screenplay.import': registrationOf(scriptDescriptors.screenplayImport),
+    'dialogue.importInk': registrationOf(scriptDescriptors.dialogueImportInk),
+    'dialogue.setMeta': registrationOf(scriptDescriptors.dialogueSetMeta),
     // The AV script's show and episode settings (av-script.md §2). Descriptor only; the applies are the store's (`commands-script.ts`).
-    'script.setShowMeta': { descriptor: avScriptDescriptors.scriptSetShowMeta },
-    'script.setEpisodeMeta': { descriptor: avScriptDescriptors.scriptSetEpisodeMeta },
+    'script.setShowMeta': registrationOf(avScriptDescriptors.scriptSetShowMeta),
+    'script.setEpisodeMeta': registrationOf(avScriptDescriptors.scriptSetEpisodeMeta),
     // The project's skills (extensibility.md §10). User-only: every descriptor is `agentRisk: 'never'`. The applies are the store's
     // (`commands-skills.ts`), and `skill.import` is registered only when the host injects its staging.
-    'skill.import': { descriptor: skillDescriptors.skillImport },
-    'skill.write': { descriptor: skillDescriptors.skillWrite },
-    'skill.delete': { descriptor: skillDescriptors.skillDelete },
-    'skill.setEnabled': { descriptor: skillDescriptors.skillSetEnabled },
+    'skill.import': registrationOf(skillDescriptors.skillImport),
+    'skill.write': registrationOf(skillDescriptors.skillWrite),
+    'skill.delete': registrationOf(skillDescriptors.skillDelete),
+    'skill.setEnabled': registrationOf(skillDescriptors.skillSetEnabled),
     // The timeline batch (timeline.md §4.3). Descriptor only; its apply is the store's (`commands-timeline.ts`).
-    'timeline.apply': { descriptor: timelineApply },
+    'timeline.apply': registrationOf(timelineApply),
     // The calendar setting is manifest state, so only its descriptor lives here; the store attaches the apply.
-    'project.setCalendar': { descriptor: calendarDescriptors.projectSetCalendar },
+    'project.setCalendar': registrationOf(calendarDescriptors.projectSetCalendar),
     // The picture registry (pictures.md §2.4). Descriptors only; the applies are the store's (`commands-pictures.ts`), and the imports are registered only when the host injects its asset port.
-    'asset.import': { descriptor: pictureDescriptors.pictureCommands.assetImport },
-    'asset.importBatch': { descriptor: pictureDescriptors.pictureCommands.assetImportBatch },
-    'asset.setMeta': { descriptor: pictureDescriptors.pictureCommands.assetSetMeta },
-    'asset.transcribe': { descriptor: transcriptionDescriptors.assetTranscribeDescriptor },
-    'asset.setLinkMeta': { descriptor: pictureDescriptors.pictureCommands.assetSetLinkMeta },
-    'asset.link': { descriptor: pictureDescriptors.pictureCommands.assetLink },
-    'asset.unlink': { descriptor: pictureDescriptors.pictureCommands.assetUnlink },
-    'asset.makeDocumentLevel': { descriptor: pictureDescriptors.pictureCommands.assetMakeDocumentLevel },
-    'asset.repin': { descriptor: pictureDescriptors.pictureCommands.assetRepin },
-    'asset.reorderLinks': { descriptor: pictureDescriptors.pictureCommands.assetReorderLinks },
-    'asset.delete': { descriptor: pictureDescriptors.pictureCommands.assetDelete },
+    'asset.import': registrationOf(pictureDescriptors.pictureCommands.assetImport),
+    'asset.importBatch': registrationOf(pictureDescriptors.pictureCommands.assetImportBatch),
+    'asset.setMeta': registrationOf(pictureDescriptors.pictureCommands.assetSetMeta),
+    'asset.transcribe': registrationOf(transcriptionDescriptors.assetTranscribeDescriptor),
+    'asset.setLinkMeta': registrationOf(pictureDescriptors.pictureCommands.assetSetLinkMeta),
+    'asset.link': registrationOf(pictureDescriptors.pictureCommands.assetLink),
+    'asset.unlink': registrationOf(pictureDescriptors.pictureCommands.assetUnlink),
+    'asset.makeDocumentLevel': registrationOf(pictureDescriptors.pictureCommands.assetMakeDocumentLevel),
+    'asset.repin': registrationOf(pictureDescriptors.pictureCommands.assetRepin),
+    'asset.reorderLinks': registrationOf(pictureDescriptors.pictureCommands.assetReorderLinks),
+    'asset.delete': registrationOf(pictureDescriptors.pictureCommands.assetDelete),
     // The storage-management three (pictures.md §6.3, §6.5, §6.6.1). Descriptors only; the applies are the store's
     // (commands-pictures.ts), wired when the host injects the asset port — the sweep also its deletion port.
-    'asset.sweep': { descriptor: pictureDescriptors.pictureCommands.assetSweep },
-    'asset.relink': { descriptor: pictureDescriptors.pictureCommands.assetRelink },
-    'asset.storeWorkingCopies': { descriptor: pictureDescriptors.pictureCommands.assetStoreWorkingCopies },
-    'source.annotate': { descriptor: sourceCommands.sourceAnnotate },
-    'source.delete': { descriptor: sourceCommands.sourceDelete },
+    'asset.sweep': registrationOf(pictureDescriptors.pictureCommands.assetSweep),
+    'asset.relink': registrationOf(pictureDescriptors.pictureCommands.assetRelink),
+    'asset.storeWorkingCopies': registrationOf(pictureDescriptors.pictureCommands.assetStoreWorkingCopies),
+    'source.import': registrationOf(sourceCommands.sourceImport),
+    'source.importBatch': registrationOf(sourceCommands.sourceImportBatch),
+    'source.annotate': registrationOf(sourceCommands.sourceAnnotate),
+    'source.delete': registrationOf(sourceCommands.sourceDelete),
     // The comic track (comics.md §3.2). Descriptors only; the applies are the store's (`commands-comic.ts`).
-    'comic.createBook': { descriptor: comicDescriptors.comicCreateBook },
-    'comic.setBook': { descriptor: comicDescriptors.comicSetBook },
-    'comic.setPage': { descriptor: comicDescriptors.comicSetPage },
-    'comic.setScript': { descriptor: comicDescriptors.comicSetScript },
-    'comic.scriptFromPages': { descriptor: comicDescriptors.comicScriptFromPages },
-    'comic.derive': { descriptor: comicDescriptors.comicDerive },
-    'comic.letter': { descriptor: comicDescriptors.comicLetter },
+    'comic.createBook': registrationOf(comicDescriptors.comicCreateBook),
+    'comic.setBook': registrationOf(comicDescriptors.comicSetBook),
+    'comic.setPage': registrationOf(comicDescriptors.comicSetPage),
+    'comic.setScript': registrationOf(comicDescriptors.comicSetScript),
+    'comic.scriptFromPages': registrationOf(comicDescriptors.comicScriptFromPages),
+    'comic.derive': registrationOf(comicDescriptors.comicDerive),
+    'comic.letter': registrationOf(comicDescriptors.comicLetter),
     // The agent's files (context-assembly.md §2, layer LI). The applies are the store's (`commands-agent-files.ts`).
-    'project.setInstructions': { descriptor: agentFileDescriptors.projectSetInstructions },
-    'memory.write': { descriptor: agentFileDescriptors.memoryWrite },
-    'memory.forget': { descriptor: agentFileDescriptors.memoryForget },
+    'project.setInstructions': registrationOf(agentFileDescriptors.projectSetInstructions),
+    'memory.write': registrationOf(agentFileDescriptors.memoryWrite),
+    'memory.forget': registrationOf(agentFileDescriptors.memoryForget),
     // The writer's macros (extensibility.md §10). User-only: both descriptors are `agentRisk: 'never'`. The applies are the store's (`commands-macros.ts`).
-    'macro.save': { descriptor: macroDescriptors.macroSave },
-    'macro.delete': { descriptor: macroDescriptors.macroDelete },
+    'macro.save': registrationOf(macroDescriptors.macroSave),
+    'macro.delete': registrationOf(macroDescriptors.macroDelete),
     // The writer's hooks (hooks.md). User-only: both descriptors are `agentRisk: 'never'`. The applies are the store's (`commands-hooks.ts`).
-    'hook.save': { descriptor: hookDescriptors.hookSave },
-    'hook.delete': { descriptor: hookDescriptors.hookDelete },
+    'hook.save': registrationOf(hookDescriptors.hookSave),
+    'hook.delete': registrationOf(hookDescriptors.hookDelete),
     // The writer's batch import of codex entries (codex.md §7.1). Descriptor only; the apply is the store's (`commands-codex-import.ts`).
-    'codex.importBatch': { descriptor: codexImportDescriptors.codexImportBatch },
+    'codex.importBatch': registrationOf(codexImportDescriptors.codexImportBatch),
     // The commit of the shared import preview (import-preview.md §5). Descriptor only; the apply is the store's (`commands-import.ts`).
-    'binder.importTree': { descriptor: importTreeDescriptors.binderImportTree },
-    'hall.apply': { descriptor: hallApply },
-    'hall.clear': { descriptor: hallClear },
+    'binder.importTree': registrationOf(importTreeDescriptors.binderImportTree),
+    'hall.apply': registrationOf(hallApply),
+    'hall.clear': registrationOf(hallClear),
   };
 }
 

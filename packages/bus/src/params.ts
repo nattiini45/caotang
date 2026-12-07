@@ -139,6 +139,8 @@ export const DECLARED_PARAMS: Readonly<Record<CommandName, readonly string[]>> =
   'asset.sweep': [],
   'asset.relink': ['pairs'],
   'asset.storeWorkingCopies': ['assetIds'],
+  'source.import': ['stagingId', 'fileName', 'via'],
+  'source.importBatch': ['items'],
   'source.annotate': ['ops'],
   'source.delete': ['sourceId', 'deleteCitations'],
   'comic.createBook': ['parentId', 'title', 'settings', 'pages'],
