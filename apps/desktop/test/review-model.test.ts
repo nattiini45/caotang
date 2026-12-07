@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { PlanCardView, PlanStepView } from '@caotang/harness';
 
 import { editsForLeftOut, reviewItemsOf, reviewOffered } from '../src/app/review-model.js';
+import { activateEnglish } from '../src/i18n/runtime.js';
+
+beforeEach(activateEnglish);
 
 const step = (overrides: Partial<PlanStepView>): PlanStepView =>
   ({
@@ -148,5 +151,31 @@ describe('editsForLeftOut', () => {
       }),
     ]);
     expect(editsForLeftOut(c, new Set(['0:0']))).toEqual([{ op: 'drop', index: 0 }]);
+  });
+});
+
+describe('a draft read in the review view counts as previewed (issue #75)', () => {
+  it('unblocks approval without the scene having been opened', async () => {
+    const { draftCheckOf } = await import('../src/app/agent-model.js');
+    const ghost = { callId: 'draft', docTitle: 'The Friend', docId: 'scene', text: 'Drafted words.', words: 2, cut: false };
+    const planStep = {
+      index: 0, origin: 0, tool: 'scene.draft', expect: '', risk: '', params: { doc: 'The Friend' },
+      status: 'ready', badges: [], stale: false, cut: false,
+    } as never;
+    const planCard = {
+      id: 'plan', turnId: 'turn', kind: 'plan', revision: 0, previewRevision: 0, from: 0,
+      steps: [planStep], approvable: true, canAcceptCut: false, cut: false,
+    } as never;
+    const base = {
+      card: planCard,
+      ghosts: [ghost],
+      sceneOf: () => ({ docId: 'scene', title: 'The Friend' }),
+      onScreen: () => false,
+      previewed: () => false,
+    } as const;
+    // Unread anywhere: blocked.
+    expect(draftCheckOf({ ...base }).blocked).not.toBeNull();
+    // Read in the review view: unblocked, the scene never opened.
+    expect(draftCheckOf({ ...base, reviewedInDialog: (index: number) => index === 0 }).blocked).toBeNull();
   });
 });
