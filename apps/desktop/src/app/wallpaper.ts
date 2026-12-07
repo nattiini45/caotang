@@ -11,7 +11,7 @@
  * one loads. Every storage access is guarded: a failed store only loses the memory.
  */
 
-import { applyBootWallpaper, PICTURE_KEY, WALLPAPER_KEY } from './wallpaper-boot.js';
+import { PICTURE_KEY, WALLPAPER_KEY } from './wallpaper-boot.js';
 import { tint, type GlassAlphas, type PictureGlass, type Scheme } from './wallpaper-glass.js';
 
 export { PICTURE_KEY, WALLPAPER_KEY } from './wallpaper-boot.js';
@@ -103,11 +103,29 @@ export function wallpaperRevision(): number {
   return revision;
 }
 
-/** Puts the choice on `<html>` (wallpaper-boot.ts) and tells Settings. */
+/** The declarations a shown picture's colours make, as wallpaper-boot.ts applies them before the first paint. */
+export function pictureCss(glass: PictureGlass): string {
+  return Object.entries(pictureProperties(glass)).map(([name, value]) => `${name}: ${value};`).join('');
+}
+
+/** Puts the choice on `<html>` and tells Settings; a shown picture's pixels load lazily (wallpaper-picture.ts). */
 export function applyWallpaper(choice: WallpaperChoice = readWallpaper()): void {
   current = choice;
+  const root = document.documentElement;
   const shown = shownWallpaper(choice);
-  applyBootWallpaper({ shown, properties: shown === 'picture' && choice.picture !== null ? pictureProperties(choice.picture.glass) : null });
+  root.dataset['wallpaper'] = shown;
+  const properties = shown === 'picture' && choice.picture !== null ? pictureProperties(choice.picture.glass) : {};
+  for (const scheme of SCHEMES) {
+    for (const material of MATERIALS) {
+      const name = `--wp-${material}-${scheme}`;
+      const value = properties[name];
+      if (value === undefined) root.style?.removeProperty(name);
+      else root.style?.setProperty(name, value);
+    }
+  }
+  if (shown === 'picture' && typeof indexedDB !== 'undefined') {
+    void import('./wallpaper-picture.js').then((picture) => picture.loadPicture()).catch(() => undefined);
+  }
   for (const listener of listeners) listener();
 }
 
@@ -128,7 +146,7 @@ export function setWallpaper(choice: WallpaperChoice, store: WallpaperStore | nu
     if (choice.builtIn === DEFAULT_WALLPAPER) store?.removeItem(WALLPAPER_KEY);
     else store?.setItem(WALLPAPER_KEY, choice.builtIn);
     if (choice.picture === null) store?.removeItem(PICTURE_KEY);
-    else store?.setItem(PICTURE_KEY, JSON.stringify({ ...choice.picture, properties: pictureProperties(choice.picture.glass) }));
+    else store?.setItem(PICTURE_KEY, JSON.stringify({ ...choice.picture, css: pictureCss(choice.picture.glass) }));
   } catch {
     kept = false;
   }

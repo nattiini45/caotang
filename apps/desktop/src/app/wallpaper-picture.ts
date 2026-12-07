@@ -22,6 +22,7 @@ const QUALITY = 0.86;
 export type PictureResult =
   | { readonly kind: 'shown'; readonly glass: PictureGlass }
   | { readonly kind: 'kept'; readonly glass: PictureGlass }
+  | { readonly kind: 'superseded' }
   | { readonly kind: 'too-large' }
   | { readonly kind: 'not-a-picture' }
   | { readonly kind: 'not-kept' };
@@ -57,6 +58,8 @@ interface KeptBytes {
 }
 
 let shownUrl: string | null = null;
+// Each import takes the next number; one that a later import overtook writes nothing, so the last picture chosen is the one kept.
+let imports = 0;
 
 function show(blob: Blob | null): void {
   if (shownUrl !== null) URL.revokeObjectURL(shownUrl);
@@ -69,6 +72,7 @@ function show(blob: Blob | null): void {
 /** Reads, scales, measures and keeps a picture, and shows it. */
 export async function choosePicture(file: File, db: AppDb | null = activeAppDb()): Promise<PictureResult> {
   const started = wallpaperRevision();
+  const mine = ++imports;
   if (file.size > MAX_FILE_BYTES) return { kind: 'too-large' };
   let bitmap: ImageBitmap;
   try {
@@ -94,12 +98,15 @@ export async function choosePicture(file: File, db: AppDb | null = activeAppDb()
   const glass = pictureGlass(coloursOf(sampleContext.getImageData(0, 0, SAMPLE.width, SAMPLE.height).data));
   const blob = await encode(full);
   if (blob === null) return { kind: 'not-a-picture' };
+  const bytes = await blob.arrayBuffer();
+  if (mine !== imports) return { kind: 'superseded' };
   try {
     if (db === null) throw new Error('No app database.');
-    await db.put(PICTURE_DB_KEY, { type: blob.type, bytes: await blob.arrayBuffer() } satisfies KeptBytes);
+    await db.put(PICTURE_DB_KEY, { type: blob.type, bytes } satisfies KeptBytes);
   } catch {
     return { kind: 'not-kept' };
   }
+  if (mine !== imports) return { kind: 'superseded' };
   // A wallpaper chosen while this picture was being read wins: the picture is kept as My picture, not shown over that choice.
   const shown = wallpaperRevision() === started;
   setWallpaper({ builtIn: currentWallpaper().builtIn, picture: { shown, glass } });
@@ -117,6 +124,7 @@ export async function loadPicture(db: AppDb | null = activeAppDb()): Promise<voi
   } catch {
     return;
   }
+  if (currentWallpaper().picture?.shown !== true || shownUrl !== null) return;
   if (kept?.bytes instanceof ArrayBuffer) show(new Blob([kept.bytes], { type: kept.type ?? 'image/jpeg' }));
   else setWallpaper({ builtIn: choice.builtIn, picture: null });
 }

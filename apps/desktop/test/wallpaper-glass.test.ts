@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { GLASS_TOKENS, contrast, denser, glassFor, pictureGlass, type Rgb, type Scheme } from '../src/app/wallpaper-glass.js';
 import { coloursOf, scaledSize } from '../src/app/wallpaper-picture.js';
-import { PICTURE_KEY, WALLPAPERS, WALLPAPER_KEY, currentWallpaper, parsePicture, pictureProperties, readWallpaper, setWallpaper, shownWallpaper, wallpaperRevision } from '../src/app/wallpaper.js';
-import { PICTURE_PROPERTIES, readBootWallpaper } from '../src/app/wallpaper-boot.js';
+import { PICTURE_KEY, WALLPAPERS, WALLPAPER_KEY, currentWallpaper, parsePicture, pictureCss, pictureProperties, readWallpaper, setWallpaper, shownWallpaper, wallpaperRevision } from '../src/app/wallpaper.js';
+import { readBootWallpaper } from '../src/app/wallpaper-boot.js';
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const MODERN = readFileSync(here('../src/tokens/modern.css'), 'utf8');
@@ -137,25 +137,26 @@ describe('the kept choice (app/wallpaper.ts)', () => {
 
 describe('the first paint (app/wallpaper-boot.ts)', () => {
   const store = (values: Record<string, string>) => ({ getItem: (key: string) => values[key] ?? null });
-  const properties = pictureProperties(pictureGlass([[0, 0, 0]]));
+  const css = pictureCss(pictureGlass([[0, 0, 0]]));
 
   it('shows the kept built-in, and a shown picture with its measured colours', () => {
-    expect(readBootWallpaper(store({}))).toEqual({ shown: 'harbour', properties: null });
-    expect(readBootWallpaper(store({ [WALLPAPER_KEY]: 'meadow' }))).toEqual({ shown: 'meadow', properties: null });
-    expect(readBootWallpaper(store({ [WALLPAPER_KEY]: 'meadow', [PICTURE_KEY]: JSON.stringify({ shown: true, properties }) }))).toEqual({ shown: 'picture', properties });
+    expect(readBootWallpaper(store({}))).toEqual({ shown: 'harbour', css: null });
+    expect(readBootWallpaper(store({ [WALLPAPER_KEY]: 'meadow' }))).toEqual({ shown: 'meadow', css: null });
+    expect(readBootWallpaper(store({ [WALLPAPER_KEY]: 'meadow', [PICTURE_KEY]: JSON.stringify({ shown: true, css }) }))).toEqual({ shown: 'picture', css });
+    expect(css.match(/--wp-[a-z]+-[a-z]+:/g)?.length).toBe(6);
   });
 
-  it('falls back to the built-in for a hidden picture or one whose colours are not plain rgba values', () => {
-    expect(readBootWallpaper(store({ [WALLPAPER_KEY]: 'lake', [PICTURE_KEY]: JSON.stringify({ shown: false, properties }) })).shown).toBe('lake');
-    const bad = { ...properties, '--wp-scrim-light': 'url(https://example.invalid/x)' };
-    expect(readBootWallpaper(store({ [PICTURE_KEY]: JSON.stringify({ shown: true, properties: bad }) })).shown).toBe('harbour');
-    expect(PICTURE_PROPERTIES.sort()).toEqual(Object.keys(properties).sort());
+  it('falls back to the built-in for a hidden picture or one whose declarations are anything but the six colours', () => {
+    expect(readBootWallpaper(store({ [WALLPAPER_KEY]: 'lake', [PICTURE_KEY]: JSON.stringify({ shown: false, css }) })).shown).toBe('lake');
+    const bad = `${css}background: url(https://example.invalid/x);`;
+    expect(readBootWallpaper(store({ [PICTURE_KEY]: JSON.stringify({ shown: true, css: bad }) })).shown).toBe('harbour');
   });
 });
 
 describe('a newer choice wins over a picture still importing', () => {
   it('counts every kept choice, so an import that started before one can tell', () => {
     vi.stubGlobal('document', { documentElement: { dataset: {} } });
+    vi.stubGlobal('indexedDB', undefined);
     try {
       const before = wallpaperRevision();
       setWallpaper({ builtIn: 'lake', picture: null }, null);
