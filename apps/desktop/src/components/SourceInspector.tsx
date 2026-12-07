@@ -4,12 +4,12 @@
  */
 
 import { Button } from '@ui-sdk/react/button';
-import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { SourceMetaPatch } from '@caotang/bus';
 import type { Source } from '@caotang/sources';
@@ -56,6 +56,7 @@ export function SourceInspector({ session, source, annotationCount }: { readonly
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [known, setKnown] = useState(initial);
+  const yearInput = useRef<HTMLInputElement | null>(null);
   if (initial !== known) {
     setKnown(initial);
     setForm(initial);
@@ -66,6 +67,8 @@ export function SourceInspector({ session, source, annotationCount }: { readonly
   const tags = listOf(form.tags);
   const yearText = form.year.trim();
   const year = yearText === '' ? null : Number(yearText);
+  const yearInvalid = yearText !== '' && (year === null || !Number.isSafeInteger(year) || year < 1 || year > 2200);
+  const yearRule = t`Use a whole year from 1 to 2200, or leave Year empty.`;
   const bibliographyKey = form.bibliographyKey.trim();
   const titleChanged = title !== source.title;
   const patch: MutableSourceMetaPatch = {};
@@ -74,6 +77,10 @@ export function SourceInspector({ session, source, annotationCount }: { readonly
   if ((source.bibliographyKey ?? '') !== bibliographyKey) patch['bibliographyKey'] = bibliographyKey === '' ? null : bibliographyKey;
   if (!sameList(tags, source.tags ?? [])) patch['tags'] = tags.length === 0 ? null : tags;
   const dirty = titleChanged || Object.keys(patch).length > 0;
+
+  useEffect(() => {
+    yearInput.current?.setCustomValidity(yearInvalid ? yearRule : '');
+  }, [yearInvalid, yearRule]);
 
   const save = async (): Promise<void> => {
     if (!dirty || busy) return;
@@ -120,7 +127,8 @@ export function SourceInspector({ session, source, annotationCount }: { readonly
         </Field>
         <Field>
           <FieldLabel><Trans>Year</Trans></FieldLabel>
-          <Input value={form.year} inputMode="numeric" onChange={(event) => edit('year', event.currentTarget.value)} />
+          <Input ref={yearInput} value={form.year} inputMode="numeric" onChange={(event) => edit('year', event.currentTarget.value)} />
+          <FieldError />
         </Field>
         <Field>
           <FieldLabel><Trans>Bibliography key</Trans></FieldLabel>

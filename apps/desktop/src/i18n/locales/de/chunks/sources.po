@@ -326,6 +326,11 @@ msgstr "Versuchen Sie einen anderen Titel, Autorennamen, ein anderes Jahr oder T
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
+msgid "Use a whole year from 1 to 2200, or leave Year empty."
+msgstr "Verwenden Sie eine ganze Jahreszahl von 1 bis 2200 oder lassen Sie das Jahr leer."
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
 msgid "Year"
 msgstr "Jahr"
 

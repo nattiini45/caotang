@@ -59,9 +59,22 @@ test('the inspector edits source details through undoable commands', async ({ pa
 
   const inspector = page.locator('.source-inspector');
   await expect(inspector.getByRole('heading', { name: 'Source details' })).toBeVisible();
+  const yearInput = inspector.getByLabel('Year');
+  const saveDetails = inspector.getByRole('button', { name: 'Save details' });
+  const yearIsInvalid = () => yearInput.evaluate((node) => !(node as HTMLInputElement).checkValidity());
+  await yearInput.fill('not a year');
+  await saveDetails.click();
+  await expect(yearInput).toBeFocused();
+  await expect.poll(yearIsInvalid).toBe(true);
+  await expect(inspector).toContainText('Use a whole year from 1 to 2200, or leave Year empty.');
+  await yearInput.fill('2201');
+  await saveDetails.click();
+  await expect(yearInput).toBeFocused();
+  await expect.poll(yearIsInvalid).toBe(true);
+
   await inspector.getByLabel('Title').fill('A Study Renamed');
   await inspector.getByLabel('Authors').fill('Jane Doe, John Roe, Ana Example');
-  await inspector.getByLabel('Year').fill('2021');
+  await yearInput.fill('2021');
   await inspector.getByLabel('Bibliography key').fill('doe2021');
   await inspector.getByLabel('Tags', { exact: true }).fill('method, evidence');
   await inspector.getByRole('button', { name: 'Save details' }).click();

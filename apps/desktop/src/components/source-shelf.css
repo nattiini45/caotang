@@ -288,6 +288,10 @@
   min-inline-size: 0;
 }
 
+.source-inspector [data-slot='field-error'] {
+  color: var(--danger);
+}
+
 
 .source-highlight-layer {
   position: absolute;
