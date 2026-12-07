@@ -91,6 +91,7 @@ Unbounded checkpoint storage is the failure this prevents: full snapshots only w
 6. **Orphan cleanup on eviction:** deleting a checkpoint removes any snapshot no remaining checkpoint references (this is the rule that prevents unbounded growth).
 7. **Storage:** the IndexedDB runtime store, never the artifact (project-format §1 — snapshots are derived, rebuildable, never trusted).
 8. **Surfaced budgets:** Settings › Data shows checkpoint count + estimated size + a one-click "trim to cap now" (the user-visible guarantee that the cap is real).
+9. **Staged proposals cost nothing until applied.** An unattended run's staged items (agent-harness §14) keep their proposals in the task store, not in checkpoints: no command ran, so no snapshot is taken and nothing counts against the caps. The checkpoint arrives with the writer's approval, as one undo group, exactly as if the card had been approved live.
 
 Determinism: eviction is a pure function of (checkpoint list, cap, days, today-injected) — headless-testable; the eval suite holds an eviction fixture (100+ checkpoints → cap respected, first-snapshots preserved, zero orphaned snapshots).
 
