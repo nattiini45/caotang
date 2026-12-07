@@ -13,7 +13,7 @@ import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { diffTexts, loadProseDiff, type ProseDiffChunk } from '@caotang/editor';
+import { diffStats, diffTexts, loadProseDiff, type ProseDiffChunk } from '@caotang/editor';
 import { isolate } from '@caotang/i18n';
 import type { PlanCardView } from '@caotang/harness';
 
@@ -147,6 +147,21 @@ const BADGE_TEXT: Readonly<Record<ReviewItem['badge'], string>> = {
 export function ReviewDialog({ card, reviewed, onReviewed, onLeaveOut, onClose }: ReviewDialogProps): ReactNode {
   useLingui();
   const items = useMemo(() => reviewItemsOf(card), [card]);
+  // The rows count words with the real word diff, not a length delta: a rewrite of equal length is
+  // still insertions and deletions. Until the lazy library lands the rows show nothing.
+  const [stats, setStats] = useState<Readonly<Record<string, { readonly added: number; readonly removed: number }>>>({});
+  useEffect(() => {
+    let live = true;
+    void loadProseDiff().then(() => {
+      if (!live) return;
+      const next: Record<string, { readonly added: number; readonly removed: number }> = {};
+      for (const entry of items) next[entry.key] = diffStats(diffTexts(entry.before, entry.after));
+      setStats(next);
+    });
+    return () => {
+      live = false;
+    };
+  }, [items]);
   const [selected, setSelected] = useState(0);
   const item = items[selected];
   const listRef = useRef<HTMLUListElement>(null);
@@ -201,7 +216,7 @@ export function ReviewDialog({ card, reviewed, onReviewed, onLeaveOut, onClose }
               <ul className="review-kind-items">
                 {items.flatMap((entry, index) => {
                   if (entry.kind !== kind) return [];
-                  const diff = diffStatsPreview(entry);
+                  const diff = stats[entry.key] ?? { added: 0, removed: 0 };
                   const isSelected = index === selected;
                   const isReviewed = reviewed.has(entry.key) && !entry.stale;
                   return [
@@ -255,14 +270,6 @@ export function ReviewDialog({ card, reviewed, onReviewed, onLeaveOut, onClose }
       </div>
     </Modal>
   );
-}
-
-/** Cheap whole-text word delta for the list row; the exact word diff renders in the detail pane. */
-function diffStatsPreview(item: ReviewItem): { readonly added: number; readonly removed: number } {
-  const before = countWords(item.before);
-  const after = countWords(item.after);
-  const delta = after - before;
-  return { added: Math.max(0, delta), removed: Math.max(0, -delta) };
 }
 
 /** The plan edits a set of left-out keys produces (re-exported for the card). */
