@@ -3637,27 +3637,41 @@ export class AgentController {
       const stagedKeys = new Set<string>();
       const persistStaged: Promise<void>[] = [];
       let stagedPersistError: string | null = null;
+      let stepBase = 0;
       const emit = (event: AgentEvent): void => {
         if (event.type !== 'staged') return;
         // Each staged step becomes one reviewable item, keyed by its turn and step so a resume never duplicates it.
+        // Its step index is into the task's growing step list, not the event's: two cards of one turn must not collide.
         const items = event.steps.map((entry, index) => ({
           key: `${event.turnId}/${index}`,
-          step: index,
+          step: stepBase + index,
           state: 'staged' as const,
           proposal: entry.proposal,
         }));
+        stepBase += event.steps.length;
         for (const item of items) stagedKeys.add(item.key);
         // The job is not done until its staged items are durable: a reload before then must not lose what the report claims was staged.
-        persistStaged.push(this.tasks.addStagedItems(task.id, items).catch((error: unknown) => {
+        // The steps go with them, so the review of the ready task rebuilds the plan the live card would have shown.
+        const steps = event.steps.map((entry) => entry.step);
+        persistStaged.push(Promise.all([
+          this.tasks.addStagedItems(task.id, items),
+          this.tasks.addUnattendedSteps(task.id, steps),
+        ]).then(() => undefined).catch((error: unknown) => {
           stagedPersistError = error instanceof Error ? error.message : 'the staged items could not be saved';
         }));
       };
       const agent = await this.agentForUnattended(sessionId, Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), decide, emit, meter);
       if (typeof agent === 'string') return { ok: false, reason: agent };
+      await this.tasks.advanceUnattended(task.id, 'pump');
+      await this.tasks.advanceUnattended(task.id, 'agent-ready');
       try {
         const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
         await Promise.all(persistStaged);
-        if (stagedPersistError !== null) return { ok: false, reason: stagedPersistError };
+        if (stagedPersistError !== null) {
+          await this.tasks.advanceUnattended(task.id, 'fail');
+          return { ok: false, reason: stagedPersistError };
+        }
+        if (stagedKeys.size > 0) await this.tasks.advanceUnattended(task.id, 'ready');
         const staged = report.staged?.length ?? stagedKeys.size;
         const applied = report.steps.filter((step) => step.status === 'done').length;
         if (report.status === 'failed' || report.status === 'cancelled') {

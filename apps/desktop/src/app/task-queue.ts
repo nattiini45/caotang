@@ -390,6 +390,23 @@ export class TaskQueue {
     await this.update(id, { ...extra, items: [...task.items, ...fresh] });
   }
 
+  /**
+   * Appends the steps an unattended job's turn produced, in order, so the review of its ready task rebuilds the
+   * same plan the live card would have shown. A step index already present is never duplicated.
+   */
+  async addUnattendedSteps(id: string, steps: readonly PlanStep[]): Promise<void> {
+    const task = this.find(id);
+    if (task === undefined || steps.length === 0) return;
+    await this.update(id, { steps: [...task.steps, ...steps.map((step) => structuredClone(step))] });
+  }
+
+  /** Moves an unattended task along its machine: the run drives it, in the pump's place. Unknown transitions are the machine's own no-ops. */
+  async advanceUnattended(id: string, event: TaskStatusEvent): Promise<void> {
+    const task = this.find(id);
+    if (task?.kind !== 'unattended') return;
+    await this.move(id, event);
+  }
+
   private async update(id: string, patch: Partial<Omit<TaskRecord, 'id' | 'projectId'>>): Promise<TaskRecord | undefined> {
     const task = this.find(id);
     if (task === undefined) return undefined;
@@ -425,7 +442,7 @@ export class TaskQueue {
 
   private async pump(): Promise<void> {
     while (!this.closed) {
-      const next = this.tasks.find((task) => task.status === 'queued');
+      const next = this.tasks.find((task) => task.status === 'queued' && task.kind !== 'unattended');
       if (next === undefined) return;
       await this.run(next.id);
     }
