@@ -1,5 +1,5 @@
 msgid ""
-msgstr """POT-Creation-Date: 2026-12-07 15:53+0000\n""MIME-Version: 1.0\n""Content-Type: text/plain; charset=utf-8\n""Content-Transfer-Encoding: 8bit\n""X-Generator: @lingui/cli\n""Language: de\n"
+msgstr ""
 "POT-Creation-Date: 2026-12-07 15:53+0000\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
@@ -1525,6 +1525,7 @@ msgstr "Die Unterbrechung dieses Ziels konnte nicht gespeichert werden. Öffnen 
 msgid "The Intent box holds your draft. The rewound instruction was:"
 msgstr "Das Intent-Feld hält Ihren Entwurf. Die zurückgespulte Anweisung war:"
 
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "the job failed"

@@ -1526,6 +1526,7 @@ msgid "The Intent box holds your draft. The rewound instruction was:"
 msgstr ""
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "the job failed"
 msgstr ""
