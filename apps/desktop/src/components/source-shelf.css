@@ -269,8 +269,8 @@
     flex: none;
   }
 
-  .source-list-pane {
-    max-block-size: 45dvh;
+  .source-list {
+    max-block-size: 28dvh;
   }
 
   .source-reader-pane {
@@ -336,6 +336,27 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.source-passage-search {
+  margin-block-start: var(--space-3);
+}
+
+.source-passage-hits {
+  flex: none;
+  margin-block-start: var(--space-2);
+  max-block-size: 14rem;
+  overflow-y: auto;
+}
+
+.source-passage-hit {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2);
+}
+
+.source-passage-hits-empty {
+  color: var(--ink-quiet, inherit);
 }
 
 .source-passage-menu {

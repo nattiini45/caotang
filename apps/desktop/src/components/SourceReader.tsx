@@ -55,7 +55,9 @@ export function SourceReader({ session, source, annotations, passageRequest }: {
   const [pdfDocument, setPdfDocument] = useState<SourcePdfDocument | null>(null);
   const [projection, setProjection] = useState<LoadedProjection | null>(null);
   const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
-  const [page, setPage] = useState(1);
+  // A remount for another source opens on the passage the shelf asked for, if the request names this source;
+  // a mounted reader answers later requests through the adjust-during-render below.
+  const [page, setPage] = useState(() => passageRequest?.sourceId === source.id ? passageRequest.page : 1);
   const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(true);
   const [find, setFind] = useState('');

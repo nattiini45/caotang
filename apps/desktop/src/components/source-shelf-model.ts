@@ -81,3 +81,40 @@ export function readableProjection(value: unknown): { readonly pages?: readonly 
   }
   return value as never;
 }
+
+/** Shelf-wide passage search: the matching over one source's projection pages, shared by the shelf view and tested pure. */
+export interface ShelfPassageHit {
+  readonly sourceId: string;
+  /** 0-based page index, the reading order's index, as the anchor addresses use. */
+  readonly page: number;
+  readonly snippet: string;
+}
+
+interface ProjectionPageLike {
+  readonly lines: readonly string[];
+}
+
+function joinedText(lines: readonly string[]): string {
+  return lines.join('\n');
+}
+
+function dehyphenated(text: string): string {
+  return text.replace(/-\n/gu, '');
+}
+
+function matches(page: ProjectionPageLike, wanted: string): boolean {
+  const text = joinedText(page.lines).toLocaleLowerCase();
+  return text.includes(wanted) || dehyphenated(text).includes(wanted);
+}
+
+function snippetOf(page: ProjectionPageLike, wanted: string): string {
+  const direct = page.lines.find((line) => line.toLocaleLowerCase().includes(wanted));
+  return (direct ?? page.lines[0] ?? '').trim();
+}
+
+/** One hit per matching page of one source's projection — the same granularity the reader's find-in-source answers. */
+export function searchProjectionPages(sourceId: string, pages: readonly ProjectionPageLike[], query: string): readonly ShelfPassageHit[] {
+  const wanted = query.trim().toLocaleLowerCase();
+  if (wanted === '') return [];
+  return pages.flatMap((page, index) => matches(page, wanted) ? [{ sourceId, page: index, snippet: snippetOf(page, wanted) }] : []);
+}
