@@ -1,0 +1,144 @@
+/**
+ * The selected source's inspector (sources-and-evidence.md §2.7): the record fields the import guessed, edited through the
+ * command bus so they stay ordinary project data and undoable.
+ */
+
+import { Button } from '@ui-sdk/react/button';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { Input } from '@ui-sdk/react/input';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react';
+import { useMemo, useState, type ReactNode } from 'react';
+
+import type { SourceMetaPatch } from '@caotang/bus';
+import type { Source } from '@caotang/sources';
+
+import type { ProjectSession } from '../app/session.js';
+import { explain } from './actions.js';
+import { useReport } from './shared.js';
+import { errorText, metadataLine } from './source-shelf-format.js';
+
+/* lingui-set comment="The Sources inspector. count is a number of annotations or pages." */
+
+type MutableSourceMetaPatch = { -readonly [K in keyof SourceMetaPatch]: SourceMetaPatch[K] };
+
+interface SourceDetailsForm {
+  readonly title: string;
+  readonly authors: string;
+  readonly year: string;
+  readonly bibliographyKey: string;
+  readonly tags: string;
+}
+
+function formOf(source: Source): SourceDetailsForm {
+  return {
+    title: source.title,
+    authors: (source.authors ?? []).join(', '),
+    year: source.year === undefined ? '' : String(source.year),
+    bibliographyKey: source.bibliographyKey ?? '',
+    tags: (source.tags ?? []).join(', '),
+  };
+}
+
+function listOf(text: string): readonly string[] {
+  return text.split(',').map((entry) => entry.trim()).filter((entry) => entry !== '');
+}
+
+function sameList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
+}
+
+export function SourceInspector({ session, source, annotationCount }: { readonly session: ProjectSession; readonly source: Source; readonly annotationCount: number }): ReactNode {
+  useLingui();
+  const report = useReport();
+  const initial = useMemo(() => formOf(source), [source]);
+  const [form, setForm] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [known, setKnown] = useState(initial);
+  if (initial !== known) {
+    setKnown(initial);
+    setForm(initial);
+  }
+
+  const title = form.title.trim();
+  const authors = listOf(form.authors);
+  const tags = listOf(form.tags);
+  const yearText = form.year.trim();
+  const year = yearText === '' ? null : Number(yearText);
+  const bibliographyKey = form.bibliographyKey.trim();
+  const titleChanged = title !== source.title;
+  const patch: MutableSourceMetaPatch = {};
+  if (!sameList(authors, source.authors ?? [])) patch['authors'] = authors.length === 0 ? null : authors;
+  if ((source.year ?? null) !== year) patch['year'] = year;
+  if ((source.bibliographyKey ?? '') !== bibliographyKey) patch['bibliographyKey'] = bibliographyKey === '' ? null : bibliographyKey;
+  if (!sameList(tags, source.tags ?? [])) patch['tags'] = tags.length === 0 ? null : tags;
+  const dirty = titleChanged || Object.keys(patch).length > 0;
+
+  const save = async (): Promise<void> => {
+    if (!dirty || busy) return;
+    setBusy(true);
+    try {
+      if (titleChanged) {
+        const outcome = await session.renameSource({ sourceId: source.id, title });
+        if (!outcome.ok) {
+          report({ text: explain(outcome.error), tone: 'error' });
+          return;
+        }
+      }
+      if (Object.keys(patch).length > 0) {
+        const outcome = await session.setSourceMeta({ sourceId: source.id, patch });
+        if (!outcome.ok) {
+          report({ text: explain(outcome.error), tone: 'error' });
+          return;
+        }
+      }
+    } catch (error) {
+      report({ text: errorText(error), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const edit = (key: keyof SourceDetailsForm, value: string): void => setForm((current) => ({ ...current, [key]: value }));
+
+  return (
+    <aside className="source-inspector" aria-label={t`Source inspector`}>
+      <header>
+        <h3><Trans>Source details</Trans></h3>
+        <p>{metadataLine(source)}</p>
+      </header>
+      <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
+        <Field>
+          <FieldLabel><Trans>Title</Trans></FieldLabel>
+          <Input value={form.title} required maxLength={300} onChange={(event) => edit('title', event.currentTarget.value)} />
+        </Field>
+        <Field>
+          <FieldLabel><Trans>Authors</Trans></FieldLabel>
+          <Input value={form.authors} onChange={(event) => edit('authors', event.currentTarget.value)} aria-describedby="source-authors-help" />
+          <p id="source-authors-help" className="field-note"><Trans>Separate authors with commas.</Trans></p>
+        </Field>
+        <Field>
+          <FieldLabel><Trans>Year</Trans></FieldLabel>
+          <Input value={form.year} inputMode="numeric" onChange={(event) => edit('year', event.currentTarget.value)} />
+        </Field>
+        <Field>
+          <FieldLabel><Trans>Bibliography key</Trans></FieldLabel>
+          <Input value={form.bibliographyKey} onChange={(event) => edit('bibliographyKey', event.currentTarget.value)} />
+        </Field>
+        <Field>
+          <FieldLabel><Trans>Tags</Trans></FieldLabel>
+          <Input value={form.tags} onChange={(event) => edit('tags', event.currentTarget.value)} aria-describedby="source-tags-help" />
+          <p id="source-tags-help" className="field-note"><Trans>Separate tags with commas.</Trans></p>
+        </Field>
+        <Button type="submit" disabled={!dirty || busy} pendingAnnouncement={t`Saving source details`}><Trans>Save details</Trans></Button>
+      </form>
+      <dl className="source-inspector-facts">
+        <dt><Trans>Origin file</Trans></dt>
+        <dd>{source.origin.fileName ?? t`Not recorded`}</dd>
+        <dt><Trans>Annotations</Trans></dt>
+        <dd>{annotationCount}</dd>
+      </dl>
+    </aside>
+  );
+}

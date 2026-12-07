@@ -48,15 +48,32 @@ msgid "about {size}"
 msgstr "etwa {size}"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "All sources"
+msgstr "Alle Quellen"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Annotation note"
 msgstr "Notiz zur Anmerkung"
 
+#. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Annotations"
 msgstr "Anmerkungen"
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Authors"
+msgstr "Autorinnen und Autoren"
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Bibliography key"
+msgstr "Bibliografieschlüssel"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -77,6 +94,11 @@ msgstr "Verwerfen"
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Drop a PDF here, or choose <0>Import a PDF</0>."
 msgstr "Legen Sie ein PDF hier ab, oder wählen Sie <0>PDF importieren</0>."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "Filter sources"
+msgstr "Quellen filtern"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
@@ -115,6 +137,11 @@ msgid "Next page"
 msgstr "Nächste Seite"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "No annotations"
+msgstr "Keine Anmerkungen"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "No annotations yet."
 msgstr "Noch keine Anmerkungen."
@@ -128,6 +155,11 @@ msgstr "Keine Treffer"
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "No sources match."
 msgstr "Keine Quellen passen."
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Not recorded"
+msgstr "Nicht erfasst"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
@@ -143,6 +175,11 @@ msgstr "Noch nichts auf der Ablage."
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Opening the PDF…"
 msgstr "Das PDF wird geöffnet…"
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Origin file"
+msgstr "Ursprungsdatei"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -185,10 +222,20 @@ msgstr "Vorherige Seite"
 msgid "Reading {file}…"
 msgstr "{file} wird gelesen …"
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Save details"
+msgstr "Details speichern"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Save note"
 msgstr "Notiz speichern"
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Saving source details"
+msgstr "Quelldetails werden gespeichert"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -200,10 +247,30 @@ msgstr "Quellen suchen"
 msgid "Selected passage"
 msgstr "Ausgewählte Stelle"
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Separate authors with commas."
+msgstr "Trennen Sie Autorinnen und Autoren mit Kommas."
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Separate tags with commas."
+msgstr "Trennen Sie Tags mit Kommas."
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Source annotations"
 msgstr "Anmerkungen zur Quelle"
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Source details"
+msgstr "Quelldetails"
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Source inspector"
+msgstr "Quelleninspektor"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
@@ -216,6 +283,11 @@ msgstr "Quellen-Reader"
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Sources"
 msgstr "Quellen"
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Tags"
+msgstr "Tags"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -237,6 +309,11 @@ msgstr "Diese Stelle kommt wiederholt vor oder stimmt nicht mit dem gespeicherte
 msgid "This source has no stored file."
 msgstr "Diese Quelle hat keine gespeicherte Datei."
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Title"
+msgstr "Titel"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Try again"
@@ -246,6 +323,11 @@ msgstr "Erneut versuchen"
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Try another title, author, year or tag."
 msgstr "Versuchen Sie einen anderen Titel, Autorennamen, ein anderes Jahr oder Tag."
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Year"
+msgstr "Jahr"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx

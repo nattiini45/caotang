@@ -182,6 +182,8 @@ export function buildRegistry(): CommandRegistry {
     'source.import': registrationOf(sourceCommands.sourceImport),
     'source.importBatch': registrationOf(sourceCommands.sourceImportBatch),
     'source.annotate': registrationOf(sourceCommands.sourceAnnotate),
+    'source.rename': registrationOf(sourceCommands.sourceRename),
+    'source.setMeta': registrationOf(sourceCommands.sourceSetMeta),
     'source.delete': registrationOf(sourceCommands.sourceDelete),
     // The comic track (comics.md §3.2). Descriptors only; the applies are the store's (`commands-comic.ts`).
     'comic.createBook': registrationOf(comicDescriptors.comicCreateBook),

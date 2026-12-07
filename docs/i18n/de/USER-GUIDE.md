@@ -176,15 +176,16 @@ Im Inspektor listet **Bilder** die Bilder, die auf dem ausgewählten Element pla
 
 
 ## Die Quellenablage
-<!-- source: 166e59fa -->
+<!-- source: e22262e7 -->
 
 Wählen Sie **Quellen** über der Mitte des Fensters, um Research-PDFs neben dem Projekt aufzubewahren. Ein PDF bleibt Byte für Byte die Datei, die Sie gewählt haben, im Projekt auf diesem Rechner; das Importieren oder Lesen sendet nichts irgendwohin.
 
 - **PDFs hinzufügen.** Wählen Sie **PDF importieren**, legen Sie PDF-Dateien auf der Ablage ab oder fügen Sie sie ein. Sie können bis zu 20 Dateien zugleich hinzufügen, jede bis zu 32 MB. Dasselbe PDF wird nicht zweimal hinzugefügt; die Ablage sagt, dass es schon dort war. Wenn das Schreiben der Dateien vor dem Ende des Imports fehlschlägt, verwendet **Erneut versuchen** die bereits vorbereiteten Kopien, und **Verwerfen** vergisst sie.
-- **Die Ablage.** Jede Quelle zeigt ihren Titel, ihre Autorinnen und Autoren und ihr Jahr, soweit das PDF sie enthält, sowie ihre Art, ihre Seiten und ihre Anmerkungen. Die Suche findet Wörter in Titel, Autorennamen, Jahr, Tags und ursprünglichem Dateinamen.
+- **Die Ablage.** Jede Quelle zeigt ihren Titel, ihre Autorinnen und Autoren und ihr Jahr, soweit das PDF sie enthält, sowie ihre Art, ihre Seiten und ihre Anmerkungen. Die Suche findet Wörter in Titel, Autorennamen, Jahr, Tags und ursprünglichem Dateinamen. **Quellen filtern** kann alle Quellen, nur Quellen ohne Anmerkungen oder einen Tag zeigen.
 - **Der Reader.** Wählen Sie eine Quelle, um sie Seite für Seite zu lesen. **Zurück** und **Weiter** wechseln die Seite, und **−** und **+** ändern den Zoom. Die Seite behält ihre eigene Textebene, sodass Sie Passagen im PDF als Text markieren können.
 - **In Quelle suchen.** Geben Sie ein Wort oder eine Wendung ein und drücken Sie Enter, um zu einer Seite zu gehen, die sie enthält. Die Zahl sagt, auf wie vielen Seiten sie vorkommt.
 - **Markierungen und Notizen.** Markieren Sie eine Passage auf der Seite und wählen Sie **Markieren**. Wenn dieselben Wörter mehrmals vorkommen, verwendet Caotang die Stelle, die Sie ausgewählt haben; wenn nicht erkennbar ist, welche Sie meinen, bittet Caotang Sie, eine längere Passage auszuwählen, statt zu raten. Die Anmerkungsliste unter dem Reader zeigt die Passage und ihre Seite. **Zur Stelle gehen** kehrt zu ihrer Seite zurück, **Notiz** fügt eine Notiz hinzu oder bearbeitet sie, **Notiz speichern** behält sie, und **Löschen** entfernt die Anmerkung. Eine leere Notiz wird entfernt. Jede Änderung ist ein Befehl, sodass **Rückgängig** sie zurücknehmen kann.
+- **Quelldetails.** Der Inspektor neben dem Reader bearbeitet Titel, Autorinnen und Autoren, Jahr, Bibliografieschlüssel und Tags. Trennen Sie Autorinnen und Autoren sowie Tags mit Kommas. Der Titel bleibt erforderlich; leeren Sie Autoren, Jahr, Schlüssel oder Tags, um sie zu entfernen. Wählen Sie **Details speichern**. Umbenennen und Details bearbeiten sind getrennte rückgängig zu machende Befehle, sodass **Rückgängig** eine Änderung nach der anderen zurücknimmt.
 - **Ein Scan.** Ein PDF ohne markierbaren Text öffnet sich weiterhin als Seiten. Caotang sagt, dass es ihn nicht durchsuchen oder zitieren kann; es rät keinen Text aus dem Bild.
 
 ## Die Zeitachse

@@ -142,6 +142,8 @@ export const DECLARED_PARAMS: Readonly<Record<CommandName, readonly string[]>> =
   'source.import': ['stagingId', 'fileName', 'via'],
   'source.importBatch': ['items'],
   'source.annotate': ['ops'],
+  'source.rename': ['sourceId', 'title'],
+  'source.setMeta': ['sourceId', 'patch'],
   'source.delete': ['sourceId', 'deleteCitations'],
   'comic.createBook': ['parentId', 'title', 'settings', 'pages'],
   'comic.setBook': ['nodeId', 'stored', 'expect'],

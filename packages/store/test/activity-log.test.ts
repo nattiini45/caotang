@@ -680,6 +680,20 @@ const CASES: readonly Case[] = [
     source: true,
   },
   {
+    name: 'source.rename',
+    params: { sourceId: SOURCE_ID, title: 'Crossing studies' },
+    titles: [],
+    digestMentions: 'renamed the source to "Crossing studies"',
+    source: true,
+  },
+  {
+    name: 'source.setMeta',
+    params: { sourceId: SOURCE_ID, patch: { authors: ['Ada Example'], year: 2021 } },
+    titles: [],
+    digestMentions: 'changed source details (authors, year)',
+    source: true,
+  },
+  {
     name: 'source.delete',
     params: { sourceId: SOURCE_ID },
     titles: [],

@@ -39,14 +39,19 @@
 
 .source-shelf-body {
   display: grid;
-  grid-template-columns: minmax(230px, 310px) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
   gap: 14px;
   flex: 1 1 auto;
   min-block-size: 0;
 }
 
+.source-shelf-body[data-inspector] {
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(210px, 260px);
+}
+
 .source-list-pane,
-.source-reader-pane {
+.source-reader-pane,
+.source-inspector {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -213,8 +218,58 @@
   background: var(--panel);
 }
 
+
+.source-inspector {
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+  background: var(--panel);
+}
+
+.source-inspector header h3,
+.source-inspector header p {
+  margin: 0;
+}
+
+.source-inspector header p,
+.source-inspector-facts {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.source-inspector form {
+  display: grid;
+  gap: 10px;
+  margin-block-start: 10px;
+}
+
+.source-inspector-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 10px;
+  margin-block-start: 14px;
+}
+
+.source-inspector-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .source-shelf-body,
+  .source-shelf-body[data-inspector] {
+    grid-template-columns: minmax(210px, 270px) minmax(0, 1fr);
+  }
+
+  .source-inspector {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 760px) {
-  .source-shelf-body {
+  .source-shelf-body,
+  .source-shelf-body[data-inspector] {
     grid-template-columns: minmax(0, 1fr);
     overflow: auto;
   }

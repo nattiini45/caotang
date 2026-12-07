@@ -34,6 +34,14 @@ export type SourceAnnotationUpdateOp = {
 export type SourceAnnotationDeleteOp = { readonly action: 'delete'; readonly annotationId: string };
 export type SourceAnnotationOp = SourceAnnotationCreateOp | SourceAnnotationUpdateOp | SourceAnnotationDeleteOp;
 export type SourceAnnotateParams = { readonly ops: readonly SourceAnnotationOp[] };
+export type SourceRenameParams = { readonly sourceId: string; readonly title: string };
+export type SourceMetaPatch = {
+  readonly authors?: readonly string[] | null;
+  readonly year?: number | null;
+  readonly bibliographyKey?: string | null;
+  readonly tags?: readonly string[] | null;
+};
+export type SourceSetMetaParams = { readonly sourceId: string; readonly patch: SourceMetaPatch };
 export type SourceDeleteParams = { readonly sourceId: string; readonly deleteCitations?: boolean };
 
 /** One staged, already-extracted PDF the host is holding. `via` is how the writer gave the file to Caotang. */
@@ -70,9 +78,21 @@ const sourceAnnotate: CommandDescriptor<SourceAnnotateParams> = {
   validate: (params) => requireDeclaredParams('source.annotate', params) as Result<SourceAnnotateParams, CommandError>,
 };
 
+const sourceRename: CommandDescriptor<SourceRenameParams> = {
+  ...shared,
+  agentRisk: 'write-auto',
+  validate: (params) => requireDeclaredParams('source.rename', params) as Result<SourceRenameParams, CommandError>,
+};
+
+const sourceSetMeta: CommandDescriptor<SourceSetMetaParams> = {
+  ...shared,
+  agentRisk: 'write-auto',
+  validate: (params) => requireDeclaredParams('source.setMeta', params) as Result<SourceSetMetaParams, CommandError>,
+};
+
 const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
   ...shared,
   validate: (params) => requireDeclaredParams('source.delete', params) as Result<SourceDeleteParams, CommandError>,
 };
 
-export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceDelete } as const;
+export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete } as const;

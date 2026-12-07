@@ -41,7 +41,7 @@ Source {
   text?: { extractor: string; sha256: string; pages?: number; blocks?: number; extractedAt: string };
   limitation?: string;              // one sentence for a source Caotang can show but not quote, e.g. a scan (§2.4)
   bibliographyKey?: string;         // the key #426 resolves '[@key]' against (§6.1)
-  tags?: string[];                  // the project's tag vocabulary, ≤ 20
+  tags?: string[];                  // the project's tag vocabulary, ≤ 20, each ≤ 80 chars
   addedAt: string; updatedAt: string;
 }
 ```
@@ -139,9 +139,9 @@ One consequence follows: a source's text is what it was when it was imported. Re
 
 The shelf is the **Sources** choice of the centre switch, beside editor, corkboard, timeline and pictures (`CENTER_VIEWS`, `ui-modules.md` §2). It is a lazy view (§10), and its pane is fixed like the timeline's:
 
-- **Left: the shelf list.** Every source, newest first by default, with title, authors and year, kind chip, page or block count, annotation count, a badge for one that a record cites, and search and filter by tag / cited / no annotations. The empty state names one next step, *Import a PDF*, wired to the real command.
+- **Left: the shelf list.** Every source, newest first by default, with title, authors and year, kind chip, page or block count, annotation count, a badge for one that a record cites, and search and filter by tag / cited / no annotations. Before research records exist, the shelf exposes the tag and no-annotations filters; the cited filter and badge arrive with the records. The empty state names one next step, *Import a PDF*, wired to the real command.
 - **Right: the reader.** A page canvas for a PDF with the text layer over it, or the block list for an imported kind; a page control and zoom; **Find in source**; a header with the title, authors, year and the origin; and the annotation list for this source.
-- **The Inspector** shows and edits the selected source's record fields, its annotations with *Go to passage*, and its **Citations** — every record that cites it, which is how a writer answers "what did I use this for".
+- **The Inspector** shows and edits the selected source's record fields — title, authors, year, bibliography key and tags — through `source.rename` and `source.setMeta`, its annotations with *Go to passage*, and its **Citations** — every record that cites it, which is how a writer answers "what did I use this for". Before research records exist, the inspector edits the record fields and leaves the citations list to that slice.
 - **The record** (§6) opens beside the reader from the reader's **Research record** button, and as a pane of its own in the Sources view.
 
 Sentences a writer reads, in wireframe order of appearance: "Nothing on the shelf yet.", "Drop a PDF here, or choose *Import a PDF*.", "This PDF has more than 2,000 pages.", "Both files are the same paper, so Caotang opened the paper it already has.", "Find in source", "Highlight", "Note", "Highlighted on page 12", "This passage is on 3 pages. Which one do you mean?" (§5.3), "The text of this source changed, so 2 citations need a new passage." (§5.4), "No annotations yet.", "Import…", "Cited in 4 records".

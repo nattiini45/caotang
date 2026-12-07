@@ -24,6 +24,10 @@ function snapshot(options: { text?: boolean; annotations?: number; citation?: bo
         id: SOURCE_ID,
         kind: 'pdf',
         title: 'Crossing notes',
+        authors: ['Ada Example'],
+        year: 2020,
+        bibliographyKey: 'crossing2020',
+        tags: ['crossing'],
         sha256: 'a'.repeat(64),
         ...(options.text === false ? {} : { text: { sha256: 'b'.repeat(64) } }),
       }],
@@ -116,5 +120,44 @@ describe('source.delete validation', () => {
 
   it('accepts a source whose annotations are highlights without deleteCitations', () => {
     expect(sourceCommands.sourceDelete.validate({ sourceId: SOURCE_ID }, snapshot()).ok).toBe(true);
+  });
+});
+
+
+describe('source.rename validation', () => {
+  it('trims and accepts a new title, and refuses a blank, long, absent or unchanged one', () => {
+    const accepted = sourceCommands.sourceRename.validate({ sourceId: SOURCE_ID, title: '  Crossing studies  ' }, snapshot());
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) expect(accepted.value.title).toBe('Crossing studies');
+    expect(sourceCommands.sourceRename.validate({ sourceId: SOURCE_ID, title: '   ' }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceRename.validate({ sourceId: SOURCE_ID, title: 'x'.repeat(301) }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceRename.validate({ sourceId: 's_ZZZZZZZZZZ', title: 'New' }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceRename.validate({ sourceId: SOURCE_ID, title: 'Crossing notes' }, snapshot()).ok).toBe(false);
+  });
+});
+
+describe('source.setMeta validation', () => {
+  it('accepts editable metadata fields and null clears', () => {
+    const result = sourceCommands.sourceSetMeta.validate({
+      sourceId: SOURCE_ID,
+      patch: { authors: ['Ada Example', 'Ben Example'], year: 2021, bibliographyKey: 'example2021', tags: ['method', 'crossing'] },
+    }, snapshot());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.patch).toEqual({ authors: ['Ada Example', 'Ben Example'], year: 2021, bibliographyKey: 'example2021', tags: ['method', 'crossing'] });
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { authors: null, year: null, bibliographyKey: null, tags: null } }, snapshot()).ok).toBe(true);
+    const mixed = sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { year: 2021, tags: ['crossing'] } }, snapshot());
+    expect(mixed.ok).toBe(true);
+    if (mixed.ok) expect(mixed.value.patch).toEqual({ year: 2021 });
+  });
+
+  it('refuses an empty patch, an undeclared key, bad values and a patch that changes nothing', () => {
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: {} }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { publisher: 'Nowhere' } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { authors: [''] } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { year: 2020.5 } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { year: 0 } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { year: 2201 } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { bibliographyKey: 'not a key' } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { tags: ['crossing'] } }, snapshot()).ok).toBe(false);
   });
 });
