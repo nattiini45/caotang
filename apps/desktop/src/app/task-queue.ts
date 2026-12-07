@@ -343,6 +343,85 @@ export class TaskQueue {
     }
   }
 
+  /**
+   * Queues an unattended job (agent-harness §14): a task of kind `unattended` whose steps the planner chooses as it
+   * runs, so it starts with none. Its items arrive as the run stages cards (`addStagedItems`), keyed so a resume
+   * never stages a duplicate.
+   */
+  async enqueueUnattended(intent: string, cap: number): Promise<EnqueueResult> {
+    const unavailable = this.unavailable();
+    if (unavailable !== null) return { ok: false, reason: unavailable };
+    if (this.closed) return { ok: false, reason: t`The project is not open here, so the run can only start when it is.` };
+    const at = this.now();
+    const task: TaskRecord = {
+      id: (this.options.newId ?? newTaskId)(),
+      projectId: this.options.projectId,
+      intent,
+      steps: [],
+      status: 'queued',
+      items: [],
+      cap: Math.max(1, cap),
+      used: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      runs: 0,
+      skills: 'independent',
+      createdAt: at,
+      updatedAt: at,
+      kind: 'unattended',
+    };
+    try {
+      await this.options.store.save(task);
+    } catch {
+      return { ok: false, reason: t`This browser would not keep the run, so it cannot start unattended.` };
+    }
+    this.tasks = [...this.tasks, task];
+    this.notify();
+    return { ok: true, task };
+  }
+
+  /** Adds the items a staged card produced to an unattended task. A key already present is not duplicated: a resume re-stages nothing. */
+  async addStagedItems(id: string, items: readonly TaskItem[], extra: Partial<TaskRecord> = {}): Promise<void> {
+    const task = this.find(id);
+    if (task === undefined) return;
+    const known = new Set(task.items.map((item) => item.key));
+    const fresh = items.filter((item) => !known.has(item.key));
+    if (fresh.length === 0 && Object.keys(extra).length === 0) return;
+    await this.update(id, { ...extra, items: [...task.items, ...fresh] });
+  }
+
+  /**
+   * Appends the steps an unattended job's turn produced, in order, so the review of its ready task rebuilds the
+   * same plan the live card would have shown. A step index already present is never duplicated.
+   */
+  async addUnattendedSteps(id: string, steps: readonly PlanStep[]): Promise<void> {
+    const task = this.find(id);
+    if (task === undefined || steps.length === 0) return;
+    await this.update(id, { steps: [...task.steps, ...steps.map((step) => structuredClone(step))] });
+  }
+
+  /**
+   * Moves an unattended task along its machine: the run drives it, in the pump's place. Unlike the pump's own
+   * tasks it is never the active entry, so the transient phases (starting, cancelling) are stepped through, not
+   * held: the machine is followed transition by transition and every landing state is persisted.
+   */
+  async advanceUnattended(id: string, event: TaskStatusEvent): Promise<void> {
+    const task = this.find(id);
+    if (task?.kind !== 'unattended') return;
+    // The machine is followed transition by transition. Transient phases never persist — they belong to the
+    // pump's active entry, which an unattended task never is — so they are tracked here for the chain's sake:
+    // pump lands on starting, and the agent-ready that follows leaves it for running, which does persist.
+    const from = this.unattendedPhases.get(id) ?? task.status;
+    if (!canMove(taskStatusTable, from, event)) return;
+    const to = taskStatusTable.on[from][event]?.[0];
+    if (to === undefined) return;
+    this.unattendedPhases.set(id, to);
+    if (to === 'starting' || to === 'cancelling') return;
+    await this.update(id, { status: to });
+  }
+
+  private readonly unattendedPhases = new Map<string, TaskQueueStatus>();
+
   private async update(id: string, patch: Partial<Omit<TaskRecord, 'id' | 'projectId'>>): Promise<TaskRecord | undefined> {
     const task = this.find(id);
     if (task === undefined) return undefined;
@@ -378,7 +457,7 @@ export class TaskQueue {
 
   private async pump(): Promise<void> {
     while (!this.closed) {
-      const next = this.tasks.find((task) => task.status === 'queued');
+      const next = this.tasks.find((task) => task.status === 'queued' && task.kind !== 'unattended');
       if (next === undefined) return;
       await this.run(next.id);
     }

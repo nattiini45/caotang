@@ -13,7 +13,7 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { SOURCE_LIMITS } from '@caotang/sources';
+import { SOURCE_LIMITS, type SourceAnnotation } from '@caotang/sources';
 
 import type { ProjectSession } from '../app/session.js';
 import { formatBytes } from '../app/storage.js';
@@ -22,6 +22,7 @@ import { lazyView } from './lazy-view.js';
 import { EmptyState, useReport, useSession } from './shared.js';
 import { countAnnotations, countPages, errorText, metadataLine, pageCount } from './source-shelf-format.js';
 import { importedSourceRows, sourceShelfRows, type SourceShelfFilter } from './source-shelf-model.js';
+import type { SourcePassageRequest } from './SourceReader.js';
 
 import './source-shelf.css';
 
@@ -67,10 +68,18 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [retryItems, setRetryItems] = useState<readonly StagedItem[] | null>(null);
+  const [passageRequest, setPassageRequest] = useState<SourcePassageRequest | null>(null);
+  const passageSerial = useRef(0);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const rows = sourceShelfRows(sources, annotations, query, filter);
   const totalBytes = sources.reduce((total, source) => total + (source.bytes ?? 0), 0);
   const selected = sources.find((source) => source.id === selectedId) ?? rows[0]?.source;
+  const selectedAnnotations = selected === undefined ? [] : annotations.filter((annotation) => annotation.sourceId === selected.id);
+  const goToPassage = (annotation: SourceAnnotation): void => {
+    if (!('page' in annotation.anchor.address) || selected === undefined) return;
+    passageSerial.current += 1;
+    setPassageRequest({ serial: passageSerial.current, sourceId: selected.id, page: annotation.anchor.address.page + 1 });
+  };
   const filterTags = useMemo(() => [...new Set(sources.flatMap((source) => source.tags ?? []))].sort((left, right) => left.localeCompare(right)), [sources]);
   const filterValue = filter.kind === 'tag' ? `tag:${filter.tag}` : filter.kind;
   const filterOptions = filter.kind === 'tag' && !filterTags.includes(filter.tag) ? [filter.tag, ...filterTags] : filterTags;
@@ -217,9 +226,9 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
         {selected === undefined ? (
           <div className="source-reader-pane source-reader-empty" />
         ) : (
-          <SourceReader key={selected.id} session={session} source={selected} annotations={annotations.filter((annotation) => annotation.sourceId === selected.id)} />
+          <SourceReader key={selected.id} session={session} source={selected} annotations={selectedAnnotations} passageRequest={passageRequest ?? undefined} />
         )}
-        {selected === undefined ? null : <SourceInspector session={session} source={selected} annotationCount={annotations.filter((annotation) => annotation.sourceId === selected.id).length} />}
+        {selected === undefined ? null : <SourceInspector session={session} source={selected} annotations={selectedAnnotations} onGoToPassage={goToPassage} />}
       </div>
     </section>
   );

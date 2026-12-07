@@ -49,12 +49,13 @@ describe('the registered turn and card tables', () => {
       { kind: 'editing', previous: held, next: editable, applied: 1 },
       { kind: 'editing', previous: { ...shown, stalls: 4 }, next: editable, applied: 1 },
       { kind: 'approved', editable, edits: 0, retries: 0 }, { kind: 'cancelled', editable, edits: 0, retries: 0 },
+      { kind: 'staged', editable, edits: 0, retries: 0 },
       { kind: 'refused', editable, edits: 0, retries: 0, error: refusal('invalid-params', 'Refused.') },
     ];
     const events: CardDecisionEvent[] = [
       { type: 'show' }, { type: 'hold', reason: 'Wait.' }, approve, { ...approve, auto: true },
       { ...approve, approvable: false }, { ...approve, approvable: false, canAcceptCut: true, acceptTruncated: true },
-      { type: 'cancel' }, { type: 'retry' }, { type: 'revise', callId: 'c1', noteIds: ['n0'] }, { type: 'revise', callId: 'c1', noteIds: [] }, { type: 'edit', edits: [] }, { type: 'edit', edits: [validEdit] },
+      { type: 'cancel' }, { type: 'stage' }, { type: 'retry' }, { type: 'revise', callId: 'c1', noteIds: ['n0'] }, { type: 'revise', callId: 'c1', noteIds: [] }, { type: 'edit', edits: [] }, { type: 'edit', edits: [validEdit] },
       { type: 'edit', edits: [invalidEdit] }, { type: 'edit', edits: [validEdit, invalidEdit] },
       { type: 'redrafted', editable }, { type: 'redrafted', editable, refusal: 'Draft refused.' },
       { type: 'refuse', error: refusal('invalid-params', 'Refused.') },

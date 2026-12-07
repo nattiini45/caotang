@@ -91,7 +91,7 @@ export type RunEvent =
       readonly done: readonly number[];
       readonly hookRewrites?: readonly (HookRewriteView | null)[];
     })
-  | (Stamp & { readonly t: 'card.decided'; readonly turnId: string; readonly decision: 'approved' | 'auto' | 'cancelled' | 'refused' })
+  | (Stamp & { readonly t: 'card.decided'; readonly turnId: string; readonly decision: 'approved' | 'auto' | 'cancelled' | 'staged' | 'refused' })
   | (Stamp & { readonly t: 'rule.approved'; readonly turnId: string; readonly callId: string; readonly tool: string; readonly rule: SourcedRule })
   | (Stamp & {
       readonly t: 'step.intent';
@@ -399,7 +399,7 @@ const SHAPES: Readonly<Record<RunEvent['t'], (event: Record<string, unknown>) =>
     (e['hookRewrites'] === undefined || (Array.isArray(e['hookRewrites']) && e['hookRewrites'].length === e['steps'].length && e['hookRewrites'].every(hookRewriteOk))) &&
     Array.isArray(e['done']) &&
     e['done'].every((index) => isCount(index) && index < (e['steps'] as readonly unknown[]).length),
-  'card.decided': (e) => isString(e['turnId']) && ['approved', 'auto', 'cancelled', 'refused'].includes(e['decision'] as string),
+  'card.decided': (e) => isString(e['turnId']) && ['approved', 'auto', 'cancelled', 'staged', 'refused'].includes(e['decision'] as string),
   'rule.approved': (e) => isString(e['turnId']) && isString(e['callId']) && isString(e['tool']) && isRecord(e['rule']) && e['rule']['effect'] === 'allow' && e['rule']['source'] === 'app' && parseRules([e['rule']], { toolOnly: true, trustedSettings: true }).rules.length === 1,
   'step.intent': (e) => isString(e['turnId']) && isString(e['callId']) && isCount(e['index']) && isString(e['tool']) && revisionsOk(e['expect']) && isString(e['structure']),
   'step.applied': (e) => isString(e['turnId']) && isString(e['callId']) && isCount(e['index']) && isString(e['tool']) && revisionsOk(e['after']) && (e['summary'] === undefined || isString(e['summary'])),
@@ -441,7 +441,7 @@ export interface ReplayCard {
   /** Positions of the steps that have run, the card's own and those applied since it was shown. */
   readonly completed: readonly number[];
   readonly hookRewrites?: readonly (HookRewriteView | undefined)[];
-  readonly decision?: 'approved' | 'auto' | 'cancelled' | 'refused';
+  readonly decision?: 'approved' | 'auto' | 'cancelled' | 'staged' | 'refused';
 }
 
 /** What a log says about its run: the state a resumed turn starts from. */

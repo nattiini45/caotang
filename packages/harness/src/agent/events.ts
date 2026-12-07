@@ -37,7 +37,7 @@ export interface TraceEntry {
 export interface CardRecord {
   readonly kind: 'plan' | 'confirm' | 'auto';
   readonly tools: readonly string[];
-  readonly decision: 'approved' | 'cancelled' | 'auto';
+  readonly decision: 'approved' | 'cancelled' | 'staged' | 'auto';
   /** How many times the card was edited before the decision. */
   readonly edits: number;
   /** How many times the user asked for a draft again. */
@@ -49,7 +49,7 @@ export interface StepRecord {
   readonly index: number;
   readonly tool: string;
   readonly expect: string;
-  readonly status: 'done' | 'failed' | 'cancelled';
+  readonly status: 'done' | 'failed' | 'cancelled' | 'staged';
   /** An external call that was sent and then timed out or was cancelled: the server may already have done part of the work. Such a step counts as spent against the step limit. */
   readonly mayHaveActed?: true;
   readonly summary?: string;
@@ -132,6 +132,8 @@ export interface TurnReport {
   readonly budgetUse: BudgetUse;
   /** The write steps plan-only refused, in order, for the writer to run later: `submitPlan` takes them as they are. Absent when none was refused. */
   readonly heldSteps?: readonly PlanStep[];
+  /** Steps whose cards were staged for the writer's review instead of applied, in an unattended run. Absent when none was. */
+  readonly staged?: readonly StepRecord[];
   readonly heldRequiresRestart?: true;
   /** What the writer's hooks said on the turn's calls: a warning, a block or a note, in the order they spoke (hooks.md §7). Absent when none did. */
   readonly hooks?: readonly HookRun[];
@@ -150,7 +152,12 @@ export type Decision =
   | { readonly action: 'cancel' }
   | { readonly action: 'retry' }
   | { readonly action: 'edit'; readonly edits: readonly PlanEdit[] }
-  | { readonly action: 'revise'; readonly callId: string; readonly noteIds: readonly string[] };
+  | { readonly action: 'revise'; readonly callId: string; readonly noteIds: readonly string[] }
+  /**
+   * Unattended runs only: keep the card's proposals for the writer's review, apply nothing, and let the
+   * planner continue. Only a decider an unattended run hands the session may answer it; the panel never shows it.
+   */
+  | { readonly action: 'stage' };
 
 /** A card that is waiting for a decision. The session asks `decide` with it and does not run anything until it answers. */
 export interface PendingCard {
@@ -197,6 +204,8 @@ export type AgentEvent =
   | { readonly type: 'card'; readonly turnId: string; readonly card: StatusCard }
   /** `auto` marks a card the mode's policy approved instead of the writer (agent-harness §4): it is shown collapsed, with an auto-approved badge. */
   | { readonly type: 'plan'; readonly turnId: string; readonly card: PlanCardView; readonly auto?: true }
+  /** A card an unattended run staged for the writer's review: its steps and their proposals, exactly as review will apply them. */
+  | { readonly type: 'staged'; readonly turnId: string; readonly kind: 'plan' | 'confirm'; readonly steps: readonly { readonly step: PlanStep; readonly proposal: unknown }[] }
   /** The ghost-preview handoff (agent-harness §8): a generated draft, waiting for apply, retry or discard. */
   | { readonly type: 'ghost'; readonly turnId: string; readonly callId: string; readonly docTitle: string; readonly text: string; readonly words: number; readonly cut?: boolean; readonly review?: DraftReviewView }
   /** The review before the ghost (agent-harness §8): what the critic and the continuity role said of a draft, emitted before its ghost row. */

@@ -176,7 +176,7 @@ Im Inspektor listet **Bilder** die Bilder, die auf dem ausgewählten Element pla
 
 
 ## Die Quellenablage
-<!-- source: e22262e7 -->
+<!-- source: dcf516dc -->
 
 Wählen Sie **Quellen** über der Mitte des Fensters, um Research-PDFs neben dem Projekt aufzubewahren. Ein PDF bleibt Byte für Byte die Datei, die Sie gewählt haben, im Projekt auf diesem Rechner; das Importieren oder Lesen sendet nichts irgendwohin.
 
@@ -185,7 +185,7 @@ Wählen Sie **Quellen** über der Mitte des Fensters, um Research-PDFs neben dem
 - **Der Reader.** Wählen Sie eine Quelle, um sie Seite für Seite zu lesen. **Zurück** und **Weiter** wechseln die Seite, und **−** und **+** ändern den Zoom. Die Seite behält ihre eigene Textebene, sodass Sie Passagen im PDF als Text markieren können.
 - **In Quelle suchen.** Geben Sie ein Wort oder eine Wendung ein und drücken Sie Enter, um zu einer Seite zu gehen, die sie enthält. Die Zahl sagt, auf wie vielen Seiten sie vorkommt.
 - **Markierungen und Notizen.** Markieren Sie eine Passage auf der Seite und wählen Sie **Markieren**. Wenn dieselben Wörter mehrmals vorkommen, verwendet Caotang die Stelle, die Sie ausgewählt haben; wenn nicht erkennbar ist, welche Sie meinen, bittet Caotang Sie, eine längere Passage auszuwählen, statt zu raten. Die Anmerkungsliste unter dem Reader zeigt die Passage und ihre Seite. **Zur Stelle gehen** kehrt zu ihrer Seite zurück, **Notiz** fügt eine Notiz hinzu oder bearbeitet sie, **Notiz speichern** behält sie, und **Löschen** entfernt die Anmerkung. Eine leere Notiz wird entfernt. Jede Änderung ist ein Befehl, sodass **Rückgängig** sie zurücknehmen kann.
-- **Quelldetails.** Der Inspektor neben dem Reader bearbeitet Titel, Autorinnen und Autoren, Jahr, Bibliografieschlüssel und Tags. Trennen Sie Autorinnen und Autoren sowie Tags mit Kommas. Der Titel bleibt erforderlich; leeren Sie Autoren, Jahr, Schlüssel oder Tags, um sie zu entfernen. Wählen Sie **Details speichern**. Umbenennen und Details bearbeiten sind getrennte rückgängig zu machende Befehle, sodass **Rückgängig** eine Änderung nach der anderen zurücknimmt.
+- **Quelldetails.** Der Inspektor neben dem Reader bearbeitet Titel, Autorinnen und Autoren, Jahr, Bibliografieschlüssel und Tags. Trennen Sie Autorinnen und Autoren sowie Tags mit Kommas. Der Titel bleibt erforderlich; leeren Sie Autoren, Jahr, Schlüssel oder Tags, um sie zu entfernen. Wählen Sie **Details speichern**. Umbenennen und Details bearbeiten sind getrennte rückgängig zu machende Befehle, sodass **Rückgängig** eine Änderung nach der anderen zurücknimmt. Unter den Feldern listet der Inspektor die Anmerkungen der Quelle mit ihren Passagen und Seiten; **Zur Stelle gehen** kehrt zur Passage im Reader zurück.
 - **Ein Scan.** Ein PDF ohne markierbaren Text öffnet sich weiterhin als Seiten. Caotang sagt, dass es ihn nicht durchsuchen oder zitieren kann; es rät keinen Text aus dem Bild.
 
 ## Die Zeitachse
@@ -631,6 +631,15 @@ Ein nicht verfügbarer Befehl `/mcp-…` bleibt im Verfasser und wird nicht an I
 
 Nach einer Projektwiederherstellung sagt der Zug, ob alle oder einige seiner Projektänderungen zurückgenommen wurden. Sein früherer Bericht bleibt unter **Ursprüngliches Ergebnis** unverändert; er ist Verlauf, keine Behauptung, dass diese Änderungen noch im Projekt sind. Eine Bestätigung der Wiederherstellung hält dieses ursprüngliche Ergebnis getrennt von der Warnung, welche Bearbeitungen zurückgenommen werden. Allein das Zurückspulen des Gesprächs sagt nicht, dass Projektänderungen rückgängig gemacht wurden.
 
+### Nachtläufe
+<!-- source: 24ec684b -->
+
+Der Abschnitt **Nachtläufe** in der Agentenleiste reiht Aufgaben ein, die arbeiten, während Sie weg sind. Schreiben Sie eine Aufgabe pro Zeile, setzen Sie die Zeit, bis zu der der Lauf spätestens enden muss, und das meiste, das er in Token oder Kosten verbrauchen darf — ein Lauf ohne Zeitgrenze oder ohne Grenze startet nie, damit die Nacht eine harte Kante hat. Die Aufgaben laufen eine nach der anderen, nie parallel, auf dem Hintergrundmodell.
+
+Alles, was eine Aufgabe schreiben würde, wird im Eingang zur Prüfung vorgemerkt, genau als hätten Sie seine Karte gesehen: nichts wird angewendet, während Sie weg sind. Schritte, die nur Metadaten setzen oder Notizen anhängen, können ohne Prüfung angewendet werden, wenn Sie diese Wahl für den Lauf ankreuzen, und nur dann; Prosaentwürfe warten immer auf Sie. Ein Schreiben, das ein verbundener Server anbietet, wird abgelehnt, bevor es überhaupt gemacht wird. Solange der Lauf läuft, zeigt der Abschnitt die Aufgabe, an der er ist, was er bisher verbraucht hat, und **Lauf stoppen**, das die aktive Aufgabe ebenso beendet wie die Warteschlange dahinter. Wenn der Lauf endet, zeigt der Abschnitt seinen Bericht: pro Aufgabe, was vorgemerkt wurde, warum eine fehlschlug und was die Nacht verbraucht hat. Schlägt der Provider dreimal hintereinander fehl, pausiert der Lauf, statt ein anderes Profil zu versuchen.
+
+Ein Lauf lebt im offenen Tab. Schließt der Tab oder schläft der Rechner, bleiben die vorgemerkten Aufgaben im Eingang — so verschlüsselt, dass eine Fortsetzung nie ein Duplikat vormerkt — und der Rest lief schlicht nicht. Der Bericht sagt, was was ist.
+
 ## Anweisungen und Gedächtnis des Agenten
 <!-- source: f71db44f -->
 
@@ -1053,7 +1062,7 @@ Hat ein Dokument einen Revisionskonflikt, hebt ihn ein späterer Fehler nicht au
 - **Eine Karte ist unter dem Agenten-Panel verborgen.** Schließen Sie das Panel, um sie zu erreichen.
 
 ## Was in diesem Build noch fehlt
-<!-- source: 0397930f -->
+<!-- source: eed03f09 -->
 
 - **Zu sehen, was sich in einem Ordner geändert hat.** Wenn ein anderes Programm ein lesbares Dokument oder einen Kodex-Eintrag in Ihrem Projektordner geändert hat, zeigt die Frage vor Ihrer Wahl einen knappen Zeilenvergleich: Zeilen mit − stehen im Ordner, Zeilen mit + in diesem Tab. Lange geänderte Abschnitte werden gekürzt; Eingaben, die zu groß für eine sichere Vorschau sind, zeigen einen kurzen Hinweis, und `.caotang-backup` behält die vollständige Datei aus dem Ordner. Ein Zusammenführen gibt es nicht.
 - **Zeichen des Kontaktbogens.** Zeichen, die keine seiner Schriften hat, etwa Glagolitisch, werden als `?` gedruckt. Das Kompilierungsprotokoll nennt sie. Emoji werden in Farbe gedruckt, sofern Sie **Farb-Emoji** nicht abwählen, und dann in Schwarz-Weiß, mit einem Hautton als die einfache Figur. Arabischer, hebräischer und indischer Text ist in Titel, Seitenbeschriftung und Einstellungsnummer des Bogens nicht fett. Chinesischer, japanischer und koreanischer Text dort wird in einer fetten Schrift gedruckt, die Caotang nur für einen solchen Bogen lädt (2,0 MB, oder 10,8 MB, wenn ein seltenes Zeichen die ganze Schrift braucht); lässt sie sich nicht laden, werden dieser Text und die Schwarz-Weiß-Emoji dort fett, indem ihre Striche verdickt werden.
@@ -1073,6 +1082,8 @@ Hat ein Dokument einen Revisionskonflikt, hebt ihn ein späterer Fehler nicht au
 - **Lokale Modelle, geprüft.** Die drei lokalen Modellserver wurden gegen Testserver erprobt, die ihre Browsereinstellungen imitieren, nicht gegen das echte Ollama, LM Studio und llama-server. Firefox wurde nicht erprobt, Safari ist nicht verifiziert, und keiner der drei wurde im Desktop-Programm erprobt. Ein Server auf einem anderen Computer in Ihrem Netzwerk wird nicht unterstützt: einfaches http ist nur zu diesem Computer erlaubt.
 - **Was ein lokaler Server meldet.** Caotang fragt einen lokalen Server noch nicht, welches Modell er fährt, daher geht es von einem kleinen Kontextfenster und keinen nativen Werkzeugen oder Bildern aus.
 - **Das MCP-Bundle.** Das `.mcpb`-Bundle ist nicht signiert, daher bittet ein Host Sie um Bestätigung der Installation, und es wurde noch nicht in einem echten Host getestet.
+- **Nachtläufe.** Eine Aufgabe ist eine freie Textanweisung: ein Ziel kann noch nicht unbeaufsichtigt laufen. Der Lauf lebt im offenen Tab — er läuft nach dem Schließen des Tabs nicht weiter, und es gibt keinen Zeitplan, der einen von selbst startet. Wo Wake Lock nicht verfügbar oder verweigert ist, kann der Tab dennoch schlafen, sodass ein langer Lauf über Nacht nicht garantiert zu Ende geht.
+
 - **Schreiben durch das Modell eines KI-Werkzeugs.** Szenen, Synopsen, Einstellungen und Dialoge haben ein Briefing und eine Übernahme; Prompts und die Überprüfung noch nicht. Wie ein echter Host die Frage und den Text anzeigt, wurde noch nicht gesehen. Jede Übernahme fragt einzeln: Es gibt noch keine Möglichkeit, mehrere Änderungen zu sammeln und einmal zu bestätigen.
 - **Skill-Skripte und -Dateien.** Skills, die Skripte enthalten: Caotang verwendet ihre Anweisungen und führt die Skripte nicht aus. Nur Textreferenzen und Assets lassen sich lesen, und es gibt keine projektübergreifend geteilten Skills. Nur der Ordner `.agents/skills` des Projekts wird gelesen.
 - **Befehle.** Das Agenten-Panel enthält die neun eingebauten und die Projektbefehle. `/draft` kann keine Auswahl umschreiben, weil eine Befehlszeile die Auswahl des Editors nicht tragen kann: Bitten Sie in Worten um eine Neufassung. Diese Befehlszüge bleiben im Vordergrund; die Hintergrund-Warteschlange bewahrt ihre Einschränkungen oder Warnungen nach Außentext noch nicht.

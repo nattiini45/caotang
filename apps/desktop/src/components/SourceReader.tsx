@@ -42,7 +42,13 @@ function projectionPath(source: Source): string | undefined {
   return source.file.replace(/\.pdf$/u, '.text.json');
 }
 
-export function SourceReader({ session, source, annotations }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[] }): ReactNode {
+export interface SourcePassageRequest {
+  readonly serial: number;
+  readonly sourceId: string;
+  readonly page: number;
+}
+
+export function SourceReader({ session, source, annotations, passageRequest }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest }): ReactNode {
   useLingui();
   const report = useReport();
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -191,6 +197,18 @@ export function SourceReader({ session, source, annotations }: { readonly sessio
     setPassageMenuOpen(false);
     setPage(next);
   };
+
+  // A passage request is a prop change the reader answers during render (react.dev's adjust-state-when-props-change
+  // pattern): each click carries a new serial, so answering the same annotation twice still navigates.
+  const [seenPassageRequest, setSeenPassageRequest] = useState(passageRequest);
+  if (passageRequest !== seenPassageRequest) {
+    setSeenPassageRequest(passageRequest);
+    if (passageRequest?.sourceId === source.id) {
+      setPassage(null);
+      setPassageMenuOpen(false);
+      setPage(passageRequest.page);
+    }
+  }
 
   const goToMatch = (): void => {
     const next = matches.find((candidate) => candidate > page) ?? matches[0];

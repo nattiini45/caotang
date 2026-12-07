@@ -310,12 +310,22 @@
   border-block-start: 1px solid var(--line);
 }
 
-.source-annotations ol {
+.source-annotations ol,
+.source-inspector-annotations ol {
   margin: 0;
   padding-inline-start: var(--space-5);
 }
 
-.source-annotations blockquote {
+.source-inspector-annotations {
+  margin-block-start: var(--space-4);
+}
+
+.source-inspector-annotations blockquote {
+  font-size: 0.85em;
+}
+
+.source-annotations blockquote,
+.source-inspector-annotations blockquote {
   margin: var(--space-2) 0;
   padding-inline-start: var(--space-3);
   border-inline-start: 3px solid var(--accent);

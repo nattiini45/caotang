@@ -122,6 +122,12 @@ import {
   type TurnOptions,
   type TurnReport,
   type SubmitOptions as SessionSubmitOptions,
+  unattendedPolicyProblem,
+  createBudgetMeter,
+  type UnattendedJob,
+  type UnattendedJobOutcome,
+  type MorningReport,
+  type UnattendedPolicy,
 } from '@caotang/harness';
 import { computeReview, emptyCoherenceFile, emptyReviewCheckpoint, planReview, publishReview, reviewExecutionPlanOf, type CoherenceRun, type DeterministicCheckId, type ReviewCheckpoint, type ReviewComputed, type ReviewExecutionPlan, type ReviewPlan, type ScopeSpec } from '@caotang/coherence';
 import { goalWatchOf, type GoalWatchView } from './goal-watch.js';
@@ -162,6 +168,7 @@ import { formatCount } from '../i18n/locale.js';
 import { sessionSelectionMachine, type SessionSelection } from './agent-session-state.js';
 import { saveChannelMachine, type SaveChannelState } from './save-channel.js';
 import { projectSessionTurn, recordedSessionTokens, recentSessionTurns, sessionMarkdown, sessionPresentation, type SessionTurnPresentation } from './agent-session-model.js';
+import { createWakeLockRequest, startUnattendedRun, type UnattendedRunHandle } from './unattended';
 
 /** The agent loop's factories and the session's harness, a separate download that the first turn or task asks for (lazy-harness.ts). */
 type HarnessModule = typeof LazyHarness;
@@ -3446,6 +3453,9 @@ export class AgentController {
   }
 
   /** The session of a task role, made on its first use (see `sessions`). The harness has loaded (`harnessLoop`) before this runs. */
+  /** The live unattended run, if one is: its handle, how many jobs have ended, and the report when it finishes. */
+  private unattendedRun: { readonly handle: UnattendedRunHandle; readonly total: number; done: number; report: MorningReport | null } | null = null;
+
   private sessionFor(role: TaskRole, loop: HarnessModule): AgentSession {
     const kept = this.sessions.get(role);
     if (kept !== undefined) return kept;
@@ -3562,6 +3572,170 @@ export class AgentController {
       ...(resolved?.model === undefined ? {} : { model: resolved.model }),
       ...(resolved?.thinking === undefined ? {} : { thinking: resolved.thinking }),
     });
+  }
+
+  /**
+   * One unattended job's planner session (agent-harness §14): the same wiring a staged task gets, except the decider
+   * is the run's staging decider and the events go to the run, so what it stages is collected for the morning's review.
+   * No card ever waits on the writer: the decider answers every one.
+   */
+  private async agentForUnattended(
+    sessionId: string,
+    maxModelCalls: number,
+    decide: (pending: PendingCard) => Promise<Decision>,
+    emit: (event: AgentEvent) => void,
+    meter: BudgetMeter,
+  ): Promise<AgentSession | string> {
+    const resolved = this.providers.resolveForRole?.('background');
+    const profile = resolved?.profile ?? this.providers.active();
+    if (profile === undefined) return noProviderText();
+    this.session.setPictureVision(() => this.providers.gateway.modelCaps(profile.id, resolved?.model).vision === true);
+    const [loop, harness] = await Promise.all([loadHarnessModule(), this.session.harnessReady()]);
+    return loop.createAgentSession({
+      harness,
+      gateway: this.providers.gateway,
+      pictureOutbox: this.session.pictureOutbox,
+      transcribe: (input) => this.session.transcribePictures(input),
+      transcriptionRoute: (profileId, model) => this.transcriptionRoute(profileId, model),
+      context: loop.createContextPort({ state: this.session.state, config: this.contextConfigFor(() => pinsOf(resolved) ?? { profileId: profile.id }), withheld: (tool) => harness.withheld(tool), computeAsync: this.contextCompute() }),
+      decide,
+      emit,
+      meter: () => meter,
+      languages: () => this.languagePolicy(),
+      role: 'background',
+      sessionId,
+      usageSessionId: this.sessionId,
+      maxModelCalls,
+      clock: this.clock,
+      trace: this.traceSink,
+      loadEveryTool: this.loadEveryTool,
+      profileId: profile.id,
+      ...(resolved?.model === undefined ? {} : { model: resolved.model }),
+      ...(resolved?.thinking === undefined ? {} : { thinking: resolved.thinking }),
+    });
+  }
+
+  /**
+   * Starts an unattended run (agent-harness §14): the jobs run one at a time, each as a task of kind `unattended` in the
+   * writer's Inbox, everything they stage lands there keyed so a resume never duplicates, and the morning report is the
+   * run's answer. The reason a run may not start, in words, or the handle when it may.
+   */
+  async startUnattended(
+    jobs: readonly UnattendedJob[],
+    policy: UnattendedPolicy,
+  ): Promise<{ readonly ok: true; readonly handle: UnattendedRunHandle } | { readonly ok: false; readonly reason: string }> {
+    const problem = unattendedPolicyProblem(policy);
+    if (problem !== undefined) return { ok: false, reason: problem };
+    const meter = createBudgetMeter(policy.limits);
+    const wakeLock = typeof navigator === 'undefined' ? undefined : createWakeLockRequest(navigator as Pick<Navigator, 'wakeLock'>);
+    const runJob = async (job: UnattendedJob, decide: (pending: PendingCard) => Promise<Decision>, signal?: AbortSignal): Promise<UnattendedJobOutcome> => {
+      if (job.kind !== 'intent') return { ok: false, reason: t`A goal cannot run unattended in this build yet.` };
+      const queued = await this.tasks.enqueueUnattended(job.intent, Math.max(1, Math.floor((policy.limits.maxTokens ?? 100_000) / 10_000)));
+      if (!queued.ok) return { ok: false, reason: queued.reason };
+      const task = queued.task;
+      const sessionId = `${this.sessionId}.unattended.${task.id}`;
+      const stagedKeys = new Set<string>();
+      const persistStaged: Promise<void>[] = [];
+      let stagedPersistError: string | null = null;
+      let stepBase = 0;
+      const emit = (event: AgentEvent): void => {
+        if (event.type !== 'staged') return;
+        // Each staged step becomes one reviewable item, keyed by its turn and step so a resume never duplicates it.
+        // Its step index is into the task's growing step list, not the event's: two cards of one turn must not collide.
+        const items = event.steps.map((entry, index) => ({
+          key: `${event.turnId}/${stepBase + index}`,
+          step: stepBase + index,
+          state: 'staged' as const,
+          proposal: entry.proposal,
+        }));
+        stepBase += event.steps.length;
+        for (const item of items) stagedKeys.add(item.key);
+        // The job is not done until its staged items are durable: a reload before then must not lose what the report claims was staged.
+        // The steps go with them, so the review of the ready task rebuilds the plan the live card would have shown.
+        const steps = event.steps.map((entry) => entry.step);
+        persistStaged.push(Promise.all([
+          this.tasks.addStagedItems(task.id, items),
+          this.tasks.addUnattendedSteps(task.id, steps),
+        ]).then(() => undefined).catch((error: unknown) => {
+          stagedPersistError = error instanceof Error ? error.message : t`the staged items could not be saved`;
+        }));
+      };
+      let agent: Awaited<ReturnType<typeof this.agentForUnattended>>;
+      try {
+        agent = await this.agentForUnattended(sessionId, Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), decide, emit, meter);
+      } catch (error) {
+        // A rejected initialization must not strand the persisted task in queued: it is terminal before the reason returns.
+        await this.tasks.advanceUnattended(task.id, 'fail');
+        return { ok: false, reason: error instanceof Error ? error.message : t`the job failed` };
+      }
+      if (typeof agent === 'string') {
+        await this.tasks.advanceUnattended(task.id, 'fail');
+        return { ok: false, reason: agent };
+      }
+      await this.tasks.advanceUnattended(task.id, 'pump');
+      await this.tasks.advanceUnattended(task.id, 'agent-ready');
+      try {
+        const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
+        await Promise.all(persistStaged);
+        if (stagedPersistError !== null) {
+          await this.tasks.advanceUnattended(task.id, 'fail');
+          return { ok: false, reason: stagedPersistError };
+        }
+        if (stagedKeys.size > 0) await this.tasks.advanceUnattended(task.id, 'ready');
+        const staged = report.staged?.length ?? stagedKeys.size;
+        const applied = report.steps.filter((step) => step.status === 'done').length;
+        if (report.status === 'failed' || report.status === 'cancelled') {
+          if (report.status === 'cancelled') {
+            await this.tasks.advanceUnattended(task.id, 'cancel');
+            await this.tasks.advanceUnattended(task.id, 'settle');
+          } else {
+            await this.tasks.advanceUnattended(task.id, 'fail');
+          }
+          return { ok: false, reason: report.summary };
+        }
+        if (stagedKeys.size === 0) await this.tasks.advanceUnattended(task.id, 'complete');
+        return { ok: true, report, staged, applied };
+      } catch (error) {
+        await Promise.all(persistStaged);
+        await this.tasks.advanceUnattended(task.id, 'fail');
+        return { ok: false, reason: error instanceof Error ? error.message : t`the job failed`, providerFailure: true };
+      } finally {
+        if (this.unattendedRun !== null) {
+          this.unattendedRun.done += 1;
+          this.bump();
+        }
+      }
+    };
+    const handle = startUnattendedRun(jobs, policy, { meter, runJob, ...(wakeLock === undefined ? {} : { wakeLock }) });
+    const tracked = { handle, total: jobs.length, done: 0, report: null as MorningReport | null };
+    this.unattendedRun = tracked;
+    this.bump();
+    void handle.report.then((report) => {
+      tracked.report = report;
+      this.bump();
+      if (document.hidden) this.notifyUnattendedDone(report);
+    });
+    return { ok: true, handle };
+  }
+
+  /** What the panel shows of the live or just-finished unattended run; null before the first run of this visit. */
+  unattendedState(): { readonly running: boolean; readonly done: number; readonly total: number; readonly report: MorningReport | null } | null {
+    if (this.unattendedRun === null) return null;
+    return { running: this.unattendedRun.report === null, done: this.unattendedRun.done, total: this.unattendedRun.total, report: this.unattendedRun.report };
+  }
+
+  /** The writer stops the live unattended run: the active job's turn is cut and the queue behind it never starts. */
+  stopUnattended(): void {
+    this.unattendedRun?.handle.stop();
+  }
+
+  /** The run ended out of sight: a notification, only when the writer already allows them. Never a prompt out of the blue. */
+  private notifyUnattendedDone(report: MorningReport): void {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const done = report.jobs.filter((job) => job.status === 'done').length;
+    const title = t`Overnight run finished`;
+    const body = t`${{ done: formatCount(done) }} of ${{ total: formatCount(report.jobs.length) }} jobs finished. What they wrote waits in the Review Inbox.`;
+    new Notification(title, { body });
   }
 
   /** The queue changed: the panel redraws, and a task that reached a state the writer should hear about is announced. */

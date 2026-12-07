@@ -1295,3 +1295,39 @@ describe('revise with notes (agent-harness §8)', () => {
     expect(harness.state.documents.get(FRIEND)?.body).toBe(REVISED);
   });
 });
+
+describe('a staged card in an unattended run (agent-harness §11)', () => {
+  it('the planner hears the staged wording, the step is never applied, and the report records it as staged', async () => {
+    const intent = 'Draft The Friend.';
+    const run = await checked(
+      scenario(
+        'unattended: a write card is staged',
+        intent,
+        [
+          transcript(intent, [
+            steps({ tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open.', mode: 'draft' }, expect: 'The Friend is drafted' }),
+            answer('Staged the draft for your review.'),
+          ]),
+          prose('Brief: Open.', 'The ferry came in.'),
+        ],
+        { decisions: [{ action: 'stage' }], expect: { status: 'replied' } },
+      ),
+    );
+    // The write never reached the bus.
+    expect(run.state.manifest.tree.find((node) => node.id === FRIEND)?.label ?? null).toBeNull();
+    // The report records the staged step and never says it was applied.
+    expect(run.report.staged).toHaveLength(1);
+    expect(run.report.staged?.[0]?.status).toBe('staged');
+    expect(run.report.steps.find((step) => step.status === 'staged')?.tool).toBe('scene.draft');
+    expect(run.report.summary).not.toContain('Applied');
+    expect(run.report.cards.some((card) => card.decision === 'staged')).toBe(true);
+    // The planner's next request carries the staged wording on the tool result and in the user note, never NOT_RUN.
+    const last = run.requests.at(-1);
+    const text = last?.messages.map((message) => textOf(message.content)).join('\n') ?? '';
+    expect(text).toContain('staged for the writer’s review, not applied');
+    expect(text).toContain('do not rely on its result in later steps');
+    expect(text).not.toContain('the call did not run: its step was cancelled');
+    // The staged event carried the step and its proposal for the review surface.
+    expect(run.events.filter((event) => event.type === 'staged')).toHaveLength(1);
+  });
+});

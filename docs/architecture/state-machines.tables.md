@@ -174,7 +174,7 @@ Initial: `unseen`. Final: none.
 
 ## card.decision
 
-Initial: `shown`. Final: `approved`, `cancelled`, `refused`.
+Initial: `shown`. Final: `approved`, `cancelled`, `refused`, `staged`.
 
 | State | Event | Targets |
 | --- | --- | --- |
@@ -189,6 +189,7 @@ Initial: `shown`. Final: `approved`, `cancelled`, `refused`.
 | `held` | `retry` | `retrying` |
 | `held` | `revise` | `revising` |
 | `held` | `show` | `held` |
+| `held` | `stage` | `staged` |
 | `refused` | — | — |
 | `retrying` | `redrafted` | `held`, `refused`, `shown` |
 | `revising` | `redrafted` | `held`, `refused`, `shown` |
@@ -200,6 +201,8 @@ Initial: `shown`. Final: `approved`, `cancelled`, `refused`.
 | `shown` | `retry` | `retrying` |
 | `shown` | `revise` | `revising` |
 | `shown` | `show` | `shown` |
+| `shown` | `stage` | `staged` |
+| `staged` | — | — |
 
 ## card.status
 
@@ -723,6 +726,7 @@ Initial: `queued`. Final: `applied`, `cancelled`, `completed`, `failed`.
 | `interrupted` | `settle` | `interrupted` |
 | `queued` | `cancel` | `cancelled` |
 | `queued` | `close` | `interrupted` |
+| `queued` | `fail` | `failed` |
 | `queued` | `pump` | `starting` |
 | `queued` | `reload` | `interrupted` |
 | `ready` | `apply` | `applied` |

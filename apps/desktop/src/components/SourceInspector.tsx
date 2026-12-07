@@ -12,7 +12,7 @@ import { useLingui } from '@lingui/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { SourceMetaPatch } from '@caotang/bus';
-import type { Source } from '@caotang/sources';
+import type { Source, SourceAnnotation } from '@caotang/sources';
 
 import type { ProjectSession } from '../app/session.js';
 import { explain } from './actions.js';
@@ -49,7 +49,7 @@ function sameList(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
 
-export function SourceInspector({ session, source, annotationCount }: { readonly session: ProjectSession; readonly source: Source; readonly annotationCount: number }): ReactNode {
+export function SourceInspector({ session, source, annotations, onGoToPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly onGoToPassage: (annotation: SourceAnnotation) => void }): ReactNode {
   useLingui();
   const report = useReport();
   const initial = useMemo(() => formOf(source), [source]);
@@ -145,8 +145,25 @@ export function SourceInspector({ session, source, annotationCount }: { readonly
         <dt><Trans>Origin file</Trans></dt>
         <dd>{source.origin.fileName ?? t`Not recorded`}</dd>
         <dt><Trans>Annotations</Trans></dt>
-        <dd>{annotationCount}</dd>
+        <dd>{annotations.length}</dd>
       </dl>
+      <section className="source-inspector-annotations">
+        <h3><Trans>Annotations</Trans></h3>
+        {annotations.length === 0 ? <p><Trans>No annotations yet.</Trans></p> : (
+          <ol aria-label={t`Source annotations`}>
+            {annotations.map((annotation) => (
+              <li key={annotation.id}>
+                <blockquote>{annotation.anchor.exact}</blockquote>
+                <div className="source-annotation-meta">
+                  {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
+                  <Button onClick={() => onGoToPassage(annotation)}><Trans>Go to passage</Trans></Button>
+                </div>
+                {annotation.note === undefined ? null : <p>{annotation.note}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
     </aside>
   );
 }
