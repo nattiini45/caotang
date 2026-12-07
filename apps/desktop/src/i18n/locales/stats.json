@@ -2,20 +2,20 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6178,
-      "translated": 6178,
+      "total": 6182,
+      "translated": 6182,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
-      "sameAsEnglish": 134,
+      "sameAsEnglish": 133,
       "completion": 100
     }
   },
   "catalogues": {
     "chunks/agent": {
       "de": {
-        "total": 584,
-        "translated": 584,
+        "total": 592,
+        "translated": 592,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,

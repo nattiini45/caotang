@@ -75,3 +75,25 @@ test('a multi-document plan reviews in one diff view, and leaving an item out ke
   const written = (await projectTrace(page)).filter((name) => name === 'binder.setSynopsis');
   expect(written.length).toBe(count - 1);
 });
+
+test('leaving an item out and cancelling writes nothing', async ({ page }) => {
+  await openSample(page);
+  await sendIntent(page, 'Fill in the synopses for Chapter 1.');
+
+  const card = page.getByTestId('plan-card');
+  await expect(card).toBeVisible();
+  await card.getByTestId('review-changes').click();
+  const dialog = page.getByTestId('review-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.press('ArrowDown');
+  await dialog.getByTestId('review-leave-out').click();
+  await expect(dialog).not.toBeVisible();
+
+  // Cancel the edited card: no synopsis is written, not even the kept ones.
+  await expect(card.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled({ timeout: 15_000 });
+  await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+  // The cancelled card stays in the turn's history, but nothing is approvable any more — and nothing was
+  // ever written: not the kept items, and not the one left out.
+  await expect(card.locator('button.is-primary').first()).toBeDisabled();
+  expect((await projectTrace(page)).filter((name) => name === 'binder.setSynopsis')).toEqual([]);
+});

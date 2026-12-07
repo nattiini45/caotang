@@ -69,8 +69,28 @@ function foldChunks(chunks: readonly ProseDiffChunk[]): FoldedChunk[] {
   return out;
 }
 
+function renderChunks(folded: readonly FoldedChunk[], column: 'inline' | 'before' | 'after'): ReactNode[] {
+  return folded.flatMap((chunk, index) => {
+    if (column === 'before' && chunk.op === 'insert') return [];
+    if (column === 'after' && chunk.op === 'delete') return [];
+    if (chunk.op === 'folded') {
+      const words = chunk.words;
+      return [
+        <span key={index} className="review-folded">
+          {plural(words, { one: '… # unchanged word …', other: '… # unchanged words …' })}
+        </span>,
+      ];
+    }
+    if (chunk.op === 'insert') return [<ins key={index} className="review-insert">{chunk.text}</ins>];
+    if (chunk.op === 'delete') return [<del key={index} className="review-delete">{chunk.text}</del>];
+    return [<span key={index} className="review-equal">{chunk.text}</span>];
+  });
+}
+
 function DiffBody({ before, after }: { readonly before: string; readonly after: string }): ReactNode {
   const [chunks, setChunks] = useState<readonly ProseDiffChunk[] | null>(null);
+  // Inline is the default; side by side suits long rewrites, where the old passage reads as one text.
+  const [sideBySide, setSideBySide] = useState(false);
   useEffect(() => {
     let live = true;
     void loadProseDiff().then(() => {
@@ -83,23 +103,38 @@ function DiffBody({ before, after }: { readonly before: string; readonly after: 
   if (chunks === null) return <p className="review-diff-loading" role="status"><Trans>Comparing…</Trans></p>;
   const folded = foldChunks(chunks);
   return (
-    <div className="review-diff" data-testid="review-diff">
-      {folded.map((chunk, index) => {
-        if (chunk.op === 'folded') {
-          const words = chunk.words;
-          return (
-            <span key={index} className="review-folded">
-              {plural(words, { one: '… # unchanged word …', other: '… # unchanged words …' })}
-            </span>
-          );
-        }
-        if (chunk.op === 'insert') return <ins key={index} className="review-insert">{chunk.text}</ins>;
-        if (chunk.op === 'delete') return <del key={index} className="review-delete">{chunk.text}</del>;
-        return <span key={index} className="review-equal">{chunk.text}</span>;
-      })}
-    </div>
+    <>
+      <div className="review-diff-modes" role="group" aria-label={t`Diff layout`}>
+        <button type="button" className={`button is-quiet${sideBySide ? '' : ' is-on'}`} onClick={() => setSideBySide(false)} aria-pressed={!sideBySide}>
+          <Trans>Inline</Trans>
+        </button>
+        <button type="button" className={`button is-quiet${sideBySide ? ' is-on' : ''}`} onClick={() => setSideBySide(true)} aria-pressed={sideBySide} data-testid="review-side-by-side">
+          <Trans>Side by side</Trans>
+        </button>
+      </div>
+      {sideBySide ? (
+        <div className="review-diff is-side-by-side" data-testid="review-diff">
+          <div className="review-diff-column" aria-label={t`Before`}>{renderChunks(folded, 'before')}</div>
+          <div className="review-diff-column" aria-label={t`After`}>{renderChunks(folded, 'after')}</div>
+        </div>
+      ) : (
+        <div className="review-diff" data-testid="review-diff">
+          {renderChunks(folded, 'inline')}
+        </div>
+      )}
+    </>
   );
 }
+
+const KIND_ORDER = ['scene', 'synopsis', 'codex', 'dialogue', 'binder'] as const;
+
+const KIND_TEXT: Readonly<Record<(typeof KIND_ORDER)[number], string>> = {
+  get scene() { return t`Scenes`; },
+  get synopsis() { return t`Synopses`; },
+  get codex() { return t`Codex`; },
+  get dialogue() { return t`Dialogue`; },
+  get binder() { return t`Binder`; },
+};
 
 const BADGE_TEXT: Readonly<Record<ReviewItem['badge'], string>> = {
   get new() { return t`New`; },
@@ -160,36 +195,43 @@ export function ReviewDialog({ card, reviewed, onReviewed, onLeaveOut, onClose }
       </header>
       <div className="review-body">
         <ul className="review-list" ref={listRef} aria-label={t`Changed documents`} role="listbox" aria-activedescendant={item === undefined ? undefined : `review-item-${item.key}`}>
-          {items.map((entry, index) => {
-            const diff = diffStatsPreview(entry);
-            const isSelected = index === selected;
-            const isLeftOut = false;
-            const isReviewed = reviewed.has(entry.key) && !entry.stale;
-            return (
-              <li
-                key={entry.key}
-                id={`review-item-${entry.key}`}
-                role="option"
-                aria-selected={isSelected}
-                className={`review-item${isSelected ? ' is-selected' : ''}${isLeftOut ? ' is-left-out' : ''}`}
-                onClick={() => setSelected(index)}
-                data-testid="review-item"
-                data-key={entry.key}
-              >
-                <span className="review-item-title">{isolate(entry.title)}</span>
-                <span className="review-item-badge">{BADGE_TEXT[entry.badge]}</span>
-                <span className="review-item-stats">
-                  {diff.added > 0 ? `+${diff.added}` : ''}
-                  {diff.removed > 0 ? ` −${diff.removed}` : ''}
-                </span>
-                {entry.stale ? (
-                  <span className="review-item-state is-stale"><Trans>Changed since</Trans></span>
-                ) : isReviewed ? (
-                  <span className="review-item-state"><Trans>Reviewed</Trans></span>
-                ) : null}
-              </li>
-            );
-          })}
+          {KIND_ORDER.filter((kind) => items.some((entry) => entry.kind === kind)).map((kind) => (
+            <li key={kind} className="review-kind" aria-hidden="true">
+              {KIND_TEXT[kind]}
+              <ul className="review-kind-items">
+                {items.flatMap((entry, index) => {
+                  if (entry.kind !== kind) return [];
+                  const diff = diffStatsPreview(entry);
+                  const isSelected = index === selected;
+                  const isReviewed = reviewed.has(entry.key) && !entry.stale;
+                  return [
+                    <li
+                      key={entry.key}
+                      id={`review-item-${entry.key}`}
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`review-item${isSelected ? ' is-selected' : ''}`}
+                      onClick={() => setSelected(index)}
+                      data-testid="review-item"
+                      data-key={entry.key}
+                    >
+                      <span className="review-item-title">{isolate(entry.title)}</span>
+                      <span className="review-item-badge">{BADGE_TEXT[entry.badge]}</span>
+                      <span className="review-item-stats">
+                        {diff.added > 0 ? `+${diff.added}` : ''}
+                        {diff.removed > 0 ? ` −${diff.removed}` : ''}
+                      </span>
+                      {entry.stale ? (
+                        <span className="review-item-state is-stale"><Trans>Changed since</Trans></span>
+                      ) : isReviewed ? (
+                        <span className="review-item-state"><Trans>Reviewed</Trans></span>
+                      ) : null}
+                    </li>,
+                  ];
+                })}
+              </ul>
+            </li>
+          ))}
         </ul>
         <div className="review-detail">
           {item === undefined ? (

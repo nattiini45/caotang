@@ -102,6 +102,18 @@ describe('the user guide matches what the app does', () => {
     expect(changelog).toContain('there is no Web Worker (no typing jank has been measured)');
   });
 
+  it('names Review changes in the plan-card guidance, in the words the card and the dialog show', () => {
+    // The review view (#75): the guide's plan-card and draft bullets name the button, the leave-out and the
+    // preview rule, and the words are the ones PlanCard and the review dialog render.
+    expect(read('apps/desktop/src/components/PlanCard.tsx')).toContain('Review changes');
+    const dialog = read('apps/desktop/src/components/ReviewDialog.tsx');
+    for (const label of ['Leave out', 'Done reviewing', 'Reviewed']) expect(dialog).toContain(label);
+    const agent = guide.slice(guide.indexOf('## The agent'), guide.indexOf('## Skills'));
+    expect(agent).toContain('**Review changes**');
+    expect(agent).toContain('**Leave out**');
+    expect(agent).toContain("difference in **Review changes**");
+  });
+
   it('lists the stop a tab shows when Caotang was updated in another tab, with what to do', () => {
     expect(read('apps/desktop/src/components/StaleTabNotice.tsx')).toMatch(/<Trans>Caotang was updated in another tab<\/Trans>/);
     const wrong = guide.slice(guide.indexOf('## When something seems wrong'));

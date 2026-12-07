@@ -15,7 +15,7 @@
  * send of the project, and what the scan found in its arguments. A step that quotes the project needs a second click on Approve.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { plural, t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
@@ -121,6 +121,13 @@ export function PlanCard({ card, live, drafts, project, session, transcriptionRo
   const showing = `${card.id}:${card.revision}`;
   const [armedFor, setArmedFor] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const reviewButtonRef = useRef<HTMLButtonElement>(null);
+  // Done reviewing returns focus to the button that opened the dialog, so the keyboard writer lands
+  // where they were rather than at the top of the card.
+  const closeReview = (): void => {
+    setReviewOpen(false);
+    requestAnimationFrame(() => reviewButtonRef.current?.focus());
+  };
   const showReview = live && reviewOffered(card);
   // The list's Reviewed state, keyed as the items are: the controller tracks step indexes, the items key by origin.
   const reviewedKeys = new Set(
@@ -200,7 +207,7 @@ export function PlanCard({ card, live, drafts, project, session, transcriptionRo
       {/* A card the mode approved has nothing left to decide. In Modern's window a settled card shows none either (companion.css). */}
       <div className="plan-actions" hidden={auto}>
         {showReview ? (
-          <button type="button" className="button" onClick={() => setReviewOpen(true)} data-testid="review-changes">
+          <button type="button" className="button" ref={reviewButtonRef} onClick={() => setReviewOpen(true)} data-testid="review-changes">
             {t`Review changes`}
           </button>
         ) : null}
@@ -237,7 +244,7 @@ export function PlanCard({ card, live, drafts, project, session, transcriptionRo
           reviewed={reviewedKeys}
           onReviewed={(stepIndex) => onReviewedInDialog?.(stepIndex)}
           onLeaveOut={leaveOut}
-          onClose={() => setReviewOpen(false)}
+          onClose={closeReview}
         />
       ) : null}
 </section>

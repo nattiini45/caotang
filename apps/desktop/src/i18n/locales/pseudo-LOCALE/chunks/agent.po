@@ -338,7 +338,9 @@ msgid "Add the missing argument to run this command."
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/ReviewDialog.tsx
 msgid "After"
 msgstr ""
 
@@ -522,13 +524,20 @@ msgid "Balloons lettered on “<0/>” from “<1/>”, shown before approval"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Before"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Before this step"
+msgstr ""
+
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Binder"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -617,6 +626,11 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Close the agent ({shortcut}). A running turn keeps working."
+msgstr ""
+
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Codex"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -747,6 +761,11 @@ msgstr ""
 msgid "Demo intents"
 msgstr ""
 
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Dialogue"
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Dialogue this step writes"
@@ -755,6 +774,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Dialogue this step writes to “<0/>”, shown before approval"
+msgstr ""
+
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Diff layout"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -959,6 +983,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Included context"
+msgstr ""
+
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Inline"
 msgstr ""
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
@@ -1808,6 +1837,11 @@ msgstr ""
 msgid "Scene or folder"
 msgstr ""
 
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Scenes"
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Script after this step"
@@ -1876,6 +1910,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Shots this step creates"
+msgstr ""
+
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Side by side"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -2021,6 +2060,11 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Switch to Ask and run this plan"
+msgstr ""
+
+#. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
+#: apps/desktop/src/components/ReviewDialog.tsx
+msgid "Synopses"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
