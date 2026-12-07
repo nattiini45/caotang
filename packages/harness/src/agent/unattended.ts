@@ -47,12 +47,14 @@ export interface StagedCardItem {
  * approved, because a read is what the planner needed to go on. An external write is cancelled outright —
  * its call is the effect and cannot be staged, so it is refused in an unattended job.
  */
-export function stagingDecider(): (pending: PendingCard) => Promise<Decision> {
+export function stagingDecider(options: { readonly applyWriteAuto?: boolean } = {}): (pending: PendingCard) => Promise<Decision> {
   return async (pending: PendingCard): Promise<Decision> => {
     const steps = pending.card.steps.filter((step) => step.status !== 'done');
     const externalWrite = steps.some((step) => step.tool.startsWith('mcp__') && step.risk !== 'read');
     if (externalWrite) return { action: 'cancel' };
-    const write = steps.some((step) => step.risk !== 'read');
+    // With the writer's per-run tick a write-auto step applies without review, as it does inside an approved plan today;
+    // everything confirm-class is still staged, and without the tick the write-auto steps are staged with it.
+    const write = steps.some((step) => step.risk !== 'read' && !(options.applyWriteAuto === true && step.risk === 'write-auto'));
     // The card's steps and their proposals reach the review through the session's `staged` event, which the
     // loop emits with them exactly as it built them; the decider itself only answers.
     return write ? { action: 'stage' } : { action: 'approve' };
@@ -127,7 +129,7 @@ export async function runUnattendedJobs(
 ): Promise<MorningReport> {
   const now = options.now ?? (() => Date.now());
   const startedAt = now();
-  const decide = stagingDecider();
+  const decide = stagingDecider({ applyWriteAuto: policy.applyWriteAuto });
   const pauseAfter = policy.pauseAfterProviderFailures || DEFAULT_PAUSE_AFTER;
   type Row = {
     id: string; intent: string; status: 'done' | 'failed' | 'skipped' | 'paused';

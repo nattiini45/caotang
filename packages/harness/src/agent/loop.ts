@@ -3232,12 +3232,14 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         }
         let callId = id;
         let outcome: ToolOutcome = first;
+        let stagedConfirm = false;
         if (!first.ok && ((!isChapter && asked) || needsWriterApproval(first.error))) {
           // The refusal came before the scan ran, so nothing has run. The writer decides on a card of its own.
           callId = `${id}.confirm`;
           activeRead = { index, step, callId };
           const decided = await decideCard(turn, 'confirm', callId, { editable: oneStep(step, index, proposal), from: 0, revision: 0, humanOnly: true });
           if (decided.settled === 'staged') {
+            stagedConfirm = true;
             pushCard(turn, { kind: 'confirm', tools: [step.tool], decision: 'staged', edits: decided.edits, retries: decided.retries });
             moveCard(turn, callId, 'cancelled');
             turn.steps.push({ index, tool: step.tool, expect: step.expect, status: 'staged' });
@@ -3272,9 +3274,14 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         } else {
           cardFor(turn, id, step.tool, step.params, 'running');
         }
-        const result = turn.skills.kind === 'reading'
-          ? { tool: step.tool, ok: outcome.ok, body: outcome.ok ? bodyOf(outcome.value) : errorSummary(withLoadHint(step.tool, outcome.error)) }
-          : settleRead(turn, index, step, callId, outcome);
+        const result = stagedConfirm
+          ? (() => {
+            pushRow(turn, { tool: step.tool, callId, outcome: 'refused', params: step.params }, STAGED_STEP);
+            return { tool: step.tool, ok: false, body: STAGED_STEP };
+          })()
+          : turn.skills.kind === 'reading'
+            ? { tool: step.tool, ok: outcome.ok, body: outcome.ok ? bodyOf(outcome.value) : errorSummary(withLoadHint(step.tool, outcome.error)) }
+            : settleRead(turn, index, step, callId, outcome);
         if (turn.skills.kind === 'reading') settlements.push((committed) => { settleRead(turn, index, step, callId, committed || !outcome.ok ? outcome : unsaved); });
         taint(turn, result.ok ? outsideSources(result.body) : failedSources(step.tool));
         wireResult(turn, step, { ok: result.ok, body: result.body });

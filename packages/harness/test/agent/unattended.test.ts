@@ -72,6 +72,17 @@ describe('stagingDecider (agent-harness §11)', () => {
     expect((await decide(card([step('meta.set', 'write-auto')]))).action).toBe('stage');
   });
 
+  it('honours the write-auto opt-in: with it a write-auto card applies, without it the card is staged', async () => {
+    const writeAutoCard = card([step('meta.set', 'write-auto')]);
+    expect((await stagingDecider({ applyWriteAuto: true })(writeAutoCard)).action).toBe('approve');
+    expect((await stagingDecider()(writeAutoCard)).action).toBe('stage');
+    expect((await stagingDecider({ applyWriteAuto: false })(writeAutoCard)).action).toBe('stage');
+    // A confirm-class write is staged even with the tick, and a mixed card takes its write-auto steps with it.
+    const mixed = card([step('meta.set', 'write-auto'), step('scene.draft', 'write-confirm')]);
+    expect((await stagingDecider({ applyWriteAuto: true })(mixed)).action).toBe('stage');
+    expect((await stagingDecider({ applyWriteAuto: true })(card([step('scene.draft', 'write-confirm')]))).action).toBe('stage');
+  });
+
   it('cancels an external write outright: the call is the effect and cannot be staged', async () => {
     const decide = stagingDecider();
     expect((await decide(card([step('mcp__notes__save', 'write-confirm')]))).action).toBe('cancel');
