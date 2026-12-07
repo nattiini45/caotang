@@ -124,7 +124,11 @@ export async function runUnattendedJobs(
   const startedAt = now();
   const decide = stagingDecider();
   const pauseAfter = policy.pauseAfterProviderFailures || DEFAULT_PAUSE_AFTER;
-  const rows: MorningReport['jobs'] = [];
+  type Row = {
+    id: string; intent: string; status: 'done' | 'failed' | 'skipped' | 'paused';
+    staged: number; applied: number; result?: TurnReport | GoalRun; reason?: string;
+  };
+  const rows: Row[] = [];
   let consecutiveProviderFailures = 0;
   let stop: UnattendedStop | undefined;
 

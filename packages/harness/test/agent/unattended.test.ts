@@ -203,12 +203,12 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
       meter,
       now: () => 0,
       runJob: async () => {
-        meter.stop({ reason: 'tokens', limit: 100_000, spent: 100_001 });
+        meter.stop({ dimension: 'tokens', limit: 100_000, spent: 100_001 });
         return okOutcome;
       },
     });
     expect(report.jobs[1]?.status).toBe('skipped');
-    expect((report.stop as { reason: string }).reason).toBe('tokens');
+    expect((report.stop as { dimension: string }).dimension).toBe('tokens');
   });
 
   it('onJobFailure stop skips the rest after the first failure', async () => {
