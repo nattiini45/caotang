@@ -157,7 +157,7 @@ export function ModernShell({
 
   return (
     <DocumentModeProvider>
-      <Stage sidebar={sidebar} geometry={placed} compactOrnaments={!layout.narrow && (placed.areaEnd ?? 0) > 0 && ornamentWidth < 944}>
+      <Stage sidebar={sidebar} geometry={placed} compactOrnaments={!layout.narrow && ornamentWidth < 944}>
         <a className="modern-skip" href={`#${PAGE_ID}`} onClick={skip}>
           <Trans>Skip to the page</Trans>
         </a>
