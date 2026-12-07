@@ -3643,7 +3643,7 @@ export class AgentController {
         // Each staged step becomes one reviewable item, keyed by its turn and step so a resume never duplicates it.
         // Its step index is into the task's growing step list, not the event's: two cards of one turn must not collide.
         const items = event.steps.map((entry, index) => ({
-          key: `${event.turnId}/${index}`,
+          key: `${event.turnId}/${stepBase + index}`,
           step: stepBase + index,
           state: 'staged' as const,
           proposal: entry.proposal,
@@ -3675,10 +3675,19 @@ export class AgentController {
         const staged = report.staged?.length ?? stagedKeys.size;
         const applied = report.steps.filter((step) => step.status === 'done').length;
         if (report.status === 'failed' || report.status === 'cancelled') {
+          if (report.status === 'cancelled') {
+            await this.tasks.advanceUnattended(task.id, 'cancel');
+            await this.tasks.advanceUnattended(task.id, 'settle');
+          } else {
+            await this.tasks.advanceUnattended(task.id, 'fail');
+          }
           return { ok: false, reason: report.summary };
         }
+        if (stagedKeys.size === 0) await this.tasks.advanceUnattended(task.id, 'complete');
         return { ok: true, report, staged, applied };
       } catch (error) {
+        await Promise.all(persistStaged);
+        await this.tasks.advanceUnattended(task.id, 'fail');
         return { ok: false, reason: error instanceof Error ? error.message : 'the job failed', providerFailure: true };
       } finally {
         if (this.unattendedRun !== null) {
