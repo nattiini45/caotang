@@ -47,6 +47,23 @@
   text-align: start;
 }
 
+/* Passage chips sit above the intent box: one chip a row, wrapping at word boundaries, so the
+   narrow companion panel keeps each chip readable instead of breaking it into columns. */
+.passage-chips {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-wrap: normal;
+}
+
+.passage-chips .button,
+/* Modern gives every `.button` in its shell `display: inline-flex` (modern controls are centred rows of
+   icon and label), which would make each text node and bdi here its own flex item and break the chip
+   into columns; the prefix outspecifies it, and as a block the label flows and wraps as ordinary text. */
+:root[data-shell='modern'] .passage-chips .button {
+  display: block;
+  inline-size: 100%;
+}
+
 .context-hint,
 .context-meter-line,
 .context-reserve {

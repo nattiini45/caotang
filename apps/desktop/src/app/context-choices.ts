@@ -3,7 +3,8 @@ import type { ProjectState } from '@caotang/store';
 
 export type ContextChoice = ContextRef & { readonly label: string } & (
   { readonly kind: 'doc'; readonly path: readonly string[] } |
-  { readonly kind: 'codex'; readonly entryType: string }
+  { readonly kind: 'codex'; readonly entryType: string } |
+  { readonly kind: 'source'; readonly sourceKind: string }
 );
 
 export const contextKey = (ref: ContextRef): string => `${ref.kind}:${ref.id}`;
@@ -38,6 +39,9 @@ export function contextChoices(state: ProjectState, hidden: ReadonlySet<string>)
     }),
     ...(state.manifest.codex ?? []).filter((entry) => entry.includePolicy !== 'never' && !(entry.attachments.length > 0 && entry.attachments.every((id) => hidden.has(id))))
       .map((entry) => ({ kind: 'codex' as const, id: entry.id, label: entry.name, entryType: entry.type })),
+    // A source pin is the turn's read permission (sources-and-evidence.md §4.1), so every shelf source is a choice,
+    // a scan included: the pin carries its metadata, and the read tools are what refuse it a passage.
+    ...(state.sources?.sources ?? []).map((source) => ({ kind: 'source' as const, id: source.id, label: source.title, sourceKind: source.kind })),
   ].sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : contextKey(a) < contextKey(b) ? -1 : 1);
 }
 
@@ -45,7 +49,11 @@ export function chooseContext(overrides: ContextOverrides, ref: ContextRef, choi
   const key = contextKey(ref);
   const include = (overrides.include ?? []).filter((item) => contextKey(item) !== key);
   const exclude = (overrides.exclude ?? []).filter((item) => contextKey(item) !== key);
-  if (choice === 'pin' && (ref.kind !== 'doc' || new Set(include.filter((item) => item.kind === 'doc').map((item) => item.id)).size < 3)) include.push({ kind: ref.kind, id: ref.id });
+  // Each kind caps at its own three (context-assembly §2, sources-and-evidence §4.1): a fourth pin of one kind never
+  // costs another kind its places.
+  const pinnable = (ref.kind !== 'doc' || new Set(include.filter((item) => item.kind === 'doc').map((item) => item.id)).size < 3)
+    && (ref.kind !== 'source' || new Set(include.filter((item) => item.kind === 'source').map((item) => item.id)).size < 3);
+  if (choice === 'pin' && pinnable) include.push({ kind: ref.kind, id: ref.id });
   if (choice === 'exclude') exclude.push({ kind: ref.kind, id: ref.id });
   return { include, exclude };
 }

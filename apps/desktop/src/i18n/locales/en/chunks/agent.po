@@ -477,6 +477,16 @@ msgstr "At most this many tokens"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
+msgid "Attached passage"
+msgstr "Attached passage"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Attached passages for the next request"
+msgstr "Attached passages for the next request"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Attached resource"
 msgstr "Attached resource"
 
@@ -526,6 +536,11 @@ msgstr "Before this step"
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Binder"
 msgstr "Binder"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "block {block}"
+msgstr "block {block}"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -1324,6 +1339,11 @@ msgstr "Overnight runs"
 msgid "Page {number}: covered lines {before} → {after}"
 msgstr "Page {number}: covered lines {before} → {after}"
 
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "page {page}"
+msgstr "page {page}"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Pages and model routes, shown before anything is sent"
@@ -1507,11 +1527,17 @@ msgstr "Refused"
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #: apps/desktop/src/components/AgentPanel.tsx
 #: apps/desktop/src/components/AgentQueue.tsx
 msgid "Remove"
 msgstr "Remove"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "Remove attached passage {name}"
+msgstr "Remove attached passage {name}"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -2839,6 +2865,11 @@ msgstr "Waits for an earlier step"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Warning"
 msgstr "Warning"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "What does this passage say, and what supports it? Cite the original passages."
+msgstr "What does this passage say, and what supports it? Cite the original passages."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx

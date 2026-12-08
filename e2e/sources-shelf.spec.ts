@@ -370,3 +370,49 @@ test('the inspector re-extracts a source after the writer confirms the count', a
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Shared passage on every page.');
 });
+
+test('discuss selection attaches the passage, pins its source and seeds the intent without sending', async ({ page }) => {
+  await createProject(page, 'Discuss Passage Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  const discussItem = page.getByRole('menuitem', { name: 'Discuss selection' });
+  await expect(discussItem).toBeVisible();
+  await discussItem.click();
+
+  // Nothing is sent: the passage waits as a chip, its source is pinned, the seed sits editable in the intent box.
+  const intent = page.getByRole('combobox', { name: 'Intent' });
+  await expect(intent).toHaveValue('What does this passage say, and what supports it? Cite the original passages.');
+  await expect(intent).toBeFocused();
+  const chip = page.getByRole('list', { name: 'Attached passages for the next request' });
+  await expect(chip).toContainText('A Study');
+  // The chip waits above the intent box, not below it.
+  const chipBox = await chip.boundingBox();
+  const intentBox = await intent.boundingBox();
+  expect(chipBox !== null && intentBox !== null && chipBox.y < intentBox.y).toBe(true);
+  await expect(chip).toContainText('Remove');
+  const choices = page.getByRole('list', { name: 'Context choices for the next request' });
+  await expect(choices).toContainText('Pinned');
+  await expect(choices).toContainText('A Study');
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+
+  // The seed is plain text: the writer's own question replaces it before Enter means anything.
+  await intent.fill('Is this consistent with the second chapter?');
+  await expect(intent).toHaveValue('Is this consistent with the second chapter?');
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+
+  // The chip's own remove button takes the passage back off the request.
+  await chip.getByRole('button').first().click();
+  await expect(intent).toBeFocused();
+  await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toHaveCount(0);
+});

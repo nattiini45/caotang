@@ -95,7 +95,7 @@ import {
   type ContextConfig,
   type ContextComputeAsync,
   type ContextOverrides,
-  type ContextResourceAttachment,
+  type AgentAttachment,
   type RequestContextPreview,
   type LanguagePolicy,
   type AgentEvent,
@@ -208,7 +208,7 @@ export interface SubmitOptions {
   readonly writerSkill?: SessionSubmitOptions['writerSkill'];
   readonly outsidePrompt?: SessionSubmitOptions['outsidePrompt'];
   /** External resources the writer attached to this turn, rendered in L7 as untrusted data. */
-  readonly attachments?: readonly ContextResourceAttachment[];
+  readonly attachments?: readonly AgentAttachment[];
   readonly demo?: boolean;
   /** Deferred rows loaded for this turn before the planner's first request, besides the ones the active document preloads. */
   readonly preload?: readonly ToolName[];
@@ -791,7 +791,7 @@ export class AgentController {
    * the context), or the restore the panel confirms. While a turn runs, the commands that would start a turn or restore one wait for it
    * to end, and the text is kept; help and the context are answered at once.
    */
-  sendLine(text: string, supplied: Readonly<Record<string, string>> = {}, promptSelection?: string, contextOverrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []): LineOutcome {
+  sendLine(text: string, supplied: Readonly<Record<string, string>> = {}, promptSelection?: string, contextOverrides?: ContextOverrides, attachments: readonly AgentAttachment[] = []): LineOutcome {
     const choices = copyContext(contextOverrides);
     const line = text.trim();
     if (line === '') return { kind: 'shown' };
@@ -869,7 +869,7 @@ export class AgentController {
     return projectCommands(this.session.skills().rows, this.session.macros(), prompts);
   }
 
-  private sendProjectCommand(command: ProjectCommand, line: string, supplied: Readonly<Record<string, string>>, contextOverrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []): LineOutcome {
+  private sendProjectCommand(command: ProjectCommand, line: string, supplied: Readonly<Record<string, string>>, contextOverrides?: ContextOverrides, attachments: readonly AgentAttachment[] = []): LineOutcome {
     const keep = (title: string, missing?: string, values?: Readonly<Record<string, string>>): LineOutcome => {
       this.commandNote = { kind: 'ask', title, lines: [], ...(missing === undefined ? {} : { argument: { name: missing, line, ...(values === undefined ? {} : { values, ...(command.kind === 'mcp' ? { promptSelection: this.promptSelection(command) } : {}) }) } }) };
       this.bump();
@@ -917,7 +917,7 @@ export class AgentController {
     return JSON.stringify({ prompt: command.prompt, server: this.session.commandClient()?.serverFor(command.prompt.serverKey) });
   }
 
-  private async runPrompt(command: Extract<ProjectCommand, { kind: 'mcp' }>, args: Record<string, string>, contextOverrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []): Promise<void> {
+  private async runPrompt(command: Extract<ProjectCommand, { kind: 'mcp' }>, args: Record<string, string>, contextOverrides?: ContextOverrides, attachments: readonly AgentAttachment[] = []): Promise<void> {
     const client = this.session.commandClient();
     if (client === undefined) return;
     const abort = this.begin(t`Run the selected connected-server prompt.`, command.name);
@@ -968,7 +968,7 @@ export class AgentController {
   }
 
   /** `/context`: what the next chat turn would send, as a note under the Intent box (agent-harness §2). */
-  private async showContext(contextOverrides: ContextOverrides | undefined, generation: number, attachments: readonly ContextResourceAttachment[] = []): Promise<void> {
+  private async showContext(contextOverrides: ContextOverrides | undefined, generation: number, attachments: readonly AgentAttachment[] = []): Promise<void> {
     const running = this.busy;
     if (!running) {
       this.commandNote = { kind: 'context', title: t`Loading the context preview…`, lines: [] };

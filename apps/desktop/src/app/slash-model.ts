@@ -6,7 +6,7 @@
 
 import { t } from '@lingui/core/macro';
 
-import { BUILTIN_COMMANDS, usageOf, type BuiltinCommand, type ContextOverrides, type ContextPreview, type ContextResourceAttachment, type RequestContextPreview, type TurnReport } from '@caotang/harness';
+import { BUILTIN_COMMANDS, usageOf, type BuiltinCommand, type AgentAttachment, type ContextOverrides, type ContextPreview, type RequestContextPreview, type TurnReport } from '@caotang/harness';
 import { formatCount } from '../i18n/locale.js';
 
 /** A result shown under the Intent box until the writer dismisses it or sends the next line. It is view state: never saved, never sent. */
@@ -24,7 +24,7 @@ export interface CommandNote {
     readonly name: string;
     readonly text: string;
     readonly contextOverrides?: ContextOverrides;
-    readonly attachments?: readonly ContextResourceAttachment[];
+    readonly attachments?: readonly AgentAttachment[];
   };
 }
 
