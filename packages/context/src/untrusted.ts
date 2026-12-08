@@ -38,7 +38,11 @@ export type UntrustedSource =
   | { readonly kind: 'mcp-description'; readonly serverName: string; readonly toolName: string }
   | { readonly kind: 'project-file'; readonly file: string }
   /** A note a hook added to a tool result (hooks.md §4): the writer's words plus what the check found in the project. */
-  | { readonly kind: 'hook'; readonly name: string };
+  | { readonly kind: 'hook'; readonly name: string }
+  /** A source passage the writer attached to the turn (sources-and-evidence.md §4.1). */
+  | { readonly kind: 'source-passage'; readonly sourceId: string }
+  /** A research record's excerpt the writer attached to the turn (sources-and-evidence.md §6.2). */
+  | { readonly kind: 'record-excerpt'; readonly recordId: string };
 
 /** The id an envelope carries when the caller has no turn to derive one from (a brief, a prompt, a preview). The marker escape does not depend on it. */
 export const STATIC_NONCE = '000000000000';
@@ -75,6 +79,10 @@ export function sourceLabel(source: UntrustedSource): string {
       return labelOf(`project:${source.file}`);
     case 'hook':
       return labelOf(`hook:${source.name}`);
+    case 'source-passage':
+      return labelOf(`source:${source.sourceId}`);
+    case 'record-excerpt':
+      return labelOf(`record:${source.recordId}`);
   }
 }
 

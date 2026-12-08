@@ -64,13 +64,18 @@ export {
 
 export { CHARS_PER_TOKEN, charsFor, estimateTokens, tokensForChars } from './tokens.js';
 export { stableStringify } from './canonical.js';
+export { passageAttachments, RECORD_EXCERPT_CHARS, type PassagePlan } from './passages.js';
 
 export {
   LAYER_IDS,
   LAYER_NAMES,
   REQUEST_PIN_REASON,
+  isResourceAttachment,
+  type AgentAttachment,
   type AgentTask,
   type ContextResourceAttachment,
+  type RecordExcerptAttachment,
+  type SourcePassageAttachment,
   type AppSnapshot,
   type AssembledPart,
   type AssembledPrompt,

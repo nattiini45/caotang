@@ -28,10 +28,29 @@ interface GoldenCase {
   /** The project carries CAOTANG.md and a memory index (layer LI). */
   readonly instructions?: boolean;
   readonly summary?: boolean;
+  /** The project carries a two-source shelf with one annotation. */
+  readonly shelf?: boolean;
 }
 
 const appOf = (c: GoldenCase, shuffled = false) => {
   const app = c.instructions === true ? withInstructions(buildApp({ shuffled })) : buildApp({ shuffled });
+  if (c.shelf === true) {
+    app.state.sources = {
+      version: 1,
+      sources: [{
+        id: 's_HARBORABC1', kind: 'pdf', title: 'Harbor Records',
+        origin: { importedAt: '2026-01-01T00:00:00.000Z', via: 'file' },
+        file: 'sources/s_HARBORABC1.pdf', sha256: 'a'.repeat(64), bytes: 1_000,
+        text: { extractor: 'pdfjs', sha256: 'b'.repeat(64), pages: 34, extractedAt: '2026-01-01T00:00:00.000Z' },
+        addedAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+      annotations: [{
+        id: 'h_HARBORABC1', sourceId: 's_HARBORABC1', kind: 'highlight',
+        anchor: { address: { page: 3 }, from: 10, to: 20, exact: 'a passage', prefix: '', suffix: '', sourceSha: 'a'.repeat(64), textSha: 'b'.repeat(64) },
+        origin: 'writer', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+    };
+  }
   return c.summary === true ? { ...app, sessionSummary: {
     version: 1 as const, covers: { from: 't_1', to: 't_1', turns: 1 }, origin: 'auto' as const, external: false,
     text: "## Writer's standing requests\nKeep Hale gruff.\n\n## Decisions\nUse the ferry.\n\n## Done\nRead the opening.\n\n## Open threads\nFind the letter.",
@@ -128,6 +147,24 @@ const CASES: readonly GoldenCase[] = [
       tool: 'continuity.scan',
       instruction: 'Find continuity drift between these chapters.',
       scope: [IDS.ch1, IDS.ch2, IDS.ch3],
+    },
+  },
+  {
+    name: 'scene-source-pin-attachment',
+    describe: 'a source pin and an attached passage: the pin names what the model may open, the passage is verbatim in its envelope',
+    shelf: true,
+    task: {
+      tool: 'scene.draft',
+      instruction: 'What does this passage say, and what supports it? Cite the original passages.',
+      mode: 'continue',
+      focus: FOCUS_ID,
+      overrides: { include: [{ kind: 'source', id: 's_HARBORABC1' }] },
+      attachments: [{
+        kind: 'source-passage',
+        sourceId: 's_HARBORABC1',
+        address: { page: 12 },
+        quote: 'The channel would be passable by noon if the fog held off.',
+      }],
     },
   },
   {

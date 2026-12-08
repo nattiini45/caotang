@@ -1,3 +1,4 @@
+import { SOURCE_LIMITS, type Source } from '@caotang/sources';
 import { getBody, type ProjectState, type TreeNode } from '@caotang/store';
 import { newBlock, type Block } from './block.js';
 import { dropRecord } from './drops.js';
@@ -50,4 +51,43 @@ export function pinnedDocuments(overrides: ContextOverrides | undefined, tree: T
   }));
   drops.push(...nodes.slice(3).map((node) => dropRecord(node.title, { kind: 'pin-limit', limit: 3 }, 'pin', { kind: 'doc', id: node.id })));
   return { block: newBlock({ id: 'L5', header: '## Pinned document excerpts', empty: '', items, display: items.map((_, index) => index) }), drops };
+}
+
+/**
+ * The turn's pinned sources (sources-and-evidence.md §4.1), ordered by stable id after the document pins. A pin is permission:
+ * the body names what the model may open — the title, the kind, the page count and the annotation count — never the text, which
+ * the model reads through `source.read`. A writer exclusion wins, a pin for a source the shelf does not hold vanishes as a
+ * document pin for a missing node does, and pins past `pinnedSourcesPerTurn` drop with `pin-limit`.
+ */
+export function pinnedSources(overrides: ContextOverrides | undefined, state: ProjectState): { block: Block; drops: DropRecord[] } {
+  const drops: DropRecord[] = [];
+  const shelf = state.sources;
+  const excluded = overrideIds(overrides, 'exclude', 'source');
+  const ids = [...overrideIds(overrides, 'include', 'source')].sort(compareText);
+  const pinned: Source[] = [];
+  for (const id of ids) {
+    const source = shelf?.sources.find((entry) => entry.id === id);
+    if (source === undefined) continue;
+    if (excluded.has(id)) {
+      drops.push(dropRecord(source.title, { kind: 'writer-excluded' }, 'pin', { kind: 'source', id }));
+      continue;
+    }
+    pinned.push(source);
+  }
+  const limit = SOURCE_LIMITS.pinnedSourcesPerTurn;
+  const items = pinned.slice(0, limit).map((source) => {
+    const annotations = shelf?.annotations.filter((annotation) => annotation.sourceId === source.id).length ?? 0;
+    const pages = source.text?.pages;
+    const facts = [`Kind: ${source.kind}.`, `Pages: ${pages ?? 'unknown'}.`, `Annotations: ${annotations}.`].join(' ');
+    return {
+      ref: { kind: 'source' as const, id: source.id },
+      label: source.title,
+      reason: REQUEST_PIN_REASON,
+      body: `## ${source.title} (pinned source)\n${facts} It is pinned to this turn, so source.read and source.search may read it.`,
+      protected: false,
+      group: 'pin',
+    };
+  });
+  drops.push(...pinned.slice(limit).map((source) => dropRecord(source.title, { kind: 'pin-limit', limit }, 'pin', { kind: 'source', id: source.id })));
+  return { block: newBlock({ id: 'L5', header: '## Pinned sources', empty: '', items, display: items.map((_, index) => index) }), drops };
 }

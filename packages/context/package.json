@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Context assembly — the eight-layer prompt, its budgets and drop reasons, the prompt preview (context-assembly.md §2–§7)",
+  "description": "Context assembly \u2014 the eight-layer prompt, its budgets and drop reasons, the prompt preview (context-assembly.md \u00a72\u2013\u00a77)",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -15,6 +15,7 @@
     "@caotang/codex": "workspace:*",
     "@caotang/dialogue": "workspace:*",
     "@caotang/gateway": "workspace:*",
+    "@caotang/sources": "workspace:*",
     "@caotang/store": "workspace:*"
   },
   "scripts": {

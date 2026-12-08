@@ -10,6 +10,7 @@
 import type { ActivityEntry } from '@caotang/bus';
 import type { MentionIndex } from '@caotang/codex';
 import type { ChatMessage, ImageSummary } from '@caotang/gateway';
+import type { SourceAddress } from '@caotang/sources';
 import type { ProjectState, SessionSummary } from '@caotang/store';
 
 export type { SessionSummary } from '@caotang/store';
@@ -51,7 +52,7 @@ export interface SelectionSpan {
 }
 
 export interface ContextRef {
-  readonly kind: 'doc' | 'codex';
+  readonly kind: 'doc' | 'codex' | 'source';
   readonly id: string;
 }
 
@@ -67,6 +68,34 @@ export interface ContextResourceAttachment {
   readonly mimeType?: string;
   readonly text: string;
   readonly tokens: number;
+}
+
+/**
+ * A source passage the writer attached to the turn (sources-and-evidence.md §4.1): the selected text travels verbatim, at most
+ * 4,000 characters, inside L5's selection slot in an untrusted envelope whose first line is the passage's locator. Structural
+ * narrowing keeps the union readable in old v3 turn records: a passage attachment has `sourceId`, a record excerpt `recordId`,
+ * and anything else is an MCP resource.
+ */
+export interface SourcePassageAttachment {
+  readonly kind: 'source-passage';
+  readonly sourceId: string;
+  readonly address: SourceAddress;
+  readonly quote: string;
+}
+
+/** A research record's excerpt the writer attached to the turn (sources-and-evidence.md §6.2): verbatim, at most 2,000 characters. */
+export interface RecordExcerptAttachment {
+  readonly kind: 'record-excerpt';
+  readonly recordId: string;
+  readonly excerpt: string;
+}
+
+/** What `AgentTask.attachments` holds: an MCP resource, a source passage or a record excerpt. */
+export type AgentAttachment = ContextResourceAttachment | SourcePassageAttachment | RecordExcerptAttachment;
+
+/** Whether an attachment is an MCP resource (L7) rather than a passage or record excerpt (L5): structural, so old v3 turn records read unchanged. */
+export function isResourceAttachment(attachment: AgentAttachment): attachment is ContextResourceAttachment {
+  return !('kind' in attachment) || (attachment.kind !== 'source-passage' && attachment.kind !== 'record-excerpt');
 }
 
 /** One model call's task: the tool, its instruction and parameters, and what it is about. */
@@ -88,8 +117,8 @@ export interface AgentTask {
   readonly scope?: readonly string[];
   /** §4's per-call opt-in: include the synopses of later scenes. Default false. */
   readonly includeForwardOutline?: boolean;
-  /** External resources the writer attached to this turn, rendered in L7 as untrusted data. */
-  readonly attachments?: readonly ContextResourceAttachment[];
+  /** External resources and source passages the writer attached to this turn: resources render in L7, passages and record excerpts in L5's selection slot, all as untrusted data. */
+  readonly attachments?: readonly AgentAttachment[];
   /** §7's retry rung: halves the L2 and L4 budgets. */
   readonly compact?: boolean;
 }
@@ -217,7 +246,11 @@ export type DropReason =
   /** LI was over its cap: it sent whole lines up to it, and the first `sentTokens` of `totalTokens` reached the model. */
   | { readonly kind: 'instructions-cap'; readonly file: string; readonly sentTokens: number; readonly totalTokens: number }
   /** The codex's `always` entries alone need more than the layer's budget; they are sent whole. */
-  | { readonly kind: 'reserve-overflow'; readonly layer: LayerId; readonly need: number; readonly budget: number; readonly pinned?: true };
+  | { readonly kind: 'reserve-overflow'; readonly layer: LayerId; readonly need: number; readonly budget: number; readonly pinned?: true }
+  /** More source-passage or record-excerpt attachments than a turn carries (sources-and-evidence.md §4.1). */
+  | { readonly kind: 'attachment-limit'; readonly limit: number }
+  /** A passage or excerpt longer than its bound, so it is not sent. */
+  | { readonly kind: 'attachment-chars'; readonly limit: number };
 
 export interface DropRecord {
   readonly ref?: ContextRef;
