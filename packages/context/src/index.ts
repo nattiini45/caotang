@@ -75,6 +75,7 @@ export {
   type AgentTask,
   type ContextResourceAttachment,
   type RecordExcerptAttachment,
+  type ManuscriptPassageAttachment,
   type SourcePassageAttachment,
   type AppSnapshot,
   type AssembledPart,

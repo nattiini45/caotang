@@ -26,9 +26,11 @@
  */
 
 import { isolate } from '@caotang/i18n';
+import type { ManuscriptPassageAttachment } from '@caotang/harness';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { lazy, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { LazyBoundary, lazyView } from './lazy-view.js';
 import { t } from '@lingui/core/macro';
 import { isModern } from '../app/interface.js';
 import { documentSaveState, saveConflictWords } from '../app/save-conflict.js';
@@ -119,10 +121,14 @@ export interface EditorPaneProps {
    * document window unmounts its editor (window-manager.md §5.6). Classic and Modern's page leave it off and open as they always have.
    */
   readonly keepsCaret?: boolean;
+  /** Attaches the selected passage to the agent panel without sending it, when the shell offers the gesture (sources-and-evidence.md §4.1). */
+  readonly onDiscussPassage?: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
 }
 
 /** The last caret of each document whose editor unmounted with `keepsCaret`, for its next mount in this tab only (never saved). */
 const keptCarets = new Map<string, KeptCaret>();
+
+const EditorPassageMenuLazy = lazyView(() => import('./EditorPassageMenu.js'));
 
 export function EditorPane({
   session,
@@ -139,6 +145,7 @@ export function EditorPane({
   onSetTarget,
   agentEditMode = 'ghost',
   keepsCaret = false,
+  onDiscussPassage,
 }: EditorPaneProps): ReactNode {
   const shown = useContext(PageShown);
   const visible = centre && shown;
@@ -193,6 +200,7 @@ export function EditorPane({
       onSetTarget={onSetTarget}
       agentEditMode={agentEditMode}
       keepsCaret={keepsCaret}
+      onDiscussPassage={onDiscussPassage}
     />
   );
 }
@@ -286,6 +294,7 @@ function DocumentEditor({
   onSetTarget,
   agentEditMode,
   keepsCaret,
+  onDiscussPassage,
 }: {
   session: ProjectSession;
   docId: string;
@@ -300,6 +309,7 @@ function DocumentEditor({
   onSetTarget: (words: number) => void;
   agentEditMode: AgentEditMode;
   keepsCaret: boolean;
+  onDiscussPassage: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
 }): ReactNode {
   const { i18n } = useLingui();
   useSession(session);
@@ -332,6 +342,17 @@ function DocumentEditor({
   // The selection the editor last reported, republished when a save lands so the strip's attach control sees a fresh dirty
   // flag. The visibility is read through a ref because the mount effect runs once per document.
   const lastSelection = useRef<EditorCaret | null>(null);
+  // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
+  const [hasPassage, setHasPassage] = useState(false);
+  const [passageMenuOpen, setPassageMenuOpen] = useState(false);
+  // The passage's text, captured while the selection is being made: opening the menu moves focus into it, which collapses
+  // the editor's selection before the menu's action could read it, so the action reads this capture instead.
+  const passageQuote = useRef('');
+  // The passage's offsets, captured beside the text: Cut and Copy put the selection back before running through the editor,
+  // so the clipboard and undo behave as the keyboard shortcut's would.
+  const passageSelection = useRef<{ readonly from: number; readonly to: number } | null>(null);
+  // Where the menu was asked for: the pointer for a right-click, or `null` for the keyboard, which anchors at the selection.
+  const passagePoint = useRef<{ readonly x: number; readonly y: number } | null>(null);
   // The last range the writer made in this document, kept for the window that reopens it, because the caret read while a window
   // closes is the closing window's and not the writer's (#1039, window-manager §5.6).
   const range = useRef<KeptCaret | null>(null);
@@ -463,6 +484,14 @@ function DocumentEditor({
             lastSelection.current = caret;
             const made = caret !== null && caret.from !== caret.to ? mounted?.getCaret() : null;
             if (made !== null && made !== undefined) range.current = made;
+            const expanded = caret !== null && caret.from !== caret.to;
+            setHasPassage(expanded);
+            if (expanded) {
+              passageSelection.current = { from: caret.from, to: caret.to };
+              const dom = document.getSelection();
+              const surfaceNow = element.querySelector('.ProseMirror');
+              if (dom !== null && dom.anchorNode !== null && surfaceNow !== null && surfaceNow.contains(dom.anchorNode)) passageQuote.current = dom.toString();
+            }
             publishSelection(mounted, caret);
           },
           agentEditMode: modeAtOpen,
@@ -582,6 +611,19 @@ function DocumentEditor({
     barRef.current?.scrollIntoView({ block: 'nearest' });
   }, [landed, ghostHere]);
 
+  // The menu opens beside the selected passage itself: the live selection's first rectangle, read when the menu positions.
+  // The rectangle is read when the menu positions, not while rendering: the point or the selection it was opened on.
+  const passageAnchor = {
+    getBoundingClientRect: () => {
+      const point = passagePoint.current;
+      if (point !== null) return new DOMRect(point.x, point.y, 1, 1);
+      const dom = document.getSelection();
+      if (dom === null || dom.rangeCount === 0) return host.current?.getBoundingClientRect() ?? new DOMRect();
+      const rect = dom.getRangeAt(0).getBoundingClientRect();
+      return rect.width === 0 && rect.height === 0 ? (host.current?.getBoundingClientRect() ?? rect) : rect;
+    },
+  };
+
   useEffect(() => {
     if (visible && (editorReady || failure !== null || rebaseState === 'failed') && host.current !== null) publishEditorReady(host.current);
   }, [visible, editorReady, failure, rebaseState]);
@@ -617,7 +659,56 @@ function DocumentEditor({
         {notice !== null ? <ImportNotice report={notice} onDismiss={() => setNotice(null)} onRetry={noop} /> : null}
         {importer.dialog}
 
-        <div ref={host} className="editor-host" lang={contentLang} dir="auto" />
+        <div
+          ref={host}
+          className="editor-host"
+          lang={contentLang}
+          dir="auto"
+          onContextMenu={(event) => {
+            if (onDiscussPassage === undefined || !hasPassage) return;
+            event.preventDefault();
+            passagePoint.current = { x: event.clientX, y: event.clientY };
+            setPassageMenuOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (onDiscussPassage === undefined) return;
+            if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+            if (!hasPassage) return;
+            event.preventDefault();
+            passagePoint.current = null;
+            setPassageMenuOpen(true);
+          }}
+        />
+        {onDiscussPassage === undefined || !passageMenuOpen ? null : (
+          <LazyBoundary label={null} variant="notice">
+            <EditorPassageMenuLazy
+              open={passageMenuOpen}
+              onOpenChange={setPassageMenuOpen}
+              anchor={passageAnchor}
+              onCut={() => {
+                const selection = passageSelection.current;
+                if (selection === null || editor === null) return;
+                editor.focus();
+                editor.revealRange(selection);
+                // Through the editor, exactly as the keyboard's cut: the contenteditable deletion is the editor's own
+                // input, so undo and the clipboard behave the same (sources-and-evidence.md §4.1).
+                document.execCommand('cut');
+              }}
+              onCopy={() => {
+                const selection = passageSelection.current;
+                if (selection === null || editor === null) return;
+                editor.focus();
+                editor.revealRange(selection);
+                document.execCommand('copy');
+              }}
+              onDiscuss={() => {
+                const quote = passageQuote.current;
+                if (quote.trim() === '') return;
+                onDiscussPassage({ kind: 'manuscript-passage', docId, quote });
+              }}
+            />
+          </LazyBoundary>
+        )}
 
         {editor !== null && orphan !== null ? (
           <FootnoteQuestion

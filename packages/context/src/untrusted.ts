@@ -41,6 +41,8 @@ export type UntrustedSource =
   | { readonly kind: 'hook'; readonly name: string }
   /** A source passage the writer attached to the turn (sources-and-evidence.md §4.1). */
   | { readonly kind: 'source-passage'; readonly sourceId: string }
+  /** A manuscript passage the writer attached to the turn from the editor (sources-and-evidence.md §4). */
+  | { readonly kind: 'manuscript-passage'; readonly docId: string }
   /** A research record's excerpt the writer attached to the turn (sources-and-evidence.md §6.2). */
   | { readonly kind: 'record-excerpt'; readonly recordId: string };
 
@@ -81,6 +83,8 @@ export function sourceLabel(source: UntrustedSource): string {
       return labelOf(`hook:${source.name}`);
     case 'source-passage':
       return labelOf(`source:${source.sourceId}`);
+    case 'manuscript-passage':
+      return labelOf(`doc:${source.docId}`);
     case 'record-excerpt':
       return labelOf(`record:${source.recordId}`);
   }

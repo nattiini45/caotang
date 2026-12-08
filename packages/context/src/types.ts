@@ -83,6 +83,17 @@ export interface SourcePassageAttachment {
   readonly quote: string;
 }
 
+/**
+ * A manuscript passage the writer attached to the turn from the editor's Discuss selection (sources-and-evidence.md §4): verbatim,
+ * at most 4,000 characters like a source passage, with the document's title as its locator. The document itself travels as a
+ * document pin — a manuscript passage grants no read the pin does not.
+ */
+export interface ManuscriptPassageAttachment {
+  readonly kind: 'manuscript-passage';
+  readonly docId: string;
+  readonly quote: string;
+}
+
 /** A research record's excerpt the writer attached to the turn (sources-and-evidence.md §6.2): verbatim, at most 2,000 characters. */
 export interface RecordExcerptAttachment {
   readonly kind: 'record-excerpt';
@@ -90,12 +101,12 @@ export interface RecordExcerptAttachment {
   readonly excerpt: string;
 }
 
-/** What `AgentTask.attachments` holds: an MCP resource, a source passage or a record excerpt. */
-export type AgentAttachment = ContextResourceAttachment | SourcePassageAttachment | RecordExcerptAttachment;
+/** What `AgentTask.attachments` holds: an MCP resource, a source passage, a manuscript passage or a record excerpt. */
+export type AgentAttachment = ContextResourceAttachment | SourcePassageAttachment | ManuscriptPassageAttachment | RecordExcerptAttachment;
 
 /** Whether an attachment is an MCP resource (L7) rather than a passage or record excerpt (L5): structural, so old v3 turn records read unchanged. */
 export function isResourceAttachment(attachment: AgentAttachment): attachment is ContextResourceAttachment {
-  return !('kind' in attachment) || (attachment.kind !== 'source-passage' && attachment.kind !== 'record-excerpt');
+  return !('kind' in attachment) || (attachment.kind !== 'source-passage' && attachment.kind !== 'manuscript-passage' && attachment.kind !== 'record-excerpt');
 }
 
 /** One model call's task: the tool, its instruction and parameters, and what it is about. */

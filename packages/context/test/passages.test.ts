@@ -145,6 +145,25 @@ describe('passage attachments in assembly', () => {
     expect(layer(prompt, 'L5').drops).toContainEqual(expect.objectContaining({ reason: { kind: 'attachment-chars', limit: 2_000 } }));
   });
 
+  it('renders a manuscript passage verbatim with the document title as its locator', () => {
+    const manuscript = { kind: 'manuscript-passage' as const, docId: FOCUS_ID, quote: 'The keeper lit the lamp before dusk.' };
+    const prompt = assemble({ ...task, attachments: [manuscript] }, buildApp());
+    const l5 = text(prompt, 'L5');
+    expect(l5).toContain(`${UNTRUSTED_OPEN} source="doc:${FOCUS_ID}"`);
+    expect(l5).toContain('The keeper lit the lamp before dusk.');
+    expect(l5).toContain('## Attached passages');
+    expect(layer(prompt, 'L5').kept).toContainEqual(expect.objectContaining({ ref: { kind: 'doc', id: FOCUS_ID }, reason: 'attached by the writer, sent as untrusted data' }));
+  });
+
+  it('drops a manuscript passage longer than the quote bound, counting toward the same three', () => {
+    const long = { kind: 'manuscript-passage' as const, docId: FOCUS_ID, quote: 'x'.repeat(4_001) };
+    const prompt = assemble({ ...task, attachments: [long] }, appWithShelf());
+    expect(layer(prompt, 'L5').drops).toContainEqual(expect.objectContaining({ reason: { kind: 'attachment-chars', limit: 4_000 } }));
+    const four = [attachment, { ...attachment, address: { page: 13 } }, { kind: 'manuscript-passage' as const, docId: FOCUS_ID, quote: 'short' }, { ...attachment, address: { page: 14 } }];
+    const crowded = assemble({ ...task, attachments: four }, appWithShelf());
+    expect(layer(crowded, 'L5').drops).toContainEqual(expect.objectContaining({ reason: { kind: 'attachment-limit', limit: 3 } }));
+  });
+
   it('keeps MCP resource attachments in L7 and out of the passage section', () => {
     const resource = { untrusted: true as const, source: { serverKey: 'k', serverName: 'notion', uri: 'notion://page/1' }, text: 'server text', tokens: 10 };
     const prompt = assemble({ ...task, attachments: [resource, attachment] }, appWithShelf());

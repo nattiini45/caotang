@@ -33,7 +33,7 @@ import { pictureStorageReport, type ProjectState, type RuntimeStore, type SweepC
 import { useFolderSave } from './use-folder-save.js';
 import type { FolderOffer } from '../app/folder-save-model.js';
 import type { AgentController, SubmitOptions } from '../app/agent.js';
-import type { SourcePassageAttachment } from '@caotang/harness';
+import type { ManuscriptPassageAttachment, SourcePassageAttachment } from '@caotang/harness';
 import { childrenOf, enclosingFolders, newDocumentRefusalText, newItemParent, nodeById, summarizeSubtree } from '../app/binder-model.js';
 import { newPlan, newTarget, type NewKind } from '../app/new-menu.js';
 import { downloadBytes } from '../app/download.js';
@@ -291,8 +291,8 @@ export function Workspace({
   const [agentDraft, setAgentDraft] = useState<{ readonly text: string; readonly serial: number } | null>(null);
   // A passage the reader's Discuss selection hands to the panel (sources-and-evidence.md §4): the serial makes a repeat count,
   // and the panel is opened so the writer sees where the passage landed. Nothing is sent.
-  const [agentPassage, setAgentPassage] = useState<{ readonly attachment: SourcePassageAttachment; readonly serial: number } | null>(null);
-  const discussPassage = useCallback((attachment: SourcePassageAttachment): void => {
+  const [agentPassage, setAgentPassage] = useState<{ readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment; readonly serial: number } | null>(null);
+  const discussPassage = useCallback((attachment: SourcePassageAttachment | ManuscriptPassageAttachment): void => {
     setAgentPassage((current) => ({ attachment, serial: (current?.serial ?? 0) + 1 }));
     setAgentOpen(true);
   }, []);
@@ -1207,6 +1207,7 @@ export function Workspace({
     editor: (
       <EditorPane
         session={session}
+        onDiscussPassage={discussPassage}
         docId={activeDoc}
         onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
         onNewChapter={
@@ -1228,6 +1229,7 @@ export function Workspace({
       return (
         <EditorPane
           session={session}
+        onDiscussPassage={discussPassage}
           docId={node?.type === 'document' && mediaKindOf(node) === null ? docId : null}
           onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
           onNewChapter={

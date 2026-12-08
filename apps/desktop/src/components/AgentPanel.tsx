@@ -33,6 +33,7 @@ import {
   type ContextOverrides,
   type AgentAttachment,
   type ContextResourceAttachment,
+  type ManuscriptPassageAttachment,
   type SourcePassageAttachment,
   type ContextRef,
   type RequestContextPreview,
@@ -118,7 +119,7 @@ export interface AgentPanelProps {
    * visible attachment chip, its source is pinned, the Intent box is seeded when empty, and focus moves there. The serial
    * makes a repeat of the same passage count.
    */
-  readonly passage?: { readonly attachment: SourcePassageAttachment; readonly serial: number } | null;
+  readonly passage?: { readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment; readonly serial: number } | null;
   readonly open: boolean;
   readonly onToggle: () => void;
   /** The project is a sample the first-run card made, so the demo intents are offered here. */
@@ -177,7 +178,7 @@ type ResourceChip =
 
 interface PassageChip {
   readonly key: string;
-  readonly attachment: SourcePassageAttachment;
+  readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment;
 }
 
 interface PanelMemory {
@@ -399,10 +400,11 @@ export function AgentPanel({
     if (passage === null || passage.serial === passaged.current) return;
     passaged.current = memoryFor(agent).passaged = passage.serial;
     const { attachment } = passage;
-    const locator = 'page' in attachment.address ? `p${attachment.address.page}` : attachment.address.block;
-    const key = `${attachment.sourceId}:${locator}:${attachment.quote.length}:${attachment.quote.slice(0, 40)}`;
+    const source = attachment.kind === 'source-passage';
+    const locator = source ? ('page' in attachment.address ? `p${attachment.address.page}` : attachment.address.block) : attachment.docId;
+    const key = `${source ? attachment.sourceId : attachment.docId}:${locator}:${attachment.quote.length}:${attachment.quote.slice(0, 40)}`;
     setPassages((current) => current.some((chip) => chip.key === key) ? current : [...current, { key, attachment }]);
-    updateContext(chooseContext(contextOverrides, { kind: 'source', id: attachment.sourceId }, 'pin'));
+    updateContext(chooseContext(contextOverrides, source ? { kind: 'source', id: attachment.sourceId } : { kind: 'doc', id: attachment.docId }, 'pin'));
     setIntent((current) => (current.trim() === '' ? t`What does this passage say, and what supports it? Cite the original passages.` : current));
     requestAnimationFrame(() => {
       const field = intentRef.current;
@@ -613,11 +615,22 @@ export function AgentPanel({
         setPassages((current) => current.filter((candidate) => candidate.key !== chip.key));
         intentRef.current?.focus();
       };
-      const title = session.state.sources?.sources.find((source) => source.id === chip.attachment.sourceId)?.title ?? chip.attachment.sourceId;
-      const locator = 'page' in chip.attachment.address ? t`page ${{ page: formatCount(chip.attachment.address.page) }}` : t`block ${{ block: chip.attachment.address.block }}`;
+      const attached = chip.attachment;
+      const title = attached.kind === 'source-passage'
+        ? session.state.sources?.sources.find((source) => source.id === attached.sourceId)?.title ?? attached.sourceId
+        : session.state.manifest.tree.find((node) => node.id === attached.docId)?.title ?? attached.docId;
+      const locator = attached.kind === 'source-passage'
+        ? ('page' in attached.address ? t`page ${{ page: formatCount(attached.address.page) }}` : t`block ${{ block: attached.address.block }}`)
+        : t`manuscript`;
+      // A manuscript passage's locator is its document alone, so two passages of one document would read the same: the
+      // first words of the quote tell them apart (the source passage's page already does).
+      const firstLine = attached.quote.split('\n', 1)[0]?.replace(/\s+/g, ' ').trim() ?? '';
+      const excerpt = attached.kind === 'manuscript-passage' && firstLine !== ''
+        ? `“${firstLine.length > 40 ? `${firstLine.slice(0, 39)}…` : firstLine}”`
+        : null;
       return <li key={chip.key}>
         <button type="button" className="button is-quiet" onClick={remove} aria-label={t`Remove attached passage ${{ name: isolate(title) }}`}>
-          <Trans>Attached passage</Trans>: <UserText value={title} /> · {locator} · <Trans>Remove</Trans>
+          <Trans>Attached passage</Trans>: <UserText value={title} /> · {locator}{excerpt === null ? null : <> · <UserText value={excerpt} /></>} · <Trans>Remove</Trans>
         </button>
       </li>;
     })}

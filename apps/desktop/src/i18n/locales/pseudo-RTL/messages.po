@@ -7552,6 +7552,10 @@ msgstr ""
 msgid "Copies contain conversation and manuscript text, not restore points. They are never read to resume a run. Turning this off or discarding a browser log does not delete existing folder copies."
 msgstr ""
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Copy"
+msgstr ""
+
 #: apps/desktop/src/components/NativeFolderControls.tsx
 msgid "Copy to a folder…"
 msgstr ""
@@ -7774,6 +7778,10 @@ msgstr ""
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "Custom metadata of “{title}”"
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Cut"
 msgstr ""
 
 #. Interpolated values: count, day, days, error
@@ -8341,6 +8349,10 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Discarding the goal…"
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Discuss selection"
 msgstr ""
 
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
@@ -18155,6 +18167,10 @@ msgstr ""
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #: apps/desktop/src/media/ShotCoverage.tsx
 msgid "Select the words the shot covers in the text, then cover them."
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Selected passage"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
