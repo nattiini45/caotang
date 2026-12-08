@@ -69,3 +69,26 @@ export class ScopedRules {
     }
   }
 }
+
+/** Removes the record kept for a project, when the project is removed. A database that cannot be reached leaves it: it names no project that exists. */
+export async function dropScopedRulesOf(projectId: string, db: { readonly scopedRules?: ScopedRulesDb } | null = activeAppDb()): Promise<void> {
+  const scoped = db?.scopedRules;
+  if (scoped === undefined) return;
+  try {
+    await scoped.delete(projectId);
+  } catch {
+    // A rule of a project that is gone is never read, so a failed sweep costs a few bytes and nothing else.
+  }
+}
+
+/** Whether any scoped rule is kept for a project id — the re-keying check of an import or copy (project-format.md, #520). */
+export async function hasScopedRules(projectId: string, db: { readonly scopedRules?: ScopedRulesDb } | null = activeAppDb()): Promise<boolean> {
+  const scoped = db?.scopedRules;
+  if (scoped === undefined) return false;
+  try {
+    return (await scoped.get(projectId)) !== undefined;
+  } catch {
+    // A store that cannot be read answers as empty does: the project opens under its own id, and no rule was ever read for it.
+    return false;
+  }
+}

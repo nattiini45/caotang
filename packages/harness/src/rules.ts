@@ -3,7 +3,7 @@
  *
  * Deny refuses a call, ask forces a card, and a Settings allow may approve an eligible native write card. The harness evaluates them before the bus, in the
  * order deny, then ask, then allow, and the first rule that matches in that order decides, across every source and never by how specific it is.
- * Only unscoped app Settings allows may approve native write cards; project and session rules never grant power. The bus gate (`checkPermission`)
+ * Only app Settings allows may approve native write cards — a scoped one only a call whose every write is inside its folder (#520); project and session rules never grant power. The bus gate (`checkPermission`)
  * is not touched and stays pure; a rule needs the tree, which the gate does not have.
  *
  * Everything here is pure. The shape and the tolerant read are the store's (`agent-rules.ts`), since a manifest carries rules.
@@ -329,8 +329,9 @@ export function ruleWarnings(set: RuleSet, state: Pick<ProjectState, 'manifest'>
   const out: string[] = [];
   for (const rule of set.rules) {
     const label = `${SOURCE_WORDS[rule.source]}: ${rule.effect} ${rule.tool}`;
-    if (rule.effect === 'allow' && (rule.source !== 'app' || rule.scope !== undefined || rule.tool.startsWith('mcp__'))) {
-      out.push(`${label} cannot approve calls: only unscoped Settings rules for native tools may allow automatic approval`);
+    if (rule.effect === 'allow' && (rule.source !== 'app' || rule.tool.startsWith('mcp__') || (rule.scope !== undefined && 'path' in rule.scope))) {
+      // A subtree scope is the one scope form app storage holds (#520); a title path is a hand-edited file's and never approves.
+      out.push(`${label} cannot approve calls: only Settings rules for native tools may allow automatic approval`);
     }
     if (rule.tool !== '*' && !rule.tool.startsWith('mcp__') && !toolNames.some((name) => globMatches(rule.tool, name))) {
       out.push(`${label} matches no tool, so it has no effect. Check the spelling`);

@@ -157,6 +157,7 @@ import { ProjectAssets, coverFileHeld } from './project-assets.js';
 import type { SourcePdfHost } from '../source-pdf/host.js';
 import { browserPictureDecoder } from './picture-decoder.js';
 import { MacroReviews } from './macro-reviews.js';
+import { ScopedRules } from './scoped-rules.js';
 import { SkillReviews } from './skill-reviews.js';
 import { skillsView, type SkillsView } from './skills-model.js';
 import type { DirectoryHandleLike } from './fs-access.js';
@@ -298,6 +299,7 @@ export interface SessionOptions {
   readonly coherence?: SessionCoherence;
   /** The writer's reviews of this project's skills (skill-reviews.ts). Absent, no skill is reviewed, so the agent is told of none. */
   readonly skillReviews?: SkillReviews;
+  readonly scopedRules?: ScopedRules;
   /** The writer's reviews of this project's macros (macro-reviews.ts). Absent, no macro is reviewed, so the agent is offered none. */
   readonly macroReviews?: MacroReviews;
   /** The writer's own agent rules, read at each call (Settings › Agent). Absent, the app has none. The project's rules are the project's own. */
@@ -425,6 +427,7 @@ export class ProjectSession {
   private sourcePdfHost: SourcePdfHost | null = null;
   /** The writer's reviews of this project's skills. A skill the writer has not read is not offered to the agent (extensibility.md §10). */
   readonly skillReviews: SkillReviews;
+  readonly scopedRules: ScopedRules;
   /** The writer's reviews of this project's macros. A macro whose bytes the writer has not approved is not offered to the agent (extensibility.md §10). */
   readonly macroReviews: MacroReviews;
   /** The identity fields this open filled in (epub-metadata.md). Non-empty means the project must be saved once. */
@@ -524,6 +527,7 @@ export class ProjectSession {
     this.backfilled = backfillProjectIdentity(this.state.manifest);
 
     this.skillReviews = options.skillReviews ?? SkillReviews.none(options.projectId);
+    this.scopedRules = options.scopedRules ?? ScopedRules.none(options.projectId);
     this.macroReviews = options.macroReviews ?? MacroReviews.none(options.projectId);
     this.assets = options.assets ?? new ProjectAssets();
     // The browser's copy of the project's images, so a reopened project's images read back after a reload. Every read and
@@ -1869,6 +1873,8 @@ export class ProjectSession {
     return [
       ...this.agentRules().map((rule): SourcedRule => ({ ...rule, source: 'project' })),
       ...this.appRules().map((rule): SourcedRule => ({ ...rule, source: 'app' })),
+      // The folder-scoped allows of this project, kept in the app's storage keyed by it and never in the project itself (#520).
+      ...this.scopedRules.list().map((rule): SourcedRule => ({ ...rule, source: 'app' })),
     ];
   }
 
