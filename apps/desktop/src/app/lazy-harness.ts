@@ -4,6 +4,7 @@
  * page. `ProjectSession` and `AgentController` import this file only through `import()`; nothing that loads at start may import it
  * statically (the first-load budget in `tools/check-bundle-size.mjs` is what notices).
  */
+import type { SkillState } from '@caotang/skills';
 
 import type { ActivityLog, CommandRegistry, UndoStore } from '@caotang/bus';
 import { createCitationStore, createObservationTable, createPictureOutbox, createProductHarness, createSourceCitePort, createSourceReadPorts, createSourceSearchPort, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
@@ -33,6 +34,8 @@ export interface HarnessHost {
   readonly readSourceBytes: (path: string) => Promise<Uint8Array | undefined>;
   readonly assetStaging: RetryableAssetStaging;
   readonly skillReviews: SkillReviews;
+  /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). Absent, no extension skill is offered. */
+  readonly extensionStates?: () => readonly SkillState[];
   /** The writer's macro reviews. Absent (the no-project home session), no macro is offered — a home session has no project macros anyway. */
   readonly macroReviews?: MacroReviews;
   readonly transcriptionReviews: TranscriptionReviewBroker;
@@ -93,7 +96,11 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
     clock: () => Date.now(),
     ports: 'agent',
     // The agent is told only of the skills the writer has read and approved, and the harness checks that on every call.
-    skills: { reviewedPin: (name) => host.skillReviews.pinOf(name) },
+    skills: {
+      reviewedPin: (name) => host.skillReviews.pinOf(name),
+      // The precedence merge is the harness's (extensions.md §5): project first, then these, with the clashes reported never silently resolved.
+      ...(host.extensionStates === undefined ? {} : { extensions: host.extensionStates }),
+    },
     sourceObservations,
     sourceCitations,
     // The same discipline for macros, on the same read-at-each-call rule (extensibility.md §10).

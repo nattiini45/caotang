@@ -113,6 +113,6 @@ test('caotang-app is upgraded from version 1 with the journal, skill review, tas
   );
   // Version 7 added the macro review pins the agent's macros use (app-db.ts); the upgrade adds stores and touches none of the others.
   expect(after.version).toBe(7);
-  expect(after.stores).toEqual(['agentSessions', 'documents', 'editor-history', 'editor-history-meta', 'goalRuns', 'kv', 'macro-reviews', 'projects', 'runEvents', 'runs', 'sessions', 'skill-reviews', 'snapshots', 'task-consents', 'task-runs']);
+  expect(after.stores).toEqual(['agentSessions', 'documents', 'editor-history', 'editor-history-meta', 'extensions', 'goalRuns', 'kv', 'macro-reviews', 'projects', 'runEvents', 'runs', 'sessions', 'skill-reviews', 'snapshots', 'task-consents', 'task-runs']);
   expect(after.row).toEqual({ key: 'version-one-row', value: { kept: true } });
 });

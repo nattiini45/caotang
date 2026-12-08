@@ -70,6 +70,7 @@ import { CoherenceSection } from './CoherenceSettings.js';
 import { AgentModeSettings } from './AgentModeSettings.js';
 import { AgentRulesSettings } from './AgentRulesSettings.js';
 import { MacrosPanel } from './MacrosPanel.js';
+import { ExtensionsSection } from './ExtensionsSection.js';
 import { HookSettings } from './HookSettings.js';
 import { ContextSection } from './ContextSection.js';
 import { McpSection } from './McpSection.js';
@@ -101,7 +102,7 @@ function FormMessage({ message }: { message: FormFeedback | null }): ReactNode {
   );
 }
 
-export type SettingsSection = 'providers' | 'context' | 'agent' | 'macros' | 'hooks' | 'writing' | 'coherence' | 'mcp' | 'appearance' | 'data';
+export type SettingsSection = 'providers' | 'context' | 'agent' | 'macros' | 'hooks' | 'writing' | 'coherence' | 'mcp' | 'extensions' | 'appearance' | 'data';
 
 const SECTIONS: readonly { readonly id: SettingsSection; readonly label: MessageDescriptor }[] = [
   { id: 'providers', label: msg`Providers` },
@@ -112,6 +113,7 @@ const SECTIONS: readonly { readonly id: SettingsSection; readonly label: Message
   { id: 'writing', label: msg`Writing` },
   { id: 'coherence', label: msg`Coherence` },
   { id: 'mcp', label: msg`MCP & tools` },
+  { id: 'extensions', label: msg`Extensions` },
   { id: 'appearance', label: msg`Appearance` },
   { id: 'data', label: msg`Data` },
 ];
@@ -203,6 +205,7 @@ export function Settings({
             {section === 'hooks' ? <HookSettings session={session} services={services} /> : null}
             {section === 'coherence' ? <CoherenceSection services={services} /> : null}
             {section === 'mcp' ? narrow ? <OpenOnDesktop feature="mcp" /> : <McpSection mcp={services.mcp} session={session} /> : null}
+            {section === 'extensions' ? <ExtensionsSection services={services} /> : null}
             {section === 'appearance' ? <AppearanceSection services={services} /> : null}
             {section === 'data' ? <DataSection services={services} session={session} store={store} storage={storage} /> : null}
           </div>

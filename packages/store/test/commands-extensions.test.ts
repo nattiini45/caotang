@@ -163,7 +163,7 @@ describe('extension.install', () => {
       const name = `ext-${String(index).padStart(2, '0')}`;
       port.rows.set(name, {
         name, version: '1.0.0', title: name, description: name, pin: 'x'.repeat(64), enabled: true,
-        permissions: ['skills'], skills: [], servers: [], source: 'caotang', skipped: [], installedAt: 1_000,
+        permissions: ['skills'], skills: [], servers: [], source: 'caotang', skipped: [], installedAt: 1_000, texts: {},
       });
     }
     const stagingId = staging.stage(bundleFiles());

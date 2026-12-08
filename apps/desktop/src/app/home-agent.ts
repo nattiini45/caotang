@@ -16,6 +16,7 @@ import { pickNativeFolder } from './native-folders.js';
 import { shadowOf } from './persistence-plan.js';
 import { searchHomeHelp } from './home-help.js';
 import { ProjectSession } from './session.js';
+import { extensionCommandsOf, extensionSkillStates } from './extensions.js';
 import type { HallChoice } from '../halls/hall-chooser-lazy.js';
 import type { AppServices } from './services.js';
 import { displayText } from './providers.js';
@@ -127,6 +128,8 @@ export function createHomeAgentSession(runtimeStore: RuntimeStore, homeStore: Ru
     projectId: HOME_AGENT_PROJECT_ID,
     state,
     shadow: shadowOf(state),
+    // The home agent reads the same extensions (extensions.md §5): they are the writer's, in app scope, for every session.
+    extensionStates: () => extensionSkillStates(extensionCommandsOf(services.db, services.mcp).mirror()),
     agentHarness: {
       additionalEntries: homeToolEntries(),
       onlyTools: HOME_SURFACE,

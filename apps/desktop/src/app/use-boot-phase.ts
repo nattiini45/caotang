@@ -8,6 +8,7 @@ import { modelHooksForProject } from './model-hooks.js';
 import { openAppServices } from './services.js';
 import { initializeInterfaceLanguage } from '../i18n/language.js';
 import { listProjects, setSessionDefaults } from './lifecycle.js';
+import { extensionCommandsOf, extensionSkillStates } from './extensions.js';
 import { interfacePending, settleInterface } from './interface.js';
 import { bootMachine, type BootPhase } from './boot-phase.js';
 
@@ -32,7 +33,7 @@ export function useBootPhase(): BootPhase {
         const appRules = () => services.settings.current().agent.rules;
         const mcpHooks = (projectId: string) => mcpHooksForProject(services.settings.current().mcpHooks, projectId);
         const modelHooks = (projectId: string) => modelHooksForProject(services.settings.current().modelHooks, projectId);
-        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation });
+        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, extensionStates: () => extensionSkillStates(extensionCommandsOf(services.db, services.mcp).mirror()) });
       };
       apply();
       detach = services.settings.subscribe(apply);

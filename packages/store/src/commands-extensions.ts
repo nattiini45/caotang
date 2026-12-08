@@ -42,6 +42,12 @@ export interface StoredExtension {
   readonly source: 'caotang' | 'claude-plugin';
   readonly skipped: readonly SkippedPart[];
   readonly installedAt: number;
+  /**
+   * The bundle's files decoded as the UTF-8 text the reader has already verified them to be, by their path inside the bundle.
+   * Kept so an update's diff card names what changed against what is installed, and so the pin can be re-checked on every load:
+   * the files are all text, so re-encoding them is byte-identical to what the install read.
+   */
+  readonly texts: Readonly<Record<string, string>>;
 }
 
 /**
@@ -92,7 +98,10 @@ export function createExtensionStaging(): ExtensionStaging {
 
 type ExtensionApply<P> = CommandApply<P, unknown>;
 
-function recordOf(bundle: ExtensionBundle, enabled: boolean, installedAt: number): StoredExtension {
+function recordOf(bundle: ExtensionBundle, files: ReadonlyMap<string, Uint8Array>, enabled: boolean, installedAt: number): StoredExtension {
+  const texts: Record<string, string> = {};
+  const decoder = new TextDecoder();
+  for (const [path, bytes] of files) texts[path] = decoder.decode(bytes);
   return {
     name: bundle.manifest.name,
     version: bundle.manifest.version,
@@ -108,6 +117,7 @@ function recordOf(bundle: ExtensionBundle, enabled: boolean, installedAt: number
     source: bundle.source,
     skipped: bundle.skipped,
     installedAt,
+    texts,
   };
 }
 
@@ -139,7 +149,7 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
     }
     // An update keeps the writer's toggle and the first install's stamp; a fresh install starts on (extensions.md §3 step 4: the
     // click is the activation).
-    const record = recordOf(bundle, existing?.enabled ?? true, existing?.installedAt ?? clock.now());
+    const record = recordOf(bundle, staged.files, existing?.enabled ?? true, existing?.installedAt ?? clock.now());
     await port.put(record);
     let createdServers: readonly string[] = [];
     let skippedServers: readonly string[] = [];
