@@ -132,7 +132,12 @@ const SourceShelf = lazyView(async () => {
   await module.sourcesCatalogueReady;
   return { default: module.SourceShelf };
 });
-const TimelineView = lazyView(() => import('./timeline/TimelineView.js').then((module) => ({ default: module.TimelineView })));
+const TimelineView = lazyView(async () => {
+  const module = await import('./timeline/TimelineView.js');
+  // The timeline's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.
+  await module.timelineCatalogueReady;
+  return { default: module.TimelineView };
+});
 const AgentPanel = lazyView(async () => {
   const module = await import('./AgentPanel.js');
   // The panel's own catalogue (i18n.md §3.3) is in place before it draws, so it never shows English and then the writer's language.

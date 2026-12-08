@@ -5,7 +5,8 @@ import { createProject } from '../src/app/lifecycle.js';
 import { acquireProjectLease } from '../src/app/project-lease.js';
 import { ProjectSession } from '../src/app/session.js';
 import * as coherenceIo from '../src/app/coherence-io.js';
-import { pendingRows, trayOf, updateTray, forgetTray } from '../src/app/timeline-tray.js';
+import { pendingRows, trayOf, forgetTray } from '../src/app/timeline-tray.js';
+import { updateTray } from '../src/app/timeline-tray-update.js';
 import { project, IDS } from '../../../e2e/unit/fixtures.js';
 import { SaveChannel } from '../src/app/save-channel.js';
 
