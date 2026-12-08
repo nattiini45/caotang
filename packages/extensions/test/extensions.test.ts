@@ -3,6 +3,8 @@
  * bytes, a changed byte changes it, and nothing the package does evaluates a bundle's content.
  */
 
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import {compareSemver, installCard, knownBadMatch, readBundle, readManifest, updateDiff } from '../src/index.js';
@@ -234,7 +236,7 @@ describe('the package never evaluates bundle content', () => {
   it('has no eval, no new Function, no dynamic import and no Worker in its source', async () => {
     const { readdirSync, readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
-    const dir = new URL('../src/', import.meta.url).pathname;
+    const dir = fileURLToPath(new URL('../src/', import.meta.url));
     for (const file of readdirSync(dir)) {
       if (!file.endsWith('.ts')) continue;
       const source = readFileSync(join(dir, file), 'utf8');
