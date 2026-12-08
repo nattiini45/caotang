@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { bundlePin, compareSemver, installCard, knownBadMatch, readBundle, readManifest, updateDiff } from '../src/index.js';
+import {compareSemver, installCard, knownBadMatch, readBundle, readManifest, updateDiff } from '../src/index.js';
 
 const enc = new TextEncoder();
 const text = (value: string): Uint8Array => enc.encode(value);
