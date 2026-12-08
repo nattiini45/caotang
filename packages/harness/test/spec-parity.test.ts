@@ -135,6 +135,7 @@ describe('the metadata table as a whole', () => {
       'session.history',
       'source.list',
       'source.read',
+      'source.search',
       'timeline.read',
       'pictures.list',
       'pictures.view',

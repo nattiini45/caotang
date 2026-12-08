@@ -354,6 +354,7 @@ export type { DeltaFinding as TimelineDeltaFinding } from './tools/timeline-what
 // The host side of `pictures.view`: its async ports and the transient image outbox the agent loop drains.
 export { createPictureOutbox, picturePorts, type PictureOutbox, type PictureViewHost, type ViewedPicture } from './tools/pictures.js';
 export { createSourceReadPorts, pinnedSourceIds, type SourceProjectionHost } from './tools/source-reads.js';
+export { createSourceSearchPort, type SourceSearchHit, type SourceSearchHost } from './tools/source-search-port.js';
 // The complete before/after data the three comic tools put on their plan cards.
 export type {
   ComicDerivePagePreview,

@@ -27,6 +27,7 @@ import { param, type ObjectSpec } from './schema.js';
 import { sessionHistoryResult, type SessionHistoryPage } from './tools/session-history.js';
 import { textSearchResult, type TextSearchData } from './tools/text-search.js';
 import { sourceListResult, sourceReadResult } from './tools/source-reads.js';
+import { sourceSearchResult } from './tools/source-search.js';
 
 /* ------------------------------------------------------------------ *
  * Shared pieces
@@ -610,6 +611,7 @@ export const RESULT_SPECS = {
   'text.search': textSearchResult,
   'source.list': sourceListResult,
   'source.read': sourceReadResult,
+  'source.search': sourceSearchResult,
   'scene.brief': sceneBriefResult,
   'scene.apply': sceneDraftResult,
   'dialogue.brief': dialogueBriefResult,
@@ -643,6 +645,7 @@ export const RESULT_CLOSED: ReadonlySet<CallableToolName> = new Set<CallableTool
   'text.search',
   'source.list',
   'source.read',
+  'source.search',
   'project.overview',
   'binder.read_tree',
   'doc.read',

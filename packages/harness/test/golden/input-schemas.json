@@ -1650,6 +1650,26 @@
     ],
     "additionalProperties": false
   },
+  "source.search": {
+    "type": "object",
+    "description": "Search the pinned sources for a passage. Hits name the source, the page and the exact span, best first; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched.",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "The words or phrase to find.",
+        "minLength": 1
+      },
+      "sourceId": {
+        "type": "string",
+        "description": "Search only this one pinned source; omit to search every pinned source.",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "additionalProperties": false
+  },
   "timeline.read": {
     "type": "object",
     "description": "Which part of the timeline to read, and how to arrange it. Every parameter is optional.",

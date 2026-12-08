@@ -106,6 +106,7 @@ export const TOOL_NAMES = [
   // The pinned-source reads (sources-and-evidence.md §4.2), each a deferred extension row: a turn that pins no source is told nothing about them.
   'source.list',
   'source.read',
+  'source.search',
   // The story timeline's read (timeline.md §5.1); its write, `timeline.edit`, is one of the primitives below.
   'timeline.read',
   // The picture registry's native tools (pictures.md §8.1), each a deferred extension row.
@@ -500,6 +501,17 @@ const ROWS: readonly ToolRow[] = [
     surface: 'extension',
     load: 'deferred',
     keywords: ['source', 'read', 'page', 'pdf', 'paper', 'quote', 'passage'],
+  },
+  {
+    name: 'source.search',
+    risk: 'read',
+    undoable: false,
+    response_token_cap: 4000,
+    descriptionVersion: 1,
+    description: "Search the pinned sources for a passage. Hits name the source, the page and the exact span, best first, at most eight; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched, and a source that is not pinned is refused. Read-only, no provider request beyond this turn's.",
+    surface: 'extension',
+    load: 'deferred',
+    keywords: ['source', 'search', 'find', 'passage', 'pdf', 'paper', 'quote'],
   },
   {
     name: 'session.history',

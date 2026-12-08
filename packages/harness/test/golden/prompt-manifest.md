@@ -633,6 +633,14 @@ sha256 80abfa405b45c9afab6b29e30819eb6441b25ffca19ac6e26eaff117f9feb7bd
 Read a page range of one pinned source's text. Pages count as the reader shows them, 1-based. At most 8,000 characters come back; a longer range continues at nextOffset. The source must be pinned in this turn's context choices. Use source.list first when you do not know which page holds something. Read-only.
 ~~~~
 
+## tool.source.search (descriptionVersion 1)
+
+sha256 fbf4ff84d52c1575eda76cb1149da5493db2e181c477e0291e7907870883ea03
+
+~~~~text
+Search the pinned sources for a passage. Hits name the source, the page and the exact span, best first, at most eight; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched, and a source that is not pinned is refused. Read-only, no provider request beyond this turn's.
+~~~~
+
 ## tool.timeline.read (descriptionVersion 1)
 
 sha256 ba8b410f7434e6079bc564a571867a6249023f37e2e3f84af3d8c4706dc51ab4

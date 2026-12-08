@@ -2,14 +2,32 @@ import { err, refusal } from '@caotang/bus';
 import { t } from '@lingui/core/macro';
 import { codexSearchable, searchCandidates, type SearchState, type UnitField } from '@caotang/retrieval';
 import type { AsyncToolPort } from '@caotang/harness';
-import type { TextSearchReply, TextSearchRequest } from './text-search-protocol.js';
+import type { SourceSearchHitWire, SourceSearchReply, TextSearchReply, TextSearchRequest } from './text-search-protocol.js';
 import { textSearchWorkerUrl } from './text-search-worker-url.js';
 
-export function createTextSearchWorker(): { readonly port: AsyncToolPort; dispose(): void } {
+export interface SourceSearchWorker {
+  readonly port: AsyncToolPort;
+  /** Search the worker's source index (sources-and-evidence.md §7): the caller resolves each source's current revision cheaply and its pages only when the worker has not indexed that revision yet. `null` is the unavailable answer, never an empty result. */
+  readonly searchSources: (
+    sourceIds: readonly string[],
+    query: string,
+    resolve: {
+      readonly revisionOf: (sourceId: string) => string | undefined;
+      readonly pagesOf: (sourceId: string) => Promise<readonly { readonly page: number; readonly text: string }[] | undefined>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<readonly SourceSearchHitWire[] | null>;
+  dispose(): void;
+}
+
+export function createTextSearchWorker(): SourceSearchWorker {
   let worker: Worker | undefined;
   let closed = false;
   let nextId = 0;
   const pending = new Map<number, (result: NonNullable<TextSearchReply['result']>) => void>();
+  const pendingSources = new Map<number, (hits: readonly SourceSearchHitWire[] | null) => void>();
+  // What this worker instance has been given, keyed by source id: a stale worker after a failure is dropped with the instance.
+  const shipped = new Map<string, string>();
   const unavailable = () => err(refusal('io-error', t`Local passage search is unavailable. Nothing was written.`, { target: 'text.search', correctiveHint: t`Retry the search, or reopen the project in a browser with worker support.` }));
   const terminate = () => {
     if (worker === undefined) return;
@@ -21,14 +39,20 @@ export function createTextSearchWorker(): { readonly port: AsyncToolPort; dispos
   };
   const fail = () => {
     terminate();
+    shipped.clear();
     for (const finish of [...pending.values()]) finish(unavailable());
+    for (const finish of [...pendingSources.values()]) finish(null);
   };
   const port: AsyncToolPort = (params, context) => {
     if (closed || context.signal?.aborted) return Promise.resolve(unavailable());
     try {
       if (worker === undefined) {
         worker = new Worker(new URL(textSearchWorkerUrl, import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }: MessageEvent<TextSearchReply>) => {
+        worker.onmessage = ({ data }: MessageEvent<TextSearchReply | SourceSearchReply>) => {
+          if ('hits' in data) {
+            pendingSources.get(data.id)?.(data.hits);
+            return;
+          }
           if (data.result === null) { fail(); return; }
           pending.get(data.id)?.(data.result);
         };
@@ -70,5 +94,60 @@ export function createTextSearchWorker(): { readonly port: AsyncToolPort; dispos
       }
     });
   };
-  return { port, dispose: () => { closed = true; fail(); } };
+  const searchSources: SourceSearchWorker['searchSources'] = async (sourceIds, query, resolve, signal) => {
+    if (closed || signal?.aborted) return null;
+    const index: { readonly sourceId: string; readonly revision: string; readonly pages: readonly { readonly page: number; readonly text: string }[] }[] = [];
+    const revisions = new Map<string, string>();
+    for (const sourceId of sourceIds) {
+      const revision = resolve.revisionOf(sourceId);
+      if (revision === undefined) return null;
+      revisions.set(sourceId, revision);
+    }
+    for (const [sourceId, revision] of revisions) {
+      if (shipped.get(sourceId) === revision) continue;
+      const pages = await resolve.pagesOf(sourceId);
+      if (pages === undefined) return null;
+      index.push({ sourceId, revision, pages });
+    }
+    if (closed || signal?.aborted) return null;
+    try {
+      if (worker === undefined) {
+        worker = new Worker(new URL(textSearchWorkerUrl, import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }: MessageEvent<TextSearchReply | SourceSearchReply>) => {
+          if ('hits' in data) {
+            pendingSources.get(data.id)?.(data.hits);
+            return;
+          }
+          if (data.result === null) { fail(); return; }
+          pending.get(data.id)?.(data.result);
+        };
+        worker.onerror = fail;
+        worker.onmessageerror = fail;
+      }
+    } catch {
+      return null;
+    }
+    return new Promise((resolvePromise) => {
+      const id = ++nextId;
+      const finish = (hits: readonly SourceSearchHitWire[] | null) => {
+        pendingSources.delete(id);
+        signal?.removeEventListener('abort', abort);
+        resolvePromise(hits);
+      };
+      const abort = () => {
+        finish(null);
+        if (pending.size === 0 && pendingSources.size === 0) terminate();
+      };
+      pendingSources.set(id, finish);
+      signal?.addEventListener('abort', abort, { once: true });
+      try {
+        // postMessage ordering is the freshness proof: the index feeds reach the worker before the query that needs them.
+        worker!.postMessage({ id, sourceQuery: query, sourceIds, index });
+        for (const feed of index) shipped.set(feed.sourceId, feed.revision);
+      } catch {
+        finish(null);
+      }
+    });
+  };
+  return { port, searchSources, dispose: () => { closed = true; fail(); } };
 }

@@ -266,6 +266,7 @@ export const TOOL_TARGETS: Readonly<Record<CoreToolName, ToolTargets>> = {
   // address (sources-and-evidence.md §5.1), so a scoped rule has nothing to match.
   'source.list': 'project',
   'source.read': 'project',
+  'source.search': 'project',
   // The PR's timeline, picture and comic rows. A picture id (a_…) or placement id (l_…) is not a binder node, so a call that
   // names only those is a 'project' row.
   'timeline.read': timelineRead,
