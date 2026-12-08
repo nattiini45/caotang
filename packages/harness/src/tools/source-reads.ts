@@ -66,8 +66,13 @@ export const sourceReadResult = param.object('The page range text under the resp
   text: param.string("The pages' text in reading order, one blank line between pages."),
   from: param.integer('The first page read, 1-based.'),
   to: param.integer('The last page read, 1-based.'),
+  spans: param.list('The span of each page in this response: its page and the offsets into that page\u2019s joined projection text, so a citation can address what was read.', param.object('One page\u2019s observed span.', {
+    page: param.integer('The page, 1-based.'),
+    from: param.integer('The first character observed in the page\u2019s joined projection text.'),
+    to: param.integer('One past the last character observed.'),
+  }, ['page', 'from', 'to'])),
   nextOffset: param.object('Where a continuation starts when the cap cut the range short; absent when the range is fully read.', {
     page: param.integer('The page the continuation starts on, 1-based.'),
     offset: param.integer('The character offset into that page.'),
   }, ['page', 'offset']),
-}, ['sourceId', 'text', 'from', 'to']);
+}, ['sourceId', 'text', 'from', 'to', 'spans']);

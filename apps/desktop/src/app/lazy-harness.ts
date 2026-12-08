@@ -6,7 +6,7 @@
  */
 
 import type { ActivityLog, CommandRegistry, UndoStore } from '@caotang/bus';
-import { createPictureOutbox, createProductHarness, createSourceReadPorts, createSourceSearchPort, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
+import { createCitationStore, createObservationTable, createPictureOutbox, createProductHarness, createSourceCitePort, createSourceReadPorts, createSourceSearchPort, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
 import { createImageStager, type ImageStager, type McpClient } from '@caotang/mcp-client';
 import type { ProjectState, RetryableAssetStaging } from '@caotang/store';
 
@@ -68,6 +68,24 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
   const imageStager = createImageStager({ staging: host.assetStaging });
   const search = createTextSearchWorker();
   const { coherence } = host;
+  // The citation row's per-turn state (sources-and-evidence.md §5.1): one instance shared by the reads that fill it,
+  // the cite port that checks it, and the harness that drops it at turn end and rebuilds it on a resume.
+  const sourceObservations = createObservationTable();
+  const sourceCitations = createCitationStore();
+  // The one projection byte path the pinned-source rows share (reads, search and cite alike): after a re-extraction
+  // the current projection lives in its content-named artifact, not the canonical path (§5.4).
+  const readSourceProjection = async (sourceId: string) => {
+    const record = host.state.sources?.sources.find((source) => source.id === sourceId);
+    if (record === undefined) return undefined;
+    const bytes = await host.readSourceBytes(sourceProjectionArtifactPath(record));
+    if (bytes === undefined) return undefined;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      return validProjection(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const harness = createProductHarness({
     state: host.state,
     registry: host.registry,
@@ -76,6 +94,8 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
     ports: 'agent',
     // The agent is told only of the skills the writer has read and approved, and the harness checks that on every call.
     skills: { reviewedPin: (name) => host.skillReviews.pinOf(name) },
+    sourceObservations,
+    sourceCitations,
     // The same discipline for macros, on the same read-at-each-call rule (extensibility.md §10).
     ...(host.macroReviews === undefined ? {} : { macros: { reviewedPin: (slug: string) => host.macroReviews?.pinOf(slug) } }),
     asyncPorts: {
@@ -88,21 +108,7 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
       }),
       // The pinned-source reads (sources-and-evidence.md §4.2): the projection is the extraction's own
       // artifact beside the PDF, read through the same byte-exact asset port the picture tools use.
-      ...createSourceReadPorts({
-        readProjection: async (sourceId) => {
-          const record = host.state.sources?.sources.find((source) => source.id === sourceId);
-          if (record === undefined) return undefined;
-          // After a re-extraction the current projection lives in its content-named artifact, not the canonical path (§5.4).
-          const bytes = await host.readSourceBytes(sourceProjectionArtifactPath(record));
-          if (bytes === undefined) return undefined;
-          try {
-            const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-            return validProjection(parsed) ? parsed : undefined;
-          } catch {
-            return undefined;
-          }
-        },
-      }),
+      ...createSourceReadPorts({ readProjection: readSourceProjection }, sourceObservations),
       // The pinned-source search (sources-and-evidence.md §7): the retrieval Worker's index, one more text
       // source. The record's projection hash is the freshness token, so a re-extraction re-indexes and nothing stale answers.
       'source.search': createSourceSearchPort({
@@ -125,7 +131,11 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
           });
           return hits ?? undefined;
         },
-      }),
+      }, sourceObservations),
+      // The citation row (sources-and-evidence.md §5.1): it checks the quote against the same projection the
+      // reads returned, so it shares their byte path — and their observation table, so a passage never read
+      // in the turn is refused with the read named.
+      'source.cite': createSourceCitePort({ readProjection: readSourceProjection }, sourceObservations, sourceCitations),
       ...(host.extraAsyncPorts ?? {}),
     },
     transcription: {

@@ -130,6 +130,8 @@ import { NO_SERVERS, toolSearchPort } from './tools/search.js';
 import { sessionHistoryPort } from './tools/session-history.js';
 import { textSearchPort } from './tools/text-search.js';
 import { createSkillLoads, isWriterInvocable, skillLoadData, skillLoadPort, skillReadPort, skillResourcePaths, skillStatesOf, skillToolRefusal, type LoadedSkill, type SkillsOption } from './tools/skills.js';
+import { createObservationTable, type ObservationTable, type SourceObservation } from './tools/source-observations.js';
+import { createCitationStore, type CitationStore } from './tools/source-cite-port.js';
 import { checkMacro, expandMacro, macroEntry, macroPin, type MacrosOption } from './macro.js';
 import { isMacroName } from './metadata.js';
 import { storyboardPorts } from './tools/storyboard.js';
@@ -243,6 +245,13 @@ export interface HarnessOptions {
    * server, `skill.load` is refused as not wired and no skill is mentioned.
    */
   readonly skills?: SkillsOption;
+  /**
+   * The per-turn source observation table and citation records (sources-and-evidence.md §5.1), shared with the host-wired
+   * source ports so a citation rests on exactly what the reads returned. Absent, the harness keeps its own — wired hosts pass one
+   * instance to both the ports and here, or the turn-end drop and the resume rebuild would miss the ports' rows.
+   */
+  readonly sourceObservations?: ObservationTable;
+  readonly sourceCitations?: CitationStore;
   /**
    * What the app tells the harness about macros: which review it holds for one, if any. The harness reads everything else from the
    * project. Absent, no macro is ever offered or callable — the same failing-closed as a skill with no review source.
@@ -380,6 +389,12 @@ export interface Harness {
   loadedSkills(turnId: string): readonly LoadedSkill[];
   loadWriterSkill(selection: { readonly name: string; readonly pin: string; readonly body: string }, turn: TurnContext): ToolOutcome;
   restoreSkills(turnId: string, skills: readonly LoadedSkill[]): Result<void, CommandError>;
+  /**
+   * Rebuilds a resumed turn's source observation table (sources-and-evidence.md §5.1) from the conversation the
+   * run log replays — the reads and searches it holds are the same rows the live turn recorded, so nothing is
+   * persisted beyond the log the turn already writes.
+   */
+  restoreObservations(turnId: string, observations: readonly SourceObservation[]): void;
   /**
    * Loads deferred native rows for a turn without a search: a UI action that starts a turn about one of them, or the context table
    * (agent-harness §3). A row that is not deferred is already declared, and a name that is not a row is ignored.
@@ -760,6 +775,8 @@ export function createHarness(options: HarnessOptions): Harness {
   const registry = completeRegistry(options.registry, clock, mcpInvoke, mcpReadResource);
   // The skills each turn has loaded, kept for that turn only (tools/skills.ts).
   const skillLoads = createSkillLoads();
+  const sourceObservations = options.sourceObservations ?? createObservationTable();
+  const sourceCitations = options.sourceCitations ?? createCitationStore();
   const skillSource = options.skills;
   const skillStates = (): readonly SkillState[] => (skillSource === undefined ? [] : skillStatesOf(state, skillSource));
   const macroSource = options.macros;
@@ -1553,6 +1570,8 @@ export function createHarness(options: HarnessOptions): Harness {
     mcpHookIdempotency.endTurn(turnId);
     undo.endTurn(turnId);
     skillLoads.forget(turnId);
+    sourceObservations.forget(turnId);
+    sourceCitations.forget(turnId);
     hookRuns.delete(turnId);
     hookSeen.delete(turnId);
     mcpHookCalls.delete(turnId);
@@ -1998,6 +2017,9 @@ export function createHarness(options: HarnessOptions): Harness {
       } finally {
         writerSkill = undefined;
       }
+    },
+    restoreObservations: (turnId, rows) => {
+      sourceObservations.record(turnId, rows);
     },
     restoreSkills: (turnId, snapshots) => {
       const states = skillStates();

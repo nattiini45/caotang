@@ -136,6 +136,7 @@ describe('the metadata table as a whole', () => {
       'source.list',
       'source.read',
       'source.search',
+      'source.cite',
       'timeline.read',
       'pictures.list',
       'pictures.view',

@@ -242,6 +242,8 @@ export type PortToolName =
   | 'source.list'
   | 'source.read'
   | 'source.search'
+  // The citation row (sources-and-evidence.md §5.1): the host reads the projection, so it is an async port beside the reads.
+  | 'source.cite'
   // Model-backed handwriting transcription (pictures.md §8.4): the loop supplies the generated proposal, the host reviews it.
   | 'pictures.transcribe'
   // The host-model pairs (agent-harness §3, "External-only rows"), wired only where a brief ledger is supplied: the MCP server.
