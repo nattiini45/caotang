@@ -1421,7 +1421,8 @@ export function createHarness(options: HarnessOptions): Harness {
   }
 
   const host: PlanHost = {
-    known: (tool) => entries.has(tool as ToolName),
+    // A trusted macro is a tool the plan may name, exactly as the call path derives it; an unreviewed one is as unknown as a name that is no tool.
+    known: (tool) => entries.has(tool as ToolName) || (isMacroName(tool) && macroTrusted(tool.slice('macro.'.length))),
     check: (tool, params, proposal, turnId) => {
       const restricted = turnId === undefined ? undefined : skillToolRefusal(skillLoads, turnId, tool);
       if (restricted !== undefined) return failure(restricted);

@@ -38,6 +38,7 @@ import { createHarness } from '../runtime.js';
 import { withResultChecks } from '../testing.js';
 import type { SkillsOption } from '../tools/skills.js';
 import type { MacrosOption } from '../macro.js';
+import { isMacroName } from '../metadata.js';
 import type { AskBackCode } from '../plan.js';
 import { producedOutputs, runChecks, type Check, type CheckVerdict } from './checks.js';
 import { createAgentSession, type AgentSession, type AgentSessionOptions } from './loop.js';
@@ -529,7 +530,8 @@ function restoreFailures(run: ScenarioRun): string[] {
 function reachedFailures(scenario: Scenario, run: ScenarioRun): string[] {
   const failures: string[] = [];
   const reached = scenario.expect.reached ?? {};
-  const called = [...new Set(run.report.trace.map((entry) => entry.tool))].filter((tool) => metadataFor(tool)?.load === 'deferred');
+  // A macro row is deferred by construction, and the static metadata does not list generated rows, so it is counted by its name.
+  const called = [...new Set(run.report.trace.map((entry) => entry.tool))].filter((tool) => metadataFor(tool)?.load === 'deferred' || isMacroName(tool));
   for (const tool of called) {
     const how = reached[tool];
     if (how === undefined) {
