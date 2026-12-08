@@ -615,6 +615,11 @@ msgstr "Asks first"
 msgid "Asks for: {permissions}"
 msgstr "Asks for: {permissions}"
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "at most {count} extensions can be installed"
+msgstr "at most {count} extensions can be installed"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
@@ -835,6 +840,11 @@ msgstr "Choose a built-in agent tool"
 msgid "Choose a built-in agent tool."
 msgstr "Choose a built-in agent tool."
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "choose a bundle that is a .caotang-ext zip or folder with a manifest.json"
+msgstr "choose a bundle that is a .caotang-ext zip or folder with a manifest.json"
+
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Choose a read-only MCP tool"
@@ -844,6 +854,11 @@ msgstr "Choose a read-only MCP tool"
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Choose an available read-only MCP tool."
 msgstr "Choose an available read-only MCP tool."
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "choose the bundle again"
+msgstr "choose the bundle again"
 
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/ProviderSetup.tsx
@@ -1572,10 +1587,20 @@ msgstr "Install a folder…"
 msgid "Install the extension “{title}”?"
 msgstr "Install the extension “{title}”?"
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "install the extension first"
+msgstr "install the extension first"
+
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx
 msgid "Installed extensions"
 msgstr "Installed extensions"
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "installed the extension “{name}” {version}"
+msgstr "installed the extension “{name}” {version}"
 
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx
@@ -1920,6 +1945,12 @@ msgstr "New model hook"
 msgid "New, not reviewed"
 msgstr "New, not reviewed"
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "no extension “{name}” is installed"
+msgstr "no extension “{name}” is installed"
+
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx
 msgid "No extensions are installed."
@@ -2016,6 +2047,11 @@ msgstr "Not verified"
 msgid "Note"
 msgstr "Note"
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "nothing changes"
+msgstr "nothing changes"
+
 #. Interpolated values: model, provider, values
 #: apps/desktop/src/components/RequestParamsFields.tsx
 msgid "Off"
@@ -2055,6 +2091,11 @@ msgstr "On. A host may change this project: it writes the same files you do, and
 #: apps/desktop/src/components/McpSection.tsx
 msgid "On. The servers below may be connected. Their tools are searchable only once their tool list has been reviewed."
 msgstr "On. The servers below may be connected. Their tools are searchable only once their tool list has been reviewed."
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "only an installed extension can be removed"
+msgstr "only an installed extension can be removed"
 
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
@@ -2356,6 +2397,11 @@ msgstr "Remove"
 msgid "Remove {profile}"
 msgstr "Remove {profile}"
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "remove an extension you no longer use"
+msgstr "remove an extension you no longer use"
+
 #. Interpolated values: count, number, total
 #: apps/desktop/src/components/ProviderFormParts.tsx
 msgid "Remove header {number}"
@@ -2405,6 +2451,11 @@ msgstr "Removed profile"
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Removed since the last review: {names}."
 msgstr "Removed since the last review: {names}."
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "removed the extension “{name}”"
+msgstr "removed the extension “{name}”"
 
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx
@@ -3133,11 +3184,21 @@ msgstr "The agent starts each request with a short list of tools and finds the o
 msgid "The bearer token is missing. Enter it on this card, save it, then choose Connect again."
 msgstr "The bearer token is missing. Enter it on this card, save it, then choose Connect again."
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "the bundle could not be read"
+msgstr "the bundle could not be read"
+
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx
 msgid "The bundle could not be read: {reason}"
 msgstr "The bundle could not be read: {reason}"
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "the bundle is no longer held, so nothing was installed"
+msgstr "the bundle is no longer held, so nothing was installed"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -3187,6 +3248,16 @@ msgstr "The demo does not run model hooks. To use them, choose a non-demo provid
 #: apps/desktop/src/components/Settings.tsx
 msgid "The demo profile is named “{DEMO_PROFILE_NAME}”. A bundle export is the copy to keep: browser storage can be cleared."
 msgstr "The demo profile is named “{DEMO_PROFILE_NAME}”. A bundle export is the copy to keep: browser storage can be cleared."
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "the extension “{name}” is already off"
+msgstr "the extension “{name}” is already off"
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "the extension “{name}” is already on"
+msgstr "the extension “{name}” is already on"
 
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/ProviderSetup.tsx
@@ -3659,6 +3730,16 @@ msgstr "Trusted for reads. Lets read-only tools run without asking, and only too
 msgid "Try again"
 msgstr "Try again"
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "turned the extension “{name}” off"
+msgstr "turned the extension “{name}” off"
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "turned the extension “{name}” on"
+msgstr "turned the extension “{name}” on"
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Unchanged"
@@ -3683,6 +3764,11 @@ msgstr "unverified author: {author}"
 #: apps/desktop/src/components/ExtensionsSection.tsx
 msgid "Update the extension “{title}”?"
 msgstr "Update the extension “{title}”?"
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "updated the extension “{name}” {version}"
+msgstr "updated the extension “{name}” {version}"
 
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx

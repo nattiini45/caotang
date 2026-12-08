@@ -16,6 +16,10 @@ import {
   type ExtensionSetEnabledParams,
 } from '@caotang/bus';
 import { EXTENSIONS_INSTALLED_MAX, loadErrorText, readBundle, type ExtensionBundle, type ExtensionPermission, type SkippedPart, type SuggestedServer } from '@caotang/extensions';
+import { t } from '@lingui/core/macro';
+
+/* lingui-set comment="Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions" */
+
 import type { Skill } from '@caotang/skills';
 
 export interface ApplyClock {
@@ -136,16 +140,16 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
   return async (_state, params, context: ApplyContext) => {
     const staged = staging.take(params.stagingId);
     if (staged === undefined) {
-      throw new ApplyRefusal({ code: 'not-found', message: 'the bundle is no longer held, so nothing was installed', target: 'stagingId', correctiveHint: 'choose the bundle again' });
+      throw new ApplyRefusal({ code: 'not-found', message: t`the bundle is no longer held, so nothing was installed`, target: 'stagingId', correctiveHint: t`choose the bundle again` });
     }
     const { bundle, errors } = readBundle(staged.files);
     if (bundle === undefined) {
       const first = errors[0];
       throw new ApplyRefusal({
         code: 'invalid-params',
-        message: first === undefined ? 'the bundle could not be read' : loadErrorText(first),
+        message: first === undefined ? t`the bundle could not be read` : loadErrorText(first),
         target: 'stagingId',
-        correctiveHint: 'choose a bundle that is a .caotang-ext zip or folder with a manifest.json',
+        correctiveHint: t`choose a bundle that is a .caotang-ext zip or folder with a manifest.json`,
       });
     }
     const installed = await port.list();
@@ -153,9 +157,9 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
     if (existing === undefined && installed.length >= EXTENSIONS_INSTALLED_MAX) {
       throw new ApplyRefusal({
         code: 'limit-exceeded',
-        message: `at most ${EXTENSIONS_INSTALLED_MAX} extensions can be installed`,
+        message: t`at most ${{ count: EXTENSIONS_INSTALLED_MAX }} extensions can be installed`,
         target: 'stagingId',
-        correctiveHint: 'remove an extension you no longer use',
+        correctiveHint: t`remove an extension you no longer use`,
       });
     }
     // An update keeps the writer's toggle and the first install's stamp; a fresh install starts on (extensions.md §3 step 4: the
@@ -172,7 +176,7 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
     const updating = existing !== undefined;
     context.report({
       affected: [],
-      summary: `${updating ? 'updated' : 'installed'} the extension “${record.name}” ${record.version}`,
+      summary: updating ? t`updated the extension “${{ name: record.name }}” ${{ version: record.version }}` : t`installed the extension “${{ name: record.name }}” ${{ version: record.version }}`,
     });
     return {
       name: record.name,
@@ -191,18 +195,18 @@ function extensionSetEnabledApply(port: ExtensionStorePort): ExtensionApply<Exte
     const installed = await port.list();
     const record = installed.find((candidate) => candidate.name === params.name);
     if (record === undefined) {
-      throw new ApplyRefusal({ code: 'not-found', message: `no extension “${params.name}” is installed`, target: 'name', correctiveHint: 'install the extension first' });
+      throw new ApplyRefusal({ code: 'not-found', message: t`no extension “${{ name: params.name }}” is installed`, target: 'name', correctiveHint: t`install the extension first` });
     }
     if (record.enabled === params.enabled) {
       throw new ApplyRefusal({
         code: 'invalid-params',
-        message: `the extension “${params.name}” is already ${params.enabled ? 'on' : 'off'}`,
+        message: params.enabled ? t`the extension “${{ name: params.name }}” is already on` : t`the extension “${{ name: params.name }}” is already off`,
         target: 'enabled',
-        correctiveHint: 'nothing changes',
+        correctiveHint: t`nothing changes`,
       });
     }
     await port.put({ ...record, enabled: params.enabled });
-    context.report({ affected: [], summary: `turned the extension “${params.name}” ${params.enabled ? 'on' : 'off'}` });
+    context.report({ affected: [], summary: params.enabled ? t`turned the extension “${{ name: params.name }}” on` : t`turned the extension “${{ name: params.name }}” off` });
     return { name: params.name, enabled: params.enabled };
   };
 }
@@ -211,12 +215,12 @@ function extensionRemoveApply(port: ExtensionStorePort): ExtensionApply<Extensio
   return async (_state, params, context) => {
     const installed = await port.list();
     if (!installed.some((candidate) => candidate.name === params.name)) {
-      throw new ApplyRefusal({ code: 'not-found', message: `no extension “${params.name}” is installed`, target: 'name', correctiveHint: 'only an installed extension can be removed' });
+      throw new ApplyRefusal({ code: 'not-found', message: t`no extension “${{ name: params.name }}” is installed`, target: 'name', correctiveHint: t`only an installed extension can be removed` });
     }
     // Removal deletes the pin and the extension's own state, never a project's files, and never a server the writer kept
     // (extensions.md §3.7, §6).
     await port.remove(params.name);
-    context.report({ affected: [], summary: `removed the extension “${params.name}”` });
+    context.report({ affected: [], summary: t`removed the extension “${{ name: params.name }}”` });
     return { name: params.name };
   };
 }
