@@ -496,6 +496,11 @@ msgstr "Änderungen erlauben"
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Allow inside the folder"
+msgstr "Im Ordner erlauben"
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "Allow never overrides Plan, read-only access, a mode’s restrictions or a turn marked as untrusted. External writes and tools that change agent memory or instructions still need your approval. Rules from projects, imports, MCP servers or the agent cannot grant approval."
 msgstr "Erlauben setzt weder den Plan-Modus, schreibgeschützten Zugriff, die Einschränkungen eines Modus noch einen als nicht vertrauenswürdig markierten Durchlauf außer Kraft. Externe Schreibzugriffe und Tools, die das Gedächtnis oder die Anweisungen des Agenten ändern, brauchen weiterhin Ihre Freigabe. Regeln aus Projekten, Importen, MCP-Servern oder vom Agenten können keine Freigabe erteilen."
 
@@ -518,6 +523,11 @@ msgstr "Immer verweigern"
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "An after hook can warn you, but it cannot stop or undo the tool action."
 msgstr "Ein Hook nach der Ausführung kann Sie warnen, die Aktion aber weder stoppen noch rückgängig machen."
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "An allow here covers one folder of this project only, and approves a call only when everything it writes stays inside. It is kept on this machine and never in the project, so a copy or an export carries none of it."
+msgstr "Eine Freigabe hier deckt nur einen Ordner dieses Projekts und genehmigt einen Aufruf nur, wenn alles, was er schreibt, darin bleibt. Sie wird auf diesem Rechner und niemals im Projekt aufbewahrt, sodass eine Kopie oder ein Export nichts davon mitnimmt."
 
 #: apps/desktop/src/components/ProjectServer.tsx
 msgid "Another program is already using this folder, such as an MCP server you started yourself. Stop it, then start this one."
@@ -715,10 +725,25 @@ msgstr "Caotangs Standard-Antwortlimit, da „{name}“ keines setzt"
 msgid "Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks."
 msgstr "Karten, die den eigenen Text oder die eigenen Felder des Projekts ändern (einschließlich Dialogentwürfen, Prompt-Entwürfen und Storyboard-Einstellungen), werden wie gezeigt genehmigt. Alles andere fragt nach."
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Change"
+msgstr "Ändern"
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Change rule: {text}"
+msgstr "Regel ändern: {text}"
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Changed since review"
 msgstr "Seit der Überprüfung geändert"
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Changed. It applies from the agent’s next call, in this project only."
+msgstr "Geändert. Sie gilt ab dem nächsten Aufruf des Agenten, nur in diesem Projekt."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
@@ -803,6 +828,11 @@ msgstr "Integriertes Agentenwerkzeug wählen"
 msgid "Choose a built-in agent tool."
 msgstr "Wählen Sie ein integriertes Agentenwerkzeug."
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Choose a folder"
+msgstr "Wählen Sie einen Ordner"
+
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Choose a read-only MCP tool"
@@ -812,6 +842,11 @@ msgstr "Schreibgeschütztes MCP-Werkzeug wählen"
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Choose an available read-only MCP tool."
 msgstr "Wählen Sie ein verfügbares schreibgeschütztes MCP-Werkzeug."
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Choose the folder the rule covers."
+msgstr "Wählen Sie den Ordner, den die Regel abdeckt."
 
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/ProviderSetup.tsx
@@ -1366,6 +1401,21 @@ msgstr "Füllen Sie beide Felder aus, um die Kosten eines Schritts zu sehen. Lee
 msgid "Filter models"
 msgstr "Modelle filtern"
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Folder"
+msgstr "Ordner"
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Folder rules of this project"
+msgstr "Ordnerregeln dieses Projekts"
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Folder the rule covers"
+msgstr "Ordner, den die Regel abdeckt"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Follow {role}"
@@ -1502,6 +1552,11 @@ msgstr "Blenden Sie im Fokusmodus den Binder und den Inspektor aus"
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "In MCP & tools, connect and review a server, trust it for reads, and enable a read-only tool that takes no required arguments."
 msgstr "Verbinden und prüfen Sie unter „MCP und Werkzeuge“ einen Server. Erlauben Sie ihm Lesezugriffe und aktivieren Sie ein schreibgeschütztes Werkzeug ohne Pflichtargumente."
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "In this project’s folders"
+msgstr "In Ordnern dieses Projekts"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -1809,6 +1864,7 @@ msgstr "Mein Bild"
 msgid "Name"
 msgstr "Name"
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "Name a tool, such as scene.draft, or * for every tool."
@@ -2319,6 +2375,7 @@ msgid "Removed since the last review: {names}."
 msgstr "Seit der letzten Prüfung entfernt: {names}."
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
+#. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "Removed. It applies from the agent’s next call."
 msgstr "Entfernt. Es gilt ab dem nächsten Aufruf des Agenten."
@@ -2529,6 +2586,11 @@ msgstr "Sitzungsgrenzen speichern"
 msgid "Save task roles"
 msgstr "Aufgabenrollen speichern"
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Save the change"
+msgstr "Änderung speichern"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Save the limits"
@@ -2569,6 +2631,11 @@ msgstr "Modell-Hook gespeichert."
 #: apps/desktop/src/components/Settings.tsx
 msgid "Saved the task roles."
 msgstr "Aufgabenrollen gespeichert."
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Saved. It applies from the agent’s next call, in this project only."
+msgstr "Gespeichert. Sie gilt ab dem nächsten Aufruf des Agenten, nur in diesem Projekt."
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
@@ -3333,6 +3400,11 @@ msgstr "Dieses Makro hat sich seit dem Öffnen der Prüfung geändert. Lesen Sie
 msgid "This project"
 msgstr "Dieses Projekt"
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "This project has no folder allows of its own."
+msgstr "Dieses Projekt hat keine eigenen Ordnerfreigaben."
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "This project has no local checks yet. Add a hook to check a word, a word count, a status or continuity."
@@ -3448,11 +3520,17 @@ msgid "Tokens per turn"
 msgstr "Tokens pro Zug"
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
+#. Agent rules settings. Interpolated values: text is the rule's own words.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Tool"
 msgstr "Tool"
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Tool the folder rule covers"
+msgstr "Werkzeug, das die Ordnerregel abdeckt"
 
 #. Interpolated values: completion, count, levels, prompt, window
 #: apps/desktop/src/app/provider-details.ts
