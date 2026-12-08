@@ -20,7 +20,7 @@ import { installCard, loadErrorText, readBundle, updateDiff, type ExtensionBundl
 import type { AppServices } from '../app/services.js';
 import { extensionCommandsOf, type ExtensionCommands } from '../app/extensions.js';
 import { extensionFilesFromFolder, extensionFilesFromZip } from '../app/extensions-import.js';
-import type { StoredExtension } from '@caotang/store';
+import type { StoredExtension } from '../app/extensions-commands.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
 

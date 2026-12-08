@@ -177,7 +177,6 @@ import { assetIdsInText, type UndoRetentionLedger } from './picture-retention.js
 import { pictureCommandRegistrations } from './commands-pictures.js';
 import { agentFileCommandRegistrations } from './commands-agent-files.js';
 import { skillCommandRegistrations, type SkillStaging } from './commands-skills.js';
-import { extensionCommandRegistrations, type ExtensionStaging, type ExtensionStorePort } from './commands-extensions.js';
 import type { ProjectSourcePort } from './commands-sources-import.js';
 import { hookCommandRegistrations } from './commands-hooks.js';
 import { codexImportCommandRegistrations } from './commands-codex-import.js';
@@ -271,12 +270,6 @@ export interface ProjectCommandOptions {
    * the token. Without it `skill.import` stays descriptor-only and is refused as not wired; the other three skill commands need nothing.
    */
   readonly skillStaging?: SkillStaging;
-  /**
-   * Where the extension commands keep what they install (extensions.md §3): the host's app-scope storage, because an extension
-   * is never project state. Without it all three stay descriptor-only and are refused as not wired; `extension.install` also
-   * needs its staging, exactly as `skill.import` does.
-   */
-  readonly extensions?: { readonly port: ExtensionStorePort; readonly staging?: ExtensionStaging };
   /**
    * The project source port for `source.import` and `source.importBatch` (sources-and-evidence.md §2.4). Injected by the host,
    * which owns both the single-use staging tokens and the artifact filesystem; without it the names stay descriptor-only.
@@ -2129,14 +2122,6 @@ export function createProjectCommandRegistry(
   // The project's skills (extensibility.md §10): the writer's own files in `.agents/skills/`. The three that need nothing from the host
   // are always registered; `skill.import` is added only when the host injects its staging.
   Object.assign(registry, skillCommandRegistrations({ clock, ...(options.skillStaging === undefined ? {} : { staging: options.skillStaging }) }));
-  Object.assign(
-    registry,
-    extensionCommandRegistrations({
-      clock,
-      ...(options.extensions?.port === undefined ? {} : { port: options.extensions.port }),
-      ...(options.extensions?.staging === undefined ? {} : { staging: options.extensions.staging }),
-    }),
-  );
   // The agent's files (context-assembly.md §2, layer LI): CAOTANG.md and the memory notes (commands-agent-files.ts).
   Object.assign(registry, agentFileCommandRegistrations({ clock }));
   // The writer's macros (extensibility.md §10): `macros[]` in the manifest (commands-macros.ts).

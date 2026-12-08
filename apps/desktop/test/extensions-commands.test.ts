@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  COMMAND_REGISTRY,
   createActivityLog,
   createIdempotencyCache,
   createUndoStore,
@@ -16,15 +17,9 @@ import {
   type CommandName,
 } from '@caotang/bus';
 
-import {
-  addDocument,
-  createEmptyManifest,
-  createExtensionStaging,
-  createProjectCommandRegistry,
-  createProjectState,
-  type ProjectState,
-} from '../src/index.js';
-import type { ExtensionStorePort, StoredExtension } from '../src/commands-extensions.js';
+import { addDocument, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import type { SuggestedServer } from '@caotang/extensions';
+import { createExtensionCommandRegistry, createExtensionStaging, type ExtensionStorePort, type StoredExtension } from '../src/app/extensions-commands.js';
 
 const NOW = new Date('2026-10-08T09:00:00.000Z');
 const clock = { now: () => 1_000 };
@@ -77,7 +72,7 @@ function memoryPort(): ExtensionStorePort & { readonly rows: Map<string, StoredE
       rows.delete(name);
       return Promise.resolve();
     },
-    addServers: (servers: readonly import('@caotang/extensions').SuggestedServer[]) => {
+    addServers: (servers: readonly SuggestedServer[]) => {
       const created: string[] = [];
       for (const server of servers) {
         created.push(server.name);
@@ -93,7 +88,7 @@ function busFixture() {
   const state = project();
   const staging = createExtensionStaging();
   const port = memoryPort();
-  const registry = createProjectCommandRegistry({ clock, extensions: { port, staging } });
+  const registry = createExtensionCommandRegistry({ clock, port, staging });
   const undo = createUndoStore({ dispatch: () => { throw new Error('no undo here'); } });
   const bus: BusContext<ProjectState> = { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined };
   return { state, staging, port, registry, bus };
@@ -186,8 +181,8 @@ describe('extension.install', () => {
 
   it('is not wired without the host’s staging', async () => {
     const state = project();
-    const port = memoryPort();
-    const registry = createProjectCommandRegistry({ clock, extensions: { port } });
+    // Without the host's applies the names stay descriptor-only, exactly as the bus's own registry carries them.
+    const registry = COMMAND_REGISTRY;
     const undo = createUndoStore({ dispatch: () => { throw new Error('no undo here'); } });
     const bus: BusContext<ProjectState> = { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined };
     const outcome = await executeAsync(command('extension.install', { stagingId: 'stx_1' }), bus, registry);

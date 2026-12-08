@@ -1,23 +1,23 @@
 /**
- * The applies of the three extension commands — `extension.install`, `extension.setEnabled` and `extension.remove`
- * ([extensions.md §3, §4](../../../docs/architecture/extensions.md)). Their descriptors are the bus's (`extensionCommands`), and all
- * three are user-only (`agentRisk: 'never'`), so a refusal here is never the first place a bad value is caught.
- *
- * **Nothing here touches project state.** An extension lives in app scope, exactly as `mcp.invoke`'s effect is external
- * (command-bus.md §9): the applies are `mutates: 'none'` and `undo: 'none'`, they run through `executeAsync` because the storage
- * they write is asynchronous, and the bus still gates, audits and dedupes every call. What they write goes through the host's
- * port — the desktop keeps it in the app's own database — so the logic the spec asks for (the reader's refusals, the caps, the
- * pin, the update rule) is testable here against a fake port.
- *
- * `extension.install` is registered only when the host injects its staging, the way `skill.import` is: without it the name stays
- * descriptor-only and the bus refuses it as not wired.
+ * The extension commands' host side (extensions.md §4): the applies, the staging and the app-scope record live here, in the
+ * host they belong to, because an extension is app state — never project state, so nothing of this is in `@caotang/store`,
+ * where it would ride the first load of every project session. The bus carries the descriptors; this module carries the
+ * world-changing half, and the app's lazy extensions host is the only importer.
  */
-
-import { ApplyRefusal, extensionCommands, type ApplyContext, type CommandApply, type CommandRegistry, type ExtensionInstallParams, type ExtensionRemoveParams, type ExtensionSetEnabledParams } from '@caotang/bus';
+import {
+  ApplyRefusal,
+  COMMAND_REGISTRY,
+  extensionCommands,
+  type ApplyContext,
+  type CommandApply,
+  type CommandRegistry,
+  type ExtensionInstallParams,
+  type ExtensionRemoveParams,
+  type ExtensionSetEnabledParams,
+} from '@caotang/bus';
 import { EXTENSIONS_INSTALLED_MAX, loadErrorText, readBundle, type ExtensionBundle, type ExtensionPermission, type SkippedPart, type SuggestedServer } from '@caotang/extensions';
 import type { Skill } from '@caotang/skills';
 
-/** The clock seam the install stamp is read from. Structural, so the store's `CommandClock` satisfies it. */
 export interface ApplyClock {
   now(): number;
 }
@@ -76,6 +76,17 @@ export interface StagedExtension {
 export interface ExtensionStaging {
   stage(files: ReadonlyMap<string, Uint8Array>): string;
   take(token: string): StagedExtension | undefined;
+}
+
+/**
+ * A registry of exactly the three extension commands, for the host they belong to (extensions.md §4): the app's own command
+ * host, never a project's session. Kept out of `createProjectCommandRegistry` on purpose — an extension is app state, so a
+ * project's registry has no use for these names, and the applies' code does not belong in every project session.
+ */
+export function createExtensionCommandRegistry(options: { readonly clock: ApplyClock; readonly port: ExtensionStorePort; readonly staging: ExtensionStaging }): CommandRegistry {
+  // Over the bus's descriptor registry: every other command is present as its descriptor and refuses as not wired, so this is a
+  // whole registry in type and in fact, and exactly the three extension commands are executable through it.
+  return { ...COMMAND_REGISTRY, ...extensionCommandRegistrations({ clock: options.clock, port: options.port, staging: options.staging }) };
 }
 
 export function createExtensionStaging(): ExtensionStaging {

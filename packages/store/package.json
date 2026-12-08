@@ -19,7 +19,6 @@
   "dependencies": {
     "@caotang/bus": "workspace:*",
     "@caotang/comic": "workspace:*",
-    "@caotang/extensions": "workspace:*",
     "@caotang/i18n": "workspace:*",
     "@caotang/ids": "workspace:*",
     "@caotang/machine": "workspace:*",

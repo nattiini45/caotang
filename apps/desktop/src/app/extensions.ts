@@ -9,7 +9,7 @@
 
 import { readBundle } from '@caotang/extensions';
 import type { SkillState } from '@caotang/skills';
-import type { ExtensionStorePort, StoredExtension } from '@caotang/store';
+import type { ExtensionStorePort, StoredExtension } from './extensions-commands.js';
 
 import {
   createActivityLog,
@@ -24,13 +24,8 @@ import {
   type CommandError,
   type Result,
 } from '@caotang/bus';
-import {
-  createEmptyManifest,
-  createExtensionStaging,
-  createProjectCommandRegistry,
-  createProjectState,
-  type ProjectState,
-} from '@caotang/store';
+import { createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import { createExtensionCommandRegistry, createExtensionStaging } from './extensions-commands.js';
 
 import type { AppDb } from './app-db.js';
 import type { McpApp } from './mcp.js';
@@ -112,7 +107,7 @@ export function createExtensionCommands(db: AppDb | null, mcp: McpApp): Extensio
   const port = createExtensionPort(db, mcp);
   const staging = createExtensionStaging();
   const clock = { now: () => Date.now() };
-  const registry = createProjectCommandRegistry({ clock, extensions: { port, staging } });
+  const registry = createExtensionCommandRegistry({ clock, port, staging });
   const state: ProjectState = createProjectState(createEmptyManifest('Extensions'));
   const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
   const listeners = new Set<() => void>();

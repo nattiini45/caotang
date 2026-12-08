@@ -1642,9 +1642,6 @@ importers:
       '@caotang/comic':
         specifier: workspace:*
         version: link:../comic
-      '@caotang/extensions':
-        specifier: workspace:*
-        version: link:../extensions
       '@caotang/i18n':
         specifier: workspace:*
         version: link:../i18n

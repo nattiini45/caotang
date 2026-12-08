@@ -3,10 +3,9 @@
  * Everything it refuses is a `bad_manifest` naming the field and the rule; a newer `manifestVersion` is never read as 1.
  */
 
+import { NAME_PATTERN } from './name-pattern.js';
 import type { ExtensionManifest, ExtensionPermission } from './types.js';
 
-/** The manifest name shape (extensions.md §2): lower-case letters, digits and hyphens, up to 64 characters, no hyphen at either end. */
-export const NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 const PERMISSIONS: readonly ExtensionPermission[] = ['skills', 'commands', 'mcp', 'hooks:check', 'hooks:mcp', 'macros'];
 const KNOWN_KEYS = ['manifestVersion', 'name', 'version', 'title', 'description', 'author', 'caotang', 'permissions'];
