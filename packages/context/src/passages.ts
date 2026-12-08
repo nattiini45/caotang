@@ -74,6 +74,8 @@ export function passageAttachments(task: AgentTask, nonce: string | undefined = 
       label: passage ? `attached passage (${locatorOf(attachment)})` : manuscript ? `attached passage (${manuscriptLocator(attachment, titleOf)})` : 'attached record excerpt',
       reason: 'attached by the writer, sent as untrusted data',
       tokens: tokensForChars(section.length),
+      // The exact bytes the writer attached, for the preview's "the writer sees the bytes" (sources-and-evidence.md §4.1).
+      text,
       ...(ref === undefined ? {} : { ref }),
     });
   }

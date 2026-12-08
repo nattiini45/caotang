@@ -280,6 +280,12 @@ export interface LayerItemReport {
   readonly label: string;
   readonly reason: string;
   readonly tokens: number;
+  /**
+   * The exact text the model reads for this entry, when the entry is one the writer attached verbatim — a passage or a
+   * record excerpt (sources-and-evidence.md §4.1, "the writer sees the bytes"). The preview renders it under the entry's
+   * row; it is absent for entries whose text would be the whole document or layer.
+   */
+  readonly text?: string;
 }
 
 export interface LayerReport {
