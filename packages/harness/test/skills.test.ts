@@ -378,7 +378,7 @@ describe('extension skills (extensions.md §5)', () => {
         extensions: () => [extensionSkill('coverage', 'screenplay-coverage')],
       },
     }, state);
-    const value = valueOf(load(harness, 'coverage')) as { data: { note?: string; instructions: string } };
+    const value = valueOf(load(harness, 'coverage')) as unknown as { data: { note?: string; instructions: string } };
     expect(value.data.instructions).toBe(STYLE);
     expect(value.data.note).toMatch(/extension “screenplay-coverage”/u);
     expect(value.data.note).toMatch(/not verified/u);
