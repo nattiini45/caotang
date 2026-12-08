@@ -5,13 +5,15 @@
 
 import { expect, test } from '@playwright/test';
 
-import { scanSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
+import { longSourcePdfFixtureBytes, scanSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
 import { countOf, createProject } from './support.js';
 
 const fixture = { name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from(sourcePdfFixtureBytes()) };
 const scanFixture = { name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from(scanSourcePdfFixtureBytes()) };
+const twoPageFixture = { name: 'chapters.pdf', mimeType: 'application/pdf', buffer: Buffer.from(twoPageSourcePdfFixtureBytes()) };
+const longFixture = { name: 'long.pdf', mimeType: 'application/pdf', buffer: Buffer.from(longSourcePdfFixtureBytes()) };
 
 test('the shelf imports a PDF, lists it, paints its page and finds its text', async ({ page }) => {
   await createProject(page, 'Source Book');
@@ -469,4 +471,122 @@ test('discuss selection attaches the passage, pins its source and seeds the inte
   await chip.getByRole('button').first().click();
   await expect(intent).toBeFocused();
   await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toHaveCount(0);
+});
+
+test('a fourth source pin names its bound in the context menu', async ({ page }) => {
+  await createProject(page, 'Source Pin Bound Book');
+  await page.locator('#center-sources').click();
+  const input = page.getByTestId('sources-file-input').locator('input[type="file"]');
+  await input.setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+  await input.setInputFiles([scanFixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Scanned Study');
+  await input.setInputFiles([twoPageFixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('chapters');
+
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  const intent = page.getByRole('combobox', { name: 'Intent' });
+  const menu = page.getByTestId('command-menu');
+  // Each needle narrows to one choice once the earlier pins leave the menu: pinned choices are not offered again.
+  for (const needle of ['Scanned', 'Study', 'chapters']) {
+    await intent.fill(`Consider @${needle}`);
+    await expect(menu.getByRole('option')).toHaveCount(1);
+    await intent.press('Enter');
+    await expect(intent).toHaveValue('Consider ');
+  }
+
+  // Pinning one more source by name refuses with the bound named: no source is offered any more.
+  await intent.fill('Consider @chapters');
+  await expect(menu).toContainText('Three sources are pinned. Remove a source pin to choose another source.');
+  await expect(menu.getByRole('option')).toHaveCount(0);
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+});
+
+test('a fourth attached passage is refused with the bound named and nothing is sent', async ({ page }) => {
+  // The refusal is asserted against the configured provider: zero POSTs through the gestures, not merely zero
+  // visible turns. The endpoint setup's own readiness probe is the one legitimate POST, so the counter starts after it.
+  let providerPosts = 0;
+  await fakeEndpoint(page, planThenAnswer({ steps: [] }));
+  await page.route('https://127.0.0.1:5999/**', async (route) => {
+    if (route.request().method() === 'POST') providerPosts += 1;
+    await route.fallback();
+  });
+  await useFakeEndpoint(page);
+  providerPosts = 0;
+  await createProject(page, 'Passage Bound Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+
+  const discuss = async (index: number): Promise<void> => {
+    await page.locator('.source-text-layer span').nth(index).evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = globalThis.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    await page.locator('.source-text-layer').evaluate((node) => node.focus());
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Discuss selection' }).click();
+  };
+
+  const chips = page.getByRole('list', { name: 'Attached passages for the next request' });
+  for (const index of [0, 1, 2]) {
+    await discuss(index);
+    await expect(chips.getByRole('listitem')).toHaveCount(index + 1);
+    // Back to the shelf reader for the next selection.
+    await page.locator('#center-sources').click();
+  }
+
+  // A fourth, distinct passage — a part of the first line — is refused with the bound named.
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.setStart(node.firstChild!, 0);
+    range.setEnd(node.firstChild!, 8);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Discuss selection' }).click();
+  await expect(chips.getByRole('listitem')).toHaveCount(3);
+  await expect(page.getByText('At most 3 passages can be attached to one request. Remove one before attaching another.')).toBeVisible();
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+  expect(providerPosts).toBe(0);
+});
+
+test('a passage over 4,000 characters is refused with the bound named and nothing is sent', async ({ page }) => {
+  // The refusal is asserted against the configured provider: zero POSTs through the gestures, not merely zero
+  // visible turns. The endpoint setup's own readiness probe is the one legitimate POST, so the counter starts after it.
+  let providerPosts = 0;
+  await fakeEndpoint(page, planThenAnswer({ steps: [] }));
+  await page.route('https://127.0.0.1:5999/**', async (route) => {
+    if (route.request().method() === 'POST') providerPosts += 1;
+    await route.fallback();
+  });
+  await useFakeEndpoint(page);
+  providerPosts = 0;
+  await createProject(page, 'Long Passage Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([longFixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('word0');
+
+  // The whole page's text is one selection well past the 4,000-character bound.
+  await page.locator('.source-text-layer').evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Discuss selection' }).click();
+
+  await expect(page.getByText('A passage is at most 4,000 characters. Select a shorter passage.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toHaveCount(0);
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+  expect(providerPosts).toBe(0);
 });
