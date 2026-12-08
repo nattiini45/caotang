@@ -59,6 +59,8 @@ export interface StoredExtension {
  * operations satisfies the applies. `put` replaces the whole record: an update is a put under the same name.
  */
 export interface ExtensionStorePort {
+  /** Whether the storage behind the port really writes. A stand-in database answers reads as empty, but a write that persists nothing must never report success — the applies refuse before touching it. */
+  readonly available: boolean;
   list(): Promise<readonly StoredExtension[]>;
   put(record: StoredExtension): Promise<void>;
   remove(name: string): Promise<void>;
@@ -136,8 +138,21 @@ function recordOf(bundle: ExtensionBundle, files: ReadonlyMap<string, Uint8Array
   };
 }
 
+/** The one refusal every extension write starts with: a store that cannot persist must never report success (extensions.md §3). */
+function refuseUnavailableStorage(port: ExtensionStorePort, target: string): void {
+  if (!port.available) {
+    throw new ApplyRefusal({
+      code: 'io-error',
+      message: t`the extension storage of this browser cannot be written, so nothing was installed or changed`,
+      target,
+      correctiveHint: t`in a private window the storage does not persist; open Caotang in a regular window`,
+    });
+  }
+}
+
 function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStaging, clock: ApplyClock): ExtensionApply<ExtensionInstallParams> {
   return async (_state, params, context: ApplyContext) => {
+    refuseUnavailableStorage(port, 'stagingId');
     const staged = staging.take(params.stagingId);
     if (staged === undefined) {
       throw new ApplyRefusal({ code: 'not-found', message: t`the bundle is no longer held, so nothing was installed`, target: 'stagingId', correctiveHint: t`choose the bundle again` });
@@ -164,8 +179,8 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
     }
     // An update keeps the writer's toggle and the first install's stamp; a fresh install starts on (extensions.md §3 step 4: the
     // click is the activation).
-    const record = recordOf(bundle, staged.files, existing?.enabled ?? true, existing?.installedAt ?? clock.now());
-    await port.put(record);
+    // The servers go in before the record commits, so a failure here leaves nothing installed rather than an extension whose
+    // servers were never made; either way the writer retries the one click.
     let createdServers: readonly string[] = [];
     let skippedServers: readonly string[] = [];
     if (bundle.servers.length > 0) {
@@ -173,6 +188,8 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
       createdServers = outcome.created;
       skippedServers = outcome.skipped;
     }
+    const record = recordOf(bundle, staged.files, existing?.enabled ?? true, existing?.installedAt ?? clock.now());
+    await port.put(record);
     const updating = existing !== undefined;
     context.report({
       affected: [],
@@ -192,6 +209,7 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
 
 function extensionSetEnabledApply(port: ExtensionStorePort): ExtensionApply<ExtensionSetEnabledParams> {
   return async (_state, params, context) => {
+    refuseUnavailableStorage(port, 'name');
     const installed = await port.list();
     const record = installed.find((candidate) => candidate.name === params.name);
     if (record === undefined) {
@@ -213,6 +231,7 @@ function extensionSetEnabledApply(port: ExtensionStorePort): ExtensionApply<Exte
 
 function extensionRemoveApply(port: ExtensionStorePort): ExtensionApply<ExtensionRemoveParams> {
   return async (_state, params, context) => {
+    refuseUnavailableStorage(port, 'name');
     const installed = await port.list();
     if (!installed.some((candidate) => candidate.name === params.name)) {
       throw new ApplyRefusal({ code: 'not-found', message: t`no extension “${{ name: params.name }}” is installed`, target: 'name', correctiveHint: t`only an installed extension can be removed` });

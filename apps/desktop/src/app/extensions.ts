@@ -31,22 +31,26 @@ import type { AppDb } from './app-db.js';
 import type { McpApp } from './mcp.js';
 
 /**
- * The port over the app database. Every call is one small record read or write; a stand-in database without the store
- * answers as if nothing were installed, so the commands refuse cleanly instead of crashing.
+ * The port over the app database. A stand-in database without the store reads as empty but is not `available`, so the
+ * commands refuse their writes cleanly instead of reporting a success nothing persisted.
  */
 export function createExtensionPort(db: AppDb | null, mcp: McpApp): ExtensionStorePort {
+  const available = db?.extensions !== undefined;
   return {
+    available,
     list(): Promise<readonly StoredExtension[]> {
-      if (db?.extensions === undefined) return Promise.resolve([]);
-      return db.extensions.list<StoredExtension>();
+      // Reads answer empty where there is no store — the Settings list and the skill merge degrade to nothing installed.
+      if (!available) return Promise.resolve([]);
+      return (db as AppDb).extensions!.list<StoredExtension>();
     },
     put(record: StoredExtension): Promise<void> {
-      if (db?.extensions === undefined) return Promise.resolve();
-      return db.extensions.put(record.name, record);
+      // Writes never no-op: the applies refuse before they get here, and a caller that slips past them fails loud.
+      if (!available) return Promise.reject(new Error('the extension storage of this browser cannot be written'));
+      return (db as AppDb).extensions!.put(record.name, record);
     },
     remove(name: string): Promise<void> {
-      if (db?.extensions === undefined) return Promise.resolve();
-      return db.extensions.delete(name);
+      if (!available) return Promise.reject(new Error('the extension storage of this browser cannot be written'));
+      return (db as AppDb).extensions!.delete(name);
     },
     async addServers(servers) {
       const existing = [...mcp.configuredServers()];

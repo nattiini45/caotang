@@ -1552,6 +1552,11 @@ msgstr "Import"
 msgid "Import a list"
 msgstr "Import a list"
 
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "in a private window the storage does not persist; open Caotang in a regular window"
+msgstr "in a private window the storage does not persist; open Caotang in a regular window"
+
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "In every project"
@@ -3258,6 +3263,11 @@ msgstr "the extension “{name}” is already off"
 #: apps/desktop/src/app/extensions-commands.ts
 msgid "the extension “{name}” is already on"
 msgstr "the extension “{name}” is already on"
+
+#. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
+#: apps/desktop/src/app/extensions-commands.ts
+msgid "the extension storage of this browser cannot be written, so nothing was installed or changed"
+msgstr "the extension storage of this browser cannot be written, so nothing was installed or changed"
 
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/ProviderSetup.tsx

@@ -63,6 +63,7 @@ function memoryPort(): ExtensionStorePort & { readonly rows: Map<string, StoredE
   const fixture = {
     rows,
     servers: { created: [] as string[], skipped: [] as string[] },
+    available: true,
     list: (): Promise<readonly StoredExtension[]> => Promise.resolve([...rows.values()]),
     put: (record: StoredExtension) => {
       rows.set(record.name, structuredClone(record));
@@ -231,5 +232,33 @@ describe('the three together', () => {
     await executeAsync(command('extension.remove', { name: 'screenplay-coverage' }), bus, registry);
     expect({ manifest: state.manifest, documents: [...state.documents.keys()] }).toEqual(before);
     expect(bus.undo.groups()).toHaveLength(0);
+  });
+});
+
+describe('unavailable extension storage', () => {
+  it('refuses install, setEnabled and remove with a storage error instead of reporting a success nothing persisted', async () => {
+    const state = project();
+    const staging = createExtensionStaging();
+    const port = { ...memoryPort(), available: false };
+    const registry = createExtensionCommandRegistry({ clock: { now: () => 0 }, port, staging });
+    const token = staging.stage(bundleFiles());
+    const run = async (command: string, params: Record<string, unknown>) => {
+      const registration = (registry as Record<string, { apply: (state: unknown, params: unknown, context: unknown) => Promise<unknown> }>)[command]!;
+      try {
+        await registration.apply(state, params, { report: () => undefined });
+        return null;
+      } catch (error) {
+        return error as { error?: { code: string } };
+      }
+    };
+    for (const [command, params] of [
+      ['extension.install', { stagingId: token }],
+      ['extension.setEnabled', { name: 'coverage', enabled: false }],
+      ['extension.remove', { name: 'coverage' }],
+    ] as const) {
+      const failure = await run(command, params);
+      expect(failure?.error?.code, command).toBe('io-error');
+    }
+    expect(port.rows.size).toBe(0);
   });
 });
