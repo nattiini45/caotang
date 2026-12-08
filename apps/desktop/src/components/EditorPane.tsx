@@ -348,6 +348,9 @@ function DocumentEditor({
   // The passage's text, captured while the selection is being made: opening the menu moves focus into it, which collapses
   // the editor's selection before the menu's action could read it, so the action reads this capture instead.
   const passageQuote = useRef('');
+  // The passage's offsets, captured beside the text: Cut and Copy put the selection back before running through the editor,
+  // so the clipboard and undo behave as the keyboard shortcut's would.
+  const passageSelection = useRef<{ readonly from: number; readonly to: number } | null>(null);
   // Where the menu was asked for: the pointer for a right-click, or `null` for the keyboard, which anchors at the selection.
   const passagePoint = useRef<{ readonly x: number; readonly y: number } | null>(null);
   // The last range the writer made in this document, kept for the window that reopens it, because the caret read while a window
@@ -484,6 +487,7 @@ function DocumentEditor({
             const expanded = caret !== null && caret.from !== caret.to;
             setHasPassage(expanded);
             if (expanded) {
+              passageSelection.current = { from: caret.from, to: caret.to };
               const dom = document.getSelection();
               const surfaceNow = element.querySelector('.ProseMirror');
               if (dom !== null && dom.anchorNode !== null && surfaceNow !== null && surfaceNow.contains(dom.anchorNode)) passageQuote.current = dom.toString();
@@ -681,6 +685,22 @@ function DocumentEditor({
               open={passageMenuOpen}
               onOpenChange={setPassageMenuOpen}
               anchor={passageAnchor}
+              onCut={() => {
+                const selection = passageSelection.current;
+                if (selection === null || editor === null) return;
+                editor.focus();
+                editor.revealRange(selection);
+                // Through the editor, exactly as the keyboard's cut: the contenteditable deletion is the editor's own
+                // input, so undo and the clipboard behave the same (sources-and-evidence.md §4.1).
+                document.execCommand('cut');
+              }}
+              onCopy={() => {
+                const selection = passageSelection.current;
+                if (selection === null || editor === null) return;
+                editor.focus();
+                editor.revealRange(selection);
+                document.execCommand('copy');
+              }}
               onDiscuss={() => {
                 const quote = passageQuote.current;
                 if (quote.trim() === '') return;

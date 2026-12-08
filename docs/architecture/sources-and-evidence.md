@@ -221,7 +221,7 @@ Three gestures, one meaning: **take this text and open a conversation with it, w
 | From | Gesture | Effect |
 |---|---|---|
 | The source reader | select a passage → **Discuss selection**, or the conversation key | opens the agent panel with the passage attached and the intent box seeded |
-| The editor | select a passage in the manuscript → **Discuss selection** | the same, with the manuscript passage attached |
+| The editor | select a passage in the manuscript → **Discuss selection** | the same, with the manuscript passage attached. The menu carries **Cut** and **Copy** above it, run through the editor as the keyboard shortcuts are; paste stays on the keyboard |
 | A citation chip or an annotation | **Discuss this passage** | the same, from the stored quote |
 
 The effect is one operation that writes nothing and sends nothing: the selection becomes a passage attachment, the source is pinned — for a manuscript selection, the containing document is pinned instead — the intent box receives a prepared sentence, and focus moves to it. The prepared sentence is plain and editable: *"What does this passage say, and what supports it? Cite the original passages."* — the writer's own question replaces it before Enter means anything. `no auto-send` is not a policy here, it is the shape: the composer's only dispatch is Enter or Send, as it already is, and the attachment is visible above the box with its own remove button.
