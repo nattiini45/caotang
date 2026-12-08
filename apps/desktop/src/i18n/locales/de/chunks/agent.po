@@ -258,6 +258,11 @@ msgstr "Die Nutzung eines Modellaufrufs wurde nicht aufgezeichnet. Vorhandene To
 msgid "A note while a card waits"
 msgstr "Eine Notiz, während eine Karte wartet"
 
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "A passage is at most {chars} characters. Select a shorter passage."
+msgstr "Eine Stelle ist höchstens {chars} Zeichen lang. Wählen Sie eine kürzere Stelle."
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "A read rule now keeps a document this review approved. Approve the queue preview again."
@@ -469,6 +474,11 @@ msgstr "Fragt vor jeder Änderung"
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "At most {calls} model calls per run. A lower limit in Settings still applies."
 msgstr "Höchstens {calls} Modellaufrufe pro Durchlauf. Eine niedrigere Grenze in den Einstellungen gilt weiterhin."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "At most {count} passages can be attached to one request. Remove one before attaching another."
+msgstr "Höchstens {count} Stellen können an eine Anfrage angehängt werden. Entfernen Sie eine, bevor Sie eine andere anhängen."
 
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #: apps/desktop/src/components/OvernightRuns.tsx

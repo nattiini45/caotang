@@ -27,6 +27,8 @@ export function contextDropText(drop: { readonly reason?: DropReason; readonly t
   switch (reason.kind) {
     case 'writer-excluded': return t`Left out of optional context for this request.`;
     case 'pin-limit': return t`Beyond the ${{ limit: formatCount(reason.limit) }}-document pin limit.`;
+    case 'attachment-limit': return t`At most ${{ limit: formatCount(reason.limit) }} passages or record excerpts can be attached to one request.`;
+    case 'attachment-chars': return t`Longer than the ${{ limit: formatCount(reason.limit) }}-character bound for one attachment.`;
     case 'never': return t`The entry's include policy is Never.`;
     case 'empty-description': return t`The description is empty.`;
     case 'manual-unattached': return t`The entry uses Manual policy and is not attached to the focus.`;

@@ -27,6 +27,7 @@ export interface CommandComposerProps {
   /** Plain resources of healthy, enabled connected servers. Resource templates need their variables first and are not listed here. */
   readonly resourceChoices?: readonly ExternalResourceDescriptor[];
   readonly documentPinLimitReached?: boolean;
+  readonly sourcePinLimitReached?: boolean;
   readonly onPin?: (choice: ContextChoice) => void;
   readonly onResource?: (choice: ExternalResourceDescriptor) => void;
   readonly commands?: readonly CommandChoice[];
@@ -50,7 +51,7 @@ interface Completion {
   readonly resource?: ExternalResourceDescriptor;
 }
 
-export function CommandComposer({ value, onChange, onRun, placeholder, disabled, inputRef, commands = [], contextChoices = [], resourceChoices = [], documentPinLimitReached = false, onPin, onResource }: CommandComposerProps): ReactNode {
+export function CommandComposer({ value, onChange, onRun, placeholder, disabled, inputRef, commands = [], contextChoices = [], resourceChoices = [], documentPinLimitReached = false, sourcePinLimitReached = false, onPin, onResource }: CommandComposerProps): ReactNode {
   const listId = useId();
   const menu = useRef<HTMLDivElement>(null);
   const [composing, setComposing] = useState(false);
@@ -250,7 +251,7 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
         onFocus={() => { if (needle !== undefined) setClosedFor(null); }}
         onBlur={() => setClosedFor(value)}
       />
-      {onPin === undefined ? null : <small id={listId + '-cue'} className="muted context-cue"><Trans>Type @ to pin context. Up to three documents.</Trans></small>}
+      {onPin === undefined ? null : <small id={listId + '-cue'} className="muted context-cue"><Trans>Type @ to pin context. Up to three documents and three sources.</Trans></small>}
       {visible ? (
         <div ref={menu} popover="manual" className="command-menu" data-testid="command-menu">
           {matches.length === 0 ? null : needle === undefined ? <ul {...menuProps} aria-label={t`Commands`}>{options}</ul> : <ul {...menuProps} aria-label={t`Context to include`}>{options}</ul>}
@@ -258,6 +259,7 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
             <div role="status">
               {matches.length === 0 ? <p><Trans>No readable context matches. Refine the name, or press Escape to keep this as text.</Trans></p> : null}
               {documentPinLimitReached ? <p><Trans>Three documents are pinned. Remove a document pin to choose another document.</Trans></p> : null}
+              {sourcePinLimitReached ? <p><Trans>Three sources are pinned. Remove a source pin to choose another source.</Trans></p> : null}
               {totalCount > matches.length ? <p><Trans>Showing {shown} of {total} matches. Type more to narrow the list.</Trans></p> : null}
             </div>
             {matches.length === 0 ? null : <p><Trans>Up and Down choose. Enter or Tab pins. Escape keeps the text.</Trans></p>}

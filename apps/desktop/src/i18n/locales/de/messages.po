@@ -5511,6 +5511,11 @@ msgstr "Mindestens {words} Wörter."
 msgid "At most"
 msgstr "Höchstens"
 
+#. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
+#: apps/desktop/src/components/context-labels.ts
+msgid "At most {limit} passages or record excerpts can be attached to one request."
+msgstr "Höchstens {limit} Stellen oder Eintragsauszüge können an eine Anfrage angehängt werden."
+
 #. Interpolated values: max
 #. js-lingui-explicit-id
 #: packages/gateway/src/profiles.ts
@@ -12196,6 +12201,11 @@ msgstr "Ort"
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Long text"
 msgstr "Langtext"
+
+#. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
+#: apps/desktop/src/components/context-labels.ts
+msgid "Longer than the {limit}-character bound for one attachment."
+msgstr "Länger als die Grenze von {limit} Zeichen für einen Anhang."
 
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/obsidian-source.ts
@@ -23322,6 +23332,11 @@ msgstr "Drei Dokumente sind angeheftet. Entfernen Sie eine Dokumentanheftung, um
 msgid "Three requests run on a sample manuscript, through a demo provider that is built in. Nothing leaves this browser, and every change waits for your approval before it is written."
 msgstr "Drei Anfragen laufen auf einem Beispielmanuskript über einen eingebauten Demo-Anbieter. Nichts verlässt diesen Browser, und jede Änderung wartet auf Ihre Genehmigung, bevor sie geschrieben wird."
 
+#. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
+#: apps/desktop/src/components/CommandComposer.tsx
+msgid "Three sources are pinned. Remove a source pin to choose another source."
+msgstr "Drei Quellen sind angeheftet. Entfernen Sie eine Quellen-Anheftung, um eine andere Quelle zu wählen."
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Three tiers"
@@ -23709,8 +23724,8 @@ msgstr "Typ „{value}“ wird zu"
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #: apps/desktop/src/components/CommandComposer.tsx
-msgid "Type @ to pin context. Up to three documents."
-msgstr "Tippen Sie @, um Kontext anzuheften. Bis zu drei Dokumente."
+msgid "Type @ to pin context. Up to three documents and three sources."
+msgstr "Geben Sie @ ein, um Kontext anzuheften. Bis zu drei Dokumente und drei Quellen."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx

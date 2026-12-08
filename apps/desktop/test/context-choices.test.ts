@@ -1,7 +1,7 @@
 import { REQUEST_PIN_REASON, type ContextOverrides, type ContextRef, type PreviewLayer } from '@caotang/harness';
 import { describe, expect, it } from 'vitest';
 
-import { chooseContext, contextChoices, copyContext, droppedContextPins } from '../src/app/context-choices.js';
+import { chooseContext, contextChoices, copyContext, droppedContextPins, pinCapKind } from '../src/app/context-choices.js';
 import { sampleProjectState } from '../src/app/demo-sample.js';
 
 const doc = (id: string): ContextRef => ({ kind: 'doc', id });
@@ -67,6 +67,22 @@ describe('request-local context choices', () => {
     expect(repinned.include).toEqual([doc('three'), doc('two'), codex('one'), doc('four')]);
     expect(repinned.exclude).toEqual([doc('one')]);
     expect(choices).toEqual(before);
+  });
+
+  it('names the kind whose three-pin cap a fourth pin would cross, and null otherwise', () => {
+    let choices: ContextOverrides = {};
+    expect(pinCapKind(choices, doc('one'))).toBeNull();
+    for (const id of ['one', 'two', 'three']) choices = chooseContext(choices, doc(id), 'pin');
+    expect(pinCapKind(choices, doc('four'))).toBe('doc');
+    // Re-pinning one already pinned is not a fourth place.
+    expect(pinCapKind(choices, doc('two'))).toBeNull();
+    // A codex or source pin is not capped by the document count.
+    expect(pinCapKind(choices, codex('lore'))).toBeNull();
+    expect(pinCapKind(choices, source('s1'))).toBeNull();
+    for (const id of ['s1', 's2', 's3']) choices = chooseContext(choices, source(id), 'pin');
+    expect(pinCapKind(choices, source('s4'))).toBe('source');
+    expect(pinCapKind(choices, source('s2'))).toBeNull();
+    expect(pinCapKind(choices, doc('four'))).toBe('doc');
   });
 
   it('caps distinct source pins at three without counting document or codex pins', () => {

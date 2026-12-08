@@ -38,6 +38,7 @@ import {
   type ContextRef,
   type RequestContextPreview,
 } from '@caotang/harness';
+import { SOURCE_LIMITS } from '@caotang/sources';
 import type { ProjectState } from '@caotang/store';
 import type { ExternalResourceDescriptor } from '@caotang/mcp-client';
 
@@ -396,16 +397,28 @@ export function AgentPanel({
   // empty, focus to the box — and nothing sent (sources-and-evidence.md §4). The writer's own draft is never replaced:
   // the seed only fills an empty box, and the prepared sentence is plain editable text.
   const passaged = useRef(memoryFor(agent).passaged);
+  const [passageRefusal, setPassageRefusal] = useState<string | null>(null);
   useEffect(() => {
     if (passage === null || passage.serial === passaged.current) return;
     passaged.current = memoryFor(agent).passaged = passage.serial;
     const { attachment } = passage;
+    // The shelf's bounds are named in the refusal rather than silently crossed (sources-and-evidence.md §2.3): a turn
+    // carries at most three passages, each at most 4,000 characters.
+    const refusal = attachment.quote.length > SOURCE_LIMITS.quoteChars
+      ? t`A passage is at most ${{ chars: formatCount(SOURCE_LIMITS.quoteChars) }} characters. Select a shorter passage.`
+      : passages.length >= SOURCE_LIMITS.attachmentsPerTurn
+        ? t`At most ${{ count: formatCount(SOURCE_LIMITS.attachmentsPerTurn) }} passages can be attached to one request. Remove one before attaching another.`
+        : null;
+    setPassageRefusal((current) => (current === refusal ? current : refusal));
     const source = attachment.kind === 'source-passage';
     const locator = source ? ('page' in attachment.address ? `p${attachment.address.page}` : attachment.address.block) : attachment.docId;
     const key = `${source ? attachment.sourceId : attachment.docId}:${locator}:${attachment.quote.length}:${attachment.quote.slice(0, 40)}`;
-    setPassages((current) => current.some((chip) => chip.key === key) ? current : [...current, { key, attachment }]);
-    updateContext(chooseContext(contextOverrides, source ? { kind: 'source', id: attachment.sourceId } : { kind: 'doc', id: attachment.docId }, 'pin'));
-    setIntent((current) => (current.trim() === '' ? t`What does this passage say, and what supports it? Cite the original passages.` : current));
+    setPassages((current) => refusal !== null || current.some((chip) => chip.key === key) ? current : [...current, { key, attachment }]);
+    // A refused passage pins nothing and seeds nothing — the same overrides go back, a same-reference no-op — and the
+    // bound's line above the box is the whole answer. Focus still moves to the box, so the writer reads the refusal
+    // where the chip would have waited.
+    updateContext(refusal === null ? chooseContext(contextOverrides, source ? { kind: 'source', id: attachment.sourceId } : { kind: 'doc', id: attachment.docId }, 'pin') : contextOverrides);
+    setIntent((current) => (refusal !== null || current.trim() !== '' ? current : t`What does this passage say, and what supports it? Cite the original passages.`));
     requestAnimationFrame(() => {
       const field = intentRef.current;
       if (field === null) return;
@@ -414,7 +427,7 @@ export function AgentPanel({
     });
     // The serial guard is what keeps a re-run from replaying the gesture: the effect may re-run when the controls
     // change, and only a serial the panel has not seen acts.
-  }, [agent, passage, updateContext, contextOverrides]);
+  }, [agent, passage, updateContext, contextOverrides, passages]);
 
   useEffect(() => {
     if (snapshot.message !== null) report({ text: snapshot.message, tone: 'error' });
@@ -613,6 +626,8 @@ export function AgentPanel({
     {passages.map((chip) => {
       const remove = (): void => {
         setPassages((current) => current.filter((candidate) => candidate.key !== chip.key));
+        // A freed place answers a bound refusal still showing, whichever bound it named.
+        setPassageRefusal(null);
         intentRef.current?.focus();
       };
       const attached = chip.attachment;
@@ -682,6 +697,7 @@ export function AgentPanel({
         contextChoices={choices.filter((choice) => !included.has(contextKey(choice)) && (choice.kind !== 'doc' || docCount < 3) && (choice.kind !== 'source' || sourceCount < 3))}
         resourceChoices={resources.length >= 8 ? [] : resourceChoices.filter((choice) => !resources.some((resource) => resource.key === resourceKey(choice) && resource.status !== 'failed'))}
         documentPinLimitReached={docCount >= 3}
+        sourcePinLimitReached={sourceCount >= 3}
         onPin={(choice) => choose(choice, 'pin')}
         onResource={attachResource}
         commands={agent.commands()}
@@ -745,7 +761,8 @@ export function AgentPanel({
   const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
     : null;
-  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{passageChips}{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
+  const passageRefusalLine = passageRefusal === null ? null : <p role="status" className="passage-refusal">{passageRefusal}</p>;
+  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{passageRefusalLine}{passageChips}{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
   // The drawer is a named region of its own; the window is inside Modern's `aside` "Agent", which names it.
   const Root = inWindow ? 'div' : 'section';
   const interrupted = <InterruptedRuns agent={agent} runs={snapshot.interrupted} busy={snapshot.busy} onResume={() => (open ? undefined : onToggle())} />;

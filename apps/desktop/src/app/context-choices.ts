@@ -45,15 +45,21 @@ export function contextChoices(state: ProjectState, hidden: ReadonlySet<string>)
   ].sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : contextKey(a) < contextKey(b) ? -1 : 1);
 }
 
+/** The kind whose three-pin cap pinning `ref` would cross (context-assembly §2, sources-and-evidence §4.1), or null when the pin fits. Re-pinning one already pinned is not a new place, so it never caps. */
+export function pinCapKind(overrides: ContextOverrides, ref: ContextRef): 'doc' | 'source' | null {
+  if (ref.kind !== 'doc' && ref.kind !== 'source') return null;
+  const include = overrides.include ?? [];
+  if (include.some((item) => contextKey(item) === contextKey(ref))) return null;
+  return new Set(include.filter((item) => item.kind === ref.kind).map((item) => item.id)).size < 3 ? null : ref.kind;
+}
+
 export function chooseContext(overrides: ContextOverrides, ref: ContextRef, choice: 'pin' | 'exclude' | 'remove'): ContextOverrides {
   const key = contextKey(ref);
   const include = (overrides.include ?? []).filter((item) => contextKey(item) !== key);
   const exclude = (overrides.exclude ?? []).filter((item) => contextKey(item) !== key);
   // Each kind caps at its own three (context-assembly §2, sources-and-evidence §4.1): a fourth pin of one kind never
   // costs another kind its places.
-  const pinnable = (ref.kind !== 'doc' || new Set(include.filter((item) => item.kind === 'doc').map((item) => item.id)).size < 3)
-    && (ref.kind !== 'source' || new Set(include.filter((item) => item.kind === 'source').map((item) => item.id)).size < 3);
-  if (choice === 'pin' && pinnable) include.push({ kind: ref.kind, id: ref.id });
+  if (choice === 'pin' && pinCapKind(overrides, ref) === null) include.push({ kind: ref.kind, id: ref.id });
   if (choice === 'exclude') exclude.push({ kind: ref.kind, id: ref.id });
   return { include, exclude };
 }

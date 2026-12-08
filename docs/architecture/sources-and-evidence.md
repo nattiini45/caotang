@@ -92,7 +92,7 @@ Every limit is **strictly greater than**, as `pictures.md` §6.1 states its own:
 | One quote (`exact`, a citation's `quote`) | 4,000 chars | the passage is anchored in parts, never truncated silently |
 | One annotation's `note` | 4,000 chars | counter in the panel |
 | Sources pinned in one turn | 3 | the pin list says so before the fourth, as documents do |
-| Passages attached to one turn | 3, each ≤ 4,000 chars | ditto |
+| Passages attached to one turn | 3, each ≤ 4,000 chars | the attaching gesture refuses either with the bound named, and the passage list says so before the fourth |
 | One `source.read` response | 8,000 chars | the response carries `nextOffset` |
 | A `source.search` response | 8 hits, ≤ 4,000 tokens | ditto, as `retrieval.md` caps `doc.search` |
 
