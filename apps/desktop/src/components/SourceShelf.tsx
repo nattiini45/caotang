@@ -291,7 +291,7 @@ export function SourceShelf({ session, onDiscussPassage }: SourceShelfProps): Re
         ) : (
           <SourceReader key={selected.id} session={session} source={selected} annotations={selectedAnnotations} passageRequest={passageRequest ?? undefined} onDiscussPassage={onDiscussPassage} />
         )}
-        {selected === undefined ? null : <SourceInspector session={session} source={selected} annotations={selectedAnnotations} onGoToPassage={goToPassage} />}
+        {selected === undefined ? null : <SourceInspector session={session} source={selected} annotations={selectedAnnotations} onGoToPassage={goToPassage} onDiscussPassage={onDiscussPassage} />}
       </div>
     </section>
   );

@@ -116,6 +116,13 @@ msgstr "Discard"
 msgid "Discuss selection"
 msgstr "Discuss selection"
 
+#. The Sources inspector. count is a number of annotations or pages.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceInspector.tsx
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Discuss this passage"
+msgstr "Discuss this passage"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Drop a PDF here, or choose <0>Import a PDF</0>."

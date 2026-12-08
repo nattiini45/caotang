@@ -14,6 +14,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import type { SourceMetaPatch } from '@caotang/bus';
 import type { Source, SourceAnnotation } from '@caotang/sources';
 
+import type { SourcePassageAttachment } from '@caotang/harness';
+
 import type { ProjectSession } from '../app/session.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
@@ -51,7 +53,7 @@ function sameList(left: readonly string[], right: readonly string[]): boolean {
 
 const SourceRetextSection = lazy(() => import('./SourceRetextSection.js').then((module) => ({ default: module.SourceRetextSection })));
 
-export function SourceInspector({ session, source, annotations, onGoToPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly onGoToPassage: (annotation: SourceAnnotation) => void }): ReactNode {
+export function SourceInspector({ session, source, annotations, onGoToPassage, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly onGoToPassage: (annotation: SourceAnnotation) => void; readonly onDiscussPassage?: ((attachment: SourcePassageAttachment) => void) | undefined }): ReactNode {
   useLingui();
   const report = useReport();
   const initial = useMemo(() => formOf(source), [source]);
@@ -164,6 +166,12 @@ export function SourceInspector({ session, source, annotations, onGoToPassage }:
                 <div className="source-annotation-meta">
                   {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
                   <Button onClick={() => onGoToPassage(annotation)}><Trans>Go to passage</Trans></Button>
+                  {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
+                    <Button onClick={() => {
+                      const address = annotation.anchor.address;
+                      if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
+                    }}><Trans>Discuss this passage</Trans></Button>
+                  )}
                 </div>
                 {annotation.note === undefined ? null : <p>{annotation.note}</p>}
               </li>

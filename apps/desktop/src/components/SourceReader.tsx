@@ -375,6 +375,14 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
                 <div className="source-annotation-meta">
                   {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
                   <Button onClick={() => { if ('page' in annotation.anchor.address) showPage(annotation.anchor.address.page + 1); }}><Trans>Go to passage</Trans></Button>
+                  {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
+                    // The attachment's page counts as the reader shows it, 1-based; the anchor stores the 0-based index
+                    // (sources-and-evidence.md §4.1). The quote is the stored exact passage, so no selection is needed.
+                    <Button onClick={() => {
+                      const address = annotation.anchor.address;
+                      if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
+                    }}><Trans>Discuss this passage</Trans></Button>
+                  )}
                   <Button onClick={() => setEditingNote({ id: annotation.id, text: annotation.note ?? '' })}><Trans>Note</Trans></Button>
                   <Button disabled={annotationBusy} onClick={() => void removeAnnotation(annotation.id)}><Trans>Delete</Trans></Button>
                 </div>
