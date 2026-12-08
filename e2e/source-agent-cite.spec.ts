@@ -110,6 +110,10 @@ test('the answer carries its citation as a numbered chip that opens the passage 
   await expect(strip).toContainText('A Study');
   await expect(strip).toContainText('page 1');
   await expect(strip).toContainText('first line');
+  // The chip sits in the prose line without inflating it: its box stays inside the line height plus its border.
+  const chipHeight = await turn.getByTestId('citation-chip-c_1').evaluate((node) => node.getBoundingClientRect().height);
+  const lineHeight = await turn.locator('.agent-report').first().evaluate((node) => Number.parseFloat(globalThis.getComputedStyle(node).lineHeight));
+  expect(chipHeight).toBeLessThanOrEqual(lineHeight + 2);
   // Hovering or focusing the chip shows the passage.
   await turn.getByTestId('citation-chip-c_1').hover();
   await expect(turn.locator('.citation-passage')).toContainText('first line');

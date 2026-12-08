@@ -4026,10 +4026,14 @@ label.settings-check {
 }
 
 .citation-chip {
+  /* Inline in prose: the browser's button font and leading would make the chip taller than the line it sits in. */
+  font: inherit;
+  font-size: 0.85em;
+  line-height: 1.15;
+  vertical-align: baseline;
   padding: 0 var(--space-1);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  font-size: 0.85em;
   cursor: pointer;
 }
 
