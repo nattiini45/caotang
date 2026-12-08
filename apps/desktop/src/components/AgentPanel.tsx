@@ -56,6 +56,10 @@ import { ChatModelPicker } from './ChatModelPicker.js';
 import { ElicitationCard } from './ElicitationCard.js';
 import { CitedAnswer, CitesNothingLine, type ReportCitation } from './cited-answer.js';
 import { useCitationStatuses, type CitationDisplay } from './citation-status.js';
+import { CitationEvidencePicker } from './CitationEvidencePicker.js';
+import { occurrencesInProjection, type EvidenceOccurrence } from './citation-evidence.js';
+import { joined as joinedProjectionLines, sourceProjectionArtifactPath, validProjection } from '@caotang/sources';
+import { readSourceFile } from '@caotang/store';
 import { useNarrow } from './narrow.js';
 import { THINKING_LEVEL_NAMES } from './thinking-levels.js';
 import type { CommandNote } from '../app/slash-model.js';
@@ -1223,8 +1227,59 @@ function TurnBlock({
   // §5.2's unverified states derive against the projection the shelf holds now: the report's records are immutable,
   // so a re-extraction or a machine without the file shows here, never in the record.
   const reportCitations = turn.report?.status === 'replied' ? (turn.report.citations ?? []) : [];
-  const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], reportCitations);
+  const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], reportCitations, session.state.sources?.annotations ?? []);
   const citationStatusOf = (citation: ReportCitation): CitationDisplay | undefined => citationStatuses.get(citation);
+  // §5.3's picker: an ambiguous chip opens it rather than the reader. The choice is written as a citation
+  // annotation — project data, so the derivation above settles the chip on the next render.
+  const [evidenceCitation, setEvidenceCitation] = useState<ReportCitation | null>(null);
+  const [evidenceHits, setEvidenceHits] = useState<readonly (EvidenceOccurrence & { readonly prefix: string; readonly suffix: string })[] | null>(null);
+  const openEvidence = async (citation: ReportCitation): Promise<void> => {
+    const source = session.state.sources?.sources.find((candidate) => candidate.id === citation.sourceId);
+    if (source === undefined) return;
+    const bytes = await readSourceFile(session.runtimeStore(), session.projectId, sourceProjectionArtifactPath(source));
+    if (bytes === undefined) return;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      if (!validProjection(parsed)) return;
+      const pages = new Map((parsed.pages ?? []).map((page, index) => [index + 1, page.lines] as const));
+      // prefix/suffix come from the page's joined text; compute them here once so the choice write needs no second read.
+      const enriched = occurrencesInProjection(parsed, citation.quote).map((hit) => {
+        const lines = pages.get(hit.page) ?? [];
+        const text = joinedProjectionLines(lines);
+        return { ...hit, prefix: text.slice(Math.max(0, hit.from - 32), hit.from), suffix: text.slice(hit.to, hit.to + 32) };
+      });
+      setEvidenceHits(enriched);
+      setEvidenceCitation(citation);
+    } catch {
+      // A projection that cannot be read leaves the chip's ordinary navigation untouched.
+    }
+  };
+  const openCitationWithEvidence = (citation: ReportCitation): void => {
+    const display = citationStatuses.get(citation);
+    if (display?.state === 'ambiguous') {
+      void openEvidence(citation);
+      return;
+    }
+    // A citation the writer settled navigates to the passage the choice verified at — at least its page, the
+    // span travelling once the reader's passage request carries one.
+    if (display?.state === 'verified' && display.resolved !== undefined) {
+      const { resolved } = display;
+      onOpenCitation?.({ ...citation, page: resolved.page, start: resolved.start, end: resolved.end });
+      return;
+    }
+    onOpenCitation?.(citation);
+  };
+  const chooseEvidence = async (chosen: EvidenceOccurrence): Promise<void> => {
+    const hit = evidenceHits?.find((candidate) => candidate.page === chosen.page && candidate.from === chosen.from);
+    const citation = evidenceCitation;
+    const source = session.state.sources?.sources.find((candidate) => candidate.id === citation?.sourceId);
+    if (hit === undefined || citation === null || source?.text === undefined) return;
+    const outcome = await session.annotateSource({ ops: [{ action: 'create', sourceId: source.id, kind: 'citation', anchor: { address: { page: hit.page - 1 }, from: hit.from, to: hit.to, exact: citation.quote, prefix: hit.prefix, suffix: hit.suffix, sourceSha: source.sha256 ?? '', textSha: source.text.sha256 } }] });
+    if (outcome.ok) {
+      setEvidenceCitation(null);
+      setEvidenceHits(null);
+    }
+  };
   const dropped = turn.context?.dropped.length ?? 0;
   return (
     <li className={`agent-turn is-${turn.phase}`} data-turn={turn.turnId}>
@@ -1387,7 +1442,16 @@ function TurnBlock({
 
       {turn.report !== null ? <ReportLine report={turn.report} profiles={snapshot.usageProfiles} accountingUnavailable={turn.accountingUnavailable}
         restoration={turn.restoredAt === null ? null : turn.restoredFromStep === null ? 'whole' : 'partial'}
-        citationTitleOf={citationTitleOf} onOpenCitation={onOpenCitation} showCitesNothing={shelfHasSources} citationStatusOf={citationStatusOf} /> : null}
+        citationTitleOf={citationTitleOf} onOpenCitation={openCitationWithEvidence} showCitesNothing={shelfHasSources} citationStatusOf={citationStatusOf} /> : null}
+      {evidenceCitation === null ? null : (
+        <CitationEvidencePicker
+          sourceTitle={citationTitleOf(evidenceCitation.sourceId)}
+          quote={evidenceCitation.quote}
+          occurrences={evidenceHits ?? []}
+          onChoose={(hit) => { void chooseEvidence(hit); }}
+          onClose={() => { setEvidenceCitation(null); setEvidenceHits(null); }}
+        />
+      )}
     </li>
   );
 }

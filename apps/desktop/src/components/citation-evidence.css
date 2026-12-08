@@ -1,0 +1,46 @@
+/* The Citation evidence picker (sources-and-evidence.md §5.3): the occurrences read as a quote in context,
+   not a table — the line of the hit between its neighbours. */
+.citation-evidence {
+  max-width: 40em;
+}
+
+.citation-evidence-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.citation-evidence-quote {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 2px solid var(--line);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+.citation-evidence-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.citation-evidence-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.citation-evidence-page {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.citation-evidence-line {
+  font-weight: 600;
+}
+
+.citation-evidence-context {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

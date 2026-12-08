@@ -176,7 +176,7 @@ test('a turn that cited nothing on the shelf says so', async ({ page }) => {
  * because projections are immutable through the app. The change is invisible to the open page, so the journey
  * reloads before it checks what the citation shows.
  */
-async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt'): Promise<void> {
+async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt' | 'duplicate'): Promise<void> {
   await page.evaluate(async (mode) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('caotang');
@@ -199,7 +199,9 @@ async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt'): Promise<
         const projection = JSON.parse(new TextDecoder().decode(row.bytes)) as { pages: { lines: string[] }[] };
         const first = projection.pages[0];
         if (first === undefined) throw new Error('projection carries no page');
-        first.lines = first.lines.map((line) => line.replace('first line', 'first liNe'));
+        first.lines = mode === 'duplicate'
+          ? ['first line one', 'first line two', 'first line three']
+          : first.lines.map((line) => line.replace('first line', 'first liNe'));
         row.bytes = new TextEncoder().encode(JSON.stringify(projection));
         store.put(row);
       }
@@ -316,4 +318,45 @@ test('a citation whose text changed under it is marked drifted with the nearest 
   });
   expect(stripRowLayout.display).not.toBe('inline-flex');
   expect(stripRowLayout.whiteSpace).toBe('normal');
+});
+
+test('an ambiguous citation opens the evidence picker, and choosing an occurrence settles it past a reopen', async ({ page }) => {
+  test.setTimeout(120000);
+  await fakeEndpoint(page, readThenCite);
+  await useFakeEndpoint(page);
+  await citeFirstLine(page, 'Ambiguous Citation Book');
+  // The quote leaves its recorded span and occurs three times in the current text: the derivation reads ambiguous.
+  await editProjectionRow(page, 'duplicate');
+  await reopenProject(page, 'Ambiguous Citation Book');
+
+  const panel = page.getByTestId('agent-panel');
+  const turn = panel.locator('.agent-turn').last();
+  const chip = turn.getByTestId('citation-chip-c_1');
+  await expect(chip).toHaveText('[1] ⚠ ambiguous', { timeout: 30000 });
+
+  // §5.3: the chip opens the picker — every occurrence in page order, with its context lines and the page number.
+  await chip.click();
+  const picker = page.getByTestId('citation-evidence-picker');
+  await expect(picker).toBeVisible();
+  const hits = picker.getByTestId('citation-evidence-hit');
+  await expect(hits).toHaveCount(3);
+  await expect(hits.nth(1)).toContainText('Page 1');
+  await expect(hits.nth(1)).toContainText('first line two');
+  await expect(hits.nth(1)).toContainText('first line one');
+  await expect(hits.nth(1)).toContainText('first line three');
+  // One tab stop: exactly one row is in the tab order at a time.
+  await expect(picker.locator('[role="option"][tabindex="0"]')).toHaveCount(1);
+
+  // Enter chooses: focus the listbox, move to the second occurrence, choose it.
+  await picker.locator('[role="option"][tabindex="0"]').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(picker).toBeHidden();
+  // The choice is project data, so the derivation settles the chip on the strength of the annotation it wrote.
+  await expect(chip).toHaveText('[1]', { timeout: 15000 });
+
+  // And the settlement survives a reopen, because the annotation is project data rather than a session note.
+  await reopenProject(page, 'Ambiguous Citation Book');
+  const again = page.getByTestId('agent-panel').locator('.agent-turn').last();
+  await expect(again.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
 });

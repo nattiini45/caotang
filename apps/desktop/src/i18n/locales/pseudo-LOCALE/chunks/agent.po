@@ -630,9 +630,20 @@ msgstr ""
 msgid "Citation {number}: {title}, page {page} — {state}"
 msgstr ""
 
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Citation evidence"
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Click again to send this text"
+msgstr ""
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Close"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -1337,6 +1348,11 @@ msgstr ""
 msgid "Nothing in this plan changes a document."
 msgstr ""
 
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Occurrences of the quoted passage"
+msgstr ""
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Older tool results cleared to fit the model window"
@@ -1386,6 +1402,11 @@ msgstr ""
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #: apps/desktop/src/components/OvernightRuns.tsx
 msgid "Overnight runs"
+msgstr ""
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Page {number}"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -1903,6 +1924,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Shots this step creates"
+msgstr ""
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Showing {shown} of {total} occurrences."
 msgstr ""
 
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
@@ -2960,6 +2986,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Where each item sits now, and where this step puts it"
+msgstr ""
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Which passage does the citation mean? Choosing one keeps it as the citation's anchor."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
