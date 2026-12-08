@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { scanSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
+import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
 import { countOf, createProject } from './support.js';
 
 const fixture = { name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from(sourcePdfFixtureBytes()) };
@@ -189,6 +190,59 @@ test('a selected passage becomes a highlighted note that returns to its page', a
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page.');
   await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('Check this against the chapter.');
+});
+
+
+test('an annotation discusses its stored passage with nothing sent', async ({ page }) => {
+  // "Nothing sent" is asserted against the configured provider: zero POSTs through both gestures, not merely zero
+  // visible turns. The endpoint setup's own readiness probe is the one legitimate POST, so the counter starts after it.
+  let providerPosts = 0;
+  await fakeEndpoint(page, planThenAnswer({ steps: [] }));
+  await page.route('https://127.0.0.1:5999/**', async (route) => {
+    if (route.request().method() === 'POST') providerPosts += 1;
+    await route.fallback();
+  });
+  await useFakeEndpoint(page);
+  providerPosts = 0;
+  await createProject(page, 'Discuss Annotation Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Highlight' }).click();
+  const annotations = page.getByRole('list', { name: 'Annotations', exact: true });
+  await expect(annotations).toContainText('The first line of the page.');
+
+  // The stored quote is what the gesture attaches — no selection in the page is needed.
+  await page.locator('.source-text-layer').evaluate(() => globalThis.getSelection()?.removeAllRanges());
+  await annotations.getByRole('button', { name: 'Discuss this passage' }).click();
+
+  const intent = page.getByRole('combobox', { name: 'Intent' });
+  await expect(intent).toHaveValue('What does this passage say, and what supports it? Cite the original passages.');
+  const chip = page.getByRole('list', { name: 'Attached passages for the next request' });
+  await expect(chip).toContainText('A Study');
+  await expect(chip).toContainText('page 1');
+  const choices = page.getByRole('list', { name: 'Context choices for the next request' });
+  await expect(choices).toContainText('Pinned');
+  await expect(choices).toContainText('A Study');
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+
+  // The inspector's own annotation list offers the same gesture on the stored quote.
+  await chip.getByRole('button').first().click();
+  await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toHaveCount(0);
+  await page.locator('.source-inspector-annotations').getByRole('button', { name: 'Discuss this passage' }).click();
+  await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toContainText('A Study');
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+  expect(providerPosts).toBe(0);
 });
 
 test('a repeated word is highlighted at the selected line, not guessed from the first match', async ({ page }) => {
