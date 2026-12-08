@@ -134,6 +134,7 @@ import {
 } from './integrity-model.js';
 import { sampleProjectState } from './demo.js';
 import { dropHistoryOf } from './history-store.js';
+import { MacroReviews, dropMacroReviewsOf } from './macro-reviews.js';
 import { SkillReviews, dropReviewsOf } from './skill-reviews.js';
 import { forgetPictureNotices } from './picture-notices.js';
 import { dropTasksOf } from './task-store.js';
@@ -261,6 +262,7 @@ async function sessionFor(
       saveChannels: defaults.saveChannels,
       // The writer's reviews of this project's skills are kept in the app database, and never in the project (skill-reviews.ts).
       skillReviews: await SkillReviews.open(state.manifest.project.id),
+      macroReviews: await MacroReviews.open(state.manifest.project.id),
       assets,
       // The agent's image check reads the project's images at each call (storyboard.md §4).
       presentAssets: () => assets.presentIds(),
@@ -560,6 +562,8 @@ export async function removeProject(store: RuntimeStore, projectId: string): Pro
     await forgetFolder(projectId);
     // The writer's reviews of its skills go too (skill-reviews.ts).
     await dropReviewsOf(projectId);
+    // And of its macros (macro-reviews.ts).
+    await dropMacroReviewsOf(projectId);
     // So do its background tasks, which hold text drawn from it (task-store.ts).
     await dropTasksOf(projectId);
     // And the run history of its recurring tasks (task-runs.ts).

@@ -37,6 +37,8 @@ import { metadataFor, type ToolName } from '../metadata.js';
 import { createHarness } from '../runtime.js';
 import { withResultChecks } from '../testing.js';
 import type { SkillsOption } from '../tools/skills.js';
+import type { MacrosOption } from '../macro.js';
+import { isMacroName } from '../metadata.js';
 import type { AskBackCode } from '../plan.js';
 import { producedOutputs, runChecks, type Check, type CheckVerdict } from './checks.js';
 import { createAgentSession, type AgentSession, type AgentSessionOptions } from './loop.js';
@@ -207,6 +209,11 @@ export interface Scenario {
    * app does, and a turn that has a skill on offer preloads `skill.load` itself. Absent, the harness has no skills, as the outward server has none.
    */
   readonly skills?: SkillsOption;
+  /**
+   * The app's lookup of the writer's macro reviews, as `HarnessOptions.macros` takes it. Given, the harness offers the project's
+   * reviewed macros as the app does. Absent, no macro is offered, as the outward server offers none.
+   */
+  readonly macros?: MacrosOption;
   /** What the writer does during the turn, at fixed moments: the turn's signal is aborted, or a note is sent to it. */
   readonly writer?: readonly WriterAction[];
   /** Run-context checks (agent-harness §9), read over the finished turn beside the expectation. A failed check is a failure of the run. */
@@ -333,6 +340,7 @@ export async function runScenario(scenario: Scenario, options: { readonly trace?
     ...(registry === undefined ? {} : { registry }),
     ...(scenario.coherence === true ? { coherence: { model: () => reviewModelOf(gateway) } } : {}),
     ...(scenario.skills === undefined ? {} : { skills: scenario.skills }),
+    ...(scenario.macros === undefined ? {} : { macros: scenario.macros }),
   }));
   const before = projectBytes(state);
 
@@ -522,7 +530,8 @@ function restoreFailures(run: ScenarioRun): string[] {
 function reachedFailures(scenario: Scenario, run: ScenarioRun): string[] {
   const failures: string[] = [];
   const reached = scenario.expect.reached ?? {};
-  const called = [...new Set(run.report.trace.map((entry) => entry.tool))].filter((tool) => metadataFor(tool)?.load === 'deferred');
+  // A macro row is deferred by construction, and the static metadata does not list generated rows, so it is counted by its name.
+  const called = [...new Set(run.report.trace.map((entry) => entry.tool))].filter((tool) => metadataFor(tool)?.load === 'deferred' || isMacroName(tool));
   for (const tool of called) {
     const how = reached[tool];
     if (how === undefined) {

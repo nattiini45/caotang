@@ -13,6 +13,7 @@ import type { ProjectState, RetryableAssetStaging } from '@caotang/store';
 import { uiLocale } from '../i18n/format-locale.js';
 import type { ProjectAssets } from './project-assets.js';
 import type { SessionCoherence } from './session.js';
+import type { MacroReviews } from './macro-reviews.js';
 import type { SkillReviews } from './skill-reviews.js';
 import type { TranscriptionReviewBroker } from './transcription-review.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
@@ -29,6 +30,8 @@ export interface HarnessHost {
   readonly assets: ProjectAssets;
   readonly assetStaging: RetryableAssetStaging;
   readonly skillReviews: SkillReviews;
+  /** The writer's macro reviews. Absent (the no-project home session), no macro is offered — a home session has no project macros anyway. */
+  readonly macroReviews?: MacroReviews;
   readonly transcriptionReviews: TranscriptionReviewBroker;
   readonly pictureVision: () => boolean;
   readonly notify: () => void;
@@ -70,6 +73,8 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
     ports: 'agent',
     // The agent is told only of the skills the writer has read and approved, and the harness checks that on every call.
     skills: { reviewedPin: (name) => host.skillReviews.pinOf(name) },
+    // The same discipline for macros, on the same read-at-each-call rule (extensibility.md §10).
+    ...(host.macroReviews === undefined ? {} : { macros: { reviewedPin: (slug: string) => host.macroReviews?.pinOf(slug) } }),
     asyncPorts: {
       'text.search': search.port,
       ...picturePorts({

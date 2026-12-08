@@ -22,10 +22,10 @@ export const APP_DB_NAME = 'caotang-app';
  * Version 2 adds the editor's history journals (`STORE_HISTORY`); version 3 adds the writer's reviews of a project's skills
  * (`STORE_SKILL_REVIEWS`); version 4 adds the run history of a project's recurring tasks (`STORE_TASK_RUNS`); version 5 adds the
  * writer's consents for tasks that start by themselves (`STORE_TASK_CONSENTS`); version 6 adds the runtime-shaped stores the home
- * agent's no-project conversation uses. Each upgrade only adds stores, so the `kv` records, the journals, the reviews and the histories
- * are untouched by it.
+ * agent's no-project conversation uses; version 7 adds the writer's reviews of a project's macros (`STORE_MACRO_REVIEWS`). Each upgrade
+ * only adds stores, so the `kv` records, the journals, the reviews and the histories are untouched by it.
  */
-const APP_DB_VERSION = 6;
+const APP_DB_VERSION = 7;
 const STORE_KV = 'kv';
 /** Per-document undo journals (history-store.ts), keyed `<projectId>:<docId>`. Per-viewer state: no export, bundle or agent reads it. */
 const STORE_HISTORY = 'editor-history';
@@ -37,6 +37,12 @@ const STORE_HISTORY_META = 'editor-history-meta';
  * export, so a shared project cannot ship its own approval (extensibility.md §10).
  */
 const STORE_SKILL_REVIEWS = 'skill-reviews';
+
+/**
+ * The writer's review of each macro, keyed `<projectId>:<macro slug>` (macro-reviews.ts). Kept here and never in a project, a bundle or an
+ * export, so a shared project cannot ship its own approval (extensibility.md §10).
+ */
+const STORE_MACRO_REVIEWS = 'macro-reviews';
 
 /**
  * When each recurring task of a project last ran on this machine, and its history (task-runs.ts), keyed `<projectId>:<taskId>`. Kept
@@ -100,6 +106,24 @@ export interface SkillReviewDb {
   delete(keys: readonly string[]): Promise<void>;
 }
 
+/** One review: the writer read the macro `name` of project `projectId` as it was when its pin was `pin`, at `reviewedAt` (ISO-8601). */
+export interface MacroReviewRecord {
+  readonly key: string;
+  readonly projectId: string;
+  readonly name: string;
+  readonly pin: string;
+  readonly reviewedAt: string;
+}
+
+/** The writer's macro reviews, in the database's `macro-reviews` store. */
+export interface MacroReviewDb {
+  /** Every review kept for a project. */
+  list(projectId: string): Promise<readonly MacroReviewRecord[]>;
+  put(record: MacroReviewRecord): Promise<void>;
+  /** Removes the reviews kept under these keys. */
+  delete(keys: readonly string[]): Promise<void>;
+}
+
 /** The runs of one recurring task of one project on this machine, newest first and bounded (`withRun` in `@caotang/tasks`). */
 export interface TaskRunRow {
   readonly key: string;
@@ -154,6 +178,8 @@ export interface AppDb {
   readonly history?: HistoryDb;
   /** The writer's skill reviews. Absent on a stand-in that keeps only settings; no skill is then reviewed across a reload. */
   readonly reviews?: SkillReviewDb;
+  /** The writer's macro reviews. Absent on a stand-in that keeps only settings; no macro is then trusted across a reload. */
+  readonly macroReviews?: MacroReviewDb;
   /** The recurring tasks' run history. Absent on a stand-in that keeps only settings; a task is then offered again after a reload. */
   readonly taskRuns?: TaskRunDb;
   /** The recurring tasks' self-start consents. Absent on a stand-in that keeps only settings; no model task then starts by itself. */
@@ -201,6 +227,9 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
       if (!db.objectStoreNames.contains(STORE_HISTORY_META)) db.createObjectStore(STORE_HISTORY_META, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(STORE_SKILL_REVIEWS)) {
         db.createObjectStore(STORE_SKILL_REVIEWS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
+      }
+      if (!db.objectStoreNames.contains(STORE_MACRO_REVIEWS)) {
+        db.createObjectStore(STORE_MACRO_REVIEWS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
       }
       if (!db.objectStoreNames.contains(STORE_TASK_RUNS)) {
         db.createObjectStore(STORE_TASK_RUNS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
@@ -281,6 +310,23 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
             if (keys.length === 0) return;
             const tx = db.transaction(STORE_SKILL_REVIEWS, 'readwrite');
             for (const key of keys) tx.objectStore(STORE_SKILL_REVIEWS).delete(key);
+            await committed(tx);
+          },
+        },
+        macroReviews: {
+          async list(projectId: string): Promise<readonly MacroReviewRecord[]> {
+            const tx = db.transaction(STORE_MACRO_REVIEWS, 'readonly');
+            return requestOf(tx.objectStore(STORE_MACRO_REVIEWS).index('byProject').getAll(projectId) as IDBRequest<MacroReviewRecord[]>, tx);
+          },
+          async put(record: MacroReviewRecord): Promise<void> {
+            const tx = db.transaction(STORE_MACRO_REVIEWS, 'readwrite');
+            tx.objectStore(STORE_MACRO_REVIEWS).put(record);
+            await committed(tx);
+          },
+          async delete(keys: readonly string[]): Promise<void> {
+            if (keys.length === 0) return;
+            const tx = db.transaction(STORE_MACRO_REVIEWS, 'readwrite');
+            for (const key of keys) tx.objectStore(STORE_MACRO_REVIEWS).delete(key);
             await committed(tx);
           },
         },

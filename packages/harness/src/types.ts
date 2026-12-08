@@ -27,6 +27,7 @@ import type {
   CommandRegistry,
   ExecutionOutcome,
   PermissionContext,
+  ProjectMacro,
   Result,
   ToolValue,
 } from '@caotang/bus';
@@ -297,7 +298,21 @@ export interface ProtocolEntry extends EntryBase {
   readonly kind: 'protocol';
 }
 
-export type ToolEntry = NativeEntry | PortEntry | ProtocolEntry;
+/**
+ * A row generated from one macro of the project's manifest (`macro.<slug>`, extensibility.md §10). It carries no implementation of
+ * its own: the runtime expands the macro as it is in the project when the call comes, and runs the plan through the same machinery
+ * `executePlan` uses, so the steps are preflighted, gated, grouped and logged exactly as a submitted plan's are. The row is how the
+ * macro is listed, searched, loaded and gated — never a second declaration path.
+ */
+export interface MacroEntry extends EntryBase, ResultDeclaration {
+  readonly kind: 'macro';
+  /** The macro the row was generated from. Execution re-reads the project's macro by slug: this copy is the row's listing face. */
+  readonly macro: ProjectMacro;
+  /** The review pin of the macro as generated (`macroPin`). A call is answered only while the writer's review is of exactly this pin. */
+  readonly pin: string;
+}
+
+export type ToolEntry = NativeEntry | PortEntry | ProtocolEntry | MacroEntry;
 
 /** How the caller names a turn: its id, where it came from, and what the user has approved. */
 export interface TurnContext {

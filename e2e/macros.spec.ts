@@ -151,3 +151,72 @@ ${request.tool}`).not.toMatch(/macro|Revise a scene/i);
   expect(rows).toHaveLength(1);
   expect(rows.every((row) => row.issuedBy === 'user')).toBe(true);
 });
+
+test('a macro the writer has not reviewed waits for the review, and approving it in the panel is what lets the agent run it', async ({ page }) => {
+  await saveAsMacro(page);
+  await openMacros(page);
+  const row = page.getByTestId('macro-row');
+  // Saving is the writer's own act: the macro is approved as it is saved, and no review is offered.
+  await expect(row).toContainText('Approved. The agent can run this macro.');
+  await expect(row.getByTestId('macro-review-open')).toHaveCount(0);
+
+  // A macro that arrives another way — a shared project, a hand-edited file — carries no review. The review store is
+  // this browser's own, so the test clears it the way a fresh browser would see the project.
+  await page.evaluate(async () => {
+    const dbs = await indexedDB.databases();
+    for (const info of dbs) {
+      if (!info.name?.includes('caotang-app')) continue;
+      await new Promise<void>((resolve) => {
+        const open = indexedDB.open(info.name!);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains('macro-reviews')) {
+            db.close();
+            resolve();
+            return;
+          }
+          const tx = db.transaction('macro-reviews', 'readwrite');
+          tx.objectStore('macro-reviews').clear();
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      });
+    }
+  });
+  await page.reload();
+  const projectRow = page.getByRole('listitem').filter({ hasText: 'Sample manuscript' });
+  await expect(projectRow).toBeVisible({ timeout: 20_000 });
+  await projectRow.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible({ timeout: 20_000 });
+  await openMacros(page);
+
+  // Unreviewed: the panel says the agent cannot see it, and offers the review.
+  await expect(row).toContainText('The agent cannot see this macro yet.');
+  await expect(row).not.toContainText('Approved. The agent can run this macro.');
+  await row.getByTestId('macro-review-open').click();
+
+  // The review shows everything the macro is, exactly as stored.
+  const review = page.getByTestId('macro-review');
+  await expect(review).toBeVisible();
+  const json = await review.getByTestId('macro-review-json').textContent();
+  expect(json).toContain('revise-a-scene');
+  expect(json).toContain('meta.set');
+  expect(json).toContain('notes.append');
+  expect(json).toContain('Checked the tide.');
+
+  // Approving is what lets the agent run it, and the row says so from then on.
+  await review.getByTestId('macro-approve').click();
+  await expect(page.getByRole('status').filter({ hasText: 'The agent can run it now.' })).toBeVisible();
+  await expect(row).toContainText('Approved. The agent can run this macro.');
+  await expect(row.getByTestId('macro-review-open')).toHaveCount(0);
+
+  // The approval survives a reload: it is kept, not derived again.
+  await page.reload();
+  await expect(projectRow).toBeVisible({ timeout: 20_000 });
+  await projectRow.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible({ timeout: 20_000 });
+  await openMacros(page);
+  await expect(row).toContainText('Approved. The agent can run this macro.');
+});

@@ -74,6 +74,7 @@ import {
   type ExecutionOutcome,
   type HookNote,
   type PermissionContext,
+  type ProjectMacro,
   type Result,
   type UndoStore,
   type ViewState,
@@ -129,6 +130,8 @@ import { NO_SERVERS, toolSearchPort } from './tools/search.js';
 import { sessionHistoryPort } from './tools/session-history.js';
 import { textSearchPort } from './tools/text-search.js';
 import { createSkillLoads, isWriterInvocable, skillLoadData, skillLoadPort, skillReadPort, skillResourcePaths, skillStatesOf, skillToolRefusal, type LoadedSkill, type SkillsOption } from './tools/skills.js';
+import { checkMacro, expandMacro, macroEntry, macroPin, type MacrosOption } from './macro.js';
+import { isMacroName } from './metadata.js';
 import { storyboardPorts } from './tools/storyboard.js';
 import { stageTimelineEdit, type TimelineProposal } from './tools/timeline-edit.js';
 import { stageTranscriptionPlan, transcriptionPort, type PictureTranscriptionHost, type PictureTranscriptionPlan } from './tools/transcription.js';
@@ -155,6 +158,7 @@ import type {
   CallParams,
   HallNameSource,
   CommandDone,
+  MacroEntry,
   NativeEntry,
   PortContext,
   PortEntry,
@@ -239,6 +243,11 @@ export interface HarnessOptions {
    * server, `skill.load` is refused as not wired and no skill is mentioned.
    */
   readonly skills?: SkillsOption;
+  /**
+   * What the app tells the harness about macros: which review it holds for one, if any. The harness reads everything else from the
+   * project. Absent, no macro is ever offered or callable — the same failing-closed as a skill with no review source.
+   */
+  readonly macros?: MacrosOption;
   /**
    * The undo store and the activity log of a host that makes them before the harness exists (the desktop loads the harness after
    * the project is open). Both are given or neither is: the host's undo store replays through its own bus, so the harness registers
@@ -460,7 +469,7 @@ function completeRegistry(
 }
 
 interface Prepared {
-  readonly entry: NativeEntry | PortEntry;
+  readonly entry: NativeEntry | PortEntry | MacroEntry;
   readonly params: CallParams;
   /** Present for a native tool: the commands it will dispatch, already validated. */
   readonly prepared?: PreparedCall;
@@ -753,6 +762,13 @@ export function createHarness(options: HarnessOptions): Harness {
   const skillLoads = createSkillLoads();
   const skillSource = options.skills;
   const skillStates = (): readonly SkillState[] => (skillSource === undefined ? [] : skillStatesOf(state, skillSource));
+  const macroSource = options.macros;
+  /** The project's macro of `slug` as it is now, and whether the writer's review is of exactly these bytes. Read at each use. */
+  const liveMacro = (slug: string): ProjectMacro | undefined => state.manifest.macros?.find((macro) => macro.slug === slug);
+  const macroTrusted = (slug: string): boolean => {
+    const live = liveMacro(slug);
+    return live !== undefined && macroSource !== undefined && macroSource.reviewedPin(slug) === macroPin(live);
+  };
   const SKILL_LOAD_CAP = capOf('skill.load');
   let writerSkill: { readonly name: string; readonly pin: string; readonly body: string } | undefined;
   const knownSkillTools = (): ReadonlySet<string> => new Set([...TOOL_METADATA.filter((tool) => tool.name !== 'agent.plan').map((tool) => tool.name), ...index().tools.map((tool) => tool.qualifiedName)]);
@@ -1021,7 +1037,20 @@ export function createHarness(options: HarnessOptions): Harness {
    * preflight, so the two cannot disagree about what a tool accepts.
    */
   function prepareCall(name: string, raw: unknown, writes: boolean = true, proposal?: unknown): Result<Prepared, CommandError> {
-    const entry = entries.get(name as ToolName);
+    let entry = entries.get(name as ToolName);
+    // A macro row is generated from the project's manifest as it is now, never kept: a macro the writer has not reviewed as it is —
+    // unknown, edited since the review, or dropped — answers exactly what a tool that does not exist answers (extensibility.md §10).
+    if (entry === undefined && isMacroName(name)) {
+      const slug = name.slice('macro.'.length);
+      const live = liveMacro(slug);
+      if (live !== undefined && macroTrusted(slug)) {
+        entry = macroEntry(live);
+        if (entry === undefined) {
+          const why = checkMacro(live);
+          if (!why.ok) return failure(why.error) as Result<Prepared, CommandError>;
+        }
+      }
+    }
     if (entry === undefined && isHookCommand(name)) return failure(hooksAreTheWriters(name)) as Result<Prepared, CommandError>;
     if (entry === undefined) {
       return failure(
@@ -1047,6 +1076,8 @@ export function createHarness(options: HarnessOptions): Harness {
       if (ports[entry.port] === undefined && asyncPorts[entry.port] === undefined) return failure(notWired(name)) as Result<Prepared, CommandError>;
       return ok({ entry, params: params.value });
     }
+    // A macro has no `prepare` of its own: expansion re-checks every step against its tool at run time (`expandMacro`).
+    if (entry.kind === 'macro') return ok({ entry, params: params.value });
     const withheld = withheldFor(name);
     const prepared = entry.prepare(params.value, {
       state,
@@ -1227,7 +1258,73 @@ export function createHarness(options: HarnessOptions): Harness {
       const held = portStateRefusal(prep.value, call.proposal);
       return held === undefined ? prep : err(held);
     }
+    if (prep.value.entry.kind === 'macro') return prep;
     return prep.value.prepared === undefined ? err(notWired(call.name)) : prep;
+  }
+
+  /**
+   * A macro call: the macro expands, and the plan runs through the same `runPlan` a submitted plan does, so the steps are
+   * preflighted, ruled, hooked, grouped and logged exactly as if the plan had been submitted directly (extensibility.md §10).
+   * The macro's own gate already answered for the whole (its risk is the steps' maximum): the steps run with the plan's
+   * approval, as `runPlan` gives them.
+   */
+  function runMacroCall(call: ToolCall, turn: TurnContext, entry: MacroEntry, params: CallParams): { outcome: ToolOutcome; applied: boolean } {
+    const expanded = expandMacro(entry.macro, params);
+    if (!expanded.ok) return { outcome: failure(expanded.error) as ToolOutcome, applied: false };
+    const outcome = runPlan(
+      expanded.value,
+      { turnId: turn.turnId, callId: `${call.callId}:plan`, ...(turn.source === undefined ? {} : { source: turn.source }) },
+      host,
+      { ...(turn.signal === undefined ? {} : { signal: turn.signal }) },
+    );
+    return settleMacro(call, entry, outcome);
+  }
+
+  /** A macro run's answer: the applied plan's value, or the refusal with what ran before it named, as a port's refusal does. */
+  function settleMacro(call: ToolCall, entry: MacroEntry, outcome: PlanOutcome): { outcome: ToolOutcome; applied: boolean } {
+    const name = entry.macro.name;
+    if (outcome.status === 'refused') {
+      const first = outcome.preflight.steps.find((step) => step.status === 'refused' && step.error !== undefined)?.error;
+      return {
+        outcome: failure(
+          first ?? invalidParams(`The macro “${name}” cannot run: its steps did not pass the preflight`, 'edit the macro, or run its steps one at a time to see which refuses', 'steps'),
+        ) as ToolOutcome,
+        applied: false,
+      };
+    }
+    if (outcome.status === 'applied') {
+      const value: ToolValue = {
+        data: {
+          status: 'applied',
+          steps: outcome.steps.map((step) => ({ tool: step.tool, expect: step.expect, summary: step.value.summary })),
+        },
+        summary:
+          outcome.steps.length === 1
+            ? `The macro “${name}” ran: its step applied.`
+            : `The macro “${name}” ran: its ${outcome.steps.length} steps applied.`,
+        affected: outcome.steps.flatMap((step) => step.value.affected),
+        ...(outcome.undoGroupId === undefined ? {} : { undoGroupId: outcome.undoGroupId }),
+      };
+      const measured = entry.meta.risk === 'read' && outcome.undoGroupId === undefined ? withinCap(entry.meta, ok(value) as ToolOutcome) : (ok(value) as ToolOutcome);
+      return { outcome: measured, applied: outcome.undoGroupId !== undefined };
+    }
+    if (outcome.status === 'stopped') {
+      return {
+        outcome: failure(
+          refusal('internal', `The macro “${name}” was stopped before step ${outcome.stoppedAt + 1}: ${outcome.completed.length} of its steps ran and are in place${outcome.undoGroupId === undefined ? '' : `, registered for undo as ${outcome.undoGroupId}`}.`, {
+            target: call.name,
+            correctiveHint: 'inspect the project before retrying: the steps that ran are not run twice, but they are not undone either',
+          }),
+        ) as ToolOutcome,
+        applied: outcome.undoGroupId !== undefined,
+      };
+    }
+    // A failed step: the macro's answer is the step's own refusal. What ran before it is in place, and the caller is told
+    // so by the error's undo group, as a plan run's failure already carries it.
+    return {
+      outcome: failure(outcome.error) as ToolOutcome,
+      applied: outcome.undoGroupId !== undefined,
+    };
   }
 
   function runPreparedSync(call: ToolCall, turn: TurnContext, { entry, params, prepared }: Prepared): { outcome: ToolOutcome; applied: boolean } {
@@ -1237,6 +1334,7 @@ export function createHarness(options: HarnessOptions): Harness {
         ? { outcome: failure(notWired(call.name)) as ToolOutcome, applied: false }
         : runPort(call, turn, entry, params, port);
     }
+    if (entry.kind === 'macro') return runMacroCall(call, turn, entry, params);
     if (prepared === undefined) return { outcome: failure(notWired(call.name)) as ToolOutcome, applied: false };
     if (prepared.commands.length === 0) {
       return { outcome: withinCap(entry.meta, prepared.finish([])), applied: false };
@@ -1323,7 +1421,8 @@ export function createHarness(options: HarnessOptions): Harness {
   }
 
   const host: PlanHost = {
-    known: (tool) => entries.has(tool as ToolName),
+    // A trusted macro is a tool the plan may name, exactly as the call path derives it; an unreviewed one is as unknown as a name that is no tool.
+    known: (tool) => entries.has(tool as ToolName) || (isMacroName(tool) && macroTrusted(tool.slice('macro.'.length))),
     check: (tool, params, proposal, turnId) => {
       const restricted = turnId === undefined ? undefined : skillToolRefusal(skillLoads, turnId, tool);
       if (restricted !== undefined) return failure(restricted);
@@ -1398,6 +1497,29 @@ export function createHarness(options: HarnessOptions): Harness {
   }
 
   function listTools(): readonly ToolListing[] {
+    const base = baseTools();
+    const generated = macroListRows();
+    return generated.length === 0 ? base : [...base, ...generated];
+  }
+
+  /**
+   * The macro rows the writer's reviews cover, generated from the manifest as it is now (extensibility.md §10). Read fresh on
+   * every listing: a macro saved, edited or reviewed since the last read is listed as it is, and one whose review no longer
+   * covers its bytes is not listed at all — its description is model-facing text, so an unreviewed macro is never named to the planner.
+   */
+  function macroListRows(): readonly ToolListing[] {
+    if (macroSource === undefined) return [];
+    const rows: ToolListing[] = [];
+    for (const macro of state.manifest.macros ?? []) {
+      if (!macroTrusted(macro.slug)) continue;
+      const entry = macroEntry(macro);
+      if (entry === undefined) continue;
+      rows.push({ ...entry.meta, callable: true, wired: true, async: false, schema: entry.schema, resultSchema: entry.resultSchema });
+    }
+    return rows;
+  }
+
+  function baseTools(): readonly ToolListing[] {
     if (cachedTools !== undefined) return cachedTools;
     const metadata = new Map([...entries.values()].map((entry) => [entry.meta.name, entry.meta]));
     const rows: ToolListing[] = [];
@@ -1829,7 +1951,7 @@ export function createHarness(options: HarnessOptions): Harness {
   const externalMayCall = (risk: ToolRisk): boolean => risk === 'read' || (risk === 'write-auto' && externalWrites);
 
   const external: ExternalHarness = {
-    tools: () => listTools().filter((tool) => tool.name !== 'session.history' && tool.callable && externalMayCall(tool.risk)),
+    tools: () => listTools().filter((tool) => tool.name !== 'session.history' && !isMacroName(tool.name) && tool.callable && externalMayCall(tool.risk)),
     // An external caller cannot stage a proposal: only the agent loop may, so it is dropped here, before any port sees it.
     call: (call, turn) => callTool({ name: call.name, callId: call.callId, params: call.params }, { turnId: turn.turnId, source: 'mcp' }),
     endTurn: (turnId) => clearTurn(externalTurnId(turnId)),

@@ -4,7 +4,7 @@
  * step written out, and one undo takes the whole run back. The panel lists, runs, edits and deletes macros; a macro is made from a finished
  * plan card with "Save as macro…" in the agent panel. Nothing here lets the agent run, change or see a macro.
  *
- * It speaks of "macros", "steps" and "values". What a macro is stored as, and how it is checked, are in the docs.
+ * It speaks of "macros", "steps", "values" and "approve". What a macro is stored as, how it is checked, and how the approval is kept are in the docs.
  */
 /* lingui-set comment="Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts." */
 
@@ -14,6 +14,8 @@ import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 
 import { MACRO_DESCRIPTION_MAX, MACRO_NAME_MAX, MACRO_SLUG_MAX, isMacroSlug, placeholdersOf, type MacroDraft, type MacroStep, type ProjectMacro } from '@caotang/bus';
+
+import { macroPin } from '@caotang/harness';
 
 import { agentFor } from '../app/agent-registry.js';
 import { fieldsOf, macroRows, riskWord, slugFromName, stepLines, valuesOf, type MacroField, type MacroRow } from '../app/macro-model.js';
@@ -29,7 +31,7 @@ export interface MacrosPanelProps {
   readonly onRan?: () => void;
 }
 
-type View = { readonly kind: 'list' } | { readonly kind: 'run'; readonly id: string } | { readonly kind: 'edit'; readonly id: string };
+type View = { readonly kind: 'list' } | { readonly kind: 'run'; readonly id: string } | { readonly kind: 'edit'; readonly id: string } | { readonly kind: 'review'; readonly id: string };
 
 export function MacrosPanel({ session, onRan }: MacrosPanelProps): ReactNode {
   useLingui();
@@ -37,9 +39,10 @@ export function MacrosPanel({ session, onRan }: MacrosPanelProps): ReactNode {
     <section className="settings-section macros" aria-labelledby="settings-macros" data-testid="macros-panel">
       <h3 id="settings-macros"><Trans>Macros</Trans></h3>
       <p className="settings-note">
-        <Trans>A macro is a sequence of steps you save and run yourself, with some values left to fill in. Running one shows a card with every step written
-        out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent cannot see, run or change
-        your macros. To make one, finish a plan in the agent panel and choose “Save as macro…” under it.</Trans>
+        <Trans>A macro is a sequence of steps you save, with some values left to fill in. Running one shows a card with every step written
+        out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent can run a macro
+        too — but only after you have read it here and approved it, and never change one. A macro that came with a shared project waits for
+        your review; one you save yourself is approved by the saving. To make one, finish a plan in the agent panel and choose “Save as macro…” under it.</Trans>
       </p>
       {session === null ? <p className="settings-note"><Trans>Open a project to see its macros.</Trans></p> : <MacroList session={session} onRan={onRan} />}
     </section>
@@ -66,6 +69,9 @@ function MacroList({ session, onRan }: { session: ProjectSession; onRan?: (() =>
   if (view.kind === 'edit' && current !== undefined) {
     return <EditForm session={session} macro={current.macro} onBack={() => setView({ kind: 'list' })} />;
   }
+  if (view.kind === 'review' && current !== undefined) {
+    return <ReviewMacro session={session} macro={current.macro} onBack={() => setView({ kind: 'list' })} />;
+  }
 
   if (rows.length === 0) return <p className="macros-empty"><Trans>This project has no macros yet.</Trans></p>;
   return (
@@ -84,10 +90,22 @@ function MacroList({ session, onRan }: { session: ProjectSession; onRan?: (() =>
           ) : (
             <p className="macros-risk">{riskWord(row.risk ?? 'read')}</p>
           )}
+          {session.macroTrusted(row.macro) ? (
+            <p className="macros-trusted"><Trans>Approved. The agent can run this macro.</Trans></p>
+          ) : (
+            <p className="macros-untrusted" role="note">
+              <Trans>The agent cannot see this macro yet. Read it and approve it, and the agent can run it from then on.</Trans>
+            </p>
+          )}
           <div className="project-dialog-row">
             <button type="button" className="button is-primary" disabled={row.problem !== null} onClick={() => setView({ kind: 'run', id: row.macro.id })}>
               <Trans>Run…</Trans><span className="visually-hidden"> {row.macro.name}</span>
             </button>
+            {session.macroTrusted(row.macro) ? null : (
+              <button type="button" className="button" data-testid="macro-review-open" onClick={() => setView({ kind: 'review', id: row.macro.id })}>
+                <Trans>Review macro…</Trans><span className="visually-hidden"> {row.macro.name}</span>
+              </button>
+            )}
             <button type="button" className="button" onClick={() => setView({ kind: 'edit', id: row.macro.id })}>
               <Trans>Edit</Trans><span className="visually-hidden"> {row.macro.name}</span>
             </button>
@@ -197,6 +215,46 @@ function RunForm({ session, row, onBack, onRan }: { session: ProjectSession; row
       <div className="project-dialog-row">
         <button type="button" className="button is-primary" disabled={!('lines' in preview)} onClick={run}>
           <Trans>Show the card</Trans>
+        </button>
+        <button type="button" className="button" onClick={onBack}>
+          <Trans>Back</Trans>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Review: everything the macro is, as plain JSON, and the approval of exactly those bytes
+ * ------------------------------------------------------------------ */
+
+function ReviewMacro({ session, macro, onBack }: { session: ProjectSession; macro: ProjectMacro; onBack: () => void }): ReactNode {
+  useLingui();
+  const report = useReport();
+  const json = JSON.stringify(macro, null, 2);
+
+  const approve = async (): Promise<void> => {
+    const done = await session.approveMacro(macro.slug, macroPin(macro));
+    if (!done) {
+      report({ text: t`This macro changed since you opened the review. Read the new version before you approve it.`, tone: 'error' });
+      onBack();
+      return;
+    }
+    report({ text: t`Approved “${{ name: macro.name }}”. The agent can run it now.`, tone: 'info' });
+    onBack();
+  };
+
+  return (
+    <div className="macros-review" data-testid="macro-review">
+      <h4><Trans>Read “{{ name: macro.name }}”</Trans></h4>
+      <p className="settings-note">
+        <Trans>This is everything the macro is, exactly as it is stored: what it tells the agent it does, and every step it runs.
+        The agent can run it once you approve it. If it changes in any way after that — here, or in the project file — it is unreviewed again until you read the new version.</Trans>
+      </p>
+      <pre className="macros-review-json" data-testid="macro-review-json">{json}</pre>
+      <div className="project-dialog-row">
+        <button type="button" className="button is-primary" data-testid="macro-approve" onClick={() => void approve()}>
+          <Trans>Approve for the agent</Trans><span className="visually-hidden"> {macro.name}</span>
         </button>
         <button type="button" className="button" onClick={onBack}>
           <Trans>Back</Trans>
