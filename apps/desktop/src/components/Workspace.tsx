@@ -299,9 +299,9 @@ export function Workspace({
   // A citation chip's navigation (sources-and-evidence.md §5.2): the shelf opens at the passage's page and the centre
   // switches so the writer lands in the reader. Each activation is a fresh object, so a repeat of the same citation
   // still navigates — the shelf and the reader both answer a request by identity, never by a serial.
-  const [shelfPassage, setShelfPassage] = useState<{ readonly sourceId: string; readonly page: number } | null>(null);
-  const openCitation = (citation: { readonly sourceId: string; readonly page: number }): void => {
-    setShelfPassage({ ...citation });
+  const [shelfPassage, setShelfPassage] = useState<{ readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number } } | null>(null);
+  const openCitation = ({ sourceId, page, start, end }: { readonly sourceId: string; readonly page: number; readonly start: number; readonly end: number }): void => {
+    setShelfPassage({ sourceId, page, span: { from: start, to: end } });
     setCenter('sources');
   };
   const [settingsSection, setSettingsSection] = useModalValue<SettingsSection>('settings');
