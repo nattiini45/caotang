@@ -27,6 +27,7 @@ import type {
   CommandRegistry,
   ExecutionOutcome,
   PermissionContext,
+  ProjectMacro,
   Result,
   ToolValue,
 } from '@caotang/bus';
@@ -306,7 +307,7 @@ export interface ProtocolEntry extends EntryBase {
 export interface MacroEntry extends EntryBase, ResultDeclaration {
   readonly kind: 'macro';
   /** The macro the row was generated from. Execution re-reads the project's macro by slug: this copy is the row's listing face. */
-  readonly macro: import('@caotang/bus').ProjectMacro;
+  readonly macro: ProjectMacro;
   /** The review pin of the macro as generated (`macroPin`). A call is answered only while the writer's review is of exactly this pin. */
   readonly pin: string;
 }
