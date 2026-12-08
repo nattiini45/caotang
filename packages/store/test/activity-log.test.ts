@@ -700,6 +700,16 @@ const CASES: readonly Case[] = [
     digestMentions: 'deleted the source "Crossing notes"',
     source: true,
   },
+  {
+    name: 'source.reanchor',
+    params: {
+      annotationId: 'h_5T4RW9KZB2',
+      anchor: { address: { page: 0 }, from: 12, to: 17, exact: 'ferry', prefix: 'The ', suffix: ' came', sourceSha: 'a'.repeat(64), textSha: 'b'.repeat(64) },
+    },
+    titles: [],
+    digestMentions: 're-anchored a source annotation',
+    source: true,
+  },
 ];
 
 describe('§8 — the activity row for every shipped store apply', () => {
@@ -813,7 +823,15 @@ describe('§8 — the activity row for every shipped store apply', () => {
             addedAt: OPENED.toISOString(),
             updatedAt: OPENED.toISOString(),
           }],
-          annotations: [],
+          annotations: [{
+            id: 'h_5T4RW9KZB2',
+            sourceId: SOURCE_ID,
+            kind: 'highlight',
+            anchor: { address: { page: 0 }, from: 4, to: 9, exact: 'ferry', prefix: 'The ', suffix: ' came', sourceSha: 'a'.repeat(64), textSha: 'b'.repeat(64) },
+            origin: 'writer',
+            createdAt: OPENED.toISOString(),
+            updatedAt: OPENED.toISOString(),
+          }],
         };
       }
       if (testCase.comic === true) {

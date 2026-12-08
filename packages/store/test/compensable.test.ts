@@ -860,7 +860,8 @@ describe('the registration refusal is never reached, because the captures are co
     // The timeline batch and the calendar setting are compensable and need no port: 51 + 2 = 53.
     // The eight picture commands that touch only the manifest beyond `asset.setMeta` need no port: 53 + 8 = 61. The seven comic commands make 68. The publish field patch `binder.setPublish` adds one more: 69.
     // The two hall commands apply without a port: 69 + 2 = 71. The four source metadata commands add four: 75.
-    expect(implemented).toHaveLength(75);
+    // The re-anchoring adds one more of the store's own: 76.
+    expect(implemented).toHaveLength(76);
   });
 
   it('the sink is not consulted for notes, and a notes undo needs no store', () => {

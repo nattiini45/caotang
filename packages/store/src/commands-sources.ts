@@ -6,6 +6,7 @@ import {
   type CommandApply,
   type SourceAnnotateParams,
   type SourceDeleteParams,
+  type SourceReanchorParams,
   type SourceRenameParams,
   type SourceSetMetaParams,
 } from '@caotang/bus';
@@ -174,18 +175,37 @@ export function sourceDeleteApply(): SourceApply<SourceDeleteParams> {
   };
 }
 
+export function sourceReanchorApply(options: { clock: CommandClock }): SourceApply<SourceReanchorParams> {
+  return (state, params, context) => {
+    const shelf = shelfOf(state);
+    const valid = sourceValidationCommands.sourceReanchor.validate(params, state);
+    if (!valid.ok) throw new ApplyRefusal(valid.error);
+    params = valid.value;
+    const before = cloneShelf(shelf);
+    const stamp = new Date(options.clock.now()).toISOString();
+    const next = cloneShelf(shelf);
+    const index = next.annotations.findIndex((annotation) => annotation.id === params.annotationId);
+    next.annotations[index] = { ...next.annotations[index]!, anchor: params.anchor, updatedAt: stamp };
+    state.sources = next;
+    compensateShelf(context, 'restore the source anchor', state, before);
+    context.report({ affected: [], summary: context.issuedBy === 'agent' ? 'the agent’s re-anchoring of a source annotation' : 're-anchored a source annotation' });
+    return { annotationId: params.annotationId };
+  };
+}
+
 /** Apply one source command through the lazy module, keeping the startup registration a single dynamic-import seam. */
-export function apply(name: 'source.annotate' | 'source.rename' | 'source.setMeta' | 'source.delete', clock: CommandClock, state: ProjectState, params: unknown, context: ApplyContext): unknown {
+export function apply(name: 'source.annotate' | 'source.rename' | 'source.setMeta' | 'source.delete' | 'source.reanchor', clock: CommandClock, state: ProjectState, params: unknown, context: ApplyContext): unknown {
   return sourceApplyFactories({ clock })[name](state, params as never, context);
 }
 
 /** The lazy applies by command name, so startup registration carries one lookup instead of two copies of the import seam. */
-export function sourceApplyFactories(options: { clock: CommandClock }): Record<'source.annotate' | 'source.rename' | 'source.setMeta' | 'source.delete', CommandApply> {
+export function sourceApplyFactories(options: { clock: CommandClock }): Record<'source.annotate' | 'source.rename' | 'source.setMeta' | 'source.delete' | 'source.reanchor', CommandApply> {
   return {
     'source.annotate': narrow(sourceAnnotateApply(options)),
     'source.rename': narrow(sourceRenameApply(options)),
     'source.setMeta': narrow(sourceSetMetaApply(options)),
     'source.delete': narrow(sourceDeleteApply()),
+    'source.reanchor': narrow(sourceReanchorApply(options)),
   };
 }
 

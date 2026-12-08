@@ -176,7 +176,7 @@ test('a turn that cited nothing on the shelf says so', async ({ page }) => {
  * because projections are immutable through the app. The change is invisible to the open page, so the journey
  * reloads before it checks what the citation shows.
  */
-async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt' | 'duplicate'): Promise<void> {
+async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt' | 'duplicate' | 'shift'): Promise<void> {
   await page.evaluate(async (mode) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('caotang');
@@ -199,9 +199,11 @@ async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt' | 'duplica
         const projection = JSON.parse(new TextDecoder().decode(row.bytes)) as { pages: { lines: string[] }[] };
         const first = projection.pages[0];
         if (first === undefined) throw new Error('projection carries no page');
-        first.lines = mode === 'duplicate'
+        first.lines = mode === 'duplicate' || mode === 'shift'
           ? ['first line one', 'first line two', 'first line three']
           : first.lines.map((line) => line.replace('first line', 'first liNe'));
+        // 'shift' moves every later occurrence one character along, so a settled anchor drifts while the quote still occurs three times.
+        if (mode === 'shift') first.lines = first.lines.map((line, index) => (index === 0 ? `x${line}` : line));
         row.bytes = new TextEncoder().encode(JSON.stringify(projection));
         store.put(row);
       }
@@ -359,6 +361,45 @@ test('an ambiguous citation opens the evidence picker, and choosing an occurrenc
   await reopenProject(page, 'Ambiguous Citation Book');
   const again = page.getByTestId('agent-panel').locator('.agent-turn').last();
   await expect(again.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+
+  // A re-extraction's worth of drift later, the settled anchor no longer verifies and the quote still occurs three times,
+  // so the chip reads ambiguous again. Choosing once more re-points the same annotation (§5.5): exactly one citation
+  // annotation of the quote exists afterwards, not a graveyard of drifted copies.
+  await editProjectionRow(page, 'shift');
+  await reopenProject(page, 'Ambiguous Citation Book');
+  const driftedAgain = page.getByTestId('agent-panel').locator('.agent-turn').last();
+  const chipAgain = driftedAgain.getByTestId('citation-chip-c_1');
+  await expect(chipAgain).toHaveText('[1] ⚠ ambiguous', { timeout: 30000 });
+  await chipAgain.click();
+  const pickerAgain = page.getByTestId('citation-evidence-picker');
+  await expect(pickerAgain).toBeVisible();
+  await pickerAgain.locator('[role="option"][tabindex="0"]').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(pickerAgain).toBeHidden();
+  await expect(chipAgain).toHaveText('[1]', { timeout: 15000 });
+  const citationAnnotations = await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('caotang');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = database.transaction('sourceArtifacts', 'readonly');
+      const rows = await new Promise<{ path: string; bytes: Uint8Array }[]>((resolve, reject) => {
+        const request = tx.objectStore('sourceArtifacts').getAll() as IDBRequest<{ path: string; bytes: Uint8Array }[]>;
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const shelf = rows.find((candidate) => candidate.path.endsWith('sources.json'));
+      if (shelf === undefined) throw new Error('no shelf row in the store');
+      const data = JSON.parse(new TextDecoder().decode(shelf.bytes)) as { annotations: { kind: string }[] };
+      return data.annotations.filter((annotation) => annotation.kind === 'citation').length;
+    } finally {
+      database.close();
+    }
+  });
+  expect(citationAnnotations).toBe(1);
 });
 
 test('the Modern transcript keeps an ambiguous chip still while its card opens, so the first click lands', async ({ page }) => {

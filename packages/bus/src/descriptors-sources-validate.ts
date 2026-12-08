@@ -4,7 +4,7 @@ import { CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import type { CommandDescriptor, ValidationSnapshot } from './command.js';
 import { invalid, isRecord, limitExceeded, notFound, requireDeclaredParams, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
-import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
+import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 const SOURCE_HINT = 'choose a source from the shelf';
 const ANNOTATION_HINT = 'choose an annotation from the inspector';
@@ -301,4 +301,29 @@ const sourceRetext: CommandDescriptor<SourceRetextParams> = {
   },
 };
 
-export const sourceValidationCommands = { sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext } as const;
+
+const sourceReanchor: CommandDescriptor<SourceReanchorParams> = {
+  mutates: 'project',
+  // Re-pointing an anchor rewrites what a highlight or citation means, so an agent needs the writer's confirmation (§5.5).
+  agentRisk: 'write-confirm',
+  undo: 'compensable',
+  validate: (params, snapshot): Result<SourceReanchorParams, CommandError> => {
+    const p = requireDeclaredParams('source.reanchor', params);
+    if (!p.ok) return p;
+    const annotationId = idParam(p.value, 'annotationId');
+    if (!annotationId.ok) return annotationId;
+    if (!ANNOTATION_ID_PATTERN.test(annotationId.value)) return invalid(`params.annotationId "${annotationId.value}" is not an annotation id`, ANNOTATION_HINT, 'annotationId');
+    const annotation = sourcesOf(snapshot).annotations.find((candidate) => candidate.id === annotationId.value);
+    if (annotation === undefined) return noAnnotation(annotationId.value);
+    const source = sourcesOf(snapshot).sources.find((candidate) => candidate.id === annotation.sourceId);
+    if (source === undefined) return invalid('the source the annotation belongs to is no longer on the shelf', ANCHOR_HINT, 'anchor');
+    if (source.text === undefined) return invalid(`the source "${source.title}" has no selectable text, so the annotation cannot be re-anchored`, 'choose a source with a reading projection', 'anchor');
+    if (!validAnchor(p.value['anchor'])) return invalid('params.anchor is not a complete passage anchor', ANCHOR_HINT, 'anchor');
+    const anchor = p.value['anchor'];
+    if (source.sha256 !== undefined && anchor.sourceSha !== source.sha256) return invalid('params.anchor does not belong to the source’s saved bytes', ANCHOR_HINT, 'anchor');
+    if (anchor.textSha !== source.text.sha256) return invalid('params.anchor does not belong to the source’s reading projection', ANCHOR_HINT, 'anchor');
+    return ok({ annotationId: annotationId.value, anchor });
+  },
+};
+
+export const sourceValidationCommands = { sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext, sourceReanchor } as const;

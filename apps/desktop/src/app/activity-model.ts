@@ -109,6 +109,7 @@ export const COMMAND_TITLES: Readonly<Record<CommandName, MessageDescriptor>> = 
   'source.setMeta': msg`Source details changed`,
   'source.delete': msg`Source deleted`,
   'source.retext': msg`Source text re-extracted`,
+  'source.reanchor': msg`Source passage re-anchored`,
   'asset.sweep': msg`Unneeded picture files removed`,
   'asset.relink': msg`Picture file renamed`,
   'asset.storeWorkingCopies': msg`Working copies stored`,
