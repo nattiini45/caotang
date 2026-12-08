@@ -442,6 +442,11 @@ msgstr ""
 msgid "Added {count}: {names}."
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Added: {paths}"
+msgstr ""
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/ProjectServer.tsx
@@ -519,6 +524,11 @@ msgstr ""
 msgid "An after hook can warn you, but it cannot stop or undo the tool action."
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "An extension is a bundle of instructions — skills, and the names of MCP servers it suggests — that you install here, once, for every project. Nothing in a bundle runs by itself, and the agent can never install, turn on or remove one: those clicks exist only here. You read the whole bundle before anything is installed, and an update waits for the same reading. A bundle’s author is never verified; treat its text as instructions you chose, not as software you trust."
+msgstr ""
+
 #: apps/desktop/src/components/ProjectServer.tsx
 msgid "Another program is already using this folder, such as an MCP server you started yourself. Stop it, then start this one."
 msgstr ""
@@ -542,6 +552,16 @@ msgstr ""
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "Approve for the agent"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Approve the install"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Approve the update"
 msgstr ""
 
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
@@ -588,6 +608,11 @@ msgstr ""
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Asks first"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Asks for: {permissions}"
 msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
@@ -682,6 +707,7 @@ msgstr ""
 msgid "Cache writes"
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, name, provider, total
@@ -690,6 +716,7 @@ msgstr ""
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #. Private Background model hook settings.
 #. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/ExtensionsSection.tsx
 #: apps/desktop/src/components/HookSettings.tsx
 #: apps/desktop/src/components/MacrosPanel.tsx
 #: apps/desktop/src/components/McpHookSettings.tsx
@@ -718,6 +745,11 @@ msgstr ""
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Changed since review"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Changed: {paths}"
 msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
@@ -1331,6 +1363,23 @@ msgstr ""
 msgid "Export usage (CSV)"
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Extension bundle"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Extension folder"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#: apps/desktop/src/components/ExtensionsSection.tsx
+#: apps/desktop/src/components/Settings.tsx
+msgid "Extensions"
+msgstr ""
+
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "External tool servers are connected by you, one at a time. Caotang does not reach a server until you connect it, and every call an agent makes to a server asks you first."
@@ -1506,6 +1555,31 @@ msgstr ""
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "Info"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Install a bundle…"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Install a folder…"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Install the extension “{title}”?"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Installed extensions"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Installed the extension “{name}”. Its skills are offered once you turn it on in the agent’s context."
 msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
@@ -1846,6 +1920,11 @@ msgstr ""
 msgid "New, not reviewed"
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "No extensions are installed."
+msgstr ""
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "No fallback"
@@ -1956,7 +2035,9 @@ msgstr ""
 msgid "Off. No server is contacted, and no external tool is offered to the agent."
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/ExtensionsSection.tsx
 #: apps/desktop/src/components/McpSection.tsx
 msgid "On"
 msgstr ""
@@ -2202,6 +2283,11 @@ msgstr ""
 msgid "Read the user guide"
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Read the whole bundle before you install it. Everything it asks to be is on this card, as plain text."
+msgstr ""
+
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Read-only MCP hooks"
@@ -2253,10 +2339,12 @@ msgid "Refused entries"
 msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: count, number, total
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
+#: apps/desktop/src/components/ExtensionsSection.tsx
 #: apps/desktop/src/components/McpSection.tsx
 #: apps/desktop/src/components/ProviderFormParts.tsx
 #: apps/desktop/src/components/Settings.tsx
@@ -2316,6 +2404,16 @@ msgstr ""
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Removed since the last review: {names}."
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Removed the extension “{name}”. Its files are gone from this installation; no project file was touched."
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Removed: {paths}"
 msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
@@ -2789,6 +2887,11 @@ msgstr ""
 msgid "Size"
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Skipped {path}: {why}"
+msgstr ""
+
 #. Interpolated values: size and budget are formatted sizes; count is a number.
 #: apps/desktop/src/components/PictureStorageMeter.tsx
 msgid "Soft budget"
@@ -2923,12 +3026,47 @@ msgstr ""
 msgid "Text to test"
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "That bundle could not be read."
+msgstr ""
+
 #: apps/desktop/src/components/WallpaperSettings.tsx
 msgid "That file could not be read as a picture. Choose a JPEG, PNG, WebP, AVIF or GIF file."
 msgstr ""
 
+#. Interpolated values: size is a whole number of megabytes
+#: apps/desktop/src/app/extensions-import.ts
+msgid "That file is larger than {size} MB, which is more than an extension bundle needs."
+msgstr ""
+
+#. Interpolated values: size is a whole number of megabytes
+#: apps/desktop/src/app/extensions-import.ts
+msgid "That file is not a zip that can be opened."
+msgstr ""
+
 #: apps/desktop/src/components/WallpaperSettings.tsx
 msgid "That file is over 40 MB. Choose a smaller picture."
+msgstr ""
+
+#. Interpolated values: size is a whole number of megabytes
+#: apps/desktop/src/app/extensions-import.ts
+msgid "That folder holds more files than an extension bundle may."
+msgstr ""
+
+#. Interpolated values: size is a whole number of megabytes
+#: apps/desktop/src/app/extensions-import.ts
+msgid "That folder was not opened: a file in it has a path that does not stay inside the bundle."
+msgstr ""
+
+#. Interpolated values: size is a whole number of megabytes
+#: apps/desktop/src/app/extensions-import.ts
+msgid "That zip holds more files than an extension bundle may."
+msgstr ""
+
+#. Interpolated values: size is a whole number of megabytes
+#: apps/desktop/src/app/extensions-import.ts
+msgid "That zip was not opened: a file in it has a path that does not stay inside the bundle."
 msgstr ""
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
@@ -2993,6 +3131,12 @@ msgstr ""
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "The bearer token is missing. Enter it on this card, save it, then choose Connect again."
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "The bundle could not be read: {reason}"
 msgstr ""
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
@@ -3239,6 +3383,11 @@ msgstr ""
 msgid "The value sent for each level. Leave a level empty to not offer it."
 msgstr ""
 
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "The version you have stays active until you approve this. Read what changed; a bundle you do not want is one click away from never landing."
+msgstr ""
+
 #. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
 #: apps/desktop/src/components/ContextSection.tsx
 msgid "The whole prompt is a whole number of tokens from {min} to {max}, or empty for the profile’s default."
@@ -3306,6 +3455,11 @@ msgstr ""
 #. Interpolated values: cost, prompt, completion, requestsTotal
 #: apps/desktop/src/components/UsagePanel.tsx
 msgid "This history stays in this browser. The CSV contains daily accounting, not prompts, replies or keys."
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "This is an older version than the one installed. You can install it, but check why."
 msgstr ""
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
@@ -3518,6 +3672,21 @@ msgstr ""
 #. Interpolated values: completion, count, levels, prompt, window
 #: apps/desktop/src/app/provider-details.ts
 msgid "Until the server says more: a small window, no native tools, no image input."
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "unverified author: {author}"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Update the extension “{title}”?"
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "Updated the extension “{name}” to version {version}."
 msgstr ""
 
 #. Interpolated values: cost, prompt, completion, requestsTotal

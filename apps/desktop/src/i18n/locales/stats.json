@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6228,
-      "translated": 6228,
+      "total": 6285,
+      "translated": 6285,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -14,8 +14,8 @@
   "catalogues": {
     "chunks/agent": {
       "de": {
-        "total": 580,
-        "translated": 580,
+        "total": 586,
+        "translated": 586,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
@@ -58,8 +58,8 @@
     },
     "chunks/settings": {
       "de": {
-        "total": 705,
-        "translated": 705,
+        "total": 745,
+        "translated": 745,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
@@ -69,8 +69,8 @@
     },
     "chunks/sources": {
       "de": {
-        "total": 86,
-        "translated": 86,
+        "total": 87,
+        "translated": 87,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
@@ -91,10 +91,10 @@
     },
     "messages": {
       "de": {
-        "total": 4746,
-        "translated": 4746,
-        "untranslated": 0,
-        "missing": 0,
+        "total": 4761,
+        "translated": 4760,
+        "untranslated": 1,
+        "missing": 1,
         "fuzzy": 0,
         "sameAsEnglish": 97,
         "completion": 100

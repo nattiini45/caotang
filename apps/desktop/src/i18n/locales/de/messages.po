@@ -8997,6 +8997,11 @@ msgstr "Erweiterung entfernt"
 msgid "Extension turned on or off"
 msgstr "Erweiterung ein- oder ausgeschaltet"
 
+#. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
+#: apps/desktop/src/app/palette-model.ts
+msgid "Extensions"
+msgstr ""
+
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
 msgid "External"

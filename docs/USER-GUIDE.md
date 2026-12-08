@@ -670,6 +670,20 @@ A macro is a job you do again and again, saved as a list of steps with a few val
 
 A macro is kept in the project, so a project folder and a `.caotang` bundle carry it, and so does a project file you share. It holds steps and values, never code, and it can use only the tools the agent has, never an external server's tool. A macro can hold at most 30 steps, a project at most 50 macros, and a description at most 600 characters, which is shown as plain text. A macro in a project file that cannot be read is left out when the project opens, with a notice.
 
+## Extensions
+
+An extension is a bundle of instructions someone else made — skills, and the names of MCP servers it suggests — that you install once and every project shares. It is text, never software: nothing in a bundle runs, in Caotang or anywhere else, and installing one never changes what the agent may do. Choose **Settings**, then **Extensions**.
+
+- **Install a bundle…** takes a `.caotang-ext` file (a zip), and **Install a folder…** takes the same files as a folder. Before anything lands, the card shows everything the bundle asks to be, as plain text: the manifest, the readme, every file of every skill and the suggested servers, exactly as they are. The card names the author as *unverified*, because there is no signature — treat the text as instructions you chose, never as software you trust. **Approve the install** is your decision, and **Cancel** leaves nothing behind.
+- **An update is the same install under a name you already have.** The card becomes a list of what changed — the files added, removed and changed — and the version you have stays active until you approve it. An older version than the one installed is named as a downgrade, not refused; sometimes a writer means to go back.
+- **On** decides whether the extension's skills may be offered to the agent. **Remove** takes the extension out of this installation — its pin and its state — and never touches a project file. A server you turned on or changed stays as you made it; removal never takes a server you kept.
+
+A bundle's skills join the agent's skills *after* your project's own. If a project has a skill with the same name, the project's is the one offered, and the clash is reported rather than silently resolved. The instructions the agent loads from an extension carry a note saying where they came from and that their author is not verified, beside the same rules a project's skills have: a skill never grants permission, and every change that needs your approval still shows its card.
+
+A bundle may suggest MCP servers. They are added **turned off**, with no token and no trust, and never over a server you already have of the same name or address — those are named as skipped. You turn one on in **Settings › MCP & tools** when you choose to, with the same review as a server you added yourself.
+
+There are limits, and a refusal names them: a bundle is at most 2 MB of text, at most 50 skills, and at most 20 extensions are installed. A bundle that asks for something this version does not support — hooks, or macros — is refused with the part named. The agent cannot install, turn on or remove an extension; those clicks exist only in Settings, and they are yours.
+
 ## Hooks
 
 **Read-only MCP hooks.** In **Settings › MCP & tools**, connect and review a server, then trust it for reads. With a project open, go to **Settings › Hooks › Add MCP hook**. Choose the built-in agent tool to watch, whether the hook runs before or after it, and a reviewed read-only MCP tool that takes no required arguments. The request sends no manuscript or tool arguments. A before hook can block if its MCP call cannot run; otherwise the agent reports a warning. The hook never grants permission. These definitions stay in this browser, not in your project files or bundle. If a tool's review changes, review it again and reselect it in the hook.

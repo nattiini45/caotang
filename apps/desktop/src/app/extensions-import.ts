@@ -12,6 +12,8 @@ import { BUNDLE_BYTES_MAX } from '@caotang/extensions';
 import { loadZipEngine } from '@caotang/store';
 import { t } from '@lingui/core/macro';
 
+/* lingui-set comment="Interpolated values: size is a whole number of megabytes" */
+
 /** A zip bigger than this is refused before it is opened: a bundle is text, and 2 MB decompressed is its cap. */
 export const EXTENSION_ZIP_MAX_BYTES = 8 * 1024 * 1024;
 /** More entries than this is not an extension bundle (§3: at most 50 skills, a manifest, a server list and a readme). */

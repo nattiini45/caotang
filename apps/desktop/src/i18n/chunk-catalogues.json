@@ -3,6 +3,7 @@
     "name": "settings",
     "include": [
       "apps/desktop/src/app/context-preview.ts",
+      "apps/desktop/src/app/extensions-import.ts",
       "apps/desktop/src/app/mcp-model.ts",
       "apps/desktop/src/app/provider-details.ts",
       "apps/desktop/src/app/provider-setup-model.ts",
@@ -11,6 +12,7 @@
       "apps/desktop/src/components/AgentSessionData.tsx",
       "apps/desktop/src/components/CoherenceSettings.tsx",
       "apps/desktop/src/components/ContextSection.tsx",
+      "apps/desktop/src/components/ExtensionsSection.tsx",
       "apps/desktop/src/components/HookSettings.tsx",
       "apps/desktop/src/components/MacrosPanel.tsx",
       "apps/desktop/src/components/McpCatalog.tsx",

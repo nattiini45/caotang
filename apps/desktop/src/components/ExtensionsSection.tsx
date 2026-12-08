@@ -256,7 +256,7 @@ function ReviewCard({ pending, busy, onApprove, onCancel }: {
   return (
     <section className="settings-section extensions" aria-labelledby="settings-extensions-review" data-testid="extension-review-card">
       <h3 id="settings-extensions-review">
-        {isUpdate ? <Trans>Update the extension “{isolate(pending.bundle.manifest.title)}”?</Trans> : <Trans>Install the extension “{isolate(pending.bundle.manifest.title)}”?</Trans>}
+        {isUpdate ? <Trans>Update the extension “{{ title: isolate(pending.bundle.manifest.title) }}”?</Trans> : <Trans>Install the extension “{{ title: isolate(pending.bundle.manifest.title) }}”?</Trans>}
       </h3>
       <p className="settings-note">
         {isUpdate
