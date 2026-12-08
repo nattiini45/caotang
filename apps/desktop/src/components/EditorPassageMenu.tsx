@@ -1,9 +1,15 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { Menu, MenuContent, MenuItem } from '@ui-sdk/react/menu';
+import type { Source, SourceAnnotation } from '@caotang/sources';
+
+import { CitationEvidencePicker } from './CitationEvidencePicker.js';
+import { citationMarkAt, lookupManuscriptCitation } from './citation-lookup.js';
+import type { EvidenceOccurrence } from './citation-evidence.js';
+import { Modal, useModalDialog } from './modal.js';
 
 /**
  * The manuscript selection's menu (sources-and-evidence.md §4.1), lazy-loaded: the editor itself is first-load code, so the
@@ -11,6 +17,12 @@ import { Menu, MenuContent, MenuItem } from '@ui-sdk/react/menu';
  * whole of the ui-sdk menu — the trigger wiring is an event handler on that div, because the trigger element must never be
  * swapped out from under the mounted editor. Cut and Copy run through the editor like the keyboard shortcuts, so undo and
  * the clipboard behave the same; Paste stays on the keyboard.
+ *
+ * *Go to source* is the manuscript half of §5.6: it shows when the selection sits in a `[@key…]` mark, detected with
+ * `findCitations` over the body's plain text — never new syntax. The activation is a lookup, not a check: the key resolves
+ * to the shelf source, the locator's number to the 1-based page, and the page to its annotations — one opens the reader at
+ * it, several open §5.3's one picker (choosing only opens; nothing is written), none opens the page with its note. A key no
+ * source carries, a source without a projection and a citation without a number open nothing and say why.
  */
 export default function EditorPassageMenu({
   open,
@@ -19,6 +31,11 @@ export default function EditorPassageMenu({
   onCut,
   onCopy,
   onDiscuss,
+  body,
+  selection,
+  sources = [],
+  annotations = [],
+  onOpenPassage,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -26,19 +43,105 @@ export default function EditorPassageMenu({
   readonly onCut: () => void;
   readonly onCopy: () => void;
   readonly onDiscuss: () => void;
+  /** The scene's body and the selection's offsets in it, captured as the menu opens — the editor keeps typing meanwhile. */
+  readonly body?: string;
+  readonly selection?: { readonly from: number; readonly to: number };
+  readonly sources?: readonly Source[];
+  readonly annotations?: readonly SourceAnnotation[];
+  /** The lookup's navigation: the shelf opens the source at the page, with the nothing-highlighted note when the page is empty. */
+  readonly onOpenPassage?: (target: { readonly sourceId: string; readonly page: number; readonly emptyNote?: boolean }) => void;
 }): ReactNode {
   useLingui();
+  const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
+  const [refusal, setRefusal] = useState<'unknown-key' | 'no-projection' | 'no-locator' | null>(null);
+
+  const mark = body !== undefined && selection !== undefined && onOpenPassage !== undefined
+    ? citationMarkAt(body, selection)
+    : undefined;
+
+  const collapseWhitespace = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
+
+  const goToSource = (): void => {
+    if (mark === undefined || onOpenPassage === undefined) return;
+    const outcome = lookupManuscriptCitation(mark, sources, annotations);
+    if (outcome.kind === 'unknown-key' || outcome.kind === 'no-projection' || outcome.kind === 'no-locator') {
+      setRefusal(outcome.kind);
+      return;
+    }
+    if (outcome.kind === 'pick') {
+      setPicking({
+        sourceId: outcome.sourceId,
+        page: outcome.page,
+        quote: outcome.annotations[0]?.anchor.exact ?? '',
+        occurrences: outcome.annotations.map((entry) => ({
+          page: outcome.page,
+          from: entry.anchor.from,
+          to: entry.anchor.to,
+          line: collapseWhitespace(entry.anchor.exact),
+          before: collapseWhitespace(entry.anchor.prefix) || undefined,
+          after: collapseWhitespace(entry.anchor.suffix) || undefined,
+        })),
+      });
+      return;
+    }
+    onOpenPassage({ sourceId: outcome.sourceId, page: outcome.page, ...(outcome.kind === 'none' ? { emptyNote: true } : {}) });
+  };
+
   return (
-    <Menu open={open} onOpenChange={onOpenChange} onAction={(value) => {
-      if (value === 'cut') onCut();
-      if (value === 'copy') onCopy();
-      if (value === 'discuss') onDiscuss();
-    }}>
-      <MenuContent className="editor-passage-menu" aria-label={t`Selected passage`} anchor={anchor}>
-        <MenuItem value="cut"><Trans>Cut</Trans></MenuItem>
-        <MenuItem value="copy"><Trans>Copy</Trans></MenuItem>
-        <MenuItem value="discuss"><Trans>Discuss selection</Trans></MenuItem>
-      </MenuContent>
-    </Menu>
+    <>
+      <Menu open={open} onOpenChange={onOpenChange} onAction={(value) => {
+        if (value === 'cut') onCut();
+        if (value === 'copy') onCopy();
+        if (value === 'discuss') onDiscuss();
+        if (value === 'go-to-source') goToSource();
+      }}>
+        <MenuContent className="editor-passage-menu" aria-label={t`Selected passage`} anchor={anchor}>
+          <MenuItem value="cut"><Trans>Cut</Trans></MenuItem>
+          <MenuItem value="copy"><Trans>Copy</Trans></MenuItem>
+          <MenuItem value="discuss"><Trans>Discuss selection</Trans></MenuItem>
+          {mark === undefined ? null : <MenuItem value="go-to-source" data-testid="editor-go-to-source"><Trans>Go to source</Trans></MenuItem>}
+        </MenuContent>
+      </Menu>
+      {picking === null ? null : (
+        <CitationEvidencePicker
+          sourceTitle={sources.find((entry) => entry.bibliographyKey === mark?.key)?.title ?? ''}
+          quote={picking.quote}
+          occurrences={picking.occurrences}
+          variant="locate"
+          onChoose={() => {
+            // Every row is an annotation on the looked-up page, so the choice only opens the reader there — the
+            // manuscript's lookup writes nothing (§5.6: the resolution is a lookup, not a check).
+            setPicking(null);
+            onOpenPassage?.({ sourceId: picking.sourceId, page: picking.page });
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {refusal === null ? null : <CitationRefusal kind={refusal} onClose={() => setRefusal(null)} />}
+    </>
+  );
+}
+
+/** The lookup's refusal, its own component so the dialog opens as it mounts: `useModalDialog` reads the ref once, in its mount effect. */
+function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'no-projection' | 'no-locator'; readonly onClose: () => void }): ReactNode {
+  useLingui();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useModalDialog(dialog);
+  return (
+    <Modal ref={dialog} className="editor-citation-refusal" aria-label={t`Go to source`} data-testid="editor-citation-refusal" onCancel={onClose}>
+      <header className="citation-evidence-head">
+        <h3><Trans>Go to source</Trans></h3>
+        <button type="button" className="button" onClick={onClose}><Trans>Close</Trans></button>
+      </header>
+      <p>
+        {kind === 'unknown-key' ? (
+          <Trans>No source on the shelf carries this citation's key. The key is the source's bibliography key, edited in the source's inspector.</Trans>
+        ) : kind === 'no-projection' ? (
+          <Trans>This source has no extracted text to look the passage up in.</Trans>
+        ) : (
+          <Trans>This citation names no page to look up. A locator is the page as you would print it, like the 42 in [@key, S. 42].</Trans>
+        )}
+      </p>
+    </Modal>
   );
 }

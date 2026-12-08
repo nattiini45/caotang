@@ -1,0 +1,170 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { sourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
+
+import { createProject, waitForSaved } from './support.js';
+
+/**
+ * The manuscript's citation lookup (sources-and-evidence.md §5.6): a selection inside an inline `[@key, S. 1]` carries
+ * *Go to source* in the selection menu, and the activation resolves key and page to the shelf's annotations — one
+ * opens the reader at it, several open the picker, none opens the page with its note, and a key no source carries
+ * says why nothing opened.
+ */
+
+const fixture = { name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from(sourcePdfFixtureBytes()) };
+
+async function importKeyedSource(page: Page, key: string): Promise<void> {
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+  const inspector = page.locator('.source-inspector');
+  await inspector.getByLabel('Bibliography key').fill(key);
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+  await expect(inspector.getByLabel('Bibliography key')).toHaveValue(key);
+}
+
+async function highlightSpan(page: Page, spanIndex: number): Promise<void> {
+  await page.locator('.source-text-layer span').nth(spanIndex).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  const item = page.getByRole('menuitem', { name: 'Highlight' });
+  await expect(item).toBeVisible();
+  await item.click();
+}
+
+async function writeSceneWithCitation(page: Page, citation: string): Promise<void> {
+  await page.locator('#center-editor').click();
+  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
+  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
+  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Mill');
+  await page.keyboard.press('Enter');
+  const surface = page.getByRole('textbox', { name: 'Document text' });
+  await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
+  await surface.fill(`A claim ${citation} in the scene.`);
+  await waitForSaved(page);
+}
+
+async function selectCitationAndOpenMenu(page: Page): Promise<void> {
+  const surface = page.getByRole('textbox', { name: 'Document text' });
+  // The writer selects the citation mark itself — any overlap with it is enough.
+  await surface.evaluate((element) => {
+    const paragraph = element.querySelector('p');
+    const text = paragraph?.firstChild;
+    if (!(text instanceof Text)) return;
+    const at = text.data.indexOf('[@');
+    if (at === -1) return;
+    const range = document.createRange();
+    range.setStart(text, at + 2);
+    range.setEnd(text, at + 8);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await surface.evaluate((element) => element.focus());
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
+}
+
+test('a selection without a citation carries no Go to source', async ({ page }) => {
+  await createProject(page, 'Manuscript No Citation Book');
+  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
+  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
+  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Mill');
+  await page.keyboard.press('Enter');
+  const surface = page.getByRole('textbox', { name: 'Document text' });
+  await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
+  await surface.fill('A claim with no citation in it.');
+  await waitForSaved(page);
+  await surface.evaluate((element) => {
+    const text = element.querySelector('p')?.firstChild;
+    if (!(text instanceof Text)) return;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 6);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await surface.evaluate((element) => element.focus());
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Go to source' })).toHaveCount(0);
+});
+
+test('one annotation on the locator page opens the reader at it', async ({ page }) => {
+  await createProject(page, 'Manuscript Lookup Book');
+  await importKeyedSource(page, 'doe2020');
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+  await highlightSpan(page, 0);
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page.');
+
+  await writeSceneWithCitation(page, '[@doe2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  const item = page.getByRole('menuitem', { name: 'Go to source' });
+  await expect(item).toBeVisible();
+  await item.click();
+
+  // The centre switches to the shelf and the reader stands at the passage's page, its annotation visible.
+  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page.');
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
+});
+
+test('several annotations open the picker, and choosing one opens the page without writing anything', async ({ page }) => {
+  await createProject(page, 'Manuscript Pick Book');
+  await importKeyedSource(page, 'doe2020');
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+  await highlightSpan(page, 0);
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('listitem')).toHaveCount(1);
+  await highlightSpan(page, 1);
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('listitem')).toHaveCount(2);
+
+  await writeSceneWithCitation(page, '[@doe2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+
+  const picker = page.getByTestId('citation-evidence-picker');
+  await expect(picker).toBeVisible();
+  await expect(picker.getByTestId('citation-evidence-hit')).toHaveCount(2);
+  await expect(picker).toContainText('Choosing one opens it in the reader.');
+  await picker.locator('[role="option"][tabindex="0"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(picker).toBeHidden();
+
+  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
+});
+
+test('a page without annotations opens with the nothing-highlighted note, and an unknown key says why nothing opened', async ({ page }) => {
+  await createProject(page, 'Manuscript Empty Lookup Book');
+  await importKeyedSource(page, 'doe2020');
+
+  // The locator names a page the shelf carries no annotation for: the reader opens and the note says so.
+  await writeSceneWithCitation(page, '[@doe2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.status-line')).toContainText('Nothing is highlighted on this page yet.');
+
+  // A key no source carries opens nothing and names the reason.
+  await writeSceneWithCitation2(page);
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+  const refusal = page.getByTestId('editor-citation-refusal');
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText('No source on the shelf carries this citation');
+});
+
+async function writeSceneWithCitation2(page: Page): Promise<void> {
+  await page.locator('#center-editor').click();
+  const surface = page.getByRole('textbox', { name: 'Document text' });
+  await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
+  await surface.fill('A claim [@nobody2019, S. 1] in the scene.');
+  await waitForSaved(page);
+}

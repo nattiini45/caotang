@@ -7171,10 +7171,6 @@ msgstr "Convert it — the file is rewritten as text Caotang can read, and its o
 msgid "Copies contain conversation and manuscript text, not restore points. They are never read to resume a run. Turning this off or discarding a browser log does not delete existing folder copies."
 msgstr "Copies contain conversation and manuscript text, not restore points. They are never read to resume a run. Turning this off or discarding a browser log does not delete existing folder copies."
 
-#: apps/desktop/src/components/EditorPassageMenu.tsx
-msgid "Copy"
-msgstr "Copy"
-
 #: apps/desktop/src/components/NativeFolderControls.tsx
 msgid "Copy to a folder…"
 msgstr "Copy to a folder…"
@@ -7398,10 +7394,6 @@ msgstr "Custom headers are only available on a generic OpenAI-compatible endpoin
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "Custom metadata of “{title}”"
 msgstr "Custom metadata of “{title}”"
-
-#: apps/desktop/src/components/EditorPassageMenu.tsx
-msgid "Cut"
-msgstr "Cut"
 
 #. Interpolated values: count, day, days, error
 #: apps/desktop/src/components/WritingHistory.tsx
@@ -7883,10 +7875,6 @@ msgstr "discarded {run} and {count} untouched {count, plural, one {finding} othe
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Discarding the goal…"
 msgstr "Discarding the goal…"
-
-#: apps/desktop/src/components/EditorPassageMenu.tsx
-msgid "Discuss selection"
-msgstr "Discuss selection"
 
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
@@ -17185,10 +17173,6 @@ msgstr "select the words the shot covers in the text above, then cover them"
 #: apps/desktop/src/media/ShotCoverage.tsx
 msgid "Select the words the shot covers in the text, then cover them."
 msgstr "Select the words the shot covers in the text, then cover them."
-
-#: apps/desktop/src/components/EditorPassageMenu.tsx
-msgid "Selected passage"
-msgstr "Selected passage"
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx

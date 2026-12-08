@@ -643,6 +643,7 @@ msgstr ""
 
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.
 #: apps/desktop/src/components/CitationEvidencePicker.tsx
+#: apps/desktop/src/components/EditorPassageMenu.tsx
 msgid "Close"
 msgstr ""
 
@@ -763,11 +764,19 @@ msgstr ""
 msgid "Conversation rewound. The agent no longer sees that turn or the ones after it."
 msgstr ""
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Copy"
+msgstr ""
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "Current request context"
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Cut"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -803,6 +812,10 @@ msgstr ""
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Diff layout"
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Discuss selection"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -978,6 +991,10 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "From an earlier visit"
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Go to source"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -1265,6 +1282,10 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "No second read"
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "No source on the shelf carries this citation's key. The key is the source's bibliography key, edited in the source's inspector."
 msgstr ""
 
 #. Interpolated values: calls, cap, error
@@ -1884,6 +1905,10 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Second read:"
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Selected passage"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -2725,6 +2750,10 @@ msgstr ""
 msgid "This browser would not keep the task, so this plan can only run now."
 msgstr ""
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This citation names no page to look up. A locator is the page as you would print it, like the 42 in [@key, S. 42]."
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "This comes after the agent read text from {sources}. Check that it is what you asked for."
@@ -2822,6 +2851,10 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "This scope is over the document guard, so approve it only if you mean the whole of it."
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This source has no extracted text to look the passage up in."
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -2991,6 +3024,11 @@ msgstr ""
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.
 #: apps/desktop/src/components/CitationEvidencePicker.tsx
 msgid "Which passage does the citation mean? Choosing one keeps it as the citation's anchor."
+msgstr ""
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Which passage does the citation mean? Choosing one opens it in the reader."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.

@@ -1,0 +1,64 @@
+/**
+ * The manuscript citation lookup (sources-and-evidence.md §5.6): an inline `[@key, S. 42]` resolves its key to the
+ * shelf source and its locator to the annotations on that page. The resolution is a *lookup*, not a check — nothing
+ * here verifies a quote, and the printed-page question stays the writer's text exactly as the spec says: the number
+ * reads as the 1-based page the reader counts, and what answers is what the writer highlighted there.
+ */
+import { findCitations, type CitationMark } from '@caotang/csl';
+import type { Source, SourceAnnotation } from '@caotang/sources';
+
+/** The outcome of looking one inline citation up, every failure named so the panel can say why nothing opened. */
+export type ManuscriptCitationLookup =
+  | { readonly kind: 'open'; readonly sourceId: string; readonly page: number; readonly annotationId: string }
+  | { readonly kind: 'pick'; readonly sourceId: string; readonly page: number; readonly annotations: readonly SourceAnnotation[] }
+  | { readonly kind: 'none'; readonly sourceId: string; readonly page: number }
+  | { readonly kind: 'no-projection'; readonly sourceId: string }
+  | { readonly kind: 'no-locator'; readonly sourceId: string }
+  | { readonly kind: 'unknown-key' };
+
+/** The 1-based page a locator names: its first number, however the writer labelled it (`42`, `p. 42`, `S. 42`). */
+export function pageNumberOfLocator(locator: string | undefined): number | undefined {
+  if (locator === undefined) return undefined;
+  const digits = /\d+/.exec(locator)?.[0];
+  if (digits === undefined) return undefined;
+  const page = Number.parseInt(digits, 10);
+  return page >= 1 ? page : undefined;
+}
+
+/**
+ * The citation mark a caret or selection sits in, or undefined. A collapsed caret counts inside the brackets; a
+ * selection counts when it overlaps the mark at all, so selecting part of the citation is enough. Code spans and
+ * fences hold no citations because `findCitations` already skips them.
+ */
+export function citationMarkAt(body: string, selection: { readonly from: number; readonly to: number }): CitationMark | undefined {
+  return findCitations(body).find((mark) =>
+    selection.from === selection.to
+      ? mark.start <= selection.from && selection.from < mark.end
+      : selection.from < mark.end && selection.to > mark.start,
+  );
+}
+
+/**
+ * The lookup itself: key to source by `bibliographyKey`, locator number to the 1-based page, the page to its
+ * annotations in reading order — one opens the reader at it, several go to the picker (§5.3's one surface), none
+ * opens the page with its "nothing highlighted" note. Annotations count whatever their kind, because the note speaks
+ * of what is highlighted, and a citation-kind annotation is a highlight the picker wrote.
+ */
+export function lookupManuscriptCitation(
+  mark: { readonly key: string; readonly locator?: string },
+  sources: readonly Source[],
+  annotations: readonly SourceAnnotation[],
+): ManuscriptCitationLookup {
+  const source = sources.find((entry) => entry.bibliographyKey === mark.key);
+  if (source === undefined) return { kind: 'unknown-key' };
+  if (source.text === undefined) return { kind: 'no-projection', sourceId: source.id };
+  const page = pageNumberOfLocator(mark.locator);
+  if (page === undefined) return { kind: 'no-locator', sourceId: source.id };
+  const onPage = annotations
+    .filter((entry) => entry.sourceId === source.id && 'page' in entry.anchor.address && entry.anchor.address.page === page - 1)
+    .sort((left, right) => left.anchor.from - right.anchor.from);
+  const only = onPage[0];
+  if (only === undefined) return { kind: 'none', sourceId: source.id, page };
+  if (onPage.length === 1) return { kind: 'open', sourceId: source.id, page, annotationId: only.id };
+  return { kind: 'pick', sourceId: source.id, page, annotations: onPage };
+}

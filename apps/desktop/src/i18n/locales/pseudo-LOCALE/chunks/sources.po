@@ -219,6 +219,11 @@ msgid "Note"
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Nothing is highlighted on this page yet."
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Nothing on the shelf yet."
 msgstr ""

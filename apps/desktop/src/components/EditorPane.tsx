@@ -123,12 +123,21 @@ export interface EditorPaneProps {
   readonly keepsCaret?: boolean;
   /** Attaches the selected passage to the agent panel without sending it, when the shell offers the gesture (sources-and-evidence.md §4.1). */
   readonly onDiscussPassage?: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
+  /** Opens the shelf's reader at a passage the manuscript citation lookup resolved (sources-and-evidence.md §5.6). */
+  readonly onOpenSourcePassage?: ((target: { readonly sourceId: string; readonly page: number; readonly emptyNote?: boolean }) => void) | undefined;
 }
 
 /** The last caret of each document whose editor unmounted with `keepsCaret`, for its next mount in this tab only (never saved). */
 const keptCarets = new Map<string, KeptCaret>();
 
-const EditorPassageMenuLazy = lazyView(() => import('./EditorPassageMenu.js'));
+const EditorPassageMenuLazy = lazyView(async () => {
+  const module = await import('./EditorPassageMenu.js');
+  // The menu's strings travel in the agent chunk's catalogue (i18n.md §3.3), in place before it draws, so it never shows English
+  // and then the writer's language.
+  const { agentCatalogueReady } = await import('./agent-catalogue.js');
+  await agentCatalogueReady;
+  return module;
+});
 
 export function EditorPane({
   session,
@@ -146,6 +155,7 @@ export function EditorPane({
   agentEditMode = 'ghost',
   keepsCaret = false,
   onDiscussPassage,
+  onOpenSourcePassage,
 }: EditorPaneProps): ReactNode {
   const shown = useContext(PageShown);
   const visible = centre && shown;
@@ -201,6 +211,7 @@ export function EditorPane({
       agentEditMode={agentEditMode}
       keepsCaret={keepsCaret}
       onDiscussPassage={onDiscussPassage}
+      onOpenSourcePassage={onOpenSourcePassage}
     />
   );
 }
@@ -295,6 +306,7 @@ function DocumentEditor({
   agentEditMode,
   keepsCaret,
   onDiscussPassage,
+  onOpenSourcePassage,
 }: {
   session: ProjectSession;
   docId: string;
@@ -310,6 +322,7 @@ function DocumentEditor({
   agentEditMode: AgentEditMode;
   keepsCaret: boolean;
   onDiscussPassage: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
+  onOpenSourcePassage: ((target: { readonly sourceId: string; readonly page: number; readonly emptyNote?: boolean }) => void) | undefined;
 }): ReactNode {
   const { i18n } = useLingui();
   useSession(session);
@@ -345,6 +358,12 @@ function DocumentEditor({
   // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
   const [hasPassage, setHasPassage] = useState(false);
   const [passageMenuOpen, setPassageMenuOpen] = useState(false);
+  // The scene's body as the menu opened: the citation lookup (§5.6) reads marks from this capture, so a keystroke
+  // that lands while the menu is open never moves the mark out from under the activation.
+  const [passageBody, setPassageBody] = useState<{ readonly body: string; readonly selection: { readonly from: number; readonly to: number } | null }>({ body: '', selection: null });
+  // The lazy menu stays mounted once it first opened: the citation lookup's picker and refusal modals are its children,
+  // and they must outlive the menu popup they were chosen from.
+  const [passageMenuMounted, setPassageMenuMounted] = useState(false);
   // The passage's text, captured while the selection is being made: opening the menu moves focus into it, which collapses
   // the editor's selection before the menu's action could read it, so the action reads this capture instead.
   const passageQuote = useRef('');
@@ -668,6 +687,8 @@ function DocumentEditor({
             if (onDiscussPassage === undefined || !hasPassage) return;
             event.preventDefault();
             passagePoint.current = { x: event.clientX, y: event.clientY };
+            setPassageBody({ body: editor?.getContent() ?? '', selection: passageSelection.current });
+            setPassageMenuMounted(true);
             setPassageMenuOpen(true);
           }}
           onKeyDown={(event) => {
@@ -676,10 +697,12 @@ function DocumentEditor({
             if (!hasPassage) return;
             event.preventDefault();
             passagePoint.current = null;
+            setPassageBody({ body: editor?.getContent() ?? '', selection: passageSelection.current });
+            setPassageMenuMounted(true);
             setPassageMenuOpen(true);
           }}
         />
-        {onDiscussPassage === undefined || !passageMenuOpen ? null : (
+        {onDiscussPassage === undefined || !passageMenuMounted ? null : (
           <LazyBoundary label={null} variant="notice">
             <EditorPassageMenuLazy
               open={passageMenuOpen}
@@ -706,6 +729,11 @@ function DocumentEditor({
                 if (quote.trim() === '') return;
                 onDiscussPassage({ kind: 'manuscript-passage', docId, quote });
               }}
+              body={passageBody.body}
+              selection={passageBody.selection ?? undefined}
+              sources={session.state.sources?.sources ?? []}
+              annotations={session.state.sources?.annotations ?? []}
+              onOpenPassage={onOpenSourcePassage}
             />
           </LazyBoundary>
         )}

@@ -51,7 +51,7 @@ export interface SourceShelfProps {
    * A citation chip's target from the agent panel (§5.2): the shelf selects the source and the reader opens at the
    * page. Each activation is a fresh object, so repeating the same citation still navigates; a target of a source no longer shelved is dropped.
    */
-  readonly passageTarget?: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number } } | null;
+  readonly passageTarget?: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean } | null;
 }
 
 export function SourceShelf({ session, onDiscussPassage, passageTarget }: SourceShelfProps): ReactNode {
@@ -81,12 +81,14 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
   // A citation chip's target arrives from outside the shelf: answer it during render (react.dev's
   // adjust-state-when-props-change pattern, the reader's own answer to a passage request), selecting the source so
   // the reader mounts at the page. One the shelf no longer carries is dropped — the chip still renders, named by its id.
-  const [seenTarget, setSeenTarget] = useState(passageTarget);
+  // The state starts empty rather than at the target: the centre switch unmounts the shelf, so a target that arrives
+  // while the writer is in the editor meets a fresh mount — and a fresh mount is exactly when the answer must happen.
+  const [seenTarget, setSeenTarget] = useState<typeof passageTarget>(null);
   if (passageTarget !== seenTarget) {
     setSeenTarget(passageTarget);
     if (passageTarget !== null && passageTarget !== undefined && sources.some((source) => source.id === passageTarget.sourceId)) {
       setSelectedId(passageTarget.sourceId);
-      setPassageRequest({ serial: 0, sourceId: passageTarget.sourceId, page: passageTarget.page, ...(passageTarget.span === undefined ? {} : { span: passageTarget.span }) });
+      setPassageRequest({ serial: 0, sourceId: passageTarget.sourceId, page: passageTarget.page, ...(passageTarget.span === undefined ? {} : { span: passageTarget.span }), ...(passageTarget.emptyNote === true ? { emptyNote: true } : {}) });
     }
   }
   const [passageQuery, setPassageQuery] = useState('');

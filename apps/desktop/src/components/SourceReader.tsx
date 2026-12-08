@@ -49,6 +49,9 @@ export interface SourcePassageRequest {
   readonly page: number;
   /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2). */
   readonly span?: { readonly from: number; readonly to: number };
+
+  /** The manuscript citation lookup landed here because the page carries no annotation (sources-and-evidence.md §5.6). */
+  readonly emptyNote?: boolean;
 }
 
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
@@ -234,6 +237,15 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
       setPage(passageRequest.page);
     }
   }
+
+  // The manuscript lookup's empty landing (§5.6): the note is a report, not shelf state, because it belongs to the
+  // navigation — the writer who turns to the same page by hand is not asked anything.
+  useEffect(() => {
+    if (passageRequest?.sourceId === source.id && passageRequest.emptyNote === true) {
+      report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
+    }
+    // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
+  }, [passageRequest, source.id, report]);
 
   const goToMatch = (): void => {
     const next = matches.find((candidate) => candidate > page) ?? matches[0];
