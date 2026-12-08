@@ -3325,8 +3325,8 @@ msgstr "Dieses Makro kann jetzt nicht laufen: {problem} Sie können es weiterhin
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
-msgid "This macro is not in the project any more."
-msgstr "Dieses Makro ist nicht mehr im Projekt."
+msgid "This macro changed since you opened the review. Read the new version before you approve it."
+msgstr "Dieses Makro hat sich seit dem Öffnen der Prüfung geändert. Lesen Sie die neue Fassung, bevor Sie es genehmigen."
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx

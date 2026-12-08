@@ -1193,10 +1193,14 @@ export class ProjectSession {
    * Records that the writer read the macro as it is now and approved it. The approval is of these bytes: any change to the
    * macro makes it unreviewed again. Resolves with false when there is no such macro.
    */
-  async approveMacro(slug: string): Promise<boolean> {
+  /**
+   * Approves exactly the macro the writer read: `pin` is the pin of the bytes the review screen showed. A macro that changed since —
+   * a sync, a hand-edited file — does not match, and the approval is refused rather than trusting steps the writer never inspected.
+   */
+  async approveMacro(slug: string, pin: string): Promise<boolean> {
     const macro = this.macros().find((candidate) => candidate.slug === slug);
-    if (macro === undefined) return false;
-    await this.macroReviews.approve(slug, macroPin(macro));
+    if (macro === undefined || macroPin(macro) !== pin) return false;
+    await this.macroReviews.approve(slug, pin);
     this.bump();
     return true;
   }

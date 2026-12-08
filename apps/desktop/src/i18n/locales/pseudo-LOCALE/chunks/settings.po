@@ -3325,7 +3325,7 @@ msgstr ""
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
-msgid "This macro is not in the project any more."
+msgid "This macro changed since you opened the review. Read the new version before you approve it."
 msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.

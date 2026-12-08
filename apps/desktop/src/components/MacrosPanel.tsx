@@ -15,6 +15,8 @@ import { Trans } from '@lingui/react/macro';
 
 import { MACRO_DESCRIPTION_MAX, MACRO_NAME_MAX, MACRO_SLUG_MAX, isMacroSlug, placeholdersOf, type MacroDraft, type MacroStep, type ProjectMacro } from '@caotang/bus';
 
+import { macroPin } from '@caotang/harness';
+
 import { agentFor } from '../app/agent-registry.js';
 import { fieldsOf, macroRows, riskWord, slugFromName, stepLines, valuesOf, type MacroField, type MacroRow } from '../app/macro-model.js';
 import type { ProjectSession } from '../app/session.js';
@@ -232,9 +234,10 @@ function ReviewMacro({ session, macro, onBack }: { session: ProjectSession; macr
   const json = JSON.stringify(macro, null, 2);
 
   const approve = async (): Promise<void> => {
-    const done = await session.approveMacro(macro.slug);
+    const done = await session.approveMacro(macro.slug, macroPin(macro));
     if (!done) {
-      report({ text: t`This macro is not in the project any more.`, tone: 'error' });
+      report({ text: t`This macro changed since you opened the review. Read the new version before you approve it.`, tone: 'error' });
+      onBack();
       return;
     }
     report({ text: t`Approved “${{ name: macro.name }}”. The agent can run it now.`, tone: 'info' });
