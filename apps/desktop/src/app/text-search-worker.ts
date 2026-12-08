@@ -40,10 +40,11 @@ export function createTextSearchWorker(): SourceSearchWorker {
     worker.onmessageerror = null;
     worker.terminate();
     worker = undefined;
+    // The index dies with the worker it was built in: a replacement knows nothing, so every revision is unsent again.
+    shipped.clear();
   };
   const fail = () => {
     terminate();
-    shipped.clear();
     for (const finish of [...pending.values()]) finish(unavailable());
     for (const finish of [...pendingSources.values()]) finish(null);
     pendingFeeds.clear();
@@ -76,7 +77,7 @@ export function createTextSearchWorker(): SourceSearchWorker {
       };
       const abort = () => {
         finish(unavailable());
-        if (pending.size === 0) terminate();
+        if (pending.size === 0 && pendingSources.size === 0) terminate();
       };
       pending.set(id, finish);
       context.signal?.addEventListener('abort', abort, { once: true });
