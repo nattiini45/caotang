@@ -33,6 +33,7 @@ import { pictureStorageReport, type ProjectState, type RuntimeStore, type SweepC
 import { useFolderSave } from './use-folder-save.js';
 import type { FolderOffer } from '../app/folder-save-model.js';
 import type { AgentController, SubmitOptions } from '../app/agent.js';
+import type { SourcePassageAttachment } from '@caotang/harness';
 import { childrenOf, enclosingFolders, newDocumentRefusalText, newItemParent, nodeById, summarizeSubtree } from '../app/binder-model.js';
 import { newPlan, newTarget, type NewKind } from '../app/new-menu.js';
 import { downloadBytes } from '../app/download.js';
@@ -288,6 +289,13 @@ export function Workspace({
   const [agentOpen, setAgentOpen] = useState(startIntent !== null);
   /** Text the palette put in the agent's Intent box, unsent (modern-interface.md §8.9); the serial makes a repeat count. */
   const [agentDraft, setAgentDraft] = useState<{ readonly text: string; readonly serial: number } | null>(null);
+  // A passage the reader's Discuss selection hands to the panel (sources-and-evidence.md §4): the serial makes a repeat count,
+  // and the panel is opened so the writer sees where the passage landed. Nothing is sent.
+  const [agentPassage, setAgentPassage] = useState<{ readonly attachment: SourcePassageAttachment; readonly serial: number } | null>(null);
+  const discussPassage = useCallback((attachment: SourcePassageAttachment): void => {
+    setAgentPassage((current) => ({ attachment, serial: (current?.serial ?? 0) + 1 }));
+    setAgentOpen(true);
+  }, []);
   const [settingsSection, setSettingsSection] = useModalValue<SettingsSection>('settings');
   const [bannerDismissed, setBannerDismissed] = useState(() => isBannerDismissedForVisit());
   /** The unused picture files a sweep would remove, offered before an export, until the writer has answered. */
@@ -1276,7 +1284,7 @@ export function Workspace({
     pictures: (
       <PictureBoard session={session} focus={pictureFocus} onFocusHandled={() => setPictureFocus(null)} onOpenNode={openPictureNode} />
     ),
-    sources: <SourceShelf session={session} />,
+    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} />,
     media: mediaView,
     // The agent arrives with its lazy chunk; until it exists the boundary shows nothing.
     agent:
@@ -1287,6 +1295,7 @@ export function Workspace({
           recurring={recurring}
           startIntent={startIntent}
           draft={agentDraft}
+          passage={agentPassage}
           model={chatModel}
           onPickModel={pickChatModel}
           open={agentOpen}
@@ -1308,6 +1317,7 @@ export function Workspace({
           recurring={recurring}
           startIntent={startIntent}
           draft={agentDraft}
+          passage={agentPassage}
           model={chatModel}
           onPickModel={pickChatModel}
           open

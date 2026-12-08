@@ -16,6 +16,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SOURCE_LIMITS, type SourceAnnotation, sourceProjectionArtifactPath } from '@caotang/sources';
 import { readSourceFile } from '@caotang/store';
 
+import type { SourcePassageAttachment } from '@caotang/harness';
 import type { ProjectSession } from '../app/session.js';
 import { formatBytes } from '../app/storage.js';
 import { explain } from './actions.js';
@@ -44,9 +45,11 @@ const SourceInspector = lazyView(async () => ({ default: (await import('./Source
 
 export interface SourceShelfProps {
   readonly session: ProjectSession;
+  /** Hands a selected passage to the agent panel as a Discuss-selection attachment (sources-and-evidence.md §4). Nothing is sent. */
+  readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void;
 }
 
-export function SourceShelf({ session }: SourceShelfProps): ReactNode {
+export function SourceShelf({ session, onDiscussPassage }: SourceShelfProps): ReactNode {
   useLingui();
   useSession(session);
   const report = useReport();
@@ -286,7 +289,7 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
         {selected === undefined ? (
           <div className="source-reader-pane source-reader-empty" />
         ) : (
-          <SourceReader key={selected.id} session={session} source={selected} annotations={selectedAnnotations} passageRequest={passageRequest ?? undefined} />
+          <SourceReader key={selected.id} session={session} source={selected} annotations={selectedAnnotations} passageRequest={passageRequest ?? undefined} onDiscussPassage={onDiscussPassage} />
         )}
         {selected === undefined ? null : <SourceInspector session={session} source={selected} annotations={selectedAnnotations} onGoToPassage={goToPassage} />}
       </div>

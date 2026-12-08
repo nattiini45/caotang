@@ -412,7 +412,8 @@ export { CACHE_MISS_CAUSES, CacheWatch, missCause, stableToolOrder, type CacheMi
 export { instructionsReport, scenePromptPreview, type InstructionsReport, type ScenePreviewOptions } from './agent/step-preview.js';
 // The plan card renders a step's prompt preview; the app reads its shape from here, not from @caotang/context.
 export { summaryPrefix, withheldState } from '@caotang/context';
-export type { ContextConfig, ContextMeter, ContextOverrides, ContextRef, ContextResourceAttachment, PreviewLayer, PromptPreview } from '@caotang/context';
+export type { AgentAttachment, ContextConfig, ContextMeter, ContextOverrides, ContextRef, ContextResourceAttachment, PreviewLayer, PromptPreview, RecordExcerptAttachment, SourcePassageAttachment } from '@caotang/context';
+export { isResourceAttachment } from '@caotang/context';
 export { DEFAULT_INSTRUCTIONS_BUDGET, LAYER_IDS, REQUEST_PIN_REASON } from '@caotang/context';
 export {
   MODEL_BACKED_TOOLS,

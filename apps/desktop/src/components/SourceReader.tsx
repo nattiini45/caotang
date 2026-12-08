@@ -7,6 +7,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { Menu, MenuContent, MenuContextTrigger, MenuItem } from '@ui-sdk/react/menu';
+import type { SourcePassageAttachment } from '@caotang/harness';
 import { Textarea } from '@ui-sdk/react/textarea';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -48,7 +49,7 @@ export interface SourcePassageRequest {
   readonly page: number;
 }
 
-export function SourceReader({ session, source, annotations, passageRequest }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest }): ReactNode {
+export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
   useLingui();
   const report = useReport();
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -317,7 +318,12 @@ export function SourceReader({ session, source, annotations, passageRequest }: {
             }))}
           </div>
           {viewport === null || selectionModel === undefined ? null : (
-            <Menu open={passageMenuOpen} onOpenChange={setPassageMenuOpen} onAction={(value) => { if (value === 'highlight') void highlight(); }}>
+            <Menu open={passageMenuOpen} onOpenChange={setPassageMenuOpen} onAction={(value) => {
+                if (value === 'highlight') void highlight();
+                // The reader's page is the 1-based page it shows, and the attachment carries it as the writer and the
+                // read tools count pages (sources-and-evidence.md §4.1); the projection's 0-based index stays inside the tools.
+                if (value === 'discuss' && passage !== null) onDiscussPassage?.({ kind: 'source-passage', sourceId: source.id, address: { page }, quote: passage.exact });
+              }}>
               <MenuContextTrigger
                 ref={textLayer}
                 className="source-text-layer"
@@ -353,6 +359,7 @@ export function SourceReader({ session, source, annotations, passageRequest }: {
               </MenuContextTrigger>
               <MenuContent className="source-passage-menu" aria-label={t`Selected passage`} anchor={passageAnchor}>
                 <MenuItem value="highlight" disabled={annotationBusy}><Trans>Highlight</Trans></MenuItem>
+                {onDiscussPassage === undefined ? null : <MenuItem value="discuss"><Trans>Discuss selection</Trans></MenuItem>}
               </MenuContent>
             </Menu>
           )}

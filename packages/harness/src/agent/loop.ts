@@ -71,7 +71,7 @@
 
 import { preloadAnchorLibraries } from '@caotang/editor';
 import { entryOfCall, err, ok, type CommandError, type Result, type UndoOutcome } from '@caotang/bus';
-import { buildPreview, ContextError, memoryReadable, meterOf, RESERVED_TOKENS, summaryPrefix, type AgentTask, type AssembledPrompt, type ContextMeter, type ContextOverrides, type ContextResourceAttachment, type PromptPreview, type RecentTurn, type SessionSummary } from '@caotang/context';
+import { buildPreview, ContextError, memoryReadable, meterOf, RESERVED_TOKENS, summaryPrefix, type AgentTask, type AssembledPrompt, type ContextMeter, type ContextOverrides, type AgentAttachment, isResourceAttachment, type PromptPreview, type RecentTurn, type SessionSummary } from '@caotang/context';
 import { costOf, estimateTokens, promptTokensOf, ProviderError, redact, textOf, usageFor, type AttemptTarget, type ChatChunk, type ChatMessage, type ChatRequest, type Gateway, type ModelLimits, type RoleTarget, type RouteHooks, type StepClass, type TaskRole, type ThinkingLevel, type ToolCall as WireToolCall, type ToolDef, type Usage } from '@caotang/gateway';
 import { newId } from '@caotang/ids';
 import { SKILL_CATALOG_TOKENS } from '@caotang/skills';
@@ -474,8 +474,8 @@ export interface SubmitOptions extends TurnOptions {
   readonly preload?: readonly ToolName[];
   readonly writerSkill?: { readonly name: string; readonly pin: string; readonly body: string };
   readonly outsidePrompt?: OutsidePrompt;
-  /** External resources the writer attached to this turn. They are rendered in L7 and taint it like any other outside text. */
-  readonly attachments?: readonly ContextResourceAttachment[];
+  /** Passages, record excerpts and external resources the writer attached to this turn. They render as untrusted data and taint it like any other outside text. */
+  readonly attachments?: readonly AgentAttachment[];
 }
 
 /** What `AgentSession.contextPreview` reports: the layers of the planner's next request, their tokens and drops. */
@@ -494,6 +494,19 @@ export interface RequestContextPreview {
 
 /** The request a preview assembles with: the writer's next message is not known yet. */
 const CONTEXT_PREVIEW_REQUEST = '(your next message)';
+
+/**
+ * How a card names what an attachment brought into the turn (sources-and-evidence.md §4.1): a resource keeps its server's
+ * name; a passage names its source — by the shelf's title when the shelf has one — with the passage's locator, so the
+ * caution reads like the resource rows beside it. The shelf title is a look-up only: the attachment is the writer's bytes either way.
+ */
+function attachmentTaint(attachment: AgentAttachment, state: ProjectState): TaintRef {
+  if (isResourceAttachment(attachment)) return { serverName: attachment.source.serverName, label: sourceName(attachment.source.serverName, attachment.source.uri) };
+  if (attachment.kind === 'record-excerpt') return { serverName: attachment.recordId, label: attachment.recordId };
+  const title = state.sources?.sources.find((source) => source.id === attachment.sourceId)?.title ?? attachment.sourceId;
+  const locator = 'page' in attachment.address ? `p. ${attachment.address.page}` : `block ${attachment.address.block}`;
+  return { serverName: title, label: sourceName(title, locator) };
+}
 
 function toolStep({ tool, params, expect }: PlanStep): PlanStep {
   return { tool, params, expect };
@@ -791,8 +804,8 @@ interface Turn {
   readonly forcePlan: boolean;
   /** A plan the app built whose steps are all reads runs at once, with no card. */
   readonly readsWithoutCard: boolean;
-  /** External resources the writer attached to this turn, copied at its start. */
-  readonly attachments: readonly ContextResourceAttachment[];
+  /** Passages, record excerpts and external resources the writer attached to this turn, copied at its start. */
+  readonly attachments: readonly AgentAttachment[];
   /** The id of the envelopes this turn's outside text sits in (`untrusted.ts`): fresh for each turn, the same under an eval's session id. */
   readonly nonce: string;
   /**
@@ -4705,7 +4718,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
    * summary as L1, and the request as L7. The skills list (context-assembly §2) is a second planner addendum beside the loaded-tools line,
    * in a user message after the system prompt and so never part of L0; a project with no skill on offer has none.
    */
-  function plannerAssembly(native: boolean, intent: string, priorTurns: readonly RecentTurn[], nonce?: string, languages?: LanguagePolicy, overrides?: ContextOverrides, attachments: readonly ContextResourceAttachment[] = []) {
+  function plannerAssembly(native: boolean, intent: string, priorTurns: readonly RecentTurn[], nonce?: string, languages?: LanguagePolicy, overrides?: ContextOverrides, attachments: readonly AgentAttachment[] = []) {
     const readPolicy = harness.readPolicy();
     const planner = context.assemble({
       ...(nonce === undefined ? {} : { nonce }),
@@ -5022,13 +5035,13 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       command: isCommandName(turnOptions.command) ? turnOptions.command : undefined,
       forcePlan: turnOptions.forcePlan === true,
       readsWithoutCard: turnOptions.readsWithoutCard === true,
-      attachments: (turnOptions.attachments ?? []).map((attachment) => ({ ...attachment, source: { ...attachment.source } })),
+      attachments: (turnOptions.attachments ?? []).map((attachment) => (isResourceAttachment(attachment) ? { ...attachment, source: { ...attachment.source } } : { ...attachment })),
       nonce: turnNonce(id),
       tainted: turnOptions.outsidePrompt !== undefined || (turnOptions.attachments?.length ?? 0) > 0,
       hooks: [],
       taintedBy: [
         ...(turnOptions.outsidePrompt === undefined ? [] : [{ serverName: turnOptions.outsidePrompt.serverName, label: sourceName(turnOptions.outsidePrompt.serverName, turnOptions.outsidePrompt.name) }]),
-        ...(turnOptions.attachments ?? []).map((attachment) => ({ serverName: attachment.source.serverName, label: sourceName(attachment.source.serverName, attachment.source.uri) })),
+        ...(turnOptions.attachments ?? []).map((attachment) => attachmentTaint(attachment, harness.state)),
       ],
     };
   }

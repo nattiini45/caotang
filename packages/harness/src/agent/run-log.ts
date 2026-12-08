@@ -22,7 +22,7 @@ import { assertRunStatusTransition, parseRules } from '@caotang/store';
 
 import { isCommandName } from '../commands/slash.js';
 import type { PlanStep } from '../plan.js';
-import type { ContextOverrides, ContextResourceAttachment } from '@caotang/context';
+import type { AgentAttachment, ContextOverrides } from '@caotang/context';
 import { contextOverridesOk } from './context.js';
 import { canonicalJson } from '../util.js';
 import type { BudgetSpend } from './budget.js';
@@ -51,7 +51,12 @@ export interface OutsidePrompt {
 }
 
 /** An external resource the writer attached to a planner turn, stored so an interrupted first request can be rebuilt exactly. */
-export type RunAttachment = ContextResourceAttachment;
+/**
+ * What a turn carries into its log (sources-and-evidence.md §4.1): an MCP resource by its server, or a passage or record
+ * excerpt the writer attached. The union reads structurally — a passage has `sourceId`, an excerpt `recordId` — so a v3
+ * log written before attachments widened still reads exactly as it did.
+ */
+export type RunAttachment = AgentAttachment;
 
 export type RunEvent =
   | (Stamp & {
@@ -353,8 +358,21 @@ function outsidePromptOk(value: unknown): value is OutsidePrompt {
   return isRecord(value) && isString(value['serverName']) && isString(value['name']) && isString(value['text']);
 }
 
+function passageAddressOk(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if ('page' in value) return Number.isSafeInteger(value['page']) && (value['page'] as number) >= 1 && Object.keys(value).length === 1;
+  return Object.keys(value).length === 1 && isString(value['block']) && value['block'] !== '';
+}
+
 function attachmentOk(value: unknown): value is RunAttachment {
-  if (!isRecord(value) || value['untrusted'] !== true || !isString(value['text']) || !Number.isSafeInteger(value['tokens']) || (value['tokens'] as number) < 0) return false;
+  if (!isRecord(value)) return false;
+  if (value['kind'] === 'source-passage') {
+    return isString(value['sourceId']) && value['sourceId'] !== '' && passageAddressOk(value['address']) && isString(value['quote']);
+  }
+  if (value['kind'] === 'record-excerpt') {
+    return isString(value['recordId']) && value['recordId'] !== '' && isString(value['excerpt']);
+  }
+  if (value['untrusted'] !== true || !isString(value['text']) || !Number.isSafeInteger(value['tokens']) || (value['tokens'] as number) < 0) return false;
   const source = value['source'];
   return isRecord(source) && isString(source['serverKey']) && source['serverKey'] !== '' && isString(source['serverName']) && source['serverName'] !== '' && isString(source['uri']) && source['uri'] !== '' && (value['mimeType'] === undefined || isString(value['mimeType']));
 }

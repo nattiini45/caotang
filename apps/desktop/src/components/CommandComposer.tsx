@@ -213,7 +213,7 @@ export function CommandComposer({ value, onChange, onRun, placeholder, disabled,
         </>}
         {choice.context === undefined ? null : <>
           <span className="command-name"><bdi>{choice.context.label}</bdi></span>
-          <span className="command-description">{choice.context.kind === 'doc' ? t`Document` : t`Codex`} · <bdi>{choice.context.kind === 'doc' ? choice.context.path.join(' / ') : codexTypes[choice.context.entryType] ?? choice.context.entryType}</bdi></span>
+          <span className="command-description">{choice.context.kind === 'doc' ? t`Document` : choice.context.kind === 'source' ? t`Source` : t`Codex`} · <bdi>{choice.context.kind === 'doc' ? choice.context.path.join(' / ') : choice.context.kind === 'source' ? choice.context.sourceKind : codexTypes[choice.context.entryType] ?? choice.context.entryType}</bdi></span>
         </>}
         {choice.resource === undefined ? null : <>
           <span className="command-name"><bdi>{choice.resource.name}</bdi></span>

@@ -8,7 +8,7 @@
  * Ctrl+Enter sends it to the running turn as a note, and Stop (or Escape, with the box empty) stops the turn.
  */
 
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import './request-context.css';
 import './confirm-div.css';
 // The Skills note in this panel's list is styled by the sheet the Skills dialog also uses.
@@ -31,7 +31,9 @@ import {
   type StatusCard,
   type TurnReport,
   type ContextOverrides,
+  type AgentAttachment,
   type ContextResourceAttachment,
+  type SourcePassageAttachment,
   type ContextRef,
   type RequestContextPreview,
 } from '@caotang/harness';
@@ -111,6 +113,12 @@ export interface AgentPanelProps {
    * reads it and sends it. The serial makes a repeat of the same text count. A draft already in the box is kept, with the text after it.
    */
   readonly draft?: { readonly text: string; readonly serial: number } | null;
+  /**
+   * A source passage handed in from the reader's Discuss selection (sources-and-evidence.md §4), never sent: it becomes a
+   * visible attachment chip, its source is pinned, the Intent box is seeded when empty, and focus moves there. The serial
+   * makes a repeat of the same passage count.
+   */
+  readonly passage?: { readonly attachment: SourcePassageAttachment; readonly serial: number } | null;
   readonly open: boolean;
   readonly onToggle: () => void;
   /** The project is a sample the first-run card made, so the demo intents are offered here. */
@@ -167,17 +175,24 @@ type ResourceChip =
   | { readonly status: 'ready'; readonly key: string; readonly choice: ExternalResourceDescriptor; readonly attachment: ContextResourceAttachment }
   | { readonly status: 'failed'; readonly key: string; readonly choice: ExternalResourceDescriptor; readonly error: string };
 
+interface PassageChip {
+  readonly key: string;
+  readonly attachment: SourcePassageAttachment;
+}
+
 interface PanelMemory {
   contextOverrides: ContextOverrides;
   intent: string;
   started: number;
   drafted: number;
+  passaged: number;
   resources: readonly ResourceChip[];
+  passages: readonly PassageChip[];
 }
 const panelMemory = new WeakMap<AgentController, PanelMemory>();
 function memoryFor(agent: AgentController): PanelMemory {
   let memory = panelMemory.get(agent);
-  if (memory === undefined) panelMemory.set(agent, (memory = { intent: '', contextOverrides: {}, started: 0, drafted: 0, resources: [] }));
+  if (memory === undefined) panelMemory.set(agent, (memory = { intent: '', contextOverrides: {}, started: 0, drafted: 0, passaged: 0, resources: [], passages: [] }));
   return memory;
 }
 
@@ -189,6 +204,7 @@ export function AgentPanel({
   recurring,
   startIntent,
   draft = null,
+  passage = null,
   open: drawerOpen,
   onToggle,
   sample,
@@ -264,16 +280,24 @@ export function AgentPanel({
     goalWasShowing.current = goalShowing;
   }, [goalShowing, snapshot.activeGoalId]);
   const [contextOverrides, setContextOverrides] = useState(() => memoryFor(agent).contextOverrides);
-  const updateContext = (next: ContextOverrides): void => {
+  const updateContext = useCallback((next: ContextOverrides): void => {
     memoryFor(agent).contextOverrides = next;
     setContextOverrides(next);
-  };
+  }, [agent]);
   const [resources, setResources] = useState<readonly ResourceChip[]>(() => memoryFor(agent).resources);
+  const [passages, setPassages] = useState<readonly PassageChip[]>(() => memoryFor(agent).passages);
   useEffect(() => {
     memoryFor(agent).resources = resources;
   }, [agent, resources]);
+  useEffect(() => {
+    memoryFor(agent).passages = passages;
+  }, [agent, passages]);
   const resourceKey = (choice: ExternalResourceDescriptor): string => `${choice.serverKey}:${choice.uri}`;
-  const readyAttachments = useMemo(() => resources.flatMap((resource) => resource.status === 'ready' ? [resource.attachment] : []), [resources]);
+  // Passage chips come first: they are what the writer attached most recently, and assembly keeps the order it is given.
+  const readyAttachments = useMemo(() => [
+    ...passages.map((chip) => chip.attachment as AgentAttachment),
+    ...resources.flatMap((resource) => resource.status === 'ready' ? [resource.attachment as AgentAttachment] : []),
+  ], [passages, resources]);
   const resourceChoices = useMemo(() => {
     void commandsVersion;
     const client = session.commandClient();
@@ -313,7 +337,7 @@ export function AgentPanel({
     });
   };
   const choose = (ref: ContextRef, choice: 'pin' | 'exclude' | 'remove'): void => updateContext(chooseContext(contextOverrides, ref, choice));
-  const [typedContext, setTypedContext] = useState<{ intent: string; choices: ContextOverrides; attachments: readonly ContextResourceAttachment[]; source: AgentSnapshot; version: number; request: RequestContextPreview } | null>(null);
+  const [typedContext, setTypedContext] = useState<{ intent: string; choices: ContextOverrides; attachments: readonly AgentAttachment[]; source: AgentSnapshot; version: number; request: RequestContextPreview } | null>(null);
   const [contextError, setContextError] = useState<string | null>(null);
   useEffect(() => {
     if (!open || snapshot.busy || snapshot.providerName === null || intent.trim() === '' || intent.trimStart().startsWith('/')) return;
@@ -367,6 +391,29 @@ export function AgentPanel({
     });
   }, [agent, draft]);
 
+  // A passage from the reader's Discuss selection: a visible chip, its source pinned, the Intent box seeded when it is
+  // empty, focus to the box — and nothing sent (sources-and-evidence.md §4). The writer's own draft is never replaced:
+  // the seed only fills an empty box, and the prepared sentence is plain editable text.
+  const passaged = useRef(memoryFor(agent).passaged);
+  useEffect(() => {
+    if (passage === null || passage.serial === passaged.current) return;
+    passaged.current = memoryFor(agent).passaged = passage.serial;
+    const { attachment } = passage;
+    const locator = 'page' in attachment.address ? `p${attachment.address.page}` : attachment.address.block;
+    const key = `${attachment.sourceId}:${locator}:${attachment.quote.length}:${attachment.quote.slice(0, 40)}`;
+    setPassages((current) => current.some((chip) => chip.key === key) ? current : [...current, { key, attachment }]);
+    updateContext(chooseContext(contextOverrides, { kind: 'source', id: attachment.sourceId }, 'pin'));
+    setIntent((current) => (current.trim() === '' ? t`What does this passage say, and what supports it? Cite the original passages.` : current));
+    requestAnimationFrame(() => {
+      const field = intentRef.current;
+      if (field === null) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
+    // The serial guard is what keeps a re-run from replaying the gesture: the effect may re-run when the controls
+    // change, and only a serial the panel has not seen acts.
+  }, [agent, passage, updateContext, contextOverrides]);
+
   useEffect(() => {
     if (snapshot.message !== null) report({ text: snapshot.message, tone: 'error' });
   }, [snapshot.message, report]);
@@ -391,7 +438,7 @@ export function AgentPanel({
     if (outcome.kind === 'sent') {
       updateContext({});
       // A plan or macro makes no planner call, so it cannot carry the attachments: the chips stay for the next request (extensibility §8).
-      if (outcome.attachmentsConsumed !== false) setResources([]);
+      if (outcome.attachmentsConsumed !== false) { setResources([]); setPassages([]); }
     }
     setIntent('');
     setOldInstruction(null);
@@ -424,6 +471,7 @@ export function AgentPanel({
       void agent.submit(text, { contextOverrides, attachments: readyAttachments });
       updateContext({});
       setResources([]);
+      setPassages([]);
     }
   };
 
@@ -554,6 +602,7 @@ export function AgentPanel({
   const choices = agent.contextChoices();
   const included = new Set((contextOverrides.include ?? []).map(contextKey));
   const docCount = new Set((contextOverrides.include ?? []).filter((ref) => ref.kind === 'doc').map((ref) => ref.id)).size;
+  const sourceCount = new Set((contextOverrides.include ?? []).filter((ref) => ref.kind === 'source').map((ref) => ref.id)).size;
   const request = snapshot.busy ? running === undefined || isSettled(running) ? undefined : running.requestContext : intent.trim() !== '' && !intent.trimStart().startsWith('/') ? typedContext?.request : undefined;
   const contextPending = !snapshot.busy && typedContext !== null && (typedContext.intent !== intent || typedContext.choices !== contextOverrides || typedContext.attachments !== readyAttachments || typedContext.source !== snapshot || typedContext.version !== sessionVersion);
   const droppedPins = new Set(!snapshot.busy && !contextPending && request !== undefined
@@ -574,6 +623,21 @@ export function AgentPanel({
           {pin ? t`Pinned` : t`Optional context left out`}: <UserText value={label} />{item === undefined ? <> · <UserText value={ref.id} /></> : null}
           {pin && droppedPins.has(contextKey(ref)) ? <> · <Trans>Not sent in this estimate</Trans></> : null} · <Trans>Remove</Trans>
         </button></li>;
+      })}
+    </ul>}
+    {passages.length === 0 ? null : <ul className="context-chips passage-chips" aria-label={t`Attached passages for the next request`}>
+      {passages.map((chip) => {
+        const remove = (): void => {
+          setPassages((current) => current.filter((candidate) => candidate.key !== chip.key));
+          intentRef.current?.focus();
+        };
+        const title = session.state.sources?.sources.find((source) => source.id === chip.attachment.sourceId)?.title ?? chip.attachment.sourceId;
+        const locator = 'page' in chip.attachment.address ? t`page ${{ page: formatCount(chip.attachment.address.page) }}` : t`block ${{ block: chip.attachment.address.block }}`;
+        return <li key={chip.key}>
+          <button type="button" className="button is-quiet" onClick={remove} aria-label={t`Remove attached passage ${{ name: isolate(title) }}`}>
+            <Trans>Attached passage</Trans>: <UserText value={title} /> · {locator} · <Trans>Remove</Trans>
+          </button>
+        </li>;
       })}
     </ul>}
     {resources.length === 0 ? null : <ul className="context-chips resource-chips" aria-label={t`External resources for the next request`}>
@@ -602,7 +666,7 @@ export function AgentPanel({
   const intentForm = (
     <form className="agent-intent" onKeyDown={intentIme.noteKey} onSubmit={submit}>
       <CommandComposer
-        contextChoices={choices.filter((choice) => !included.has(contextKey(choice)) && (choice.kind !== 'doc' || docCount < 3))}
+        contextChoices={choices.filter((choice) => !included.has(contextKey(choice)) && (choice.kind !== 'doc' || docCount < 3) && (choice.kind !== 'source' || sourceCount < 3))}
         resourceChoices={resources.length >= 8 ? [] : resourceChoices.filter((choice) => !resources.some((resource) => resource.key === resourceKey(choice) && resource.status !== 'failed'))}
         documentPinLimitReached={docCount >= 3}
         onPin={(choice) => choose(choice, 'pin')}

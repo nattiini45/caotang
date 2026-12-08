@@ -6,6 +6,7 @@ import { sampleProjectState } from '../src/app/demo-sample.js';
 
 const doc = (id: string): ContextRef => ({ kind: 'doc', id });
 const codex = (id: string): ContextRef => ({ kind: 'codex', id });
+const source = (id: string): ContextRef => ({ kind: 'source', id });
 
 describe('request-local context choices', () => {
   it('describes documents by their ancestry and codex entries by their type without retaining hidden ancestor titles', () => {
@@ -66,6 +67,41 @@ describe('request-local context choices', () => {
     expect(repinned.include).toEqual([doc('three'), doc('two'), codex('one'), doc('four')]);
     expect(repinned.exclude).toEqual([doc('one')]);
     expect(choices).toEqual(before);
+  });
+
+  it('caps distinct source pins at three without counting document or codex pins', () => {
+    let choices: ContextOverrides = {};
+    for (const id of ['s1', 's2', 's3', 's4']) choices = chooseContext(choices, source(id), 'pin');
+    expect(choices.include).toEqual([source('s1'), source('s2'), source('s3')]);
+    // A document pin still fits beside them: each kind caps at its own three.
+    choices = chooseContext(choices, doc('scene'), 'pin');
+    expect(choices.include).toEqual([source('s1'), source('s2'), source('s3'), doc('scene')]);
+    // Re-pinning a source already pinned is a no-op, not a fourth place.
+    const repinned = chooseContext(choices, source('s2'), 'pin');
+    expect(repinned.include!.filter((ref) => ref.kind === 'source')).toHaveLength(3);
+  });
+
+  it('lists shelf sources as pin choices with their kind, beside documents and codex entries', () => {
+    const state = sampleProjectState();
+    state.sources = {
+      version: 1,
+      sources: [{
+        id: 's_AAAAAAAAAA',
+        title: 'Tide tables',
+        kind: 'pdf',
+        origin: { importedAt: '2026-01-01T00:00:00.000Z', via: 'file' },
+        file: 'sources/s_AAAAAAAAAA.pdf',
+        sha256: 'a'.repeat(64),
+        bytes: 1000,
+        addedAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+      annotations: [],
+    };
+    const choices = contextChoices(state, new Set());
+    expect(choices.find((choice) => choice.kind === 'source')).toMatchObject({ id: 's_AAAAAAAAAA', label: 'Tide tables', sourceKind: 'pdf' });
+    // A project with no shelf sends no source choices.
+    expect(contextChoices(sampleProjectState(), new Set()).some((choice) => choice.kind === 'source')).toBe(false);
   });
 
   it('deduplicates exclusions and removes the old exclusion when pinning that item', () => {
