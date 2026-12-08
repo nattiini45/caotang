@@ -94,7 +94,14 @@ The first slice is app scope. A project may later carry `.agents/extensions/<nam
 
 ## 8. Claude Code plugin import (a later slice)
 
-Importing a Claude Code plugin maps **skills and commands only**. It drops and lists on the card as skipped: `allowed-tools`, `!` shell injection, agents, shell hooks, stdio MCP servers and LSP servers. What remains is an ordinary bundle and goes through §3.
+Importing a Claude Code plugin maps **skills and commands only**. What remains is an ordinary bundle and goes through §3: the reader synthesises the bundle's file map from the plugin's files, and the bundle reader's own refusals hold unchanged.
+
+- `.claude-plugin/plugin.json` is required; without it the folder is not read as a plugin at all. Its `name`, `version`, `description` and the author's **name** map onto the manifest (`author` may be a string or Claude's `{ name, url }` object; the url is never carried). A missing `version` becomes `0.0.0` and a missing `description` empty — the import does not refuse a plugin for what its format never required. The synthesised manifest asks for `skills` and `commands`, plus `mcp` when a server suggestion survives.
+- `skills/` comes over unchanged, byte for byte.
+- `commands/<name>.md` becomes the user-only skill `skills/<name>/SKILL.md`: the synthesised front matter sets `disable-model-invocation` and `user-invocable`, carries `description` and `argument-hint` when present, and takes the description from the first text line when there is no front matter. A command whose name is no skill name, one that collides with a skill folder of the plugin, a nested command namespace, and a command whose text holds a `` !`…` `` shell injection are **skipped whole** and listed. Every other front-matter key (`allowed-tools`, `model`, …) is dropped from the skill and listed — the command itself is still imported.
+- `.mcp.json` entries map by kind: an entry with a `url` becomes a server suggestion with `auth` unset (`none`), an entry with a `command` is a stdio server and is skipped — it needs the desktop app — and a credential never crosses either way. Everything else the folder holds — `agents/`, `hooks/` and `hooks.json`, `.lsp.json`, `settings.json`, anything unrecognised — is skipped and listed with its reason: the import drops nothing silently.
+
+The pin covers the **synthesised** bytes, so the same plugin pins the same on every import.
 
 ## 9. Code slicing (not started)
 
