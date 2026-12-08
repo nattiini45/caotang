@@ -273,17 +273,17 @@
   {
     "id": "tool.source.list",
     "sha256": "1a429e7e029eb968eafc340e14735304a5888caa0777ec963c9c54dbb1f625f0",
-    "descriptionVersion": 1
+    "descriptionVersion": 2
   },
   {
     "id": "tool.source.read",
-    "sha256": "80abfa405b45c9afab6b29e30819eb6441b25ffca19ac6e26eaff117f9feb7bd",
-    "descriptionVersion": 1
+    "sha256": "c10976ab510b01465eefcdd9d4ea7d2be328a84a846da9955c77d5359818127c",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.source.search",
     "sha256": "c61d5e15bd62763fae0498706d3e5d20c98ab1bb3376e9e86df59552680ed16d",
-    "descriptionVersion": 1
+    "descriptionVersion": 2
   },
   {
     "id": "tool.source.cite",

@@ -51,7 +51,7 @@ export const sourceListResult = param.object('The pinned source and its page map
  * ------------------------------------------------------------------ */
 
 export const sourceReadParams: ObjectSpec = param.object(
-  "Read a page range of one pinned source's text. Pages count as the reader shows them, 1-based. At most 8,000 characters come back; a longer range continues at nextOffset.",
+  "Read a page range of one pinned source's text. At most 8,000 characters come back; a longer range continues at nextOffset.",
   {
     sourceId: param.string('The shelf id of a source pinned to this turn.', { nonBlank: true }),
     from: param.integer('The first page to read, at least 1.', { minimum: 1 }),

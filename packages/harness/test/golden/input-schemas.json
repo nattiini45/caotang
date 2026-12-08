@@ -1621,7 +1621,7 @@
   },
   "source.read": {
     "type": "object",
-    "description": "Read a page range of one pinned source's text. Pages count as the reader shows them, 1-based. At most 8,000 characters come back; a longer range continues at nextOffset.",
+    "description": "Read a page range of one pinned source's text. At most 8,000 characters come back; a longer range continues at nextOffset.",
     "properties": {
       "sourceId": {
         "type": "string",

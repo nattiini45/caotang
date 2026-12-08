@@ -528,12 +528,13 @@ export const BUDGET = {
   lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 13_000 },
   css: {
     /**
-     * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox
-     * (#50), which added the Inbox group-title rule (the rest of the Inbox styles are in the lazy queued-review.css). Before that, 105,500 bytes
-     * at #305, which added nothing to it (Modern's styles are in its own chunk). It may grow by `entryMargin` (1%) before the number here has to
-     * move with a reason. [owner 2026-11-15]
+     * The entry stylesheet (index.html's stylesheet links), raw, as measured: 108,455 bytes with the citation chip, its passage card and the
+     * Sources strip (sources-and-evidence.md §5.2), the answer's citation chrome being part of every shell rather than one lazy view. Before that,
+     * 106,648 bytes with queued coherence reviews and the Review Inbox (#50), which added the Inbox group-title rule (the rest of the Inbox styles
+     * are in the lazy queued-review.css). Before that, 105,500 bytes at #305, which added nothing to it (Modern's styles are in its own chunk).
+     * It may grow by `entryMargin` (1%) before the number here has to move with a reason. [owner 2026-11-15]
      */
-    entry: 106_648,
+    entry: 108_455,
     entryMargin: 0.01,
     // Current: 98,300 B raw for `modern-shell`'s stylesheet: 97,280 B measured with the storage banner's own row (#735), plus about 1%
     // (owner's standing 2026-11-08 rule; #580/#578). That rule generalises #647's narrow-only reservation to every view and every width:
