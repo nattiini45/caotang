@@ -583,35 +583,10 @@ msgstr ""
 msgid "(a scene that does not teach, so the scan does not count it)"
 msgstr ""
 
-#. A document the review reads; the value is a formatted token count.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "(about {tokens} tokens, cut to fit the budget)"
-msgstr ""
-
-#. A document the review reads; the value is a formatted token count.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "(about {tokens} tokens)"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "(changed)"
-msgstr ""
-
 #. The Scapple import. Interpolated values: file, title, value and count.
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "(empty note)"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "(new page)"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "(new, {words} words): <0/>"
 msgstr ""
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
@@ -632,16 +607,6 @@ msgstr ""
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "(page break)"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "(replaces the current one, {words} words): <0/>"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "(unchanged)"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
@@ -762,11 +727,6 @@ msgstr ""
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
 msgid "{calls}: {prompt} prompt tokens, at most {bound} back; {cost}."
-msgstr ""
-
-#. A restructure row after the item title. change is a translated word such as Moved; from and to are places that already name their isolated titles.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{change}: from {from} to {to}"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
@@ -1306,11 +1266,6 @@ msgstr ""
 msgid "{count, plural, one {One file is not UTF-8 text} other {# files are not UTF-8 text}}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{count, plural, one {Plan, # step} other {Plan, # steps}}"
-msgstr ""
-
 #. The picture board's storage actions. count, removed and remaining are numbers; name and title are a picture's caption or a file name; reason and detail are a sentence a command or a browser wrote.
 #: apps/desktop/src/media/picture-storage-model.ts
 msgid "{count, plural, one {Re-link # renamed picture} other {Re-link # renamed pictures}}"
@@ -1645,11 +1600,6 @@ msgstr ""
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr ""
 
-#. A coherence review plan summary. tokens and findings are formatted counts; each count is pluralised.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{documents, plural, one {# document} other {# documents}}: {extractCalls, plural, one {# extraction call} other {# extraction calls}}, and at most {verifyCalls, plural, one {# verification call} other {# verification calls}}, about {tokens} tokens at most. Up to {findings} findings are recorded in the inbox."
-msgstr ""
-
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "{documents, plural, one {Import # document} other {Import # documents}}"
@@ -1765,19 +1715,9 @@ msgstr ""
 msgid "{field} is not text"
 msgstr ""
 
-#. A codex field change: the field label, the old value, then the new value (writer content).
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{field}: {from} → {to}"
-msgstr ""
-
 #. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
 #: apps/desktop/src/components/timeline/CalendarDialog.tsx
 msgid "{field}: {message}"
-msgstr ""
-
-#. A codex field of a new entry: the field label, then its proposed value (writer content).
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{field}: {to}"
 msgstr ""
 
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -2359,11 +2299,6 @@ msgstr ""
 msgid "{name} names page {number}, which this book does not have ({count} pages)"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{name} of step {number}"
-msgstr ""
-
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
 #: apps/desktop/src/components/timeline/TimelineTray.tsx
 msgid "{name} picture pin: {from} → {to}"
@@ -2466,11 +2401,6 @@ msgstr ""
 msgid "{offscreen, plural, one {# change is off-screen} other {# changes are off-screen}}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{omitted, plural, one {# more change is not listed here. It is applied with the rest.} other {# more changes are not listed here. They are applied with the rest.}}"
-msgstr ""
-
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #: apps/desktop/src/app/folder-diff.ts
@@ -2535,11 +2465,6 @@ msgstr ""
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #: apps/desktop/src/import-preview/ao3-source.ts
 msgid "{overflow, plural, one {# tag is past the limit of the keywords field} other {# tags are past the limit of the keywords field}}"
-msgstr ""
-
-#. A transcription request schedule. batchSizes is a list such as 6 + 1; maxRequests includes second reads and fallback.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{pageCount, plural, one {# page} other {# pages}} in {requestCount, plural, one {# request} other {# requests}} per read ({batches}). Up to {maxRequestCount, plural, one {# request} other {# requests}} if every batch needs single-page retries."
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
@@ -2971,11 +2896,6 @@ msgstr ""
 msgid "{shot} has no prompt for {vendor} yet, so the pack leaves it out. Write its prompt in the shot's fields on the board."
 msgstr ""
 
-#. folder is the isolated name of the storyboard folder the derive creates.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{shotCount, plural, one {# shot, in a new folder “{folder}”, shown before approval} other {# shots, in a new folder “{folder}”, shown before approval}}"
-msgstr ""
-
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "{shotCount, plural, one {# shot} other {# shots}}, {animatic}. The numbers follow the order of the cards, so a move renumbers them. Drag a card, or use Earlier and Later, to move it."
@@ -3173,11 +3093,6 @@ msgstr ""
 msgid "{svg, plural, one {# SVG picture was refused, because it can carry script} other {# SVG pictures were refused, because they can carry script}}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{synopsisCount, plural, one {# synopsis, shown before approval} other {# synopses, shown before approval}}"
-msgstr ""
-
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "{targetCount, plural, one {# document word target stays out in this version} other {# document word targets stay out in this version}}"
@@ -3333,7 +3248,7 @@ msgid "{tokens, plural, one {# token} other {# tokens}}"
 msgstr ""
 
 #. A prompt layer: its tokens against its budget.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "{tokens} of {budget} tokens"
 msgstr ""
 
@@ -3349,7 +3264,7 @@ msgstr ""
 
 #. A prompt layer with no budget: its token count.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "{tokens} tokens"
 msgstr ""
 
@@ -3361,11 +3276,6 @@ msgstr ""
 #. The picture board's storage actions. count, removed and remaining are numbers; name and title are a picture's caption or a file name; reason and detail are a sentence a command or a browser wrote.
 #: apps/desktop/src/media/picture-storage-model.ts
 msgid "{tooSmall, plural, one {# is not larger than 4096 px.} other {# are not larger than 4096 px.}}"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{total, plural, one {# timeline change, shown before approval} other {# timeline changes, shown before approval}}"
 msgstr ""
 
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
@@ -3408,11 +3318,6 @@ msgstr ""
 #: apps/desktop/src/import-preview/docx-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 msgid "{underline, plural, one {# underlined run was read as italics} other {# underlined runs were read as italics}}"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "{unlisted, plural, one {# more finding is not listed here.} other {# more findings are not listed here.}}"
 msgstr ""
 
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
@@ -3645,21 +3550,6 @@ msgstr ""
 msgid "+ split here"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "<0/> after this step: about {promptTokens} tokens in, up to {outputTokens} out."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "<0/> before this step: about {promptTokens} tokens in, up to {outputTokens} out."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "<0/> is not valid JSON, so the change was not sent."
-msgstr ""
-
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #: apps/desktop/src/components/KnowledgeList.tsx
 msgid "<0/> is shown knowing it in <1><2/></1>"
@@ -3668,11 +3558,6 @@ msgstr ""
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #: apps/desktop/src/components/KnowledgeList.tsx
 msgid "<0/> learns it in <1><2/></1>"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "<0/>, word by word from the old to the new ({wordsBefore} words to {wordsAfter}), shown before approval: every later request carries it"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
@@ -3696,7 +3581,7 @@ msgid "<0>caotang.json</0> in this folder was changed by another program while C
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "<0>Focus</0>: {focusSummary}"
 msgstr ""
 
@@ -3915,11 +3800,6 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "A declared point of view is never named in its scene"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "A delegated agent proposed this step as it stands. It is in your plan, and it only runs if you approve the plan."
 msgstr ""
 
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
@@ -4420,11 +4300,6 @@ msgstr ""
 msgid "A step calls an outside tool, and a replay never re-runs one, so the replay stopped there. {detail}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "A step this one reads was changed; it is looked up again when this step runs"
-msgstr ""
-
 #. Modern interface: the binder tab bar and the sidebar beside it.
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 msgid "A stopped tab kept some words. They are in the binder, under Goals and sprint: "
@@ -4506,9 +4381,7 @@ msgid "About {about}."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/FindingsPanel.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 msgid "About {cost} for the whole plan, at this profile’s prices."
 msgstr ""
 
@@ -4974,11 +4847,6 @@ msgstr ""
 msgid "Advisory. This review does not decide whether the goal passes."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "After"
-msgstr ""
-
 #. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "after {dayLabel}"
@@ -4992,11 +4860,6 @@ msgstr ""
 #. Interpolated values: bytes, folder, max, name, path, problem, size, taken
 #: apps/desktop/src/app/skills-model.ts
 msgid "After loading this skill, the agent can read text files under references/ and assets/. Scripts are never run."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "After this step"
 msgstr ""
 
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
@@ -5477,34 +5340,9 @@ msgstr ""
 msgid "Applying"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approve"
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Approve a background review"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approve and keep the cut text"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approve asks twice."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approve plan"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approve the plan as it is"
 msgstr ""
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
@@ -5531,21 +5369,6 @@ msgstr ""
 msgid "Approved “{name}”. The agent can use it now."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approved as shown"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approved pages become one Research document with source links."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Approved pages become searchable text on the picture records, with no new document."
-msgstr ""
-
 #. Interpolated values: bytes, folder, max, name, path, problem, size, taken
 #: apps/desktop/src/app/skills-model.ts
 msgid "Approved, and turned off."
@@ -5569,11 +5392,6 @@ msgstr ""
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Arc/plotline"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Arguments"
 msgstr ""
 
 #: apps/desktop/src/app/keymap.ts
@@ -5749,11 +5567,6 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Attached to"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Attached to <0/>"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
@@ -5987,29 +5800,14 @@ msgstr ""
 msgid "Balloon’s script text changed"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Balloons lettered on “<0/>” from “<1/>”, shown before approval"
-msgstr ""
-
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "Bear tags"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Before"
-msgstr ""
-
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "Before chapter 1"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Before this step"
 msgstr ""
 
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
@@ -6296,7 +6094,6 @@ msgstr ""
 #. Interpolated values: tokens, coveredTurns
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Save-as-macro dialog. Interpolated values: name is the macro's name, steps is the step count, step and path name a value to mark, label is a leaf's label.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
@@ -6324,7 +6121,6 @@ msgstr ""
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/PlanOfferCard.tsx
 #: apps/desktop/src/components/RecoveryDialog.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -6688,11 +6484,6 @@ msgstr ""
 msgid "Changed in the last"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Changed since it was checked"
-msgstr ""
-
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Changed since the last review"
 msgstr ""
@@ -6751,11 +6542,6 @@ msgstr ""
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "Changes the project. A card shows every step first, and one undo takes it back."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Changes to <0/>"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7256,12 +7042,12 @@ msgid "Clear filters"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Clear leave-out"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Clear leave-out for {name} ({id})"
 msgstr ""
 
@@ -7283,11 +7069,6 @@ msgstr ""
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "Clear trace"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Click again to send this text"
 msgstr ""
 
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
@@ -7393,18 +7174,13 @@ msgstr ""
 msgid "Codex entries imported"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Codex entries this step writes"
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "Codex entry saved"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Codex included"
 msgstr ""
 
@@ -7520,11 +7296,6 @@ msgstr ""
 msgid "Comic created"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Comic lettering change"
-msgstr ""
-
 #. Comic raster diagnostics. Interpolated values: page, panel and balloon are numbers; sizePt is a point size; assetId is a picture id; error is a browser error name.
 #: apps/desktop/src/media/comic-raster.ts
 msgid "comic page {page}, panel {panel}, balloon {balloon}: the text does not fit at {sizePt} pt, so it runs past the {boundary, select, sfx {box} other {outline}}, which is drawn in red; shorten the text or make the balloon larger"
@@ -7550,19 +7321,9 @@ msgstr ""
 msgid "Comic page changed"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Comic page derivation"
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "Comic pages derived from the script"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Comic script change"
 msgstr ""
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
@@ -7666,11 +7427,6 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "complete"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Complete before and after values"
 msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
@@ -8020,11 +7776,6 @@ msgstr ""
 msgid "Custom metadata of “{title}”"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Cut at the output limit"
-msgstr ""
-
 #. Interpolated values: count, day, days, error
 #: apps/desktop/src/components/WritingHistory.tsx
 msgid "Daily average"
@@ -8088,8 +7839,6 @@ msgstr ""
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/Agenda.tsx
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
@@ -8505,16 +8254,6 @@ msgstr ""
 msgid "Dialogue settings changed"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Dialogue this step writes"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Dialogue this step writes to “<0/>”, shown before approval"
-msgstr ""
-
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Dialogue: {title}"
@@ -8735,13 +8474,11 @@ msgstr ""
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #. Interpolated values: done, limit, total, used
 #. Interpolated values: name
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #: apps/desktop/src/app/agent-model.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
@@ -8811,21 +8548,6 @@ msgstr ""
 msgid "Draft for “{title}”: {words}."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Draft for “<0/>”, {draftWords} words, cut off at the output limit. It is not on screen in its scene now, so it is shown here."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Draft for “<0/>”, {draftWords} words. It is not on screen in its scene now, so it is shown here."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Draft for step {number}"
-msgstr ""
-
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Draft preview"
@@ -8838,11 +8560,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.promptDraft.content"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Drafted against an earlier text"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
@@ -8944,11 +8661,6 @@ msgstr ""
 msgid "Dream & mythic"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Drop"
-msgstr ""
-
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
 msgid "Drop a .zip or .scriv folder here."
@@ -8964,11 +8676,6 @@ msgstr ""
 msgid "Drop onto a row in the binder."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Drop step {number}"
-msgstr ""
-
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Drop to add these pictures to the project."
@@ -8979,9 +8686,7 @@ msgstr ""
 msgid "duration"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Duration"
 msgstr ""
@@ -9004,11 +8709,6 @@ msgstr ""
 #. Interpolated values: source, summary
 #: apps/desktop/src/components/ActivityPanel.tsx
 msgid "Each change you make appears here, with the command it ran. Undo takes back one change, or one group of them. Next step: type a sentence in the editor, or make a folder in the binder, and its row appears here."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Each change, from its value now to its value after this step"
 msgstr ""
 
 #. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
@@ -9353,10 +9053,8 @@ msgid "Entry type"
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "Epilogue"
 msgstr ""
@@ -9413,11 +9111,9 @@ msgstr ""
 
 #. Interpolated values: subject
 #. Interpolated values: subject
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #: apps/desktop/src/components/lazy-view.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/media/PromptPackPanel.tsx
 #: apps/desktop/src/media/ShotPromptEditor.tsx
 msgid "Error"
@@ -9439,11 +9135,6 @@ msgstr ""
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "estimated"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Estimated input {input} tokens and output {output} tokens across the planned reads. Actual provider use may differ."
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
@@ -9548,7 +9239,7 @@ msgid "Exclude phrases"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Excluded context"
 msgstr ""
 
@@ -9570,11 +9261,6 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "Expected character missing"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Expected effect of step {number}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
@@ -9798,7 +9484,7 @@ msgid "External resource read"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "External resources"
 msgstr ""
 
@@ -9844,11 +9530,6 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "False positive"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Field"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -10055,16 +9736,6 @@ msgstr ""
 msgid "Findings"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Findings this would raise"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Findings this would resolve"
-msgstr ""
-
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "Finish or stop the current turn and clear the queue before changing sessions."
@@ -10083,11 +9754,6 @@ msgstr ""
 #. Background review approval. Counts are documents, findings, calls or estimated tokens; titles and model labels are supplied text; money uses the interface locale.
 #: apps/desktop/src/components/QueuedReviewDetails.tsx
 msgid "First prompt for this background review"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "First read:"
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -10647,11 +10313,6 @@ msgstr ""
 #. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
 #: apps/desktop/src/components/timeline/calendar-examples.ts
 msgid "Hollow Days"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Hook “{name}”:"
 msgstr ""
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
@@ -11316,7 +10977,7 @@ msgid "Include this page"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Included context"
 msgstr ""
 
@@ -11739,16 +11400,6 @@ msgstr ""
 msgid "It was on iteration {iteration} when the tab closed, and it has not continued on its own."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "It would raise no new finding."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "It would resolve no open finding."
-msgstr ""
-
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
@@ -12125,11 +11776,6 @@ msgstr ""
 msgid "Labels"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Language hint: {language}."
-msgstr ""
-
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Large cards, the medium card with the action, status and label"
@@ -12165,7 +11811,7 @@ msgid "Later in the panel"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Layers"
 msgstr ""
 
@@ -12214,7 +11860,7 @@ msgid "Leave it out"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Leave out {name} from optional context for this request ({id})"
 msgstr ""
 
@@ -12224,7 +11870,7 @@ msgid "Leave out manuscript text"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Leave out optional context"
 msgstr ""
 
@@ -12234,7 +11880,7 @@ msgid "Leave with proposed timeline changes?"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
 msgstr ""
 
@@ -12244,7 +11890,7 @@ msgid "Left"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Left out"
 msgstr ""
 
@@ -12253,15 +11899,10 @@ msgstr ""
 msgid "Left out for the manuscript you chose"
 msgstr ""
 
-#. Names of codex entries or blocks the prompt budget left out; the value is writer content.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Left out of its prompt: {names}"
-msgstr ""
-
 #. Interpolated values: limit (document count), layer (stable context layer ID), budget and total (token budgets), rank (pruning rank), file (instruction file name), sent and tokens (token counts), need (required tokens)
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/context-labels.ts
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Left out of optional context for this request."
 msgstr ""
 
@@ -12360,11 +12001,6 @@ msgstr ""
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "Line {line}: {message}"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Line {line}."
 msgstr ""
 
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
@@ -12654,10 +12290,8 @@ msgid "Main"
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "Main story"
 msgstr ""
@@ -12951,8 +12585,6 @@ msgid "Minutes"
 msgstr ""
 
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/Agenda.tsx
 msgid "Mode"
 msgstr ""
@@ -13004,16 +12636,6 @@ msgstr ""
 #. Interpolated values: done, limit, total, used
 #: apps/desktop/src/components/TaskChecklist.tsx
 msgid "Model calls: {used} of {limit} · one call left"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Model hook prompt estimates"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Model hook rewrite"
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
@@ -13134,11 +12756,6 @@ msgstr ""
 msgid "More actions"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "More than 20 pages are selected. Review them in smaller batches if the request budget is tight."
-msgstr ""
-
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #: apps/desktop/src/components/Binder.tsx
@@ -13177,16 +12794,6 @@ msgstr ""
 msgid "Move shot {number} later"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Move step {number} down"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Move step {number} up"
-msgstr ""
-
 #. Sentences about Ink line ids. Interpolated values: title and titles are container titles the writer wrote; line, minted and the other counts are numbers; lines, where, first and shown are lists of line positions or ids; room is the reason a line could not take an id; rest counts the ids not shown.
 #: apps/desktop/src/media/ink-model.ts
 msgid "move the choice or jump so the line has room for its id."
@@ -13219,11 +12826,6 @@ msgstr ""
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/plan-preview.ts
 msgid "Moved and renamed"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Must follow"
 msgstr ""
 
 #. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
@@ -13431,11 +13033,6 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "New entry"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "New entry: <0/>"
 msgstr ""
 
 #: apps/desktop/src/media/create-menu.ts
@@ -13944,12 +13541,6 @@ msgstr ""
 msgid "No preview"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "No price is listed for this route."
-msgstr ""
-
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "No project goals yet. Select the manuscript or a folder, then add one in the inspector."
@@ -14068,16 +13659,6 @@ msgstr ""
 msgid "No scenes to place yet"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "No script is linked yet."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "No second read"
-msgstr ""
-
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
 #. Shot prompt record refusals. Interpolated values: shotId is a shot's id; number is a line number; first and last bound a whole number.
 #: apps/desktop/src/media/prompt-edit-model.ts
@@ -14186,11 +13767,6 @@ msgstr ""
 msgid "No tasks yet."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "No text. This clears the field."
-msgstr ""
-
 #. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "No thread"
@@ -14208,11 +13784,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "No usable independent review was saved."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "no vision"
 msgstr ""
 
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
@@ -14334,11 +13905,6 @@ msgstr ""
 msgid "Not priced; limit {limit}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Not ready"
-msgstr ""
-
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #: apps/desktop/src/app/integrity-model.ts
 msgid "Not saved to browser storage yet. Your words are safe in this tab and are written again on the next change."
@@ -14381,11 +13947,9 @@ msgid "Not set"
 msgstr ""
 
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/media/element-menu.ts
 #: apps/desktop/src/media/ShotPromptEditor.tsx
 msgid "Note"
@@ -14465,11 +14029,6 @@ msgstr ""
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Notes on shot {number}"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Notes this step writes"
 msgstr ""
 
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
@@ -14742,11 +14301,6 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "One screenplay character is cued with two spellings"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "One step to confirm"
 msgstr ""
 
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
@@ -15111,11 +14665,6 @@ msgstr ""
 msgid "Original result: <0/>"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Original text"
-msgstr ""
-
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "other"
@@ -15206,11 +14755,6 @@ msgstr ""
 msgid "Page {number} of {count}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Page {number}: covered lines {before} → {after}"
-msgstr ""
-
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "page break"
@@ -15241,16 +14785,6 @@ msgstr ""
 #: apps/desktop/src/import-preview/yw7-source.ts
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Pages"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Pages and model routes, shown before anything is sent"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Pages derived from “<0/>” for “<1/>”, shown before approval"
 msgstr ""
 
 #: apps/desktop/src/media/ScreenplayPreview.tsx
@@ -15286,11 +14820,6 @@ msgstr ""
 msgid "coherence.comic.densityPanel"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Panel {panel}."
-msgstr ""
-
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Panel art is placed in this panel."
@@ -15306,11 +14835,6 @@ msgstr ""
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 msgid "Panels"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Panels: {panels}; script lines: {lines}; balloons placed: {placed}; updated: {updated}; removed: {removed}."
 msgstr ""
 
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
@@ -15351,10 +14875,8 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/Agenda.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Part"
@@ -15589,18 +15111,13 @@ msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Pinned context not sent"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Pinned for this request"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Pins and leave-outs stay with this request when it runs in the background."
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -15619,11 +15136,6 @@ msgstr ""
 #. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
 #: apps/desktop/src/components/timeline/SceneChanges.tsx
 msgid "Place days after…"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Place in the binder"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
@@ -15766,9 +15278,7 @@ msgstr ""
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/InspectorSections.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/Agenda.tsx
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Point of view"
@@ -16036,10 +15546,8 @@ msgid "Projects in this browser"
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/timeline/timeline-labels.ts
 msgid "Prologue"
 msgstr ""
@@ -16071,7 +15579,7 @@ msgid "Prompt for {vendor}"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Prompt for this step: about {promptTokens} tokens in, {completionTokens} out"
 msgstr ""
 
@@ -16138,11 +15646,6 @@ msgstr ""
 #. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
 #: apps/desktop/src/components/timeline/SceneChanges.tsx
 msgid "Propose changes"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Proposed against earlier days or parts"
 msgstr ""
 
 #. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
@@ -16440,11 +15943,6 @@ msgstr ""
 msgid "harness.progress.timelineRead.content"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Read the timeline again"
-msgstr ""
-
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #: apps/desktop/src/components/HostedSaveNotice.tsx
@@ -16698,12 +16196,6 @@ msgstr ""
 msgid "Reads run. Every write is refused and kept as a plan you can run later."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Ready"
-msgstr ""
-
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Ready in Inbox"
@@ -16849,11 +16341,6 @@ msgstr ""
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #: apps/desktop/src/app/agent-model.ts
 msgid "refused"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Refused"
 msgstr ""
 
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
@@ -17413,11 +16900,6 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Retry draft"
-msgstr ""
-
 #: apps/desktop/src/components/RunHistory.tsx
 msgid "Retry folder copy"
 msgstr ""
@@ -17635,11 +17117,6 @@ msgstr ""
 #: apps/desktop/src/app/keymap.ts
 msgctxt "keyboard key"
 msgid "Right"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Risk"
 msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
@@ -18344,11 +17821,6 @@ msgstr ""
 msgid "Scene navigator and checks"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Scene or folder"
-msgstr ""
-
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Scene status"
@@ -18427,18 +17899,8 @@ msgstr ""
 msgid "Script “{name}”"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Script after this step"
-msgstr ""
-
 #: apps/desktop/src/app/new-menu.ts
 msgid "Script and story"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Script before this step"
 msgstr ""
 
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
@@ -18460,16 +17922,6 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model.ts
 msgid "Script line without a balloon"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Script lines: {lines}; balloons placed: {placed}; updated: {updated}."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Script lines: {lines}; covered lines before: {before}; after: {after}."
 msgstr ""
 
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
@@ -18588,16 +18040,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.toolSearch.active"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Second read on another vision route"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Second read:"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
@@ -18723,11 +18165,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/gateway/src/profiles.ts
 msgid "gateway.invalid.temperatureToggle"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "sends"
 msgstr ""
 
 #. The Replay dialog. Interpolated values: count, tokens and words are numbers; model and name are the writer's own provider names; text is a refusal or a step description.
@@ -19007,11 +18444,6 @@ msgstr ""
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Shots of this scene"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Shots this step creates"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
@@ -19339,16 +18771,6 @@ msgstr ""
 msgid "Some of your typing could not be saved yet, so nothing was restored and your edits are as they were. Try again once it is saved."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Some pages already have searchable transcription text. The previous value is guarded until you approve this review."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Some pages already point to an approved transcription document. This run is a new ghost and will not rewrite that document."
-msgstr ""
-
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
 #: apps/desktop/src/import-preview/plottr-source.ts
 msgid "Some picture ids were too long for references; pictures were left out."
@@ -19671,11 +19093,6 @@ msgstr ""
 msgid "Step {number}: {tool} — {status}{detail}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Step {step}"
-msgstr ""
-
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "Step {step} is a tool a macro cannot call."
@@ -19698,10 +19115,8 @@ msgstr ""
 
 #. Interpolated values: calls, cap
 #. Interpolated values: id is the local run id; number is the step number; tool and status are recorded identifiers; detail is the recorded step detail; calls, reserved, prompt, completion, estimated and steps are counts; cost is recorded USD cost or unknown; active is milliseconds.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/app/run-log-export.ts
 #: apps/desktop/src/components/GoalRecovery.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/PlanOfferCard.tsx
 msgid "Steps"
 msgstr ""
@@ -19810,9 +19225,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/InspectorSections.tsx
-#: apps/desktop/src/components/PlanCard.tsx
 msgid "Story part"
 msgstr ""
 
@@ -19987,11 +19400,6 @@ msgstr ""
 msgid "Synced with your account"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Synopses this step writes"
-msgstr ""
-
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
 msgid "synopsis"
@@ -20121,11 +19529,6 @@ msgstr ""
 msgid "Take the card picture off"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Taken off <0/>"
-msgstr ""
-
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #: apps/desktop/src/media/PromptPackPanel.tsx
@@ -20134,11 +19537,6 @@ msgstr ""
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Target status"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Target tree"
 msgstr ""
 
 #. Task offers. Interpolated values: name is a task's name, calls is the model-call cap.
@@ -20229,11 +19627,6 @@ msgstr ""
 msgid "Text before chapter 1"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Text in a step reads like instructions to an AI: {hits}"
-msgstr ""
-
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
 msgid "Text inserted"
@@ -20266,16 +19659,6 @@ msgstr ""
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "Text the import does not keep (hidden text, deleted revisions, field codes, link targets)"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Text this step writes"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Text to apply"
 msgstr ""
 
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
@@ -20793,16 +20176,6 @@ msgstr ""
 msgid "The bundle file itself is not changed. Its unreadable caotang.json is not kept, so keep the bundle file if you may need that copy."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The call"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The card cannot be approved until this step is checked again"
-msgstr ""
-
 #. Interpolated values: scope, title
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "The card picture is missing from the project"
@@ -20888,11 +20261,6 @@ msgstr ""
 #. The export dialog's Proof. Interpolated values: fileName and files are file names; formatLabel is the format's name in the format list; message and reason are why it failed; shown and total are counts grouped for the formatter locale.
 #: apps/desktop/src/components/ExportProofView.tsx
 msgid "The compile will write {fileName}."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The complete script written from “<0/>”, shown before approval"
 msgstr ""
 
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
@@ -21264,11 +20632,6 @@ msgstr ""
 msgid "The first prompt the model reads"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The first prompt the review sends"
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The fix has started in the agent panel. Its outcome shows there."
@@ -21502,11 +20865,6 @@ msgstr ""
 msgid "the knot “{name}”"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The language hint is not English. Check names and uncertain words carefully; the hint is not a claim about the handwriting."
-msgstr ""
-
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "The last day of the month"
@@ -21578,11 +20936,6 @@ msgstr ""
 msgid "The model call that was in flight when the page closed was lost, and its cost counts as spent. A plan card comes back needing your approval again, and the undo for steps already applied did not survive the reload."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The model hook “<0/>” proposed a rewrite."
-msgstr ""
-
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The model review did not run: {error}"
@@ -21621,11 +20974,6 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The model review was stopped."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The model’s reply was cut off, so this plan may be missing steps."
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -21681,11 +21029,6 @@ msgstr ""
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
 msgid "The notes of “{title}” are too long; text after {value} characters is left out."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The notes of “<0/>”, word by word from the old to the new ({wordsBefore} words to {wordsAfter}), shown before approval"
 msgstr ""
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
@@ -22503,11 +21846,6 @@ msgstr ""
 msgid "The selected coherence checks pass"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "The selected route is no longer configured"
-msgstr ""
-
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "The selected story has no passage to import."
@@ -23037,11 +22375,6 @@ msgstr ""
 msgid "These changed on another device: {files}"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "These checks use your Background provider. They can send text from this step."
-msgstr ""
-
 #: apps/desktop/src/media/picture-hooks.tsx
 msgid "These files were left out:"
 msgstr ""
@@ -23184,11 +22517,6 @@ msgstr ""
 msgid "This coherence scope reads more than 20 documents."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "This comes after the agent read text from {sources}. Check that it is what you asked for."
-msgstr ""
-
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #. The export dialog's Proof. Interpolated values: fileName and files are file names; formatLabel is the format's name in the format list; message and reason are why it failed; shown and total are counts grouped for the formatter locale.
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
@@ -23229,11 +22557,6 @@ msgstr ""
 #. Interpolated values: title is an isolated writer-supplied intent; count is a turn count; tokens is a formatted recorded token count.
 #: apps/desktop/src/components/AgentSessions.tsx
 msgid "This deletes the conversation and backing logs that no other session or fork keeps. Shared turns stay in those other sessions. The manuscript does not change."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "This derivation links the script to the book."
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
@@ -23734,11 +23057,6 @@ msgstr ""
 msgid "This scope is over the 20-document guard. Queueing the review approves reading all the documents shown above."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "This scope is over the document guard, so approve it only if you mean the whole of it."
-msgstr ""
-
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "This Scrivener project carries no manuscript or research documents."
@@ -23809,16 +23127,6 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "This skill is not in the project any more."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "This step changes no scene’s day, duration, part or place."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "This step creates the script document and links it to the book."
 msgstr ""
 
 #. Interpolated values: tokens, coveredTurns
@@ -24041,11 +23349,6 @@ msgstr ""
 msgid "Timeline changes applied"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Timeline changes this step makes"
-msgstr ""
-
 #. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
 #: apps/desktop/src/components/timeline/TimelineControls.tsx
 msgid "Timeline controls"
@@ -24134,7 +23437,7 @@ msgid "Toggle full screen"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
+#: apps/desktop/src/components/PromptPreview.tsx
 msgid "Token breakdown"
 msgstr ""
 
@@ -24216,11 +23519,6 @@ msgstr ""
 msgid "harness.progress.picturesTranscribe.active"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Transcription plan"
-msgstr ""
-
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "Transcription text"
@@ -24234,11 +23532,6 @@ msgstr ""
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Transition out"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Tree this step changes"
 msgstr ""
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
@@ -24918,8 +24211,6 @@ msgid "Wait for the project to finish saving before restoring it."
 msgstr ""
 
 #. Interpolated values: done, limit, total, used
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
 msgid "Waiting for you"
 msgstr ""
@@ -24946,15 +24237,8 @@ msgstr ""
 msgid "Waiting to start"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Waits for an earlier step"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
-#: apps/desktop/src/components/PlanCard.tsx
 #: apps/desktop/src/media/PromptPackPanel.tsx
 #: apps/desktop/src/media/ShotPromptEditor.tsx
 msgid "Warning"
@@ -25172,21 +24456,6 @@ msgstr ""
 msgid "What the writer and the model should know about it."
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "What this review reads"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "What this review reads, shown before approval"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "What this step writes to the codex"
-msgstr ""
-
 #. Interpolated values: calls
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
@@ -25277,11 +24546,6 @@ msgstr ""
 msgid "Where “{fact}” is learned"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "Where each item sits now, and where this step puts it"
-msgstr ""
-
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Where the agent may write"
 msgstr ""
@@ -25330,11 +24594,6 @@ msgstr ""
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Why the task stopped"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "will re-resolve at execution"
 msgstr ""
 
 #. The desktop app's native menu and tray. {project} is the open project's own name.
@@ -25396,11 +24655,6 @@ msgstr ""
 #. Interpolated values: count
 #: apps/desktop/src/app/pending-journal.ts
 msgid "Words from before the reload that newer text now covers are kept in the binder footer, to put back as new documents or discard."
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "words in a row from"
 msgstr ""
 
 #. Interpolated values: count, stamp, titles
@@ -25596,19 +24850,9 @@ msgstr ""
 msgid "You deleted the marker of footnote {label}. Its note is still at the end of the scene. Delete the note too?"
 msgstr ""
 
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "You edited the text after the model hook “<0/>” proposed a rewrite."
-msgstr ""
-
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "You made {manualEdits}. Keep {keepThem} with the new rule?"
-msgstr ""
-
-#. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
-#: apps/desktop/src/components/PlanCard.tsx
-msgid "You need to approve the rewrite yourself, even in Auto mode."
 msgstr ""
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.

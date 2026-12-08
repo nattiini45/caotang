@@ -874,6 +874,7 @@ export function AgentPanel({
                     canRewind={agent.canRewind(turn.turnId)}
                     onFork={() => { void agent.forkSession(turn.turnId); }}
                     onDecide={(decision) => agent.answer(decision)}
+                    onReviewedInDialog={(stepIndex) => agent.markReviewedInDialog(stepIndex)}
                     restorable={agent.restorableSteps(turn.turnId)}
                     onRestore={(turnId, summary, both) => openRestore(restoreOf(agent, turnId, summary, both))}
                     onRestoreStep={(turnId, summary, stepId) => openRestore(restoreOf(agent, turnId, summary, false, stepId))}
@@ -1074,6 +1075,7 @@ function TurnBlock({
   onFork,
   restorable,
   onDecide,
+  onReviewedInDialog,
   onRestore,
   onRestoreStep,
   onRewind,
@@ -1098,6 +1100,8 @@ function TurnBlock({
   /** The steps of the turn a restore to before that step would take something back, by status-card id. */
   restorable: ReadonlySet<string>;
   onDecide: (decision: Decision) => void;
+  /** The review view showed a step's diff; the draft counts as previewed (issue #75). */
+  onReviewedInDialog: (stepIndex: number) => void;
   onRestore: (turnId: string, summary: string, both: boolean) => void;
   onRestoreStep: (turnId: string, summary: string, stepId: string) => void;
   onRewind: (turnId: string) => void;
@@ -1235,7 +1239,7 @@ function TurnBlock({
         </details>
       ) : turn.plan !== null ? (
         // Keyed on the showing, so every field of the card is read again from the card the loop holds (agent-harness §2).
-        <PlanCard key={turn.planSeq} card={turn.plan} live={live} drafts={live ? snapshot.drafts : null} project={project} session={session} transcriptionRoutes={transcriptionRoutes} pictureNames={pictureNames} onDecide={onDecide} />
+        <PlanCard key={turn.planSeq} card={turn.plan} live={live} drafts={live ? snapshot.drafts : null} project={project} session={session} transcriptionRoutes={transcriptionRoutes} pictureNames={pictureNames} onDecide={onDecide} onReviewedInDialog={onReviewedInDialog} />
       ) : null}
 
       {turn.plan !== null && savesAsMacro(turn) ? <SaveAsMacro session={session} steps={turn.plan.steps} intent={turn.intent} /> : null}

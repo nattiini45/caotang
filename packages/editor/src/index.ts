@@ -123,6 +123,12 @@ export type {
   AnchorResolution,
   BitapLocator,
 } from './edit-anchors.js';
+// editor-engine §14.1–§14.2's Path A: the word-granular text-vs-text diff the ghost
+// card, the plan card and the review view share. The library stays behind the one
+// lazy edge (load-dmp.ts) the anchor ladder already used, so importing this surface
+// costs first load nothing.
+export { diffStats, diffTexts, loadProseDiff, LARGE_TEXT_CHARACTERS } from './prose-diff.js';
+export type { ProseDiffChunk, ProseDiffOptions } from './prose-diff.js';
 export { ASK_BACK_OPTIONS, applyAnchoredEdit } from './anchored-apply.js';
 export type {
   AnchoredEditCommand,

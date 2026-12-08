@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import type { ContextRef, RequestContextPreview } from '@caotang/harness';
 import { formatCount } from './shared.js';
-import { PromptPreview } from './PlanCard.js';
+import { PromptPreview } from './PromptPreview.js';
 
 /* lingui-set comment="Interpolated values: tokens (estimated prompt tokens), budget (configured token budget), window (model context window), reserve (reserved output, thinking and system tokens)" */
 

@@ -7,7 +7,7 @@ import { REQUEST_PIN_REASON } from '@caotang/harness';
 import { assemble, buildPreview, toChatMessages } from '../../../packages/context/src/index.js';
 import { droppedContextPins } from '../src/app/context-choices.js';
 import { sampleProjectState } from '../src/app/demo-sample.js';
-import { PromptPreview } from '../src/components/PlanCard.js';
+import { PromptPreview } from '../src/components/PromptPreview.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
 
 it('shows a kept pinned excerpt without an unsent warning when L3 and L4 have zero budget', () => {

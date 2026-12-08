@@ -522,6 +522,8 @@ export class AgentController {
   private ghosts: GhostView[] = [];
   /** The drafts that have been on screen in their scene while their card is shown. */
   private readonly previewed = new Set<GhostView>();
+  /** Keys `${cardRevision}:${stepIndex}` of drafts whose diff the review view showed at the card's current revision (issue #75). */
+  private readonly reviewedInDialog = new Set<string>();
   /** The documents whose editor is on screen now. A draft is on screen only in one of these. */
   private readonly visibleDocs = new Set<string>();
   private readonly editors = new Map<string, GhostPreview>();
@@ -2908,6 +2910,7 @@ export class AgentController {
     this.streams.clear();
     this.ghosts = [];
     this.previewed.clear();
+    this.reviewedInDialog.clear();
   }
 
   /** What the pending card's drafts need before approval, or `null` when no card waits. */
@@ -2925,7 +2928,21 @@ export class AgentController {
       },
       onScreen: (docId) => this.visibleDocs.has(docId) && this.editors.has(docId),
       previewed: (view) => this.previewed.has(view),
+      reviewedInDialog: (stepIndex) => this.pending !== null && this.reviewedInDialog.has(`${this.pending.card.revision}:${stepIndex}`),
     });
+  }
+
+  /**
+   * The review view showed this step's diff at the pending card's current revision (issue #75), so the
+   * draft counts as previewed without its scene having been opened. Keys die with the card revision
+   * they name, so an edit — which re-previews — simply no longer matches them.
+   */
+  markReviewedInDialog(stepIndex: number): void {
+    if (this.pending === null) return;
+    const key = `${this.pending.card.revision}:${stepIndex}`;
+    if (this.reviewedInDialog.has(key)) return;
+    this.reviewedInDialog.add(key);
+    this.bump();
   }
 
   /* ------------------------------------------------------------------ *
