@@ -148,7 +148,7 @@ export function CitedAnswer({ text, citations, titleOf, onOpen, statusOf }: {
   const segments = splitCitedAnswer(text, citations);
   return (
     <>
-      <p className="agent-report-text">
+      <p className="agent-report-text cited-answer-text">
         {segments.map((segment, index) => segment.kind === 'text'
           ? <span key={index}>{segment.text}</span>
           : <CitationChip key={segment.citation.id} citation={segment.citation} number={numbering.get(segment.citation.id) ?? 0} title={titleOf(segment.citation.sourceId)} onOpen={onOpen} {...(statusOf === undefined ? {} : { display: statusOf(segment.citation) })} />)}

@@ -203,9 +203,17 @@ async function reopenProject(page: Page, title: string): Promise<void> {
   const row = page.getByRole('listitem').filter({ hasText: title });
   await expect(row).toBeVisible({ timeout: 20000 });
   await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  // Classic shows the binder's tree; Modern keeps it in a closed sidebar and shows its tab bar.
+  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
   const panel = page.getByTestId('agent-panel');
-  await panel.locator('.agent-toggle').click();
+  // Classic's drawer has the toggle (its click auto-waits); the modern companion does not, and Control+j opens it.
+  const toggle = panel.locator('.agent-toggle');
+  try {
+    await expect(toggle).toBeVisible({ timeout: 5000 });
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  } catch {
+    await page.keyboard.press('Control+j');
+  }
   await expect(panel.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
 }
 
@@ -246,6 +254,10 @@ test('a citation of a source whose file is not in the project is marked missing,
 
 test('a citation whose text changed under it is marked drifted with the nearest match beside the stored quote', async ({ page }) => {
   test.setTimeout(90000);
+  // The modern shell: the narrow companion window is where the card must stay inside the panel.
+  await page.addInitScript(() => {
+    localStorage.setItem('caotang.interface', 'modern');
+  });
   await fakeEndpoint(page, readThenCite);
   await useFakeEndpoint(page);
   await citeFirstLine(page, 'Drifted Citation Book');
@@ -260,4 +272,21 @@ test('a citation whose text changed under it is marked drifted with the nearest 
   await expect(card).toContainText('first line');
   await expect(card).toContainText('Nearest match in the current text:');
   await expect(card).toContainText('first liNe');
+  // The card stays inside the panel: its right edge never passes the panel's, and the panel gains no horizontal scrollbar.
+  const boxes = await page.evaluate(() => {
+    const panel = document.querySelector('[data-testid="agent-panel"]');
+    const passage = document.querySelector('.citation-passage');
+    if (panel === null || passage === null) return null;
+    return { panelRight: panel.getBoundingClientRect().right, cardRight: passage.getBoundingClientRect().right, scroll: panel.scrollWidth - panel.clientWidth };
+  });
+  expect(boxes).not.toBeNull();
+  expect(boxes!.cardRight).toBeLessThanOrEqual(boxes!.panelRight + 1);
+  expect(boxes!.scroll).toBeLessThanOrEqual(1);
+  // The strip row reads as one wrapping line of prose, never scattered flex columns.
+  const stripRowLayout = await turn.getByTestId('citation-strip-c_1').evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { display: style.display, whiteSpace: style.whiteSpace };
+  });
+  expect(stripRowLayout.display).not.toBe('inline-flex');
+  expect(stripRowLayout.whiteSpace).toBe('normal');
 });

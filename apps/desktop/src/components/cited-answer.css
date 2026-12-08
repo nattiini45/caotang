@@ -1,8 +1,13 @@
 /* sources-and-evidence.md §5.2: the chip carries its number as text, never colour alone, and the passage card answers
    hover and focus the same way, so a keyboard writer reads what a pointer writer does. */
 .citation-chip-wrap {
-  position: relative;
   display: inline-block;
+}
+
+/* The card's positioning context is the whole answer column, not the chip: anchored at the column's start and
+   capped at its width it can never push past the panel, however narrow the panel or far along the line the chip sits. */
+.cited-answer-text {
+  position: relative;
 }
 
 .citation-chip {
@@ -21,10 +26,10 @@
   display: none;
   position: absolute;
   inset-inline-start: 0;
-  top: 100%;
+  margin-block-start: 1.4em;
   z-index: 30;
   width: max-content;
-  max-width: 32em;
+  max-width: min(32em, 100%);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -47,8 +52,21 @@
   font-size: var(--text-sm);
 }
 
-.citation-strip-row {
+.citation-strip .citation-strip-row {
+  /* The row is prose — source, page and quote wrapping as one line of text — never the pill's nowrap. */
+  display: block;
+  inline-size: 100%;
+  white-space: normal;
   text-align: start;
+}
+
+/* The modern shell renders every .button as an inline-flex pill (controls-modern.css), which would scatter the
+   row's spans into flex columns; the strip row is prose — source, page and quote wrapping as one line of text. */
+:root[data-shell='modern'] .citation-strip .citation-strip-row {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
 }
 
 /* §5.2: the unverified state is a word in the chip itself, never colour alone; the colour only backs the word. */
