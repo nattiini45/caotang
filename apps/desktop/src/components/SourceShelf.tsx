@@ -13,7 +13,7 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { SOURCE_LIMITS, type SourceAnnotation } from '@caotang/sources';
+import { SOURCE_LIMITS, type SourceAnnotation, sourceProjectionArtifactPath } from '@caotang/sources';
 import { readSourceFile } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
@@ -86,7 +86,7 @@ export function SourceShelf({ session }: SourceShelfProps): ReactNode {
         const key = `${source.id}:${source.text.sha256}`;
         let pages = projectionCache.current.get(key);
         if (pages === undefined) {
-          const bytes = await readSourceFile(session.runtimeStore(), session.projectId, source.file.replace(/\.pdf$/u, '.text.json'));
+          const bytes = await readSourceFile(session.runtimeStore(), session.projectId, sourceProjectionArtifactPath(source));
           if (bytes === undefined) continue;
           try {
             pages = readableProjection(JSON.parse(new TextDecoder().decode(bytes)))?.pages ?? [];

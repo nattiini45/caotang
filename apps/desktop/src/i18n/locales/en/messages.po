@@ -18851,6 +18851,11 @@ msgstr "Source imported"
 msgid "Source renamed"
 msgstr "Source renamed"
 
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
+msgid "Source text re-extracted"
+msgstr "Source text re-extracted"
+
 #. Interpolated values: source, summary
 #: apps/desktop/src/components/ActivityPanel.tsx
 msgid "Source: {source}"

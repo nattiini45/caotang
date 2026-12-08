@@ -302,9 +302,14 @@ export function sourceImportBatchApply(clock: CommandClock, port: ProjectSourceP
   };
 }
 
-export function sourceImportApplies(clock: CommandClock, port: ProjectSourcePort): Record<'source.import' | 'source.importBatch', CommandApply> {
+// The re-extraction rides this lazy seam with the imports: it is the same port, and its small module must not be captured into the startup layers (§5.4).
+import { sourceRetextApply } from './commands-sources-retext.js';
+export { sourceRetextApply };
+
+export function sourceImportApplies(clock: CommandClock, port: ProjectSourcePort): Record<'source.import' | 'source.importBatch' | 'source.retext', CommandApply> {
   return {
     'source.import': narrow(sourceImportApply(clock, port)),
     'source.importBatch': narrow(sourceImportBatchApply(clock, port)),
+    'source.retext': narrow(sourceRetextApply(clock, port)),
   };
 }

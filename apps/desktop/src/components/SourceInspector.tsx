@@ -9,7 +9,7 @@ import { Input } from '@ui-sdk/react/input';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { SourceMetaPatch } from '@caotang/bus';
 import type { Source, SourceAnnotation } from '@caotang/sources';
@@ -48,6 +48,8 @@ function listOf(text: string): readonly string[] {
 function sameList(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
+
+const SourceRetextSection = lazy(() => import('./SourceRetextSection.js').then((module) => ({ default: module.SourceRetextSection })));
 
 export function SourceInspector({ session, source, annotations, onGoToPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly onGoToPassage: (annotation: SourceAnnotation) => void }): ReactNode {
   useLingui();
@@ -147,6 +149,11 @@ export function SourceInspector({ session, source, annotations, onGoToPassage }:
         <dt><Trans>Annotations</Trans></dt>
         <dd>{annotations.length}</dd>
       </dl>
+      {source.kind !== 'pdf' ? null : (
+        <Suspense fallback={null}>
+          <SourceRetextSection session={session} source={source} annotations={annotations} />
+        </Suspense>
+      )}
       <section className="source-inspector-annotations">
         <h3><Trans>Annotations</Trans></h3>
         {annotations.length === 0 ? <p><Trans>No annotations yet.</Trans></p> : (

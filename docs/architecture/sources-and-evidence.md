@@ -198,7 +198,7 @@ or, for an imported kind, `"blocks": [{ "id": "b_3", "heading": 2, "lines": [...
 
 Why keep lines at all, when a single page string would be smaller: the de-hyphenation fallback needs to know where a line ended, and the projection must be able to produce both forms without the extractor being present. The stored form is therefore the one the fallback needs to reason about.
 
-`extractor` names the version that produced the projection. A new version of the library does not silently re-extract: `source.retext` is a command the writer runs (from the Inspector, with the count of citations that would need re-checking named first), and it rewrites the projection and re-verifies every annotation and citation.
+`extractor` names the version that produced the projection. A new version of the library does not silently re-extract: `source.retext` is a command the writer runs (from the Inspector, with the count of citations that would need re-checking named first), and it adds the re-extracted projection as a new immutable artifact, repoints the record at it and re-verifies every annotation and citation.
 
 ### 3.2 The verification ladder
 
@@ -277,7 +277,7 @@ The same picker answers the manuscript's question "which passage does this citat
 
 - **A cited source is not deleted by accident.** Deleting a source that a record cites is refused, listing the records (`asset.delete`'s typed-use rule). Before the research record exists, the same rule applies to citation annotations on the shelf: `source.delete` is refused while one exists unless `deleteCitations: true`, and the refusal names their count. The writer can delete the citations with it in one command, or keep the source.
 - **A changed file** (a re-import with different bytes) is a new source; the old one stays, its annotations and citations with it (§2.6).
-- **A re-extraction** (`source.retext`) re-verifies every annotation and citation first and shows the count that would change status before it writes; a citation that would become `drifted` keeps its old range and the run proceeds only on the writer's confirmation.
+- **A re-extraction** (`source.retext`) re-verifies every annotation and citation first and shows the count that would change status before it writes; a citation that would become `drifted` keeps its old range and the run proceeds only on the writer's confirmation. The re-extracted projection is a **new** artifact file, `sources/<id>.text.<projection hash>.json` — projections stay immutable, so the undo is a pure shelf-state restore and the folder-save collision rule never fires. The record's `text.artifact` names the current projection's file; a record without the field means `sources/<id>.text.json`. An annotation that still verifies, or one that moved, carries the new projection's hash; a `drifted` one keeps its old anchor untouched. Projections an undo history can no longer reach are kept files like every other artifact, and a later cleanup owns them.
 - **A project opened on a machine without the file** (a folder project whose `sources/` is not there, a partially-copied zip): the record loads, the reader says "The file for this source is not in the project.", and its citations stay `missing` with their stored quotes — so the writer still sees what was cited, which is the point of storing the quote.
 
 ### 5.5 Annotations

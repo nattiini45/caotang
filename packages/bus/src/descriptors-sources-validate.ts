@@ -4,7 +4,7 @@ import { CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import type { CommandDescriptor, ValidationSnapshot } from './command.js';
 import { invalid, isRecord, limitExceeded, notFound, requireDeclaredParams, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
-import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceRenameParams, SourceSetMetaParams } from './descriptors-sources.js';
+import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 const SOURCE_HINT = 'choose a source from the shelf';
 const ANNOTATION_HINT = 'choose an annotation from the inspector';
@@ -280,4 +280,25 @@ const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
   },
 };
 
-export const sourceValidationCommands = { sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete } as const;
+
+const sourceRetext: CommandDescriptor<SourceRetextParams> = {
+  mutates: 'project',
+  // Re-extraction rewrites the reading projection and can rewrite anchors, so an agent needs the writer's confirmation (§5.4).
+  agentRisk: 'write-confirm',
+  undo: 'compensable',
+  validate: (params, snapshot): Result<SourceRetextParams, CommandError> => {
+    const p = requireDeclaredParams('source.retext', params);
+    if (!p.ok) return p;
+    const sourceId = idParam(p.value, 'sourceId');
+    if (!sourceId.ok) return sourceId;
+    if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.sourceId "${sourceId.value}" is not a source id`, SOURCE_HINT, 'sourceId');
+    const source = sourcesOf(snapshot).sources.find((candidate) => candidate.id === sourceId.value);
+    if (source === undefined) return noSource(sourceId.value);
+    if (source.text === undefined) return invalid('this source has no reading projection to re-extract — a scan carries no text', 're-extract a source that has a projection', 'sourceId');
+    const stagingId = requireNonBlankString(p.value, 'stagingId', { maxChars: 64 });
+    if (!stagingId.ok) return stagingId;
+    return ok({ sourceId: sourceId.value, stagingId: stagingId.value });
+  },
+};
+
+export const sourceValidationCommands = { sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext } as const;

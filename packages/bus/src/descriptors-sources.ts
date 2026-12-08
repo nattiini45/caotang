@@ -43,6 +43,8 @@ export type SourceMetaPatch = {
 };
 export type SourceSetMetaParams = { readonly sourceId: string; readonly patch: SourceMetaPatch };
 export type SourceDeleteParams = { readonly sourceId: string; readonly deleteCitations?: boolean };
+/** The re-extraction of one source's reading projection, staged by the host after it re-read the stored bytes (§5.4). */
+export type SourceRetextParams = { readonly sourceId: string; readonly stagingId: string };
 
 /** One staged, already-extracted PDF the host is holding. `via` is how the writer gave the file to Caotang. */
 export type SourceImportItemParams = {
@@ -95,4 +97,9 @@ const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
   validate: (params) => requireDeclaredParams('source.delete', params) as Result<SourceDeleteParams, CommandError>,
 };
 
-export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete } as const;
+const sourceRetext: CommandDescriptor<SourceRetextParams> = {
+  ...shared,
+  validate: (params) => requireDeclaredParams('source.retext', params) as Result<SourceRetextParams, CommandError>,
+};
+
+export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext } as const;

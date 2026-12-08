@@ -13,7 +13,7 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { joined, type Source, type SourceAnnotation, type SourceRect } from '@caotang/sources';
+import { joined, sourceProjectionArtifactPath, type Source, type SourceAnnotation, type SourceRect } from '@caotang/sources';
 import { readSourceFile } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
@@ -39,7 +39,7 @@ interface LoadedProjection {
 
 function projectionPath(source: Source): string | undefined {
   if (source.file === undefined || source.text === undefined) return undefined;
-  return source.file.replace(/\.pdf$/u, '.text.json');
+  return sourceProjectionArtifactPath(source);
 }
 
 export interface SourcePassageRequest {

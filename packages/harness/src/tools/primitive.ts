@@ -86,6 +86,8 @@ export const NEVER_EXPOSED = [
   'source.importBatch',
   // A source record's deletion is the writer's own destructive decision: no primitive stands for it.
   'source.delete',
+  // A re-extraction consumes the host's staged extraction after the writer confirms its count (sources-and-evidence.md §5.4): no primitive stands for it.
+  'source.retext',
   // A memory note is the writer's to forget: hard-denied for an agent as a deletion (command-bus §4).
   'memory.forget',
 ] as const satisfies readonly CommandName[];

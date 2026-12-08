@@ -16,6 +16,8 @@ export interface SourceTextInfo {
   readonly pages?: number;
   readonly blocks?: number;
   readonly extractedAt: string;
+  /** The artifact the current projection lives in, when a re-extraction moved it off `<id>.text.json` (§5.4). */
+  readonly artifact?: string;
   readonly [key: string]: unknown;
 }
 

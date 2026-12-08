@@ -2154,7 +2154,7 @@ export function createProjectCommandRegistry(
   // a source does not pay for the artifact writer. The import applies join only when the host injects its staging and artifact port.
   if (options.sources !== undefined) {
     const sources = options.sources;
-    for (const name of ['source.import', 'source.importBatch'] as const) {
+    for (const name of ['source.import', 'source.importBatch', 'source.retext'] as const) {
       (registry[name] as { apply?: CommandApply }).apply = (state, params, context) => import('./commands-sources-import.js').then((module) => module.sourceImportApplies(clock, sources)[name](state, params, context));
     }
   }

@@ -59,7 +59,7 @@ import type { ScriptSetEpisodeMetaParams, ScriptSetShowMetaParams } from './desc
 import type { RecipeScriptFont, SceneNumbersOption } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
 import type { MacroDraft } from './macro-rules.js';
-import type { SourceAnnotateParams, SourceDeleteParams, SourceImportBatchParams, SourceImportParams, SourceRenameParams, SourceSetMetaParams } from './descriptors-sources.js';
+import type { SourceAnnotateParams, SourceDeleteParams, SourceImportBatchParams, SourceImportParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 /**
  * §9's closed v0.1 registry, in the order the spec tabulates it.
@@ -214,6 +214,7 @@ export const COMMAND_NAMES = [
   'source.rename',
   'source.setMeta',
   'source.delete',
+  'source.retext',
   // The comic track's seven commands (comics.md §3.2): a book, its settings, a page's whole value, the optional script link,
   // the script written from the pages, and the script-to-pages derive and lettering writes. Their descriptors are
   // descriptors-comic.ts, the applies the store's (commands-comic.ts).
@@ -795,6 +796,7 @@ export interface CommandParams {
   'source.rename': SourceRenameParams;
   'source.setMeta': SourceSetMetaParams;
   'source.delete': SourceDeleteParams;
+  'source.retext': SourceRetextParams;
   'comic.createBook': ComicCreateBookParams;
   'comic.setBook': ComicSetBookParams;
   'comic.setPage': ComicSetPageParams;

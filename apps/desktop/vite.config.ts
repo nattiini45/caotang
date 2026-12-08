@@ -156,6 +156,8 @@ function vendorChunkOf(id: string): string | null {
   // The source metadata applies load with their first command, not with the startup store.
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-sources\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-sources-import\.ts$/.test(path)) return null;
+  // The re-extraction apply rides the import commit's lazy chunk (commands-sources-import re-exports it), not the startup store.
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]commands-sources-retext\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]source-staging\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]project-source-shelf\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime-source-shelf\.ts$/.test(path)) return null;

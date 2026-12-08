@@ -53,7 +53,8 @@ function validTextInfo(value: unknown): boolean {
     && typeof value['sha256'] === 'string'
     && typeof value['extractedAt'] === 'string'
     && optionalCount(value['pages'])
-    && optionalCount(value['blocks']);
+    && optionalCount(value['blocks'])
+    && optionalString(value['artifact']);
 }
 
 function validRects(value: unknown): boolean {

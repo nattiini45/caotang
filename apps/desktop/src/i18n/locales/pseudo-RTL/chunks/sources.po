@@ -7,6 +7,11 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: pseudo-RTL\n"
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "{changesStatus, plural, one {# would change status} other {# would change status}}"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/source-shelf-format.ts
 msgid "{count, plural, one {# annotation} other {# annotations}}"
@@ -30,6 +35,11 @@ msgstr ""
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/source-shelf-format.ts
 msgid "{scans, plural, one {# PDF has no selectable text.} other {# PDFs have no selectable text.}}"
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "{total, plural, one {# annotation} other {# annotations}}"
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -76,9 +86,19 @@ msgstr ""
 msgid "Bibliography key"
 msgstr ""
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Cancel"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Choose PDF files, up to 20 at once and 32 MB each."
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Confirm re-extraction"
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -246,6 +266,37 @@ msgstr ""
 msgid "Previous page"
 msgstr ""
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Re-extract"
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Re-extract text"
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Re-extracting"
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Re-extracting re-verifies {annotations} against the new text; {changes}."
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Re-extracting re-verifies {annotations} against the new text; none would change status."
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Re-extracting reads the text again with this version of Caotang. This source has no annotations to re-check."
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Reading {file}…"
@@ -325,14 +376,34 @@ msgstr ""
 msgid "Tags"
 msgstr ""
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "Text extraction"
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "The file for this source is not in the project."
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "The import did not finish. The PDFs are still ready to try again."
 msgstr ""
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "The re-extraction found no text, so nothing changed."
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "The stored PDF file is missing."
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceRetextSection.tsx
+msgid "The stored projection could not be read, so nothing changed."
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
