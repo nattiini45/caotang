@@ -428,6 +428,17 @@ test('the inspector re-extracts a source after the writer confirms the count', a
 });
 
 test('discuss selection attaches the passage, pins its source and seeds the intent without sending', async ({ page }) => {
+  // The provider is configured and reachable, so "nothing is sent" is asserted against it: zero POSTs reach the
+  // endpoint through the whole journey, not merely zero visible turns (sources-and-evidence.md §4.1's gesture).
+  let providerPosts = 0;
+  await fakeEndpoint(page, planThenAnswer({ steps: [] }));
+  await page.route('https://127.0.0.1:5999/**', async (route) => {
+    if (route.request().method() === 'POST') providerPosts += 1;
+    await route.fallback();
+  });
+  await useFakeEndpoint(page);
+  // The setup's own readiness probe is the one legitimate POST; the counter starts once the endpoint is configured.
+  providerPosts = 0;
   await createProject(page, 'Discuss Passage Book');
   await page.locator('#center-sources').click();
   await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
@@ -471,6 +482,43 @@ test('discuss selection attaches the passage, pins its source and seeds the inte
   await chip.getByRole('button').first().click();
   await expect(intent).toBeFocused();
   await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toHaveCount(0);
+  expect(providerPosts).toBe(0);
+});
+
+test('the prompt preview shows the attached passage\'s exact text before sending', async ({ page }) => {
+  let providerPosts = 0;
+  await fakeEndpoint(page, planThenAnswer({ steps: [] }));
+  await page.route('https://127.0.0.1:5999/**', async (route) => {
+    if (route.request().method() === 'POST') providerPosts += 1;
+    await route.fallback();
+  });
+  await useFakeEndpoint(page);
+  providerPosts = 0;
+  await createProject(page, 'Preview Passage Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+
+  await page.locator('.source-text-layer span').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Discuss selection' }).click();
+  await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toContainText('A Study');
+
+  // The writer sees the bytes before sending (sources-and-evidence.md §4.1): the passage's exact text, labelled as the
+  // passage, in the prompt preview the seeded intent assembles.
+  await page.getByText('Preview this request').click();
+  const attachments = page.getByRole('list', { name: 'Attachments' });
+  await expect(attachments).toContainText('attached passage (p. 1)');
+  await expect(attachments.locator('.context-attachment-text')).toHaveText('The first line of the page.');
+  await expect(page.locator('.agent-turn')).toHaveCount(0);
+  expect(providerPosts).toBe(0);
 });
 
 test('a fourth source pin names its bound in the context menu', async ({ page }) => {

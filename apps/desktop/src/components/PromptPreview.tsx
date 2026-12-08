@@ -37,7 +37,11 @@ export function PromptPreview({ context, summary, children, pinned = [], collaps
   const items = [...new Map(context.layers.flatMap((layer) => (layer.kept ?? []).filter((item) => item.ref !== undefined &&
     (layer.id === 'L2' || layer.id === 'L3' || layer.id === 'L4' || (layer.id === 'L5' && (pinnedKeys.has(contextKey(item.ref)) || item.reason === REQUEST_PIN_REASON))))
     .map((item) => [contextKey(item.ref!), item] as const))).values()];
-  const attachments = context.layers.flatMap((layer) => layer.id === 'L7' ? layer.kept ?? [] : []);
+  // Attachments are L7's external resources and L5's verbatim passages and record excerpts — the entries whose exact
+  // text the writer attached, carried on the kept item so the preview shows the bytes the model reads
+  // (sources-and-evidence.md §4.1).
+  const attachments = context.layers.flatMap((layer) =>
+    layer.id === 'L7' ? layer.kept ?? [] : layer.id === 'L5' ? (layer.kept ?? []).filter((item) => item.text !== undefined) : []);
   const excluded = [...new Map(context.layers.flatMap((layer) => layer.drops.filter((drop) => drop.reason?.kind === 'writer-excluded' && drop.ref !== undefined)
     .map((drop) => [contextKey(drop.ref!), drop] as const))).values()];
   const accounting = <>
@@ -78,9 +82,10 @@ export function PromptPreview({ context, summary, children, pinned = [], collaps
       <summary>
         {summary ?? <Trans>Prompt for this step: about {promptTokens} tokens in, {completionTokens} out</Trans>}
       </summary>
-      {attachments.length === 0 ? null : <ul className="context-reasons context-attachments" aria-label={t`External resources`}>
+      {attachments.length === 0 ? null : <ul className="context-reasons context-attachments" aria-label={t`Attachments`}>
         {attachments.map((item) => <li key={`${item.label}:${item.tokens}`}>
           <strong><UserText value={item.label} /></strong>: {item.reason} · {t`${{ tokens: formatCount(item.tokens) }} tokens`}
+          {item.text === undefined ? null : <blockquote className="context-attachment-text"><UserText value={item.text} /></blockquote>}
         </li>)}
       </ul>}
       {items.length > 0 ? <ul className="context-reasons" aria-label={t`Included context`}>
