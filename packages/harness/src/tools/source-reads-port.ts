@@ -12,6 +12,7 @@ import { failure, invalidParams, notFound, refusal } from '../errors.js';
 import type { ContextOverrides } from '@caotang/context';
 import type { AsyncToolPort, CallParams, ToolValue } from '../types.js';
 import { pinnedSourceIds, SOURCE_READ_CHARS } from './source-reads.js';
+import type { ObservationTable, SourceObservation } from './source-observations.js';
 
 function pinRefusal(sourceId: string, title: string | undefined): Result<ToolValue, CommandError> {
   return failure(invalidParams(
@@ -57,7 +58,7 @@ function pagesOf(projection: ReadingProjection): readonly (readonly string[])[] 
   return (projection.pages ?? []).map((page) => page.lines);
 }
 
-export function createSourceReadPorts(host: SourceProjectionHost): { readonly 'source.list': AsyncToolPort; readonly 'source.read': AsyncToolPort } {
+export function createSourceReadPorts(host: SourceProjectionHost, observations?: ObservationTable): { readonly 'source.list': AsyncToolPort; readonly 'source.read': AsyncToolPort } {
   const pinCheck = (params: CallParams, context: { readonly state: ProjectState; readonly contextOverrides?: ContextOverrides }): { readonly error?: Result<ToolValue, CommandError>; readonly sourceId: string } => {
     const sourceId = typeof params['sourceId'] === 'string' ? params['sourceId'] : '';
     const record = sourceOf(context.state, sourceId);
@@ -120,6 +121,7 @@ export function createSourceReadPorts(host: SourceProjectionHost): { readonly 's
     }
     const to = Math.min(askedTo, pages.length);
     const parts: string[] = [];
+    const spans: { page: number; from: number; to: number }[] = [];
     // The cap counts what the response carries, blank-line separators between pages included.
     let chars = 0;
     let nextOffset: { page: number; offset: number } | undefined;
@@ -144,6 +146,7 @@ export function createSourceReadPorts(host: SourceProjectionHost): { readonly 's
         break;
       }
       const slice = text.slice(start, start + remaining);
+      if (slice.length > 0) spans.push({ page, from: start, to: start + slice.length });
       parts.push(slice);
       chars += separator + slice.length;
       lastPage = page;
@@ -162,11 +165,14 @@ export function createSourceReadPorts(host: SourceProjectionHost): { readonly 's
         text: parts.join('\n\n'),
         from,
         to: lastPage,
+        spans,
         ...(nextOffset === undefined ? {} : { nextOffset }),
       },
       summary: `read ${lastPage - from + 1} ${lastPage === from ? 'page' : 'pages'} of ${sourceId}`,
       affected: [],
     };
+    // sources-and-evidence.md §5.1: what the turn was shown is what a citation may rest on.
+    observations?.record(context.turnId, spans.map((span): SourceObservation => ({ sourceId, ...span })));
     return ok(value);
   };
 

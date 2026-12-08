@@ -107,6 +107,7 @@ export const TOOL_NAMES = [
   'source.list',
   'source.read',
   'source.search',
+  'source.cite',
   // The story timeline's read (timeline.md §5.1); its write, `timeline.edit`, is one of the primitives below.
   'timeline.read',
   // The picture registry's native tools (pictures.md §8.1), each a deferred extension row.
@@ -512,6 +513,17 @@ const ROWS: readonly ToolRow[] = [
     surface: 'extension',
     load: 'deferred',
     keywords: ['source', 'search', 'find', 'passage', 'pdf', 'paper', 'quote'],
+  },
+  {
+    name: 'source.cite',
+    risk: 'read',
+    undoable: false,
+    response_token_cap: 4500,
+    descriptionVersion: 1,
+    description: "Cite a passage of a pinned source this turn read or found, with the page, span and exact quote the read returned. Read-only.",
+    surface: 'extension',
+    load: 'deferred',
+    keywords: ['source', 'cite', 'citation', 'quote', 'passage'],
   },
   {
     name: 'session.history',

@@ -28,6 +28,7 @@ import { sessionHistoryResult, type SessionHistoryPage } from './tools/session-h
 import { textSearchResult, type TextSearchData } from './tools/text-search.js';
 import { sourceListResult, sourceReadResult } from './tools/source-reads.js';
 import { sourceSearchResult } from './tools/source-search.js';
+import { sourceCiteResult } from './tools/source-cite.js';
 
 /* ------------------------------------------------------------------ *
  * Shared pieces
@@ -612,6 +613,7 @@ export const RESULT_SPECS = {
   'source.list': sourceListResult,
   'source.read': sourceReadResult,
   'source.search': sourceSearchResult,
+  'source.cite': sourceCiteResult,
   'scene.brief': sceneBriefResult,
   'scene.apply': sceneDraftResult,
   'dialogue.brief': dialogueBriefResult,
@@ -646,6 +648,7 @@ export const RESULT_CLOSED: ReadonlySet<CallableToolName> = new Set<CallableTool
   'source.list',
   'source.read',
   'source.search',
+  'source.cite',
   'project.overview',
   'binder.read_tree',
   'doc.read',

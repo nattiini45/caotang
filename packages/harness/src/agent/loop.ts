@@ -210,6 +210,7 @@ import { previewFor, sceneDraftPreflight, shotsDeriveScenePreflight } from './po
 import { cautionOf, type ApprovalCaution, type CardHit, type QuoteFinding, type TaintRef, type WireProgress } from '@caotang/mcp-client';
 import { quotedProjectText } from './egress-check.js';
 import { modelResult, outsideSources, readsOutsideText, scanForInjection, sourceName, spotlight, turnNonce, type OutsideOf } from './untrusted.js';
+import { observationsFromMessages } from '../tools/source-observations.js';
 import { CacheWatch, stableToolOrder, watched, type TurnCacheUse } from './cache-watch.js';
 import { requestCapFor, transmittedOutputCap } from './output-cap.js';
 import { estimateModelHookRequest, MODEL_HOOK_OUTPUT_TOKENS, MODEL_HOOK_REPLY_MAX, MODEL_HOOK_REWRITE_PENDING, invokeModelHook, modelHookMessages, sameModelHook, type ModelHook, type ModelHookActor, type ModelHookRewrite } from '../model-hooks.js';
@@ -5235,6 +5236,12 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       turn.modelCalls = (spend?.modelCalls ?? 0) - turn.chapterCalls + logPlan.replay.reservedCalls;
     }
     const restored = logPlan.mode === 'resume' ? harness.restoreSkills(turn.id, logPlan.replay.skills ?? []) : undefined;
+    if (logPlan.mode === 'resume') {
+      // The citation observations of §5.1 rebuild from the replayed conversation itself: the read and search
+      // results it carries are the rows the live turn recorded, so the table survives the reload with nothing
+      // persisted beyond the log the turn already wrote.
+      harness.restoreObservations(turn.id, observationsFromMessages(logPlan.replay.messages));
+    }
     turn.run = restored?.ok === false ? undefined : await openRun(turn, intent, logPlan, turnOptions);
     const slot = started.push({ turnId: turn.id, intent, ...(turnOptions.hiddenFromPlanner === true ? { hidden: true } : {}) }) - 1;
     markers.set(turn.id, { kind: 'live' });

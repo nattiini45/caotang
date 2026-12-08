@@ -7027,6 +7027,16 @@ msgstr "kreisförmig"
 msgid "Circular"
 msgstr "Kreisförmig"
 
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceCite.content"
+msgstr "Eine Stelle zitieren"
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceCite.active"
+msgstr "Eine Stelle wird zitiert"
+
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "Classify style"

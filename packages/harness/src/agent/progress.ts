@@ -82,6 +82,7 @@ export const TASK_PHRASES: Readonly<Record<TaskToolName, TaskPhraseFn>> = {
   'source.list': () => plain({ id: 'harness.progress.sourceList.content', message: 'Map a pinned source' }, { id: 'harness.progress.sourceList.active', message: 'Mapping a pinned source' }),
   'source.read': () => plain({ id: 'harness.progress.sourceRead.content', message: 'Read a pinned source' }, { id: 'harness.progress.sourceRead.active', message: 'Reading a pinned source' }),
   'source.search': () => plain({ id: 'harness.progress.sourceSearch.content', message: 'Search pinned sources' }, { id: 'harness.progress.sourceSearch.active', message: 'Searching pinned sources' }),
+  'source.cite': () => plain({ id: 'harness.progress.sourceCite.content', message: 'Cite a passage' }, { id: 'harness.progress.sourceCite.active', message: 'Citing a passage' }),
   'session.history': () => plain({ id: 'harness.progress.sessionHistory.content', message: 'Read this role’s earlier turns' }, { id: 'harness.progress.sessionHistory.active', message: 'Reading this role’s earlier turns' }),
   'project.overview': () => plain({ id: 'harness.progress.projectOverview.content', message: 'Read the project overview' }, { id: 'harness.progress.projectOverview.active', message: 'Reading the project overview' }),
   'hall.describe': () => plain({ id: 'harness.progress.hallDescribe.content', message: 'Read what this project’s hall asks for' }, { id: 'harness.progress.hallDescribe.active', message: 'Reading what this project’s hall asks for' }),

@@ -641,6 +641,14 @@ sha256 fbf4ff84d52c1575eda76cb1149da5493db2e181c477e0291e7907870883ea03
 Search the pinned sources for a passage. Hits name the source, the page and the exact span, best first, at most eight; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched, and a source that is not pinned is refused. Read-only, no provider request beyond this turn's.
 ~~~~
 
+## tool.source.cite (descriptionVersion 1)
+
+sha256 909454187ae53057140f3f859c237431625ccae6867aa1a3d15e3a1aa4d042fc
+
+~~~~text
+Cite a passage of a pinned source this turn read or found, with the page, span and exact quote the read returned. Read-only.
+~~~~
+
 ## tool.timeline.read (descriptionVersion 1)
 
 sha256 ba8b410f7434e6079bc564a571867a6249023f37e2e3f84af3d8c4706dc51ab4

@@ -355,6 +355,8 @@ export type { DeltaFinding as TimelineDeltaFinding } from './tools/timeline-what
 export { createPictureOutbox, picturePorts, type PictureOutbox, type PictureViewHost, type ViewedPicture } from './tools/pictures.js';
 export { pinnedSourceIds } from './tools/source-reads.js';
 export { createSourceReadPorts, type SourceProjectionHost } from './tools/source-reads-port.js';
+export { createSourceCitePort, createCitationStore, type CitationRecord, type CitationStore } from './tools/source-cite-port.js';
+export { createObservationTable, observationsFromMessages, type ObservationTable, type SourceObservation } from './tools/source-observations.js';
 export { createSourceSearchPort, type SourceSearchHit, type SourceSearchHost } from './tools/source-search-port.js';
 // The complete before/after data the three comic tools put on their plan cards.
 export type {

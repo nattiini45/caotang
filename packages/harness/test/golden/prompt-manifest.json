@@ -286,6 +286,11 @@
     "descriptionVersion": 1
   },
   {
+    "id": "tool.source.cite",
+    "sha256": "909454187ae53057140f3f859c237431625ccae6867aa1a3d15e3a1aa4d042fc",
+    "descriptionVersion": 1
+  },
+  {
     "id": "tool.timeline.read",
     "sha256": "ba8b410f7434e6079bc564a571867a6249023f37e2e3f84af3d8c4706dc51ab4",
     "descriptionVersion": 1

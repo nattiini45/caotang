@@ -12,6 +12,7 @@ import type { ContextOverrides } from '@caotang/context';
 import type { AsyncToolPort, CallParams, ToolValue } from '../types.js';
 import { pinnedSourceIds } from './source-reads.js';
 import { SOURCE_SEARCH_HITS } from './source-search.js';
+import type { ObservationTable } from './source-observations.js';
 
 /** One hit of a source search: the page as the reader counts it (1-based), the exact span in the page's joined projection text, and the snippet the model quotes back. */
 export interface SourceSearchHit {
@@ -31,7 +32,7 @@ function sourceOf(state: ProjectState, sourceId: string) {
   return state.sources?.sources.find((source) => source.id === sourceId);
 }
 
-export function createSourceSearchPort(host: SourceSearchHost): AsyncToolPort {
+export function createSourceSearchPort(host: SourceSearchHost, observations?: ObservationTable): AsyncToolPort {
   return async (params: CallParams, context) => {
     const query = typeof params['query'] === 'string' ? params['query'].trim() : '';
     if (query === '') {
@@ -86,6 +87,8 @@ export function createSourceSearchPort(host: SourceSearchHost): AsyncToolPort {
       ));
     }
     const hits = answer.slice(0, SOURCE_SEARCH_HITS);
+    // sources-and-evidence.md §5.1: a hit's span is an observed passage, so a citation may rest on it.
+    observations?.record(context.turnId, hits.map((hit) => ({ sourceId: hit.sourceId, page: hit.page, from: hit.from, to: hit.to })));
     const value: ToolValue = {
       data: { hits },
       summary: hits.length === 0 ? `no hits for ${query}` : `${hits.length} ${hits.length === 1 ? 'hit' : 'hits'} for ${query}`,

@@ -32,6 +32,9 @@ export interface ProductHarnessOptions {
   /** The vision check and review dialog of `pictures.transcribe` (pictures.md §8.4). */
   readonly transcription?: PictureTranscriptionHost;
   readonly skills?: HarnessOptions['skills'];
+  /** The shared source observation table and citation records of §5.1 — one instance for the ports and the harness both. */
+  readonly sourceObservations?: HarnessOptions['sourceObservations'];
+  readonly sourceCitations?: HarnessOptions['sourceCitations'];
   readonly presentAssets?: () => ReadonlySet<string>;
   readonly clock?: () => number;
   readonly notify?: HarnessOptions['notify'];
@@ -71,6 +74,8 @@ export function createProductHarness(options: ProductHarnessOptions): Harness {
     ...(options.hallName === undefined ? {} : { hallName: options.hallName }),
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
     ...(options.skills === undefined ? {} : { skills: options.skills }),
+    ...(options.sourceObservations === undefined ? {} : { sourceObservations: options.sourceObservations }),
+    ...(options.sourceCitations === undefined ? {} : { sourceCitations: options.sourceCitations }),
     ...(options.presentAssets === undefined ? {} : { presentAssets: options.presentAssets }),
     ...(options.asyncPorts === undefined ? {} : { asyncPorts: options.asyncPorts }),
     ...(options.transcription === undefined ? {} : { transcription: options.transcription }),

@@ -1670,6 +1670,46 @@
     ],
     "additionalProperties": false
   },
+  "source.cite": {
+    "type": "object",
+    "description": "Cite a passage of a pinned source this turn read or found, with the page, span and exact quote the read returned.",
+    "properties": {
+      "sourceId": {
+        "type": "string",
+        "description": "The shelf id of a pinned source.",
+        "minLength": 1
+      },
+      "page": {
+        "type": "integer",
+        "description": "The page as the reader counts it, 1-based.",
+        "minimum": 1
+      },
+      "start": {
+        "type": "integer",
+        "description": "The passage’s first character in the joined projection text.",
+        "minimum": 0
+      },
+      "end": {
+        "type": "integer",
+        "description": "One past the last character of the passage.",
+        "minimum": 1
+      },
+      "quote": {
+        "type": "string",
+        "description": "The cited text exactly.",
+        "minLength": 1,
+        "maxLength": 4000
+      }
+    },
+    "required": [
+      "sourceId",
+      "page",
+      "start",
+      "end",
+      "quote"
+    ],
+    "additionalProperties": false
+  },
   "timeline.read": {
     "type": "object",
     "description": "Which part of the timeline to read, and how to arrange it. Every parameter is optional.",
