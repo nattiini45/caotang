@@ -12,7 +12,8 @@ import type { TimelineProjection } from '@caotang/bus';
 
 import type { ProjectSession } from '../../app/session.js';
 import { buildBatch, proposeMeta, proposeMove, proposePin, proposeShift, rebaseRow, removeRow, setShiftDelta, type Built, type MetaIntent, type MoveTarget, type PinWhen, type RowOrigin } from '../../app/timeline-proposals.js';
-import { clearTray, inAll, isTicked, updateTray, useTray, type TrayState } from '../../app/timeline-tray.js';
+import { clearTray, inAll, isTicked, useTray, type TrayState } from '../../app/timeline-tray.js';
+import { updateTray } from '../../app/timeline-tray-update.js';
 import { baselineKeys, whatIf, type WhatIfDelta } from '../../app/timeline-what-if.js';
 import { explain } from '../actions.js';
 import { useSession } from '../shared.js';

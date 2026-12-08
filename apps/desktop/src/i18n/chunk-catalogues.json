@@ -88,5 +88,29 @@
       "apps/desktop/src/components/cited-answer.tsx",
       "apps/desktop/src/components/shell/modern/window-agent.ts"
     ]
+  },
+  {
+    "name": "timeline",
+    "include": [
+      "apps/desktop/src/app/timeline-edit-model.ts",
+      "apps/desktop/src/app/timeline-pictures.ts",
+      "apps/desktop/src/app/timeline-proposals.ts",
+      "apps/desktop/src/app/timeline-quick-actions.ts",
+      "apps/desktop/src/app/timeline-tray-update.ts",
+      "apps/desktop/src/components/timeline/Agenda.tsx",
+      "apps/desktop/src/components/timeline/CalendarDialog.tsx",
+      "apps/desktop/src/components/timeline/SceneChanges.tsx",
+      "apps/desktop/src/components/timeline/TimelineControls.tsx",
+      "apps/desktop/src/components/timeline/TimelineMedia.tsx",
+      "apps/desktop/src/components/timeline/TimelinePictures.tsx",
+      "apps/desktop/src/components/timeline/TimelineShelf.tsx",
+      "apps/desktop/src/components/timeline/TimelineTray.tsx",
+      "apps/desktop/src/components/timeline/TimelineView.tsx",
+      "apps/desktop/src/components/timeline/ValueField.tsx",
+      "apps/desktop/src/components/timeline/calendar-examples.ts",
+      "apps/desktop/src/components/timeline/timeline-count.ts",
+      "apps/desktop/src/components/timeline/timeline-labels.ts",
+      "apps/desktop/src/components/timeline/use-proposals.ts"
+    ]
   }
 ]
