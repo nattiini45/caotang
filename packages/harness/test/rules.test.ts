@@ -20,7 +20,7 @@ import {
   type RuleSet,
   type SourcedRule,
 } from '../src/index.js';
-import { CHAPTER_ONE, CHAPTER_TWO, FRIEND, LANDING, STORM, makeState } from './fixtures.js';
+import { CHAPTER_ONE, CHAPTER_TWO, FRIEND, LANDING, MISSING, STORM, makeState } from './fixtures.js';
 
 const state = makeState();
 
@@ -63,11 +63,36 @@ describe('evaluateRules', () => {
       expect(evaluateRules(set(allowed, { effect, tool: '*', source: 'project' }), write, writing(FRIEND), state).effect).toBe(effect);
     }
     for (const source of ['project', 'session'] as const) expect(evaluateRules(set({ ...allowed, source }), write, writing(FRIEND), state).effect).toBe('none');
-    expect(evaluateRules(set({ ...allowed, scope: { subtree: FRIEND } }), write, writing(FRIEND), state).effect).toBe('none');
+    expect(evaluateRules(set({ ...allowed, access: 'write' }), read, reading(FRIEND), state).effect).toBe('none');
     expect(evaluateRules(set({ ...allowed, access: 'read' }), write, writing(FRIEND), state).effect).toBe('none');
     expect(evaluateRules(set(allowed), { ...write, external: true }, undefined, state).effect).toBe('none');
     expect(evaluateRules(set(allowed), read, reading(FRIEND), state).effect).toBe('none');
     expect(ruleWarnings(set({ ...allowed, tool: 'mcp__notion__*' }), undefined, []).join(' ')).toContain('native tools');
+  });
+  it('lets a scoped Settings allow approve a write wholly inside its folder, and nothing else (#520)', () => {
+    const scoped: SourcedRule = { effect: 'allow', tool: '*', source: 'app', scope: { subtree: CHAPTER_ONE } };
+    // Every write inside the scope is approved, whether it names the folder, a document in it or several of them.
+    expect(evaluateRules(set(scoped), write, writing(LANDING), state)).toEqual({ effect: 'allow', rule: scoped });
+    expect(evaluateRules(set(scoped), write, writing(STORM, LANDING), state).effect).toBe('allow');
+    expect(evaluateRules(set(scoped), write, writing(CHAPTER_ONE), state).effect).toBe('allow');
+    // A call touching both covered and uncovered nodes is not approved by it.
+    expect(evaluateRules(set(scoped), write, writing(LANDING, FRIEND), state).effect).toBe('none');
+    expect(evaluateRules(set(scoped), write, writing(FRIEND), state).effect).toBe('none');
+    // A call whose nodes cannot be worked out is not approved by it.
+    expect(evaluateRules(set(scoped), write, undefined, state).effect).toBe('none');
+    // A write call with no write targets is never approved, since nothing shows the write is inside.
+    expect(evaluateRules(set(scoped), write, { reads: [], writes: [] }, state).effect).toBe('none');
+    // A deleted node makes the rule inert: it approves nothing.
+    expect(evaluateRules(set({ ...scoped, scope: { subtree: MISSING } }), write, writing(LANDING), state).effect).toBe('none');
+    // Reads never need covering: reads outside the scope do not stop the approval.
+    expect(evaluateRules(set(scoped), write, { reads: [FRIEND], writes: [LANDING] }, state).effect).toBe('allow');
+    // But a read-only call still is not an allow's business, nor a project- or session-sourced one.
+    expect(evaluateRules(set(scoped), read, reading(LANDING), state).effect).toBe('none');
+    for (const source of ['project', 'session'] as const) expect(evaluateRules(set({ ...scoped, source }), write, writing(LANDING), state).effect).toBe('none');
+    // Deny and ask still take precedence over the scoped allow.
+    for (const effect of ['deny', 'ask'] as const) {
+      expect(evaluateRules(set(scoped, { effect, tool: '*', source: 'project' }), write, writing(LANDING), state).effect).toBe(effect);
+    }
   });
   it('has no verdict without rules', () => {
     expect(evaluateRules(NO_RULES, write, writing(LANDING), state).effect).toBe('none');

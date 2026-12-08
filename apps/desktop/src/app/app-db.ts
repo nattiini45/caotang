@@ -22,10 +22,11 @@ export const APP_DB_NAME = 'caotang-app';
  * Version 2 adds the editor's history journals (`STORE_HISTORY`); version 3 adds the writer's reviews of a project's skills
  * (`STORE_SKILL_REVIEWS`); version 4 adds the run history of a project's recurring tasks (`STORE_TASK_RUNS`); version 5 adds the
  * writer's consents for tasks that start by themselves (`STORE_TASK_CONSENTS`); version 6 adds the runtime-shaped stores the home
- * agent's no-project conversation uses; version 7 adds the writer's reviews of a project's macros (`STORE_MACRO_REVIEWS`). Each upgrade
+ * agent's no-project conversation uses; version 7 adds the writer's reviews of a project's macros (`STORE_MACRO_REVIEWS`); version 8 adds
+ * the writer's folder-scoped allow rules of a project (`STORE_SCOPED_RULES`, #520). Each upgrade
  * only adds stores, so the `kv` records, the journals, the reviews and the histories are untouched by it.
  */
-const APP_DB_VERSION = 7;
+const APP_DB_VERSION = 8;
 const STORE_KV = 'kv';
 /** Per-document undo journals (history-store.ts), keyed `<projectId>:<docId>`. Per-viewer state: no export, bundle or agent reads it. */
 const STORE_HISTORY = 'editor-history';
@@ -43,6 +44,13 @@ const STORE_SKILL_REVIEWS = 'skill-reviews';
  * export, so a shared project cannot ship its own approval (extensibility.md §10).
  */
 const STORE_MACRO_REVIEWS = 'macro-reviews';
+
+/**
+ * The writer's folder-scoped allow rules of a project, keyed `<projectId>` and held whole in one record (scoped-rules.ts, #520). Kept
+ * here and never in a project, a bundle or an export, so a shared project cannot ship its own approval, and a copy or import — keyed
+ * fresh — inherits none of it.
+ */
+const STORE_SCOPED_RULES = 'scoped-rules';
 
 /**
  * When each recurring task of a project last ran on this machine, and its history (task-runs.ts), keyed `<projectId>:<taskId>`. Kept
@@ -124,6 +132,22 @@ export interface MacroReviewDb {
   delete(keys: readonly string[]): Promise<void>;
 }
 
+/** One project's scoped allow rules, held whole: every rule is an `allow` with a `{ subtree: nodeId }` scope (scoped-rules.ts). */
+export interface ScopedRulesRecord {
+  readonly key: string;
+  readonly projectId: string;
+  readonly rules: readonly unknown[];
+}
+
+/** The writer's folder-scoped allow rules, in the database's `scoped-rules` store. */
+export interface ScopedRulesDb {
+  /** The rules record kept for a project, or `undefined`. */
+  get(projectId: string): Promise<readonly unknown[] | undefined>;
+  put(record: ScopedRulesRecord): Promise<void>;
+  /** Removes the record kept for a project — when the project is removed, and when its last scoped rule is. */
+  delete(projectId: string): Promise<void>;
+}
+
 /** The runs of one recurring task of one project on this machine, newest first and bounded (`withRun` in `@caotang/tasks`). */
 export interface TaskRunRow {
   readonly key: string;
@@ -180,6 +204,8 @@ export interface AppDb {
   readonly reviews?: SkillReviewDb;
   /** The writer's macro reviews. Absent on a stand-in that keeps only settings; no macro is then trusted across a reload. */
   readonly macroReviews?: MacroReviewDb;
+  /** The writer's folder-scoped allow rules. Absent on a stand-in that keeps only settings; no scoped approval survives a reload. */
+  readonly scopedRules?: ScopedRulesDb;
   /** The recurring tasks' run history. Absent on a stand-in that keeps only settings; a task is then offered again after a reload. */
   readonly taskRuns?: TaskRunDb;
   /** The recurring tasks' self-start consents. Absent on a stand-in that keeps only settings; no model task then starts by itself. */
@@ -231,6 +257,7 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
       if (!db.objectStoreNames.contains(STORE_MACRO_REVIEWS)) {
         db.createObjectStore(STORE_MACRO_REVIEWS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
       }
+      if (!db.objectStoreNames.contains(STORE_SCOPED_RULES)) db.createObjectStore(STORE_SCOPED_RULES, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(STORE_TASK_RUNS)) {
         db.createObjectStore(STORE_TASK_RUNS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
       }
@@ -327,6 +354,23 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
             if (keys.length === 0) return;
             const tx = db.transaction(STORE_MACRO_REVIEWS, 'readwrite');
             for (const key of keys) tx.objectStore(STORE_MACRO_REVIEWS).delete(key);
+            await committed(tx);
+          },
+        },
+        scopedRules: {
+          async get(projectId: string): Promise<readonly unknown[] | undefined> {
+            const tx = db.transaction(STORE_SCOPED_RULES, 'readonly');
+            const row = await requestOf(tx.objectStore(STORE_SCOPED_RULES).get(projectId) as IDBRequest<ScopedRulesRecord | undefined>, tx);
+            return row?.rules;
+          },
+          async put(record: ScopedRulesRecord): Promise<void> {
+            const tx = db.transaction(STORE_SCOPED_RULES, 'readwrite');
+            tx.objectStore(STORE_SCOPED_RULES).put(record);
+            await committed(tx);
+          },
+          async delete(projectId: string): Promise<void> {
+            const tx = db.transaction(STORE_SCOPED_RULES, 'readwrite');
+            tx.objectStore(STORE_SCOPED_RULES).delete(projectId);
             await committed(tx);
           },
         },

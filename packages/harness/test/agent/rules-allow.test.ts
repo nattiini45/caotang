@@ -41,9 +41,11 @@ describe('Settings-authored allow rules', () => {
     expect(r.trace.records().find((event) => event.kind === 'rule.approved')).toMatchObject({ callId: report.trace[0]!.callId, rule: ALLOW });
     expect(parseRunEvents(events).ok).toBe(true);
     expect(r.trace.toJsonl({ omitText: true })).not.toContain(ALLOW.note);
-    for (const rule of [{ ...ALLOW, source: 'project' }, { ...ALLOW, effect: 'deny' }, { ...ALLOW, scope: { subtree: FRIEND } }]) {
+    for (const rule of [{ ...ALLOW, source: 'project' }, { ...ALLOW, effect: 'deny' }, { ...ALLOW, scope: { path: 'Manuscript/**' } }]) {
       expect(parseRunEvents(events.map((event) => event.t === 'rule.approved' ? { ...event, rule } : event)).ok).toBe(false);
     }
+    // A subtree scope is the one scope form the app's storage holds (#520), so a scoped rule's record reads back.
+    expect(parseRunEvents(events.map((event) => event.t === 'rule.approved' ? { ...event, rule: { ...ALLOW, scope: { subtree: FRIEND } } } : event)).ok).toBe(true);
   });
 
   it.each(['project', 'session'] as const)('never takes approval from a %s rule', async (source) => {

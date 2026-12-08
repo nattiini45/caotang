@@ -224,7 +224,18 @@ export function evaluateRules(set: RuleSet, call: CallFacts, targets: CallTarget
   for (const effect of ['deny', 'ask', 'allow'] as const) {
     for (const rule of set.rules) {
       if (rule.effect !== effect || !globMatches(rule.tool, call.tool)) continue;
-      if (effect === 'allow' && (rule.source !== 'app' || rule.scope !== undefined || rule.access === 'read' || call.external || !call.writes)) continue;
+      if (effect === 'allow') {
+        if (rule.source !== 'app' || rule.access === 'read' || call.external || !call.writes) continue;
+        if (rule.scope !== undefined) {
+          // A scoped allow approves a call only when its nodes can be worked out and every write the call makes is inside the
+          // scope: a mixed call, a call whose nodes are unknown and a write nothing covers are never approved by it, reads
+          // never need covering, and a deleted scope node makes the rule inert (#520).
+          const nodes = scopeNodes(rule.scope, tree);
+          if (nodes === undefined || targets === undefined) continue;
+          if (targets.writes.length === 0 || !targets.writes.every((id) => nodes.has(id))) continue;
+          return { effect, rule };
+        }
+      }
       const hit = hitOf(rule, call, targets, tree);
       if (hit === undefined) continue;
       return effect === 'deny' ? { effect: 'deny', rule, target: hit.target, access: hit.access } : { effect, rule };
