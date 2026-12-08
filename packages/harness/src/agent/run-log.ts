@@ -369,6 +369,9 @@ function attachmentOk(value: unknown): value is RunAttachment {
   if (value['kind'] === 'source-passage') {
     return isString(value['sourceId']) && value['sourceId'] !== '' && passageAddressOk(value['address']) && isString(value['quote']);
   }
+  if (value['kind'] === 'manuscript-passage') {
+    return isString(value['docId']) && value['docId'] !== '' && isString(value['quote']);
+  }
   if (value['kind'] === 'record-excerpt') {
     return isString(value['recordId']) && value['recordId'] !== '' && isString(value['excerpt']);
   }

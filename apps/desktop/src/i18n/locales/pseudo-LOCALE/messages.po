@@ -8343,6 +8343,10 @@ msgstr ""
 msgid "Discarding the goal…"
 msgstr ""
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Discuss selection"
+msgstr ""
+
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
@@ -18155,6 +18159,10 @@ msgstr ""
 #. Dialogue coverage on a shot. Interpolated values: text is a passage of the writer's script; the count is a number.
 #: apps/desktop/src/media/ShotCoverage.tsx
 msgid "Select the words the shot covers in the text, then cover them."
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Selected passage"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.

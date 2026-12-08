@@ -174,7 +174,7 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   const docExclusions = overrideIds(task.overrides, 'exclude', 'doc');
   const pins = pinnedDocuments(task.overrides, tree, app.state);
   const sourcePins = pinnedSources(task.overrides, app.state);
-  const passages = passageAttachments(task, app.nonce);
+  const passages = passageAttachments(task, app.nonce, (docId) => app.state.manifest.tree.find((node) => node.id === docId)?.title);
   const originalProfile = profileFor(task.tool);
   const conversation = task.tool === 'meta' && task.conversation === true;
   const addedBudgets = {

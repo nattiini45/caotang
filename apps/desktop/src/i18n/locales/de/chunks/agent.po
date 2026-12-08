@@ -1048,6 +1048,11 @@ msgstr "Zielformular wird geladen…"
 msgid "Main story"
 msgstr "Hauptgeschichte"
 
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "manuscript"
+msgstr "Manuskript"
+
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "May not change anything"

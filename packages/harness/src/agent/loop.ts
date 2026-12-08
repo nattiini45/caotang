@@ -503,6 +503,10 @@ const CONTEXT_PREVIEW_REQUEST = '(your next message)';
 function attachmentTaint(attachment: AgentAttachment, state: ProjectState): TaintRef {
   if (isResourceAttachment(attachment)) return { serverName: attachment.source.serverName, label: sourceName(attachment.source.serverName, attachment.source.uri) };
   if (attachment.kind === 'record-excerpt') return { serverName: attachment.recordId, label: attachment.recordId };
+  if (attachment.kind === 'manuscript-passage') {
+    const docTitle = state.manifest.tree.find((node) => node.id === attachment.docId)?.title ?? attachment.docId;
+    return { serverName: docTitle, label: sourceName(docTitle, docTitle) };
+  }
   const title = state.sources?.sources.find((source) => source.id === attachment.sourceId)?.title ?? attachment.sourceId;
   const locator = 'page' in attachment.address ? `p. ${attachment.address.page}` : `block ${attachment.address.block}`;
   return { serverName: title, label: sourceName(title, locator) };
