@@ -176,7 +176,7 @@ Im Inspektor listet **Bilder** die Bilder, die auf dem ausgewählten Element pla
 
 
 ## Die Quellenablage
-<!-- source: fb4fba4c -->
+<!-- source: 4716ab9c -->
 
 Wählen Sie **Quellen** über der Mitte des Fensters, um Research-PDFs neben dem Projekt aufzubewahren. Ein PDF bleibt Byte für Byte die Datei, die Sie gewählt haben, im Projekt auf diesem Rechner; das Importieren oder Lesen sendet nichts irgendwohin.
 
