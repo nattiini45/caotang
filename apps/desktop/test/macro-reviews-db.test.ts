@@ -24,7 +24,7 @@ describe('the app database macro-review store', () => {
 
     const db = await openAppDb(factory);
     try {
-      expect(db.runtime?.db.version).toBe(7);
+      expect(db.runtime?.db.version).toBe(8);
       expect(db.macroReviews).toBeDefined();
       const reviews = await MacroReviews.open('project-one', db);
       expect(reviews.pinOf('fill-synopses')).toBeUndefined();
