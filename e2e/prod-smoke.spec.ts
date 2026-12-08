@@ -93,12 +93,18 @@ test('a source PDF extracts in the built lazy Worker under the production CSP', 
   const problems = await watchForProblems(page);
   await page.goto('/');
   const assets = resolve(process.cwd(), 'apps/desktop/dist/assets');
-  const hostFile = readdirSync(assets).find((file) => /^source-pdf-[\w-]+\.js$/.test(file));
-  expect(hostFile, 'the built source PDF host chunk').not.toBeUndefined();
+  // The extraction's pure logic is its own chunk beside the host's, and the directory order does not say which one a
+  // prefix match meets first: the host chunk is the one whose module carries the host, so every candidate is tried.
+  const candidates = readdirSync(assets).filter((file) => /^source-pdf-[\w-]+\.js$/.test(file) && !file.includes('worker'));
+  expect(candidates.length, 'the built source PDF host chunk').toBeGreaterThan(0);
   const worker = page.waitForEvent('worker', (created) => /\/assets\/source-pdf\.worker-[\w-]+\.js$/.test(new URL(created.url()).pathname));
-  const result = await page.evaluate(async ({ path, data }) => {
-    const module = await import(path);
-    const exported = Object.values(module).find((value) => typeof value === 'object' && value !== null && 'SourcePdfHost' in value) as { SourcePdfHost: new () => SourcePdfHost } | undefined;
+  const result = await page.evaluate(async ({ paths, data }) => {
+    let exported: { SourcePdfHost: new () => SourcePdfHost } | undefined;
+    for (const path of paths) {
+      const module = await import(path);
+      exported = Object.values(module).find((value) => typeof value === 'object' && value !== null && 'SourcePdfHost' in value) as { SourcePdfHost: new () => SourcePdfHost } | undefined;
+      if (exported !== undefined) break;
+    }
     if (exported === undefined) throw new Error('The built source PDF host chunk exports no host.');
     const host = new exported.SourcePdfHost();
     try {
@@ -107,7 +113,7 @@ test('a source PDF extracts in the built lazy Worker under the production CSP', 
     } finally {
       host.dispose();
     }
-  }, { path: `/assets/${hostFile}`, data: [...sourcePdfFixtureBytes()] });
+  }, { paths: candidates.map((file) => `/assets/${file}`), data: [...sourcePdfFixtureBytes()] });
   await worker;
   expect(result).toEqual({
     scan: false,
