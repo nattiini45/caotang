@@ -130,7 +130,7 @@ import { assetRecordsOf } from '@caotang/exporter/export-metadata';
 import type { EmitFailure, ExportJob, ExportPreview, ExportPreviewRequest, ExportProof, ExporterService } from '@caotang/exporter';
 import { dropDanglingImages, shotCommandPort } from '@caotang/storyboard';
 import { InkCompilerNotLoaded } from '@caotang/dialogue';
-import { blockOf, checkMacro, createHookRunner, dialogueFactsOf, excludedBy, exportHookNodes, hookMessages, projectScanInput, type GoalOptions, type Harness, type HarnessOptions, type HookRun, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
+import { blockOf, checkMacro, createHookRunner, macroPin, dialogueFactsOf, excludedBy, exportHookNodes, hookMessages, projectScanInput, type GoalOptions, type Harness, type HarnessOptions, type HookRun, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
 import type { McpClient, UntrustedResource } from '@caotang/mcp-client';
 import type { SkillFile } from '@caotang/skills';
 
@@ -155,6 +155,7 @@ import { inkCompilerStatus, requestInkCompiler, requestInkCompilerFor } from './
 import { ProjectAssets, coverFileHeld } from './project-assets.js';
 import type { SourcePdfHost } from '../source-pdf/host.js';
 import { browserPictureDecoder } from './picture-decoder.js';
+import { MacroReviews } from './macro-reviews.js';
 import { SkillReviews } from './skill-reviews.js';
 import { skillsView, type SkillsView } from './skills-model.js';
 import type { DirectoryHandleLike } from './fs-access.js';
@@ -296,6 +297,8 @@ export interface SessionOptions {
   readonly coherence?: SessionCoherence;
   /** The writer's reviews of this project's skills (skill-reviews.ts). Absent, no skill is reviewed, so the agent is told of none. */
   readonly skillReviews?: SkillReviews;
+  /** The writer's reviews of this project's macros (macro-reviews.ts). Absent, no macro is reviewed, so the agent is offered none. */
+  readonly macroReviews?: MacroReviews;
   /** The writer's own agent rules, read at each call (Settings › Agent). Absent, the app has none. The project's rules are the project's own. */
   readonly appRules?: () => readonly PermissionRule[];
   /** A host-specific harness surface (the no-project home session). Ordinary projects leave this out. */
@@ -421,6 +424,8 @@ export class ProjectSession {
   private sourcePdfHost: SourcePdfHost | null = null;
   /** The writer's reviews of this project's skills. A skill the writer has not read is not offered to the agent (extensibility.md §10). */
   readonly skillReviews: SkillReviews;
+  /** The writer's reviews of this project's macros. A macro whose bytes the writer has not approved is not offered to the agent (extensibility.md §10). */
+  readonly macroReviews: MacroReviews;
   /** The identity fields this open filled in (epub-metadata.md). Non-empty means the project must be saved once. */
   private readonly backfilled: readonly string[];
   /** The mention cache the codex panel's appearance view reads (codex-panels §1). */
@@ -518,6 +523,7 @@ export class ProjectSession {
     this.backfilled = backfillProjectIdentity(this.state.manifest);
 
     this.skillReviews = options.skillReviews ?? SkillReviews.none(options.projectId);
+    this.macroReviews = options.macroReviews ?? MacroReviews.none(options.projectId);
     this.assets = options.assets ?? new ProjectAssets();
     // The browser's copy of the project's images, so a reopened project's images read back after a reload. Every read and
     // write of the assets waits for this binding (project-assets.ts), so nothing is written to a store that is not yet bound.
@@ -670,6 +676,7 @@ export class ProjectSession {
         assets: this.assets,
         assetStaging: this.assetStaging,
         skillReviews: this.skillReviews,
+        macroReviews: this.macroReviews,
         transcriptionReviews: this.transcriptionReviews,
         pictureVision: () => this.pictureVision(),
         notify: () => this.afterCommand(),
@@ -1159,11 +1166,39 @@ export class ProjectSession {
   saveMacro(draft: MacroDraft): Result<ExecutionOutcome, CommandError> {
     const checked = checkMacro({ ...draft, id: draft.id ?? 'm_0000000000' });
     if (!checked.ok) return err(checked.error);
-    return this.dispatch('macro.save', { macro: draft });
+    const result = this.dispatch('macro.save', { macro: draft });
+    // Saving is this writer's own act: the macro as it landed is reviewed by the saving, so the writer's own macros never
+    // ask to be read again. A macro that arrived in a shared project is never saved this way until the writer edits it —
+    // and editing it is reading it closely enough that the same holds (extensibility.md §10).
+    if (result.ok) {
+      const stored = this.state.manifest.macros?.find((macro) => macro.slug === draft.slug);
+      if (stored !== undefined) void this.macroReviews.approve(stored.slug, macroPin(stored));
+    }
+    return result;
   }
 
   deleteMacro(macroId: string): Result<ExecutionOutcome, CommandError> {
     return this.dispatch('macro.delete', { macroId });
+  }
+
+  /**
+   * Whether the agent may be told of this macro: the writer's review is of exactly the bytes the project holds now. Read at
+   * each listing, so a macro edited outside Caotang is unreviewed again the moment the file is read back.
+   */
+  macroTrusted(macro: ProjectMacro): boolean {
+    return this.macroReviews.pinOf(macro.slug) === macroPin(macro);
+  }
+
+  /**
+   * Records that the writer read the macro as it is now and approved it. The approval is of these bytes: any change to the
+   * macro makes it unreviewed again. Resolves with false when there is no such macro.
+   */
+  async approveMacro(slug: string): Promise<boolean> {
+    const macro = this.macros().find((candidate) => candidate.slug === slug);
+    if (macro === undefined) return false;
+    await this.macroReviews.approve(slug, macroPin(macro));
+    this.bump();
+    return true;
   }
 
   /* ------------------------------------------------------------------ *

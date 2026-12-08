@@ -151,3 +151,22 @@
     grid-column: 2;
   }
 }
+
+/* The review: the macro's whole JSON, readable and scrollable, exactly as stored. */
+.macros-review-json {
+  max-block-size: 24rem;
+  overflow: auto;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line, currentColor);
+  border-radius: var(--radius-sm);
+  background: var(--raised, transparent);
+  font-size: 0.85rem;
+  white-space: pre;
+  text-align: start;
+}
+
+.macros-trusted,
+.macros-untrusted {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
