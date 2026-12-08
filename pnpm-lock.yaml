@@ -510,6 +510,9 @@ importers:
       '@caotang/comic':
         specifier: workspace:*
         version: link:../comic
+      '@caotang/extensions':
+        specifier: workspace:*
+        version: link:../extensions
       '@caotang/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -1073,9 +1076,6 @@ importers:
       '@caotang/skills':
         specifier: workspace:*
         version: link:../skills
-      '@caotang/sources':
-        specifier: workspace:*
-        version: link:../sources
       '@caotang/store':
         specifier: workspace:*
         version: link:../store

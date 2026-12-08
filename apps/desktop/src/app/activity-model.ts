@@ -86,6 +86,10 @@ export const COMMAND_TITLES: Readonly<Record<CommandName, MessageDescriptor>> = 
   'skill.write': msg`Skill saved`,
   'skill.delete': msg`Skill deleted`,
   'skill.setEnabled': msg`Skill turned on or off`,
+  // The writer's extensions (extensions.md §4).
+  'extension.install': msg`Extension installed`,
+  'extension.setEnabled': msg`Extension turned on or off`,
+  'extension.remove': msg`Extension removed`,
   // The picture registry (pictures.md §2.4).
   'asset.import': msg`Picture imported`,
   'asset.importBatch': msg`Pictures imported`,

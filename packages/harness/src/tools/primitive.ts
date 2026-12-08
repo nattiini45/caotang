@@ -68,6 +68,10 @@ export const NEVER_EXPOSED = [
   'skill.write',
   'skill.delete',
   'skill.setEnabled',
+  // A bundle is instruction text the agent will read later, so the agent never installs, enables or removes one (extensions.md §4).
+  'extension.install',
+  'extension.setEnabled',
+  'extension.remove',
   // A macro is a plan the writer will run later, so the agent never saves or deletes one (extensibility §4 rule 7).
   'macro.save',
   'macro.delete',

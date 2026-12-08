@@ -129,6 +129,7 @@ export * as projectCommands from './descriptors-project.js';
 export { projectRestoreRun } from './descriptors-run-restore.js';
 // The skill commands (extensibility.md §10), by name. The store reads them here.
 export * as skillCommands from './descriptors-skills.js';
+export * as extensionCommands from './descriptors-extensions.js';
 // The timeline calendar setting (timeline.md §3.8): the descriptor the store attaches its apply to, and the bound the loader shares.
 export * as calendarCommands from './descriptors-calendar.js';
 export { CALENDAR_JSON_MAX_CHARS, SET_CALENDAR_KEYS, type ProjectSetCalendarParams } from './descriptors-calendar.js';
@@ -236,6 +237,9 @@ export type {
   MemoryForgetParams,
   MemoryWriteParams,
   ProjectSetInstructionsParams,
+  ExtensionInstallParams,
+  ExtensionRemoveParams,
+  ExtensionSetEnabledParams,
   SkillDeleteParams,
   SkillImportParams,
   SkillSetEnabledParams,

@@ -8982,6 +8982,21 @@ msgstr "Die Dialogtabelle von „{doc}“ wird exportiert"
 msgid "Exports are kept in this browser, not in the folder. {reason}"
 msgstr "Exporte werden in diesem Browser aufbewahrt, nicht im Ordner. {reason}"
 
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
+msgid "Extension installed"
+msgstr "Erweiterung installiert"
+
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
+msgid "Extension removed"
+msgstr "Erweiterung entfernt"
+
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
+msgid "Extension turned on or off"
+msgstr "Erweiterung ein- oder ausgeschaltet"
+
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
 msgid "External"
