@@ -17,6 +17,8 @@ export interface StagedSourceExtraction {
 
 export interface StagedSource {
   readonly bytes: Uint8Array;
+  /** The kind the host read the bytes as; the command writes it to the record and names the artifact after it. */
+  readonly kind: 'pdf' | 'html' | 'epub' | 'rtf' | 'text';
   readonly extraction: StagedSourceExtraction;
 }
 
@@ -47,11 +49,13 @@ export class SourceStagingError extends Error {
 export function createMemorySourceStaging(scope?: string): SourceStaging {
   const bytes = createAssetStaging(scope);
   const extractions = new Map<string, StagedSourceExtraction>();
+  const kinds = new Map<string, StagedSource['kind']>();
   const held = new Map<string, readonly string[]>();
   return {
     stage(source) {
       const token = bytes.stage(source.bytes);
       extractions.set(token, structuredClone(source.extraction));
+      kinds.set(token, source.kind);
       return token;
     },
     reserve(ids, asking) {
@@ -63,7 +67,9 @@ export function createMemorySourceStaging(scope?: string): SourceStaging {
           items: reservation.items.map((item) => {
             const extraction = extractions.get(item.stagingId);
             if (extraction === undefined) throw new SourceStagingError('unknown', item.stagingId);
-            return { stagingId: item.stagingId, source: { bytes: item.bytes, extraction } };
+            const kind = kinds.get(item.stagingId);
+            if (kind === undefined) throw new SourceStagingError('unknown', item.stagingId);
+            return { stagingId: item.stagingId, source: { bytes: item.bytes, kind, extraction } };
           }),
           isCancelled: () => reservation.isCancelled(),
         };
@@ -74,7 +80,7 @@ export function createMemorySourceStaging(scope?: string): SourceStaging {
     },
     commit(reservationId) {
       bytes.commit(reservationId);
-      for (const id of held.get(reservationId) ?? []) extractions.delete(id);
+      for (const id of held.get(reservationId) ?? []) { extractions.delete(id); kinds.delete(id); }
       held.delete(reservationId);
     },
     release(reservationId) {
@@ -83,7 +89,7 @@ export function createMemorySourceStaging(scope?: string): SourceStaging {
     },
     discard(ids) {
       bytes.discard(ids);
-      for (const id of ids) extractions.delete(id);
+      for (const id of ids) { extractions.delete(id); kinds.delete(id); }
     },
     cancel(ids) {
       bytes.cancel(ids);

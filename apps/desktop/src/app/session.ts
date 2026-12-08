@@ -1060,7 +1060,32 @@ export class ProjectSession {
       this.sourcePdfHost ??= new module.SourcePdfHost();
     }
     const extraction = await this.sourcePdfHost.extract(bytes, signal);
-    return { stagingId: this.sourceStaging.stage({ bytes, extraction }), extraction };
+    return { stagingId: this.sourceStaging.stage({ bytes, kind: 'pdf', extraction }), extraction };
+  }
+
+  /**
+   * Reads one chosen plain-text file into blocks and stages it for a later `source.import` (sources-and-evidence.md §2.5). The
+   * readers the import preview uses are pure, so no worker is needed; an undecodable encoding reads as the detection's best
+   * candidate, the same pick the import preview pre-selects.
+   */
+  async stageSourceText(bytes: Uint8Array): Promise<string> {
+    const { decodePlainText, plainTextBlocks } = await import('@caotang/import-read/text');
+    let decoded = decodePlainText(bytes);
+    if (decoded.status === 'ask') {
+      // The import dialog cannot pick an encoding in this slice, so the detection's best candidate reads the file —
+      // the same pick the import preview pre-selects in its picker.
+      if (decoded.suggested === undefined) throw new Error('the encoding of this text file cannot be read');
+      decoded = decodePlainText(bytes, { encoding: decoded.suggested });
+    }
+    if (decoded.status !== 'decoded') throw new Error('the text file could not be read');
+    const read = plainTextBlocks(decoded.text);
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(read.doc.blocks, 'plaintext-1'),
+      metadata: {},
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'text', extraction });
   }
 
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */

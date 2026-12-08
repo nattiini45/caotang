@@ -73,7 +73,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const [annotationBusy, setAnnotationBusy] = useState(false);
   const [passageMenuOpen, setPassageMenuOpen] = useState(false);
   const [focusSpan, setFocusSpan] = useState<{ readonly page: number; readonly span: { readonly from: number; readonly to: number } } | null>(
-    () => passageRequest?.sourceId === source.id && passageRequest.span !== undefined ? { page: passageRequest.page, span: passageRequest.span } : null,
+    () => passageRequest?.sourceId === source.id && 'page' in passageRequest && passageRequest.span !== undefined ? { page: passageRequest.page, span: passageRequest.span } : null,
   );
 
   const currentProjection = projection?.pages?.[page - 1];
