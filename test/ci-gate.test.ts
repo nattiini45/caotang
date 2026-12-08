@@ -46,7 +46,7 @@ describe('the required pull-request CI gate', () => {
     expect(verify).toContain('needs.visual.result');
   });
 
-  it('keeps the Chromium summary and Modern gate check names and requires both shards', () => {
+  it('keeps the Chromium summary and Modern gate check names and requires every shard', () => {
     const summary = jobBlock(ci, 'e2e');
     const shards = jobBlock(ci, 'e2e_shards');
     const modern = jobBlock(ci, 'e2e_modern');
@@ -55,7 +55,7 @@ describe('the required pull-request CI gate', () => {
     expect(summary).toContain('if: always()');
     expect(summary).toContain('SHARDS_RESULT: ${{ needs.e2e_shards.result }}');
     expect(summary).toContain('REPORTS_RESULT: ${{ needs.e2e_reports.result }}');
-    expect(shards).toContain('shard: [1, 2]');
+    expect(shards).toContain('shard: [1, 2, 3]');
     expect(shards).toContain('fail-fast: false');
     expect(shards).toContain('timeout-minutes: 45');
     expect(shards).toContain('run: node tools/ci/chromium-shards.mjs "$SHARD"');
@@ -88,7 +88,7 @@ describe('the required pull-request CI gate', () => {
       .map((file) => `e2e/${String(file).replaceAll('\\', '/')}`)
       .filter((file) => file.endsWith('.spec.ts') && !file.startsWith('e2e/visual/')
         && !['e2e/modern-gate.spec.ts', 'e2e/modern-reachability.spec.ts', 'e2e/provider-smoke.spec.ts'].includes(file));
-    expect(plan.shards).toHaveLength(2);
+    expect(plan.shards).toHaveLength(3);
     const assigned = plan.shards.flatMap((shard) => shard.files);
     expect(assigned.sort()).toEqual(inventory.sort());
     expect(new Set(assigned).size).toBe(assigned.length);
@@ -101,14 +101,22 @@ describe('the required pull-request CI gate', () => {
         expect(filters[index]?.test(file.replaceAll('.', 'X'))).toBe(false);
       }
       expect(shard.files.some((file) => file.startsWith('e2e/unit/'))).toBe(true);
-      expect(shard.estimatedBrowserSeconds / browserSeconds).toBeGreaterThan(0.48);
-      expect(shard.estimatedBrowserSeconds / browserSeconds).toBeLessThan(0.52);
+      expect(shard.estimatedBrowserSeconds / browserSeconds).toBeGreaterThan(1 / 3 - 0.045);
+      expect(shard.estimatedBrowserSeconds / browserSeconds).toBeLessThan(1 / 3 + 0.005);
     }
-    const { secondsBySpec } = JSON.parse(read('tools/ci/chromium-durations.json')) as { secondsBySpec: Record<string, number> };
+    const { source, secondsBySpec } = JSON.parse(read('tools/ci/chromium-durations.json')) as {
+      source: string;
+      secondsBySpec: Record<string, number>;
+    };
+    expect(source).toMatch(/^https:\/\/github\.com\//);
     for (const [file, seconds] of Object.entries(secondsBySpec)) {
       expect(existsSync(resolve(root, file)), file).toBe(true);
       expect(Number.isFinite(seconds) && seconds >= 0, file).toBe(true);
     }
+    // A tooling fault must not fail a green suite, so no plan runs Playwright's count-based shard without saying so.
+    const tool = read('tools/ci/chromium-shards.mjs');
+    expect(tool).toContain('nativeShard(index');
+    expect(tool).toContain('--shard=${index}/${SHARDS}');
   });
 
   it('merges Chromium reports without consuming or overwriting Firefox/WebKit artifacts', () => {
