@@ -667,6 +667,9 @@ importers:
       '@caotang/gateway':
         specifier: workspace:*
         version: link:../gateway
+      '@caotang/sources':
+        specifier: workspace:*
+        version: link:../sources
       '@caotang/store':
         specifier: workspace:*
         version: link:../store

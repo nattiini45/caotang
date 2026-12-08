@@ -33,7 +33,8 @@ import { charsAt, cheapestKept, cutOne, fitBlock, fitReserved, protectedCount, r
 import { describeDrop, dropLine, dropRecord } from './drops.js';
 import { withhold } from './withheld.js';
 import { ContextError } from './errors.js';
-import { excludeDocuments, overrideIds, pinnedDocuments } from './overrides.js';
+import { excludeDocuments, overrideIds, pinnedDocuments, pinnedSources } from './overrides.js';
+import { passageAttachments } from './passages.js';
 import { codexBlock, detectCodex } from './layers/codex.js';
 import { beatStoryBlock, speakerHitsOf } from './layers/dialogue.js';
 import { instructionsLayer } from './layers/instructions.js';
@@ -68,7 +69,7 @@ import {
   type LayerId,
   type LayerItemReport,
   type LayerReport,
-} from './types.js';
+  isResourceAttachment, } from './types.js';
 
 /** The layers that go in the user message, in §2's order. L0 is the system message. */
 const USER_LAYERS: readonly LayerId[] = ['LI', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7'];
@@ -172,12 +173,14 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   const codexExclusions = overrideIds(task.overrides, 'exclude', 'codex');
   const docExclusions = overrideIds(task.overrides, 'exclude', 'doc');
   const pins = pinnedDocuments(task.overrides, tree, app.state);
+  const sourcePins = pinnedSources(task.overrides, app.state);
+  const passages = passageAttachments(task, app.nonce);
   const originalProfile = profileFor(task.tool);
   const conversation = task.tool === 'meta' && task.conversation === true;
   const addedBudgets = {
     ...(conversation ? { L6: profileFor('scene.draft').budgets.L6 } : {}),
     ...(codexPins.size > 0 && originalProfile.budgets.L2 === undefined ? { L2: profileFor('scene.draft').budgets.L2 } : {}),
-    ...(pins.block.items.length > 0 && originalProfile.budgets.L5 === undefined ? { L5: profileFor('scene.draft').budgets.L5 } : {}),
+    ...(pins.block.items.length + sourcePins.block.items.length > 0 || passages.text !== '' ? (originalProfile.budgets.L5 === undefined ? { L5: profileFor('scene.draft').budgets.L5 } : {}) : {}),
   };
   const profile = { ...originalProfile, budgets: { ...originalProfile.budgets, ...addedBudgets } };
   const budgets = effectiveBudgets(profile, config, task.compact === true);
@@ -195,11 +198,13 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   const active = new Set<LayerId>(profile.layers);
   if (conversation) active.add('L6');
   if (codexPins.size > 0) active.add('L2');
-  if (pins.block.items.length > 0) active.add('L5');
+  if (pins.block.items.length + sourcePins.block.items.length > 0 || passages.text !== '') active.add('L5');
   if (instructions === undefined) active.delete('LI');
   const notes = perLayer<string[]>(() => []);
   const drops = perLayer<DropRecord[]>(() => []);
   drops.L5.push(...pins.drops);
+  drops.L5.push(...sourcePins.drops);
+  drops.L5.push(...passages.drops);
   // Every layer works on the view without the withheld nodes; the project layer lists them, since every profile has it.
   if (withheldDrops.length > 0) {
     const memory = withheldDrops.filter((drop) => drop.group === 'summary' || drop.group === 'turn-outcome');
@@ -248,11 +253,12 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   if (active.has('L5')) {
     const budget = baseOf('L5') + carry;
     effective.L5 = budget;
+    const attachmentTokens = tokensForChars(passages.chars);
     if (scoped(task.tool)) {
       scope = scopeBlock(app.state, scopeNodes);
       drops.L5.push(...scope.drops);
       notes.L5.push(...scope.notes);
-      fitBlock(scope.block, budget);
+      fitBlock(scope.block, Math.max(0, budget - attachmentTokens));
     } else if (profile.layers.includes('L5')) {
       if (focusNode === undefined) throw new ContextError('missing-focus', `${task.tool} needs a focus ${task.tool === 'dialogue.draft' ? 'container' : 'document'}`);
       // A container's Ink is read as its tail, the part a new beat follows; an empty container stands in as a document does.
@@ -263,15 +269,16 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
         body: getBody(app.state, focusNode.id),
         mode,
         selection: task.selection,
-        budgetTokens: budget,
+        budgetTokens: Math.max(0, budget - attachmentTokens),
         carryTokens: carry,
         flowUp: config.focusFlowUp === true,
         continuationChars,
       });
       notes.L5.push(...focus.notes);
     }
-    const used = scope === undefined ? (focus?.text.length ?? 0) : charsAt(scope.block);
+    const used = (scope === undefined ? (focus?.text.length ?? 0) : charsAt(scope.block)) + passages.chars;
     fitBlock(pins.block, Math.max(0, budget - tokensForChars(used + (used > 0 ? 2 : 0))));
+    fitBlock(sourcePins.block, Math.max(0, budget - tokensForChars(used + charsAt(pins.block) + (used > 0 ? 2 : 0))));
   }
 
   // Step 3: L2 is detected against the instruction and the focus text, then fitted.
@@ -350,7 +357,8 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
     if (id === 'L5') {
       const primary = scope === undefined ? (focus?.text ?? '') : renderBlock(scope.block);
       const excerpts = pins.block.kept > 0 ? renderBlock(pins.block) : '';
-      return [primary, excerpts].filter((text) => text !== '').join('\n\n');
+      const pinnedSourceText = sourcePins.block.kept > 0 ? renderBlock(sourcePins.block) : '';
+      return [primary, passages.text, excerpts, pinnedSourceText].filter((text) => text !== '').join('\n\n');
     }
     const block = blockOf(id);
     if (block !== undefined) return renderBlock(block);
@@ -385,6 +393,7 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   // as it would be with every droppable entry gone, and only then starts removing anything.
   const limit = charsFor(totalBudget);
   while (promptChars() > limit && pins.block.kept > 0) cutOne(pins.block, totalBudget);
+  while (promptChars() > limit && sourcePins.block.kept > 0) cutOne(sourcePins.block, totalBudget);
   if (promptChars() > limit) {
     // The codex keeps its always entries, and a block never goes below its floor.
     const codexFloor = codex === undefined ? 0 : Math.min(codex.kept, protectedCount(codex));
@@ -464,9 +473,13 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
     if (included && id === 'L5' && focus !== undefined) {
       kept.push({ label: focus.item.label, reason: focus.item.reason, tokens: tokensForChars(focus.text.length), ref: { kind: 'doc', id: focus.report.doc } });
     }
-    if (included && id === 'L5') kept.push(...keptReports(pins.block));
+    if (included && id === 'L5') {
+      kept.push(...keptReports(pins.block));
+      kept.push(...keptReports(sourcePins.block));
+      kept.push(...passages.kept);
+    }
     if (included && id === 'L7') {
-      kept.push(...(task.attachments ?? []).map((attachment) => ({
+      kept.push(...(task.attachments ?? []).filter(isResourceAttachment).map((attachment) => ({
         label: `${attachment.source.serverName} › ${attachment.source.uri}`,
         reason: 'attached external resource, sent as untrusted data',
         tokens: attachment.tokens,
@@ -474,7 +487,7 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
     }
 
     const cuts: DropRecord[] = [];
-    for (const cutBlock of [...(block === undefined ? [] : [block]), ...(id === 'L5' ? [pins.block] : [])]) {
+    for (const cutBlock of [...(block === undefined ? [] : [block]), ...(id === 'L5' ? [pins.block, sourcePins.block] : [])]) {
       for (const rank of [...cutBlock.cuts.keys()].sort((a, b) => a - b)) {
         const reason = cutBlock.cuts.get(rank);
         const item = cutBlock.items[rank];

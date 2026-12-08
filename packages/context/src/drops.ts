@@ -31,6 +31,10 @@ export function describeDrop(reason: DropReason): string {
       return `dropped total budget (${reason.total} tokens, ${reason.layer}, rank ${reason.rank})`;
     case 'instructions-cap':
       return `${reason.file} is ${formatCount(reason.totalTokens)} tokens; the first ${formatCount(reason.sentTokens)} were sent`;
+    case 'attachment-limit':
+      return `beyond the ${reason.limit}-attachment limit for a turn`;
+    case 'attachment-chars':
+      return `longer than the ${formatCount(reason.limit)}-character attachment bound`;
     case 'reserve-overflow':
       return `the codex's ${reason.pinned === true ? 'always and pinned' : 'always'} entries need ${formatCount(reason.need)} tokens; the layer's budget is ${formatCount(reason.budget)}`;
   }
