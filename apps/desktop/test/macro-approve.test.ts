@@ -6,7 +6,6 @@ import { macroPin } from '@caotang/harness';
 import { MemoryIndexedDb, openRuntimeStore, writeProjectState } from '@caotang/store';
 
 import { buildState } from '../../../packages/coherence/test/fixtures.js';
-import { MacroReviews } from '../src/app/macro-reviews.js';
 import { shadowOf } from '../src/app/persistence-plan.js';
 import { ProjectSession } from '../src/app/session.js';
 
