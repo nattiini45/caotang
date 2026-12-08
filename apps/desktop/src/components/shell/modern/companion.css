@@ -254,8 +254,8 @@
   color: var(--ink);
 }
 
-/* Every control in the body (New task, Run now, a task's form, a history disclosure), but a link inside a sentence. */
-:root[data-shell='modern'] .modern-companion .agent-body :is(button, .button):not(.status-link),
+/* Every control in the body (New task, Run now, a task's form, a history disclosure), but a link or a citation chip inside a sentence. */
+:root[data-shell='modern'] .modern-companion .agent-body :is(button, .button):not(.status-link, .citation-chip),
 :root[data-shell='modern'] .modern-companion .agent-body select,
 :root[data-shell='modern'] .modern-companion .agent-body input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='hidden']) {
   min-block-size: var(--target-min);
