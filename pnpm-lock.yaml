@@ -968,6 +968,15 @@ importers:
         specifier: 1.6.1
         version: 1.6.1
 
+  packages/extensions:
+    dependencies:
+      '@caotang/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@caotang/skills':
+        specifier: workspace:*
+        version: link:../skills
+
   packages/furniture:
     dependencies:
       '@caotang/codex':

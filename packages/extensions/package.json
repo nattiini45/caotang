@@ -1,0 +1,20 @@
+{
+  "name": "@caotang/extensions",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "Declarative extension bundles: the manifest reader, the bundle reader, the pin, the install-card model and the known-bad list (extensions.md)",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@caotang/ids": "workspace:*",
+    "@caotang/skills": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}
