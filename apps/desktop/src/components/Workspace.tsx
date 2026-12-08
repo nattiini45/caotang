@@ -1336,6 +1336,7 @@ export function Workspace({
           onClose={() => setAgentOpen(false)}
           onAddProvider={openProviders}
           onOpenProviders={openProviders}
+          onOpenCitation={openCitation}
           onOpenTaskFindings={openTaskFindings}
           inboxFocus={inboxFocus}
           onInboxFocused={() => setInboxFocus(null)}
