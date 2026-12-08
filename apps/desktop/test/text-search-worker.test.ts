@@ -151,3 +151,30 @@ it('refuses missing worker support and an already-aborted call before doing any 
   expect(HeldWorker.instances).toHaveLength(0);
   search.dispose();
 });
+
+it('resends a source index feed whose answer failed, instead of caching it as shipped', async () => {
+  const search = createTextSearchWorker();
+  const pages = [{ page: 1, text: 'The ferry was late, as always.' }];
+  const resolve = { revisionOf: () => 'rev-1', pagesOf: async () => pages };
+  const first = search.searchSources(['s1'], 'ferry', resolve);
+  await vi.waitFor(() => expect(HeldWorker.instances).toHaveLength(1));
+  const worker = HeldWorker.instances[0]!;
+  await vi.waitFor(() => expect(worker.messages).toHaveLength(1));
+  const firstMessage = worker.messages[0]! as unknown as { id: number; index: readonly unknown[] };
+  expect(firstMessage.index).toHaveLength(1);
+  worker.onmessage?.(new MessageEvent('message', { data: { id: firstMessage.id, hits: null } }));
+  expect(await first).toBeNull();
+  const second = search.searchSources(['s1'], 'ferry', resolve);
+  await vi.waitFor(() => expect(worker.messages.length).toBeGreaterThan(1));
+  const secondMessage = worker.messages[1]! as unknown as { id: number; index: readonly unknown[] };
+  expect(secondMessage.index).toHaveLength(1);
+  worker.onmessage?.(new MessageEvent('message', { data: { id: secondMessage.id, hits: [] } }));
+  expect(await second).toEqual([]);
+  const third = search.searchSources(['s1'], 'ferry', resolve);
+  await vi.waitFor(() => expect(worker.messages.length).toBeGreaterThan(2));
+  const thirdMessage = worker.messages[2]! as unknown as { id: number; index: readonly unknown[] };
+  expect(thirdMessage.index).toHaveLength(0);
+  worker.onmessage?.(new MessageEvent('message', { data: { id: thirdMessage.id, hits: [] } }));
+  await third;
+  search.dispose();
+});

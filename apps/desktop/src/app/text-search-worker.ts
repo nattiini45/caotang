@@ -25,7 +25,11 @@ export function createTextSearchWorker(): SourceSearchWorker {
   let closed = false;
   let nextId = 0;
   const pending = new Map<number, (result: NonNullable<TextSearchReply['result']>) => void>();
+  type SourceFeed = { readonly sourceId: string; readonly revision: string; readonly pages: readonly { readonly page: number; readonly text: string }[] };
   const pendingSources = new Map<number, (hits: readonly SourceSearchHitWire[] | null) => void>();
+  // The feeds each pending request carries, so a revision counts as shipped only when its question is answered
+  // — a null reply (a transient indexing failure) leaves the feed unsent, and the retry sends it again.
+  const pendingFeeds = new Map<number, readonly SourceFeed[]>();
   // What this worker instance has been given, keyed by source id: a stale worker after a failure is dropped with the instance.
   const shipped = new Map<string, string>();
   const unavailable = () => err(refusal('io-error', t`Local passage search is unavailable. Nothing was written.`, { target: 'text.search', correctiveHint: t`Retry the search, or reopen the project in a browser with worker support.` }));
@@ -42,6 +46,7 @@ export function createTextSearchWorker(): SourceSearchWorker {
     shipped.clear();
     for (const finish of [...pending.values()]) finish(unavailable());
     for (const finish of [...pendingSources.values()]) finish(null);
+    pendingFeeds.clear();
   };
   const port: AsyncToolPort = (params, context) => {
     if (closed || context.signal?.aborted) return Promise.resolve(unavailable());
@@ -96,7 +101,7 @@ export function createTextSearchWorker(): SourceSearchWorker {
   };
   const searchSources: SourceSearchWorker['searchSources'] = async (sourceIds, query, resolve, signal) => {
     if (closed || signal?.aborted) return null;
-    const index: { readonly sourceId: string; readonly revision: string; readonly pages: readonly { readonly page: number; readonly text: string }[] }[] = [];
+    const index: SourceFeed[] = [];
     const revisions = new Map<string, string>();
     for (const sourceId of sourceIds) {
       const revision = resolve.revisionOf(sourceId);
@@ -131,6 +136,9 @@ export function createTextSearchWorker(): SourceSearchWorker {
       const id = ++nextId;
       const finish = (hits: readonly SourceSearchHitWire[] | null) => {
         pendingSources.delete(id);
+        const feeds = pendingFeeds.get(id) ?? [];
+        pendingFeeds.delete(id);
+        if (hits !== null) for (const feed of feeds) shipped.set(feed.sourceId, feed.revision);
         signal?.removeEventListener('abort', abort);
         resolvePromise(hits);
       };
@@ -139,11 +147,11 @@ export function createTextSearchWorker(): SourceSearchWorker {
         if (pending.size === 0 && pendingSources.size === 0) terminate();
       };
       pendingSources.set(id, finish);
+      pendingFeeds.set(id, index);
       signal?.addEventListener('abort', abort, { once: true });
       try {
         // postMessage ordering is the freshness proof: the index feeds reach the worker before the query that needs them.
         worker!.postMessage({ id, sourceQuery: query, sourceIds, index });
-        for (const feed of index) shipped.set(feed.sourceId, feed.revision);
       } catch {
         finish(null);
       }
