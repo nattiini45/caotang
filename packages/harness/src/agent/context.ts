@@ -45,7 +45,7 @@ import { isRecord } from '../util.js';
 export function contextOverridesOk(value: unknown): value is ContextOverrides {
   return isRecord(value) && Object.keys(value).every((key) => key === 'include' || key === 'exclude') && ['include', 'exclude'].every((key) => {
     const refs = value[key];
-    return refs === undefined || (Array.isArray(refs) && refs.every((ref: unknown) => isRecord(ref) && Object.keys(ref).every((field) => field === 'kind' || field === 'id') && (ref['kind'] === 'doc' || ref['kind'] === 'codex') && typeof ref['id'] === 'string' && ref['id'].trim() !== ''));
+    return refs === undefined || (Array.isArray(refs) && refs.every((ref: unknown) => isRecord(ref) && Object.keys(ref).every((field) => field === 'kind' || field === 'id') && (ref['kind'] === 'doc' || ref['kind'] === 'codex' || ref['kind'] === 'source') && typeof ref['id'] === 'string' && ref['id'].trim() !== ''));
   });
 }
 
