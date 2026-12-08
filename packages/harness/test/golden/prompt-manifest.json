@@ -281,6 +281,11 @@
     "descriptionVersion": 1
   },
   {
+    "id": "tool.source.search",
+    "sha256": "fbf4ff84d52c1575eda76cb1149da5493db2e181c477e0291e7907870883ea03",
+    "descriptionVersion": 1
+  },
+  {
     "id": "tool.timeline.read",
     "sha256": "ba8b410f7434e6079bc564a571867a6249023f37e2e3f84af3d8c4706dc51ab4",
     "descriptionVersion": 1

@@ -18053,6 +18053,11 @@ msgstr "Search for tools"
 msgid "Search names, aliases and descriptions"
 msgstr "Search names, aliases and descriptions"
 
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceSearch.content"
+msgstr "Search pinned sources"
+
 #. Modern interface: the search and commands palette (Ctrl+K).
 #. Modern interface: the search and commands palette (Ctrl+K).
 #: apps/desktop/src/components/shell/modern/palette.tsx
@@ -18073,6 +18078,11 @@ msgstr "Search transcriptions…"
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.toolSearch.active"
 msgstr "Searching for tools"
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceSearch.active"
+msgstr "Searching pinned sources"
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/InspectorSections.tsx

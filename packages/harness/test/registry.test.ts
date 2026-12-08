@@ -33,9 +33,9 @@ describe('the registry joins every tool to its metadata', () => {
   // not the harness. The spec's media-track count is twenty-three (14 + coherence 3 + storyboard 2 + prompt-pack 2 +
   // dialogue 2, agent-harness.md §10). The registry also carries doc.import, codex.import and tool.search, which that
   // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the eight external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `synopsis.brief`, `synopsis.apply`, `shots.brief`, `shots.apply`, `dialogue.brief` and `dialogue.apply`, agent-harness §3), and the hall's own description (`hall.describe`, halls.md §7.4), so it holds sixty-six.
-  it('lists all sixty-eight rows, in the metadata table’s order', () => {
+  it('lists all sixty-nine rows, in the metadata table’s order', () => {
     expect(listing.map((item) => item.name)).toEqual([...TOOL_NAMES]);
-    expect(listing).toHaveLength(68);
+    expect(listing).toHaveLength(69);
   });
 
   // Two of the coherence tools are wired to the engine by default (coherence.scan and
@@ -79,6 +79,7 @@ describe('the registry joins every tool to its metadata', () => {
         'skill.read',
         'source.list',
         'source.read',
+        'source.search',
         'synopsis.apply',
         'synopsis.brief',
         'synopsis.fill',
@@ -128,6 +129,7 @@ describe('the registry joins every tool to its metadata', () => {
       'session.history',
       'source.list',
       'source.read',
+      'source.search',
       'timeline.read',
       'pictures.list',
       'pictures.view',
@@ -208,7 +210,7 @@ describe('the registry joins every tool to its metadata', () => {
     expect(firstLoad).not.toContain('continuity.apply');
     expect(firstLoad).not.toContain('coherence.brief');
     expect(firstLoad).not.toContain('coherence.apply');
-    expect(firstLoad).toHaveLength(60);
+    expect(firstLoad).toHaveLength(61);
   });
 
   it('exposes no tool for the writer’s batch codex import: the agent imports through codex.import, capped at 20 (codex.md §7.1)', () => {

@@ -1,9 +1,30 @@
 import { textSearchPort } from '@caotang/harness/text-search';
 import type { SearchState } from '@caotang/retrieval';
-import { isTextSearchRequest, type TextSearchReply } from './text-search-protocol.js';
+import type { SourceLexicalIndex } from '@caotang/retrieval/source-index';
+import { isSourceSearchRequest, isTextSearchRequest, type SourceSearchReply, type TextSearchReply } from './text-search-protocol.js';
 
 let state: SearchState | undefined;
+// The pinned-source index (sources-and-evidence.md §7) is lazy-imported on the first source search: nothing of it is
+// in the startup path (lazy-by-default). One more text source in this same worker, fed page texts keyed by the
+// projection's revision, so a re-extraction re-indexes and nothing stale answers.
+let sourceIndexPromise: Promise<SourceLexicalIndex> | undefined;
+const sourceIndex = (): Promise<SourceLexicalIndex> => {
+  sourceIndexPromise ??= import('@caotang/retrieval/source-index').then((module) => module.createSourceLexicalIndex());
+  return sourceIndexPromise;
+};
 self.onmessage = ({ data }: MessageEvent<unknown>) => {
+  if (isSourceSearchRequest(data)) {
+    void sourceIndex().then((index) => {
+      try {
+        for (const feed of data.index ?? []) index.indexSource(feed.sourceId, feed.pages, feed.revision);
+        const hits = index.search(data.sourceIds, data.sourceQuery, 8).map((hit) => ({ sourceId: hit.sourceId, page: hit.page, from: hit.from, to: hit.to, snippet: hit.snippet }));
+        self.postMessage({ id: data.id, hits } satisfies SourceSearchReply);
+      } catch {
+        self.postMessage({ id: data.id, hits: null } satisfies SourceSearchReply);
+      }
+    }, () => self.postMessage({ id: data.id, hits: null } satisfies SourceSearchReply));
+    return;
+  }
   if (!isTextSearchRequest(data)) {
     const id = (data as { id?: unknown } | null)?.id;
     if (Number.isSafeInteger(id)) self.postMessage({ id: id as number, result: null } satisfies TextSearchReply);

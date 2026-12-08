@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@caotang/store';
 import type { ReadingProjection } from '@caotang/sources';
 
-import { createSourceReadPorts, pinnedSourceIds, SOURCE_READ_CHARS } from '../../src/tools/source-reads.js';
+import { pinnedSourceIds, SOURCE_READ_CHARS } from '../../src/tools/source-reads.js';
+import { createSourceReadPorts } from '../../src/tools/source-reads-port.js';
 import type { ContextOverrides } from '@caotang/context';
 
 /** The smallest honest shelf state: one pdf source with a projection of short pages. */

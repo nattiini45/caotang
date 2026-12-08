@@ -6,7 +6,7 @@
  */
 
 import type { ActivityLog, CommandRegistry, UndoStore } from '@caotang/bus';
-import { createPictureOutbox, createProductHarness, createSourceReadPorts, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
+import { createPictureOutbox, createProductHarness, createSourceReadPorts, createSourceSearchPort, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
 import { createImageStager, type ImageStager, type McpClient } from '@caotang/mcp-client';
 import type { ProjectState, RetryableAssetStaging } from '@caotang/store';
 
@@ -19,7 +19,7 @@ import type { TranscriptionReviewBroker } from './transcription-review.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
 import { activeCoherenceModel } from './coherence-review.js';
 import { createTextSearchWorker } from './text-search-worker.js';
-import { sourceProjectionArtifactPath, validProjection } from '@caotang/sources';
+import { joined as joinedProjectionText, sourceProjectionArtifactPath, validProjection } from '@caotang/sources';
 
 export { createAgentSession, createBudgetMeter, createContextPort, createGoalRunner, createGoalVerifierPort, GoalVerifierPersistenceError, recoverGoalVerifierCheckpoint, goalRules, preloadFor, summaryPrefix } from '@caotang/harness';
 
@@ -101,6 +101,29 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
           } catch {
             return undefined;
           }
+        },
+      }),
+      // The pinned-source search (sources-and-evidence.md §7): the retrieval Worker's index, one more text
+      // source. The record's projection hash is the freshness token, so a re-extraction re-indexes and nothing stale answers.
+      'source.search': createSourceSearchPort({
+        searchSources: async (sourceIds, query) => {
+          const hits = await search.searchSources(sourceIds, query, {
+            revisionOf: (sourceId) => host.state.sources?.sources.find((source) => source.id === sourceId)?.text?.sha256,
+            pagesOf: async (sourceId) => {
+              const record = host.state.sources?.sources.find((source) => source.id === sourceId);
+              if (record === undefined) return undefined;
+              const bytes = await host.readSourceBytes(sourceProjectionArtifactPath(record));
+              if (bytes === undefined) return undefined;
+              try {
+                const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+                if (!validProjection(parsed) || parsed.pages === undefined) return undefined;
+                return parsed.pages.map((page, index) => ({ page: index + 1, text: joinedProjectionText(page.lines) }));
+              } catch {
+                return undefined;
+              }
+            },
+          });
+          return hits ?? undefined;
         },
       }),
       ...(host.extraAsyncPorts ?? {}),

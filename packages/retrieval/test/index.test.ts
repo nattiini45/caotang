@@ -174,9 +174,16 @@ describe('local lexical passages', () => {
   });
 
   it('has no network, browser-storage or DOM execution path', () => {
-    const source = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
-    expect(source).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|window)\b/);
-    expect([...source.matchAll(/from ['"]([^'"]+)['"]/g)].map((match) => match[1])).toEqual(['@caotang/codex', '@caotang/store']);
+    const surface: readonly [string, readonly string[]][] = [
+      ['../src/index.ts', ['@caotang/store', './internals.js']],
+      ['../src/internals.ts', ['@caotang/codex']],
+      ['../src/source-index.ts', ['./internals.js']],
+    ];
+    for (const [file, imports] of surface) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(source).not.toMatch(/\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|window)\b/);
+      expect([...source.matchAll(/from ['"]([^'"]+)['"]/g)].map((match) => match[1])).toEqual(imports);
+    }
   });
 
   it('forgets deleted nodes, picks up additions and retokenizes when the project language changes', () => {

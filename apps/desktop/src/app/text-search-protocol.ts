@@ -25,3 +25,34 @@ export function isTextSearchRequest(data: unknown): data is TextSearchRequest {
   const { manifest, documents } = state as Record<string, unknown>;
   return typeof manifest === 'object' && manifest !== null && documents instanceof Map;
 }
+
+/** A source-search request (sources-and-evidence.md §4.2): the pinned sources to search, the query, and the page texts of any source the worker has not indexed at this revision yet. */
+export interface SourceSearchRequest {
+  readonly id: number;
+  readonly sourceQuery: string;
+  readonly sourceIds: readonly string[];
+  readonly index?: readonly { readonly sourceId: string; readonly revision: string; readonly pages: readonly { readonly page: number; readonly text: string }[] }[];
+}
+
+export interface SourceSearchHitWire {
+  readonly sourceId: string;
+  readonly page: number;
+  readonly from: number;
+  readonly to: number;
+  readonly snippet: string;
+}
+
+export interface SourceSearchReply {
+  readonly id: number;
+  readonly hits: readonly SourceSearchHitWire[] | null;
+}
+
+/** True when a message is the source-search shape: an id, a query and the ids to search. */
+export function isSourceSearchRequest(data: unknown): data is SourceSearchRequest {
+  if (typeof data !== 'object' || data === null) return false;
+  const { id, sourceQuery, sourceIds, index } = data as Record<string, unknown>;
+  if (!Number.isSafeInteger(id)) return false;
+  if (typeof sourceQuery !== 'string' || !Array.isArray(sourceIds) || sourceIds.some((entry) => typeof entry !== 'string')) return false;
+  if (index !== undefined && !Array.isArray(index)) return false;
+  return true;
+}

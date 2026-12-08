@@ -1,5 +1,5 @@
-import * as codexText from '@caotang/codex';
 import type { CodexEntry, ProjectState, TreeNode } from '@caotang/store';
+import { compare, fold, passages, boundary, type Token } from './internals.js';
 
 export type UnitField = 'body' | 'synopsis' | 'notes' | 'codex';
 type SearchNode = Pick<TreeNode, 'id' | 'parentId' | 'type' | 'title' | 'order' | 'synopsis' | 'notes'>;
@@ -50,45 +50,10 @@ export interface LexicalIndex {
   readonly stats: LexicalIndexStats;
 }
 
-interface Token { readonly term: string; readonly from: number; readonly to: number }
 interface IndexedUnit { readonly unit: SearchUnit; readonly tokens: readonly Token[]; readonly counts: ReadonlyMap<string, number> }
 interface CachedNode { readonly body: string; readonly synopsis: string; readonly notes: string; readonly revision: number; readonly units: readonly IndexedUnit[] }
 const FIELDS: readonly UnitField[] = ['body', 'synopsis', 'notes', 'codex'];
-const { canonical, caseFold } = codexText;
-const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
-const fold = (text: string): string => caseFold(canonical(text));
-const boundary = (text: string, at: number): number => at > 0 && /[\uDC00-\uDFFF]/.test(text[at] ?? '') ? at - 1 : at;
 
-function passages(text: string): readonly [number, number][] {
-  const paragraphs: [number, number][] = [];
-  let from = 0;
-  for (const separator of text.matchAll(/\r?\n[ \t]*\r?\n/g)) {
-    if (separator.index > from) paragraphs.push([from, separator.index]);
-    from = separator.index + separator[0].length;
-  }
-  if (from < text.length) paragraphs.push([from, text.length]);
-  const result: [number, number][] = [];
-  let pending: [number, number] | undefined;
-  for (const [start, end] of paragraphs) {
-    if (pending !== undefined && end - pending[0] > 800) { result.push(pending); pending = undefined; }
-    if (end - start <= 1600) {
-      pending = [pending?.[0] ?? start, end];
-      continue;
-    }
-    for (let cursor = start; cursor < end;) {
-      let next = Math.min(cursor + 800, end);
-      if (next < end) {
-        const space = cursor + text.slice(cursor, next).lastIndexOf(' ');
-        if (space > cursor + 400) next = space;
-      }
-      next = boundary(text, next);
-      result.push([cursor, next]);
-      cursor = next;
-    }
-  }
-  if (pending !== undefined) result.push(pending);
-  return result;
-}
 
 function binderOrder(tree: readonly SearchNode[]): readonly SearchNode[] {
   const children = new Map<string | null, SearchNode[]>();
