@@ -892,7 +892,7 @@ Der Titel beginnt mit dem Symbol des geöffneten Dokumenttyps. Daneben stehen be
 - **Zurück zu Klassisch.** **Klassische Oberfläche verwenden** unter **⋯ › Darstellung**, **Zur klassischen Oberfläche wechseln** in der Suche oder **Klassisch** unter Einstellungen › Erscheinungsbild › Oberfläche wechselt sofort zurück, und Caotang merkt sich die Wahl in diesem Browser. Der Code von Modern wird nur geladen, solange Modern an ist; Klassisch lädt nichts zusätzlich.
 
 ## Einstellungen
-<!-- source: 41038634 -->
+<!-- source: 8ebb0e01 -->
 
 Unter **Anbieter** legt Caotang selbst fest, wie viele Aufrufe, die eine Modellantwort erzeugen, ein Profil zugleich bearbeiten kann, und passt das während der Arbeit an: Ein gehosteter Anbieter beginnt mit 3 und kann auf 8 wachsen, solange seine Antworten gesund bleiben, ein Server auf diesem Computer beginnt mit 1 und kann auf 2 wachsen, und eine Antwort mit einer Ratenbegrenzung halbiert die Zahl für einen Moment, bis auf 1. Anfragen im Vordergrund kommen vor wartenden Hintergrundanfragen, unterbrechen aber keine laufende Anfrage. Eine gestoppte, noch wartende Anfrage sendet nichts und erhöht die Nutzungszahlen nicht. Modelllisten und die Prüfungen beim Speichern eines Profils liegen außerhalb dieser Grenze und können sich daher weiterhin mit einem laufenden Aufruf überschneiden. Das ist keine Einstellung; es startet keine parallele Arbeit, ändert keine Genehmigung und gibt dem Agenten keinen zusätzlichen Zugriff.
 

@@ -38,7 +38,7 @@ export class ScopedRules {
     try {
       const stored = await scoped.db.get(projectId);
       // The tolerant read drops what a hand-edited or older record cannot mean; anything but a scoped allow is dropped here too.
-      const parsed = parseRules(stored, { trustedSettings: true, at: 'scoped rules' });
+      const parsed = parseRules(stored, { trustedSettings: true, at: 'agent.rules.scoped' });
       scoped.rules = parsed.rules.filter(isScopedAllow);
     } catch (error) {
       scoped.failure = error instanceof Error ? error.message : String(error);
