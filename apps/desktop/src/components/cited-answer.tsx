@@ -18,6 +18,7 @@
 import type { ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import './cited-answer.css';
 import { Trans } from '@lingui/react/macro';
 import { UserText } from '../i18n/UserText.js';
 import { formatCount } from '../i18n/locale.js';

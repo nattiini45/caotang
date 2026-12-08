@@ -1,0 +1,52 @@
+/* sources-and-evidence.md §5.2: the chip carries its number as text, never colour alone, and the passage card answers
+   hover and focus the same way, so a keyboard writer reads what a pointer writer does. */
+.citation-chip-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.citation-chip {
+  /* Inline in prose: the browser's button font and leading would make the chip taller than the line it sits in. */
+  font: inherit;
+  font-size: 0.85em;
+  line-height: 1.15;
+  vertical-align: baseline;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.citation-passage {
+  display: none;
+  position: absolute;
+  inset-inline-start: 0;
+  top: 100%;
+  z-index: 30;
+  width: max-content;
+  max-width: 32em;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+.citation-chip-wrap:hover .citation-passage,
+.citation-chip-wrap:focus-within .citation-passage {
+  display: block;
+}
+
+.citation-strip {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.citation-strip-row {
+  text-align: start;
+}
