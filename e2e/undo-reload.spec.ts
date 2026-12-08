@@ -69,7 +69,7 @@ test('undo of the last typing still works after a reload, one burst at a time', 
   await waitForSaved(page);
 });
 
-test('caotang-app is upgraded from version 1 with the journal, skill review and task run stores, and the records version 1 kept survive', async ({ page }) => {
+test('caotang-app is upgraded from version 1 with the journal, skill review, task run and macro review stores, and the records version 1 kept survive', async ({ page }) => {
   // A static file of the app's origin, so IndexedDB is the app's own and the app has not opened its database yet.
   await page.goto('/tsconfig.json');
   await page.evaluate(
@@ -111,8 +111,8 @@ test('caotang-app is upgraded from version 1 with the journal, skill review and 
         };
       }),
   );
-  // Version 6 added the runtime-shaped stores the home conversation uses (app-db.ts); the upgrade adds stores and touches none of the others.
-  expect(after.version).toBe(6);
-  expect(after.stores).toEqual(['agentSessions', 'documents', 'editor-history', 'editor-history-meta', 'goalRuns', 'kv', 'projects', 'runEvents', 'runs', 'sessions', 'skill-reviews', 'snapshots', 'task-consents', 'task-runs']);
+  // Version 7 added the macro review pins the agent's macros use (app-db.ts); the upgrade adds stores and touches none of the others.
+  expect(after.version).toBe(7);
+  expect(after.stores).toEqual(['agentSessions', 'documents', 'editor-history', 'editor-history-meta', 'goalRuns', 'kv', 'macro-reviews', 'projects', 'runEvents', 'runs', 'sessions', 'skill-reviews', 'snapshots', 'task-consents', 'task-runs']);
   expect(after.row).toEqual({ key: 'version-one-row', value: { kept: true } });
 });
