@@ -296,6 +296,14 @@ export function Workspace({
     setAgentPassage((current) => ({ attachment, serial: (current?.serial ?? 0) + 1 }));
     setAgentOpen(true);
   }, []);
+  // A citation chip's navigation (sources-and-evidence.md §5.2): the shelf opens at the passage's page and the centre
+  // switches so the writer lands in the reader. Each activation is a fresh object, so a repeat of the same citation
+  // still navigates — the shelf and the reader both answer a request by identity, never by a serial.
+  const [shelfPassage, setShelfPassage] = useState<{ readonly sourceId: string; readonly page: number } | null>(null);
+  const openCitation = (citation: { readonly sourceId: string; readonly page: number }): void => {
+    setShelfPassage({ ...citation });
+    setCenter('sources');
+  };
   const [settingsSection, setSettingsSection] = useModalValue<SettingsSection>('settings');
   const [bannerDismissed, setBannerDismissed] = useState(() => isBannerDismissedForVisit());
   /** The unused picture files a sweep would remove, offered before an export, until the writer has answered. */
@@ -1286,7 +1294,7 @@ export function Workspace({
     pictures: (
       <PictureBoard session={session} focus={pictureFocus} onFocusHandled={() => setPictureFocus(null)} onOpenNode={openPictureNode} />
     ),
-    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} />,
+    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} passageTarget={shelfPassage} />,
     media: mediaView,
     // The agent arrives with its lazy chunk; until it exists the boundary shows nothing.
     agent:
@@ -1304,6 +1312,7 @@ export function Workspace({
           onToggle={() => setAgentOpen((on) => !on)}
           sample={sample}
           onOpenProviders={openProviders}
+          onOpenCitation={openCitation}
           onOpenTaskFindings={openTaskFindings}
           inboxFocus={inboxFocus}
           onInboxFocused={() => setInboxFocus(null)}
@@ -1327,6 +1336,7 @@ export function Workspace({
           onClose={() => setAgentOpen(false)}
           onAddProvider={openProviders}
           onOpenProviders={openProviders}
+          onOpenCitation={openCitation}
           onOpenTaskFindings={openTaskFindings}
           inboxFocus={inboxFocus}
           onInboxFocused={() => setInboxFocus(null)}

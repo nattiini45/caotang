@@ -131,7 +131,7 @@ import { sessionHistoryPort } from './tools/session-history.js';
 import { textSearchPort } from './tools/text-search.js';
 import { createSkillLoads, isWriterInvocable, skillLoadData, skillLoadPort, skillReadPort, skillResourcePaths, skillStatesOf, skillToolRefusal, type LoadedSkill, type SkillsOption } from './tools/skills.js';
 import { createObservationTable, type ObservationTable, type SourceObservation } from './tools/source-observations.js';
-import { createCitationStore, type CitationStore } from './tools/source-cite-port.js';
+import { createCitationStore, type CitationRecord, type CitationStore } from './tools/source-cite-port.js';
 import { checkMacro, expandMacro, macroEntry, macroPin, type MacrosOption } from './macro.js';
 import { isMacroName } from './metadata.js';
 import { storyboardPorts } from './tools/storyboard.js';
@@ -395,6 +395,12 @@ export interface Harness {
    * persisted beyond the log the turn already writes.
    */
   restoreObservations(turnId: string, observations: readonly SourceObservation[]): void;
+  /**
+   * The citations `source.cite` recorded under this turn, in the order they were cited (sources-and-evidence.md §5.1).
+   * Read when the turn's report is assembled — the report carries them so the panel renders its chips from records,
+   * never from prose — and the store forgets them with `endTurn`, the report being their lasting home.
+   */
+  citationsOf(turnId: string): readonly CitationRecord[];
   /**
    * Loads deferred native rows for a turn without a search: a UI action that starts a turn about one of them, or the context table
    * (agent-harness §3). A row that is not deferred is already declared, and a name that is not a row is ignored.
@@ -2021,6 +2027,7 @@ export function createHarness(options: HarnessOptions): Harness {
     restoreObservations: (turnId, rows) => {
       sourceObservations.record(turnId, rows);
     },
+    citationsOf: (turnId) => sourceCitations.of(turnId),
     restoreSkills: (turnId, snapshots) => {
       const states = skillStates();
       const known = knownSkillTools();

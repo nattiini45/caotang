@@ -272,22 +272,22 @@
   },
   {
     "id": "tool.source.list",
-    "sha256": "cec30e62cfaa9c33895c574271fb2c3026f9438ff1bc3ec96a64ba8fa6b72c15",
-    "descriptionVersion": 1
+    "sha256": "1a429e7e029eb968eafc340e14735304a5888caa0777ec963c9c54dbb1f625f0",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.source.read",
-    "sha256": "80abfa405b45c9afab6b29e30819eb6441b25ffca19ac6e26eaff117f9feb7bd",
-    "descriptionVersion": 1
+    "sha256": "c10976ab510b01465eefcdd9d4ea7d2be328a84a846da9955c77d5359818127c",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.source.search",
-    "sha256": "fbf4ff84d52c1575eda76cb1149da5493db2e181c477e0291e7907870883ea03",
-    "descriptionVersion": 1
+    "sha256": "c61d5e15bd62763fae0498706d3e5d20c98ab1bb3376e9e86df59552680ed16d",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.source.cite",
-    "sha256": "909454187ae53057140f3f859c237431625ccae6867aa1a3d15e3a1aa4d042fc",
+    "sha256": "8037935dd9ea6a4d823f7182b255241570a4d4a00d524c3f25c9d3174b038980",
     "descriptionVersion": 1
   },
   {

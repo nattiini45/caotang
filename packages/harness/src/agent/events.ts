@@ -6,6 +6,7 @@
  * asserts on them. Nothing here depends on a renderer.
  */
 
+import type { CitationRecord } from '../tools/source-cite-port.js';
 import type { CritiqueNote } from './roles.js';
 import type { CommandError } from '@caotang/bus';
 
@@ -91,6 +92,11 @@ export interface TurnReport {
   /** The reply's text, when the turn ended with an answer. */
   readonly text?: string;
   readonly summary: string;
+  /**
+   * The citations `source.cite` recorded this turn (sources-and-evidence.md §5.1), in the order they were cited. The panel
+   * renders its chips from these records, never from the answer's prose (§5.2). Absent when the turn cited nothing.
+   */
+  readonly citations?: readonly CitationRecord[];
   readonly external?: boolean;
   readonly readPolicy?: string;
   readonly compactions?: readonly CompactionActivity[];

@@ -52,7 +52,10 @@ test('a pinned source answers source.cite with a verified citation of a passage 
   await page.getByRole('button', { name: 'Send', exact: true }).click();
 
   const panel = page.getByTestId('agent-panel');
-  await expect(panel.locator('.agent-turn').last()).toContainText('The citation came back verified as c_1.', { timeout: 30000 });
+  const citedTurn = panel.locator('.agent-turn').last();
+  // The chip replaces the id in the rendered prose (§5.2): the model's sentence is intact and the chip carries [1].
+  await expect(citedTurn).toContainText('The citation came back verified as', { timeout: 30000 });
+  await expect(citedTurn.getByTestId('citation-chip-c_1')).toHaveText('[1]');
   await expect(panel).toHaveAttribute('data-state', 'idle');
 });
 
@@ -76,4 +79,78 @@ test('source.cite of a passage the turn never read is refused and the refusal re
   const panel = page.getByTestId('agent-panel');
   await expect(panel.locator('.agent-turn').last()).toContainText('The citation was refused because the page was never read.', { timeout: 30000 });
   await expect(panel).toHaveAttribute('data-state', 'idle');
+});
+
+test('the answer carries its citation as a numbered chip that opens the passage in its reader', async ({ page }) => {
+  test.setTimeout(90000);
+  await fakeEndpoint(page, (request) => {
+    const sourceId = /Source id: (s_[A-Za-z0-9_-]+)\./.exec(`${request.system}\n${request.user}`)?.[1] ?? '*';
+    if (request.tools === undefined) return 'Ready.';
+    if (request.assistantTurns === 0) return { text: '', toolCalls: [{ id: 'discover', name: 'tool.search', arguments: '{"query":"cite source passage"}' }] };
+    if (request.assistantTurns === 1) return { text: '', toolCalls: [{ id: 'read', name: 'source.read', arguments: JSON.stringify({ sourceId, from: 1, to: 1 }) }] };
+    if (request.assistantTurns === 2) return { text: '', toolCalls: [{ id: 'cite', name: 'source.cite', arguments: JSON.stringify({ sourceId, page: 1, start: 0, end: 28, quote: 'first line' }) }] };
+    if (request.tool.includes('"c_1"')) return { text: 'The first line matters c_1 because it opens the study.' };
+    return { text: 'No citation.' };
+  });
+  await useFakeEndpoint(page);
+  await importAndDiscuss(page, 'Citation Chips Book');
+
+  const intent = page.getByRole('combobox', { name: 'Intent' });
+  await intent.fill('Cite the first line.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+  const panel = page.getByTestId('agent-panel');
+  const turn = panel.locator('.agent-turn').last();
+  // §5.2: the chip replaces the id in the prose, numbered in first-appearance order; the strip names the citation.
+  await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+  await expect(turn).toContainText('The first line matters');
+  await expect(turn).toContainText('because it opens the study.');
+  await expect(turn).not.toContainText('c_1 because');
+  const strip = turn.getByTestId('citation-strip');
+  await expect(strip).toContainText('A Study');
+  await expect(strip).toContainText('page 1');
+  await expect(strip).toContainText('first line');
+  // The chip sits in the prose line without inflating it: its box stays inside the line height plus its border.
+  const chipHeight = await turn.getByTestId('citation-chip-c_1').evaluate((node) => node.getBoundingClientRect().height);
+  const lineHeight = await turn.locator('.agent-report').first().evaluate((node) => Number.parseFloat(globalThis.getComputedStyle(node).lineHeight));
+  expect(chipHeight).toBeLessThanOrEqual(lineHeight + 2);
+  // Hovering or focusing the chip shows the passage.
+  await turn.getByTestId('citation-chip-c_1').hover();
+  await expect(turn.locator('.citation-passage')).toContainText('first line');
+  // Activating the chip opens the shelf's reader at the passage's page.
+  await turn.getByTestId('citation-chip-c_1').click();
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.', { timeout: 15000 });
+  // The chips survive a reload through the presentation round-trip: the current session's conversation is open
+  // again once the project is, without touching the sessions list.
+  await page.reload();
+  const row = page.getByRole('listitem').filter({ hasText: 'Citation Chips Book' });
+  await expect(row).toBeVisible({ timeout: 20000 });
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  const reloadedPanel = page.getByTestId('agent-panel');
+  await reloadedPanel.locator('.agent-toggle').click();
+  await expect(reloadedPanel.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
+  const reloaded = reloadedPanel.locator('.agent-turn').last();
+  await expect(reloaded.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+  await expect(reloaded.getByTestId('citation-strip')).toContainText('A Study');
+});
+
+test('a turn that cited nothing on the shelf says so', async ({ page }) => {
+  test.setTimeout(60000);
+  await fakeEndpoint(page, (request) => {
+    if (request.tools === undefined) return 'Ready.';
+    return { text: 'A plain answer with no citation.' };
+  });
+  await useFakeEndpoint(page);
+  await importAndDiscuss(page, 'Cites Nothing Book');
+
+  const intent = page.getByRole('combobox', { name: 'Intent' });
+  await intent.fill('Say hello.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+  const panel = page.getByTestId('agent-panel');
+  const turn = panel.locator('.agent-turn').last();
+  await expect(turn).toContainText('A plain answer with no citation.', { timeout: 30000 });
+  await expect(turn.getByTestId('cites-nothing')).toHaveText('This answer cites nothing on the shelf.');
+  await expect(turn.locator('.citation-chip')).toHaveCount(0);
 });

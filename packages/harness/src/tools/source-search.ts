@@ -17,7 +17,7 @@ import { param, type ObjectSpec } from '../schema.js';
 export const SOURCE_SEARCH_HITS = 8;
 
 export const sourceSearchParams: ObjectSpec = param.object(
-  'Search the pinned sources for a passage. Hits name the source, the page and the exact span, best first; read the page with source.read before citing it. Only sources pinned in this turn\'s context choices are searched.',
+  'Search the pinned sources for a passage. Hits name the source, the page and the exact span; read the page with source.read before citing it. Only sources pinned in this turn\'s context choices are searched.',
   {
     query: param.string('The words or phrase to find.', { nonBlank: true }),
     sourceId: param.string('Search only this one pinned source; omit to search every pinned source.', { nonBlank: true }),
