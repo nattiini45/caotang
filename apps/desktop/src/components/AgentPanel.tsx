@@ -55,6 +55,7 @@ import type { AgentController, AgentSnapshot, GoalRecoveryView } from '../app/ag
 import { ChatModelPicker } from './ChatModelPicker.js';
 import { ElicitationCard } from './ElicitationCard.js';
 import { CitedAnswer, CitesNothingLine, type ReportCitation } from './cited-answer.js';
+import { useCitationStatuses, type CitationDisplay } from './citation-status.js';
 import { useNarrow } from './narrow.js';
 import { THINKING_LEVEL_NAMES } from './thinking-levels.js';
 import type { CommandNote } from '../app/slash-model.js';
@@ -1219,6 +1220,11 @@ function TurnBlock({
   // §5.2's chips read the shelf only for their titles: a citation of a source no longer shelved still renders, named by its id.
   const citationTitleOf = (sourceId: string): string => session.state.sources?.sources.find((source) => source.id === sourceId)?.title ?? sourceId;
   const shelfHasSources = (session.state.sources?.sources.length ?? 0) > 0;
+  // §5.2's unverified states derive against the projection the shelf holds now: the report's records are immutable,
+  // so a re-extraction or a machine without the file shows here, never in the record.
+  const reportCitations = turn.report?.status === 'replied' ? (turn.report.citations ?? []) : [];
+  const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], reportCitations);
+  const citationStatusOf = (citation: ReportCitation): CitationDisplay | undefined => citationStatuses.get(citation);
   const dropped = turn.context?.dropped.length ?? 0;
   return (
     <li className={`agent-turn is-${turn.phase}`} data-turn={turn.turnId}>
@@ -1381,7 +1387,7 @@ function TurnBlock({
 
       {turn.report !== null ? <ReportLine report={turn.report} profiles={snapshot.usageProfiles} accountingUnavailable={turn.accountingUnavailable}
         restoration={turn.restoredAt === null ? null : turn.restoredFromStep === null ? 'whole' : 'partial'}
-        citationTitleOf={citationTitleOf} onOpenCitation={onOpenCitation} showCitesNothing={shelfHasSources} /> : null}
+        citationTitleOf={citationTitleOf} onOpenCitation={onOpenCitation} showCitesNothing={shelfHasSources} citationStatusOf={citationStatusOf} /> : null}
     </li>
   );
 }
@@ -1673,7 +1679,7 @@ function HeldPlan({ report, disabled, onRun }: { report: TurnReport; disabled: b
   );
 }
 
-function ReportLine({ report, profiles, restoration, accountingUnavailable, citationTitleOf, onOpenCitation, showCitesNothing }: {
+function ReportLine({ report, profiles, restoration, accountingUnavailable, citationTitleOf, onOpenCitation, showCitesNothing, citationStatusOf }: {
   report: TurnReport;
   profiles: AgentSnapshot['usageProfiles'];
   restoration: 'whole' | 'partial' | null;
@@ -1684,6 +1690,8 @@ function ReportLine({ report, profiles, restoration, accountingUnavailable, cita
   onOpenCitation?: (citation: ReportCitation) => void;
   /** Whether the shelf carries sources at all: the nothing-cited line exists so a citationless answer is noticed where citing is possible. */
   showCitesNothing: boolean;
+  /** The citation's state against the current projection, derived at render time (sources-and-evidence.md §5.2). */
+  citationStatusOf?: (citation: ReportCitation) => CitationDisplay | undefined;
 }): ReactNode {
   const citations = report.status === 'replied' ? (report.citations ?? []) : [];
   const tokens = report.tokens;
@@ -1700,7 +1708,7 @@ function ReportLine({ report, profiles, restoration, accountingUnavailable, cita
     <div className="agent-report" aria-label={t`Report`} data-input-tokens={accountingUnavailable ? undefined : prompt} data-output-tokens={accountingUnavailable ? undefined : completion} data-cost-usd={cost}>
       {citations.length === 0
         ? <p className="agent-report-text">{restoration === null ? summary : <RestoreResult summary={summary} restoration={restoration} />}</p>
-        : <CitedAnswer text={summary} citations={citations} titleOf={citationTitleOf} onOpen={onOpenCitation} />}
+        : <CitedAnswer text={summary} citations={citations} titleOf={citationTitleOf} onOpen={onOpenCitation} {...(citationStatusOf === undefined ? {} : { statusOf: citationStatusOf })} />}
       {citations.length > 0 || !showCitesNothing || report.status !== 'replied' ? null : <CitesNothingLine />}
       <p className="muted agent-report-meta">
         {accountingUnavailable ? <Trans>Usage was not recorded for this earlier turn.</Trans> : plural(calls, { one: `# model call · about ${prompt} tokens in, ${completion} out`, other: `# model calls · about ${prompt} tokens in, ${completion} out` })}

@@ -11,8 +11,10 @@
  * including one the answer never referenced, since the record exists either way.
  *
  * Nothing here reads the artifact filesystem: the passage the chip shows is the record's own quote, stored verbatim
- * when the citation was written. Re-verification against a moved projection (the `drifted` and `missing` states of
- * §5.2) is the retext ladder's slice; no mutation path moves a citation's text yet.
+ * when the citation was written. Whether the citation still verifies against the projection the shelf holds now is
+ * derived outside this file (`citation-status.ts`) and passed in as `statusOf`: a chip whose citation no longer
+ * verifies carries the state as a word and a warning glyph, never colour alone, and a drifted quote the writer asks
+ * to see is shown beside the current text's nearest match, so the difference is visible rather than asserted.
  */
 
 import type { ReactNode } from 'react';
@@ -22,6 +24,7 @@ import './cited-answer.css';
 import { Trans } from '@lingui/react/macro';
 import { UserText } from '../i18n/UserText.js';
 import { formatCount } from '../i18n/locale.js';
+import type { CitationDisplay } from './citation-status.js';
 
 /** The citation shape a turn's report carries — the harness's CitationRecord, redeclared so the component tree needs no harness import. */
 export interface ReportCitation {
@@ -85,14 +88,24 @@ export function firstLineOf(quote: string): string {
   return (quote.split('\n', 1)[0] ?? '').replace(/\s+/gu, ' ').trim();
 }
 
-function CitationChip({ citation, number, title, onOpen }: {
+/** The citation's unverified state as the chip's word for it, or undefined when it still verifies (§5.2: the word, never colour alone). */
+export function citationStateWord(display: CitationDisplay | undefined): 'drifted' | 'missing' | 'moved' | 'ambiguous' | undefined {
+  return display === undefined || display.state === 'verified' ? undefined : display.state;
+}
+
+function CitationChip({ citation, number, title, onOpen, display }: {
   readonly citation: ReportCitation;
   readonly number: number;
   readonly title: string;
   readonly onOpen?: (citation: ReportCitation) => void;
+  readonly display?: CitationDisplay;
 }): ReactNode {
   useLingui();
-  const label = t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }}`;
+  const word = citationStateWord(display);
+  const stateText = word === 'drifted' ? t`drifted` : word === 'missing' ? t`missing` : word === 'moved' ? t`moved` : word === 'ambiguous' ? t`ambiguous` : undefined;
+  const label = stateText === undefined
+    ? t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }}`
+    : t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }} — ${{ state: stateText }}`;
   return (
     <span className="citation-chip-wrap">
       <button
@@ -100,12 +113,18 @@ function CitationChip({ citation, number, title, onOpen }: {
         className="citation-chip"
         data-testid={`citation-chip-${citation.id}`}
         aria-label={label}
+        {...(word === undefined ? {} : { 'data-citation-state': word })}
         {...(onOpen === undefined ? {} : { onClick: () => onOpen(citation) })}
       >
-        [{number}]
+        [{number}]{stateText === undefined ? null : <> ⚠ {stateText}</>}
       </button>
       <span className="citation-passage" role="note">
         <UserText value={citation.quote} />
+        {display?.state !== 'drifted' || display.nearest === undefined ? null : (
+          <span className="citation-nearest">
+            <Trans>Nearest match in the current text:</Trans>{' '}<UserText value={display.nearest} />
+          </span>
+        )}
       </span>
     </span>
   );
@@ -116,11 +135,13 @@ function CitationChip({ citation, number, title, onOpen }: {
  * by its shelf id; an unknown id renders as the id itself, since a citation of a source no longer on the shelf is
  * still what the turn wrote. The strip is a list, one tab stop per row, and choosing a row opens the passage.
  */
-export function CitedAnswer({ text, citations, titleOf, onOpen }: {
+export function CitedAnswer({ text, citations, titleOf, onOpen, statusOf }: {
   readonly text: string;
   readonly citations: readonly ReportCitation[];
   readonly titleOf: (sourceId: string) => string;
   readonly onOpen?: (citation: ReportCitation) => void;
+  /** The citation's derived state against the projection the shelf holds now; absent until the derivation lands. */
+  readonly statusOf?: (citation: ReportCitation) => CitationDisplay | undefined;
 }): ReactNode {
   useLingui();
   const numbering = citationNumbering(text, citations);
@@ -130,20 +151,23 @@ export function CitedAnswer({ text, citations, titleOf, onOpen }: {
       <p className="agent-report-text">
         {segments.map((segment, index) => segment.kind === 'text'
           ? <span key={index}>{segment.text}</span>
-          : <CitationChip key={segment.citation.id} citation={segment.citation} number={numbering.get(segment.citation.id) ?? 0} title={titleOf(segment.citation.sourceId)} onOpen={onOpen} />)}
+          : <CitationChip key={segment.citation.id} citation={segment.citation} number={numbering.get(segment.citation.id) ?? 0} title={titleOf(segment.citation.sourceId)} onOpen={onOpen} {...(statusOf === undefined ? {} : { display: statusOf(segment.citation) })} />)}
       </p>
       <ol className="citation-strip" aria-label={t`Sources cited in this answer`} data-testid="citation-strip">
         {citations.map((citation) => {
           const firstLine = firstLineOf(citation.quote);
+          const word = citationStateWord(statusOf?.(citation));
           return (
             <li key={citation.id}>
               <button
                 type="button"
                 className="button is-quiet citation-strip-row"
                 data-testid={`citation-strip-${citation.id}`}
+                {...(word === undefined ? {} : { 'data-citation-state': word })}
                 {...(onOpen === undefined ? {} : { onClick: () => onOpen(citation) })}
               >
                 [{numbering.get(citation.id) ?? 0}] <UserText value={titleOf(citation.sourceId)} /> · {t`page ${{ page: formatCount(citation.page) }}`}{firstLine === '' ? null : <> · <UserText value={`“${firstLine.length > 60 ? `${firstLine.slice(0, 59)}…` : firstLine}”`} /></>}
+                {word === undefined ? null : <> · ⚠ {word === 'drifted' ? t`drifted` : word === 'missing' ? t`missing` : word === 'moved' ? t`moved` : t`ambiguous`}</>}
               </button>
             </li>
           );

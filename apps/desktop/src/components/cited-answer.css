@@ -50,3 +50,16 @@
 .citation-strip-row {
   text-align: start;
 }
+
+/* §5.2: the unverified state is a word in the chip itself, never colour alone; the colour only backs the word. */
+.citation-chip[data-citation-state] {
+  border-color: var(--danger);
+}
+
+.citation-nearest {
+  display: block;
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line);
+  font-size: var(--text-sm);
+}

@@ -7,7 +7,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { sourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
-import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
+import { fakeEndpoint, useFakeEndpoint, type FakeReply, type FakeRequest } from './endpoint.js';
 import { createProject } from './support.js';
 
 const fixture = { name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from(sourcePdfFixtureBytes()) };
@@ -153,4 +153,111 @@ test('a turn that cited nothing on the shelf says so', async ({ page }) => {
   await expect(turn).toContainText('A plain answer with no citation.', { timeout: 30000 });
   await expect(turn.getByTestId('cites-nothing')).toHaveText('This answer cites nothing on the shelf.');
   await expect(turn.locator('.citation-chip')).toHaveCount(0);
+});
+
+/**
+ * Rewrites or drops the projection artifact's byte row in the browser's store — the "a machine without the file"
+ * and "bytes changed under the citation" cases of sources-and-evidence.md §5.4, which no command can produce
+ * because projections are immutable through the app. The change is invisible to the open page, so the journey
+ * reloads before it checks what the citation shows.
+ */
+async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt'): Promise<void> {
+  await page.evaluate(async (mode) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('caotang');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = database.transaction('sourceArtifacts', 'readwrite');
+      const store = tx.objectStore('sourceArtifacts');
+      const rows = await new Promise<{ projectId: string; path: string; bytes: Uint8Array }[]>((resolve, reject) => {
+        const request = store.getAll() as IDBRequest<{ projectId: string; path: string; bytes: Uint8Array }[]>;
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const row = rows.find((candidate) => candidate.path.endsWith('.text.json'));
+      if (row === undefined) throw new Error('no projection row in the store');
+      if (mode === 'drop') {
+        store.delete([row.projectId, row.path]);
+      } else {
+        const projection = JSON.parse(new TextDecoder().decode(row.bytes)) as { pages: { lines: string[] }[] };
+        const first = projection.pages[0];
+        if (first === undefined) throw new Error('projection carries no page');
+        first.lines = first.lines.map((line) => line.replace('first line', 'first liNe'));
+        row.bytes = new TextEncoder().encode(JSON.stringify(projection));
+        store.put(row);
+      }
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally {
+      database.close();
+    }
+  }, edit);
+}
+
+async function reopenProject(page: Page, title: string): Promise<void> {
+  await page.reload();
+  const row = page.getByRole('listitem').filter({ hasText: title });
+  await expect(row).toBeVisible({ timeout: 20000 });
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  const panel = page.getByTestId('agent-panel');
+  await panel.locator('.agent-toggle').click();
+  await expect(panel.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
+}
+
+/** The fake endpoint's script for a turn that reads page 1 and cites the first line — the chips test's script, shared. */
+function readThenCite(request: FakeRequest): ReturnType<FakeReply> {
+  const sourceId = /Source id: (s_[A-Za-z0-9_-]+)\./.exec(`${request.system}\n${request.user}`)?.[1] ?? '*';
+  if (request.tools === undefined) return 'Ready.';
+  if (request.assistantTurns === 0) return { text: '', toolCalls: [{ id: 'discover', name: 'tool.search', arguments: '{"query":"cite source passage"}' }] };
+  if (request.assistantTurns === 1) return { text: '', toolCalls: [{ id: 'read', name: 'source.read', arguments: JSON.stringify({ sourceId, from: 1, to: 1 }) }] };
+  if (request.assistantTurns === 2) return { text: '', toolCalls: [{ id: 'cite', name: 'source.cite', arguments: JSON.stringify({ sourceId, page: 1, start: 0, end: 28, quote: 'first line' }) }] };
+  if (request.tool.includes('"c_1"')) return { text: 'The first line matters c_1 because it opens the study.' };
+  return { text: 'No citation.' };
+}
+
+async function citeFirstLine(page: Page, title: string): Promise<void> {
+  await importAndDiscuss(page, title);
+  await page.getByRole('combobox', { name: 'Intent' }).fill('Cite the first line.');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const turn = page.getByTestId('agent-panel').locator('.agent-turn').last();
+  await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+}
+
+test('a citation of a source whose file is not in the project is marked missing, the stored quote still visible', async ({ page }) => {
+  test.setTimeout(90000);
+  await fakeEndpoint(page, readThenCite);
+  await useFakeEndpoint(page);
+  await citeFirstLine(page, 'Missing Citation Book');
+  await editProjectionRow(page, 'drop');
+  await reopenProject(page, 'Missing Citation Book');
+
+  const turn = page.getByTestId('agent-panel').locator('.agent-turn').last();
+  // §5.2: the chip carries the word and the warning glyph, never colour alone; the stored quote stays visible
+  // because what was cited is the point of storing it (§5.4).
+  await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1] ⚠ missing', { timeout: 30000 });
+  await expect(turn.getByTestId('citation-strip')).toContainText('missing');
+  await expect(turn.getByTestId('citation-strip')).toContainText('first line');
+});
+
+test('a citation whose text changed under it is marked drifted with the nearest match beside the stored quote', async ({ page }) => {
+  test.setTimeout(90000);
+  await fakeEndpoint(page, readThenCite);
+  await useFakeEndpoint(page);
+  await citeFirstLine(page, 'Drifted Citation Book');
+  await editProjectionRow(page, 'corrupt');
+  await reopenProject(page, 'Drifted Citation Book');
+
+  const turn = page.getByTestId('agent-panel').locator('.agent-turn').last();
+  await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1] ⚠ drifted', { timeout: 30000 });
+  // Hovering shows the stored quote beside the current text's nearest match, so the difference is visible (§5.2).
+  await turn.getByTestId('citation-chip-c_1').hover();
+  const card = turn.locator('.citation-passage');
+  await expect(card).toContainText('first line');
+  await expect(card).toContainText('Nearest match in the current text:');
+  await expect(card).toContainText('first liNe');
 });
