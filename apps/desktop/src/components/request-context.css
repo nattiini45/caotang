@@ -47,6 +47,18 @@
   text-align: start;
 }
 
+/* Passage chips sit above the intent box: one chip a row, wrapping at word boundaries, so the
+   narrow companion panel keeps each chip readable instead of breaking it into columns. */
+.passage-chips {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-wrap: normal;
+}
+
+.passage-chips .button {
+  inline-size: 100%;
+}
+
 .context-hint,
 .context-meter-line,
 .context-reserve {

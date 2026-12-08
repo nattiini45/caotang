@@ -607,6 +607,21 @@ export function AgentPanel({
   const contextPending = !snapshot.busy && typedContext !== null && (typedContext.intent !== intent || typedContext.choices !== contextOverrides || typedContext.attachments !== readyAttachments || typedContext.source !== snapshot || typedContext.version !== sessionVersion);
   const droppedPins = new Set(!snapshot.busy && !contextPending && request !== undefined
     ? droppedContextPins(request.preview.layers, contextOverrides.include).map((drop) => contextKey(drop.ref!)) : []);
+  const passageChips = passages.length === 0 ? null : <ul className="context-chips passage-chips" aria-label={t`Attached passages for the next request`}>
+    {passages.map((chip) => {
+      const remove = (): void => {
+        setPassages((current) => current.filter((candidate) => candidate.key !== chip.key));
+        intentRef.current?.focus();
+      };
+      const title = session.state.sources?.sources.find((source) => source.id === chip.attachment.sourceId)?.title ?? chip.attachment.sourceId;
+      const locator = 'page' in chip.attachment.address ? t`page ${{ page: formatCount(chip.attachment.address.page) }}` : t`block ${{ block: chip.attachment.address.block }}`;
+      return <li key={chip.key}>
+        <button type="button" className="button is-quiet" onClick={remove} aria-label={t`Remove attached passage ${{ name: isolate(title) }}`}>
+          <Trans>Attached passage</Trans>: <UserText value={title} /> · {locator} · <Trans>Remove</Trans>
+        </button>
+      </li>;
+    })}
+  </ul>;
   const contextControls = <div className="composer-context">
     {included.size === 0 && (contextOverrides.exclude?.length ?? 0) === 0 ? null : <details className="context-scope">
       <summary><Trans>Context choices</Trans></summary>
@@ -623,21 +638,6 @@ export function AgentPanel({
           {pin ? t`Pinned` : t`Optional context left out`}: <UserText value={label} />{item === undefined ? <> · <UserText value={ref.id} /></> : null}
           {pin && droppedPins.has(contextKey(ref)) ? <> · <Trans>Not sent in this estimate</Trans></> : null} · <Trans>Remove</Trans>
         </button></li>;
-      })}
-    </ul>}
-    {passages.length === 0 ? null : <ul className="context-chips passage-chips" aria-label={t`Attached passages for the next request`}>
-      {passages.map((chip) => {
-        const remove = (): void => {
-          setPassages((current) => current.filter((candidate) => candidate.key !== chip.key));
-          intentRef.current?.focus();
-        };
-        const title = session.state.sources?.sources.find((source) => source.id === chip.attachment.sourceId)?.title ?? chip.attachment.sourceId;
-        const locator = 'page' in chip.attachment.address ? t`page ${{ page: formatCount(chip.attachment.address.page) }}` : t`block ${{ block: chip.attachment.address.block }}`;
-        return <li key={chip.key}>
-          <button type="button" className="button is-quiet" onClick={remove} aria-label={t`Remove attached passage ${{ name: isolate(title) }}`}>
-            <Trans>Attached passage</Trans>: <UserText value={title} /> · {locator} · <Trans>Remove</Trans>
-          </button>
-        </li>;
       })}
     </ul>}
     {resources.length === 0 ? null : <ul className="context-chips resource-chips" aria-label={t`External resources for the next request`}>
@@ -732,7 +732,7 @@ export function AgentPanel({
   const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
     : null;
-  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
+  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{passageChips}{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
   // The drawer is a named region of its own; the window is inside Modern's `aside` "Agent", which names it.
   const Root = inWindow ? 'div' : 'section';
   const interrupted = <InterruptedRuns agent={agent} runs={snapshot.interrupted} busy={snapshot.busy} onResume={() => (open ? undefined : onToggle())} />;

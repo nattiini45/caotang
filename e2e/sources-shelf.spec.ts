@@ -396,6 +396,10 @@ test('discuss selection attaches the passage, pins its source and seeds the inte
   await expect(intent).toBeFocused();
   const chip = page.getByRole('list', { name: 'Attached passages for the next request' });
   await expect(chip).toContainText('A Study');
+  // The chip waits above the intent box, not below it.
+  const chipBox = await chip.boundingBox();
+  const intentBox = await intent.boundingBox();
+  expect(chipBox !== null && intentBox !== null && chipBox.y < intentBox.y).toBe(true);
   await expect(chip).toContainText('Remove');
   const choices = page.getByRole('list', { name: 'Context choices for the next request' });
   await expect(choices).toContainText('Pinned');
