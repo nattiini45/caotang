@@ -74,6 +74,23 @@ describe('settled session presentation boundary', () => {
     expect(projectSessionTurn(run, events)?.turn.report).not.toHaveProperty('readPolicy');
   });
 
+  it('carries a turn\'s citation records through the presentation round-trip (§5.2)', () => {
+    const citations = [
+      { id: 'c_1', sourceId: 's_AAAAAAAAAA', page: 1, start: 0, end: 28, quote: 'The first line of the page.', status: 'verified' as const },
+      { id: 'c_2', sourceId: 's_AAAAAAAAAA', page: 2, start: 4, end: 30, quote: 'the second passage cited', status: 'verified' as const },
+    ];
+    const cited = { ...turn, report: { ...report, citations } };
+    const presentation = sessionPresentation(cited, false);
+    expect(projectSessionTurn({ ...run, presentation }, events)?.turn.report?.citations).toEqual(citations);
+    // A turn that cited nothing carries no field, so its presentation is byte-identical to a build without citations.
+    expect(projectSessionTurn({ ...run, presentation: sessionPresentation(turn, false) }, events)?.turn.report).not.toHaveProperty('citations');
+    // A malformed record refuses the saved presentation, as every malformed field does: the turn rebuilds from its events, citations absent.
+    const malformed = { ...presentation, turn: { ...presentation.turn, report: { ...cited.report, citations: [{ ...citations[0], page: 'one' }] } } };
+    const recovered = projectSessionTurn({ ...run, presentation: malformed }, events);
+    expect(recovered?.turn.report?.citations).toBeUndefined();
+    expect(recovered?.turn.report?.summary).toBe(report.summary);
+  });
+
   it('preserves external outcome provenance through saved presentations and event-only recovery', () => {
     const presentation = sessionPresentation({ ...turn, report: { ...report, external: true } }, false);
     const fromPresentation = projectSessionTurn({ ...run, presentation }, events)!;

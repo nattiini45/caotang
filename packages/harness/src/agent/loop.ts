@@ -4715,6 +4715,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
       ...(turn.held.length > 0 && (turn.tainted || harness.loadedSkills(turn.id).length > 0) ? { heldRequiresRestart: true as const } : {}),
       ...(turn.hooks.length === 0 ? {} : { hooks: [...turn.hooks] }),
       ...(turn.command === undefined ? {} : { command: turn.command }),
+      // §5.2: the report is the citation records' lasting home — the store forgets them when the turn ends,
+      // and the panel renders its chips from these, never from the answer's prose.
+      ...(harness.citationsOf(turn.id).length === 0 ? {} : { citations: harness.citationsOf(turn.id) }),
     };
   }
 

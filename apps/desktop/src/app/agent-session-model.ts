@@ -82,8 +82,9 @@ const hooks = list(object({ hookId: text, name: text, event: text, tool: text, c
     return object({ action: choice('warn', 'block'), reason: text })(value);
   } }));
 const planStep = object({ tool: text, params, expect: text });
+const citationValue = object({ id: text, sourceId: text, page: count, start: count, end: count, quote: text, status: choice('verified') });
 const reportValue = object({
-  turnId: text, status, summary: text, text: optional(text), external: optional(bool), readPolicy: optional(text), compactions: optional(compactions),
+  turnId: text, status, summary: text, text: optional(text), external: optional(bool), readPolicy: optional(text), compactions: optional(compactions), citations: optional(list(citationValue)),
   steps: list(object({ index: count, tool: text, expect: text, status: choice('done', 'failed', 'cancelled'), mayHaveActed: optional(choice(true)), summary: optional(text), data: optional(params), error: optional(text) })),
   cards: list(object({ kind: choice('plan', 'confirm', 'auto'), tools: strings, decision: choice('approved', 'cancelled', 'auto'), edits: count, retries: count })),
   trace, undoGroupId: optional(text), askBack: optional(askBack), tokens, usage: optional(list(usageRow)), costUsd: optional(amount), dropped: strings, modelCalls: count, cutReplies: optional(count),
