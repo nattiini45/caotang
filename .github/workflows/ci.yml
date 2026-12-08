@@ -8,7 +8,7 @@
 #     and the store's folder and filesystem layer). The two matrix legs keep their check names, and `verify (Node 22.19.0)` still
 #     fails when the floor stops installing, compiling or running. Stable required `verify` waits for both matrix legs, Chromium's
 #     shard summary and Modern gate, and the called Firefox/WebKit workflow; it passes only when every acceptance gate succeeds.
-#   - `e2e (chromium)` summarizes two duration-balanced Node 24 shard jobs and their merged report, beside `e2e (chromium, Modern gate)`,
+#   - `e2e (chromium)` summarizes three duration-balanced Node 24 shard jobs and their merged report, beside `e2e (chromium, Modern gate)`,
 #     which runs the Modern reachability walk and accessibility gate (#313) in parallel. The cross-browser workflow merges the
 #     sharded reports and also runs nightly/on demand.
 #   - `verify (Windows)` runs the same `pnpm verify` gate on windows-latest (#812) on pushes to main, on the nightly schedule and on
@@ -260,7 +260,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - name: Require both Chromium shards and their merged report
+      - name: Require every Chromium shard and their merged report
         env:
           SHARDS_RESULT: ${{ needs.e2e_shards.result }}
           REPORTS_RESULT: ${{ needs.e2e_reports.result }}
@@ -269,13 +269,13 @@ jobs:
           test "$REPORTS_RESULT" = success
 
   e2e_shards:
-    name: e2e (chromium shard ${{ matrix.shard }}/2)
+    name: e2e (chromium shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
 
