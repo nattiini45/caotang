@@ -103,10 +103,6 @@
           "hash": "0ec2dd7e",
           "anchor": "sprecher-in-einem-drehbuch-und-seinem-dialog"
         },
-        "the-agent": {
-          "hash": "51b3aea2",
-          "anchor": "der-agent"
-        },
         "overnight-runs": {
           "hash": "24ec684b",
           "anchor": "nachtläufe"
@@ -122,10 +118,6 @@
         "skills": {
           "hash": "c8df6afe",
           "anchor": "skills"
-        },
-        "macros": {
-          "hash": "ab9a11a2",
-          "anchor": "makros"
         },
         "hooks": {
           "hash": "d8496692",

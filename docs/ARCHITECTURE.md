@@ -221,7 +221,7 @@ Collaboration and sync in the local version, a plugin system that **runs third-p
 
 A **notebook, a compute environment or a results lab** is a non-goal even for Study and Professional Halls: Caotang keeps and cites other people's sources ([sources-and-evidence.md](architecture/sources-and-evidence.md)), and it does not run a dataset, a model of a cell or a language kernel. A writer who needs that uses the tool for it and cites the result here.
 
-Macros (writer-authored plan templates over the app's own tools, [extensibility.md](architecture/extensibility.md) §10) are not a plugin system: a macro is JSON data with no code and no install path, and only the writer runs one. Nor are the planned declarative extension bundles ([extensions.md](architecture/extensions.md), specified, not built): Markdown and JSON that carry skills and suggested MCP servers, with no code, installed only by the writer from a local file. Sandboxed JS plugins are deferred, not rejected (decisions.md, MCP server and client).
+Macros (writer-authored plan templates over the app's own tools, [extensibility.md](architecture/extensibility.md) §10) are not a plugin system: a macro is JSON data with no code and no install path. The writer runs one, and the agent may call one the writer has reviewed, as a generated registry row over the same data — never as installed code. Nor are the planned declarative extension bundles ([extensions.md](architecture/extensions.md), specified, not built): Markdown and JSON that carry skills and suggested MCP servers, with no code, installed only by the writer from a local file. Sandboxed JS plugins are deferred, not rejected (decisions.md, MCP server and client).
 
 ## 5. Scope non-negotiables
 

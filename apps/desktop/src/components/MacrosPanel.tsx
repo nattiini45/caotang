@@ -251,7 +251,7 @@ function ReviewMacro({ session, macro, onBack }: { session: ProjectSession; macr
       <pre className="macros-review-json" data-testid="macro-review-json">{json}</pre>
       <div className="project-dialog-row">
         <button type="button" className="button is-primary" data-testid="macro-approve" onClick={() => void approve()}>
-          <Trans>Approve</Trans><span className="visually-hidden"> {macro.name}</span>
+          <Trans>Approve for the agent</Trans><span className="visually-hidden"> {macro.name}</span>
         </button>
         <button type="button" className="button" onClick={onBack}>
           <Trans>Back</Trans>

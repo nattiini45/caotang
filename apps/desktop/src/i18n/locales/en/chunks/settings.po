@@ -308,8 +308,8 @@ msgstr "A drafted scene can be read before you see it: a critic reads the draft 
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
-msgid "A macro is a sequence of steps you save and run yourself, with some values left to fill in. Running one shows a card with every step written out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent cannot see, run or change your macros. To make one, finish a plan in the agent panel and choose “Save as macro…” under it."
-msgstr "A macro is a sequence of steps you save and run yourself, with some values left to fill in. Running one shows a card with every step written out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent cannot see, run or change your macros. To make one, finish a plan in the agent panel and choose “Save as macro…” under it."
+msgid "A macro is a sequence of steps you save, with some values left to fill in. Running one shows a card with every step written out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent can run a macro too — but only after you have read it here and approved it, and never change one. A macro that came with a shared project waits for your review; one you save yourself is approved by the saving. To make one, finish a plan in the agent panel and choose “Save as macro…” under it."
+msgstr "A macro is a sequence of steps you save, with some values left to fill in. Running one shows a card with every step written out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent can run a macro too — but only after you have read it here and approved it, and never change one. A macro that came with a shared project waits for your review; one you save yourself is approved by the saving. To make one, finish a plan in the agent panel and choose “Save as macro…” under it."
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
@@ -539,6 +539,11 @@ msgstr "API key (optional — only if the endpoint needs one)"
 msgid "Appearance"
 msgstr "Appearance"
 
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Approve for the agent"
+msgstr "Approve for the agent"
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Approve these prompts and templates"
@@ -548,6 +553,16 @@ msgstr "Approve these prompts and templates"
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Approve this tool list"
 msgstr "Approve this tool list"
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Approved “{name}”. The agent can run it now."
+msgstr "Approved “{name}”. The agent can run it now."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Approved. The agent can run this macro."
+msgstr "Approved. The agent can run this macro."
 
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
@@ -586,6 +601,7 @@ msgstr "Attempt"
 msgid "Auto"
 msgstr "Auto"
 
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "Back"
@@ -2176,6 +2192,11 @@ msgstr "Quick checks the Findings tab’s scan runs"
 msgid "Read"
 msgstr "Read"
 
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Read “{name}”"
+msgstr "Read “{name}”"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Read the user guide"
@@ -2363,6 +2384,11 @@ msgstr "Resource templates removed since the last review: {names}."
 #: apps/desktop/src/components/McpCatalog.tsx
 msgid "resources unavailable: {reason}"
 msgstr "resources unavailable: {reason}"
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Review macro…"
+msgstr "Review macro…"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
@@ -2926,6 +2952,11 @@ msgstr "The agent calls the active profile. Keys are held by this computer's key
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
+msgid "The agent cannot see this macro yet. Read it and approve it, and the agent can run it from then on."
+msgstr "The agent cannot see this macro yet. Read it and approve it, and the agent can run it from then on."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
 msgid "The agent is not ready for this project yet. Close Settings, open the agent panel and try again."
 msgstr "The agent is not ready for this project yet. Close Settings, open the agent panel and try again."
 
@@ -3279,6 +3310,11 @@ msgstr "This history stays in this browser. The CSV contains daily accounting, n
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
+msgid "This is everything the macro is, exactly as it is stored: what it tells the agent it does, and every step it runs. The agent can run it once you approve it. If it changes in any way after that — here, or in the project file — it is unreviewed again until you read the new version."
+msgstr "This is everything the macro is, exactly as it is stored: what it tells the agent it does, and every step it runs. The agent can run it once you approve it. If it changes in any way after that — here, or in the project file — it is unreviewed again until you read the new version."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
 msgid "This macro asks for no values."
 msgstr "This macro asks for no values."
 
@@ -3286,6 +3322,11 @@ msgstr "This macro asks for no values."
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "This macro cannot run now: {problem} You can still edit or delete it."
 msgstr "This macro cannot run now: {problem} You can still edit or delete it."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "This macro is not in the project any more."
+msgstr "This macro is not in the project any more."
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx

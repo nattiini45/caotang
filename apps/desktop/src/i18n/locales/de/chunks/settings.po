@@ -308,8 +308,8 @@ msgstr "Eine entworfene Szene kann gelesen werden, bevor Sie sie sehen: EinKriti
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
-msgid "A macro is a sequence of steps you save and run yourself, with some values left to fill in. Running one shows a card with every step written out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent cannot see, run or change your macros. To make one, finish a plan in the agent panel and choose “Save as macro…” under it."
-msgstr "Ein Makro ist eine Folge von Schritten, die Sie speichern und selbst ausführen, mit einigen Werten zum Ausfüllen. Beim Ausführen zeigt eine Karte jeden Schritt ausgeschrieben, wie bei den Plänen des Agenten, und Sie genehmigen sie, bevor sich etwas ändert. Ein Rückgängig nimmt einen ganzen Durchlauf zurück. Der Agent kann Ihre Makros nicht sehen, ausführen oder ändern. Um eines zu erstellen, schließen Sie einen Plan im Agenten-Panel ab und wählen „Als Makro speichern…“ darunter."
+msgid "A macro is a sequence of steps you save, with some values left to fill in. Running one shows a card with every step written out, as the agent’s plans do, and you approve it before anything changes. One undo takes a whole run back. The agent can run a macro too — but only after you have read it here and approved it, and never change one. A macro that came with a shared project waits for your review; one you save yourself is approved by the saving. To make one, finish a plan in the agent panel and choose “Save as macro…” under it."
+msgstr "Ein Makro ist eine Folge von Schritten, die Sie speichern, mit ein paar Werten zum Ausfüllen. Ein Lauf zeigt eine Karte mit jedem Schritt ausgeschrieben, wie es die Pläne des Agenten tun, und Sie genehmigen sie, bevor sich etwas ändert. Ein Rückgängig nimmt einen ganzen Lauf zurück. Der Agent kann ein Makro auch ausführen — aber erst, nachdem Sie es hier gelesen und genehmigt haben, und er ändert nie eines. Ein Makro, das mit einem geteilten Projekt kam, wartet auf Ihre Prüfung; eines, das Sie selbst speichern, wird mit dem Speichern genehmigt. Um eines zu erstellen, vollenden Sie einen Plan im Agenten-Panel und wählen Sie „Als Makro speichern…“ darunter."
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
@@ -539,6 +539,11 @@ msgstr "API-Schlüssel (optional – nur wenn der Endpunkt einen braucht)"
 msgid "Appearance"
 msgstr "Darstellung"
 
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Approve for the agent"
+msgstr "Für den Agenten genehmigen"
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Approve these prompts and templates"
@@ -548,6 +553,16 @@ msgstr "Diese Prompts und Vorlagen genehmigen"
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Approve this tool list"
 msgstr "Diese Werkzeugliste genehmigen"
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Approved “{name}”. The agent can run it now."
+msgstr "„{name}“ genehmigt. Der Agent kann es jetzt ausführen."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Approved. The agent can run this macro."
+msgstr "Genehmigt. Der Agent kann dieses Makro ausführen."
 
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
@@ -586,6 +601,7 @@ msgstr "Versuch"
 msgid "Auto"
 msgstr "Auto"
 
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "Back"
@@ -2176,6 +2192,11 @@ msgstr "Schnellprüfungen, die der Scan im Tab Feststellungen ausführt"
 msgid "Read"
 msgstr "Lesen"
 
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Read “{name}”"
+msgstr "„{name}“ lesen"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Read the user guide"
@@ -2363,6 +2384,11 @@ msgstr "Ressourcenvorlagen, die seit der letzten Prüfung entfernt wurden: {name
 #: apps/desktop/src/components/McpCatalog.tsx
 msgid "resources unavailable: {reason}"
 msgstr "Ressourcen nicht verfügbar: {reason}"
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "Review macro…"
+msgstr "Makro prüfen…"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
@@ -2926,6 +2952,11 @@ msgstr "Der Agent ruft das aktive Profil auf. Schlüssel liegen im Schlüsselbun
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
+msgid "The agent cannot see this macro yet. Read it and approve it, and the agent can run it from then on."
+msgstr "Der Agent sieht dieses Makro noch nicht. Lesen und genehmigen Sie es, und der Agent kann es von da an ausführen."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
 msgid "The agent is not ready for this project yet. Close Settings, open the agent panel and try again."
 msgstr "Der Agent ist für dieses Projekt noch nicht bereit. Schließen Sie die Einstellungen, öffnen Sie das Agenten-Panel und versuchen Sie es erneut."
 
@@ -3279,6 +3310,11 @@ msgstr "Dieser Verlauf bleibt in diesem Browser. Die CSV enthält tägliche Nutz
 
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
+msgid "This is everything the macro is, exactly as it is stored: what it tells the agent it does, and every step it runs. The agent can run it once you approve it. If it changes in any way after that — here, or in the project file — it is unreviewed again until you read the new version."
+msgstr "Das ist alles, was das Makro ist, genau so, wie es gespeichert ist: was es dem Agenten über seine Aufgabe sagt und jeder Schritt, den es ausführt. Der Agent kann es ausführen, sobald Sie es genehmigen. Ändert es sich danach in irgendeiner Weise — hier oder in der Projektdatei — ist es wieder ungeprüft, bis Sie die neue Fassung lesen."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
 msgid "This macro asks for no values."
 msgstr "Dieses Makro fragt keine Werte ab."
 
@@ -3286,6 +3322,11 @@ msgstr "Dieses Makro fragt keine Werte ab."
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "This macro cannot run now: {problem} You can still edit or delete it."
 msgstr "Dieses Makro kann jetzt nicht laufen: {problem} Sie können es weiterhin bearbeiten oder löschen."
+
+#. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
+#: apps/desktop/src/components/MacrosPanel.tsx
+msgid "This macro is not in the project any more."
+msgstr "Dieses Makro ist nicht mehr im Projekt."
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx

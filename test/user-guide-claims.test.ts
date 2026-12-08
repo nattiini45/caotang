@@ -671,7 +671,14 @@ describe('the user guide’s reviewed claims match the code', () => {
     // Only the writer saves or deletes one, and the agent has no command for it.
     expect(COMMAND_REGISTRY['macro.save'].descriptor.agentRisk).toBe('never');
     expect(COMMAND_REGISTRY['macro.delete'].descriptor.agentRisk).toBe('never');
-    expect(section).toContain('The agent does not run macros, cannot see them and cannot change them.');
+    expect(section).toContain('The agent cannot save, edit or delete a macro, and it never sees one you have not approved.');
+    // The review gesture and its button are the panel's own words.
+    expect(section).toContain('**Review macro…**');
+    expect(section).toContain('**Approve for the agent**');
+    expect(panel).toContain('Review macro…');
+    expect(panel).toContain('Approve for the agent');
+    expect(panel).toContain('The agent cannot see this macro yet.');
+    expect(section).toContain('sharing the project shares no trust');
     // A mode never approves a card it would not approve for any plan, and the run is one turn.
     expect(section).toContain('a mode approves only the cards it approves for any plan');
     expect(read('apps/desktop/src/app/agent.ts')).toContain('forcePlan: checked.value.risk !== \'read\'');
