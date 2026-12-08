@@ -147,6 +147,9 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
           const lastInFallback = forms.map[at + quote.length - 1];
           if (fromInJoined === undefined || lastInFallback === undefined) return [];
           const endInJoined = lastInFallback + 1;
+          // The span constraint binds this step exactly as it binds the exact ladder: a match outside the
+          // span the caller named is not the passage they cited, however well observed it is.
+          if (fromInJoined < start || endInJoined > end) return [];
           if (!observationsForPage.some((row) => row.from <= fromInJoined && row.to >= endInJoined)) return [];
           return [{ at: fromInJoined, storedQuote: text.slice(fromInJoined, endInJoined) }];
         });

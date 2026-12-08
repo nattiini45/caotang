@@ -151,6 +151,18 @@ describe('source.cite (sources-and-evidence.md §5.1)', () => {
     expect(data.citation?.start).toBe(4);
   });
 
+  it('refuses a dehyphenated quote whose only match is outside the supplied span', async () => {
+    const { cite, observations, context } = rig();
+    const page3 = 'Die Entschei- dung fiel im Herbst.';
+    observations.record('turn-1', [{ sourceId: 's_AAAAAAAAAA', page: 3, from: 0, to: page3.length }]);
+    // The quote's only dehyphenated match sits at index 4, outside the supplied span of the sentence's tail:
+    // the span constraint binds the fallback exactly as it binds the exact ladder step.
+    const result = await cite({ sourceId: 's_AAAAAAAAAA', page: 3, start: 22, end: page3.length, quote: 'Entscheidung fiel' }, context);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toContain('not part of the passage');
+  });
+
   it('refuses a span outside what the read observed even when the page was read elsewhere', async () => {
     const { cite, observations, context } = rig();
     // Only the first ten characters of page 1 were observed.
