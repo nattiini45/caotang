@@ -72,6 +72,26 @@ export default tseslint.config(
     },
   },
   {
+    // `@caotang/extensions` is headless and never evaluates a bundle (extensions.md §9, §11): no store, gateway, vault or app import,
+    // no DOM or Worker global, and no `eval` or `new Function`, so the reader can never become the executor the spec forbids.
+    files: ['packages/extensions/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@caotang/store', '@caotang/store/*', '@caotang/gateway', '@caotang/gateway/*', '@caotang/crypto', '@caotang/crypto/*'], message: '@caotang/extensions is headless: it reads bytes the app hands it, never the store, the providers or the vault.' },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...SDK_BROWSER_GLOBALS.map((name) => ({ name, message: `@caotang/extensions is headless; ${name} ties it to a page.` })),
+        { name: 'eval', message: '@caotang/extensions never evaluates anything a bundle holds.' },
+      ],
+    },
+  },
+  {
     // `@caotang/import-rtf` runs in a `'self'` Worker and in Node as well as on the main thread, so a page global (or `DOMParser`,
     // which Workers lack) would work in one host and fail in the others (issue #274).
     files: ['packages/import-rtf/src/**/*.ts'],

@@ -101,6 +101,7 @@ packages/screenplay/     Fountain screenplay model
 packages/script/         the AV script: the linear timed script model, its parser, line ids and runtime totals (pure)
 packages/scan/           the deterministic continuity scan as a library, for a writer's own CI (@caotang/scan); the `caotang scan` command is in packages/cli
 packages/sdk/            run the agent from Node against a project folder (@caotang/sdk); owns the Node folder session the MCP server shares
+packages/extensions/     declarative extension bundles: the manifest and bundle readers, the pin, the install-card model and the known-bad list (no store, gateway, vault, DOM or eval)
 packages/skills/         Agent Skills folders: the SKILL.md reader, the caps, the review pin, the model's catalog
 packages/store/          the project store and the manifest
 packages/storyboard/     shot cards and animatics
