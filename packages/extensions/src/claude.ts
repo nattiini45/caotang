@@ -1,5 +1,5 @@
 /**
- * The Claude Code plugin import (extensions.md §8): the files of a plugin folder become the file map the bundle reader reads —
+ * The Claude Code plugin import of extensions.md §8: the files of a plugin folder become the file map the bundle reader reads —
  * the `skills/` folders unchanged, every command of `commands/` as a user-only skill — and everything else is skipped, each part
  * named on the card with its reason. Nothing here is evaluated, and the import never invents consent: what remains is an ordinary
  * bundle and goes through §3 like any other.
