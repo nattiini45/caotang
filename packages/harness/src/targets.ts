@@ -2,7 +2,7 @@
  * The binder nodes each tool reads and writes — the `targets` of a registry row ([agent-harness.md §4](../../../docs/architecture/agent-harness.md),
  * "Rules"), which a rule's subtree is matched against.
  *
- * Every row declares one of two things, and `test/rules-targets.test.ts` holds that for every row:
+ * Every row declares one of two things, and `test/rules-harness.test.ts` holds that for every row:
  *
  * - `'project'`: the call names no node. Either it is not about the binder at all (`tool.search`, `vocabulary.upsert`), or it
  *   reads the whole project and keeps what a read-deny withholds out of its own answer (`project.overview`, `binder.read_tree`,
@@ -262,6 +262,10 @@ export const TOOL_TARGETS: Readonly<Record<CoreToolName, ToolTargets>> = {
   'agent.delegate': docList('scope', 'reads'),
   'session.history': 'project',
   'text.search': textSearch,
+  // The pinned-source reads name no binder node: their target is the pinned source, which the rules' subtrees do not
+  // address (sources-and-evidence.md §5.1), so a scoped rule has nothing to match.
+  'source.list': 'project',
+  'source.read': 'project',
   // The PR's timeline, picture and comic rows. A picture id (a_…) or placement id (l_…) is not a binder node, so a call that
   // names only those is a 'project' row.
   'timeline.read': timelineRead,

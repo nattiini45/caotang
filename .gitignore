@@ -41,3 +41,6 @@ apps/desktop/dist-account/
 # electron-builder's output for Caotang for desktop (#401), and the icon decoded for it
 apps/desktop-shell/release/
 apps/desktop-shell/build-resources/
+
+# lingui compile output — the catalogues in the repo are the .po files
+apps/desktop/src/i18n/locales/**/*.js

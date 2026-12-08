@@ -2900,7 +2900,7 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
   async function invokeRead(turn: Turn, call: ToolCall, permission?: { readonly confirmed: true }): Promise<ToolOutcome> {
     guardReadBoundary(turn);
     if (loadedExternal(call.name) !== undefined) return harness.callExternal(call, { turnId: turn.id, ...signalOf(turn), onProgress: progressTo(turn, call) });
-    const granted = { turnId: turn.id, sessionId: usageSessionId, ...(call.name === 'session.history' ? { sessionHistory: turn.priorTurns } : {}), ...(permission === undefined ? {} : { permission }) };
+    const granted = { turnId: turn.id, sessionId: usageSessionId, ...(call.name === 'session.history' ? { sessionHistory: turn.priorTurns } : {}), ...(permission === undefined ? {} : { permission }), ...(turn.contextOverrides === undefined ? {} : { contextOverrides: turn.contextOverrides }) };
     if (awaited(call.name)) return harness.callAsync(call, { ...granted, ...signalOf(turn) }, undefined, modelHookActor(turn));
     await beginSkillAccess(turn, call.name, true);
     return hasExecutionHook(turn, call.name)

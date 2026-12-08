@@ -103,6 +103,9 @@ export const TOOL_NAMES = [
   'agent.delegate',
   'text.search',
   'session.history',
+  // The pinned-source reads (sources-and-evidence.md §4.2), each a deferred extension row: a turn that pins no source is told nothing about them.
+  'source.list',
+  'source.read',
   // The story timeline's read (timeline.md §5.1); its write, `timeline.edit`, is one of the primitives below.
   'timeline.read',
   // The picture registry's native tools (pictures.md §8.1), each a deferred extension row.
@@ -475,6 +478,28 @@ const ROWS: readonly ToolRow[] = [
     surface: 'extension',
     load: 'deferred',
     keywords: ['search', 'find', 'passage', 'words', 'mention', 'where', 'text'],
+  },
+  {
+    name: 'source.list',
+    risk: 'read',
+    undoable: false,
+    response_token_cap: 8000,
+    descriptionVersion: 1,
+    description: "Map one pinned source: its pages in order, each with the first words it carries, so a later source.read can aim at the page the answer is on. The source must be pinned in this turn's context choices; a source that is not pinned is refused. Read-only, no provider request beyond this turn's.",
+    surface: 'extension',
+    load: 'deferred',
+    keywords: ['source', 'pages', 'pdf', 'paper', 'map', 'contents'],
+  },
+  {
+    name: 'source.read',
+    risk: 'read',
+    undoable: false,
+    response_token_cap: 2600,
+    descriptionVersion: 1,
+    description: "Read a page range of one pinned source's text. Pages count as the reader shows them, 1-based. At most 8,000 characters come back; a longer range continues at nextOffset. The source must be pinned in this turn's context choices. Use source.list first when you do not know which page holds something. Read-only.",
+    surface: 'extension',
+    load: 'deferred',
+    keywords: ['source', 'read', 'page', 'pdf', 'paper', 'quote', 'passage'],
   },
   {
     name: 'session.history',

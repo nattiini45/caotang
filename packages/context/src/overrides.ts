@@ -83,7 +83,7 @@ export function pinnedSources(overrides: ContextOverrides | undefined, state: Pr
       ref: { kind: 'source' as const, id: source.id },
       label: source.title,
       reason: REQUEST_PIN_REASON,
-      body: `## ${source.title} (pinned source)\n${facts} It is pinned to this turn, so source.read and source.search may read it.`,
+      body: `## ${source.title} (pinned source)\nSource id: ${source.id}. ${facts} It is pinned to this turn, so source.read and source.search may read it.`,
       protected: false,
       group: 'pin',
     };
