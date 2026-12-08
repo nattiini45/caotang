@@ -520,12 +520,13 @@ export const BUDGET = {
   // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
   // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared
   // `src` chunk rather than in a second copy here; the cap is the measurement plus about 1%.
-  // `SourceShelf` is the sources centre view (sources-and-evidence.md §5): 12,778 bytes raw measured with the re-extraction
-  // section (#833) on main a71a1873, whose own measurement is 11,880. The section's component, plan and hashing are separate lazy
-  // chunks behind `React.lazy` and a dynamic import, so what remains here is the section's English catalogue text, which i18n.md §3.3
-  // lays statically into the feature chunk's own catalogue, and the lazy glue; splitting the catalogue below the centre view is not a
-  // seam the catalogue architecture has. The cap is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 13_000 },
+  // `SourceShelf` is the sources centre view (sources-and-evidence.md §5): 13,010 bytes raw measured with the passage span a citation
+  // chip's activation carries into the reader (§5.2); before that, 12,778 bytes raw measured with the re-extraction section (#833) on
+  // main a71a1873, whose own measurement is 11,880. The section's component, plan and hashing are separate lazy chunks behind
+  // `React.lazy` and a dynamic import, so what remains here is the section's English catalogue text, which i18n.md §3.3 lays statically
+  // into the feature chunk's own catalogue, and the lazy glue; splitting the catalogue below the centre view is not a seam the catalogue
+  // architecture has. The cap is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 14_000 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox
