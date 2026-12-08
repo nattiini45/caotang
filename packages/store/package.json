@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Project store — on-disk artifact, manifest schema v1, load-time validation (ARCHITECTURE §2.1)",
+  "description": "Project store \u2014 on-disk artifact, manifest schema v1, load-time validation (ARCHITECTURE \u00a72.1)",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -17,11 +17,12 @@
     "./source-import-commands": "./src/commands-sources-import.ts"
   },
   "dependencies": {
-    "@caotang/machine": "workspace:*",
     "@caotang/bus": "workspace:*",
     "@caotang/comic": "workspace:*",
+    "@caotang/extensions": "workspace:*",
     "@caotang/i18n": "workspace:*",
     "@caotang/ids": "workspace:*",
+    "@caotang/machine": "workspace:*",
     "@caotang/pictures": "workspace:*",
     "@caotang/screenplay": "workspace:*",
     "@caotang/skills": "workspace:*",

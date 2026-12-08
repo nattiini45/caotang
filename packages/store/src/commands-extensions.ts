@@ -1,0 +1,226 @@
+/**
+ * The applies of the three extension commands — `extension.install`, `extension.setEnabled` and `extension.remove`
+ * ([extensions.md §3, §4](../../../docs/architecture/extensions.md)). Their descriptors are the bus's (`extensionCommands`), and all
+ * three are user-only (`agentRisk: 'never'`), so a refusal here is never the first place a bad value is caught.
+ *
+ * **Nothing here touches project state.** An extension lives in app scope, exactly as `mcp.invoke`'s effect is external
+ * (command-bus.md §9): the applies are `mutates: 'none'` and `undo: 'none'`, they run through `executeAsync` because the storage
+ * they write is asynchronous, and the bus still gates, audits and dedupes every call. What they write goes through the host's
+ * port — the desktop keeps it in the app's own database — so the logic the spec asks for (the reader's refusals, the caps, the
+ * pin, the update rule) is testable here against a fake port.
+ *
+ * `extension.install` is registered only when the host injects its staging, the way `skill.import` is: without it the name stays
+ * descriptor-only and the bus refuses it as not wired.
+ */
+
+import { ApplyRefusal, extensionCommands, type ApplyContext, type CommandApply, type CommandRegistry, type ExtensionInstallParams, type ExtensionRemoveParams, type ExtensionSetEnabledParams } from '@caotang/bus';
+import { EXTENSIONS_INSTALLED_MAX, loadErrorText, readBundle, type ExtensionBundle, type ExtensionPermission, type SkippedPart, type SuggestedServer } from '@caotang/extensions';
+import type { Skill } from '@caotang/skills';
+
+/** The clock seam the install stamp is read from. Structural, so the store's `CommandClock` satisfies it. */
+export interface ApplyClock {
+  now(): number;
+}
+
+/**
+ * One installed extension, as the app keeps it: the whole bundle's content (it is declarative text, 2 MB at most) and the
+ * writer's two facts about it — whether it is on, and the pin the install checked. The pin is re-checked on every load; a
+ * mismatch makes the extension inactive until reviewed again (extensions.md §3 step 5).
+ */
+export interface StoredExtension {
+  readonly name: string;
+  readonly version: string;
+  readonly title: string;
+  readonly description: string;
+  readonly author?: string;
+  readonly pin: string;
+  readonly enabled: boolean;
+  readonly permissions: readonly ExtensionPermission[];
+  readonly skills: readonly Skill[];
+  readonly servers: readonly SuggestedServer[];
+  readonly readme?: string;
+  readonly source: 'caotang' | 'claude-plugin';
+  readonly skipped: readonly SkippedPart[];
+  readonly installedAt: number;
+}
+
+/**
+ * What the host stores extensions in. IndexedDB behind the desktop's app database, but anything async with these three
+ * operations satisfies the applies. `put` replaces the whole record: an update is a put under the same name.
+ */
+export interface ExtensionStorePort {
+  list(): Promise<readonly StoredExtension[]>;
+  put(record: StoredExtension): Promise<void>;
+  remove(name: string): Promise<void>;
+  /**
+   * The bundle's suggested MCP servers, created **disabled** (extensions.md §6). The host runs each through the same import
+   * checks a pasted entry gets, never overwrites an existing server's key or URL, and reports what it did: the names it created
+   * and the names it skipped because a server of the name or the URL already exists. A bundle carries no credential and no
+   * trust — the reader has already refused a token, a header or `trustReads`.
+   */
+  addServers(servers: readonly SuggestedServer[]): Promise<{ readonly created: readonly string[]; readonly skipped: readonly string[] }>;
+}
+
+/** One bundle a host has read out of its zip or folder: the files by path, held until the one command that installs them runs. */
+export interface StagedExtension {
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
+/** Staging is in memory and single-use, as the skill staging is: `take` hands the files over and forgets them. */
+export interface ExtensionStaging {
+  stage(files: ReadonlyMap<string, Uint8Array>): string;
+  take(token: string): StagedExtension | undefined;
+}
+
+export function createExtensionStaging(): ExtensionStaging {
+  const held = new Map<string, StagedExtension>();
+  let next = 0;
+  return {
+    stage(files) {
+      next += 1;
+      const token = `stx_${next.toString(36)}_${files.size.toString(36)}`;
+      held.set(token, { files: new Map([...files].map(([path, bytes]) => [path, bytes.slice()])) });
+      return token;
+    },
+    take(token) {
+      const staged = held.get(token);
+      held.delete(token);
+      return staged;
+    },
+  };
+}
+
+type ExtensionApply<P> = CommandApply<P, unknown>;
+
+function recordOf(bundle: ExtensionBundle, enabled: boolean, installedAt: number): StoredExtension {
+  return {
+    name: bundle.manifest.name,
+    version: bundle.manifest.version,
+    title: bundle.manifest.title,
+    description: bundle.manifest.description,
+    ...(bundle.manifest.author === undefined ? {} : { author: bundle.manifest.author }),
+    pin: bundle.pin,
+    enabled,
+    permissions: bundle.manifest.permissions,
+    skills: bundle.skills,
+    servers: bundle.servers,
+    ...(bundle.readme === undefined ? {} : { readme: bundle.readme }),
+    source: bundle.source,
+    skipped: bundle.skipped,
+    installedAt,
+  };
+}
+
+function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStaging, clock: ApplyClock): ExtensionApply<ExtensionInstallParams> {
+  return async (_state, params, context: ApplyContext) => {
+    const staged = staging.take(params.stagingId);
+    if (staged === undefined) {
+      throw new ApplyRefusal({ code: 'not-found', message: 'the bundle is no longer held, so nothing was installed', target: 'stagingId', correctiveHint: 'choose the bundle again' });
+    }
+    const { bundle, errors } = readBundle(staged.files);
+    if (bundle === undefined) {
+      const first = errors[0];
+      throw new ApplyRefusal({
+        code: 'invalid-params',
+        message: first === undefined ? 'the bundle could not be read' : loadErrorText(first),
+        target: 'stagingId',
+        correctiveHint: 'choose a bundle that is a .caotang-ext zip or folder with a manifest.json',
+      });
+    }
+    const installed = await port.list();
+    const existing = installed.find((record) => record.name === bundle.manifest.name);
+    if (existing === undefined && installed.length >= EXTENSIONS_INSTALLED_MAX) {
+      throw new ApplyRefusal({
+        code: 'limit-exceeded',
+        message: `at most ${EXTENSIONS_INSTALLED_MAX} extensions can be installed`,
+        target: 'stagingId',
+        correctiveHint: 'remove an extension you no longer use',
+      });
+    }
+    // An update keeps the writer's toggle and the first install's stamp; a fresh install starts on (extensions.md §3 step 4: the
+    // click is the activation).
+    const record = recordOf(bundle, existing?.enabled ?? true, existing?.installedAt ?? clock.now());
+    await port.put(record);
+    let createdServers: readonly string[] = [];
+    let skippedServers: readonly string[] = [];
+    if (bundle.servers.length > 0) {
+      const outcome = await port.addServers(bundle.servers);
+      createdServers = outcome.created;
+      skippedServers = outcome.skipped;
+    }
+    const updating = existing !== undefined;
+    context.report({
+      affected: [],
+      summary: `${updating ? 'updated' : 'installed'} the extension “${record.name}” ${record.version}`,
+    });
+    return {
+      name: record.name,
+      version: record.version,
+      pin: record.pin,
+      update: updating,
+      skills: bundle.skills.length,
+      serversCreated: createdServers,
+      serversSkipped: skippedServers,
+    };
+  };
+}
+
+function extensionSetEnabledApply(port: ExtensionStorePort): ExtensionApply<ExtensionSetEnabledParams> {
+  return async (_state, params, context) => {
+    const installed = await port.list();
+    const record = installed.find((candidate) => candidate.name === params.name);
+    if (record === undefined) {
+      throw new ApplyRefusal({ code: 'not-found', message: `no extension “${params.name}” is installed`, target: 'name', correctiveHint: 'install the extension first' });
+    }
+    if (record.enabled === params.enabled) {
+      throw new ApplyRefusal({
+        code: 'invalid-params',
+        message: `the extension “${params.name}” is already ${params.enabled ? 'on' : 'off'}`,
+        target: 'enabled',
+        correctiveHint: 'nothing changes',
+      });
+    }
+    await port.put({ ...record, enabled: params.enabled });
+    context.report({ affected: [], summary: `turned the extension “${params.name}” ${params.enabled ? 'on' : 'off'}` });
+    return { name: params.name, enabled: params.enabled };
+  };
+}
+
+function extensionRemoveApply(port: ExtensionStorePort): ExtensionApply<ExtensionRemoveParams> {
+  return async (_state, params, context) => {
+    const installed = await port.list();
+    if (!installed.some((candidate) => candidate.name === params.name)) {
+      throw new ApplyRefusal({ code: 'not-found', message: `no extension “${params.name}” is installed`, target: 'name', correctiveHint: 'only an installed extension can be removed' });
+    }
+    // Removal deletes the pin and the extension's own state, never a project's files, and never a server the writer kept
+    // (extensions.md §3.7, §6).
+    await port.remove(params.name);
+    context.report({ affected: [], summary: `removed the extension “${params.name}”` });
+    return { name: params.name };
+  };
+}
+
+/** The apply, narrowed to the registry's state type (the bus does not type project state; see `commands.ts`'s `narrow`). */
+function narrow<P>(apply: ExtensionApply<P>): CommandApply<P, unknown> {
+  return apply as CommandApply<P, unknown>;
+}
+
+/**
+ * The extension registrations, for the store's registry. `extension.install` is registered only when the host injects its
+ * staging; all three need the storage port, because the store cannot know where an app keeps its settings.
+ */
+export function extensionCommandRegistrations(options: {
+  readonly clock: ApplyClock;
+  readonly port?: ExtensionStorePort;
+  readonly staging?: ExtensionStaging;
+}): Partial<CommandRegistry> {
+  const registrations: Partial<CommandRegistry> = {};
+  if (options.port !== undefined) {
+    registrations['extension.setEnabled'] = { descriptor: extensionCommands.extensionSetEnabled, apply: narrow(extensionSetEnabledApply(options.port)) };
+    registrations['extension.remove'] = { descriptor: extensionCommands.extensionRemove, apply: narrow(extensionRemoveApply(options.port)) };
+    if (options.staging !== undefined) {
+      registrations['extension.install'] = { descriptor: extensionCommands.extensionInstall, apply: narrow(extensionInstallApply(options.port, options.staging, options.clock)) };
+    }
+  }
+  return registrations;
+}

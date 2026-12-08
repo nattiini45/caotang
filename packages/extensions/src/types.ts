@@ -74,3 +74,29 @@ export type ExtensionLoadError =
 export const BUNDLE_BYTES_MAX = 2 * 1024 * 1024;
 export const BUNDLE_SKILLS_MAX = 50;
 export const EXTENSIONS_INSTALLED_MAX = 20;
+
+/** One load error in plain words, for a refusal or a card (extensions.md §3 step 2: a refusal names the cap or the entry). */
+export function loadErrorText(error: ExtensionLoadError): string {
+  switch (error.code) {
+    case 'bad_manifest':
+      return `the manifest is not a bundle manifest: ${error.message}`;
+    case 'unsupported_permission':
+      return `the bundle asks for “${error.permission}”, which this build does not support`;
+    case 'undeclared':
+      return `the bundle carries ${error.part} but does not declare the “${error.permission}” permission`;
+    case 'too_large':
+      return `the bundle is over the ${error.limit} limit`;
+    case 'not_text':
+      return `“${error.path}” is not a UTF-8 text file`;
+    case 'bad_path':
+      return `“${error.path}” is not a safe path inside a bundle: ${error.why}`;
+    case 'bad_skill':
+      return `the skill “${error.folder}” is not a readable skill: ${error.message}`;
+    case 'bad_mcp':
+      return `the suggested servers are not readable: ${error.message}`;
+    case 'needs_newer_caotang':
+      return `the bundle needs Caotang ${error.minVersion} or newer`;
+    case 'known_bad':
+      return `this bundle was withdrawn: ${error.reason}`;
+  }
+}
