@@ -161,3 +161,23 @@ describe('source.setMeta validation', () => {
     expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { tags: ['crossing'] } }, snapshot()).ok).toBe(false);
   });
 });
+
+describe('source.reanchor validation', () => {
+  it('accepts a complete anchor of the current projection', () => {
+    const result = sourceCommands.sourceReanchor.validate({ annotationId: ANNOTATION_ID, anchor }, snapshot());
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.annotationId).toBe(ANNOTATION_ID);
+      expect(result.value.anchor).toEqual(anchor);
+    }
+  });
+
+  it('refuses an absent annotation, a scan, and an anchor of other bytes or another projection', () => {
+    expect(sourceCommands.sourceReanchor.validate({ annotationId: 'h_ZZZZZZZZZZ', anchor }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceReanchor.validate({ annotationId: ANNOTATION_ID, anchor }, snapshot({ text: false })).ok).toBe(false);
+    expect(sourceCommands.sourceReanchor.validate({ annotationId: ANNOTATION_ID, anchor: { ...anchor, sourceSha: 'c'.repeat(64) } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceReanchor.validate({ annotationId: ANNOTATION_ID, anchor: { ...anchor, textSha: 'c'.repeat(64) } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceReanchor.validate({ annotationId: ANNOTATION_ID, anchor: { ...anchor, exact: '' } }, snapshot()).ok).toBe(false);
+    expect(sourceCommands.sourceReanchor.validate({ annotationId: ANNOTATION_ID }, snapshot()).ok).toBe(false);
+  });
+});

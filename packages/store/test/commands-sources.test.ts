@@ -166,6 +166,35 @@ describe('source.annotate', () => {
   });
 });
 
+describe('source.reanchor', () => {
+  it('re-points the anchor in place, keeps id, note and tags, and one undo restores the shelf', async () => {
+    const h = harness();
+    const before = structuredClone(h.state.sources);
+    const moved = { ...anchor, from: 12, to: 17 };
+    const outcome = await h.run(command('source.reanchor', { annotationId: ANNOTATION_ID, anchor: moved }));
+    expect((outcome.result as { annotationId: string }).annotationId).toBe(ANNOTATION_ID);
+    const reanchored = h.state.sources?.annotations.find((annotation) => annotation.id === ANNOTATION_ID);
+    expect(reanchored?.anchor).toEqual(moved);
+    expect(reanchored?.note).toBe('Existing note');
+    expect(reanchored?.tags).toEqual(['existing']);
+    expect(reanchored?.updatedAt).not.toBe(before?.annotations[0]?.updatedAt);
+    const group = outcome.undoGroupId;
+    expect(group).toBeDefined();
+    const undone = h.undo.undo(group!);
+    expect(undone.ok).toBe(true);
+    expect(h.state.sources).toEqual(before);
+  });
+
+  it('refuses an anchor of another projection before anything changes', async () => {
+    const h = harness();
+    const before = structuredClone(h.state.sources);
+    const outcome = await executeAsync(command('source.reanchor', { annotationId: ANNOTATION_ID, anchor: { ...anchor, textSha: 'c'.repeat(64) } }), h.bus, h.registry);
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) expect(outcome.error.message).toContain('reading projection');
+    expect(h.state.sources).toEqual(before);
+  });
+});
+
 describe('source.delete', () => {
   it('removes the record and its annotations, keeps no artifact bytes in state, and one undo restores both', async () => {
     const h = harness();

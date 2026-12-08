@@ -17833,6 +17833,11 @@ msgstr "Quelle importiert"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
+msgid "Source passage re-anchored"
+msgstr "Quellpassage neu verankert"
+
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
 msgid "Source renamed"
 msgstr "Quelle umbenannt"
 

@@ -45,6 +45,8 @@ export type SourceSetMetaParams = { readonly sourceId: string; readonly patch: S
 export type SourceDeleteParams = { readonly sourceId: string; readonly deleteCitations?: boolean };
 /** The re-extraction of one source's reading projection, staged by the host after it re-read the stored bytes (§5.4). */
 export type SourceRetextParams = { readonly sourceId: string; readonly stagingId: string };
+/** The re-pointing of one annotation's anchor at a passage of the source's current projection (§5.5). */
+export type SourceReanchorParams = { readonly annotationId: string; readonly anchor: SourceAnchorParams };
 
 /** One staged, already-extracted PDF the host is holding. `via` is how the writer gave the file to Caotang. */
 export type SourceImportItemParams = {
@@ -102,4 +104,9 @@ const sourceRetext: CommandDescriptor<SourceRetextParams> = {
   validate: (params) => requireDeclaredParams('source.retext', params) as Result<SourceRetextParams, CommandError>,
 };
 
-export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext } as const;
+const sourceReanchor: CommandDescriptor<SourceReanchorParams> = {
+  ...shared,
+  validate: (params) => requireDeclaredParams('source.reanchor', params) as Result<SourceReanchorParams, CommandError>,
+};
+
+export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext, sourceReanchor } as const;

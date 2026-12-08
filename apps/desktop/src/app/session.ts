@@ -791,6 +791,15 @@ export class ProjectSession {
     return result;
   }
 
+  /** Re-points one source annotation's anchor at a passage of the current projection through the command bus (§5.5). */
+  async reanchorSource(params: CommandParams['source.reanchor']): Promise<Result<ExecutionOutcome, CommandError>> {
+    const command: Command<CommandParams['source.reanchor']> = { id: newId('cmd'), name: 'source.reanchor', params, issuedBy: 'user', createdAt: Date.now() };
+    const result = await executeAsync(command, this.bus, this.registry);
+    if (!result.ok) this.rejections.push({ command: command.name, issuedBy: command.issuedBy, code: result.error.code });
+    this.afterCommand();
+    return result;
+  }
+
   /** Renames one source through the command bus. */
 
   async renameSource(params: CommandParams['source.rename']): Promise<Result<ExecutionOutcome, CommandError>> {

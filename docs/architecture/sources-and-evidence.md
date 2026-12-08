@@ -273,7 +273,7 @@ Each **command** this spec adds lands in the six places `command-bus.md` §9 req
 
 ### 5.3 The picker: "Citation evidence"
 
-When a citation is `ambiguous`, its chip opens the picker: every occurrence, in page order, each shown with one line of context before and after, the page number, and the source's title. The list is capped at 20 shown with "showing 20 of N occurrences", it is one tab stop, and Enter chooses — and choosing writes the anchor (`source.annotate` with kind `citation`, §5.5) so the choice is project data and the next check is exact.
+When a citation is `ambiguous`, its chip opens the picker: every occurrence, in page order, each shown with one line of context before and after, the page number, and the source's title. The list is capped at 20 shown with "showing 20 of N occurrences", it is one tab stop, and Enter chooses — and choosing writes the anchor (`source.annotate` with kind `citation`, §5.5 — or `source.reanchor` when a citation annotation of the same quote already exists) so the choice is project data and the next check is exact.
 
 The same picker answers the manuscript's question "which passage does this citation mean" (§5.6) and the inspector's *Go to passage* when a record's citation is ambiguous. One surface, three callers, one keyboard contract — not three pickers.
 
@@ -300,6 +300,8 @@ SourceAnnotation {
   createdAt: string; updatedAt: string;
 }
 ```
+
+An anchor never moves through `source.annotate` — its update carries `note` and `tags` only, because an anchor edit is not a note edit: it rewrites what the annotation *means*. The move is `source.reanchor` (`{annotationId, anchor}`, one undo step, write-confirm for the agent for the same reason), the writer-confirmed repair for an anchor the re-extraction ladder (§5.4) could not rewrite itself. Its anchor is validated exactly as a create's — complete, `textSha` of the current projection, `sourceSha` of the saved bytes — and the annotation's id, note, tags and origin are untouched, so a citation the writer settles twice is one annotation, not a graveyard of drifted copies. The picker (§5.3) is its caller: choosing an occurrence re-points an existing citation annotation of the same quote in place, and only a first settlement creates one.
 
 An annotation is project data with no model in it: the writer's own reading is the product, and a project whose shelf is all highlights and no conversation is a complete, useful project. The agent's `source.annotate` is **write-confirm** (a plan card naming the quote and the page), because a highlight the agent makes is a change to the writer's notes — the same class as `codex.write`, not the read class `source.cite` has.
 
