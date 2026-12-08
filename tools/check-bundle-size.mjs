@@ -489,7 +489,8 @@ export const BUDGET = {
   // re-export graph (the chunk holds the engine and no fixture corpus, no `node:fs`, no test data), and the seam's own code is
   // smaller than the slack every change inherits. [bundle-raise rule 2026-12-04]
   // pdf.js extraction for sources (#833): 11,475,025 B measured with `pdf` and `pdf.worker.min` lazy and out of the first load; the ceiling is that plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-06]
-  totalJs: 11_590_000,
+  // The review view's word diff (#75): 11,593,615 B measured on the merge over main at 80c581d2a, whose own tree measures 11,579,932 — the branch costs 13,683 bytes. What grew, by where it ships: the review dialog, its model and its stylesheet, the prose-diff module, and their catalogue text, all inside the lazy agent chunk, with the prompt preview extracted to the entry unchanged; diff-match-patch was already a dependency in its own lazy chunk. The first load is unchanged (the chunk loads on use). The ceiling is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
+  totalJs: 11_710_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
