@@ -23,10 +23,11 @@ export const APP_DB_NAME = 'caotang-app';
  * (`STORE_SKILL_REVIEWS`); version 4 adds the run history of a project's recurring tasks (`STORE_TASK_RUNS`); version 5 adds the
  * writer's consents for tasks that start by themselves (`STORE_TASK_CONSENTS`); version 6 adds the runtime-shaped stores the home
  * agent's no-project conversation uses; version 7 adds the writer's reviews of a project's macros (`STORE_MACRO_REVIEWS`); version 8 adds
- * the writer's folder-scoped allow rules of a project (`STORE_SCOPED_RULES`, #520). Each upgrade
+ * the extensions the writer installed (#62); version 9 adds the writer's folder-scoped allow rules of a project (`STORE_SCOPED_RULES`,
+ * #520). Each upgrade
  * only adds stores, so the `kv` records, the journals, the reviews and the histories are untouched by it.
  */
-const APP_DB_VERSION = 8;
+const APP_DB_VERSION = 9;
 const STORE_KV = 'kv';
 /** Per-document undo journals (history-store.ts), keyed `<projectId>:<docId>`. Per-viewer state: no export, bundle or agent reads it. */
 const STORE_HISTORY = 'editor-history';

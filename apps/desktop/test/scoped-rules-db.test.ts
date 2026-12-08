@@ -13,7 +13,7 @@ describe('the app database scoped-rules store', () => {
     const factory = new MemoryIndexedDb();
     const db = await openAppDb(factory);
     try {
-      expect(db.runtime?.db.version).toBe(8);
+      expect(db.runtime?.db.version).toBe(9);
       expect(db.scopedRules).toBeDefined();
       expect(await hasScopedRules('project-one', db)).toBe(false);
 

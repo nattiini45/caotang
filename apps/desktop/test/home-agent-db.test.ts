@@ -23,7 +23,7 @@ describe('the app database home-agent stores', () => {
 
     const db = await openAppDb(factory);
     try {
-      expect(db.runtime?.db.version).toBe(8);
+      expect(db.runtime?.db.version).toBe(9);
       for (const name of ['projects', 'documents', 'sessions', 'snapshots', 'runs', 'runEvents', 'agentSessions', 'goalRuns', 'scoped-rules']) {
         expect(db.runtime?.db.objectStoreNames.contains(name)).toBe(true);
       }
