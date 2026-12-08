@@ -54,6 +54,7 @@ import { unresolvedNotice } from '../app/review-text.js';
 import type { AgentController, AgentSnapshot, GoalRecoveryView } from '../app/agent.js';
 import { ChatModelPicker } from './ChatModelPicker.js';
 import { ElicitationCard } from './ElicitationCard.js';
+import { CitedAnswer, CitesNothingLine, type ReportCitation } from './cited-answer.js';
 import { useNarrow } from './narrow.js';
 import { THINKING_LEVEL_NAMES } from './thinking-levels.js';
 import type { CommandNote } from '../app/slash-model.js';
@@ -147,6 +148,8 @@ export interface AgentPanelProps {
   readonly allowGoals?: boolean;
   /** Content at the top of the conversation, for a host's inline setup. Absent in an ordinary project. */
   readonly beforeTurns?: ReactNode;
+  /** Opens a citation's passage in its source reader (sources-and-evidence.md §5.2); the workspace switches to the shelf for it. */
+  readonly onOpenCitation?: (citation: ReportCitation) => void;
   readonly onOpenTaskFindings?: (taskId: string, runId: string) => void | Promise<void>;
   readonly inboxFocus?: { readonly taskId: string; readonly serial: number } | null;
   readonly onInboxFocused?: () => void;
@@ -218,6 +221,7 @@ export function AgentPanel({
   onOpenProviders,
   allowGoals = true,
   beforeTurns,
+  onOpenCitation,
   onOpenTaskFindings,
   inboxFocus = null,
   onInboxFocused,
@@ -975,6 +979,7 @@ export function AgentPanel({
                     onRewind={rewind}
                     onRunHeld={(turnId) => void agent.runHeldPlan(turnId)}
                     windowRecovery={windowRecovery}
+                    onOpenCitation={onOpenCitation}
                     onResolveReview={(turnId, mode) => {
                       // The card offers this only while it shows a pending count, so nothing settled means the marks are still there.
                       if (agent.resolveReview(turnId, mode) === 0) report({ text: unresolvedNotice(), tone: 'info' });
@@ -1176,6 +1181,7 @@ function TurnBlock({
   onRunHeld,
   onResolveReview,
   windowRecovery,
+  onOpenCitation,
 }: {
   turn: TurnView;
   snapshot: AgentSnapshot;
@@ -1204,10 +1210,15 @@ function TurnBlock({
   /** Keeps or puts back the suggestions this turn's edits still have marked in the editor (editor-engine §15). */
   onResolveReview: (turnId: string, mode: 'accept' | 'reject') => void;
   windowRecovery: WindowRecovery;
+  /** Opens a citation's passage in its reader (sources-and-evidence.md §5.2); the workspace wires the navigation. */
+  onOpenCitation?: (citation: ReportCitation) => void;
 }): ReactNode {
   useLingui();
   const live = snapshot.pending !== null && snapshot.pending.turnId === turn.turnId;
   const settled = isSettled(turn);
+  // §5.2's chips read the shelf only for their titles: a citation of a source no longer shelved still renders, named by its id.
+  const citationTitleOf = (sourceId: string): string => session.state.sources?.sources.find((source) => source.id === sourceId)?.title ?? sourceId;
+  const shelfHasSources = (session.state.sources?.sources.length ?? 0) > 0;
   const dropped = turn.context?.dropped.length ?? 0;
   return (
     <li className={`agent-turn is-${turn.phase}`} data-turn={turn.turnId}>
@@ -1369,7 +1380,8 @@ function TurnBlock({
       ) : null}
 
       {turn.report !== null ? <ReportLine report={turn.report} profiles={snapshot.usageProfiles} accountingUnavailable={turn.accountingUnavailable}
-        restoration={turn.restoredAt === null ? null : turn.restoredFromStep === null ? 'whole' : 'partial'} /> : null}
+        restoration={turn.restoredAt === null ? null : turn.restoredFromStep === null ? 'whole' : 'partial'}
+        citationTitleOf={citationTitleOf} onOpenCitation={onOpenCitation} showCitesNothing={shelfHasSources} /> : null}
     </li>
   );
 }
@@ -1661,7 +1673,19 @@ function HeldPlan({ report, disabled, onRun }: { report: TurnReport; disabled: b
   );
 }
 
-function ReportLine({ report, profiles, restoration, accountingUnavailable }: { report: TurnReport; profiles: AgentSnapshot['usageProfiles']; restoration: 'whole' | 'partial' | null; accountingUnavailable?: boolean }): ReactNode {
+function ReportLine({ report, profiles, restoration, accountingUnavailable, citationTitleOf, onOpenCitation, showCitesNothing }: {
+  report: TurnReport;
+  profiles: AgentSnapshot['usageProfiles'];
+  restoration: 'whole' | 'partial' | null;
+  accountingUnavailable?: boolean;
+  /** Names a citation's source by its shelf id (sources-and-evidence.md §5.2); the id itself when it is no longer shelved. */
+  citationTitleOf: (sourceId: string) => string;
+  /** Opens a citation's passage in its reader. Undefined where no navigation exists yet. */
+  onOpenCitation?: (citation: ReportCitation) => void;
+  /** Whether the shelf carries sources at all: the nothing-cited line exists so a citationless answer is noticed where citing is possible. */
+  showCitesNothing: boolean;
+}): ReactNode {
+  const citations = report.status === 'replied' ? (report.citations ?? []) : [];
   const tokens = report.tokens;
   const calls = report.modelCalls;
   const prompt = tokens.promptTokens;
@@ -1674,7 +1698,10 @@ function ReportLine({ report, profiles, restoration, accountingUnavailable }: { 
   const cost = report.costUsd;
   return (
     <div className="agent-report" aria-label={t`Report`} data-input-tokens={accountingUnavailable ? undefined : prompt} data-output-tokens={accountingUnavailable ? undefined : completion} data-cost-usd={cost}>
-      <p className="agent-report-text">{restoration === null ? summary : <RestoreResult summary={summary} restoration={restoration} />}</p>
+      {citations.length === 0
+        ? <p className="agent-report-text">{restoration === null ? summary : <RestoreResult summary={summary} restoration={restoration} />}</p>
+        : <CitedAnswer text={summary} citations={citations} titleOf={citationTitleOf} onOpen={onOpenCitation} />}
+      {citations.length > 0 || !showCitesNothing || report.status !== 'replied' ? null : <CitesNothingLine />}
       <p className="muted agent-report-meta">
         {accountingUnavailable ? <Trans>Usage was not recorded for this earlier turn.</Trans> : plural(calls, { one: `# model call · about ${prompt} tokens in, ${completion} out`, other: `# model calls · about ${prompt} tokens in, ${completion} out` })}
       </p>

@@ -47,9 +47,14 @@ export interface SourceShelfProps {
   readonly session: ProjectSession;
   /** Hands a selected passage to the agent panel as a Discuss-selection attachment (sources-and-evidence.md §4). Nothing is sent. */
   readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void;
+  /**
+   * A citation chip's target from the agent panel (§5.2): the shelf selects the source and the reader opens at the
+   * page. Each activation is a fresh object, so repeating the same citation still navigates; a target of a source no longer shelved is dropped.
+   */
+  readonly passageTarget?: { readonly sourceId: string; readonly page: number } | null;
 }
 
-export function SourceShelf({ session, onDiscussPassage }: SourceShelfProps): ReactNode {
+export function SourceShelf({ session, onDiscussPassage, passageTarget }: SourceShelfProps): ReactNode {
   useLingui();
   useSession(session);
   const report = useReport();
@@ -73,6 +78,17 @@ export function SourceShelf({ session, onDiscussPassage }: SourceShelfProps): Re
     passageSerial.current += 1;
     setPassageRequest({ serial: passageSerial.current, sourceId: selected.id, page: annotation.anchor.address.page + 1 });
   };
+  // A citation chip's target arrives from outside the shelf: answer it during render (react.dev's
+  // adjust-state-when-props-change pattern, the reader's own answer to a passage request), selecting the source so
+  // the reader mounts at the page. One the shelf no longer carries is dropped — the chip still renders, named by its id.
+  const [seenTarget, setSeenTarget] = useState(passageTarget);
+  if (passageTarget !== seenTarget) {
+    setSeenTarget(passageTarget);
+    if (passageTarget !== null && passageTarget !== undefined && sources.some((source) => source.id === passageTarget.sourceId)) {
+      setSelectedId(passageTarget.sourceId);
+      setPassageRequest({ serial: 0, sourceId: passageTarget.sourceId, page: passageTarget.page });
+    }
+  }
   const [passageQuery, setPassageQuery] = useState('');
   const [passageHits, setPassageHits] = useState<readonly ShelfPassageHit[] | null>(null);
   const [passageTotal, setPassageTotal] = useState(0);

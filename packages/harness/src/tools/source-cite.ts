@@ -15,7 +15,7 @@ import { param, type ObjectSpec } from '../schema.js';
 export const SOURCE_CITE_QUOTE_CHARS = 4_000;
 
 export const sourceCiteParams: ObjectSpec = param.object(
-  'Cite a passage of a pinned source this turn read or found, with the page, span and exact quote the read returned.',
+  'Cite a passage of a pinned source this turn read or found, with the page, span and exact quote.',
   {
     sourceId: param.string('The shelf id of a pinned source.', { nonBlank: true }),
     page: param.integer('The page as the reader counts it, 1-based.', { minimum: 1 }),

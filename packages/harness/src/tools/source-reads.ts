@@ -25,7 +25,7 @@ export function pinnedSourceIds(overrides: ContextOverrides | undefined): Readon
  * ------------------------------------------------------------------ */
 
 export const sourceListParams: ObjectSpec = param.object(
-  'Map one pinned source: its pages in order, each with the first words it carries, so a later source.read can aim at the page the answer is on.',
+  'Map one pinned source: its pages in order with the first words each carries, so a later source.read can aim at the answer’s page.',
   {
     sourceId: param.string('The shelf id of a source pinned to this turn.', { nonBlank: true }),
   },
@@ -56,7 +56,7 @@ export const sourceReadParams: ObjectSpec = param.object(
     sourceId: param.string('The shelf id of a source pinned to this turn.', { nonBlank: true }),
     from: param.integer('The first page to read, at least 1.', { minimum: 1 }),
     to: param.integer('The last page to read, at least from; omit for one page.', { minimum: 1 }),
-    offset: param.integer('The character offset into the first page to start at, for a continuation. Omit for the page start.', { minimum: 0 }),
+    offset: param.integer('The character offset into the first page, for a continuation. Omit for the page start.', { minimum: 0 }),
   },
   ['sourceId', 'from'],
 );

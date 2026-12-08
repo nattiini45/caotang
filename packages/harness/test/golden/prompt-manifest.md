@@ -619,10 +619,10 @@ Read earlier settled turns from this role’s current conversation, newest first
 
 ## tool.source.list (descriptionVersion 1)
 
-sha256 cec30e62cfaa9c33895c574271fb2c3026f9438ff1bc3ec96a64ba8fa6b72c15
+sha256 1a429e7e029eb968eafc340e14735304a5888caa0777ec963c9c54dbb1f625f0
 
 ~~~~text
-Map one pinned source: its pages in order, each with the first words it carries, so a later source.read can aim at the page the answer is on. The source must be pinned in this turn's context choices; a source that is not pinned is refused. Read-only, no provider request beyond this turn's.
+Map one pinned source: its pages in order with the first words each carries, so a later source.read can aim at the answer’s page. The source must be pinned in this turn's context choices; a source that is not pinned is refused. Read-only, no provider request beyond this turn's.
 ~~~~
 
 ## tool.source.read (descriptionVersion 1)
@@ -635,18 +635,18 @@ Read a page range of one pinned source's text. Pages count as the reader shows t
 
 ## tool.source.search (descriptionVersion 1)
 
-sha256 fbf4ff84d52c1575eda76cb1149da5493db2e181c477e0291e7907870883ea03
+sha256 c61d5e15bd62763fae0498706d3e5d20c98ab1bb3376e9e86df59552680ed16d
 
 ~~~~text
-Search the pinned sources for a passage. Hits name the source, the page and the exact span, best first, at most eight; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched, and a source that is not pinned is refused. Read-only, no provider request beyond this turn's.
+Search the pinned sources for a passage. Hits name the source, the page and the exact span, at most eight; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched, and a source that is not pinned is refused. Read-only, no provider request beyond this turn's.
 ~~~~
 
 ## tool.source.cite (descriptionVersion 1)
 
-sha256 909454187ae53057140f3f859c237431625ccae6867aa1a3d15e3a1aa4d042fc
+sha256 8037935dd9ea6a4d823f7182b255241570a4d4a00d524c3f25c9d3174b038980
 
 ~~~~text
-Cite a passage of a pinned source this turn read or found, with the page, span and exact quote the read returned. Read-only.
+Cite a passage of a pinned source this turn read or found, with the page, span and exact quote. Read-only.
 ~~~~
 
 ## tool.timeline.read (descriptionVersion 1)

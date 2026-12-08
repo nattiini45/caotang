@@ -614,6 +614,11 @@ msgstr "Sicherungspunkt · auf den Stand vor diesem Durchlauf zurücksetzen"
 msgid "Choose a provider in Settings, then run /context again. No request was sent."
 msgstr "Wählen Sie in den Einstellungen einen Anbieter und führen Sie /context erneut aus. Es wurde keine Anfrage gesendet."
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Citation {number}: {title}, page {page}"
+msgstr "Zitat {number}: {title}, Seite {page}"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Click again to send this text"
@@ -1355,7 +1360,9 @@ msgid "Page {number}: covered lines {before} → {after}"
 msgstr "Seite {number}: abgedeckte Zeilen {before} → {after}"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
 #: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/cited-answer.tsx
 msgid "page {page}"
 msgstr "Seite {page}"
 
@@ -1878,6 +1885,11 @@ msgstr "Einige Seiten haben bereits durchsuchbaren Transkriptionstext. Der bishe
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Some pages already point to an approved transcription document. This run is a new ghost and will not rewrite that document."
 msgstr "Einige Seiten verweisen bereits auf ein genehmigtes Transkriptionsdokument. Dieser Lauf ist ein neuer Ghost und überschreibt dieses Dokument nicht."
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Sources cited in this answer"
+msgstr "In dieser Antwort zitierte Quellen"
 
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #: apps/desktop/src/components/OvernightRuns.tsx
@@ -2622,6 +2634,11 @@ msgstr "Denken"
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "This allowance stays in this browser. Drafts wait in the Inbox for your review. Nothing is applied automatically."
 msgstr "Diese Erlaubnis bleibt in diesem Browser. Entwürfe warten im Posteingang auf Ihre Prüfung. Nichts wird automatisch angewendet."
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "This answer cites nothing on the shelf."
+msgstr "Diese Antwort zitiert nichts aus dem Regal."
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
