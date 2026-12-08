@@ -36,6 +36,7 @@
     "@caotang/retrieval": "workspace:*",
     "@caotang/screenplay": "workspace:*",
     "@caotang/skills": "workspace:*",
+    "@caotang/sources": "workspace:*",
     "@caotang/store": "workspace:*",
     "@caotang/storyboard": "workspace:*",
     "@caotang/timeline": "workspace:*",

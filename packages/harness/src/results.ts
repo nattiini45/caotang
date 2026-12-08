@@ -26,6 +26,7 @@ import type { ToolName } from './metadata.js';
 import { param, type ObjectSpec } from './schema.js';
 import { sessionHistoryResult, type SessionHistoryPage } from './tools/session-history.js';
 import { textSearchResult, type TextSearchData } from './tools/text-search.js';
+import { sourceListResult, sourceReadResult } from './tools/source-reads.js';
 
 /* ------------------------------------------------------------------ *
  * Shared pieces
@@ -607,6 +608,8 @@ export const RESULT_SPECS = {
   'agent.delegate': agentDelegateResult,
   'session.history': sessionHistoryResult,
   'text.search': textSearchResult,
+  'source.list': sourceListResult,
+  'source.read': sourceReadResult,
   'scene.brief': sceneBriefResult,
   'scene.apply': sceneDraftResult,
   'dialogue.brief': dialogueBriefResult,
@@ -638,6 +641,8 @@ export const RESULT_SPECS = {
 export const RESULT_CLOSED: ReadonlySet<CallableToolName> = new Set<CallableToolName>([
   'session.history',
   'text.search',
+  'source.list',
+  'source.read',
   'project.overview',
   'binder.read_tree',
   'doc.read',

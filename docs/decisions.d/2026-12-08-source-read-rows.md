@@ -1,0 +1,7 @@
+---
+section: Agent and tools
+---
+
+- `source.list` and `source.read` are read-class port rows gated by the pin, not a project-wide read: the pin check reads the turn's `contextOverrides` for `{kind: 'source'}` refs, so a source is never readable without the writer's per-turn choice, and the refusal names the pin as the fix as §4.1 states. Pages are numbered 1-based at the tool surface — the reader's numbering the writer and the model share — while the projection stays 0-based inside. [delegated 2026-12-08 — sources-and-evidence.md §4.2]
+- `source.read`'s 8,000-character cap counts the blank-line separators between pages, and its `nextOffset` is an exact character position rather than a page boundary: the verification seam of §8 reads the same projection, so a read's continuation must not drift from the text a citation later names. [delegated 2026-12-08 — sources-and-evidence.md §4.2]
+- The pin's envelope names the source's id beside its title, because the read rows take `sourceId` and the model can only form one it has seen; the id is a stable shelf key, not text, so carrying it costs one line and changes no trust boundary. The same slice threads the turn's `contextOverrides` into the loop's read path (`invokeRead` dropped them, so no pin ever reached a port) and reads projection bytes through the runtime source-artifact store rather than the picture asset store. [delegated 2026-12-08 — sources-and-evidence.md §4.1, §4.2]

@@ -6,7 +6,7 @@
  */
 
 import type { ActivityLog, CommandRegistry, UndoStore } from '@caotang/bus';
-import { createPictureOutbox, createProductHarness, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
+import { createPictureOutbox, createProductHarness, createSourceReadPorts, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
 import { createImageStager, type ImageStager, type McpClient } from '@caotang/mcp-client';
 import type { ProjectState, RetryableAssetStaging } from '@caotang/store';
 
@@ -19,6 +19,7 @@ import type { TranscriptionReviewBroker } from './transcription-review.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
 import { activeCoherenceModel } from './coherence-review.js';
 import { createTextSearchWorker } from './text-search-worker.js';
+import { sourceProjectionArtifactPath, validProjection } from '@caotang/sources';
 
 export { createAgentSession, createBudgetMeter, createContextPort, createGoalRunner, createGoalVerifierPort, GoalVerifierPersistenceError, recoverGoalVerifierCheckpoint, goalRules, preloadFor, summaryPrefix } from '@caotang/harness';
 
@@ -28,6 +29,8 @@ export interface HarnessHost {
   readonly registry: CommandRegistry;
   readonly history: { readonly undo: UndoStore; readonly log: ActivityLog };
   readonly assets: ProjectAssets;
+  /** One source artifact's bytes from the runtime store (`sources/…` paths), or `undefined` when no row holds them (sources-and-evidence.md §5). The picture asset store is not the sources store. */
+  readonly readSourceBytes: (path: string) => Promise<Uint8Array | undefined>;
   readonly assetStaging: RetryableAssetStaging;
   readonly skillReviews: SkillReviews;
   /** The writer's macro reviews. Absent (the no-project home session), no macro is offered — a home session has no project macros anyway. */
@@ -82,6 +85,23 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
         readBytes: async (path) => (await host.assets.readBytes(path)) ?? undefined,
         ...(typeof createImageBitmap === 'function' ? { resize: resizePictureInBrowser } : {}),
         deliver: pictureOutbox.deliver,
+      }),
+      // The pinned-source reads (sources-and-evidence.md §4.2): the projection is the extraction's own
+      // artifact beside the PDF, read through the same byte-exact asset port the picture tools use.
+      ...createSourceReadPorts({
+        readProjection: async (sourceId) => {
+          const record = host.state.sources?.sources.find((source) => source.id === sourceId);
+          if (record === undefined) return undefined;
+          // After a re-extraction the current projection lives in its content-named artifact, not the canonical path (§5.4).
+          const bytes = await host.readSourceBytes(sourceProjectionArtifactPath(record));
+          if (bytes === undefined) return undefined;
+          try {
+            const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+            return validProjection(parsed) ? parsed : undefined;
+          } catch {
+            return undefined;
+          }
+        },
       }),
       ...(host.extraAsyncPorts ?? {}),
     },

@@ -2,7 +2,7 @@
 
 a source pin and an attached passage: the pin names what the model may open, the passage is verbatim in its envelope.
 
-Prompt: 1601 tokens against a total budget of 12000; over budget: no.
+Prompt: 1607 tokens against a total budget of 12000; over budget: no.
 
 User parts: L1, L2 (cache boundary), L3, L4, L5, L6, L7, status.
 
@@ -14,7 +14,7 @@ User parts: L1, L2 (cache boundary), L3, L4, L5, L6, L7, status.
 | L2 | yes | 1000 | 1000 | 91 | 4 | 3 |
 | L3 | yes | 1200 | 1200 | 72 | 4 | 0 |
 | L4 | yes | 2000 | 3128 | 40 | 2 | 1 |
-| L5 | yes | 2000 | 5088 | 909 | 3 | 0 |
+| L5 | yes | 2000 | 5088 | 915 | 3 | 0 |
 | L6 | yes | 1500 | 1500 | 82 | 2 | 0 |
 | L7 | yes | - | - | 30 | 0 | 0 |
 
@@ -134,7 +134,7 @@ The channel would be passable by noon if the fog held off.
 ## Pinned sources
 
 ## Harbor Records (pinned source)
-Kind: pdf. Pages: 34. Annotations: 1. It is pinned to this turn, so source.read and source.search may read it.
+Source id: s_HARBORABC1. Kind: pdf. Pages: 34. Annotations: 1. It is pinned to this turn, so source.read and source.search may read it.
 
 # Recent turns
 

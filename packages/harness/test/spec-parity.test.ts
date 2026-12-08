@@ -133,6 +133,8 @@ describe('the metadata table as a whole', () => {
       'agent.delegate',
       'text.search',
       'session.history',
+      'source.list',
+      'source.read',
       'timeline.read',
       'pictures.list',
       'pictures.view',

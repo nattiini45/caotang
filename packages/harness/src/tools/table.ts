@@ -57,6 +57,7 @@ import {
 import { delegateParams } from './delegate.js';
 import { sessionHistoryParams } from './session-history.js';
 import { textSearchParams } from './text-search.js';
+import { sourceListParams, sourceReadParams } from './source-reads.js';
 import { memoryReadParams, prepareMemoryRead } from './memory.js';
 import { hallDescribeParams, prepareHallDescribe } from './hall.js';
 import { skillLoadParams, skillReadParams } from './skills.js';
@@ -119,6 +120,9 @@ const DEFINITIONS: Readonly<Record<CoreToolName, Definition>> = {
   'agent.delegate': portDefinition('agent.delegate', delegateParams),
   'session.history': portDefinition('session.history', sessionHistoryParams),
   'text.search': portDefinition('text.search', textSearchParams),
+  // The pinned-source reads (sources-and-evidence.md §4.2), host-wired async ports.
+  'source.list': portDefinition('source.list', sourceListParams),
+  'source.read': portDefinition('source.read', sourceReadParams),
   // The story timeline's read (timeline.md §5.1). Its write, timeline.edit, is a primitive below.
   'timeline.read': { kind: 'native', params: timelineReadParams, prepare: prepareTimelineRead },
   // The picture registry's native tools (pictures.md §8.1).

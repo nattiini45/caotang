@@ -353,6 +353,7 @@ export { TIMELINE_CARD_FINDINGS_MAX, TIMELINE_CARD_ROWS_MAX, type TimelineCard, 
 export type { DeltaFinding as TimelineDeltaFinding } from './tools/timeline-what-if.js';
 // The host side of `pictures.view`: its async ports and the transient image outbox the agent loop drains.
 export { createPictureOutbox, picturePorts, type PictureOutbox, type PictureViewHost, type ViewedPicture } from './tools/pictures.js';
+export { createSourceReadPorts, pinnedSourceIds, type SourceProjectionHost } from './tools/source-reads.js';
 // The complete before/after data the three comic tools put on their plan cards.
 export type {
   ComicDerivePagePreview,

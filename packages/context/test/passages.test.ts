@@ -57,6 +57,8 @@ describe('source pins in assembly', () => {
     const prompt = assemble({ ...task, overrides: { include: [source('s_AAAAAAAAAA')] } }, appWithShelf());
     const l5 = text(prompt, 'L5');
     expect(l5).toContain('## Harbor Records (pinned source)');
+    // The id is what the model passes as sourceId to the pinned-source reads (§4.2).
+    expect(l5).toContain('Source id: s_AAAAAAAAAA.');
     expect(l5).toContain('Kind: pdf.');
     expect(l5).toContain('Pages: 34.');
     expect(l5).toContain('Annotations: 2.');

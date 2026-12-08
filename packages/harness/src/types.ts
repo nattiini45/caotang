@@ -237,6 +237,10 @@ export type PortToolName =
   // sees images, and `pictures.import` consumes a staging id and awaits the file write. Both are async ports, wired where the host supplies them.
   | 'pictures.view'
   | 'pictures.import'
+  // The pinned-source reads (sources-and-evidence.md §4.2): the host reads the projection artifact, so both are async ports
+  // wired where the host supplies them; a host with no source artifacts never lists them.
+  | 'source.list'
+  | 'source.read'
   // Model-backed handwriting transcription (pictures.md §8.4): the loop supplies the generated proposal, the host reviews it.
   | 'pictures.transcribe'
   // The host-model pairs (agent-harness §3, "External-only rows"), wired only where a brief ledger is supplied: the MCP server.

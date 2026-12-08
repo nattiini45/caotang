@@ -344,7 +344,8 @@ function stringArray(value: unknown): boolean {
   return Array.isArray(value) && value.every((line) => typeof line === 'string');
 }
 
-function validProjection(value: unknown): value is ReadingProjection {
+/** The untrusted-bytes shape check a projection artifact passes before anything reads it (§2.2: project files are untrusted input). */
+export function validProjection(value: unknown): value is ReadingProjection {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   const pagesValid = record['pages'] === undefined || (Array.isArray(record['pages']) && record['pages'].every((page) => typeof page === 'object'

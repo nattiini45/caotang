@@ -12374,6 +12374,16 @@ msgstr ""
 msgid "Manuscript exported"
 msgstr ""
 
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceList.content"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceList.active"
+msgstr ""
+
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #: apps/desktop/src/components/KnowledgeList.tsx
 msgid "Mara is the heir"
@@ -15845,6 +15855,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceRead.content"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
 msgid "harness.progress.skillLoad.bare.content"
 msgstr ""
 
@@ -16022,6 +16037,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
 msgid "harness.progress.docRead.bare.active"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: packages/harness/src/agent/progress.ts
+msgid "harness.progress.sourceRead.active"
 msgstr ""
 
 #. js-lingui-explicit-id
