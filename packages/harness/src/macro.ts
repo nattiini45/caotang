@@ -335,3 +335,71 @@ export function expandMacro(macro: ProjectMacro, params: CallParams = {}, tools:
   }
   return ok({ steps });
 }
+
+/* ------------------------------------------------------------------ *
+ * The agent-callable row (extensibility.md §10): `macro.<slug>`, generated through the registry seam
+ * ------------------------------------------------------------------ */
+
+import { sha256HexOfText } from '@caotang/skills';
+import { canonicalJson } from '@caotang/ids';
+
+import type { MacroEntry } from './types.js';
+import { toResultSchema } from '@caotang/bus';
+import { param, toJsonSchema } from './schema.js';
+import type { MacroToolName } from './metadata.js';
+
+/**
+ * The review pin of a macro: SHA-256 over the canonical JSON of the macro exactly as the project holds it. Any change to any byte —
+ * a step, a description, a param's default — is another pin, and the macro is unreviewed again until the writer reads it. Computed
+ * synchronously because the harness's checks are synchronous (the same argument the skill pin makes).
+ */
+export function macroPin(macro: ProjectMacro): string {
+  return sha256HexOfText(canonicalJson(macro));
+}
+
+/** What the app tells the harness about macros: which review it holds for one, if any. The harness reads everything else from the project. */
+export interface MacrosOption {
+  /** The pin of the macro as the writer last reviewed it, or `undefined` when they have not. Read at each listing and each call. */
+  reviewedPin(slug: string): string | undefined;
+}
+
+const MACRO_RESULT_CAP = 2000;
+
+/** The result every macro row declares: whether the run applied, and what each step did. Open, because a step's own shape is its tool's. */
+const MACRO_RESULT = param.object('What the macro’s run did.', {
+  status: param.string('applied, or failed with the step named.', { nonBlank: true }),
+  steps: param.list('The steps that ran, in order, each with its tool and its summary.', param.freeObject('One step: its tool, its expect and its summary.')),
+});
+
+/**
+ * The registry row of one macro, or `undefined` when the macro does not fit the registry as it is now (`checkMacro`). The row is
+ * generated data, never declared by hand: its schema comes from the macro's own params, its risk is derived from the steps, and its
+ * description is the macro's own — the text the writer reviewed, which is why an unreviewed macro must never be listed.
+ */
+export function macroEntry(macro: ProjectMacro): MacroEntry | undefined {
+  const checked = checkMacro(macro);
+  if (!checked.ok) return undefined;
+  const name = `macro.${macro.slug}` as MacroToolName;
+  return {
+    kind: 'macro',
+    macro,
+    pin: macroPin(macro),
+    meta: {
+      name,
+      risk: checked.value.risk,
+      undoable: checked.value.risk !== 'read',
+      response_token_cap: MACRO_RESULT_CAP,
+      descriptionVersion: 1,
+      description: `${macro.description.trim()} — the macro “${macro.name}”: its steps run as one plan, preflighted and undoable together.`,
+      surface: 'extension',
+      load: 'deferred',
+      keywords: ['macro', macro.name, ...macro.slug.split('-')],
+      targets: 'project',
+    },
+    params: macro.params,
+    schema: toJsonSchema(macro.params),
+    result: MACRO_RESULT,
+    resultSchema: toResultSchema(MACRO_RESULT, false),
+    resultClosed: false,
+  };
+}

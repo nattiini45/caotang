@@ -130,6 +130,17 @@ export const TOOL_NAMES = [
 
 export type ToolName = (typeof TOOL_NAMES)[number];
 
+/**
+ * The name of a macro row: `macro.` and the macro's slug (extensibility.md §10). No `ToolName` literal is one, so a row that exists
+ * only because the project's manifest holds a macro is never mistaken for a fixed row. `isMacroName` is the boundary check.
+ */
+export type MacroToolName = `macro.${string}`;
+
+/** Whether a tool name is a macro row's. */
+export function isMacroName(name: string): name is MacroToolName {
+  return name.startsWith('macro.');
+}
+
 /** The rows the app's first-load registry declares. The synopsis, prompt, continuity and coherence host-model pairs join only where a host exposes them. */
 export type CoreToolName = Exclude<ToolName, 'synopsis.brief' | 'synopsis.apply' | 'prompt.brief' | 'prompt.apply' | 'continuity.brief' | 'continuity.apply' | 'coherence.brief' | 'coherence.apply'>;
 
@@ -150,7 +161,8 @@ export type ToolRisk = 'read' | 'write-auto' | 'write-confirm' | 'meta';
 export type ToolLoad = 'core' | 'deferred';
 
 export interface ToolMetadata {
-  readonly name: ToolName;
+  /** A fixed row's name is a `ToolName` literal; a generated macro row's is its `MacroToolName`. */
+  readonly name: ToolName | MacroToolName;
   readonly risk: ToolRisk;
   /** §3's Undo column: `—` and `n/a` are false, every named compensation is true. */
   readonly undoable: boolean;
