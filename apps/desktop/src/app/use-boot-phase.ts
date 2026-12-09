@@ -8,6 +8,21 @@ import { modelHooksForProject } from './model-hooks.js';
 import { openAppServices } from './services.js';
 import { initializeInterfaceLanguage } from '../i18n/language.js';
 import { listProjects, setSessionDefaults } from './lifecycle.js';
+import type { SkillState } from '@caotang/skills';
+import type { AppServices } from './services.js';
+
+/**
+ * The extension skills accessor, without the entry cost (extensions.md §5): the module with the reader and the command host is
+ * lazy, so the first screen never pays for it. The import is kicked off at boot, long before the first agent turn reads the
+ * states, and until it has landed the accessor answers as if nothing were installed — an extension skill is never owed to a turn.
+ */
+function extensionStatesLazy(services: AppServices): () => readonly SkillState[] {
+  let impl: (() => readonly SkillState[]) | null = null;
+  void import('./extensions.js').then((module) => {
+    impl = () => module.extensionSkillStates(module.extensionCommandsOf(services.db, services.mcp).mirror());
+  });
+  return () => impl?.() ?? [];
+}
 import { interfacePending, settleInterface } from './interface.js';
 import { bootMachine, type BootPhase } from './boot-phase.js';
 
@@ -32,7 +47,7 @@ export function useBootPhase(): BootPhase {
         const appRules = () => services.settings.current().agent.rules;
         const mcpHooks = (projectId: string) => mcpHooksForProject(services.settings.current().mcpHooks, projectId);
         const modelHooks = (projectId: string) => modelHooksForProject(services.settings.current().modelHooks, projectId);
-        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation });
+        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, extensionStates: extensionStatesLazy(services) });
       };
       apply();
       detach = services.settings.subscribe(apply);

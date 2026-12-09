@@ -8,9 +8,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-import type { ProjectState } from '@caotang/store';
-
-import { EMPTY_PROPOSALS, syncSuggestions, type ProposalSet, type Row } from './timeline-proposals.js';
+import type { ProposalSet, Row } from './timeline-proposals.js';
 
 export interface TrayState {
   readonly set: ProposalSet;
@@ -20,7 +18,7 @@ export interface TrayState {
   readonly suggestions: boolean;
 }
 
-const EMPTY: TrayState = { set: EMPTY_PROPOSALS, ticks: new Map(), suggestions: true };
+const EMPTY: TrayState = { set: { rows: [], nextId: 1 }, ticks: new Map(), suggestions: true };
 
 const trays = new Map<string, TrayState>();
 const listeners = new Set<() => void>();
@@ -60,16 +58,11 @@ export function inAll(tray: Pick<TrayState, 'ticks'>, row: Row): boolean {
   return row.origin !== 'suggestion' || tray.ticks.get(row.id) === true;
 }
 
-/** Applies a change to the tray, brings the suggestions in line with the rows, and forgets ticks of rows that are gone. */
-export function updateTray(projectId: string, state: ProjectState, change: (tray: TrayState) => TrayState): void {
-  const before = trayOf(projectId);
-  let next = change(before);
-  const set = syncSuggestions(next.set, state, next.suggestions);
-  if (set !== next.set) next = { ...next, set };
-  if (next.ticks.size > 0) {
-    const live = new Set(next.set.rows.map((row) => row.id));
-    if ([...next.ticks.keys()].some((id) => !live.has(id))) next = { ...next, ticks: new Map([...next.ticks].filter(([id]) => live.has(id))) };
-  }
+/**
+ * Puts a tray changed by `updateTray` (timeline-tray-update.ts) in place. The update lives in its own module because it derives the
+ * suggestions with the timeline's proposal model, which loads with the timeline, not with the workspace.
+ */
+export function setTray(projectId: string, before: TrayState, next: TrayState): void {
   if (next === before) return;
   if (next.set.rows.length === 0 && next.ticks.size === 0 && next.suggestions) trays.delete(projectId);
   else trays.set(projectId, next);

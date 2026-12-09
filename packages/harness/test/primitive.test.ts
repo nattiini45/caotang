@@ -186,6 +186,12 @@ describe('never-exposed commands', () => {
       () => primitiveTool(specFor('source.retext')),
       // @ts-expect-error a memory note is the writer's to forget: hard-denied for an agent as a deletion
       () => primitiveTool(specFor('memory.forget')),
+      // @ts-expect-error an extension is instruction text the agent would be writing for itself; the writer installs it
+      () => primitiveTool(specFor('extension.install')),
+      // @ts-expect-error an extension is instruction text the agent would be writing for itself; the writer enables it
+      () => primitiveTool(specFor('extension.setEnabled')),
+      // @ts-expect-error an extension is instruction text the agent would be writing for itself; the writer removes it
+      () => primitiveTool(specFor('extension.remove')),
     ];
     expect(attempts.length).toBe(NEVER_EXPOSED.length);
     for (const attempt of attempts) expect(attempt).toThrow();

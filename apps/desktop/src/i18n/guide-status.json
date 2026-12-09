@@ -40,7 +40,7 @@
           "anchor": "die-bildtafel"
         },
         "the-sources-shelf": {
-          "hash": "9abd66f5",
+          "hash": "6682e6eb",
           "anchor": "die-quellenablage"
         },
         "the-timeline": {
@@ -126,6 +126,10 @@
         "macros": {
           "hash": "885f8d46",
           "anchor": "makros"
+        },
+        "extensions": {
+          "hash": "9cef8ce9",
+          "anchor": "erweiterungen"
         },
         "hooks": {
           "hash": "d8496692",

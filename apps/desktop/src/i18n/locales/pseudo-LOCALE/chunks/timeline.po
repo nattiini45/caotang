@@ -1,0 +1,1467 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-08 21:23+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: pseudo-LOCALE\n"
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{added, plural, one {New: # finding} other {New: # findings}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{count, plural, one {{n} day} other {{n} days}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{count, plural, one {{n} month} other {{n} months}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{count, plural, one {{n} year} other {{n} years}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# change applied. Undo restores it.} other {# changes applied. Undo restores them.}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# day} other {# days}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# length} other {# lengths}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# mode} other {# modes}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# move} other {# moves}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# ordering} other {# orderings}}"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "{count, plural, one {# page} other {# pages}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# part} other {# parts}}"
+msgstr ""
+
+#. The pictures on the timeline. Interpolated values: title is the picture's name, which is the writer's own text, and count is a number.
+#: apps/desktop/src/components/timeline/TimelinePictures.tsx
+msgid "{count, plural, one {# picture on this scene} other {# pictures on this scene}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# picture pin} other {# picture pins}}"
+msgstr ""
+
+#. The pictures on the timeline. Interpolated values: title is the picture's name, which is the writer's own text, and count is a number.
+#: apps/desktop/src/components/timeline/TimelinePictures.tsx
+msgid "{count, plural, one {# picture} other {# pictures}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# point of view} other {# points of view}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{count, plural, one {# shift} other {# shifts}}"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "{count, plural, one {# shot} other {# shots}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{dayLabel} to {endLabel}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{days, plural, one {+# day} other {+# days}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{durationDays, plural, one {# day} other {# days}}"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "{field}: {message}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{from} → {to}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "{label}: open the gap finding"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "{name} ({count, plural, one {# scene} other {# scenes}})"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{name} picture pin: {from} → {to}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "{name}, {count, plural, one {# scene} other {# scenes}}"
+msgstr ""
+
+#. The pictures on the timeline. Interpolated values: title is the picture's name, which is the writer's own text, and count is a number.
+#: apps/desktop/src/components/timeline/TimelinePictures.tsx
+msgid "{name}, no preview could be made"
+msgstr ""
+
+#. The pictures on the timeline. Interpolated values: title is the picture's name, which is the writer's own text, and count is a number.
+#: apps/desktop/src/components/timeline/TimelinePictures.tsx
+msgid "{name}, the picture file is missing"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{offscreen, plural, one {# change is off-screen} other {# changes are off-screen}}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "{openCount, plural, one {# open finding} other {# open findings}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{openFindings, plural, one {# open finding} other {# open findings}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{part}: {title}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "{proposedCount, plural, one {# proposed change} other {# proposed changes}}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{resolved, plural, one {Resolves # finding} other {Resolves # findings}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{span} before {anchor}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{span} before the main story"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "{span} later"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{title} ({name})"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{title} moved after {other} in {parent}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{title} moved to the start of {parent}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "{title}, pinned to {day}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "{totalAll, plural, one {Apply # change} other {Apply # changes}}"
+msgstr ""
+
+#. The value is the maximum number of proposed timeline changes in one batch.
+#: apps/desktop/src/app/timeline-proposals.ts
+msgid "a batch takes at most {TIMELINE_OPS_MAX} changes"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "about {text}"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Act"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Added to the proposed changes. Nothing is written until you apply."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "after {dayLabel}"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "after {title}"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Agenda"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Agenda: every scene, grouped by part, with its day, length and open findings."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "All scenes"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Also make it follow that scene"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "An invented calendar with its own months, extra days and eras"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Apply selected ({count})"
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "AR"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Arrow keys move between scenes. Enter opens a scene, Space marks it, and F opens its findings. Alt and the arrow keys propose a new day."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "backstory"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Backstory"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Both"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Calendar"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Calendar definition"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Cancel"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "chain {chain}, step {step} of {steps}"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "Chain {number}"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "Chain {number} is broken: some scenes follow each other in a circle."
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "Chain {number}: {part}"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Change {number}"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Change <0/>"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Change a scene…"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Changes"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Chapter"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Character"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Character paths"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Check all suggestions"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Choose an example to fill the box"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Choose how the timeline names the days of your story. The days you set on scenes stay as they are, whichever you choose."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "circular"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Collapse long empty stretches"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "comic"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "Comic book"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "dated inside the main story"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Day"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Day {day} is {label}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Day {n}"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Day for {title}"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Day for this scene"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Day numbers"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Days after the other scene ends"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Days long"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Days long for {title}"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Days to shift by, for example 14 or -3"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Days to shift for change {n}"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Declare ‘{title}’ simultaneous with ‘{other}’"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Declare a time skip before ‘{title}’"
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "Deep Ash"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "dialogue"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "Dialogue"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Discard all"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Drag cancelled. Nothing was proposed."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "dream"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Dream & mythic"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Ends"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Epilogue"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Find the scene it must follow"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Find the scene to place it after"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Findings"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Fit all"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "flash-forward"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "flashback"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Focus a scene on the timeline to change it."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Fold: {lower}, {rest}"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Folder"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Follow the scene open in the editor"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "frame"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Frame"
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "Frost"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Gregorian, with its leap years"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Group by"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "grouped by character"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "grouped by folder"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "grouped by location"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "grouped by mode"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "grouped by point of view"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "grouped by thread"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "has {list}"
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "Hollow Days"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "If you apply everything"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "If you apply only the checked changes"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "in a circle of scenes that each follow the next"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Include change {n}: {plain}"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Inherit the folder’s part ({part})"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Inherit the part from its folder"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "inherited from its folder"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "It must follow {names}, which moved."
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "length {from, plural, one {# day} other {# days}} → {to, plural, one {# day} other {# days}}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "linear"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Location"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "Loose scenes, in reading order"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Main"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Main story"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Main story: {title}"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Make ‘{title}’ the epilogue"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Make ‘{title}’ the prologue"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Make epilogue"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Make prologue"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Mark ‘{title}’ as a flashback"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "marked, the arrow keys propose a new day"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "Media of this scene"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "Media with no scene"
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "Midwinter"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Mode"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "mode {from} → {to}"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Mode for {title}"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Mode or strand"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Month"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Month {n}"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Move to main story"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "must follow {name}"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Must follow…"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "mythic"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "New day for change {n}"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "New:"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "No character"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "no day"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "No grouping"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "no longer has to follow {name}"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "No point of view declared"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "No POV"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "No scene has a day yet. Give a scene a day in the Inspector, or ask the agent to propose days from the text. Until then the scenes wait on the shelf below, or switch to reading order."
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "No scenes to place yet"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "No thread"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "nobody"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "not grouped"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Nothing is written to the project until you apply. Applying is one step, and Undo takes it back."
+msgstr ""
+
+#: apps/desktop/src/app/timeline-proposals.ts
+msgid "one of its scenes has no day now"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Open findings"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Open in Findings"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Open in Findings: {openCount, plural, one {# open finding} other {# open findings}} on this scene"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Open scene"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Order links"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "overlaps {names}"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "Pages"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "parallel strand"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Parallel strand"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Part"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Pictures pinned to a day"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Place days after…"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Point of view"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "point of view {from} → {to}"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Point of view for {title}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "POV {povName}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Prologue"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Propose"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Propose changes"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Proposed change"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Proposed changes"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "proposed for {to}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Proposed moving the pin of “{title}” to {when}. Nothing is written until you apply."
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Put ‘{title}’ before ‘{other}’ in the binder to match the days"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Quick actions for its findings"
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "Rains"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Read again"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "reading order"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Reading order"
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "Reckoning of Ash"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Remove"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Remove change {n}: {plain}"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Remove the calendar"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Resolves:"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Save"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Save image"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Saved the timeline image as “{name}”."
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Scene"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Scenes that match"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "Scenes without a day"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Scope"
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "See them all in the Agenda"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Set ‘{title}’ to {day} or later"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Set day…"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Shift {count, plural, one {# scene} other {# scenes}} by {delta} days"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Shift all days…"
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Shifts the {targetCount, plural, one {# marked scene with a day} other {# marked scenes with a day}} by the days you type."
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "Shifts the {targetCount, plural, one {# scene with a day} other {# scenes with a day}} in view by the days you type."
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "shots"
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "Shots"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Show"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Show {hidden} more suggestions"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Show {more} more scenes of {name}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Showing “{title}” on the timeline."
+msgstr ""
+
+#. The shelf of scenes without a day. Interpolated values: chain, step, steps, after, name, count, part are positions and part words; title is a scene title.
+#: apps/desktop/src/components/timeline/TimelineShelf.tsx
+msgid "Showing {shown} of {total, plural, one {# scene} other {# scenes}}."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "simultaneous"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Skip to the Agenda"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "Start from an example"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "Story part for {title}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "story time"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Story time · {scheduled} of {total} scheduled"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "story time and reading order"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Suggest follow-ups"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "Suggested follow-ups"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "That finding is about a scene that is not on the timeline, so there is nothing to show."
+msgstr ""
+
+#. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
+#: apps/desktop/src/components/timeline/SceneChanges.tsx
+msgid "That is not a whole number of days the timeline can hold."
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "The binder does not allow the scene there."
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "The focused scene"
+msgstr ""
+
+#: apps/desktop/src/app/timeline-proposals.ts
+msgid "the picture is no longer placed there"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "The project calendar below"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "The proposed change to this pin is removed."
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "The proposed change to this scene is removed."
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "The scene is already there."
+msgstr ""
+
+#: apps/desktop/src/app/timeline-proposals.ts
+msgid "the scene is no longer in the binder"
+msgstr ""
+
+#: apps/desktop/src/app/timeline-proposals.ts
+msgid "the scene it was placed after is not there any more"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "The timeline names days by"
+msgstr ""
+
+#. Columns and cells of the timeline's Agenda table. Interpolated values: count is a number of scenes or findings; title, name and part are writer or part words.
+#: apps/desktop/src/components/timeline/Agenda.tsx
+msgid "There are no scenes in the manuscript yet. Write a scene, and it appears here."
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "There is no calendar yet. Pick an example above, or paste a definition, to use one."
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "There is no lane to change to. Group the timeline by point of view or by mode first."
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "There is nothing to apply: every change is out of date or left unchecked."
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "These scenes must follow a scene you moved. They stay unchecked until you check them."
+msgstr ""
+
+#. The names of the invented example calendar a writer can start from: its calendar, months, extra days and eras. Translate them as names a story could use; the writer renames them.
+#: apps/desktop/src/components/timeline/calendar-examples.ts
+msgid "Third Age"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "This calendar can be used. The timeline would name these days:"
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "This calendar cannot be used yet. Fix these and the timeline can use it:"
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "This changed since it was proposed, so it is not applied. Read it again, or remove it."
+msgstr ""
+
+#. The timeline's Proposed changes tray. Interpolated values: title, name, other, parent, from, to, part, day, days, count, total, shown, hidden, delta are scene titles, part words, day labels or counts.
+#: apps/desktop/src/components/timeline/TimelineTray.tsx
+msgid "This dates the scene inside the main story, which a prologue or an epilogue does not sit in."
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "This definition is too long to keep in a project. Shorten the names, or remove months, eras or days you do not use."
+msgstr ""
+
+#. The timeline's calendar dialog. Interpolated values: day is a day number of the story, label is that day written in the project's calendar, detail is the reason a text is not valid JSON, count is a number of problems, field names the part of the calendar a problem is about, message says what is wrong with it.
+#: apps/desktop/src/components/timeline/CalendarDialog.tsx
+msgid "This is not valid JSON, so it cannot be a calendar yet: {detail}"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "This project's calendar cannot be used, so days show as day numbers. Open Calendar to see what to fix."
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "This scene has no day yet. Use Set day to give it one."
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "This scene links to <0>{ref}</0>, which is gone. Nothing was re-matched by title."
+msgstr ""
+
+#. The media of one scene on the timeline. Interpolated values: title is writer text, ref is a node id the writer did not choose, list is a comma-separated list of media names.
+#: apps/desktop/src/components/timeline/TimelineMedia.tsx
+msgid "This scene links to something that is gone."
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Thread"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Thread arcs"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "time skip"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Time skip (declared)"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Timeline"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Timeline axis"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Timeline controls"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Timeline or Agenda"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Timeline, {axis}, {group}"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "undated"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Unplaced"
+msgstr ""
+
+#. The pictures on the timeline. Interpolated values: title is the picture's name, which is the writer's own text, and count is a number.
+#: apps/desktop/src/components/timeline/TimelinePictures.tsx
+msgid "View {title} larger"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Week"
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Week {n}"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "What the timeline shows"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Whole manuscript"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Write a scene in the manuscript, and the timeline shows it. Scenes with a day sit on the story axis, and the rest wait on a shelf."
+msgstr ""
+
+#. Words on the story timeline's axis and in a scene's accessible name. Interpolated values: days, count, n, text, span, anchor, lower, rest, dayLabel, endLabel, durationDays, openFindings, title, part, name, names, folder.
+#: apps/desktop/src/components/timeline/timeline-labels.ts
+msgid "Year {n}"
+msgstr ""
+
+#. Controls of the story timeline. Interpolated values: scheduled, total are scene counts.
+#: apps/desktop/src/components/timeline/TimelineControls.tsx
+msgid "Zoom"
+msgstr ""
+
+#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
+#: apps/desktop/src/components/timeline/TimelineView.tsx
+msgid "Zoom into this"
+msgstr ""

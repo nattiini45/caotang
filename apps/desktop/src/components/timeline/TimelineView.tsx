@@ -116,6 +116,8 @@ import { useProposals } from './use-proposals.js';
 
 import './timeline.css';
 
+export { timelineCatalogueReady } from './timeline-catalogue.js';
+
 export interface TimelineViewProps {
   readonly session: ProjectSession;
   /** Enter on a scene: the editor shows it. Selecting a cell never calls this. */

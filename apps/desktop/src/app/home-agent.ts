@@ -6,6 +6,7 @@
  * setup actions. The empty project is never saved and no project tool exists in it.
  */
 
+import type { SkillState } from '@caotang/skills';
 import { err, ok, refusal, type ToolValue } from '@caotang/bus';
 import { createEmptyManifest, createProjectState, HOME_AGENT_SESSION_PROJECT_ID, type RuntimeStore } from '@caotang/store';
 import { HOME_SURFACE, homeToolEntries, type HomeToolName } from '@caotang/harness/home';
@@ -118,15 +119,23 @@ function homeAsyncPorts(store: RuntimeStore, services: AppServices, actions: () 
 }
 
 /** A home session. Its state exists only so the ordinary session, controller and panel have the shape they expect. */
+/** The lazy extension accessor's implementation, kicked off when the home session is made (see use-boot-phase.ts). */
+let lazyExtImpl: (() => readonly SkillState[]) | null = null;
+
 export function createHomeAgentSession(runtimeStore: RuntimeStore, homeStore: RuntimeStore, services: AppServices, actions: () => HomeAgentActions): ProjectSession {
   const manifest = createEmptyManifest('Home');
   manifest.project.id = HOME_AGENT_PROJECT_ID;
   const state = createProjectState(manifest);
+  void import('./extensions.js').then((module) => {
+    lazyExtImpl = () => module.extensionSkillStates(module.extensionCommandsOf(services.db, services.mcp).mirror());
+  });
   return new ProjectSession({
     store: homeStore,
     projectId: HOME_AGENT_PROJECT_ID,
     state,
     shadow: shadowOf(state),
+    // The home agent reads the same extensions (extensions.md §5): they are the writer's, in app scope, for every session.
+    extensionStates: () => lazyExtImpl?.() ?? [],
     agentHarness: {
       additionalEntries: homeToolEntries(),
       onlyTools: HOME_SURFACE,

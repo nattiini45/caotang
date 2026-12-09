@@ -310,6 +310,11 @@
   border-radius: 2px;
 }
 
+.source-text-layer [data-focus-passage] {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 2px;
+}
+
 .source-annotations {
   padding: var(--space-3) var(--space-4);
   border-block-start: 1px solid var(--line);

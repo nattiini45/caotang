@@ -100,7 +100,7 @@ export interface McpAppOptions {
 }
 
 /** What the add form may ask for: a name, a URL, and either no credentials or a token the form holds for one moment. */
-export type AddServerInput = { readonly name: string; readonly url: string; readonly token?: string };
+export type AddServerInput = { readonly name: string; readonly url: string; readonly token?: string; readonly enabled?: boolean };
 
 export type AddServerOutcome = { readonly ok: true; readonly server: McpServerConfig } | { readonly ok: false; readonly message: string };
 
@@ -139,6 +139,11 @@ export class McpApp {
     return this.client.connect(key);
   }
 
+  /** The configured servers, for a caller that must not duplicate one (extensions.md §3.5). */
+  configuredServers(): readonly { readonly name: string; readonly url: string }[] {
+    return this.client.settings().servers.map((server) => ({ name: server.name, url: server.url }));
+  }
+
   /** Checks the server again: lists its tools and compares them with the reviewed pins. */
   refresh(key: string): Promise<McpServerHealth> {
     return this.client.refresh(key);
@@ -155,7 +160,7 @@ export class McpApp {
     let result;
     try {
       if (ref !== undefined) await this.keys.put(ref, token, serverOrigin(input.url));
-      result = await this.client.addServer({ name: input.name, url: input.url, auth });
+      result = await this.client.addServer({ name: input.name, url: input.url, auth, ...(input.enabled === undefined ? {} : { enabled: input.enabled }) });
     } catch (error) {
       if (ref !== undefined) await this.keys.remove(ref);
       throw error;

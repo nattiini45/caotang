@@ -180,6 +180,12 @@ export const COMMAND_NAMES = [
   'skill.write',
   'skill.delete',
   'skill.setEnabled',
+  // The writer's extensions (extensions.md §4): declarative bundles of skills and suggested servers, installed in app scope. All three
+  // are `issuedBy: 'user'` only (`agentRisk: 'never'`), so an agent never installs, enables or removes one. None mutates project state —
+  // their applies are the host's, exactly as `mcp.invoke`'s is (command-bus.md §9). The descriptors are `descriptors-extensions.ts`.
+  'extension.install',
+  'extension.setEnabled',
+  'extension.remove',
   // One approval of a timeline proposal as one undo group (timeline.md §4.3): scene declarations, binder moves and day shifts, validated whole.
   // The descriptor is `descriptors-timeline.ts`, the apply the store's (`commands-timeline.ts`).
   'timeline.apply',
@@ -774,6 +780,9 @@ export interface CommandParams {
   'skill.write': SkillWriteParams;
   'skill.delete': SkillDeleteParams;
   'skill.setEnabled': SkillSetEnabledParams;
+  'extension.install': ExtensionInstallParams;
+  'extension.setEnabled': ExtensionSetEnabledParams;
+  'extension.remove': ExtensionRemoveParams;
   'timeline.apply': TimelineApplyParams;
   'project.setCalendar': ProjectSetCalendarParams;
   'asset.import': AssetImportParams;
@@ -1209,6 +1218,19 @@ export type SkillDeleteParams = { name: string };
 
 /** `skill.setEnabled`: whether the agent may be told about the skill. The skill's files are not touched. */
 export type SkillSetEnabledParams = { name: string; enabled: boolean };
+
+/**
+ * `extension.install` (extensions.md §3): install one bundle the writer chose, in app scope. The bundle's files are not params. The host
+ * reads the zip or folder, stages the files and names the staging id, as it does a skill; the apply refuses every bundle the reader
+ * refuses, and nothing is active before the writer's click. An installed name with a different pin is the update flow (§3.6).
+ */
+export type ExtensionInstallParams = { stagingId: string };
+
+/** `extension.setEnabled`: whether the extension's parts may be offered. The installed files are not touched. */
+export type ExtensionSetEnabledParams = { name: string; enabled: boolean };
+
+/** `extension.remove` (extensions.md §3.7): the pin and the extension's own state, never a project's files. */
+export type ExtensionRemoveParams = { name: string };
 
 /**
  * `project.setInstructions` (context-assembly.md §2, layer LI): replace the text of `CAOTANG.md`. An empty text leaves the file empty, which

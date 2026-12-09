@@ -384,6 +384,11 @@ export interface Harness {
    * the model, within its budget, and the names the budget left out. Undefined when there is nothing to say, which is every project
    * with no skills and every harness built without `skills`.
    */
+  /**
+   * The extension skills not offered because a project skill — or an earlier extension — has the same name (extensions.md §5):
+   * the clash report the spec says is never silent. Read after `skillCatalog`, which is where the merge happens.
+   */
+  skillClashes(): readonly { readonly name: string; readonly extension: string }[];
   skillCatalog(): SkillCatalog | undefined;
   /** The skills `skill.load` has loaded under this turn, in the order they were loaded. Forgotten by `endTurn`. */
   loadedSkills(turnId: string): readonly LoadedSkill[];
@@ -784,7 +789,40 @@ export function createHarness(options: HarnessOptions): Harness {
   const sourceObservations = options.sourceObservations ?? createObservationTable();
   const sourceCitations = options.sourceCitations ?? createCitationStore();
   const skillSource = options.skills;
-  const skillStates = (): readonly SkillState[] => (skillSource === undefined ? [] : skillStatesOf(state, skillSource));
+  /**
+   * The skills the model may be told of: the project's first, then the extensions'. A name the project already has is a clash
+   * (extensions.md §5): the project's skill is the one offered, the extension's is not, and the clash is reported through
+   * `skillClashes` — never silently resolved, never both.
+   */
+  const skillClashList: { name: string; extension: string }[] = [];
+  const skillStates = (): readonly SkillState[] => {
+    if (skillSource === undefined) return [];
+    const projectStates = skillStatesOf(state, skillSource);
+    const extensionStates = skillSource.extensions?.() ?? [];
+    if (extensionStates.length === 0) {
+      skillClashList.length = 0;
+      return projectStates;
+    }
+    const projectNames = new Set(projectStates.map((entry) => entry.skill.frontMatter.name));
+    const merged = [...projectStates];
+    const clashes: { name: string; extension: string }[] = [];
+    const extensionNames = new Set<string>();
+    for (const entry of extensionStates) {
+      const name = entry.skill.frontMatter.name;
+      if (projectNames.has(name)) {
+        clashes.push({ name, extension: entry.extensionName ?? '' });
+      } else if (extensionNames.has(name)) {
+        // Two extensions with the same skill name clash the same way: the first in install order is offered, the clash is reported.
+        clashes.push({ name, extension: entry.extensionName ?? '' });
+      } else {
+        extensionNames.add(name);
+        merged.push(entry);
+      }
+    }
+    skillClashList.length = 0;
+    skillClashList.push(...clashes);
+    return merged;
+  };
   const macroSource = options.macros;
   /** The project's macro of `slug` as it is now, and whether the writer's review is of exactly these bytes. Read at each use. */
   const liveMacro = (slug: string): ProjectMacro | undefined => state.manifest.macros?.find((macro) => macro.slug === slug);
@@ -2015,6 +2053,7 @@ export function createHarness(options: HarnessOptions): Harness {
       const catalog = skillSource === undefined ? undefined : skillCatalogOf(skillStates());
       return catalog === undefined || catalog.text === '' ? undefined : catalog;
     },
+    skillClashes: () => [...skillClashList],
     loadedSkills: (turnId) => skillLoads.of(turnId),
     loadWriterSkill: (selection, turn) => {
       writerSkill = selection;

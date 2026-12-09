@@ -49,11 +49,11 @@ const specPath = resolve(__dirname, '../../../docs/architecture/command-bus.md')
 const descriptorsPath = resolve(__dirname, '../src/descriptors.ts');
 
 /**
- * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 95 names in `COMMAND_NAMES`.
- * The arithmetic, stated once: §9 tabulates **95 names in 93 rows**, and one row names three commands (the view row, which is why
- * it and only it has no literal key set). Every later row names one command, so the count is 38 names in the first 36 rows and 55
- * names in the 55 rows after them. The view row's three names are the only ones §9 states as "various" rather than as a `{...}`
- * literal, so 92 of the 95 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
+ * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 99 names in `COMMAND_NAMES`.
+ * The arithmetic, stated once: §9 tabulates **99 names in 96 rows**, and one row names three commands (the view row, which is why
+ * it and only it has no literal key set). Every later row names one command.
+ * The view row's three names are the only ones §9 states as "various" rather than as a `{...}`
+ * literal, so 96 of the 99 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
  * A name added to `COMMAND_NAMES` must get its §9 row in the same change. The stale check below
  * stays: a name listed here that §9 also tabulates fails it.
  */
@@ -334,6 +334,9 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
   'skill.write': { name: 'close-third', path: 'references/voice.md', text: 'Stay close to the narrator.' },
   'skill.delete': { name: 'close-third' },
   'skill.setEnabled': { name: 'close-third', enabled: false },
+  'extension.install': { stagingId: 'stg_ABCDEF0123' },
+  'extension.setEnabled': { name: 'screenplay-coverage', enabled: false },
+  'extension.remove': { name: 'screenplay-coverage' },
   // The timeline batch: one meta op against the coherence file COHERENCE_STATE holds (timeline.md §4.3).
   'timeline.apply': {
     ops: [{ op: 'meta', nodeId: THE_LANDING, patch: { dayOffset: -3 }, expect: { dayOffset: null } }],
@@ -638,12 +641,12 @@ function snapshotFor(name: CommandName): ValidationSnapshot {
 describe('§9 the closed v0.1 registry', () => {
   const specRows = readSpecRegistry();
 
-  it('parses all 93 command names out of §9 — so a broken parse fails, not passes', () => {
-    // 93: the 38 names of the first 36 rows, and the fifty-five names of the fifty-five rows after them. The count is a
+  it('parses all 99 command names out of §9 — so a broken parse fails, not passes', () => {
+    // 99: the rows §9 tabulates, one name each. The count is a
     // claim about the parse, not about the registry — if §9's table loses a row this fails, which is the whole point of asserting
     // it separately.
-    expect(specRows).toHaveLength(96);
-    expect(new Set(specRows.map((r) => r.name)).size).toBe(96);
+    expect(specRows).toHaveLength(99);
+    expect(new Set(specRows.map((r) => r.name)).size).toBe(99);
   });
 
   it('registers exactly the names §9 tabulates, in §9 order, plus the stated exceptions', () => {
@@ -654,7 +657,7 @@ describe('§9 the closed v0.1 registry', () => {
   it('holds the exceptions to exactly the names §9 does not tabulate, which is none', () => {
     const tabulated = new Set(specRows.map((r) => r.name));
     // The arithmetic, stated once: 91 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
-    expect(COMMAND_NAMES, '96 names: every one tabulated in §9').toHaveLength(96);
+    expect(COMMAND_NAMES, '99 names: every one tabulated in §9').toHaveLength(99);
     expect(specRows.length + UNTABULATED_NAMES.length).toBe(COMMAND_NAMES.length);
     for (const name of UNTABULATED_NAMES) {
       // A stale exception is a red test, not a silent allowance: once §9 lists the
@@ -700,10 +703,15 @@ describe('§9 the closed v0.1 registry', () => {
     expect(COMMAND_REGISTRY['mcp.invoke'].descriptor.undo, 'mcp.invoke undo').toBe('none');
     expect(COMMAND_REGISTRY['mcp.readResource'].descriptor.mutates, 'mcp.readResource mutates').toBe('none');
     expect(COMMAND_REGISTRY['mcp.readResource'].descriptor.undo, 'mcp.readResource undo').toBe('none');
+    const external = ['mcp.invoke', 'mcp.readResource', 'extension.install', 'extension.setEnabled', 'extension.remove'] as const;
+    for (const name of external) {
+      expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('none');
+      expect(COMMAND_REGISTRY[name].descriptor.undo, `${name} undo`).toBe('none');
+    }
     const project = COMMAND_NAMES.filter(
-      (name) => !(view as readonly string[]).includes(name) && name !== 'mcp.invoke' && name !== 'mcp.readResource',
+      (name) => !(view as readonly string[]).includes(name) && !(external as readonly string[]).includes(name),
     );
-    expect(project, 'the project names: 96 less five view names and the two external names').toHaveLength(89);
+    expect(project, 'the project names: 99 less five view names and the five external names').toHaveLength(89);
     for (const name of project) {
       expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('project');
     }
@@ -776,9 +784,9 @@ describe("§9's Params column against the code's accepted keys", () => {
     // the parity loop below iterates over nothing, and the suite stays green
     // while guarding nothing at all. That is precisely what the first draft of
     // this guard did during this build; the numbers here are what made it loud.
-    // 95 names less the view row's three, which are exempt, leave 88 with a literal (95 - 3 = 92).
-    expect(specRows).toHaveLength(96);
-    expect(withKeys).toHaveLength(93);
+    // 99 names less the view row's three, which are exempt, leave 96 with a literal.
+    expect(specRows).toHaveLength(99);
+    expect(withKeys).toHaveLength(96);
     expect(exempt.map((r) => r.name)).toEqual(['view.setSelection', 'view.setActiveDoc', 'view.setScroll']);
     // …and the exemption is earned by the word "various", not by a hardcoded name.
     for (const row of exempt) expect(row.params).toBe('various');
@@ -941,8 +949,8 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
     }
   });
 
-  it('declares exactly the keys §9 declares, for the 90 names §9 spells out', () => {
-    expect(withKeys).toHaveLength(93);
+  it('declares exactly the keys §9 declares, for the 96 names §9 spells out', () => {
+    expect(withKeys).toHaveLength(96);
     for (const row of withKeys) {
       const name = row.name as CommandName;
       // §9 names `kind` on binder.create (command-bus §9 was widened with the media track), so no key is exempt here.
@@ -1238,13 +1246,13 @@ describe('one lookup, and the half-built state', () => {
     }
   });
 
-  it('the unimplemented set is exactly the eighty-six names that are not the view family', () => {
+  it('the unimplemented set is exactly the ninety-four names that are not the view family', () => {
     // The control for the test above: the five view names are the only ones the bus's own registry gives an apply, so the
-    // refused set is exactly the other 90 (95 less five).
+    // refused set is exactly the other 94 (99 less five).
     const withApply = COMMAND_NAMES.filter((name) => COMMAND_REGISTRY[name].apply !== undefined);
     expect(withApply).toHaveLength(5);
     expect(new Set(withApply)).toEqual(new Set(VIEW_COMMAND_NAMES));
-    expect(COMMAND_NAMES.length - withApply.length, '96 names less the five view applies').toBe(91);
+    expect(COMMAND_NAMES.length - withApply.length, '99 names less the five view applies').toBe(94);
     expect(COMMAND_REGISTRY['export.compile'].apply).toBeUndefined();
   });
 

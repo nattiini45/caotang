@@ -63,6 +63,11 @@ export interface SkillState {
   readonly enabled: boolean;
   /** The pin of the skill as the writer last reviewed it equals the skill's pin now. */
   readonly reviewed: boolean;
+  /**
+   * The extension the skill came with, when it did (extensions.md §5): the install's reading was its review, and the name is
+   * carried so the load's answer can say where the instructions came from. A project skill has no origin.
+   */
+  readonly extensionName?: string;
 }
 
 /** The writer's review of one skill: the pin they approved, and when. Kept in app settings, never in the project. */

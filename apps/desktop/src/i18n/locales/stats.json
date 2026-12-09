@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6257,
-      "translated": 6257,
+      "total": 6312,
+      "translated": 6312,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -58,8 +58,8 @@
     },
     "chunks/settings": {
       "de": {
-        "total": 713,
-        "translated": 713,
+        "total": 766,
+        "translated": 766,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
@@ -78,6 +78,17 @@
         "completion": 100
       }
     },
+    "chunks/timeline": {
+      "de": {
+        "total": 288,
+        "translated": 288,
+        "untranslated": 0,
+        "missing": 0,
+        "fuzzy": 0,
+        "sameAsEnglish": 11,
+        "completion": 100
+      }
+    },
     "chunks/window-manager": {
       "de": {
         "total": 89,
@@ -91,12 +102,12 @@
     },
     "messages": {
       "de": {
-        "total": 4757,
-        "translated": 4757,
-        "untranslated": 0,
-        "missing": 0,
+        "total": 4500,
+        "translated": 4499,
+        "untranslated": 1,
+        "missing": 1,
         "fuzzy": 0,
-        "sameAsEnglish": 97,
+        "sameAsEnglish": 86,
         "completion": 100
       }
     }

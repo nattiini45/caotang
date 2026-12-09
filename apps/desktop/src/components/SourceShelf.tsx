@@ -51,7 +51,7 @@ export interface SourceShelfProps {
    * A citation chip's target from the agent panel (§5.2): the shelf selects the source and the reader opens at the
    * page. Each activation is a fresh object, so repeating the same citation still navigates; a target of a source no longer shelved is dropped.
    */
-  readonly passageTarget?: { readonly sourceId: string; readonly page: number } | null;
+  readonly passageTarget?: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number } } | null;
 }
 
 export function SourceShelf({ session, onDiscussPassage, passageTarget }: SourceShelfProps): ReactNode {
@@ -86,7 +86,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
     setSeenTarget(passageTarget);
     if (passageTarget !== null && passageTarget !== undefined && sources.some((source) => source.id === passageTarget.sourceId)) {
       setSelectedId(passageTarget.sourceId);
-      setPassageRequest({ serial: 0, sourceId: passageTarget.sourceId, page: passageTarget.page });
+      setPassageRequest({ serial: 0, sourceId: passageTarget.sourceId, page: passageTarget.page, ...(passageTarget.span === undefined ? {} : { span: passageTarget.span }) });
     }
   }
   const [passageQuery, setPassageQuery] = useState('');

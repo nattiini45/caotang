@@ -43,6 +43,39 @@ export function paddedItemText(lines: readonly string[], items: readonly ItemLik
   return end === line.length && lastOnLine && item.line < lines.length - 1 ? `${text} ` : text;
 }
 
+/**
+ * The indexes of the items a span of the joined projection covers. `from`/`to` count in `joined(lines)` — the
+ * whitespace-collapsed, NFC form a citation's span addresses (sources-and-evidence.md §5.1) — while the items sit in
+ * the raw page text, so each item's endpoints cross through `projectionOffset` before the intersection test. An item
+ * the line reconstruction cannot place never intersects, because a highlight drawn at a guessed position is worse
+ * than none.
+ */
+export function itemsInSpan(
+  lines: readonly string[],
+  items: readonly ItemLike[],
+  offsets: readonly (ItemLineOffset | undefined)[],
+  from: number,
+  to: number,
+): readonly number[] {
+  const raw = lines.join(' ');
+  const lineStarts: number[] = [];
+  let at = 0;
+  for (const line of lines) {
+    lineStarts.push(at);
+    at += line.length + 1;
+  }
+  const covered: number[] = [];
+  items.forEach((item, index) => {
+    const offset = offsets[index];
+    const lineStart = lineStarts[item.line];
+    if (offset === undefined || lineStart === undefined) return;
+    const start = projectionOffset(raw, lineStart + offset.start);
+    const end = projectionOffset(raw, lineStart + offset.end);
+    if (start < to && end > from) covered.push(index);
+  });
+  return covered;
+}
+
 /** Offset in whitespace-collapsed text corresponding to a raw-text offset. */
 export function collapsedRawOffset(raw: string, rawOffset: number): number {
   let collapsed = 0;
