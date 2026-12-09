@@ -3,7 +3,7 @@ import { Trans } from '@lingui/react/macro';
 import { plural, t } from '@lingui/core/macro';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import type { ProjectSession } from '../app/session.js';
-import type { AgentController } from '../app/agent.js';
+import type { AgentController, InterruptedRunView } from '../app/agent.js';
 import { agentFor, whenAgent } from '../app/agent-registry.js';
 import { InterruptedRuns } from './InterruptedRuns.js';
 import { CompactionActivity } from './CompactionActivity.js';
@@ -79,7 +79,7 @@ function History({ agent, session, onResume }: { agent: AgentController; session
 /** The history's window (#588): every open run, and the first `shown` settled runs. Older runs stay reachable through Show older. */
 function WindowedRuns({ agent, runs, busy, shown, onShowMore, onResume }: {
   readonly agent: AgentController;
-  readonly runs: readonly import('../app/agent.js').InterruptedRunView[];
+  readonly runs: readonly InterruptedRunView[];
   readonly busy: boolean;
   readonly shown: number;
   readonly onShowMore: () => void;
