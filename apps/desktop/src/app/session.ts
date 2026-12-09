@@ -1088,6 +1088,35 @@ export class ProjectSession {
     return this.sourceStaging.stage({ bytes, kind: 'text', extraction });
   }
 
+  /**
+   * Reads one chosen HTML page into blocks and stages it for a later `source.import` (sources-and-evidence.md §2.5). The walk is the
+   * same XHTML walker the import preview uses — no script runs, no image is fetched — but a source keeps only the text: pictures
+   * are not resolved because the projection never quotes them. The encoding follows the plain-text rule: what decodes straight
+   * decodes, an exotic encoding reads as the detection's suggested candidate, and what even that cannot read is refused.
+   */
+  async stageSourceHtml(bytes: Uint8Array): Promise<string> {
+    const { decodePlainText } = await import('@caotang/import-read/text');
+    const { htmlToBlocks } = await import('@caotang/import-html');
+    let decoded = decodePlainText(bytes);
+    if (decoded.status === 'ask') {
+      if (decoded.suggested === undefined) throw new Error('the encoding of this HTML file cannot be read');
+      decoded = decodePlainText(bytes, { encoding: decoded.suggested });
+    }
+    if (decoded.status !== 'decoded') throw new Error('the HTML file could not be read');
+    const walked = htmlToBlocks(decoded.text);
+    if (!walked.ok) throw new Error('the HTML file could not be read');
+    // The page's <title> is the source's title metadata, as the import preview's reader answers it; the file name is the fallback.
+    const titleMatch = decoded.text.match(/<title[^>]*>([\s\S]*?)<\/title>/iu);
+    const title = (titleMatch?.[1] ?? '').replace(/\s+/gu, ' ').trim();
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(walked.value.blocks, 'xhtml-walker-1'),
+      metadata: title === '' ? {} : { title },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'html', extraction });
+  }
+
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */
   discardStagedSources(ids: readonly string[]): void {
     this.sourceStaging.discard(ids);

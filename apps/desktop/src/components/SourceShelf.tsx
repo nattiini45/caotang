@@ -162,9 +162,10 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
   const importFiles = useCallback(async (files: readonly File[], via: Via): Promise<void> => {
     if (files.length === 0 || busy !== null) return;
     const textFile = (name: string): boolean => /\.(?:txt|text|md)$/u.test(name.toLowerCase());
+    const htmlFile = (name: string): boolean => /\.x?html?$/u.test(name.toLowerCase());
     const pdfFile = (file: File): boolean => file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
-    if (files.length > SOURCE_LIMITS.importBatchFiles || files.some((file) => file.size > SOURCE_LIMITS.originalBytes || (!pdfFile(file) && !textFile(file.name)))) {
-      report({ text: t`Choose PDF or plain-text files, up to 20 at once and 32 MB each.`, tone: 'error' });
+    if (files.length > SOURCE_LIMITS.importBatchFiles || files.some((file) => file.size > SOURCE_LIMITS.originalBytes || (!pdfFile(file) && !textFile(file.name) && !htmlFile(file.name)))) {
+      report({ text: t`Choose PDF, plain-text or saved web page files, up to 20 at once and 32 MB each.`, tone: 'error' });
       return;
     }
     const staged: StagedItem[] = [];
@@ -174,7 +175,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
         setBusy(file.name);
         const bytes = new Uint8Array(await file.arrayBuffer());
         // The extension decides the reader the bytes go through, as the writer sees it in the file's name.
-        const stagingId = textFile(file.name) ? await session.stageSourceText(bytes) : await session.stageSourcePdf(bytes);
+        const stagingId = htmlFile(file.name) ? await session.stageSourceHtml(bytes) : textFile(file.name) ? await session.stageSourceText(bytes) : await session.stageSourcePdf(bytes);
         staged.push({ stagingId, fileName: file.name, via });
       }
       await finishImport(staged);
@@ -205,7 +206,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
         ref={fileInput}
         type="file"
         multiple
-        accept=".pdf,.txt,.text,.md,application/pdf,text/plain"
+        accept=".pdf,.txt,.text,.md,.html,.xhtml,.htm,application/pdf,text/plain"
         hidden
         onChange={(event) => {
           const files = [...(event.currentTarget.files ?? [])];
@@ -213,7 +214,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
           void importFiles(files, 'file');
         }}
       />
-      <Trans>Drop a PDF or a plain-text file here, or choose <Button onClick={() => fileInput.current?.click()}>Import a file</Button>.</Trans>
+      <Trans>Drop a PDF, a plain-text file or a saved web page here, or choose <Button onClick={() => fileInput.current?.click()}>Import a file</Button>.</Trans>
     </div>
   );
 
@@ -289,7 +290,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
           {rows.length === 0 ? (
             sources.length === 0 ? (
               <EmptyState title={t`Nothing on the shelf yet.`}>
-                <Trans>Import a PDF or a plain-text file to keep its original file beside your project.</Trans>
+                <Trans>Import a PDF, a plain-text file or a saved web page to keep its original file beside your project.</Trans>
               </EmptyState>
             ) : (
               <EmptyState title={t`No sources match.`}>

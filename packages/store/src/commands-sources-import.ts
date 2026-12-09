@@ -41,6 +41,7 @@ interface Prepared {
   readonly bytes: Uint8Array;
   readonly sha256: string;
   readonly id: string;
+  readonly kind: StagedSource['kind'];
   readonly outcome: 'imported' | 'adopted' | 'existing';
   readonly record?: Source;
   readonly projectionText?: string;
@@ -246,7 +247,7 @@ async function writeArtifacts(fs: SourcesArtifactFs, prepared: readonly Prepared
     if (written.has(item.id)) continue;
     if (cancelled()) throw refusal('internal', 'the import was cancelled, so nothing was published', 'choose the files again when you are ready');
     try {
-      if (item.writeOriginal) await writeSourceBytes(fs, item.id, 'pdf', item.bytes);
+      if (item.writeOriginal) await writeSourceBytes(fs, item.id, SOURCE_ARTIFACT_EXTENSIONS[item.kind as keyof typeof SOURCE_ARTIFACT_EXTENSIONS] ?? 'pdf', item.bytes);
       else await fs.ensureDir('sources');
       if (item.projectionText !== undefined) await fs.writeAtomic(sourceProjectionPath(item.id), item.projectionText);
     } catch (error) {

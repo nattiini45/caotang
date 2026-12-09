@@ -639,6 +639,34 @@ test('a passage over 4,000 characters is refused with the bound named and nothin
   expect(providerPosts).toBe(0);
 });
 
+test('the shelf imports a saved web page and its reader shows the text without the scripts', async ({ page }) => {
+  // The html kind (sources-and-evidence.md §2.5): the shared XHTML walker reads the page, no script runs, no image is
+  // fetched, and the projection's blocks are what a citation addresses. The page's <title> names the source.
+  await createProject(page, 'Web Source Book');
+  await page.locator('#center-sources').click();
+  const html = '<html><head><title>Tide Notes Online</title><script>alert(1)</script></head><body><h1>Harbour study</h1><p>The first paragraph of the page.</p><p>The second paragraph, with more to say.</p><img src="https://example.com/x.png"><p>After the image.</p></body></html>';
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'page.html', mimeType: 'text/html', buffer: Buffer.from(html, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('Tide Notes Online');
+  await expect(page.locator('.source-block-list')).toContainText('The first paragraph of the page.');
+  await expect(page.locator('.source-block-list')).toContainText('After the image.');
+  await expect(page.locator('.source-block-list')).not.toContainText('alert');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('second');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('1 block');
+
+  await page.locator('.source-block-list p', { hasText: 'first paragraph' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+});
+
 test('the shelf imports a plain-text file and its reader highlights a passage', async ({ page }) => {
   // The block reader (sources-and-evidence.md §2.5): no canvas — the projection's blocks are the document, and a selection's
   // DOM offsets are the anchor's offsets.
