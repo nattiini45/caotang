@@ -88,9 +88,18 @@ An extension's text is **prompt content from a third party**. It is provenance-m
 
 The MCP master switch and the 20-server cap are unchanged.
 
-## 7. Project scope (a later slice)
+## 7. Project scope
 
-The first slice is app scope. A project may later carry `.agents/extensions/<name>/` (project-format.md §1; reserved now, and loaders ignore it today). **A project may carry an extension but never the consent:** the reviewed pin lives in app settings only, so a shared project cannot approve its own extension. An unreviewed carried extension shows a banner, "This project includes an extension you have not reviewed", and not a silent inactivity.
+The first slice is app scope. A project may carry `.agents/extensions/<name>/` — the same bundle files as a folder (§1), one folder per extension, inside the project. The folder travels with the project: a copy, an export and a `.caotang` bundle carry it, so a shared project brings the extensions it was written with.
+
+**A project may carry an extension but never the consent:** the reviewed pin lives in app settings only (§3.5), so a shared project cannot approve its own extension. The carried copy is read with the same reader and the same refusals as a picked folder (§3.2); a folder that is not a valid bundle is ignored like any unknown file, exactly as loaders ignore it today. A valid carried bundle is read on every project open, never cached across sessions, and never written back — nothing in `.agents/extensions/` is project data the app writes.
+
+A carried bundle is in exactly one of two states:
+
+- **Reviewed.** Its pin matches the pin of an installed extension of the same name in app settings. It is active — but it adds nothing to the merge, because installing is already what made it active in app scope (§3.4). The project view says nothing.
+- **Unreviewed.** No installed extension of the same name carries its pin — never installed, removed since, or a different version. The project shows a banner, "This project includes an extension you have not reviewed", naming the extension, and not a silent inactivity. The banner's action opens the same review card as a picked folder (§3.3) over the carried bytes; approving it installs the bundle in app scope, pin and all, exactly as a picked install does. A carried pin on the shipped `known-bad.json` is unreviewed with the reason named, never active.
+
+Nothing in the project can state consent, skip the card or change the pin: the folder is data, the consent is the writer's click, and a project that arrives with its extension already reviewed (the writer installed it earlier) shows no banner at all.
 
 ## 8. Claude Code plugin import (a later slice)
 
