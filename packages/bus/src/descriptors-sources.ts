@@ -28,6 +28,8 @@ export type SourceAnnotationUpdateOp = {
   readonly annotationId: string;
   readonly note?: string | null;
   readonly tags?: readonly string[] | null;
+  /** The page's address as provenance — never fetched (sources-and-evidence.md §2.6); written into `origin.url`. */
+  readonly url?: string | null;
 };
 export type SourceAnnotationDeleteOp = { readonly action: 'delete'; readonly annotationId: string };
 export type SourceAnnotationOp = SourceAnnotationCreateOp | SourceAnnotationUpdateOp | SourceAnnotationDeleteOp;
@@ -38,6 +40,8 @@ export type SourceMetaPatch = {
   readonly year?: number | null;
   readonly bibliographyKey?: string | null;
   readonly tags?: readonly string[] | null;
+  /** The address the file came from, as provenance — never fetched (sources-and-evidence.md §2.6); written into `origin.url`. */
+  readonly url?: string | null;
 };
 export type SourceSetMetaParams = { readonly sourceId: string; readonly patch: SourceMetaPatch };
 export type SourceDeleteParams = { readonly sourceId: string; readonly deleteCitations?: boolean };

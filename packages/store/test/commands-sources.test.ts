@@ -246,6 +246,31 @@ describe('source.rename and source.setMeta', () => {
     expect(h.state.sources).toEqual(before);
   });
 
+  it('sets and clears the source url as provenance inside origin', async () => {
+    const h = harness();
+    const outcome = await h.run(command('source.setMeta', {
+      sourceId: SOURCE_ID,
+      patch: { url: 'https://example.com/tide-study' },
+    }));
+    expect(outcome.result).toEqual({ sourceId: SOURCE_ID, changed: ['url'] });
+    expect(h.state.sources?.sources[0]?.origin.url).toBe('https://example.com/tide-study');
+    expect(h.state.sources?.sources[0]).not.toHaveProperty('url');
+
+    const cleared = await h.run(command('source.setMeta', { sourceId: SOURCE_ID, patch: { url: null } }));
+    expect(cleared.result).toEqual({ sourceId: SOURCE_ID, changed: ['url'] });
+    expect(h.state.sources?.sources[0]?.origin).not.toHaveProperty('url');
+    const undone = h.undo.undo(cleared.undoGroupId!);
+    expect(undone.ok).toBe(true);
+    expect(h.state.sources?.sources[0]?.origin.url).toBe('https://example.com/tide-study');
+  });
+
+  it('refuses a url that is not an http or https address and one that changes nothing', async () => {
+    const h = harness();
+    await expect(h.run(command('source.setMeta', { sourceId: SOURCE_ID, patch: { url: 'ftp://example.com/x' } }))).rejects.toThrow();
+    await expect(h.run(command('source.setMeta', { sourceId: SOURCE_ID, patch: { url: 'not an address' } }))).rejects.toThrow();
+    await expect(h.run(command('source.setMeta', { sourceId: SOURCE_ID, patch: { url: null } }))).rejects.toThrow();
+  });
+
   it('sets and clears source metadata as one undoable write', async () => {
     const h = harness();
     const before = structuredClone(h.state.sources);
