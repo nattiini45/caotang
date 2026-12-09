@@ -9,6 +9,8 @@ import {
   createEmptyManifest,
   createProjectState,
   readProject,
+  exportProjectZip,
+  importProjectZip,
   writeProject,
   type ProjectState,
 } from '../src/index.js';
@@ -84,6 +86,17 @@ describe('carried extensions in a project folder', () => {
     await fs.writeBytesAtomic('.agents/extensions/BadName/manifest.json', enc(MANIFEST));
     const read = await readProject(fs);
     expect([...read.state.carriedExtensions.keys()]).toEqual(['coverage-pack']);
+  });
+});
+
+describe('carried extensions in a bundle', () => {
+  it('ride the export and the import byte for byte', async () => {
+    const zip = await exportProjectZip(withCarried(), { now: NOW });
+    const imported = await importProjectZip(zip.bytes);
+    const loaded = await readProject(imported.fs);
+    const files = loaded.state.carriedExtensions.get('coverage-pack');
+    expect(files?.map((file) => file.path)).toEqual(['manifest.json', 'skills/coverage/SKILL.md']);
+    expect(dec(files?.[0]?.bytes)).toBe(MANIFEST);
   });
 });
 
