@@ -104,7 +104,7 @@ export {
 } from './paths.js';
 export { agentFileCommandRegistrations } from './commands-agent-files.js';
 export { runRestoreRegistrations, runRestoreSignature, type RunRestorePort, type StagedRunRestore } from './commands-run-restore.js';
-export { readRunBaseline, readRunBaselines, writeRunBaseline, type RunBaseline } from './runtime/run-baseline-store.js';
+export { readRunBaseline, readRunBaselines, rowHasRunBaseline, writeRunBaseline, type RunBaseline } from './runtime/run-baseline-store.js';
 export { createSkillStaging, type SkillStaging, type StagedSkill } from './commands-skills.js';
 export { SET_CALENDAR_COMMAND, calendarCommandRegistrations, setCalendarApply, type CalendarClock } from './commands-calendar.js';
 export { isSkillFilePath, readSkills, type ReadSkills, type SkillsNotice } from './skills-fs.js';

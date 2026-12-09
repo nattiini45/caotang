@@ -133,7 +133,7 @@ import { computeReview, emptyCoherenceFile, emptyReviewCheckpoint, planReview, p
 import { goalWatchOf, type GoalWatchView } from './goal-watch.js';
 import { createMcpTransport } from '@caotang/mcp-client';
 import { newId } from '@caotang/ids';
-import { createRunLogPort, getRevision, nodeById, readRun, readRuns, readRunBaseline, valueRetentionRoot, readAgentSessions, saveAgentSession, settleAgentSessionTurn, removeAgentSession, pruneAgentSessions, agentSessionReferences, appendGoalCheckpoint, checkpointReadable, goalRowReadable, createGoalRun, deleteGoalRun, markGoalsInterrupted, openGoalRecovery, readGoalRun, readGoalRuns, recordGoalIteration, resumeGoalRun, settleGoalRun, type AgentSessionRow, type AgentSessionTurnRef, type GoalRunRow, type SessionSummary } from '@caotang/store';
+import { createRunLogPort, getRevision, nodeById, readRun, readRuns, rowHasRunBaseline, valueRetentionRoot, readAgentSessions, saveAgentSession, settleAgentSessionTurn, removeAgentSession, pruneAgentSessions, agentSessionReferences, appendGoalCheckpoint, checkpointReadable, goalRowReadable, createGoalRun, deleteGoalRun, markGoalsInterrupted, openGoalRecovery, readGoalRun, readGoalRuns, recordGoalIteration, resumeGoalRun, settleGoalRun, type AgentSessionRow, type AgentSessionTurnRef, type GoalRunRow, type SessionSummary } from '@caotang/store';
 import { captureTextAnchor } from '@caotang/storyboard';
 
 import { registerAgent } from './agent-registry.js';
@@ -287,6 +287,11 @@ export interface InterruptedRunView {
   readonly resumable: boolean;
   /** Why it is not, or what to know before resuming, as a sentence. */
   readonly note: string | null;
+  /**
+   * The run's applied/total/spend detail has not been read yet (#588): a settled run lists from its row alone, and the
+   * event stream is read on demand for the cards in view, never serially for every retained run at load.
+   */
+  readonly detailPending?: boolean;
 }
 
 /** A message the writer typed while a turn ran. It is a future turn: it starts once the turn before it has settled. */
@@ -2070,9 +2075,17 @@ export class AgentController {
     const previous = new Map(this.state.interrupted.map((view) => [view.runId, view]));
     for (const run of rows) {
       if (run.status === 'running' || run.status === 'awaiting-approval') continue;
-      let restorable = false;
-      try { restorable = (await readRunBaseline(this.session.runtimeStore(), this.session.projectId, run.runId)) !== undefined; } catch { restorable = false; }
+      // The row already carries the restore point when one exists: the existence question is a field presence check,
+      // never a second read of the baseline body (#588). Validation stays at the restore's own boundary.
+      const restorable = rowHasRunBaseline(run);
       const fields = { createdAt: run.createdAt, feedback: previous.get(run.runId)?.feedback ?? null, status: run.status, cannotResume: run.cannotResume === true || goalOwned.has(run.runId), ...(run.outcome === undefined ? {} : { outcome: run.outcome }), restorable };
+      // A settled run is never resumed, so its detail is display-only: it lists from its row alone, and the card in view
+      // asks for the event-stream read itself (#588). An interrupted run keeps the eager read — it is the panel's offer,
+      // there is almost never more than one, and its resume answer may not wait.
+      if (run.status !== 'interrupted') {
+        views.push({ ...fields, runId: run.runId, intent: run.intent, applied: 0, total: 0, spend: null, resumable: false, note: null, detailPending: true });
+        continue;
+      }
       let summary: ReturnType<typeof summarizeRun>;
       try {
         summary = await this.summarizeLogged(run.runId);
@@ -2101,6 +2114,44 @@ export class AgentController {
     const same = JSON.stringify(views) === JSON.stringify(this.state.interrupted);
     this.move({ type: 'interrupted', runs: views });
     if (!same || this.snapshotValue.runHistoryLoad.kind !== 'ready') this.bump();
+  }
+
+  private readonly runDetailReads = new Map<string, Promise<void>>();
+
+  /**
+   * A settled run's detail, read on demand for the card in view (#588): the event stream once, memoized while in flight,
+   * merged into the run's row in the history. A read that fails is said on the card, and the run stays listed — only the
+   * writer discards it.
+   */
+  async loadRunDetail(runId: string): Promise<void> {
+    const flying = this.runDetailReads.get(runId);
+    if (flying !== undefined) return flying;
+    const read = (async (): Promise<void> => {
+      const view = this.state.interrupted.find((row) => row.runId === runId);
+      if (view === undefined || view.detailPending !== true) return;
+      let patch: Partial<InterruptedRunView>;
+      try {
+        const summary = await this.summarizeLogged(runId);
+        patch = summary === undefined
+          ? { detailPending: false, note: t`This run’s log is damaged or was written by another version of Caotang.` }
+          : {
+            detailPending: false,
+            intent: summary.intent,
+            applied: summary.applied,
+            total: summary.total,
+            spend: summary.spend === undefined ? null : { spend: summary.spend, limits: this.runLimits() },
+          };
+      } catch {
+        patch = { detailPending: false, note: t`This run’s log could not be read just now. It has not been changed; reopen the project to try again, or discard it.` };
+      }
+      const runs = this.state.interrupted.map((row) => row.runId === runId ? { ...row, ...patch } as InterruptedRunView : row);
+      this.move({ type: 'interrupted', runs });
+      this.bump();
+    })().finally(() => {
+      this.runDetailReads.delete(runId);
+    });
+    this.runDetailReads.set(runId, read);
+    return read;
   }
 
   /** A run's log read and checked against the project as it stands. Rejects when the log cannot be read. */

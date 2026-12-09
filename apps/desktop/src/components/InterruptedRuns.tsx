@@ -8,7 +8,7 @@
  */
 /* lingui-set comment="Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation." */
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { plural, select, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
@@ -60,6 +60,11 @@ function InterruptedRunCard({ agent, run, busy, onResume, history }: { agent: Ag
   const interrupted = run.status === undefined || run.status === 'interrupted';
   const action = run.pending ?? 'other';
   const sessionCount = agent.sessionReferenceCount(run.runId);
+  // A settled run lists from its row alone (#588): its card in view asks for the event-stream detail once, and shows
+  // that it is reading until the detail lands. Interrupted runs already carry their detail from the panel's offer.
+  useEffect(() => {
+    if (run.detailPending === true) void agent.loadRunDetail(run.runId);
+  }, [agent, run.detailPending, run.runId]);
   const title = run.outcome === 'stopped' ? t`Agent run stopped` : interrupted ? t`An agent run was interrupted` : run.status === 'failed' ? t`Agent run failed` : run.outcome === 'cancelled' ? t`Agent run cancelled` : t`Agent run finished`;
   return (
     <section className="plan-card is-live interrupted-run" aria-labelledby={titleId} data-testid={history ? 'run-log-card' : 'interrupted-run'} data-run-id={run.runId}>
@@ -68,7 +73,7 @@ function InterruptedRunCard({ agent, run, busy, onResume, history }: { agent: Ag
       </header>
       {run.createdAt === undefined || Number.isNaN(new Date(run.createdAt).getTime()) ? null : <p className="muted"><time dateTime={new Date(run.createdAt).toISOString()}>{dateTimeFormat(formatterLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(run.createdAt)}</time></p>}
       <p className="interrupted-run-status" role="status" aria-live="polite" data-testid="interrupted-progress">
-        “<bdi>{run.intent}</bdi>”: {progressLine(run)}
+        {run.detailPending === true ? <>“<bdi>{run.intent}</bdi>”: {t`reading the run’s details…`}</> : <>“<bdi>{run.intent}</bdi>”: {progressLine(run)}</>}
       </p>
       {run.pending === null || run.pending === undefined ? null : <p className="field-note" role="status">{select(action, { resume: 'Reading the run before resuming…', prepare: 'Saving your edits and checking the restore point…', restore: 'Restoring and saving the project…', export: 'Preparing the run log export…', discard: 'Discarding the local run log…', other: 'Working with the run log…' })}</p>}
       {run.note === null ? null : (
