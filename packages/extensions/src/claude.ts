@@ -134,7 +134,7 @@ function commandToSkillMd(name: string, text: string): { readonly markdown?: str
 export function readClaudePlugin(
   files: ReadonlyMap<string, Uint8Array>,
   options: Omit<ReadBundleOptions, 'source' | 'skipped'> = {},
-): { readonly bundle?: ExtensionBundle; readonly errors: readonly ExtensionLoadError[] } {
+): { readonly bundle?: ExtensionBundle; readonly errors: readonly ExtensionLoadError[]; readonly files?: ReadonlyMap<string, Uint8Array> } {
   const errors: ExtensionLoadError[] = [];
   const skipped: SkippedPart[] = [];
 
@@ -238,6 +238,8 @@ export function readClaudePlugin(
 
   const read = readBundle(synthesised, { ...options, source: 'claude-plugin', skipped });
   errors.push(...read.errors);
-  return { bundle: read.bundle, errors };
+  // The synthesised bytes travel with the result: the pin covers them, so they — never the plugin's original files — are
+  // what an install stages and stores (extensions.md §8).
+  return { bundle: read.bundle, errors, files: synthesised };
 }
 

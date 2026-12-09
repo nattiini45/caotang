@@ -103,6 +103,8 @@ Importing a Claude Code plugin maps **skills and commands only**. What remains i
 
 The pin covers the **synthesised** bytes, so the same plugin pins the same on every import.
 
+The writer reaches the import through the same two pickers of §3 — a zip or a folder; nothing about the pick changes. A pick holding `.claude-plugin/plugin.json` at its root reads through the synthesis; anything else reads as the bundle it is. What installs is the synthesised bundle, never the plugin's own files, because the pin re-check of §3 step 5 must re-encode to the pinned bytes. The card names the import ("This is a Claude Code plugin…"), lists every skipped part with its reason as §3 does, and the writer's approve or cancel is the same click.
+
 ## 9. Code slicing (not started)
 
 - **Slice 1** — **built**: the headless `@caotang/extensions` package (manifest, `readBundle`, pin, install-card model, known-bad) with a restricted-imports lint (no store, gateway, vault, DOM, Worker or `eval`) and vitest.
