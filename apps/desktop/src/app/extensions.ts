@@ -38,10 +38,14 @@ export function createExtensionPort(db: AppDb | null, mcp: McpApp): ExtensionSto
   const available = db?.extensions !== undefined;
   return {
     available,
-    list(): Promise<readonly StoredExtension[]> {
+    async list(): Promise<readonly StoredExtension[]> {
       // Reads answer empty where there is no store — the Settings list and the skill merge degrade to nothing installed.
-      if (!available) return Promise.resolve([]);
-      return (db as AppDb).extensions!.list<StoredExtension>();
+      if (!available) return [];
+      // The rows are ordered by install time, not by the store's key order: install order is what decides which of two
+      // extensions carrying the same skill name is offered (extensions.md §5), so the order the harness merges in must be
+      // the order the writer installed. A same-millisecond tie falls back to the name, so the order never wobbles.
+      const rows = await (db as AppDb).extensions!.list<StoredExtension>();
+      return [...rows].sort((a, b) => a.installedAt - b.installedAt || a.name.localeCompare(b.name));
     },
     put(record: StoredExtension): Promise<void> {
       // Writes never no-op: the applies refuse before they get here, and a caller that slips past them fails loud.
@@ -212,4 +216,60 @@ export function extensionSkillStates(installed: readonly StoredExtension[]): rea
     }
   }
   return states;
+}
+
+/** One skill-name collision: the loser's skill is not offered because the winner already carries a skill of that name. */
+export interface ExtensionSkillClash {
+  readonly skill: string;
+  readonly loser: string;
+  readonly winner: string;
+}
+
+/**
+ * The skill-name clashes among the installed extensions, resolved exactly the way the harness resolves them (extensions.md §5):
+ * only enabled extensions take part, in install order, and the first carrier of a name is offered while a later carrier is not.
+ * The spec's rule is that a collision is reported, never resolved silently — this is the report the Extensions list and the
+ * install card read.
+ */
+export function extensionClashes(installed: readonly StoredExtension[]): readonly ExtensionSkillClash[] {
+  const winners = new Map<string, string>();
+  const clashes: ExtensionSkillClash[] = [];
+  for (const row of installed) {
+    if (!row.enabled) continue;
+    for (const skill of row.skills) {
+      const name = skill.frontMatter.name;
+      const winner = winners.get(name);
+      if (winner === undefined) winners.set(name, row.name);
+      else if (winner !== row.name) clashes.push({ skill: name, loser: row.name, winner });
+    }
+  }
+  return clashes;
+}
+
+/**
+ * The clashes a bundle would carry if it were installed now: its skill names against the enabled extensions already installed,
+ * in the same install order the harness merges them. An update is not a clash with itself, so the row of the same name is
+ * left out before the candidate is appended — the candidate would land last in install order, behind everything already there.
+ */
+export function candidateClashes(
+  installed: readonly StoredExtension[],
+  candidate: { readonly name: string; readonly skills: readonly { readonly frontMatter: { readonly name: string } }[] },
+): readonly ExtensionSkillClash[] {
+  const others = installed.filter((row) => row.name !== candidate.name);
+  const synthetic: StoredExtension = {
+    name: candidate.name,
+    version: '0',
+    title: candidate.name,
+    description: '',
+    pin: '',
+    enabled: true,
+    permissions: [],
+    skills: candidate.skills as StoredExtension['skills'],
+    servers: [],
+    source: 'caotang',
+    skipped: [],
+    installedAt: 0,
+    texts: {},
+  };
+  return extensionClashes([...others, synthetic]).filter((clash) => clash.loser === candidate.name);
 }

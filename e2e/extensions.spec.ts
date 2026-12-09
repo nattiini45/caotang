@@ -132,3 +132,90 @@ test('a bundle that is not a bundle is refused with the reason, and nothing land
   await expect(section.getByText('No extensions are installed.')).toBeVisible();
 });
 
+/** A second bundle whose skill carries the same name as the first's — the clash fixture of extensions.md §5. */
+async function clashingZip(testInfo: { outputPath: (name: string) => string }): Promise<string> {
+  const { zipSync } = await ZIP_ENGINE.load();
+  const enc = new TextEncoder();
+  const entries: Record<string, Uint8Array> = {
+    'manifest.json': enc.encode(JSON.stringify({
+      manifestVersion: 1,
+      name: 'other-coverage',
+      version: '1.0.0',
+      title: 'Other coverage',
+      description: 'A second take on coverage.',
+      permissions: ['skills'],
+    })),
+    'skills/coverage/SKILL.md': enc.encode(SKILL_MD),
+  };
+  const path = testInfo.outputPath('other-coverage.caotang-ext');
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
+
+test('the card’s plain text never scrolls the dialog sideways, and its buttons stay inside it', async ({ page }, testInfo) => {
+  await page.goto('/');
+  const { dialog, section } = await openExtensions(page);
+  const zip = await bundleZip(testInfo, '1.0.0');
+  await section.getByTestId('extension-zip-input').setInputFiles(zip);
+  const card = dialog.getByTestId('extension-review-card');
+  await expect(card).toBeVisible();
+
+  // Every part open: the one-line 204-character manifest.json is exactly the text that must wrap inside its own pane.
+  for (const summary of await card.locator('details summary').all()) await summary.click();
+  await expect(card.locator('pre').first()).toBeVisible();
+
+  // The settings body does not scroll horizontally: a long line wraps or scrolls inside its own pane, never the dialog.
+  const body = dialog.locator('.settings-body');
+  await expect.poll(async () => body.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+
+  // The card's buttons stay inside the dialog — nothing they need is pushed out of reach.
+  const dialogBox = await dialog.boundingBox();
+  const approveBox = await card.getByTestId('extension-approve').boundingBox();
+  const cancelBox = await card.getByTestId('extension-cancel').boundingBox();
+  expect(dialogBox).not.toBeNull();
+  for (const box of [approveBox, cancelBox]) {
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(dialogBox!.x - 1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width + 1);
+  }
+  await card.getByTestId('extension-cancel').click();
+});
+
+test('a skill name two extensions carry is reported on the card and in the list, never silently resolved', async ({ page }, testInfo) => {
+  await page.goto('/');
+  const { dialog, section } = await openExtensions(page);
+
+  // The first extension installs cleanly — no clash to report yet.
+  const first = await bundleZip(testInfo, '1.0.0');
+  await section.getByTestId('extension-zip-input').setInputFiles(first);
+  const card = dialog.getByTestId('extension-review-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('extension-card-clash')).toHaveCount(0);
+  await card.getByTestId('extension-approve').click();
+  await expect(dialog.locator('[data-extension="screenplay-coverage"]')).toBeVisible();
+
+  // The second bundle carries a skill of the same name: the card says so before anything lands, naming the extension that wins.
+  const second = await clashingZip(testInfo);
+  await section.getByTestId('extension-zip-input').setInputFiles(second);
+  await expect(card).toBeVisible();
+  const cardClash = card.getByTestId('extension-card-clash');
+  await expect(cardClash).toHaveCount(1);
+  await expect(cardClash).toContainText('coverage');
+  await expect(cardClash).toContainText('Screenplay coverage');
+  await card.getByTestId('extension-approve').click();
+
+  // The list reports it on the loser, again naming the winner — never silently resolved.
+  const loserRow = dialog.locator('[data-extension="other-coverage"]');
+  await expect(loserRow).toBeVisible();
+  const listClash = loserRow.getByTestId('extension-clash');
+  await expect(listClash).toHaveCount(1);
+  await expect(listClash).toContainText('coverage');
+  await expect(listClash).toContainText('Screenplay coverage');
+  // The winner's own row carries no such notice.
+  await expect(dialog.locator('[data-extension="screenplay-coverage"]').getByTestId('extension-clash')).toHaveCount(0);
+
+  // The loser turned off takes no part: the collision cannot take effect, so there is nothing to report.
+  await loserRow.getByTestId('extension-toggle-other-coverage').click();
+  await expect(loserRow.getByTestId('extension-clash')).toHaveCount(0);
+});
+

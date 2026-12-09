@@ -18,11 +18,12 @@ import { isolate } from '@caotang/i18n';
 import { installCard, loadErrorText, readBundle, updateDiff, type ExtensionBundle } from '@caotang/extensions';
 
 import type { AppServices } from '../app/services.js';
-import { extensionCommandsOf, type ExtensionCommands } from '../app/extensions.js';
+import { candidateClashes, extensionClashes, extensionCommandsOf, type ExtensionCommands, type ExtensionSkillClash } from '../app/extensions.js';
 import { extensionFilesFromFolder, extensionFilesFromZip } from '../app/extensions-import.js';
 import type { StoredExtension } from '../app/extensions-commands.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
+import './extensions.css';
 
 export interface ExtensionsSectionProps {
   readonly services: AppServices;
@@ -33,6 +34,10 @@ type Pending = {
   readonly bundle: ExtensionBundle;
   readonly texts: ReadonlyMap<string, string>;
   readonly existing?: StoredExtension;
+  /** The skill-name clashes this bundle would carry against what is installed (extensions.md §5 — reported, never silent). */
+  readonly clashes: readonly ExtensionSkillClash[];
+  /** Installed extension name → display title, for naming the winner of a clash in the writer's words. */
+  readonly titles: ReadonlyMap<string, string>;
 };
 
 export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNode {
@@ -74,7 +79,14 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
     const texts = new Map<string, string>();
     for (const [path, bytes] of files) texts.set(path, decoder.decode(bytes));
     const rows = await commands.list();
-    setPending({ files, bundle, texts, existing: rows.find((row) => row.name === bundle.manifest.name) });
+    setPending({
+      files,
+      bundle,
+      texts,
+      existing: rows.find((row) => row.name === bundle.manifest.name),
+      clashes: candidateClashes(rows, { name: bundle.manifest.name, skills: bundle.skills }),
+      titles: new Map(rows.map((row) => [row.name, row.title])),
+    });
   };
 
   const onZip = async (file: File | undefined): Promise<void> => {
@@ -145,6 +157,11 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
     return <ReviewCard pending={pending} busy={busy} onApprove={() => void approve(commands, pending)} onCancel={() => setPending(null)} />;
   }
 
+  // The clash report of extensions.md §5: a name two enabled extensions carry is offered from the first in install order only,
+  // and the list says so — never silently.
+  const clashes = installed === null ? [] : extensionClashes(installed);
+  const titles = new Map((installed ?? []).map((row) => [row.name, row.title]));
+
   return (
     <section className="settings-section extensions" aria-labelledby="settings-extensions" data-testid="extensions-section">
       <h3 id="settings-extensions"><Trans>Extensions</Trans></h3>
@@ -198,6 +215,11 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
                 {row.author === undefined ? null : <span className="extensions-author">{t`unverified author: ${{ author: row.author }}`}</span>}
               </div>
               <p className="extensions-description">{row.description}</p>
+              {clashes.filter((clash) => clash.loser === row.name).map((clash) => (
+                <p key={clash.skill} className="extensions-clash" role="note" data-testid="extension-clash">
+                  <Trans>Its skill “{{ skill: isolate(clash.skill) }}” is not offered, because “{{ winner: isolate(titles.get(clash.winner) ?? clash.winner) }}” already carries a skill of that name.</Trans>
+                </p>
+              ))}
               <div className="project-dialog-row">
                 <label className="extensions-toggle">
                   <input
@@ -280,6 +302,11 @@ function ReviewCard({ pending, busy, onApprove, onCancel }: {
       {card.permissions.length === 0 ? null : (
         <p className="extensions-permissions"><Trans>Asks for: {{ permissions: card.permissions.join(', ') }}</Trans></p>
       )}
+      {pending.clashes.map((clash) => (
+        <p key={clash.skill} className="extensions-clash" role="note" data-testid="extension-card-clash">
+          <Trans>Its skill “{{ skill: isolate(clash.skill) }}” would not be offered: “{{ winner: isolate(pending.titles.get(clash.winner) ?? clash.winner) }}” already carries a skill of that name.</Trans>
+        </p>
+      ))}
       {card.skipped.length === 0 ? null : (
         <div className="extensions-skipped" role="note">
           {card.skipped.map((part) => (
