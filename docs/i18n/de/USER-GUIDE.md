@@ -703,6 +703,21 @@ Ein Makro ist eine Arbeit, die Sie immer wieder tun, gespeichert als Liste von S
 
 Ein Makro wird im Projekt aufbewahrt, sodass ein Projektordner und ein `.caotang`-Bundle es tragen, und ebenso eine Projektdatei, die Sie teilen. Es enthält Schritte und Werte, nie Code, und es kann nur die Werkzeuge nutzen, die der Agent hat, nie das Werkzeug eines externen Servers. Ein Makro kann höchstens 30 Schritte halten, ein Projekt höchstens 50 Makros, und eine Beschreibung höchstens 600 Zeichen, die als einfacher Text gezeigt wird. Ein Makro in einer Projektdatei, die nicht gelesen werden kann, wird beim Öffnen des Projekts ausgelassen, mit einem Hinweis.
 
+## Erweiterungen
+<!-- source: 9cef8ce9 -->
+
+Eine Erweiterung ist ein Paket von Anweisungen, das jemand anders gemacht hat — Skills und die Namen von MCP-Servern, die es vorschlägt —, das Sie einmal installieren und jedes Projekt teilt. Es ist Text, nie Software: Nichts in einem Paket läuft, in Caotang oder anderswo, und eine Installation ändert nie, was der Agent tun darf. Wählen Sie **Einstellungen**, dann **Erweiterungen**.
+
+- **Ein Paket installieren …** nimmt eine `.caotang-ext`-Datei (ein Zip), und **Einen Ordner installieren …** nimmt dieselben Dateien als Ordner. Bevor irgendetwas ankommt, zeigt die Karte alles, was das Paket sein möchte, als einfachen Text: das Manifest, die Liesmich, jede Datei jedes Skills und die vorgeschlagenen Server, genau so, wie sie sind. Die Karte nennt die Autorschaft als *nicht geprüft*, weil es keine Signatur gibt — behandeln Sie den Text als Anweisungen, die Sie gewählt haben, nie als Software, der Sie vertrauen. **Installation bestätigen** ist Ihre Entscheidung, und **Abbrechen** hinterlässt nichts.
+- **Eine Aktualisierung ist dieselbe Installation unter einem Namen, den Sie bereits haben.** Die Karte wird eine Liste dessen, was sich geändert hat — die hinzugefügten, entfernten und geänderten Dateien —, und die Version, die Sie haben, bleibt aktiv, bis Sie sie bestätigen. Eine ältere Version als die installierte wird als Rückstufung benannt, nicht verweigert; manchmal will man absichtlich zurück.
+- **An** entscheidet, ob die Skills der Erweiterung dem Agenten angeboten werden dürfen. **Entfernen** nimmt die Erweiterung aus dieser Installation — ihre Prüfsumme und ihren Zustand — und berührt nie eine Projektdatei. Ein Server, den Sie eingeschaltet oder geändert haben, bleibt, wie Sie ihn gemacht haben; das Entfernen nimmt nie einen Server, den Sie behalten haben.
+
+Die Skills eines Pakets reihen sich *nach* den eigenen Skills Ihres Projekts in die Skills des Agenten ein. Hat ein Projekt einen Skill mit demselben Namen, wird der des Projekts angeboten, und der Konflikt wird gemeldet, statt stillschweigend aufgelöst zu werden. Die Anweisungen, die der Agent aus einer Erweiterung lädt, tragen eine Notiz, woher sie stammen und dass ihre Autorschaft nicht geprüft ist, neben denselben Regeln, die die Skills eines Projekts haben: Ein Skill erteilt nie eine Freigabe, und jede Änderung, die Ihre Freigabe braucht, zeigt weiterhin ihre Karte.
+
+Ein Paket kann MCP-Server vorschlagen. Sie werden **ausgeschaltet** hinzugefügt, ohne Token und ohne Vertrauen, und nie über einen Server, den Sie bereits unter demselben Namen oder derselben Adresse haben — diese werden als übersprungen benannt. Sie schalten einen in **Einstellungen › MCP & Werkzeuge** ein, wenn Sie es wählen, mit derselben Prüfung wie ein Server, den Sie selbst hinzugefügt haben.
+
+Es gibt Grenzen, und eine Verweigerung nennt sie: Ein Paket ist höchstens 2 MB Text, höchstens 50 Skills, und höchstens 20 Erweiterungen sind installiert. Ein Paket, das etwas verlangt, das diese Version nicht unterstützt — Hooks oder Makros —, wird mit dem benannten Teil verweigert. Der Agent kann eine Erweiterung nicht installieren, einschalten oder entfernen; diese Klicks gibt es nur in den Einstellungen, und sie gehören Ihnen.
+
 ## Hooks
 <!-- source: d8496692 -->
 

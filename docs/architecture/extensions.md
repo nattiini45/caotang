@@ -1,6 +1,6 @@
 # Extension bundles — third-party skills, commands and suggested MCP servers, with no third-party code
 
-> Status: **built, in part.** The headless `@caotang/extensions` package is built (slice 1 of §9: the manifest and bundle readers, the pin, the install-card model and the known-bad list, with the restricted-imports lint). Not built: the zip/folder reading app side, the `extension.*` commands, Settings › Extensions, and every later slice — nothing in the app reads a bundle yet. The decisions in §12 bind the work when it is cut. Issue #62; the owner's decision is "C now, B deferred" (decisions.md, MCP server and client).
+> Status: **built, in part.** Slices 1 and 2 of §9 are built: the headless `@caotang/extensions` package, the three `extension.*` bus commands with their host-injected applies, the app-database slice, Settings › Extensions with the install and diff cards, the precedence merge with the clash report, and the zip/folder reading with its caps. Not built: project scope (§7), the Claude plugin import (§8), the hooks/macros permissions (they refuse as unsupported), and the shipped `known-bad.json` data file — the reader's mechanism is built and the list ships empty with a later slice. The decisions in §12 bind the work when it is cut. Issue #62; the owner's decision is "C now, B deferred" (decisions.md, MCP server and client).
 > Scope: what a writer can install from someone else without Caotang running someone else's code: the bundle format, the trust model, the install, update and remove flows, and what each part does once installed.
 > Cross-refs: skills (the unit a bundle wraps), review and pin = [extensibility.md](extensibility.md) §10 · MCP servers, `parseServerImport`, `checkServerUrl`, pins = extensibility.md §3/§4 · tool permission model, rules and hooks = [agent-harness.md](agent-harness.md) §4 · bus commands and `agentRisk` = [command-bus.md](command-bus.md) §9 · project layout = [project-format.md](project-format.md) §1 · the non-goal = [ARCHITECTURE.md](../ARCHITECTURE.md) §4.
 
@@ -99,7 +99,7 @@ Importing a Claude Code plugin maps **skills and commands only**. It drops and l
 ## 9. Code slicing (not started)
 
 - **Slice 1** — **built**: the headless `@caotang/extensions` package (manifest, `readBundle`, pin, install-card model, known-bad) with a restricted-imports lint (no store, gateway, vault, DOM, Worker or `eval`) and vitest.
-- **Slice 2:** the three bus commands, a tolerant app-settings slice, Settings › Extensions with the diff card, precedence with the clash report, and a Playwright spec that runs in CI only.
+- **Slice 2** — **built**: the three bus commands, a tolerant app-settings slice, Settings › Extensions with the diff card, precedence with the clash report, and a Playwright spec that runs in CI only.
 - **Follow-ups, each gated on its own dependency:** hooks (#59), macros (#57 phase 1), bundle rules (#52), project scope (§7), Claude plugin import (§8).
 
 ## 10. Evals (when built)

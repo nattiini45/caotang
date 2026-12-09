@@ -259,6 +259,9 @@ importers:
       '@caotang/exporter':
         specifier: workspace:*
         version: link:../../packages/exporter
+      '@caotang/extensions':
+        specifier: workspace:*
+        version: link:../../packages/extensions
       '@caotang/font-comic-lettering':
         specifier: workspace:*
         version: link:../../vendor/comic-lettering
@@ -510,6 +513,9 @@ importers:
       '@caotang/comic':
         specifier: workspace:*
         version: link:../comic
+      '@caotang/extensions':
+        specifier: workspace:*
+        version: link:../extensions
       '@caotang/i18n':
         specifier: workspace:*
         version: link:../i18n

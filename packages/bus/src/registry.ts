@@ -23,6 +23,7 @@
 import { err, ok, type CommandError, type Result } from './result.js';
 import { COMMAND_NAMES, type CommandName, type CommandRegistry } from './command.js';
 import * as descriptors from './descriptors.js';
+import * as extensionCommands from './descriptors-extensions.js';
 import * as projectDescriptors from './descriptors-project.js';
 import * as furnitureDescriptors from './descriptors-furniture.js';
 import {
@@ -158,6 +159,11 @@ export function buildRegistry(): CommandRegistry {
     'skill.write': registrationOf(skillDescriptors.skillWrite),
     'skill.delete': registrationOf(skillDescriptors.skillDelete),
     'skill.setEnabled': registrationOf(skillDescriptors.skillSetEnabled),
+    // The writer's extension three (extensions.md §4). Descriptors only, like `mcp.invoke`: an extension lives in app scope, so the
+    // host injects the applies, and no store registry carries them.
+    'extension.install': registrationOf(extensionCommands.extensionInstall),
+    'extension.setEnabled': registrationOf(extensionCommands.extensionSetEnabled),
+    'extension.remove': registrationOf(extensionCommands.extensionRemove),
     // The timeline batch (timeline.md §4.3). Descriptor only; its apply is the store's (`commands-timeline.ts`).
     'timeline.apply': registrationOf(timelineApply),
     // The calendar setting is manifest state, so only its descriptor lives here; the store attaches the apply.

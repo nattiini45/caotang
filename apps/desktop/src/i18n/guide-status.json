@@ -127,6 +127,10 @@
           "hash": "885f8d46",
           "anchor": "makros"
         },
+        "extensions": {
+          "hash": "9cef8ce9",
+          "anchor": "erweiterungen"
+        },
         "hooks": {
           "hash": "d8496692",
           "anchor": "hooks"

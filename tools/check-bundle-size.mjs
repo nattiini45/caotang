@@ -104,7 +104,12 @@ export const BUDGET = {
     // inspector's section and its reading/hashing path are lazy components, the artifact-path regex shares its prefix, and the two
     // cosmetic message edits were reverted. What is left is the irreducible cost of one command in the registry table. The first-load
     // ceiling is untouched at 1,119.0 kB gzip measured. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
-    'vendor-store': 737_000,
+    // The `extension.*` commands (#62) measure the chunk at 737.6 kB raw on the rebase onto main dee281465 (#1117), where that main measures
+    // 736.3 kB: the store package itself is unchanged, so what grows is the tree-shaken residue the new command surface references. Tried and
+    // rejected: the applies and the staging already live in the app's lazy host chunk (they never were here), and no store module of the
+    // feature remains that could move. The cap is the measurement plus about 1%, rounded up to the thousand. The first-load ceiling is
+    // untouched at 1,118.7 kB gzip measured. [bundle-raise rule 2026-12-08]
+    'vendor-store': 745_000,
     // H-11c (csl.md §14) adds the citation style a recipe names and the `citation` block a codex `source` entry carries — the recipe
     // option's validation and serializer, five new `codex.upsert` citation fields with their refusals, and the load's tolerant read of
     // the line. Measured at 733.6 kB raw (733,566 bytes) on the rebase onto main after H-3 and H-6, inside H-3's 736.0 kB cap with
