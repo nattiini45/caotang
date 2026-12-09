@@ -59,7 +59,10 @@ describe('the user guide matches what the app does', () => {
     // lifecycle.ts: adopt() keeps the folder's id unless this browser already holds it, and saveFolder refuses only a copy in the folder of
     // the book it was copied from (integrity-model `folderProjectRoute` 'original'); any other project is asked about.
     const lifecycle = read('apps/desktop/src/app/lifecycle.ts');
-    expect(lifecycle).toMatch(/if \(taken\.has\(originalId\)\)/);
+    expect(lifecycle).toMatch(/if \(taken\.has\(originalId\) \|\| \(await hasScopedRules\(originalId\)\)\)/);
+    // The second disjunct is #520: an id that already has folder-scoped allow rules on this machine is re-keyed on open, so an
+    // imported or copied project never inherits another instance's approvals — the guide says the same in Settings › Agent.
+    expect(guide).toMatch(/a project you import never inherits approvals someone else wrote/);
     expect(lifecycle).toMatch(/if \(route === 'original'\) throw new Error\(copyCannotSaveIntoFolder\(\)\)/);
     expect(read('apps/desktop/src/app/integrity-model.ts')).toMatch(/facts\.copiedFrom !== null && facts\.folderId === facts\.copiedFrom \? 'original' : 'other'/);
     expect(guide).toMatch(/A second copy of a book, opened from that book's folder, still cannot be saved into it\./);

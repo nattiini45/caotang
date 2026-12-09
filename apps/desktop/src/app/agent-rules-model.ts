@@ -79,6 +79,12 @@ const effectWord = (effect: Exclude<PermissionRule['effect'], 'allow'>): string 
 export function describeRule(rule: PermissionRule, state: Pick<ProjectState, 'manifest'> | null): { readonly text: string; readonly inert: boolean } {
   const access = rule.access ?? 'any';
   if (rule.effect === 'allow') {
+    if (rule.scope !== undefined && 'subtree' in rule.scope) {
+      // The one scoped form that approves: an app Settings allow inside one folder of one project (#520).
+      const node = state?.manifest.tree.find((candidate) => candidate.id === (rule.scope as { subtree: string }).subtree);
+      if (node === undefined) return { text: t`This allow rule names a folder this project no longer has (${{ tool: rule.tool }}), so it approves nothing`, inert: true };
+      return { text: rule.tool === '*' ? t`May skip approval in Ask mode for any native tool inside “${{ title: node.title }}”` : t`May skip approval in Ask mode for ${{ tool: rule.tool }} inside “${{ title: node.title }}”`, inert: false };
+    }
     if (rule.scope !== undefined) return { text: t`This allow rule has no effect because it names a folder or path.`, inert: true };
     if (rule.tool.startsWith('mcp__')) return { text: t`This allow rule for ${{ tool: rule.tool }} cannot approve external writes.`, inert: true };
     if (rule.access === 'read') return { text: t`This allow rule for ${{ tool: rule.tool }} has no effect because it only names read access.`, inert: true };

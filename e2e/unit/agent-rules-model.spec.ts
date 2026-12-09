@@ -53,7 +53,10 @@ test.describe('agent rules in the binder menu and Settings (agent-harness §4)',
     expect(describeRule({ effect: 'ask', tool: 'scene.draft' }, state).text).toBe('Asks you before the agent uses scene.draft');
     expect(describeRule({ effect: 'allow', tool: 'scene.draft' }, state)).toEqual({ text: 'May skip approval in Ask mode for scene.draft', inert: false });
     expect(describeRule({ effect: 'allow', tool: '*' }, null).text).toBe('May skip approval in Ask mode for any native tool');
-    expect(describeRule({ effect: 'allow', tool: '*', scope: { subtree: act } }, state).inert).toBe(true);
+    // A subtree-scoped Settings allow inside a folder the project still has is the one scoped form that approves (#520); one
+    // whose folder is gone approves nothing and says so.
+    expect(describeRule({ effect: 'allow', tool: '*', scope: { subtree: act } }, state)).toEqual({ text: 'May skip approval in Ask mode for any native tool inside “Act 1”', inert: false });
+    expect(describeRule({ effect: 'allow', tool: 'scene.draft', scope: { subtree: 'n_GONE000001' } }, state)).toEqual({ text: 'This allow rule names a folder this project no longer has (scene.draft), so it approves nothing', inert: true });
     expect(describeRule({ effect: 'allow', tool: 'mcp__server__*' }, null)).toEqual({ text: 'This allow rule for mcp__server__* cannot approve external writes.', inert: true });
     expect(describeRule({ effect: 'allow', tool: 'scene.draft', access: 'read' }, null)).toEqual({ text: 'This allow rule for scene.draft has no effect because it only names read access.', inert: true });
     expect(describeRule({ effect: 'deny', tool: 'codex.*' }, null).text).toBe('Never lets the agent use codex.*');

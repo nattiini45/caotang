@@ -11816,8 +11816,18 @@ msgstr "May skip approval in Ask mode for {tool}"
 
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
+msgid "May skip approval in Ask mode for {tool} inside “{title}”"
+msgstr "May skip approval in Ask mode for {tool} inside “{title}”"
+
+#. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
+#: apps/desktop/src/app/agent-rules-model.ts
 msgid "May skip approval in Ask mode for any native tool"
 msgstr "May skip approval in Ask mode for any native tool"
+
+#. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
+#: apps/desktop/src/app/agent-rules-model.ts
+msgid "May skip approval in Ask mode for any native tool inside “{title}”"
+msgstr "May skip approval in Ask mode for any native tool inside “{title}”"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/narrow-model.ts
@@ -21280,6 +21290,11 @@ msgstr "This allow rule for {tool} has no effect because it only names read acce
 #: apps/desktop/src/app/agent-rules-model.ts
 msgid "This allow rule has no effect because it names a folder or path."
 msgstr "This allow rule has no effect because it names a folder or path."
+
+#. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
+#: apps/desktop/src/app/agent-rules-model.ts
+msgid "This allow rule names a folder this project no longer has ({tool}), so it approves nothing"
+msgstr "This allow rule names a folder this project no longer has ({tool}), so it approves nothing"
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #: apps/desktop/src/import-preview/novelwriter-source.ts
