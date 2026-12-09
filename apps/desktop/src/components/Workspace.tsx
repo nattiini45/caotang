@@ -1365,11 +1365,14 @@ export function Workspace({
           : { projectId: session.projectId, facts: pictureFacts, ...(browserFolderPicker ? { onSaveToFolder: saveToFolder } : {}) })} />
       </LazyBoundary>
     ) : null,
-    status: message === null && !folderSaving && review.kind !== 'running' && folderWatch.changed === null && !hosted && session.carriedNotices().length === 0 ? null : (
+    // The carried banner is not part of the status slot: a toast may cover, this may not (extensions.md §7).
+    carriedBanner: session.carriedNotices().length === 0 ? null : (
+      <LazyBoundary label={t`the carried extensions`} variant="notice">
+        <CarriedExtensionNotice session={session} services={services} />
+      </LazyBoundary>
+    ),
+    status: message === null && !folderSaving && review.kind !== 'running' && folderWatch.changed === null && !hosted ? null : (
       <>
-        <LazyBoundary label={t`the carried extensions`} variant="notice">
-          <CarriedExtensionNotice session={session} services={services} />
-        </LazyBoundary>
         {review.kind === 'running' ? (
           <div className="status-line" role="status" data-testid="review-status" data-state="running">
             <span><Trans>The model review is running.</Trans></span>

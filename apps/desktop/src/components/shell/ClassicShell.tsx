@@ -245,6 +245,7 @@ export function ClassicLayout({ regions }: { regions: ShellRegions }): ReactNode
             <Trans>Sources</Trans>
           </button>
         </div>
+        {regions.carriedBanner}
         {regions.storageBanner}
         {regions.media}
         {/* Kept mounted while the corkboard is shown, so the editor keeps its undo history and its place. */}

@@ -79,12 +79,23 @@ export default function CarriedExtensionNotice({ session, services }: {
   return (
     <>
     {pending === null ? null : (
-      <Modal ref={dialog} className="carried-extension-dialog" aria-label={t`Review the carried extension`} data-testid="carried-extension-dialog">
+      <Modal
+        ref={dialog}
+        className="carried-extension-dialog"
+        aria-label={t`Review the carried extension`}
+        data-testid="carried-extension-dialog"
+        // Escape is the card's Cancel: the native cancel event would close the dialog without telling the state, and a
+        // closed dialog whose state never went null can never be opened again — Review would click into nothing.
+        onCancel={(event) => {
+          event.preventDefault();
+          setPending(null);
+        }}
+      >
         <ReviewCard pending={pending} busy={busy} origin={{ projectName: project }} onApprove={() => void approve(pending)} onCancel={() => setPending(null)} />
       </Modal>
     )}
     {notices.length === 0 ? null : (
-    <div className="status-line" role="status" data-testid="carried-extension-notice">
+    <div className="carried-banner" role="status" data-testid="carried-extension-notice">
       {notices.map((notice) => (
         <span key={notice.name}>
           {notice.kind === 'unreviewed' ? (

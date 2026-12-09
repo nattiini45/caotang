@@ -78,3 +78,49 @@ test('a carried extension the writer has not reviewed is named in the banner, re
   await expect(page.getByRole('heading', { name: 'The Carried Book', level: 1 })).toBeVisible();
   await expect(page.getByTestId('carried-extension-notice')).toHaveCount(0);
 });
+
+test('Escape closes the review card as its Cancel does, and Review opens it again', async ({ page }, testInfo) => {
+  const path = testInfo.outputPath('carried-escape.caotang');
+  await carriedBundle(path);
+  await openBundle(page, path);
+
+  const banner = page.getByTestId('carried-extension-notice');
+  await expect(banner).toBeVisible();
+  await banner.getByTestId('carried-review-screenplay-coverage').click();
+  const dialog = page.getByTestId('carried-extension-dialog');
+  await expect(dialog).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // Escape is the card's Cancel: the banner's Review opens the card again, over the same carried bytes.
+  await banner.getByTestId('carried-review-screenplay-coverage').click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('extension-review-card')).toBeVisible();
+});
+
+test('a browser-imported project keeps its carried extension through a reload, and the banner is there when it is opened again', async ({ page }, testInfo) => {
+  const path = testInfo.outputPath('carried-stored.caotang');
+  await carriedBundle(path);
+  await openBundle(page, path);
+  await expect(page.getByTestId('carried-extension-notice')).toBeVisible();
+
+  // No re-import: the stored browser project itself is opened again, and the banner must still be there (extensions.md §7).
+  await page.reload();
+  const row = page.getByRole('listitem').filter({ hasText: 'The Carried Book' });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('heading', { name: 'The Carried Book', level: 1 })).toBeVisible();
+  const banner = page.getByTestId('carried-extension-notice');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('This project includes the extension');
+
+  // The banner is in the layout, not over it: the binder's tree is fully below it, in both shells' in-flow strip.
+  const bannerBox = await banner.boundingBox();
+  const tree = page.getByRole('tree', { name: 'Binder' });
+  await expect(tree).toBeVisible();
+  const treeBox = await tree.boundingBox();
+  expect(bannerBox).not.toBeNull();
+  expect(treeBox).not.toBeNull();
+  expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(treeBox!.y + 1);
+});

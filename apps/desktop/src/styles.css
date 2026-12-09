@@ -4061,6 +4061,22 @@ label.settings-check {
   margin: 0 0 var(--space-2);
 }
 
+/* The carried-extension banner (extensions.md §7): the same in-flow strip as the storage banner, because it stays until the
+   writer reviews — a toast's overlay would cover the content for as long as it is unreviewed. */
+.carried-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+  margin: var(--space-5) 24px 0;
+  padding: 10px var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-inline-start: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-lg);
+}
+
 .activity-toolbar {
   display: flex;
   align-items: center;
