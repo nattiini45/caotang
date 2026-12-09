@@ -1117,6 +1117,28 @@ export class ProjectSession {
     return this.sourceStaging.stage({ bytes, kind: 'html', extraction });
   }
 
+  /**
+   * Stages an EPUB for the shelf (sources-and-evidence.md §2.5): the shared EPUB reader walks the spine in reading
+   * order — no script runs, no picture is fetched — and its blocks are the projection, so the block reader, the
+   * highlights and the agent's tools work as they do for any block source. The book's title names the source. A
+   * DRM-protected book is refused with the protection named; what the reader cannot parse is refused unread.
+   */
+  async stageSourceEpub(bytes: Uint8Array): Promise<string> {
+    const { readEpub } = await import('@caotang/import-epub');
+    const result = await readEpub(bytes);
+    if (!result.ok) {
+      if (result.error.kind === 'drm') throw new Error('This ebook is protected by DRM, so it cannot be read.');
+      throw new Error('The ebook could not be read.');
+    }
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(result.value.document.blocks, 'epub-1'),
+      metadata: result.value.title === '' ? {} : { title: result.value.title },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'epub', extraction });
+  }
+
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */
   discardStagedSources(ids: readonly string[]): void {
     this.sourceStaging.discard(ids);
