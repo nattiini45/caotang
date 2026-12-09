@@ -335,6 +335,9 @@ describe('wiring', () => {
     const projectionBytes = await h.fs.readBytes(`sources/${result['sourceId'] as string}.text.json`);
     const written = JSON.parse(new TextDecoder().decode(projectionBytes)) as ReadingProjection;
     expect(written.blocks?.map((block) => block.id)).toEqual(['b_1', 'b_2']);
+    // The original bytes land at the path the record's file field names — the kind's own extension, never the PDF's.
+    const original = await h.fs.readBytes(`sources/${result['sourceId'] as string}.txt`);
+    expect(new TextDecoder().decode(original)).toBe('The first paragraph.\n\nThe second paragraph.');
   });
 
   it('refuses a text staging whose projection is pages, and a pdf staging whose projection is blocks', async () => {
