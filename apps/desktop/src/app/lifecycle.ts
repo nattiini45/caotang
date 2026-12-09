@@ -33,6 +33,7 @@
  */
 
 import { t } from '@lingui/core/macro';
+import type { StoredExtension } from './extensions-commands.js';
 import type { McpReadHook, ModelHook } from '@caotang/harness';
 import { COHERENCE_FILE, serializeCoherenceFile, type CoherenceFile } from '@caotang/coherence';
 import { collatorFor, isolate } from '@caotang/i18n';
@@ -177,7 +178,7 @@ export interface SessionDefaults {
   /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). */
   readonly extensionStates?: () => readonly SkillState[];
   /** The installed extensions, for the carried notices of extensions.md §7. */
-  readonly installedExtensions?: () => readonly import('./extensions-commands.js').StoredExtension[];
+  readonly installedExtensions?: () => readonly StoredExtension[];
 }
 
 let defaults: SessionDefaults = {};

@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react';
+import type { StoredExtension } from './extensions-commands.js';
 import { RuntimeStoreNewerError } from '@caotang/store';
 
 import { runtimeStore } from './runtime.js';
@@ -25,8 +26,8 @@ function extensionStatesLazy(services: AppServices): () => readonly SkillState[]
 }
 
 /** The installed-extensions accessor of extensions.md §7, as lazy as the skill states': until the module lands, nothing is installed. */
-function installedExtensionsLazy(services: AppServices): () => readonly import('./extensions-commands.js').StoredExtension[] {
-  let impl: (() => readonly import('./extensions-commands.js').StoredExtension[]) | null = null;
+function installedExtensionsLazy(services: AppServices): () => readonly StoredExtension[] {
+  let impl: (() => readonly StoredExtension[]) | null = null;
   void import('./extensions.js').then((module) => {
     impl = () => module.extensionCommandsOf(services.db, services.mcp).mirror();
   });

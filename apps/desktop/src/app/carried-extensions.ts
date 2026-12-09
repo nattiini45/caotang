@@ -94,7 +94,7 @@ export interface CarriedNoticeView {
   readonly title: string;
   /** `unreviewed` when nothing installed carries the pin under this name; `update` when the name is installed under a different pin. */
   readonly kind: 'unreviewed' | 'update';
-  readonly bundle: import('@caotang/extensions').ExtensionBundle;
+  readonly bundle: ExtensionBundle;
 }
 
 /**
