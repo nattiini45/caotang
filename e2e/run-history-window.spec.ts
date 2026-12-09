@@ -79,3 +79,38 @@ test('a large history mounts only its first window, reads details on demand, and
     await expect(card).not.toContainText('reading the run’s details…');
   }
 });
+
+for (const shell of ['classic', 'modern'] as const) {
+  for (const input of ['mouse', 'keyboard'] as const) {
+    test(`Show older moves focus to the first newly revealed card and scrolls it into view (${shell}, ${input})`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
+      await page.addInitScript((chosen) => localStorage.setItem('caotang.interface', chosen), shell);
+      await createProject(page, `Windowed Focus Book ${shell} ${input}`);
+      // Twenty-two settled runs: the first press widens the window without exhausting it, so both the focus move and
+      // the count the note announces are testable.
+      await seedRuns(page, 22);
+      await page.reload();
+      await page.getByRole('listitem').filter({ hasText: `Windowed Focus Book ${shell} ${input}` }).getByRole('button', { name: 'Open' }).click();
+      if (shell === 'modern') await page.locator('#modern-binder-agent').click();
+      const activity = page.getByRole('tab', { name: 'Activity', exact: true });
+      await expect(activity).toBeVisible();
+      await activity.click();
+      await page.locator('summary').filter({ hasText: /^Agent run logs$/ }).click();
+
+      // The window's first ten settled rows plus the interrupted run; twelve settled rows stay hidden.
+      await expect(page.getByTestId('run-log-card')).toHaveCount(11);
+      const control = page.getByTestId('run-history-show-older');
+      await expect(control).toBeVisible();
+      // The newly revealed rows land above the control: seeded_3 is the first of them in reading order.
+      if (input === 'mouse') await control.click();
+      else {
+        await control.focus();
+        await page.keyboard.press('Enter');
+      }
+      const revealed = page.locator('[data-run-id="seeded_3"]');
+      await expect(revealed).toBeFocused();
+      await expect(revealed).toBeInViewport();
+      await expect(page.getByTestId('run-log-card')).toHaveCount(21);
+      await expect(control.locator('xpath=..')).toContainText('2 older runs retained');
+    });
+  }
+}

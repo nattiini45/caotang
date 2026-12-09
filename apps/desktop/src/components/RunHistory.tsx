@@ -90,12 +90,22 @@ function WindowedRuns({ agent, runs, busy, shown, onShowMore, onResume }: {
   // history for — plus every open run wherever it sorts: an interrupted run is never windowed away (#588).
   const visible = runs.filter((run, index) => index >= runs.length - shown || open(run));
   const hidden = runs.length - visible.length;
+  const [focusRunId, setFocusRunId] = useState<string | null>(null);
+  // Widening reveals rows above the control, mostly off-screen. The press moves focus to the first newly revealed card
+  // and scrolls it into view, so it visibly does something; the count note is a live region and announces what is left.
+  const showMore = (): void => {
+    const before = new Set(visible.map((run) => run.runId));
+    const nextVisible = runs.filter((run, index) => index >= runs.length - (shown + HISTORY_WINDOW) || open(run));
+    const target = nextVisible.find((run) => !before.has(run.runId));
+    setFocusRunId(target === undefined ? null : target.runId);
+    onShowMore();
+  };
   return (
     <>
-      <InterruptedRuns agent={agent} runs={visible} busy={busy} history onResume={onResume} />
+      <InterruptedRuns agent={agent} runs={visible} busy={busy} history onResume={onResume} focusRunId={focusRunId} />
       {hidden === 0 ? null : (
-        <p className="field-note">
-          <button type="button" className="button is-quiet" data-testid="run-history-show-older" onClick={onShowMore}>
+        <p className="field-note" aria-live="polite">
+          <button type="button" className="button is-quiet" data-testid="run-history-show-older" onClick={showMore}>
             <Trans>Show older runs</Trans>
           </button>
           {' '}{plural(hidden, { one: '# older run retained', other: '# older runs retained' })}

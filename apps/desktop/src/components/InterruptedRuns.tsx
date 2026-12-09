@@ -8,7 +8,7 @@
  */
 /* lingui-set comment="Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation." */
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { plural, select, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
@@ -25,6 +25,7 @@ export function InterruptedRuns({
   busy,
   onResume,
   history = false,
+  focusRunId = null,
 }: {
   agent: AgentController;
   runs: readonly InterruptedRunView[];
@@ -32,13 +33,15 @@ export function InterruptedRuns({
   /** Called as Resume is pressed, so the panel can open its drawer: the card the run was showing comes back there. */
   onResume: () => void;
   history?: boolean;
+  /** The run card that takes focus and scrolls into view — the first card a widening of the history window revealed (#588). */
+  focusRunId?: string | null;
 }): ReactNode {
   const visible = history ? runs : runs.filter((run) => run.status === undefined || run.status === 'interrupted');
   if (visible.length === 0) return null;
   return (
     <div className="agent-interrupted" data-testid="interrupted-runs">
       {visible.map((run) => (
-        <InterruptedRunCard key={run.runId} agent={agent} run={run} busy={busy} onResume={onResume} history={history} />
+        <InterruptedRunCard key={run.runId} agent={agent} run={run} busy={busy} onResume={onResume} history={history} focusRunId={focusRunId ?? null} />
       ))}
     </div>
   );
@@ -52,11 +55,19 @@ export function progressLine(run: InterruptedRunView): string {
   return spend === null ? `${steps}.` : t`${{ steps }}, ${spend}.`;
 }
 
-function InterruptedRunCard({ agent, run, busy, onResume, history }: { agent: AgentController; run: InterruptedRunView; busy: boolean; onResume: () => void; history: boolean }): ReactNode {
+function InterruptedRunCard({ agent, run, busy, onResume, history, focusRunId }: { agent: AgentController; run: InterruptedRunView; busy: boolean; onResume: () => void; history: boolean; focusRunId: string | null }): ReactNode {
   useLingui();
   const [prepared, setPrepared] = useState<Awaited<ReturnType<AgentController['prepareRunRestore']>>>(null);
   const [discarding, setDiscarding] = useState(false);
   const titleId = useId();
+  const sectionRef = useRef<HTMLElement>(null);
+  // A card the window's widening just revealed takes focus and scrolls into view, so the press visibly does something
+  // even when the new rows landed above the control (#588).
+  useEffect(() => {
+    if (focusRunId !== run.runId) return;
+    sectionRef.current?.scrollIntoView({ block: 'center' });
+    sectionRef.current?.focus({ preventScroll: true });
+  }, [focusRunId, run.runId]);
   const interrupted = run.status === undefined || run.status === 'interrupted';
   const action = run.pending ?? 'other';
   const sessionCount = agent.sessionReferenceCount(run.runId);
@@ -67,7 +78,7 @@ function InterruptedRunCard({ agent, run, busy, onResume, history }: { agent: Ag
   }, [agent, run.detailPending, run.runId]);
   const title = run.outcome === 'stopped' ? t`Agent run stopped` : interrupted ? t`An agent run was interrupted` : run.status === 'failed' ? t`Agent run failed` : run.outcome === 'cancelled' ? t`Agent run cancelled` : t`Agent run finished`;
   return (
-    <section className="plan-card is-live interrupted-run" aria-labelledby={titleId} data-testid={history ? 'run-log-card' : 'interrupted-run'} data-run-id={run.runId}>
+    <section ref={sectionRef} tabIndex={history ? -1 : undefined} className="plan-card is-live interrupted-run" aria-labelledby={titleId} data-testid={history ? 'run-log-card' : 'interrupted-run'} data-run-id={run.runId}>
       <header className="plan-head">
         <h3 id={titleId}>{title}</h3>
       </header>
