@@ -4,7 +4,8 @@
  * banner's card names the project it came from and says the install is for every project, which is the `origin` slot.
  */
 
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react';
+import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 
 import { installCard, updateDiff, type ExtensionBundle } from '@caotang/extensions';

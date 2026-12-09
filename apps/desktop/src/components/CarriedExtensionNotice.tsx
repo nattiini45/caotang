@@ -7,7 +7,7 @@
  */
 /* lingui-set comment="Carried-extension banner copy. Interpolated values: name, title, project." */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
@@ -19,7 +19,7 @@ import type { AppServices } from '../app/services.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
 import { ReviewCard, type Pending } from './ExtensionReviewCard.js';
-import { Modal } from './modal.js';
+import { Modal, useModalDialog } from './modal.js';
 import './extensions.css';
 
 export default function CarriedExtensionNotice({ session, services }: {
@@ -30,6 +30,8 @@ export default function CarriedExtensionNotice({ session, services }: {
   const [busy, setBusy] = useState(false);
   const [, setVersion] = useState(0);
   const report = useReport();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useModalDialog(dialog, pending !== null);
   const commands = extensionCommandsOf(services.db, services.mcp);
   const notices = session.carriedNotices();
   const project = session.state.manifest.project.name;
@@ -77,7 +79,7 @@ export default function CarriedExtensionNotice({ session, services }: {
   return (
     <>
     {pending === null ? null : (
-      <Modal className="carried-extension-dialog" aria-label={t`Review the carried extension`} data-testid="carried-extension-dialog">
+      <Modal ref={dialog} className="carried-extension-dialog" aria-label={t`Review the carried extension`} data-testid="carried-extension-dialog">
         <ReviewCard pending={pending} busy={busy} origin={{ projectName: project }} onApprove={() => void approve(pending)} onCancel={() => setPending(null)} />
       </Modal>
     )}
