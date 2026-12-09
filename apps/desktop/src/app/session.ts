@@ -1139,6 +1139,25 @@ export class ProjectSession {
     return this.sourceStaging.stage({ bytes, kind: 'epub', extraction });
   }
 
+  /**
+   * Stages an RTF file for the shelf (sources-and-evidence.md §2.5): the shared RTF reader answers its blocks — the
+   * same reader the manuscript import uses — and they are the projection, so the block reader, the highlights and the
+   * agent's tools work as they do for any block source. RTF carries no script and fetches nothing. What the reader
+   * cannot parse is refused with its reason.
+   */
+  async stageSourceRtf(bytes: Uint8Array): Promise<string> {
+    const { readRtf } = await import('@caotang/import-rtf');
+    const result = readRtf(bytes);
+    if (!result.ok) throw new Error(result.error.message);
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(result.value.document.blocks, 'rtf-1'),
+      metadata: {},
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'rtf', extraction });
+  }
+
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */
   discardStagedSources(ids: readonly string[]): void {
     this.sourceStaging.discard(ids);

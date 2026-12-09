@@ -164,9 +164,10 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
     const textFile = (name: string): boolean => /\.(?:txt|text|md)$/u.test(name.toLowerCase());
     const htmlFile = (name: string): boolean => /\.x?html?$/u.test(name.toLowerCase());
     const epubFile = (name: string): boolean => name.toLowerCase().endsWith('.epub');
+    const rtfFile = (name: string): boolean => name.toLowerCase().endsWith('.rtf');
     const pdfFile = (file: File): boolean => file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
-    if (files.length > SOURCE_LIMITS.importBatchFiles || files.some((file) => file.size > SOURCE_LIMITS.originalBytes || (!pdfFile(file) && !textFile(file.name) && !htmlFile(file.name) && !epubFile(file.name)))) {
-      report({ text: t`Choose PDF, plain-text, saved web page or ebook files, up to 20 at once and 32 MB each.`, tone: 'error' });
+    if (files.length > SOURCE_LIMITS.importBatchFiles || files.some((file) => file.size > SOURCE_LIMITS.originalBytes || (!pdfFile(file) && !textFile(file.name) && !htmlFile(file.name) && !epubFile(file.name) && !rtfFile(file.name)))) {
+      report({ text: t`Choose PDF, plain-text, saved web page, ebook or RTF files, up to 20 at once and 32 MB each.`, tone: 'error' });
       return;
     }
     const staged: StagedItem[] = [];
@@ -176,7 +177,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
         setBusy(file.name);
         const bytes = new Uint8Array(await file.arrayBuffer());
         // The extension decides the reader the bytes go through, as the writer sees it in the file's name.
-        const stagingId = htmlFile(file.name) ? await session.stageSourceHtml(bytes) : textFile(file.name) ? await session.stageSourceText(bytes) : epubFile(file.name) ? await session.stageSourceEpub(bytes) : await session.stageSourcePdf(bytes);
+        const stagingId = htmlFile(file.name) ? await session.stageSourceHtml(bytes) : textFile(file.name) ? await session.stageSourceText(bytes) : epubFile(file.name) ? await session.stageSourceEpub(bytes) : rtfFile(file.name) ? await session.stageSourceRtf(bytes) : await session.stageSourcePdf(bytes);
         staged.push({ stagingId, fileName: file.name, via });
       }
       await finishImport(staged);
@@ -207,7 +208,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
         ref={fileInput}
         type="file"
         multiple
-        accept=".pdf,.txt,.text,.md,.html,.xhtml,.htm,.epub,application/pdf,text/plain,application/epub+zip"
+        accept=".pdf,.txt,.text,.md,.html,.xhtml,.htm,.epub,.rtf,application/pdf,text/plain,application/epub+zip,application/rtf"
         hidden
         onChange={(event) => {
           const files = [...(event.currentTarget.files ?? [])];
@@ -215,7 +216,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
           void importFiles(files, 'file');
         }}
       />
-      <Trans>Drop a PDF, a plain-text file, a saved web page or an ebook here, or choose <Button onClick={() => fileInput.current?.click()}>Import a file</Button>.</Trans>
+      <Trans>Drop a PDF, a plain-text file, a saved web page, an ebook or an RTF file here, or choose <Button onClick={() => fileInput.current?.click()}>Import a file</Button>.</Trans>
     </div>
   );
 
@@ -291,7 +292,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
           {rows.length === 0 ? (
             sources.length === 0 ? (
               <EmptyState title={t`Nothing on the shelf yet.`}>
-                <Trans>Import a PDF, a plain-text file, a saved web page or an ebook to keep its original file beside your project.</Trans>
+                <Trans>Import a PDF, a plain-text file, a saved web page, an ebook or an RTF file to keep its original file beside your project.</Trans>
               </EmptyState>
             ) : (
               <EmptyState title={t`No sources match.`}>

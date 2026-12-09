@@ -697,6 +697,33 @@ test('the shelf imports an ebook and its reader shows the spine in reading order
   await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
 });
 
+test('the shelf imports an RTF file and its reader shows its paragraphs', async ({ page }) => {
+  // The rtf kind (sources-and-evidence.md §2.5): the shared RTF reader answers the blocks, and they are the projection.
+  await createProject(page, 'RTF Source Book');
+  await page.locator('#center-sources').click();
+  const rtf = '{\\rtf1\\ansi{\\fonttbl{\\f0\\fnil Helvetica;}}\\f0\\pard\\par The harbour letters began in spring.\\par Mara kept them in a tin box.\\par\\pard By winter the tin box was full.\\par}';
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'letters.rtf', mimeType: 'application/rtf', buffer: Buffer.from(rtf, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('letters');
+  const blocks = page.locator('.source-block-list');
+  await expect(blocks).toContainText('The harbour letters began in spring.');
+  await expect(blocks).toContainText('By winter the tin box was full.');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('tin box');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('2 blocks');
+
+  await page.locator('.source-block-list p', { hasText: 'began in spring' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+});
+
 test('the shelf imports a plain-text file and its reader highlights a passage', async ({ page }) => {
   // The block reader (sources-and-evidence.md §2.5): no canvas — the projection's blocks are the document, and a selection's
   // DOM offsets are the anchor's offsets.
