@@ -324,6 +324,9 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
         <div className="source-reader-counts">
           {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
           <span>{source.origin.fileName}</span>
+          {source.origin.url === undefined ? null : (
+            <a className="source-origin-link" href={source.origin.url} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`}><Trans>Open the saved address</Trans></a>
+          )}
         </div>
       </header>
       <div className="source-reader-tools">

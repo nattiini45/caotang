@@ -62,6 +62,11 @@ msgstr ""
 msgid "about {size}"
 msgstr ""
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Address"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "All sources"
@@ -108,6 +113,13 @@ msgstr ""
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "Cancel"
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Caotang keeps the file you imported; it does not open the address later."
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -264,6 +276,13 @@ msgstr ""
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Nothing on the shelf yet."
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Open the saved address"
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -455,6 +474,11 @@ msgid "Text extraction"
 msgstr ""
 
 #. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "The address the file came from, as you know it. Caotang keeps the file you imported; it does not open the address later."
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "The file for this source is not in the project."
 msgstr ""
@@ -519,6 +543,11 @@ msgstr ""
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Use a whole year from 1 to 2200, or leave Year empty."
+msgstr ""
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Use an http or https address, or leave Address empty."
 msgstr ""
 
 #. The Sources inspector. count is a number of annotations or pages.

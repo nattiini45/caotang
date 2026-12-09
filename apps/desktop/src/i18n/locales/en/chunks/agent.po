@@ -127,6 +127,11 @@ msgstr "{omitted, plural, one {# more change is not listed here. It is applied w
 msgid "{pageCount, plural, one {# page} other {# pages}} in {requestCount, plural, one {# request} other {# requests}} per read ({batches}). Up to {maxRequestCount, plural, one {# request} other {# requests}} if every batch needs single-page retries."
 msgstr "{pageCount, plural, one {# page} other {# pages}} in {requestCount, plural, one {# request} other {# requests}} per read ({batches}). Up to {maxRequestCount, plural, one {# request} other {# requests}} if every batch needs single-page retries."
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "{position} — {state}"
+msgstr "{position} — {state}"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "{restored} The conversation was rewound too."
@@ -631,11 +636,6 @@ msgstr "Citation {number}: {title}, block {block}"
 #: apps/desktop/src/components/cited-answer.tsx
 msgid "Citation {number}: {title}, page {page}"
 msgstr "Citation {number}: {title}, page {page}"
-
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "Citation {number}: {title}, page {page} — {state}"
-msgstr "Citation {number}: {title}, page {page} — {state}"
 
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.

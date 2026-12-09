@@ -640,6 +640,45 @@ test('a passage over 4,000 characters is refused with the bound named and nothin
   expect(providerPosts).toBe(0);
 });
 
+test('the inspector records the source address and the reader offers it as a link that is never fetched', async ({ page }) => {
+  // URL provenance (sources-and-evidence.md §2.6): the writer supplies the address, Caotang never opens it — the
+  // reader's header offers it as a link the writer chooses to follow, with the no-fetch line as its tooltip.
+  await createProject(page, 'Provenance Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+
+  const inspector = page.locator('.source-inspector');
+  const addressInput = inspector.getByLabel('Address');
+  await addressInput.fill('not an address');
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+  await expect.poll(() => addressInput.evaluate((node) => !(node as HTMLInputElement).checkValidity())).toBe(true);
+
+  await addressInput.fill('https://example.com/tide-study');
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+  const link = page.locator('.source-reader-head').getByRole('link', { name: 'Open the saved address' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'https://example.com/tide-study');
+  await expect.poll(() => countOf(page, 'source.setMeta')).toBe(1);
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(link).toHaveCount(0);
+});
+
+test('identical bytes dedup across kinds', async ({ page }) => {
+  // The dedup is the bytes' hash (sources-and-evidence.md §2.6): the same text as .txt and as .md is one source.
+  await createProject(page, 'Dedup Book');
+  await page.locator('#center-sources').click();
+  const text = 'The harbour tide turned at dawn.\n\nMara counted the boats in winter.';
+  const input = page.getByTestId('sources-file-input').locator('input[type="file"]');
+  await input.setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('notes');
+  await input.setInputFiles([{ name: 'notes.md', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') }]);
+  await expect(page.locator('.status-line')).toContainText('1 file was already on the shelf.');
+  const items = page.getByRole('listbox', { name: 'Sources' }).getByRole('option');
+  await expect(items).toHaveCount(1);
+});
+
 test('the shelf imports a saved web page and its reader shows the text without the scripts', async ({ page }) => {
   // The html kind (sources-and-evidence.md §2.5): the shared XHTML walker reads the page, no script runs, no image is
   // fetched, and the projection's blocks are what a citation addresses. The page's <title> names the source.

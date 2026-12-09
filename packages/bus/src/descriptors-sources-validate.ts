@@ -218,8 +218,8 @@ const sourceSetMeta: CommandDescriptor<SourceSetMetaParams> = {
     if (!found.ok) return found;
     const raw = p.value['patch'];
     if (!isRecord(raw)) return invalid('params.patch must be an object', 'pass the metadata fields to change', 'patch');
-    const extra = extraKeys(raw, ['authors', 'year', 'bibliographyKey', 'tags']);
-    if (extra.length > 0) return invalid(`a source metadata patch does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only authors, year, bibliographyKey and tags', 'patch');
+    const extra = extraKeys(raw, ['authors', 'year', 'bibliographyKey', 'tags', 'url']);
+    if (extra.length > 0) return invalid(`a source metadata patch does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only authors, year, bibliographyKey, tags and url', 'patch');
     if (Object.keys(raw).length === 0) return invalid('a source metadata patch is empty', 'pass at least one metadata field', 'patch');
     const source = found.value.source;
     const patch: Record<string, unknown> = {};
@@ -241,6 +241,12 @@ const sourceSetMeta: CommandDescriptor<SourceSetMetaParams> = {
       if (value !== null && (typeof value !== 'string' || value.trim() === '' || !SOURCE_KEY_PATTERN.test(value.trim()))) return invalid('params.patch.bibliographyKey must be a citation key or null', 'use letters, digits and _ : . # $ % & + ? < > ~ / - only, or pass null to remove it', 'bibliographyKey');
       patch['bibliographyKey'] = typeof value === 'string' ? value.trim() : null;
       if (patch['bibliographyKey'] !== source.bibliographyKey) changed.push('bibliographyKey');
+    }
+    if (raw['url'] !== undefined) {
+      const value = raw['url'];
+      if (value !== null && (typeof value !== 'string' || value.trim().length > 2000 || !/^https?:\/\//u.test(value.trim()))) return invalid('params.patch.url must be an http or https address of at most 2,000 characters, or null', 'pass the page’s address as the writer knows it, or null to remove it', 'url');
+      patch['url'] = typeof value === 'string' ? value.trim() : null;
+      if ((patch['url'] ?? null) !== (source.origin?.url ?? null)) changed.push('url');
     }
     if (raw['tags'] !== undefined) {
       const value = raw['tags'];

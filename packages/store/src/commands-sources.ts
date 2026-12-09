@@ -109,6 +109,12 @@ function patchSource(source: Source, patch: SourceSetMetaParams['patch'], stamp:
     if (value === null) delete next[key];
     else next[key] = Array.isArray(value) ? [...value] : value;
   }
+  if (patch['url'] !== undefined) {
+    const origin: Record<string, unknown> = { ...source.origin };
+    if (patch['url'] === null) delete origin['url'];
+    else origin['url'] = patch['url'];
+    next['origin'] = origin;
+  }
   return next as Source;
 }
 
@@ -143,7 +149,7 @@ export function sourceSetMetaApply(options: { clock: CommandClock }): SourceAppl
     next.sources[index] = patchSource(next.sources[index]!, params.patch, stamp);
     state.sources = next;
     compensateShelf(context, 'restore the source details', state, before);
-    const changed = (['authors', 'year', 'bibliographyKey', 'tags'] as const).filter((key) => params.patch[key] !== undefined);
+    const changed = (['authors', 'year', 'bibliographyKey', 'tags', 'url'] as const).filter((key) => params.patch[key] !== undefined);
     context.report({ affected: [], summary: context.issuedBy === 'agent' ? 'the agent’s source metadata change' : `changed source details (${changed.join(', ')})` });
     return { sourceId: params.sourceId, changed };
   };

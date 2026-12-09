@@ -452,6 +452,7 @@ export interface ValidationSnapshot {
       readonly file?: string;
       readonly sha256?: string;
       readonly text?: { readonly sha256: string };
+      readonly origin?: { readonly url?: string };
     }[];
     readonly annotations: readonly {
       readonly id: string;

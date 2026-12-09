@@ -62,6 +62,11 @@ msgstr "−"
 msgid "about {size}"
 msgstr "about {size}"
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Address"
+msgstr "Address"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "All sources"
@@ -109,6 +114,13 @@ msgstr "Block {number}"
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "Cancel"
 msgstr "Cancel"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Caotang keeps the file you imported; it does not open the address later."
+msgstr "Caotang keeps the file you imported; it does not open the address later."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -265,6 +277,13 @@ msgstr "Nothing is highlighted on this page yet."
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Nothing on the shelf yet."
 msgstr "Nothing on the shelf yet."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Open the saved address"
+msgstr "Open the saved address"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
@@ -455,6 +474,11 @@ msgid "Text extraction"
 msgstr "Text extraction"
 
 #. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "The address the file came from, as you know it. Caotang keeps the file you imported; it does not open the address later."
+msgstr "The address the file came from, as you know it. Caotang keeps the file you imported; it does not open the address later."
+
+#. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "The file for this source is not in the project."
 msgstr "The file for this source is not in the project."
@@ -520,6 +544,11 @@ msgstr "Try another title, author, year or tag."
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Use a whole year from 1 to 2200, or leave Year empty."
 msgstr "Use a whole year from 1 to 2200, or leave Year empty."
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Use an http or https address, or leave Address empty."
+msgstr "Use an http or https address, or leave Address empty."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx

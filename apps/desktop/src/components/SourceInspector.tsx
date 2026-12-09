@@ -31,6 +31,7 @@ interface SourceDetailsForm {
   readonly year: string;
   readonly bibliographyKey: string;
   readonly tags: string;
+  readonly url: string;
 }
 
 function formOf(source: Source): SourceDetailsForm {
@@ -40,6 +41,7 @@ function formOf(source: Source): SourceDetailsForm {
     year: source.year === undefined ? '' : String(source.year),
     bibliographyKey: source.bibliographyKey ?? '',
     tags: (source.tags ?? []).join(', '),
+    url: source.origin.url ?? '',
   };
 }
 
@@ -61,6 +63,7 @@ export function SourceInspector({ session, source, annotations, onGoToPassage, o
   const [busy, setBusy] = useState(false);
   const [known, setKnown] = useState(initial);
   const yearInput = useRef<HTMLInputElement | null>(null);
+  const urlInput = useRef<HTMLInputElement | null>(null);
   if (initial !== known) {
     setKnown(initial);
     setForm(initial);
@@ -74,17 +77,25 @@ export function SourceInspector({ session, source, annotations, onGoToPassage, o
   const yearInvalid = yearText !== '' && (year === null || !Number.isSafeInteger(year) || year < 1 || year > 2200);
   const yearRule = t`Use a whole year from 1 to 2200, or leave Year empty.`;
   const bibliographyKey = form.bibliographyKey.trim();
+  const url = form.url.trim();
+  const urlInvalid = url !== '' && !/^https?:\/\//u.test(url);
+  const urlRule = t`Use an http or https address, or leave Address empty.`;
   const titleChanged = title !== source.title;
   const patch: MutableSourceMetaPatch = {};
   if (!sameList(authors, source.authors ?? [])) patch['authors'] = authors.length === 0 ? null : authors;
   if ((source.year ?? null) !== year) patch['year'] = year;
   if ((source.bibliographyKey ?? '') !== bibliographyKey) patch['bibliographyKey'] = bibliographyKey === '' ? null : bibliographyKey;
   if (!sameList(tags, source.tags ?? [])) patch['tags'] = tags.length === 0 ? null : tags;
+  if ((source.origin.url ?? '') !== url) patch['url'] = url === '' ? null : url;
   const dirty = titleChanged || Object.keys(patch).length > 0;
 
   useEffect(() => {
     yearInput.current?.setCustomValidity(yearInvalid ? yearRule : '');
   }, [yearInvalid, yearRule]);
+
+  useEffect(() => {
+    urlInput.current?.setCustomValidity(urlInvalid ? urlRule : '');
+  }, [urlInvalid, urlRule]);
 
   const save = async (): Promise<void> => {
     if (!dirty || busy) return;
@@ -137,6 +148,11 @@ export function SourceInspector({ session, source, annotations, onGoToPassage, o
         <Field>
           <FieldLabel><Trans>Bibliography key</Trans></FieldLabel>
           <Input value={form.bibliographyKey} onChange={(event) => edit('bibliographyKey', event.currentTarget.value)} />
+        </Field>
+        <Field>
+          <FieldLabel><Trans>Address</Trans></FieldLabel>
+          <Input ref={urlInput} value={form.url} inputMode="url" maxLength={2000} onChange={(event) => edit('url', event.currentTarget.value)} aria-describedby="source-url-help" />
+          <p id="source-url-help" className="field-note"><Trans>The address the file came from, as you know it. Caotang keeps the file you imported; it does not open the address later.</Trans></p>
         </Field>
         <Field>
           <FieldLabel><Trans>Tags</Trans></FieldLabel>
