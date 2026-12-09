@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6307,
-      "translated": 6307,
+      "total": 6324,
+      "translated": 6324,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -58,8 +58,8 @@
     },
     "chunks/settings": {
       "de": {
-        "total": 767,
-        "translated": 767,
+        "total": 782,
+        "translated": 782,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
@@ -102,8 +102,8 @@
     },
     "messages": {
       "de": {
-        "total": 4500,
-        "translated": 4499,
+        "total": 4503,
+        "translated": 4502,
         "untranslated": 1,
         "missing": 1,
         "fuzzy": 0,

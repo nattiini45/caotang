@@ -3628,6 +3628,9 @@ export function createAgentSession(options: AgentSessionOptions): AgentSession {
         state.kind === 'shown' &&
         shown.card.approvable &&
         !remaining.some((step) => asksWriter(step, turn.id)) &&
+        // Every write step carries its own approval: the mode's or a rule's. The tool-name coverage of the policy check is not
+        // enough on its own — a scoped allow approves one call of a tool and not another of the same tool (#520).
+        writes.every((step) => policy.approves({ tools: [step.tool], external: false }) || rules.some((approved) => approved.step === step)) &&
         policy.approves({ ...facts, allowedTools: rules.map(({ step }) => step.tool) });
       if (auto) holdToBudget(turn, editable, writes);
       if (start.nested !== true) await logCard(turn, kind, editable, auto ? 'running' : 'awaiting-approval');

@@ -5,7 +5,7 @@ import {
   createAgentPorts, createAgentSession, createMemoryRunLog, createTraceStore, modePolicy, parseRunEvents, RUN_LOG_VERSION,
   type AgentSessionOptions, type PendingCard, type PlanStep, type RunEvent, type SourcedRule,
 } from '../../src/index.js';
-import { FRIEND, LANDING, makeHarness } from '../fixtures.js';
+import { CHAPTER_TWO, FRIEND, LANDING, makeHarness } from '../fixtures.js';
 import { mockGateway } from './gateway.js';
 import { prose } from './scripts.js';
 
@@ -41,9 +41,11 @@ describe('Settings-authored allow rules', () => {
     expect(r.trace.records().find((event) => event.kind === 'rule.approved')).toMatchObject({ callId: report.trace[0]!.callId, rule: ALLOW });
     expect(parseRunEvents(events).ok).toBe(true);
     expect(r.trace.toJsonl({ omitText: true })).not.toContain(ALLOW.note);
-    for (const rule of [{ ...ALLOW, source: 'project' }, { ...ALLOW, effect: 'deny' }, { ...ALLOW, scope: { subtree: FRIEND } }]) {
+    for (const rule of [{ ...ALLOW, source: 'project' }, { ...ALLOW, effect: 'deny' }, { ...ALLOW, scope: { path: 'Manuscript/**' } }]) {
       expect(parseRunEvents(events.map((event) => event.t === 'rule.approved' ? { ...event, rule } : event)).ok).toBe(false);
     }
+    // A subtree scope is the one scope form the app's storage holds (#520), so a scoped rule's record reads back.
+    expect(parseRunEvents(events.map((event) => event.t === 'rule.approved' ? { ...event, rule: { ...ALLOW, scope: { subtree: FRIEND } } } : event)).ok).toBe(true);
   });
 
   it.each(['project', 'session'] as const)('never takes approval from a %s rule', async (source) => {
@@ -121,6 +123,29 @@ describe('Settings-authored allow rules', () => {
     for (const kind of ['step.intent', 'step.applied'] as const) {
       expect(events.flatMap((event) => event.t === kind && event.tool === 'notes.replace' ? [event.callId] : [])).toEqual(approvals);
     }
+  });
+
+  it('lets a folder-scoped allow approve a write inside the folder, but never one outside or mixed (#520)', async () => {
+    const scoped: SourcedRule = { effect: 'allow', tool: 'notes.replace', source: 'app', scope: { subtree: CHAPTER_TWO }, note: 'Chapter 2 notes only' };
+    // REPLACE writes FRIEND, which Chapter 2 holds: approved without a card, logged with the exact scoped rule.
+    const inside = await rig([scoped]);
+    const report = await inside.run();
+    expect(report.status).toBe('applied');
+    expect(inside.asked).toHaveLength(0);
+    const events = (JSON.parse(inside.log.dump()) as RunEvent[][])[0]!;
+    expect(events.find((event) => event.t === 'rule.approved')).toMatchObject({ tool: 'notes.replace', rule: scoped });
+    // The same tool writing LANDING — outside the folder — is not approved by it: the card is asked as if no rule matched.
+    const outside = await rig([scoped]);
+    const miss = await outside.run([{ ...REPLACE, params: { doc: LANDING, notes: 'Not covered.' } }]);
+    expect(miss.status).not.toBe('applied');
+    expect(outside.asked).toHaveLength(1);
+    expect((JSON.parse(outside.log.dump()) as RunEvent[][])[0]!.some((event) => event.t === 'rule.approved')).toBe(false);
+    expect(outside.harness.state.manifest.tree.find((node) => node.id === LANDING)?.notes).not.toBe('Not covered.');
+    // And a mixed plan — one write inside, one outside — is not approved either: every write must be inside.
+    const mixed = await rig([scoped]);
+    const both = await mixed.run([REPLACE, { ...REPLACE, params: { doc: LANDING, notes: 'Outside.' } }]);
+    expect(both.status).not.toBe('applied');
+    expect(mixed.asked).toHaveLength(1);
   });
 
   it('requires every write in an Ask plan to be allowed and records every approved call separately', async () => {

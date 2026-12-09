@@ -11816,7 +11816,17 @@ msgstr ""
 
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
+msgid "May skip approval in Ask mode for {tool} inside “{title}”"
+msgstr ""
+
+#. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
+#: apps/desktop/src/app/agent-rules-model.ts
 msgid "May skip approval in Ask mode for any native tool"
+msgstr ""
+
+#. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
+#: apps/desktop/src/app/agent-rules-model.ts
+msgid "May skip approval in Ask mode for any native tool inside “{title}”"
 msgstr ""
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -21279,6 +21289,11 @@ msgstr ""
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
 msgid "This allow rule has no effect because it names a folder or path."
+msgstr ""
+
+#. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
+#: apps/desktop/src/app/agent-rules-model.ts
+msgid "This allow rule names a folder this project no longer has ({tool}), so it approves nothing"
 msgstr ""
 
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.

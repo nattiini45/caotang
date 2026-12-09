@@ -501,6 +501,11 @@ msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Allow inside the folder"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "Allow never overrides Plan, read-only access, a mode’s restrictions or a turn marked as untrusted. External writes and tools that change agent memory or instructions still need your approval. Rules from projects, imports, MCP servers or the agent cannot grant approval."
 msgstr ""
 
@@ -522,6 +527,11 @@ msgstr ""
 #. Private Background model hook settings.
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "An after hook can warn you, but it cannot stop or undo the tool action."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "An allow here covers one folder of this project only, and approves a call only when everything it writes stays inside. It is kept on this machine and never in the project, so a copy or an export carries none of it."
 msgstr ""
 
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
@@ -747,6 +757,16 @@ msgstr ""
 msgid "Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks."
 msgstr ""
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Change"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Change rule: {text}"
+msgstr ""
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Changed since review"
@@ -755,6 +775,11 @@ msgstr ""
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx
 msgid "Changed: {paths}"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Changed. It applies from the agent’s next call, in this project only."
 msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
@@ -845,6 +870,11 @@ msgstr ""
 msgid "choose a bundle that is a .caotang-ext zip or folder with a manifest.json"
 msgstr ""
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Choose a folder"
+msgstr ""
+
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Choose a read-only MCP tool"
@@ -858,6 +888,11 @@ msgstr ""
 #. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
 #: apps/desktop/src/app/extensions-commands.ts
 msgid "choose the bundle again"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Choose the folder the rule covers."
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
@@ -1430,6 +1465,21 @@ msgstr ""
 msgid "Filter models"
 msgstr ""
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Folder"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Folder rules of this project"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Folder the rule covers"
+msgstr ""
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Follow {role}"
@@ -1570,6 +1620,11 @@ msgstr ""
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "In MCP & tools, connect and review a server, trust it for reads, and enable a read-only tool that takes no required arguments."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "In this project’s folders"
 msgstr ""
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
@@ -1923,6 +1978,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "Name a tool, such as scene.draft, or * for every tool."
@@ -2483,6 +2539,7 @@ msgid "Removed: {paths}"
 msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
+#. Agent rules settings. Interpolated values: text is the rule's own words.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 msgid "Removed. It applies from the agent’s next call."
 msgstr ""
@@ -2693,6 +2750,11 @@ msgstr ""
 msgid "Save task roles"
 msgstr ""
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Save the change"
+msgstr ""
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Save the limits"
@@ -2732,6 +2794,11 @@ msgstr ""
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
 msgid "Saved the task roles."
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Saved. It applies from the agent’s next call, in this project only."
 msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
@@ -3583,6 +3650,11 @@ msgstr ""
 msgid "This project"
 msgstr ""
 
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "This project has no folder allows of its own."
+msgstr ""
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "This project has no local checks yet. Add a hook to check a word, a word count, a status or continuity."
@@ -3698,10 +3770,16 @@ msgid "Tokens per turn"
 msgstr ""
 
 #. Agent rules settings. Interpolated values: text is the rule's own words.
+#. Agent rules settings. Interpolated values: text is the rule's own words.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Tool"
+msgstr ""
+
+#. Agent rules settings. Interpolated values: text is the rule's own words.
+#: apps/desktop/src/components/AgentRulesSettings.tsx
+msgid "Tool the folder rule covers"
 msgstr ""
 
 #. Interpolated values: completion, count, levels, prompt, window
