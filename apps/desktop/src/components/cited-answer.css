@@ -1,10 +1,11 @@
 /* sources-and-evidence.md §5.2: the chip carries its number as text, never colour alone, and the passage card answers
    hover and focus the same way, so a keyboard writer reads what a pointer writer does. */
 .citation-chip-wrap {
-  position: relative;
   display: inline-block;
 }
 
+/* The card renders in normal flow between the answer's prose and its strip (cited-answer.tsx): an open card pushes
+   the strip down, so it can never cover the row that says what the citation is — however narrow the panel. */
 .citation-chip {
   /* Inline in prose: the browser's button font and leading would make the chip taller than the line it sits in. */
   font: inherit;
@@ -18,13 +19,10 @@
 }
 
 .citation-passage {
-  display: none;
-  position: absolute;
-  inset-inline-start: 0;
-  top: 100%;
-  z-index: 30;
+  display: block;
+  margin: var(--space-1) 0 0;
   width: max-content;
-  max-width: 32em;
+  max-width: min(32em, 100%);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -35,11 +33,6 @@
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
 }
 
-.citation-chip-wrap:hover .citation-passage,
-.citation-chip-wrap:focus-within .citation-passage {
-  display: block;
-}
-
 .citation-strip {
   margin: var(--space-2) 0 0;
   padding: 0;
@@ -47,6 +40,32 @@
   font-size: var(--text-sm);
 }
 
-.citation-strip-row {
+.citation-strip .citation-strip-row {
+  /* The row is prose — source, page and quote wrapping as one line of text — never the pill's nowrap. */
+  display: block;
+  inline-size: 100%;
+  white-space: normal;
   text-align: start;
+}
+
+/* The modern shell renders every .button as an inline-flex pill (controls-modern.css), which would scatter the
+   row's spans into flex columns; the strip row is prose — source, page and quote wrapping as one line of text. */
+:root[data-shell='modern'] .citation-strip .citation-strip-row {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+/* §5.2: the unverified state is a word in the chip itself, never colour alone; the colour only backs the word. */
+.citation-chip[data-citation-state] {
+  border-color: var(--danger);
+}
+
+.citation-nearest {
+  display: block;
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--line);
+  font-size: var(--text-sm);
 }
