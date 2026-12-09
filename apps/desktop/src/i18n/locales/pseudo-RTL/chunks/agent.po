@@ -363,6 +363,12 @@ msgstr ""
 msgid "Allow write access to the project folder, then retry the folder copy."
 msgstr ""
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "ambiguous"
+msgstr ""
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
@@ -619,6 +625,11 @@ msgstr ""
 msgid "Citation {number}: {title}, page {page}"
 msgstr ""
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Citation {number}: {title}, page {page} — {state}"
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Click again to send this text"
@@ -824,6 +835,12 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Drafted against an earlier text"
+msgstr ""
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "drifted"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -1078,6 +1095,12 @@ msgstr ""
 msgid "Messages from {serverName}, not written by you"
 msgstr ""
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "missing"
+msgstr ""
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -1130,6 +1153,12 @@ msgstr ""
 msgid "Move step {number} up"
 msgstr ""
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "moved"
+msgstr ""
+
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Moves"
@@ -1138,6 +1167,11 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Must follow"
+msgstr ""
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Nearest match in the current text:"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.

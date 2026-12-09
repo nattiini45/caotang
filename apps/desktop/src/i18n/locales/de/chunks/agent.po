@@ -363,6 +363,12 @@ msgstr "Diese Aufgabe automatisch starten lassen?"
 msgid "Allow write access to the project folder, then retry the folder copy."
 msgstr "Erlauben Sie Schreibzugriff auf den Projektordner und versuchen Sie die Ordnerkopie erneut."
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "ambiguous"
+msgstr "mehrdeutig"
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent.ts
 msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
@@ -619,6 +625,11 @@ msgstr "Wählen Sie in den Einstellungen einen Anbieter und führen Sie /context
 msgid "Citation {number}: {title}, page {page}"
 msgstr "Zitat {number}: {title}, Seite {page}"
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Citation {number}: {title}, page {page} — {state}"
+msgstr "Zitat {number}: {title}, Seite {page} — {state}"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Click again to send this text"
@@ -825,6 +836,12 @@ msgstr "Entwirf die fehlende Szene in Kapitel 4"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Drafted against an earlier text"
 msgstr "Gegen einen früheren Text entworfen"
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "drifted"
+msgstr "verändert"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
@@ -1078,6 +1095,12 @@ msgstr "Darf nichts ändern"
 msgid "Messages from {serverName}, not written by you"
 msgstr "Nachrichten von {serverName}, nicht von Ihnen geschrieben"
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "missing"
+msgstr "fehlend"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -1130,6 +1153,12 @@ msgstr "Schritt {number} nach unten verschieben"
 msgid "Move step {number} up"
 msgstr "Schritt {number} nach oben verschieben"
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "moved"
+msgstr "verschoben"
+
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Moves"
@@ -1139,6 +1168,11 @@ msgstr "Verschiebt"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Must follow"
 msgstr "Muss folgen"
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Nearest match in the current text:"
+msgstr "Nächste Stelle im jetzigen Text:"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx

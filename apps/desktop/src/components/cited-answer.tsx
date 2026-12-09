@@ -11,17 +11,20 @@
  * including one the answer never referenced, since the record exists either way.
  *
  * Nothing here reads the artifact filesystem: the passage the chip shows is the record's own quote, stored verbatim
- * when the citation was written. Re-verification against a moved projection (the `drifted` and `missing` states of
- * §5.2) is the retext ladder's slice; no mutation path moves a citation's text yet.
+ * when the citation was written. Whether the citation still verifies against the projection the shelf holds now is
+ * derived outside this file (`citation-status.ts`) and passed in as `statusOf`: a chip whose citation no longer
+ * verifies carries the state as a word and a warning glyph, never colour alone, and a drifted quote the writer asks
+ * to see is shown beside the current text's nearest match, so the difference is visible rather than asserted.
  */
 
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import './cited-answer.css';
 import { Trans } from '@lingui/react/macro';
 import { UserText } from '../i18n/UserText.js';
 import { formatCount } from '../i18n/locale.js';
+import type { CitationDisplay } from './citation-status.js';
 
 /** The citation shape a turn's report carries — the harness's CitationRecord, redeclared so the component tree needs no harness import. */
 export interface ReportCitation {
@@ -85,14 +88,26 @@ export function firstLineOf(quote: string): string {
   return (quote.split('\n', 1)[0] ?? '').replace(/\s+/gu, ' ').trim();
 }
 
-function CitationChip({ citation, number, title, onOpen }: {
+/** The citation's unverified state as the chip's word for it, or undefined when it still verifies (§5.2: the word, never colour alone). */
+export function citationStateWord(display: CitationDisplay | undefined): 'drifted' | 'missing' | 'moved' | 'ambiguous' | undefined {
+  return display === undefined || display.state === 'verified' ? undefined : display.state;
+}
+
+function CitationChip({ citation, number, title, onOpen, display, onCardShow, onCardHide }: {
   readonly citation: ReportCitation;
   readonly number: number;
   readonly title: string;
   readonly onOpen?: (citation: ReportCitation) => void;
+  readonly display?: CitationDisplay;
+  readonly onCardShow: (id: string) => void;
+  readonly onCardHide: () => void;
 }): ReactNode {
   useLingui();
-  const label = t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }}`;
+  const word = citationStateWord(display);
+  const stateText = word === 'drifted' ? t`drifted` : word === 'missing' ? t`missing` : word === 'moved' ? t`moved` : word === 'ambiguous' ? t`ambiguous` : undefined;
+  const label = stateText === undefined
+    ? t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }}`
+    : t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }} — ${{ state: stateText }}`;
   return (
     <span className="citation-chip-wrap">
       <button
@@ -100,13 +115,33 @@ function CitationChip({ citation, number, title, onOpen }: {
         className="citation-chip"
         data-testid={`citation-chip-${citation.id}`}
         aria-label={label}
+        {...(word === undefined ? {} : { 'data-citation-state': word })}
         {...(onOpen === undefined ? {} : { onClick: () => onOpen(citation) })}
+        onMouseEnter={() => onCardShow(citation.id)}
+        onMouseLeave={onCardHide}
+        onFocus={() => onCardShow(citation.id)}
+        onBlur={onCardHide}
       >
-        [{number}]
+        [{number}]{stateText === undefined ? null : <> ⚠ {stateText}</>}
       </button>
-      <span className="citation-passage" role="note">
-        <UserText value={citation.quote} />
-      </span>
+    </span>
+  );
+}
+
+function CitationPassageCard({ citation, display, onCardShow, onCardHide }: {
+  readonly citation: ReportCitation;
+  readonly display?: CitationDisplay;
+  readonly onCardShow: (id: string) => void;
+  readonly onCardHide: () => void;
+}): ReactNode {
+  return (
+    <span className="citation-passage" role="note" data-testid={`citation-passage-${citation.id}`} onMouseEnter={() => onCardShow(citation.id)} onMouseLeave={onCardHide}>
+      <UserText value={citation.quote} />
+      {display?.state !== 'drifted' || display.nearest === undefined ? null : (
+        <span className="citation-nearest">
+          <Trans>Nearest match in the current text:</Trans>{' '}<UserText value={display.nearest} />
+        </span>
+      )}
     </span>
   );
 }
@@ -116,34 +151,61 @@ function CitationChip({ citation, number, title, onOpen }: {
  * by its shelf id; an unknown id renders as the id itself, since a citation of a source no longer on the shelf is
  * still what the turn wrote. The strip is a list, one tab stop per row, and choosing a row opens the passage.
  */
-export function CitedAnswer({ text, citations, titleOf, onOpen }: {
+export function CitedAnswer({ text, citations, titleOf, onOpen, statusOf }: {
   readonly text: string;
   readonly citations: readonly ReportCitation[];
   readonly titleOf: (sourceId: string) => string;
   readonly onOpen?: (citation: ReportCitation) => void;
+  /** The citation's derived state against the projection the shelf holds now; absent until the derivation lands. */
+  readonly statusOf?: (citation: ReportCitation) => CitationDisplay | undefined;
 }): ReactNode {
   useLingui();
   const numbering = citationNumbering(text, citations);
   const segments = splitCitedAnswer(text, citations);
+  // The passage card renders in normal flow between the prose and the strip, so an open card pushes the strip
+  // down and can never cover it — wherever the chip sits in the answer. A short close delay lets the pointer
+  // travel from the chip to the card; focus moves cleanly because the card carries nothing focusable.
+  const [openCard, setOpenCard] = useState<string | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showCard = (id: string): void => {
+    clearTimeout(closeTimer.current);
+    setOpenCard(id);
+  };
+  const hideCard = (): void => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setOpenCard(null), 120);
+  };
+  const openCitation = openCard === null ? undefined : citations.find((citation) => citation.id === openCard);
   return (
     <>
-      <p className="agent-report-text">
+      <p className="agent-report-text cited-answer-text">
         {segments.map((segment, index) => segment.kind === 'text'
           ? <span key={index}>{segment.text}</span>
-          : <CitationChip key={segment.citation.id} citation={segment.citation} number={numbering.get(segment.citation.id) ?? 0} title={titleOf(segment.citation.sourceId)} onOpen={onOpen} />)}
+          : <CitationChip key={segment.citation.id} citation={segment.citation} number={numbering.get(segment.citation.id) ?? 0} title={titleOf(segment.citation.sourceId)} onOpen={onOpen} onCardShow={showCard} onCardHide={hideCard} {...(statusOf === undefined ? {} : { display: statusOf(segment.citation) })} />)}
       </p>
+      {openCitation === undefined ? null : (
+        <CitationPassageCard
+          citation={openCitation}
+          {...(statusOf === undefined ? {} : { display: statusOf(openCitation) })}
+          onCardShow={showCard}
+          onCardHide={hideCard}
+        />
+      )}
       <ol className="citation-strip" aria-label={t`Sources cited in this answer`} data-testid="citation-strip">
         {citations.map((citation) => {
           const firstLine = firstLineOf(citation.quote);
+          const word = citationStateWord(statusOf?.(citation));
           return (
             <li key={citation.id}>
               <button
                 type="button"
                 className="button is-quiet citation-strip-row"
                 data-testid={`citation-strip-${citation.id}`}
+                {...(word === undefined ? {} : { 'data-citation-state': word })}
                 {...(onOpen === undefined ? {} : { onClick: () => onOpen(citation) })}
               >
                 [{numbering.get(citation.id) ?? 0}] <UserText value={titleOf(citation.sourceId)} /> · {t`page ${{ page: formatCount(citation.page) }}`}{firstLine === '' ? null : <> · <UserText value={`“${firstLine.length > 60 ? `${firstLine.slice(0, 59)}…` : firstLine}”`} /></>}
+                {word === undefined ? null : <> · ⚠ {word === 'drifted' ? t`drifted` : word === 'missing' ? t`missing` : word === 'moved' ? t`moved` : t`ambiguous`}</>}
               </button>
             </li>
           );
