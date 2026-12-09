@@ -50,6 +50,7 @@ import { backfillProjectIdentity } from './project-identity.js';
 import { joinWords } from './folder-digests.js';
 import { readAgentFiles } from './agent-files-fs.js';
 import { readSkills } from './skills-fs.js';
+import { readCarried } from './carried-extensions-fs.js';
 import { createProjectState, rebuildDerived, type DocumentRecord, type ProjectState } from './state.js';
 import { isIdWithPrefix, newId } from '@caotang/ids';
 
@@ -532,6 +533,7 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
   const orphanCodex = await importOrphanCodex(fs, state, notices, encodingIssues);
   dropDanglingCodexIds(state, notices);
   await importSkills(fs, state, notices);
+  await importCarried(fs, state, notices);
   await importAgentFiles(fs, state, notices, encodingIssues);
   if (await fs.exists('sources.json')) {
     await (await import('./project-source-shelf.js')).readProjectSourceShelf(fs, state, notices);
@@ -545,6 +547,22 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
   rebuildDerived(state, { now: options.now });
 
   return { state, report, notices, orphans: report.orphans, orphanCodex, encodingIssues };
+}
+
+/**
+ * Reads the project's carried extensions into the state (carried-extensions-fs.ts, extensions.md §7). A folder over the caps is named in
+ * a notice and left on disk, and the state does not hold it, so a save neither rewrites nor removes it.
+ */
+export async function importCarried(fs: ArtifactFs, state: ProjectState, notices: LoadNotice[]): Promise<void> {
+  const read = await readCarried(fs);
+  for (const [name, files] of read.extensions) state.carriedExtensions.set(name, files);
+  for (const notice of read.notices) {
+    notices.push({
+      path: notice.path,
+      message: notice.message,
+      ...(notice.say === undefined ? {} : { say: notice.say }),
+    });
+  }
 }
 
 /**

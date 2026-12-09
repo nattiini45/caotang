@@ -169,6 +169,12 @@ export interface ShellRegions {
   readonly agentWindow: ReactNode;
   /** The browser storage banner or a picture-aware storage notice, or `null`. */
   readonly storageBanner: ReactNode;
+  /**
+   * The carried-extension banner (extensions.md §7), or `null`. Unlike the status line it is not a toast: it stays until the
+   * writer has reviewed what the project carries, so it takes its own space in the layout and pushes content down rather than
+   * covering it.
+   */
+  readonly carriedBanner: ReactNode;
   /** The status line, or `null` when there is no message. */
   readonly status: ReactNode;
   readonly saveState: ReactNode;

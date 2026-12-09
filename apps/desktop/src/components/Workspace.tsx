@@ -85,6 +85,13 @@ import { LazyBoundary, lazyView } from './lazy-view.js';
  */
 const HostedSaveNotice = lazyView(() => import('./HostedSaveNotice.js'));
 const BrowserNotices = lazyView(() => import('./BrowserStorageBanner.js'));
+const CarriedExtensionNotice = lazyView(async () => {
+  const module = await import('./CarriedExtensionNotice.js');
+  // The notice shares the Settings dialogue's catalogue (its review card is the install card), in place before it draws.
+  const { settingsCatalogueReady } = await import('./settings-catalogue.js');
+  await settingsCatalogueReady;
+  return module;
+});
 import type { TimelineFocusRequest } from '../app/timeline-model.js';
 import { clearTray, pendingRows } from '../app/timeline-tray.js';
 import { EditorPane, type RevealRequest } from './EditorPane.js';
@@ -1358,6 +1365,12 @@ export function Workspace({
           : { projectId: session.projectId, facts: pictureFacts, ...(browserFolderPicker ? { onSaveToFolder: saveToFolder } : {}) })} />
       </LazyBoundary>
     ) : null,
+    // The carried banner is not part of the status slot: a toast may cover, this may not (extensions.md §7).
+    carriedBanner: session.carriedNotices().length === 0 ? null : (
+      <LazyBoundary label={t`the carried extensions`} variant="notice">
+        <CarriedExtensionNotice session={session} services={services} />
+      </LazyBoundary>
+    ),
     status: message === null && !folderSaving && review.kind !== 'running' && folderWatch.changed === null && !hosted ? null : (
       <>
         {review.kind === 'running' ? (

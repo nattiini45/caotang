@@ -14,3 +14,4 @@ export { bundlePin, readBundle, type ReadBundleOptions } from './bundle.js';
 export { readClaudePlugin } from './claude.js';
 export { installCard, updateDiff, type CardPart, type InstallCardView, type UpdateDiff } from './card.js';
 export { knownBadMatch, type KnownBadEntry } from './known-bad.js';
+export { CARRIED_ROOT, carriedGroups } from './carried.js';

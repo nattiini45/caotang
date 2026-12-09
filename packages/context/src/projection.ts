@@ -206,6 +206,7 @@ function projectState(task: AgentTask, state: ProjectState, hidden: ReadonlySet<
     declinedDocFiles: new Set(),
     declinedText: new Map(),
     skills: new Map(),
+    carriedExtensions: new Map(),
     removedSkillFiles: new Set(),
     agentFiles: projectAgentFiles(state),
     removedAgentFiles: new Set(),
