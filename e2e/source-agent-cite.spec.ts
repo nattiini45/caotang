@@ -120,6 +120,9 @@ test('the answer carries its citation as a numbered chip that opens the passage 
   // Activating the chip opens the shelf's reader at the passage's page.
   await turn.getByTestId('citation-chip-c_1').click();
   await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.', { timeout: 15000 });
+  // §5.2: the passage is highlighted where it sits in the page, and focus lands in the page.
+  await expect(page.locator('.source-text-layer [data-focus-passage]').first()).toBeVisible();
+  await expect(page.locator('.source-text-layer')).toBeFocused();
   // The chips survive a reload through the presentation round-trip: the current session's conversation is open
   // again once the project is, without touching the sessions list.
   await page.reload();
