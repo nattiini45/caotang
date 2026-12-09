@@ -23,7 +23,7 @@ import { explain } from './actions.js';
 import { lazyView } from './lazy-view.js';
 import { EmptyState, useReport, useSession } from './shared.js';
 import { countAnnotations, countPages, errorText, importOutcomeText, metadataLine, pageCount } from './source-shelf-format.js';
-import { importedSourceRows, readableProjection, searchProjectionPages, sourceShelfRows, type ShelfPassageHit, type SourceShelfFilter } from './source-shelf-model.js';
+import { importedSourceRows, readableProjection, searchProjectionBlocks, searchProjectionPages, sourceShelfRows, type ShelfPassageHit, type SourceShelfFilter } from './source-shelf-model.js';
 import type { SourcePassageRequest } from './SourceReader.js';
 
 import './source-shelf.css';
@@ -41,6 +41,7 @@ interface StagedItem {
 export { sourcesCatalogueReady } from './source-shelf-catalogue.js';
 
 const SourceReader = lazyView(async () => ({ default: (await import('./SourceReader.js')).SourceReader }));
+const SourceBlockReader = lazyView(async () => ({ default: (await import('./SourceBlockReader.js')).SourceBlockReader }));
 const SourceInspector = lazyView(async () => ({ default: (await import('./SourceInspector.js')).SourceInspector }));
 
 export interface SourceShelfProps {
@@ -74,9 +75,14 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
   const selected = sources.find((source) => source.id === selectedId) ?? rows[0]?.source;
   const selectedAnnotations = selected === undefined ? [] : annotations.filter((annotation) => annotation.sourceId === selected.id);
   const goToPassage = (annotation: SourceAnnotation): void => {
-    if (!('page' in annotation.anchor.address) || selected === undefined) return;
-    passageSerial.current += 1;
-    setPassageRequest({ serial: passageSerial.current, sourceId: selected.id, page: annotation.anchor.address.page + 1 });
+    if (selected === undefined) return;
+    if ('page' in annotation.anchor.address) {
+      passageSerial.current += 1;
+      setPassageRequest({ serial: passageSerial.current, sourceId: selected.id, page: annotation.anchor.address.page + 1 });
+    } else {
+      passageSerial.current += 1;
+      setPassageRequest({ serial: passageSerial.current, sourceId: selected.id, block: annotation.anchor.address.block });
+    }
   };
   // A citation chip's target arrives from outside the shelf: answer it during render (react.dev's
   // adjust-state-when-props-change pattern, the reader's own answer to a passage request), selecting the source so
@@ -95,7 +101,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
   const [passageHits, setPassageHits] = useState<readonly ShelfPassageHit[] | null>(null);
   const [passageTotal, setPassageTotal] = useState(0);
   const [searchingPassages, setSearchingPassages] = useState(false);
-  const projectionCache = useRef(new Map<string, readonly { readonly lines: readonly string[] }[]>());
+  const projectionCache = useRef(new Map<string, { readonly pages?: readonly { readonly lines: readonly string[] }[]; readonly blocks?: readonly { readonly id: string; readonly lines: readonly string[] }[] }>());
   const searchSources = async (): Promise<void> => {
     const wanted = passageQuery.trim();
     if (wanted === '' || searchingPassages) return;
@@ -105,18 +111,20 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
       for (const source of sources) {
         if (source.text === undefined || source.file === undefined) continue;
         const key = `${source.id}:${source.text.sha256}`;
-        let pages = projectionCache.current.get(key);
-        if (pages === undefined) {
+        let projection = projectionCache.current.get(key);
+        if (projection === undefined) {
           const bytes = await readSourceFile(session.runtimeStore(), session.projectId, sourceProjectionArtifactPath(source));
           if (bytes === undefined) continue;
           try {
-            pages = readableProjection(JSON.parse(new TextDecoder().decode(bytes)))?.pages ?? [];
-            projectionCache.current.set(key, pages);
+            const parsed = readableProjection(JSON.parse(new TextDecoder().decode(bytes)));
+            projection = { pages: parsed?.pages ?? [], blocks: parsed?.blocks ?? [] };
+            projectionCache.current.set(key, projection);
           } catch {
             continue;
           }
         }
-        hits.push(...searchProjectionPages(source.id, pages, wanted));
+        hits.push(...searchProjectionPages(source.id, projection.pages ?? [], wanted));
+        hits.push(...searchProjectionBlocks(source.id, projection.blocks ?? [], wanted));
       }
       setPassageTotal(hits.length);
       setPassageHits(hits.slice(0, 100));
@@ -130,7 +138,8 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
     if (!sources.some((source) => source.id === hit.sourceId)) return;
     setSelectedId(hit.sourceId);
     passageSerial.current += 1;
-    setPassageRequest({ serial: passageSerial.current, sourceId: hit.sourceId, page: hit.page + 1 });
+    if ('page' in hit.address) setPassageRequest({ serial: passageSerial.current, sourceId: hit.sourceId, page: hit.address.page + 1 });
+    else setPassageRequest({ serial: passageSerial.current, sourceId: hit.sourceId, block: hit.address.block });
   };
   const filterTags = useMemo(() => [...new Set(sources.flatMap((source) => source.tags ?? []))].sort((left, right) => left.localeCompare(right)), [sources]);
   const filterValue = filter.kind === 'tag' ? `tag:${filter.tag}` : filter.kind;
@@ -151,8 +160,10 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
 
   const importFiles = useCallback(async (files: readonly File[], via: Via): Promise<void> => {
     if (files.length === 0 || busy !== null) return;
-    if (files.length > SOURCE_LIMITS.importBatchFiles || files.some((file) => file.size > SOURCE_LIMITS.originalBytes || (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf'))) {
-      report({ text: t`Choose PDF files, up to 20 at once and 32 MB each.`, tone: 'error' });
+    const textFile = (name: string): boolean => /\.(?:txt|text|md)$/u.test(name.toLowerCase());
+    const pdfFile = (file: File): boolean => file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+    if (files.length > SOURCE_LIMITS.importBatchFiles || files.some((file) => file.size > SOURCE_LIMITS.originalBytes || (!pdfFile(file) && !textFile(file.name)))) {
+      report({ text: t`Choose PDF or plain-text files, up to 20 at once and 32 MB each.`, tone: 'error' });
       return;
     }
     const staged: StagedItem[] = [];
@@ -161,7 +172,9 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
       for (const file of files) {
         setBusy(file.name);
         const bytes = new Uint8Array(await file.arrayBuffer());
-        staged.push({ stagingId: await session.stageSourcePdf(bytes), fileName: file.name, via });
+        // The extension decides the reader the bytes go through, as the writer sees it in the file's name.
+        const stagingId = textFile(file.name) ? await session.stageSourceText(bytes) : await session.stageSourcePdf(bytes);
+        staged.push({ stagingId, fileName: file.name, via });
       }
       await finishImport(staged);
     } catch (error) {
@@ -191,7 +204,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
         ref={fileInput}
         type="file"
         multiple
-        accept=".pdf,application/pdf"
+        accept=".pdf,.txt,.text,.md,application/pdf,text/plain"
         hidden
         onChange={(event) => {
           const files = [...(event.currentTarget.files ?? [])];
@@ -199,7 +212,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
           void importFiles(files, 'file');
         }}
       />
-      <Trans>Drop a PDF here, or choose <Button onClick={() => fileInput.current?.click()}>Import a PDF</Button>.</Trans>
+      <Trans>Drop a PDF or a plain-text file here, or choose <Button onClick={() => fileInput.current?.click()}>Import a file</Button>.</Trans>
     </div>
   );
 
@@ -263,9 +276,9 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
                 {passageHits.map((hit, index) => {
                   const hitSource = sources.find((source) => source.id === hit.sourceId);
                   return (
-                    <ListboxItem key={`${hit.sourceId}:${hit.page}:${index}`} value={String(index)} className="source-passage-hit">
+                    <ListboxItem key={`${hit.sourceId}:${index}`} value={String(index)} className="source-passage-hit">
                       <span className="source-row-title">{hitSource?.title ?? hit.sourceId}</span>
-                      <span className="source-row-meta">{t`Page ${{ number: hit.page + 1 }}`} — {hit.snippet}</span>
+                      <span className="source-row-meta">{'page' in hit.address ? t`Page ${{ number: hit.address.page + 1 }}` : t`Block ${{ number: hit.address.block.replace(/^b_/u, '') }}`} — {hit.snippet}</span>
                     </ListboxItem>
                   );
                 })}
@@ -275,7 +288,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
           {rows.length === 0 ? (
             sources.length === 0 ? (
               <EmptyState title={t`Nothing on the shelf yet.`}>
-                <Trans>Import a PDF to keep its original file beside your project.</Trans>
+                <Trans>Import a PDF or a plain-text file to keep its original file beside your project.</Trans>
               </EmptyState>
             ) : (
               <EmptyState title={t`No sources match.`}>
@@ -307,7 +320,11 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
         {selected === undefined ? (
           <div className="source-reader-pane source-reader-empty" />
         ) : (
-          <SourceReader key={selected.id} session={session} source={selected} annotations={selectedAnnotations} passageRequest={passageRequest ?? undefined} onDiscussPassage={onDiscussPassage} />
+          selected.kind === 'pdf' ? (
+            <SourceReader key={selected.id} session={session} source={selected} annotations={selectedAnnotations} passageRequest={passageRequest ?? undefined} onDiscussPassage={onDiscussPassage} />
+          ) : (
+            <SourceBlockReader key={selected.id} session={session} source={selected} annotations={selectedAnnotations} passageRequest={passageRequest ?? undefined} onDiscussPassage={onDiscussPassage} />
+          )
         )}
         {selected === undefined ? null : <SourceInspector session={session} source={selected} annotations={selectedAnnotations} onGoToPassage={goToPassage} onDiscussPassage={onDiscussPassage} />}
       </div>

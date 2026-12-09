@@ -638,3 +638,47 @@ test('a passage over 4,000 characters is refused with the bound named and nothin
   await expect(page.locator('.agent-turn')).toHaveCount(0);
   expect(providerPosts).toBe(0);
 });
+
+test('the shelf imports a plain-text file and its reader highlights a passage', async ({ page }) => {
+  // The block reader (sources-and-evidence.md §2.5): no canvas — the projection's blocks are the document, and a selection's
+  // DOM offsets are the anchor's offsets.
+  await createProject(page, 'Text Source Book');
+  await page.locator('#center-sources').click();
+  const text = 'A Study of Notes\n\nThe first paragraph of the study.\n\nThe second paragraph, with more to say.\n';
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('notes');
+  await expect(page.locator('.source-block-list')).toContainText('The first paragraph of the study.');
+  await expect(page.locator('.source-block-list')).toContainText('The second paragraph, with more to say.');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('second');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('1 block');
+
+  await page.locator('.source-block-list p', { hasText: 'first paragraph' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+  await page.locator('.source-block-list').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  const highlightItem = page.getByRole('menuitem', { name: 'Highlight' });
+  await expect(highlightItem).toBeVisible();
+  await highlightItem.click();
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first paragraph of the study.');
+  await expect(page.locator('.source-block-list mark')).toContainText('The first paragraph of the study.');
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('1 annotation');
+
+  // Find in all sources searches a block projection too, and the hit opens the reader at its block.
+  await page.getByLabel('Find in all sources').fill('more to say');
+  await page.getByLabel('Find in all sources').press('Enter');
+  const hits = page.getByRole('listbox', { name: 'Passages in all sources' });
+  await expect(hits).toContainText('The second paragraph, with more to say.');
+  await expect(hits).toContainText('Block');
+  await hits.getByRole('option').first().click();
+  await expect(page.locator('.source-block-list')).toContainText('The second paragraph, with more to say.');
+});

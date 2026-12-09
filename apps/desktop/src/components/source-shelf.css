@@ -411,3 +411,34 @@
 .source-passage-menu [role='menuitem'][data-disabled] {
   opacity: 0.55;
 }
+
+/* The block reader (sources-and-evidence.md §2.5): one reading column, the projection's text as the writer's document. */
+.source-block-scroll {
+  overflow-y: auto;
+  min-height: 12rem;
+}
+
+.source-block-list {
+  display: block;
+  padding: 1rem;
+  outline: none;
+}
+
+.source-block-list > div {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.source-block-list p {
+  margin-block: 0 0.75rem;
+  white-space: pre-wrap;
+}
+
+.source-block-list h4 {
+  margin-block: 1rem 0.5rem;
+}
+
+.source-block-list mark {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 2px;
+}

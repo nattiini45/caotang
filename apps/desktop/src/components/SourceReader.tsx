@@ -43,16 +43,15 @@ function projectionPath(source: Source): string | undefined {
   return sourceProjectionArtifactPath(source);
 }
 
-export interface SourcePassageRequest {
+export type SourcePassageRequest = {
   readonly serial: number;
   readonly sourceId: string;
-  readonly page: number;
-  /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2). */
+  /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2); page requests only. */
   readonly span?: { readonly from: number; readonly to: number };
 
   /** The manuscript citation lookup landed here because the page carries no annotation (sources-and-evidence.md §5.6). */
   readonly emptyNote?: boolean;
-}
+} & ({ readonly page: number } | { readonly block: string });
 
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
   useLingui();
@@ -63,7 +62,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
   // A remount for another source opens on the passage the shelf asked for, if the request names this source;
   // a mounted reader answers later requests through the adjust-during-render below.
-  const [page, setPage] = useState(() => passageRequest?.sourceId === source.id ? passageRequest.page : 1);
+  const [page, setPage] = useState(() => passageRequest?.sourceId === source.id && 'page' in passageRequest ? passageRequest.page : 1);
   const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(true);
   const [find, setFind] = useState('');
@@ -230,7 +229,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const [seenPassageRequest, setSeenPassageRequest] = useState(passageRequest);
   if (passageRequest !== seenPassageRequest) {
     setSeenPassageRequest(passageRequest);
-    if (passageRequest?.sourceId === source.id) {
+    if (passageRequest?.sourceId === source.id && 'page' in passageRequest) {
       setPassage(null);
       setPassageMenuOpen(false);
       setFocusSpan(passageRequest.span === undefined ? null : { page: passageRequest.page, span: passageRequest.span });

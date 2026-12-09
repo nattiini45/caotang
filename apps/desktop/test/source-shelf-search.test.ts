@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { searchProjectionPages } from '../src/components/source-shelf-model.js';
+import { searchProjectionBlocks, searchProjectionPages } from '../src/components/source-shelf-model.js';
 
 const pages = [
   { lines: ['Shared passage on every page.', 'A second line.'] },
@@ -14,8 +14,8 @@ describe('searchProjectionPages', () => {
   it('returns one hit per matching page with the matching line as its snippet', () => {
     const hits = searchProjectionPages('s_XXXXXXXXXX', pages, 'shared passage');
     expect(hits).toEqual([
-      { sourceId: 's_XXXXXXXXXX', page: 0, snippet: 'Shared passage on every page.' },
-      { sourceId: 's_XXXXXXXXXX', page: 1, snippet: 'Shared passage on every page.' },
+      { sourceId: 's_XXXXXXXXXX', address: { page: 0 }, snippet: 'Shared passage on every page.' },
+      { sourceId: 's_XXXXXXXXXX', address: { page: 1 }, snippet: 'Shared passage on every page.' },
     ]);
   });
 
@@ -26,5 +26,24 @@ describe('searchProjectionPages', () => {
   it('returns no hits for a blank query or no match', () => {
     expect(searchProjectionPages('s_XXXXXXXXXX', pages, '')).toEqual([]);
     expect(searchProjectionPages('s_XXXXXXXXXX', pages, 'nowhere')).toEqual([]);
+  });
+});
+
+describe('searchProjectionBlocks', () => {
+  const blocks = [
+    { id: 'b_1', lines: ['The first paragraph of the study.'] },
+    { id: 'b_2', lines: ['The second paragraph, with more to say.'] },
+  ];
+
+  it('returns one hit per matching block addressed by the block id', () => {
+    expect(searchProjectionBlocks('s_XXXXXXXXXX', blocks, 'paragraph')).toEqual([
+      { sourceId: 's_XXXXXXXXXX', address: { block: 'b_1' }, snippet: 'The first paragraph of the study.' },
+      { sourceId: 's_XXXXXXXXXX', address: { block: 'b_2' }, snippet: 'The second paragraph, with more to say.' },
+    ]);
+  });
+
+  it('returns no hits for a blank query or no match', () => {
+    expect(searchProjectionBlocks('s_XXXXXXXXXX', blocks, '')).toEqual([]);
+    expect(searchProjectionBlocks('s_XXXXXXXXXX', blocks, 'nowhere')).toEqual([]);
   });
 });

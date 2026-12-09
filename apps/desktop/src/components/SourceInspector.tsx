@@ -165,11 +165,13 @@ export function SourceInspector({ session, source, annotations, onGoToPassage, o
                 <blockquote>{annotation.anchor.exact}</blockquote>
                 <div className="source-annotation-meta">
                   {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
+                  {'block' in annotation.anchor.address ? <span>{t`Block ${{ number: annotation.anchor.address.block.replace(/^b_/u, '') }}`}</span> : null}
                   <Button onClick={() => onGoToPassage(annotation)}><Trans>Go to passage</Trans></Button>
-                  {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
+                  {onDiscussPassage === undefined ? null : (
                     <Button onClick={() => {
                       const address = annotation.anchor.address;
                       if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
+                      if ('block' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { block: address.block }, quote: annotation.anchor.exact });
                     }}><Trans>Discuss this passage</Trans></Button>
                   )}
                 </div>
