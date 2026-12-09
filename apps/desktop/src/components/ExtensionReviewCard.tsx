@@ -25,6 +25,8 @@ export type Pending = {
   readonly clashes: readonly ExtensionSkillClash[];
   /** Installed extension name → display title, for naming the winner of a clash in the writer's words. */
   readonly titles: ReadonlyMap<string, string>;
+  /** Whether the pick was a Claude Code plugin read through the synthesis of §8 — the card names the import. */
+  readonly plugin?: boolean;
 };
 
 /** A refusal or a reason, as a sentence. */
@@ -78,6 +80,11 @@ export function ReviewCard({ pending, busy, origin, onApprove, onCancel }: {
         </p>
       )}
       <p className="extensions-summary" data-testid="extension-card-summary">{card.summary}</p>
+      {pending.plugin !== true ? null : (
+        <p className="extensions-plugin-note" role="note" data-testid="extension-plugin-note">
+          <Trans>This is a Claude Code plugin. Its skills and commands are read as a bundle — nothing is run, and every part that does not carry over is listed below with its reason.</Trans>
+        </p>
+      )}
       {card.authorLine === undefined ? null : <p className="extensions-author">{card.authorLine}</p>}
       {diff !== undefined && diff.downgrade ? (
         <p className="extensions-downgrade" role="note" data-testid="extension-downgrade">

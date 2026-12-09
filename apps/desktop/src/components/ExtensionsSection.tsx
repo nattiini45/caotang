@@ -15,14 +15,14 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
-import { loadErrorText, readBundle } from '@caotang/extensions';
+import { loadErrorText } from '@caotang/extensions';
 
 import type { AppServices } from '../app/services.js';
 import { candidateClashes, extensionClashes, extensionCommandsOf, type ExtensionCommands } from '../app/extensions.js';
-import { extensionFilesFromFolder, extensionFilesFromZip } from '../app/extensions-import.js';
+import { extensionFilesFromFolder, extensionFilesFromZip, readPickedExtension } from '../app/extensions-import.js';
 import type { StoredExtension } from '../app/extensions-commands.js';
-import { explain } from './actions.js';
 import { ReviewCard, sentenceOf, type Pending } from './ExtensionReviewCard.js';
+import { explain } from './actions.js';
 import { useReport } from './shared.js';
 import './extensions.css';
 
@@ -58,8 +58,11 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
 
   const say = (text: string, tone: 'info' | 'error'): void => report({ text, tone });
 
-  const offer = async (files: ReadonlyMap<string, Uint8Array>): Promise<void> => {
-    const { bundle, errors } = readBundle(files);
+  const offer = async (picked: ReadonlyMap<string, Uint8Array>): Promise<void> => {
+    // A folder or zip holding `.claude-plugin/plugin.json` is a Claude Code plugin and reads through the synthesis of §8:
+    // what installs is the synthesised bundle, never the plugin's own files, because the pin covers the synthesised bytes.
+    const read = readPickedExtension(picked);
+    const { bundle, errors } = read;
     if (bundle === undefined) {
       const first = errors[0];
       say(first === undefined ? t`That bundle could not be read.` : sentenceOf(loadErrorText(first)), 'error');
@@ -67,15 +70,16 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
     }
     const decoder = new TextDecoder();
     const texts = new Map<string, string>();
-    for (const [path, bytes] of files) texts.set(path, decoder.decode(bytes));
+    for (const [path, bytes] of read.files) texts.set(path, decoder.decode(bytes));
     const rows = await commands.list();
     setPending({
-      files,
+      files: read.files,
       bundle,
       texts,
       existing: rows.find((row) => row.name === bundle.manifest.name),
       clashes: candidateClashes(rows, { name: bundle.manifest.name, skills: bundle.skills }),
       titles: new Map(rows.map((row) => [row.name, row.title])),
+      plugin: read.plugin,
     });
   };
 

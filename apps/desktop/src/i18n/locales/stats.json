@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6334,
-      "translated": 6334,
+      "total": 6335,
+      "translated": 6335,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -58,8 +58,8 @@
     },
     "chunks/settings": {
       "de": {
-        "total": 786,
-        "translated": 786,
+        "total": 787,
+        "translated": 787,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,

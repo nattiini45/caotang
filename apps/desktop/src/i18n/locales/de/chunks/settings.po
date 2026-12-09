@@ -3634,6 +3634,11 @@ msgstr "Dieser Verlauf bleibt in diesem Browser. Die CSV enthält tägliche Nutz
 
 #. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
 #: apps/desktop/src/components/ExtensionReviewCard.tsx
+msgid "This is a Claude Code plugin. Its skills and commands are read as a bundle — nothing is run, and every part that does not carry over is listed below with its reason."
+msgstr "Dies ist ein Claude-Code-Plugin. Seine Skills und Kommandos werden als Bundle gelesen — nichts wird ausgeführt, und jeder Teil, der nicht übernommen wird, ist unten mit seinem Grund aufgeführt."
+
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "This is an older version than the one installed. You can install it, but check why."
 msgstr "Dies ist eine ältere Version als die installierte. Sie können sie installieren, aber prüfen Sie, warum."
 
