@@ -85,6 +85,7 @@ import { LazyBoundary, lazyView } from './lazy-view.js';
  */
 const HostedSaveNotice = lazyView(() => import('./HostedSaveNotice.js'));
 const BrowserNotices = lazyView(() => import('./BrowserStorageBanner.js'));
+const CarriedExtensionNotice = lazyView(() => import('./CarriedExtensionNotice.js')); 
 import type { TimelineFocusRequest } from '../app/timeline-model.js';
 import { clearTray, pendingRows } from '../app/timeline-tray.js';
 import { EditorPane, type RevealRequest } from './EditorPane.js';
@@ -1358,8 +1359,11 @@ export function Workspace({
           : { projectId: session.projectId, facts: pictureFacts, ...(browserFolderPicker ? { onSaveToFolder: saveToFolder } : {}) })} />
       </LazyBoundary>
     ) : null,
-    status: message === null && !folderSaving && review.kind !== 'running' && folderWatch.changed === null && !hosted ? null : (
+    status: message === null && !folderSaving && review.kind !== 'running' && folderWatch.changed === null && !hosted && session.carriedNotices().length === 0 ? null : (
       <>
+        <LazyBoundary label={t`the carried extensions`} variant="notice">
+          <CarriedExtensionNotice session={session} services={services} />
+        </LazyBoundary>
         {review.kind === 'running' ? (
           <div className="status-line" role="status" data-testid="review-status" data-state="running">
             <span><Trans>The model review is running.</Trans></span>

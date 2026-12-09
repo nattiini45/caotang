@@ -15,30 +15,20 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
-import { installCard, loadErrorText, readBundle, updateDiff, type ExtensionBundle } from '@caotang/extensions';
+import { loadErrorText, readBundle } from '@caotang/extensions';
 
 import type { AppServices } from '../app/services.js';
-import { candidateClashes, extensionClashes, extensionCommandsOf, type ExtensionCommands, type ExtensionSkillClash } from '../app/extensions.js';
+import { candidateClashes, extensionClashes, extensionCommandsOf, type ExtensionCommands } from '../app/extensions.js';
 import { extensionFilesFromFolder, extensionFilesFromZip } from '../app/extensions-import.js';
 import type { StoredExtension } from '../app/extensions-commands.js';
 import { explain } from './actions.js';
+import { ReviewCard, sentenceOf, type Pending } from './ExtensionReviewCard.js';
 import { useReport } from './shared.js';
 import './extensions.css';
 
 export interface ExtensionsSectionProps {
   readonly services: AppServices;
 }
-
-type Pending = {
-  readonly files: ReadonlyMap<string, Uint8Array>;
-  readonly bundle: ExtensionBundle;
-  readonly texts: ReadonlyMap<string, string>;
-  readonly existing?: StoredExtension;
-  /** The skill-name clashes this bundle would carry against what is installed (extensions.md §5 — reported, never silent). */
-  readonly clashes: readonly ExtensionSkillClash[];
-  /** Installed extension name → display title, for naming the winner of a clash in the writer's words. */
-  readonly titles: ReadonlyMap<string, string>;
-};
 
 export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNode {
   useLingui();
@@ -238,98 +228,6 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
           ))}
         </ul>
       )}
-    </section>
-  );
-}
-
-/** A refusal or a reason, as a sentence. */
-function sentenceOf(text: string): string {
-  return /[.!?]$/u.test(text) ? text : `${text}.`;
-}
-
-/** The card the writer reads before an install or an update lands: the summary, the whole bundle as plain text, and for an update what changed. */
-function ReviewCard({ pending, busy, onApprove, onCancel }: {
-  readonly pending: Pending;
-  readonly busy: boolean;
-  readonly onApprove: () => void;
-  readonly onCancel: () => void;
-}): ReactNode {
-  useLingui();
-  const card = installCard(pending.bundle, pending.texts);
-  const isUpdate = pending.existing !== undefined;
-  const diff = isUpdate && pending.existing !== undefined
-    ? updateDiff(
-        // The installed bundle, as far as the diff needs it: the manifest facts and the file list the record kept.
-        {
-          manifest: { name: pending.existing.name, version: pending.existing.version, title: pending.existing.title, description: pending.existing.description, permissions: pending.existing.permissions, ...(pending.existing.author === undefined ? {} : { author: pending.existing.author }) },
-          skills: pending.existing.skills,
-          servers: pending.existing.servers,
-          pin: pending.existing.pin,
-          source: pending.existing.source,
-          skipped: pending.existing.skipped,
-          ...(pending.existing.readme === undefined ? {} : { readme: pending.existing.readme }),
-        } as ExtensionBundle,
-        pending.bundle,
-        new Map(Object.entries(pending.existing.texts)),
-        pending.texts,
-      )
-    : undefined;
-
-  return (
-    <section className="settings-section extensions" aria-labelledby="settings-extensions-review" data-testid="extension-review-card">
-      <h3 id="settings-extensions-review">
-        {isUpdate ? <Trans>Update the extension “{{ title: isolate(pending.bundle.manifest.title) }}”?</Trans> : <Trans>Install the extension “{{ title: isolate(pending.bundle.manifest.title) }}”?</Trans>}
-      </h3>
-      <p className="settings-note">
-        {isUpdate
-          ? <Trans>The version you have stays active until you approve this. Read what changed; a bundle you do not want is one click away from never landing.</Trans>
-          : <Trans>Read the whole bundle before you install it. Everything it asks to be is on this card, as plain text.</Trans>}
-      </p>
-      <p className="extensions-summary" data-testid="extension-card-summary">{card.summary}</p>
-      {card.authorLine === undefined ? null : <p className="extensions-author">{card.authorLine}</p>}
-      {diff !== undefined && diff.downgrade ? (
-        <p className="extensions-downgrade" role="note" data-testid="extension-downgrade">
-          <Trans>This is an older version than the one installed. You can install it, but check why.</Trans>
-        </p>
-      ) : null}
-      {diff === undefined ? null : (
-        <div className="extensions-diff" data-testid="extension-diff">
-          {diff.added.length === 0 ? null : <p><Trans>Added: {{ paths: diff.added.join(', ') }}</Trans></p>}
-          {diff.removed.length === 0 ? null : <p><Trans>Removed: {{ paths: diff.removed.join(', ') }}</Trans></p>}
-          {diff.changed.length === 0 ? null : <p><Trans>Changed: {{ paths: diff.changed.join(', ') }}</Trans></p>}
-        </div>
-      )}
-      {card.permissions.length === 0 ? null : (
-        <p className="extensions-permissions"><Trans>Asks for: {{ permissions: card.permissions.join(', ') }}</Trans></p>
-      )}
-      {pending.clashes.map((clash) => (
-        <p key={clash.skill} className="extensions-clash" role="note" data-testid="extension-card-clash">
-          <Trans>Its skill “{{ skill: isolate(clash.skill) }}” would not be offered: “{{ winner: isolate(pending.titles.get(clash.winner) ?? clash.winner) }}” already carries a skill of that name.</Trans>
-        </p>
-      ))}
-      {card.skipped.length === 0 ? null : (
-        <div className="extensions-skipped" role="note">
-          {card.skipped.map((part) => (
-            <p key={part.path}><Trans>Skipped {{ path: part.path }}: {{ why: part.why }}</Trans></p>
-          ))}
-        </div>
-      )}
-      <div className="extensions-parts">
-        {card.parts.map((part) => (
-          <details key={part.title} className="extensions-part">
-            <summary>{part.title}</summary>
-            <pre className="extensions-part-text">{part.text}</pre>
-          </details>
-        ))}
-      </div>
-      <div className="project-dialog-row">
-        <button type="button" className="button is-primary" disabled={busy} data-testid="extension-approve" onClick={onApprove}>
-          {isUpdate ? <Trans>Approve the update</Trans> : <Trans>Approve the install</Trans>}
-        </button>
-        <button type="button" className="button is-quiet" disabled={busy} data-testid="extension-cancel" onClick={onCancel}>
-          <Trans>Cancel</Trans>
-        </button>
-      </div>
     </section>
   );
 }

@@ -1107,6 +1107,13 @@ export class ProjectSession {
     return carriedNotices(readCarriedState(this.state.carriedExtensions), this.harnessOptions.installedExtensions?.() ?? []);
   }
 
+  /** One carried extension's files as the install command takes them, inner path to bytes; undefined when the project carries none by that name. */
+  carriedFiles(name: string): ReadonlyMap<string, Uint8Array> | undefined {
+    const files = this.state.carriedExtensions.get(name);
+    if (files === undefined) return undefined;
+    return new Map(files.map((file) => [file.path, file.bytes]));
+  }
+
   commandClient(): McpClient | undefined {
     return this.harnessOptions.mcp?.client;
   }
