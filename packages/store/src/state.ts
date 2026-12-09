@@ -94,6 +94,14 @@ export interface ProjectState {
    */
   readonly skills: Map<string, SkillFile[]>;
   /**
+   * The carried extensions, `.agents/extensions/<name>/…`: every file of every carried folder this load read, by extension name, each
+   * folder's files sorted by path. Plain bytes and never parsed here, so a save writes back exactly what the load read and a folder
+   * that does not read as a bundle is still carried (extensions.md §7). The app never writes into the folder itself: no command
+   * alters a carried byte, so a save of an unchanged project writes nothing of it. Not in `caotang.json`; the runtime store keeps it
+   * on the project row (`ProjectRow.carriedFiles`).
+   */
+  readonly carriedExtensions: Map<string, { readonly path: string; readonly bytes: Uint8Array }[]>;
+  /**
    * The skill files the writer removed since this state was last written, by project path. A save removes them from a folder and only
    * them: the writer takes nothing out of `.agents/skills/` that it did not put there. Cleared per path as a write removes it, and not
    * persisted (a project's save to a folder is the only thing that reads it).
@@ -161,6 +169,7 @@ export function createProjectState(manifest: Manifest, options: CreateStateOptio
     declinedDocFiles: new Set(),
     declinedText: new Map(),
     skills: new Map(),
+    carriedExtensions: new Map(),
     removedSkillFiles: new Set(),
     agentFiles: emptyAgentFiles(),
     removedAgentFiles: new Set(),
@@ -187,6 +196,7 @@ export function cloneProjectState(state: ProjectState): ProjectState {
   for (const name of state.declinedDocFiles) copy.declinedDocFiles.add(name);
   for (const [path, text] of state.declinedText) copy.declinedText.set(path, text);
   for (const [folder, files] of state.skills) copy.skills.set(folder, files.map((file) => ({ path: file.path, bytes: file.bytes.slice() })));
+  for (const [name, files] of state.carriedExtensions) copy.carriedExtensions.set(name, files.map((file) => ({ path: file.path, bytes: file.bytes.slice() })));
   for (const path of state.removedSkillFiles) copy.removedSkillFiles.add(path);
   copy.agentFiles = cloneAgentFiles(state.agentFiles);
   for (const path of state.removedAgentFiles) copy.removedAgentFiles.add(path);
