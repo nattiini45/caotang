@@ -4,6 +4,8 @@
  * banner's card names the project it came from and says the install is for every project, which is the `origin` slot.
  */
 
+/* lingui-set comment="Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count." */
+
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
