@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react';
+import type { StoredExtension } from './extensions-commands.js';
 import { RuntimeStoreNewerError } from '@caotang/store';
 
 import { runtimeStore } from './runtime.js';
@@ -20,6 +21,15 @@ function extensionStatesLazy(services: AppServices): () => readonly SkillState[]
   let impl: (() => readonly SkillState[]) | null = null;
   void import('./extensions.js').then((module) => {
     impl = () => module.extensionSkillStates(module.extensionCommandsOf(services.db, services.mcp).mirror());
+  });
+  return () => impl?.() ?? [];
+}
+
+/** The installed-extensions accessor of extensions.md §7, as lazy as the skill states': until the module lands, nothing is installed. */
+function installedExtensionsLazy(services: AppServices): () => readonly StoredExtension[] {
+  let impl: (() => readonly StoredExtension[]) | null = null;
+  void import('./extensions.js').then((module) => {
+    impl = () => module.extensionCommandsOf(services.db, services.mcp).mirror();
   });
   return () => impl?.() ?? [];
 }
@@ -47,7 +57,7 @@ export function useBootPhase(): BootPhase {
         const appRules = () => services.settings.current().agent.rules;
         const mcpHooks = (projectId: string) => mcpHooksForProject(services.settings.current().mcpHooks, projectId);
         const modelHooks = (projectId: string) => modelHooksForProject(services.settings.current().modelHooks, projectId);
-        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, extensionStates: extensionStatesLazy(services) });
+        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, extensionStates: extensionStatesLazy(services), installedExtensions: installedExtensionsLazy(services) });
       };
       apply();
       detach = services.settings.subscribe(apply);

@@ -108,6 +108,7 @@ export { readRunBaseline, readRunBaselines, rowHasRunBaseline, writeRunBaseline,
 export { createSkillStaging, type SkillStaging, type StagedSkill } from './commands-skills.js';
 export { SET_CALENDAR_COMMAND, calendarCommandRegistrations, setCalendarApply, type CalendarClock } from './commands-calendar.js';
 export { isSkillFilePath, readSkills, type ReadSkills, type SkillsNotice } from './skills-fs.js';
+export { isCarriedFilePath, readCarried, type CarriedFile, type CarriedNotice, type ReadCarried } from './carried-extensions-fs.js';
 export {
   INSTRUCTIONS_FALLBACK,
   INSTRUCTIONS_FILE,

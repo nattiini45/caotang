@@ -24,6 +24,7 @@ export function PageContent({ regions, view, agentOnPage }: { regions: ShellRegi
   const center = view === 'codex' ? null : regions.view.center;
   return (
     <>
+      {regions.carriedBanner}
       {view === 'codex' ? null : regions.media}
       <div className="modern-editor-host" hidden={view === 'codex'}>
         {regions.editor}

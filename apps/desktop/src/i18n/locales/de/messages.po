@@ -9008,7 +9008,7 @@ msgstr "Erweiterung ein- oder ausgeschaltet"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/palette-model.ts
 msgid "Extensions"
-msgstr ""
+msgstr "Erweiterungen"
 
 #. Interpolated values: tokens, coveredTurns
 #: apps/desktop/src/components/AgentMemory.tsx
@@ -19149,6 +19149,11 @@ msgstr "Das Kartenbild fehlt im Projekt"
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "The card picture of “{title}”"
 msgstr "Das Kartenbild von „{title}“"
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "the carried extensions"
+msgstr "die mitgelieferten Erweiterungen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts

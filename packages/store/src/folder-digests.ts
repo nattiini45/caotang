@@ -17,6 +17,7 @@ import { CODEX_DIR, DOCS_DIR, bodyStemOf, isBodyFileName, isBodyType } from './p
 import { listAgentFilePaths } from './agent-files-fs.js';
 import { INSTRUCTIONS_FALLBACK, INSTRUCTIONS_FILE, MEMORY_INDEX, isAgentFilePath, memorySlugOfPath } from './agent-files.js';
 import { isSkillFilePath, listSkillFilePaths } from './skills-fs.js';
+import { listCarriedFilePaths } from './carried-extensions-fs.js';
 import { SOURCES_DIRECTORY, SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
 import { SKILLS_DIR } from './paths.js';
 import type { ProjectState } from './state.js';
@@ -68,7 +69,7 @@ export async function projectFilePaths(fs: ArtifactFs): Promise<string[]> {
     .map((name) => `${SOURCES_DIRECTORY}/${name}`);
   const shelfFiles: string[] = [];
   if (await fs.exists(SOURCES_FILE_NAME)) shelfFiles.push(SOURCES_FILE_NAME);
-  return [...documents, ...codex, ...sourceFiles, ...shelfFiles, ...(await listSkillFilePaths(fs)), ...(await listAgentFilePaths(fs))].sort();
+  return [...documents, ...codex, ...sourceFiles, ...shelfFiles, ...(await listSkillFilePaths(fs)), ...(await listCarriedFilePaths(fs)), ...(await listAgentFilePaths(fs))].sort();
 }
 
 /** The codes a file system reports for a brief hold by another program (a sync client, or the Caotang MCP server, on Windows). */

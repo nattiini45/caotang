@@ -704,7 +704,7 @@ Ein Makro ist eine Arbeit, die Sie immer wieder tun, gespeichert als Liste von S
 Ein Makro wird im Projekt aufbewahrt, sodass ein Projektordner und ein `.caotang`-Bundle es tragen, und ebenso eine Projektdatei, die Sie teilen. Es enthält Schritte und Werte, nie Code, und es kann nur die Werkzeuge nutzen, die der Agent hat, nie das Werkzeug eines externen Servers. Ein Makro kann höchstens 30 Schritte halten, ein Projekt höchstens 50 Makros, und eine Beschreibung höchstens 600 Zeichen, die als einfacher Text gezeigt wird. Ein Makro in einer Projektdatei, die nicht gelesen werden kann, wird beim Öffnen des Projekts ausgelassen, mit einem Hinweis.
 
 ## Erweiterungen
-<!-- source: 9cef8ce9 -->
+<!-- source: d3b15f46 -->
 
 Eine Erweiterung ist ein Paket von Anweisungen, das jemand anders gemacht hat — Skills und die Namen von MCP-Servern, die es vorschlägt —, das Sie einmal installieren und jedes Projekt teilt. Es ist Text, nie Software: Nichts in einem Paket läuft, in Caotang oder anderswo, und eine Installation ändert nie, was der Agent tun darf. Wählen Sie **Einstellungen**, dann **Erweiterungen**.
 
@@ -717,6 +717,8 @@ Die Skills eines Pakets reihen sich *nach* den eigenen Skills Ihres Projekts in 
 Ein Paket kann MCP-Server vorschlagen. Sie werden **ausgeschaltet** hinzugefügt, ohne Token und ohne Vertrauen, und nie über einen Server, den Sie bereits unter demselben Namen oder derselben Adresse haben — diese werden als übersprungen benannt. Sie schalten einen in **Einstellungen › MCP & Werkzeuge** ein, wenn Sie es wählen, mit derselben Prüfung wie ein Server, den Sie selbst hinzugefügt haben.
 
 Es gibt Grenzen, und eine Verweigerung nennt sie: Ein Paket ist höchstens 2 MB Text, höchstens 50 Skills, und höchstens 20 Erweiterungen sind installiert. Ein Paket, das etwas verlangt, das diese Version nicht unterstützt — Hooks oder Makros —, wird mit dem benannten Teil verweigert. Der Agent kann eine Erweiterung nicht installieren, einschalten oder entfernen; diese Klicks gibt es nur in den Einstellungen, und sie gehören Ihnen.
+
+Ein Projekt kann eine Erweiterung in seinem Ordner `.agents/extensions/` **mitliefern**, damit ein Projekt, das jemand mit Ihnen teilt, die Anweisungen mitbringt, mit denen es geschrieben wurde. Mitliefern ist nie eine Zustimmung: Eine Erweiterung, die Sie nicht geprüft haben, tut nichts, und ein Banner oben im Projekt nennt sie. **Prüfen** öffnet dieselbe Karte wie bei einer gewählten Installation, gelesen aus der eigenen Kopie des Projekts, und die Karte sagt, dass eine Genehmigung die Erweiterung für jedes Projekt auf diesem Gerät installiert, nicht nur für dieses. Eine mitgelieferte Kopie von etwas bereits Installiertem fügt nichts hinzu; eine andere Version unter demselben Namen zeigt die Karte der Aktualisierung, und die Version, die Sie haben, bleibt aktiv, bis Sie sie genehmigen. Der Ordner reist Byte für Byte mit dem Projekt — durch Speicherungen, Kopien und Bündel —, und Caotang schreibt nie in ihn hinein.
 
 ## Hooks
 <!-- source: d8496692 -->

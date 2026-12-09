@@ -33,6 +33,7 @@
  */
 
 import { t } from '@lingui/core/macro';
+import type { StoredExtension } from './extensions-commands.js';
 import type { McpReadHook, ModelHook } from '@caotang/harness';
 import { COHERENCE_FILE, serializeCoherenceFile, type CoherenceFile } from '@caotang/coherence';
 import { collatorFor, isolate } from '@caotang/i18n';
@@ -176,6 +177,8 @@ export interface SessionDefaults {
   readonly elicitation?: ElicitationStore;
   /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). */
   readonly extensionStates?: () => readonly SkillState[];
+  /** The installed extensions, for the carried notices of extensions.md §7. */
+  readonly installedExtensions?: () => readonly StoredExtension[];
 }
 
 let defaults: SessionDefaults = {};
@@ -278,6 +281,7 @@ async function sessionFor(
       ...(defaults.appRules === undefined ? {} : { appRules: defaults.appRules }),
       ...(defaults.elicitation === undefined ? {} : { elicitation: defaults.elicitation }),
       ...(defaults.extensionStates === undefined ? {} : { extensionStates: defaults.extensionStates }),
+      ...(defaults.installedExtensions === undefined ? {} : { installedExtensions: defaults.installedExtensions }),
       ...(defaults.debounceMs === undefined ? {} : { debounceMs: defaults.debounceMs }),
       ...(defaults.retention === undefined ? {} : { retention: defaults.retention }),
       onClosed: () => lease.release(),
@@ -777,15 +781,16 @@ export async function adopt(
   // A bundle that carried a domain file gives the working copy its set before the session reads it, so the file the bundle
   // holds is the one the project opens with (coherence.md §3, §7, sources-and-evidence.md §2.2).
   const hasSourceArtifacts = sourceArtifacts.sourcesBytes !== undefined || Object.keys(sourceArtifacts.sourceFiles ?? {}).length > 0 || sourceArtifacts.copy !== undefined;
-  if (coherence !== undefined || tasks !== undefined || hasSourceArtifacts) {
-    // The project row must exist before its sets can be attached to it, so the state is written first; the session's own first
-    // write then replaces the same row, and keeps the sets. The recurring tasks come
-    // as the bundle wrote them; nothing about when they last ran or whether one may start by itself travels with them.
-    await writeProjectState(store, state, { now: new Date() });
-    if (coherence !== undefined) await writeCoherenceFiles(store, state.manifest.project.id, { [COHERENCE_FILE]: coherence });
-    if (tasks !== undefined) await writeTaskFiles(store, state.manifest.project.id, { [TASKS_FILE]: tasks });
-    if (hasSourceArtifacts) await writeAdoptedSourceArtifacts(store, state.manifest.project.id, sourceArtifacts);
-  }
+  // The state is always written first, not only when a domain file rides with it: the session's own writes are structural
+  // commits, and a commit carries `carriedFiles` and `skillFiles` only forward from a row that already holds them — a fresh row
+  // made by a commit holds neither, so a browser-imported project's carried extension (and its skills) never reached the store
+  // at all, and the §7 banner was silently inactive after a reload. The write is also what the sets below key on: the project
+  // row must exist before they can be attached to it. The recurring tasks come
+  // as the bundle wrote them; nothing about when they last ran or whether one may start by itself travels with them.
+  await writeProjectState(store, state, { now: new Date() });
+  if (coherence !== undefined) await writeCoherenceFiles(store, state.manifest.project.id, { [COHERENCE_FILE]: coherence });
+  if (tasks !== undefined) await writeTaskFiles(store, state.manifest.project.id, { [TASKS_FILE]: tasks });
+  if (hasSourceArtifacts) await writeAdoptedSourceArtifacts(store, state.manifest.project.id, sourceArtifacts);
   const session = await sessionFor(store, state, null, await leaseFor(state.manifest.project.id), folder);
   // A copy made with a fresh id remembers the project it was copied from, so it is never saved into that project's folder (`saveFolder`).
   if (copiedFrom !== null) session.setCopiedFrom(copiedFrom);

@@ -56,6 +56,7 @@ import { isIdWithPrefix } from '@caotang/ids';
 import { digestOfFile, type DigestReader } from './folder-digests.js';
 import { removeAgentFiles, writeAgentFiles } from './agent-files-fs.js';
 import { removeSkillFiles, writeSkillFiles } from './skills-fs.js';
+import { writeCarriedFiles } from './carried-extensions-fs.js';
 import type { ProjectState } from './state.js';
 import type { CodexEntry, TreeNode } from './manifest.js';
 
@@ -459,6 +460,11 @@ export async function writeProject(
   // 2d. The project's skills (extensibility.md §10): the files whose bytes the folder does not already hold. Nothing here
   //     creates `.agents/` for a project that has no skills, so such a project's folder is the same as before skills existed.
   await writeSkillFiles(fs, state.skills, { guard, written: report.written, pruned: report.pruned });
+
+  // 2d2. The carried extensions (extensions.md §7): the files whose bytes the folder does not already hold — the round-trip of an
+  //      import or a copy, never a change, since no command alters a carried byte. Nothing here creates `.agents/` for a project
+  //      that carries none, and nothing is ever removed: the folder is the project's own data, which only the writer touches.
+  await writeCarriedFiles(fs, state.carriedExtensions, { guard, written: report.written, pruned: report.pruned });
 
   // 2e. The agent's files (agent-files-fs.ts): CAOTANG.md and memory/. Changed-only, and nothing is created for a project that has none.
   await writeAgentFiles(fs, state.agentFiles, { guard, written: report.written, pruned: report.pruned, newline });

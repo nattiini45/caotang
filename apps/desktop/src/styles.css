@@ -4042,7 +4042,8 @@ label.settings-check {
   gap: var(--space-4);
 }
 
-.storage-banner {
+.storage-banner,
+.carried-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;

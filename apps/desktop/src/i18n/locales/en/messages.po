@@ -19150,6 +19150,11 @@ msgstr "The card picture is missing from the project"
 msgid "The card picture of “{title}”"
 msgstr "The card picture of “{title}”"
 
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "the carried extensions"
+msgstr "the carried extensions"
+
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "The chapter number {found} comes more than once (“{title}”)."
