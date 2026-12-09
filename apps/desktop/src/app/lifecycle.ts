@@ -135,6 +135,7 @@ import {
 import { sampleProjectState } from './demo.js';
 import { dropHistoryOf } from './history-store.js';
 import { MacroReviews, dropMacroReviewsOf } from './macro-reviews.js';
+import { ScopedRules, dropScopedRulesOf, hasScopedRules } from './scoped-rules.js';
 import { SkillReviews, dropReviewsOf } from './skill-reviews.js';
 import { forgetPictureNotices } from './picture-notices.js';
 import { dropTasksOf } from './task-store.js';
@@ -266,6 +267,7 @@ async function sessionFor(
       // The writer's reviews of this project's skills are kept in the app database, and never in the project (skill-reviews.ts).
       skillReviews: await SkillReviews.open(state.manifest.project.id),
       macroReviews: await MacroReviews.open(state.manifest.project.id),
+      scopedRules: await ScopedRules.open(state.manifest.project.id),
       assets,
       // The agent's image check reads the project's images at each call (storyboard.md §4).
       presentAssets: () => assets.presentIds(),
@@ -568,6 +570,8 @@ export async function removeProject(store: RuntimeStore, projectId: string): Pro
     await dropReviewsOf(projectId);
     // And of its macros (macro-reviews.ts).
     await dropMacroReviewsOf(projectId);
+    // And its folder-scoped allow rules, which approve writes in it alone (scoped-rules.ts, #520).
+    await dropScopedRulesOf(projectId);
     // So do its background tasks, which hold text drawn from it (task-store.ts).
     await dropTasksOf(projectId);
     // And the run history of its recurring tasks (task-runs.ts).
@@ -763,7 +767,10 @@ export async function adopt(
   const originalId = state.manifest.project.id;
   const taken = new Set(await listProjectIds(store));
   let copiedFrom: string | null = null;
-  if (taken.has(originalId)) {
+  // An incoming project is re-keyed when its id is taken here — and whenever that id already has folder-scoped allow rules on this
+  // machine, whatever store the original lives in: the rules were written for one instance of the project, and a second instance
+  // with the same id is never given them (agent-harness.md §4, the lifecycle of a scoped allow; #520).
+  if (taken.has(originalId) || (await hasScopedRules(originalId))) {
     state.manifest.project.id = newId('p', { taken });
     copiedFrom = originalId;
   }

@@ -421,7 +421,7 @@ const SHAPES: Readonly<Record<RunEvent['t'], (event: Record<string, unknown>) =>
     Array.isArray(e['done']) &&
     e['done'].every((index) => isCount(index) && index < (e['steps'] as readonly unknown[]).length),
   'card.decided': (e) => isString(e['turnId']) && ['approved', 'auto', 'cancelled', 'staged', 'refused'].includes(e['decision'] as string),
-  'rule.approved': (e) => isString(e['turnId']) && isString(e['callId']) && isString(e['tool']) && isRecord(e['rule']) && e['rule']['effect'] === 'allow' && e['rule']['source'] === 'app' && parseRules([e['rule']], { toolOnly: true, trustedSettings: true }).rules.length === 1,
+  'rule.approved': (e) => isString(e['turnId']) && isString(e['callId']) && isString(e['tool']) && isRecord(e['rule']) && e['rule']['effect'] === 'allow' && e['rule']['source'] === 'app' && parseRules([e['rule']], { trustedSettings: true }).rules.length === 1 && (e['rule']['scope'] === undefined || (isRecord(e['rule']['scope']) && typeof (e['rule']['scope'] as Record<string, unknown>)['subtree'] === 'string')),
   'step.intent': (e) => isString(e['turnId']) && isString(e['callId']) && isCount(e['index']) && isString(e['tool']) && revisionsOk(e['expect']) && isString(e['structure']),
   'step.applied': (e) => isString(e['turnId']) && isString(e['callId']) && isCount(e['index']) && isString(e['tool']) && revisionsOk(e['after']) && (e['summary'] === undefined || isString(e['summary'])),
   'step.failed': (e) => isString(e['turnId']) && isString(e['callId']) && isCount(e['index']) && isString(e['tool']) && isString(e['error']),
