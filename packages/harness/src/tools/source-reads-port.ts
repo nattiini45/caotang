@@ -53,9 +53,12 @@ function sourceOf(state: ProjectState, sourceId: string) {
   return state.sources?.sources.find((source) => source.id === sourceId);
 }
 
-/** The page texts of a projection, in order. A source with blocks instead of pages has no page map. */
-function pagesOf(projection: ReadingProjection): readonly (readonly string[])[] {
-  return (projection.pages ?? []).map((page) => page.lines);
+/** The units of a projection in reading order — a PDF's pages, a block kind's blocks — each with the address the anchor uses
+ * and its joined text. Positions are the index in this list, 1-based as the tools count them (sources-and-evidence.md §4.2). */
+function unitsOf(projection: ReadingProjection): readonly { readonly address: { readonly page: number } | { readonly block: string }; readonly lines: readonly string[] }[] {
+  const pages = (projection.pages ?? []).map((page, index) => ({ address: { page: index + 1 } as const, lines: page.lines }));
+  if (pages.length > 0) return pages;
+  return (projection.blocks ?? []).map((block) => ({ address: { block: block.id } as const, lines: block.lines }));
 }
 
 export function createSourceReadPorts(host: SourceProjectionHost, observations?: ObservationTable): { readonly 'source.list': AsyncToolPort; readonly 'source.read': AsyncToolPort } {
@@ -74,22 +77,22 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
     const record = sourceOf(context.state, sourceId);
     const projection = await host.readProjection(sourceId);
     if (projection === undefined) return projectionFailure(sourceId);
-    const pages = pagesOf(projection);
-    if (pages.length === 0) {
+    const units = unitsOf(projection);
+    if (units.length === 0) {
       return failure(refusal(
         'internal',
-        `The projection of ${sourceId} carries no pages.`,
-        { correctiveHint: 'a block-addressed source reads by block once its shelf kind lands; this build reads pdf pages' },
+        `The projection of ${sourceId} carries no text.`,
+        { correctiveHint: 'a scan carries no projection until source.retext writes one; re-extract it, or pin a source that has one' },
       ));
     }
     const value: ToolValue = {
       data: {
         source: { id: sourceId, title: record?.title ?? sourceId, kind: record?.kind ?? 'pdf' },
-        pages: pages.map((lines, index) => ({ page: index + 1, lead: pageLead(lines) })),
-        pageCount: pages.length,
+        positions: units.map((unit, index) => ({ position: index + 1, ...unit.address, lead: pageLead(unit.lines) })),
+        positionCount: units.length,
         annotations: (context.state.sources?.annotations ?? []).filter((annotation) => annotation.sourceId === sourceId).length,
       },
-      summary: `mapped ${pages.length} pages of ${record?.title ?? sourceId}`,
+      summary: `mapped ${units.length} positions of ${record?.title ?? sourceId}`,
       affected: [],
     };
     return ok(value);
@@ -101,7 +104,7 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
     const { sourceId } = check;
     const projection = await host.readProjection(sourceId);
     if (projection === undefined) return projectionFailure(sourceId);
-    const pages = pagesOf(projection);
+    const units = unitsOf(projection);
     const from = typeof params['from'] === 'number' ? params['from'] : 1;
     const askedTo = typeof params['to'] === 'number' ? params['to'] : from;
     const startOffset = typeof params['offset'] === 'number' ? params['offset'] : 0;
@@ -112,27 +115,35 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
         'from',
       ));
     }
-    if (from > pages.length) {
+    if (units.length === 0) {
+      return failure(refusal(
+        'internal',
+        `The projection of ${sourceId} carries no text.`,
+        { correctiveHint: 'a scan carries no projection until source.retext writes one; re-extract it, or pin a source that has one' },
+      ));
+    }
+    if (from > units.length) {
       return failure(invalidParams(
-        `The source has ${pages.length} pages; page ${from} is past its end.`,
-        'source.list maps the pages the projection carries',
+        `The source has ${units.length} positions; position ${from} is past its end.`,
+        'source.list maps the positions the projection carries',
         'from',
       ));
     }
-    const to = Math.min(askedTo, pages.length);
+    const to = Math.min(askedTo, units.length);
     const parts: string[] = [];
-    const spans: { page: number; from: number; to: number }[] = [];
-    // The cap counts what the response carries, blank-line separators between pages included.
+    const spans: (({ readonly page: number } | { readonly block: string }) & { readonly from: number; readonly to: number })[] = [];
+    // The cap counts what the response carries, blank-line separators between positions included.
     let chars = 0;
-    let nextOffset: { page: number; offset: number } | undefined;
-    let lastPage = from;
-    for (let page = from; page <= to; page += 1) {
-      const text = joined(pages[page - 1] ?? []);
-      const start = page === from ? startOffset : 0;
+    let nextOffset: { position: number; offset: number } | undefined;
+    let lastPosition = from;
+    for (let position = from; position <= to; position += 1) {
+      const unit = units[position - 1];
+      const text = joined(unit?.lines ?? []);
+      const start = position === from ? startOffset : 0;
       if (start > text.length) {
-        if (page === from) {
+        if (position === from) {
           return failure(invalidParams(
-            `params.offset (${start}) is past the end of page ${page} (${text.length} characters).`,
+            `params.offset (${start}) is past the end of position ${position} (${text.length} characters).`,
             'continue from the nextOffset the previous read returned',
             'offset',
           ));
@@ -142,20 +153,20 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
       const separator = parts.length === 0 ? 0 : 2;
       const remaining = SOURCE_READ_CHARS - chars - separator;
       if (remaining <= 0) {
-        nextOffset = { page, offset: 0 };
+        nextOffset = { position, offset: 0 };
         break;
       }
       const slice = text.slice(start, start + remaining);
-      if (slice.length > 0) spans.push({ page, from: start, to: start + slice.length });
+      if (slice.length > 0 && unit !== undefined) spans.push({ ...unit.address, from: start, to: start + slice.length } as ({ readonly page: number } | { readonly block: string }) & { readonly from: number; readonly to: number });
       parts.push(slice);
       chars += separator + slice.length;
-      lastPage = page;
+      lastPosition = position;
       if (start + slice.length < text.length) {
-        nextOffset = { page, offset: start + slice.length };
+        nextOffset = { position, offset: start + slice.length };
         break;
       }
-      if (chars >= SOURCE_READ_CHARS && page < to) {
-        nextOffset = { page: page + 1, offset: 0 };
+      if (chars >= SOURCE_READ_CHARS && position < to) {
+        nextOffset = { position: position + 1, offset: 0 };
         break;
       }
     }
@@ -164,11 +175,11 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
         sourceId,
         text: parts.join('\n\n'),
         from,
-        to: lastPage,
+        to: lastPosition,
         spans,
         ...(nextOffset === undefined ? {} : { nextOffset }),
       },
-      summary: `read ${lastPage - from + 1} ${lastPage === from ? 'page' : 'pages'} of ${sourceId}`,
+      summary: `read ${lastPosition - from + 1} ${lastPosition === from ? 'position' : 'positions'} of ${sourceId}`,
       affected: [],
     };
     // sources-and-evidence.md §5.1: what the turn was shown is what a citation may rest on.

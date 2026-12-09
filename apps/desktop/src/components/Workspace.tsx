@@ -304,9 +304,10 @@ export function Workspace({
   // A citation chip's navigation (sources-and-evidence.md §5.2): the shelf opens at the passage's page and the centre
   // switches so the writer lands in the reader. Each activation is a fresh object, so a repeat of the same citation
   // still navigates — the shelf and the reader both answer a request by identity, never by a serial.
-  const [shelfPassage, setShelfPassage] = useState<{ readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean } | null>(null);
-  const openCitation = ({ sourceId, page, start, end, emptyNote }: { readonly sourceId: string; readonly page: number; readonly start?: number; readonly end?: number; readonly emptyNote?: boolean }): void => {
-    setShelfPassage({ sourceId, page, ...(start !== undefined && end !== undefined ? { span: { from: start, to: end } } : {}), ...(emptyNote === true ? { emptyNote: true } : {}) });
+  const [shelfPassage, setShelfPassage] = useState<({ readonly sourceId: string; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean } & ({ readonly page: number } | { readonly block: string })) | null>(null);
+  const openCitation = (citation: { readonly sourceId: string; readonly start?: number; readonly end?: number; readonly emptyNote?: boolean } & ({ readonly page: number } | { readonly block: string })): void => {
+    const { start, end, emptyNote, ...position } = citation;
+    setShelfPassage({ ...position, ...(start !== undefined && end !== undefined ? { span: { from: start, to: end } } : {}), ...(emptyNote === true ? { emptyNote: true } : {}) });
     setCenter('sources');
   };
   const [settingsSection, setSettingsSection] = useModalValue<SettingsSection>('settings');

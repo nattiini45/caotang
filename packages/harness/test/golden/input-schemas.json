@@ -1606,7 +1606,7 @@
   },
   "source.list": {
     "type": "object",
-    "description": "Map one pinned source: its pages in order with the first words each carries, so a later source.read can aim at the answer’s page.",
+    "description": "Map one pinned source: its positions in reading order with the first words each carries, so a later source.read can aim at the answer’s position. A PDF’s positions are its pages, an imported kind’s its blocks.",
     "properties": {
       "sourceId": {
         "type": "string",
@@ -1621,7 +1621,7 @@
   },
   "source.read": {
     "type": "object",
-    "description": "Read a page range of one pinned source's text. At most 8,000 characters come back; a longer range continues at nextOffset.",
+    "description": "Read a position range of one pinned source's text, as source.list numbers them. At most 8,000 characters come back; a longer range continues at nextOffset.",
     "properties": {
       "sourceId": {
         "type": "string",
@@ -1630,17 +1630,17 @@
       },
       "from": {
         "type": "integer",
-        "description": "The first page to read, at least 1.",
+        "description": "The first position to read, at least 1.",
         "minimum": 1
       },
       "to": {
         "type": "integer",
-        "description": "The last page to read, at least from; omit for one page.",
+        "description": "The last position to read, at least from; omit for one position.",
         "minimum": 1
       },
       "offset": {
         "type": "integer",
-        "description": "The character offset into the first page, for a continuation. Omit for the page start.",
+        "description": "The character offset into the first position, for a continuation. Omit for the start.",
         "minimum": 0
       }
     },
@@ -1672,7 +1672,7 @@
   },
   "source.cite": {
     "type": "object",
-    "description": "Cite a passage of a pinned source this turn read or found, with the page, span and exact quote.",
+    "description": "Cite a passage of a pinned source this turn read or found, with the unit, span and exact quote. The unit is a page for a PDF or a block for an imported kind — exactly one of page and block, as source.read’s spans carry them.",
     "properties": {
       "sourceId": {
         "type": "string",
@@ -1681,8 +1681,13 @@
       },
       "page": {
         "type": "integer",
-        "description": "The page as the reader counts it, 1-based.",
+        "description": "The page as the reader counts it, 1-based. For a PDF.",
         "minimum": 1
+      },
+      "block": {
+        "type": "string",
+        "description": "The block id, as source.read’s spans carry it. For an imported kind.",
+        "minLength": 1
       },
       "start": {
         "type": "integer",
@@ -1703,7 +1708,6 @@
     },
     "required": [
       "sourceId",
-      "page",
       "start",
       "end",
       "quote"

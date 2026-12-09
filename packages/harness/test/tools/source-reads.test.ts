@@ -59,12 +59,12 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
     const result = await ports['source.list']({ sourceId: 's_AAAAAAAAAA' }, { state: stateWithSource(), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const data = result.value.data as { pages: { page: number; lead: string }[]; pageCount: number; annotations: number; source: { title: string } };
+    const data = result.value.data as { positions: { position: number; page: number; lead: string }[]; positionCount: number; annotations: number; source: { title: string } };
     expect(data.source.title).toBe('A Study');
-    expect(data.pageCount).toBe(3);
+    expect(data.positionCount).toBe(3);
     expect(data.annotations).toBe(1);
-    expect(data.pages[0]).toEqual({ page: 1, lead: 'The tide turned at the harbour. Mara counted the boats.' });
-    expect(data.pages[1]?.page).toBe(2);
+    expect(data.positions[0]).toEqual({ position: 1, page: 1, lead: 'The tide turned at the harbour. Mara counted the boats.' });
+    expect(data.positions[1]?.position).toBe(2);
   });
 
   it('source.list refuses a source the turn has not pinned, naming the pin as the fix', async () => {
@@ -108,12 +108,12 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
     const first = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 1, to: 2 }, context);
     expect(first.ok).toBe(true);
     if (!first.ok) return;
-    const data = first.value.data as { text: string; nextOffset?: { page: number; offset: number } };
+    const data = first.value.data as { text: string; nextOffset?: { position: number; offset: number } };
     expect(data.text.length).toBeLessThanOrEqual(SOURCE_READ_CHARS);
     // The first page fills all but ten characters of the cap, so page 2 is cut after ten minus the separator: the continuation is inside page 2.
-    expect(data.nextOffset).toEqual({ page: 2, offset: 8 });
+    expect(data.nextOffset).toEqual({ position: 2, offset: 8 });
 
-    const continued = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: data.nextOffset!.page, offset: data.nextOffset!.offset, to: 2 }, context);
+    const continued = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: data.nextOffset!.position, offset: data.nextOffset!.offset, to: 2 }, context);
     expect(continued.ok).toBe(true);
     if (!continued.ok) return;
     const rest = continued.value.data as { text: string; nextOffset?: unknown };
@@ -126,7 +126,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
     const past = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 9 }, context);
     expect(past.ok).toBe(false);
     if (past.ok) return;
-    expect(past.error.message).toContain('3 pages');
+    expect(past.error.message).toContain('3 positions');
 
     const inverted = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 3, to: 2 }, context);
     expect(inverted.ok).toBe(false);

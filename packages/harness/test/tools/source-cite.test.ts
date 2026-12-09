@@ -175,10 +175,13 @@ describe('source.cite (sources-and-evidence.md §5.1)', () => {
 describe('the observation table (§5.1)', () => {
   it('covers only spans an observation holds, and forgets the turn', () => {
     const table = createObservationTable();
-    table.record('t', [{ sourceId: 's', page: 1, from: 0, to: 100 }]);
-    expect(covers(table.of('t'), 's', 1, 10, 50)).toBe(true);
-    expect(covers(table.of('t'), 's', 1, 10, 101)).toBe(false);
-    expect(covers(table.of('t'), 's', 2, 10, 50)).toBe(false);
+    table.record('t', [{ sourceId: 's', page: 1, from: 0, to: 100 }, { sourceId: 's', block: 'b_2', from: 0, to: 40 }]);
+    expect(covers(table.of('t'), 's', { block: 'b_2' }, 10, 40)).toBe(true);
+    expect(covers(table.of('t'), 's', { block: 'b_2' }, 10, 41)).toBe(false);
+    expect(covers(table.of('t'), 's', { block: 'b_3' }, 10, 40)).toBe(false);
+    expect(covers(table.of('t'), 's', { page: 1 }, 10, 50)).toBe(true);
+    expect(covers(table.of('t'), 's', { page: 1 }, 10, 101)).toBe(false);
+    expect(covers(table.of('t'), 's', { page: 2 }, 10, 50)).toBe(false);
     table.forget('t');
     expect(table.of('t')).toHaveLength(0);
   });
@@ -188,6 +191,9 @@ describe('the observation table (§5.1)', () => {
     table.record('t', [{ sourceId: 's', page: 1, from: 0, to: 100 }]);
     table.record('t', [{ sourceId: 's', page: 1, from: 0, to: 100 }]);
     expect(table.of('t')).toHaveLength(1);
+    table.record('t', [{ sourceId: 's', block: 'b_2', from: 0, to: 40 }]);
+    table.record('t', [{ sourceId: 's', block: 'b_2', from: 0, to: 40 }]);
+    expect(table.of('t')).toHaveLength(2);
   });
 
   it('source.read fills the table with the spans it returns', async () => {
@@ -201,7 +207,7 @@ describe('the observation table (§5.1)', () => {
     expect(data.spans).toHaveLength(2);
     expect(data.spans[0]).toEqual({ page: 1, from: 0, to: PAGE1.length });
     expect(table.of('turn-9')).toHaveLength(2);
-    expect(covers(table.of('turn-9'), 's_AAAAAAAAAA', 2, 0, 10)).toBe(true);
+    expect(covers(table.of('turn-9'), 's_AAAAAAAAAA', { page: 2 }, 0, 10)).toBe(true);
   });
 });
 
@@ -253,7 +259,7 @@ describe('the turn lifecycle wiring (§5.1)', () => {
     // What a resume rebuilds: the conversation's read results become the rows the live turn recorded.
     const readResult = { ok: true, data: { sourceId: 's_AAAAAAAAAA', text: 'x', from: 1, to: 1, spans: [{ page: 1, from: 0, to: PAGE1.length }] } };
     harness.restoreObservations(turnId, observationsFromMessages([{ role: 'tool' as const, content: JSON.stringify(readResult), toolCallId: 'c1' }]));
-    expect(covers(observations.of(turnId), 's_AAAAAAAAAA', 1, 17, 40)).toBe(true);
+    expect(covers(observations.of(turnId), 's_AAAAAAAAAA', { page: 1 }, 17, 40)).toBe(true);
     harness.endTurn(turnId);
     expect(observations.of(turnId)).toHaveLength(0);
   });
