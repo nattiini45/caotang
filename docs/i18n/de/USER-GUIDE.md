@@ -176,7 +176,7 @@ Im Inspektor listet **Bilder** die Bilder, die auf dem ausgewählten Element pla
 
 
 ## Die Quellenablage
-<!-- source: 1b0e2d96 -->
+<!-- source: 94792e0e -->
 
 Wählen Sie **Quellen** über der Mitte des Fensters, um Research-Dateien neben dem Projekt aufzubewahren. Eine Datei bleibt Byte für Byte die Datei, die Sie gewählt haben, im Projekt auf diesem Rechner; das Importieren oder Lesen sendet nichts irgendwohin.
 
