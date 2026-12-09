@@ -8,7 +8,7 @@
  * session's single-use staging, and the command's own reader (`readBundle`) decides what the bundle is.
  */
 
-import { BUNDLE_BYTES_MAX } from '@caotang/extensions';
+import { BUNDLE_BYTES_MAX, readBundle, readClaudePlugin, type ExtensionBundle, type ExtensionLoadError } from '@caotang/extensions';
 import { loadZipEngine } from '@caotang/store';
 import { t } from '@lingui/core/macro';
 
@@ -83,4 +83,25 @@ export async function extensionFilesFromFolder(picked: readonly { readonly path:
     files.set(file.path, await file.read());
   }
   return { files };
+}
+
+/**
+ * What the writer picked, read as a bundle (extensions.md §3, §8): a folder or zip holding `.claude-plugin/plugin.json` is a
+ * Claude Code plugin and reads through the synthesis of §8 — everything else reads as the bundle it is. The returned `files`
+ * are the bytes an install stages: for a plugin the **synthesised** bundle, never the plugin's own files, because the pin
+ * covers the synthesised bytes and the stored texts must re-encode to them byte for byte.
+ */
+export function readPickedExtension(files: ReadonlyMap<string, Uint8Array>): {
+  readonly bundle?: ExtensionBundle;
+  readonly errors: readonly ExtensionLoadError[];
+  readonly files: ReadonlyMap<string, Uint8Array>;
+  readonly plugin: boolean;
+} {
+  if (files.has('.claude-plugin/plugin.json')) {
+    const read = readClaudePlugin(files);
+    // A synthesis that never happened (the manifest itself refused) leaves nothing to install; the errors say why.
+    return { bundle: read.bundle, errors: read.errors, files: read.files ?? new Map<string, Uint8Array>(), plugin: true };
+  }
+  const read = readBundle(files);
+  return { bundle: read.bundle, errors: read.errors, files, plugin: false };
 }
