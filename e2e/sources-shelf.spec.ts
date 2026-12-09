@@ -6,6 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { CHAPTERS, countProviderPosts, FIRST_LINE, LONG, openShelf, pageMenu, SCAN, selectPassage, shelfInput, STUDY, TWO_PAGES } from './source-shelf-flow.js';
+import { sourceEpubFixtureBytes } from '../apps/desktop/test/source-epub/fixture.js';
 import { countOf, createProject } from './support.js';
 
 const sources = (page: Page) => page.getByRole('listbox', { name: 'Sources' });
@@ -454,6 +455,35 @@ test('the shelf imports a saved web page and its reader shows the text without t
   await expect(page.locator('.source-reader-tools')).toContainText('1 block');
 
   await page.locator('.source-block-list p', { hasText: 'first paragraph' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+});
+
+test('the shelf imports an ebook and its reader shows the spine in reading order without the scripts', async ({ page }) => {
+  // The epub kind (sources-and-evidence.md §2.5): the shared EPUB reader walks the spine in reading order, the book's
+  // title names the source, and a script's text never reaches the projection.
+  await createProject(page, 'Ebook Source Book');
+  await page.locator('#center-sources').click();
+  const bytes = await sourceEpubFixtureBytes();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'letters.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('The Harbour Letters');
+  const blocks = page.locator('.source-block-list');
+  await expect(blocks).toContainText('The harbour letters began in spring.');
+  await expect(blocks).toContainText('By winter the tin box was full.');
+  await expect(blocks).not.toContainText('alert');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('tin box');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('2 blocks');
+
+  await page.locator('.source-block-list p', { hasText: 'began in spring' }).evaluate((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
     const selection = globalThis.getSelection();

@@ -112,8 +112,8 @@ msgstr "Cancel"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Choose PDF, plain-text or saved web page files, up to 20 at once and 32 MB each."
-msgstr "Choose PDF, plain-text or saved web page files, up to 20 at once and 32 MB each."
+msgid "Choose PDF, plain-text, saved web page or ebook files, up to 20 at once and 32 MB each."
+msgstr "Choose PDF, plain-text, saved web page or ebook files, up to 20 at once and 32 MB each."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
@@ -150,8 +150,8 @@ msgstr "Discuss this passage"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Drop a PDF, a plain-text file or a saved web page here, or choose <0>Import a file</0>."
-msgstr "Drop a PDF, a plain-text file or a saved web page here, or choose <0>Import a file</0>."
+msgid "Drop a PDF, a plain-text file, a saved web page or an ebook here, or choose <0>Import a file</0>."
+msgstr "Drop a PDF, a plain-text file, a saved web page or an ebook here, or choose <0>Import a file</0>."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -195,8 +195,8 @@ msgstr "Highlight"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Import a PDF, a plain-text file or a saved web page to keep its original file beside your project."
-msgstr "Import a PDF, a plain-text file or a saved web page to keep its original file beside your project."
+msgid "Import a PDF, a plain-text file, a saved web page or an ebook to keep its original file beside your project."
+msgstr "Import a PDF, a plain-text file, a saved web page or an ebook to keep its original file beside your project."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
