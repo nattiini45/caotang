@@ -496,7 +496,7 @@ Ein Scan prüft außerdem jede AV-Episode in seinem Umfang. Ein Segment ohne Zei
 Der **Ausführungsverlauf** listet jeden Lauf auf. **Erneut ausführen** wiederholt einen Lauf mit demselben Umfang und den Prüfungen, die Sie jetzt eingeschaltet haben. **Lauf verwerfen** entfernt einen Lauf und die Feststellungen, die er erzeugt hat und die Sie nicht geändert haben, und Rückgängig stellt sie wieder her. Macht man die erste Statusänderung einer Feststellung rückgängig, ist sie wieder unberührt, sodass Lauf verwerfen sie ebenfalls entfernt. Die Prüfungsgruppe im Export-Dialog schreibt die Feststellungen und Läufe als Kohärenzbericht, in Markdown oder JSON.
 
 ## Der Agent
-<!-- source: d39bc7ea -->
+<!-- source: 70a82933 -->
 
 
 **Im Startfenster.** Wenn die Fenster der Modern-Oberfläche eingeschaltet sind und kein Projekt offen ist, kann das Startfenster **Agent** Fragen aus der mitgelieferten Anleitung beantworten und beim Einrichten helfen: Provider-Einstellungen öffnen, einen Provider prüfen, ein Projekt anlegen oder den vorhandenen Import aus einem Bundle oder Ordner starten. Jede Einrichtungsaktion wartet auf Ihre Genehmigungskarte. Ohne eingerichteten Provider bietet das Fenster die Provider-Einrichtung an und nutzt den eingebauten Demo-Provider, der niemals einen Netzwerkdienst kontaktiert. Der Start-Agent hat keinen Zugriff auf Dokumente, Codex, Dateien oder wiederkehrende Aufgaben eines Projekts.
