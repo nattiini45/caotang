@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chooseOccurrence, collapsedRawOffset, itemLineOffsets, paddedItemText, projectionOffset } from '../src/source-pdf/text-items.js';
+import { chooseOccurrence, collapsedRawOffset, itemLineOffsets, itemsInSpan, paddedItemText, projectionOffset } from '../src/source-pdf/text-items.js';
 
 describe('source PDF text items', () => {
   const lines = ['alpha beta gamma'];
@@ -50,6 +50,28 @@ describe('source PDF text items', () => {
     const text = 'café x x';
     expect(projectionOffset(raw, 5)).toBe(4);
     expect(chooseOccurrence(text, 'x', projectionOffset(raw, raw.lastIndexOf('x')))).toBe(7);
+  });
+
+
+  it('names the items a joined-projection span covers, in joined coordinates', () => {
+    const offsets = itemLineOffsets(lines, items);
+    expect(itemsInSpan(lines, items, offsets, 6, 10)).toEqual([1]);
+    expect(itemsInSpan(lines, items, offsets, 4, 8)).toEqual([0, 1]);
+    expect(itemsInSpan(lines, items, offsets, 0, 16)).toEqual([0, 1, 2]);
+    expect(itemsInSpan(lines, items, offsets, 17, 20)).toEqual([]);
+  });
+
+  it('names items across collapsed whitespace and line joins', () => {
+    const gapped = ['alpha   beta', 'gamma'];
+    const gappedItems = [
+      { line: 0, text: 'alpha' },
+      { line: 0, text: 'beta' },
+      { line: 1, text: 'gamma' },
+    ];
+    const offsets = itemLineOffsets(gapped, gappedItems);
+    // joined: 'alpha beta gamma' — beta at 6..10, gamma at 11..16.
+    expect(itemsInSpan(gapped, gappedItems, offsets, 6, 10)).toEqual([1]);
+    expect(itemsInSpan(gapped, gappedItems, offsets, 8, 13)).toEqual([1, 2]);
   });
 
   it('leaves item positions unknown when the line cannot be reconstructed', () => {

@@ -111,8 +111,8 @@ test('caotang-app is upgraded from version 1 with the journal, skill review, tas
         };
       }),
   );
-  // Version 9 adds the folder-scoped allow rules of a project (app-db.ts, #520); the upgrade adds stores and touches none of the others.
+  // Version 8 adds the extensions the writer installed (app-db.ts, #62), version 9 the folder-scoped allow rules of a project (#520); the upgrade adds stores and touches none of the others.
   expect(after.version).toBe(9);
-  expect(after.stores).toEqual(['agentSessions', 'documents', 'editor-history', 'editor-history-meta', 'goalRuns', 'kv', 'macro-reviews', 'projects', 'runEvents', 'runs', 'scoped-rules', 'sessions', 'skill-reviews', 'snapshots', 'task-consents', 'task-runs']);
+  expect(after.stores).toEqual(['agentSessions', 'documents', 'editor-history', 'editor-history-meta', 'extensions', 'goalRuns', 'kv', 'macro-reviews', 'projects', 'runEvents', 'runs', 'scoped-rules', 'sessions', 'skill-reviews', 'snapshots', 'task-consents', 'task-runs']);
   expect(after.row).toEqual({ key: 'version-one-row', value: { kept: true } });
 });

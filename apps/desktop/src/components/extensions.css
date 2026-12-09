@@ -1,0 +1,68 @@
+/* Settings › Extensions (extensions.md §3). The list matches every other Settings list — no bullets, no indent — and the card's
+   plain-text pane wraps and scrolls inside itself, the way the skills card's text does, so a long line never pushes the card's
+   buttons out of the dialog. */
+
+.extensions-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.extensions-row {
+  border-block-start: 1px solid var(--line, currentColor);
+  padding-block-start: 0.6rem;
+}
+
+.extensions-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.extensions-author {
+  color: var(--muted, GrayText);
+  font-size: 0.85rem;
+}
+
+.extensions-description {
+  margin-block: 0.2rem 0.4rem;
+}
+
+.extensions-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.extensions-clash {
+  color: var(--muted, GrayText);
+}
+
+/* The text of a bundle file, as it is: nothing is rendered, wrapped words stay words, and a long line scrolls inside the pane
+   rather than pushing the card sideways out of the dialog. */
+.extensions-part-text {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.85rem;
+  border: 1px solid var(--line-strong, currentColor);
+  border-radius: var(--radius-xs);
+  background: var(--panel, Field);
+}
+
+.extensions-part {
+  margin-block-end: 0.4rem;
+}
+
+.extensions-downgrade,
+.extensions-skipped {
+  border-inline-start: 3px solid var(--warn, currentColor);
+  padding-inline-start: 0.6rem;
+}

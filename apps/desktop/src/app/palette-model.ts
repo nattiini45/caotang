@@ -48,6 +48,7 @@ export const PALETTE_SETTINGS_SECTIONS = [
   'writing',
   'coherence',
   'mcp',
+  'extensions',
   'appearance',
   'data',
 ] as const;
@@ -169,6 +170,7 @@ const SETTINGS_LABELS = {
   writing: msg`Writing`,
   coherence: msg`Coherence`,
   mcp: msg`MCP & tools`,
+  extensions: msg`Extensions`,
   appearance: msg`Appearance`,
   data: msg`Data`,
 } satisfies Readonly<Record<PaletteSettingsSection, MessageDescriptor>>;

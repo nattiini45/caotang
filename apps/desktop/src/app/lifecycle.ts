@@ -146,6 +146,7 @@ import { recoverPending, recoveryNotice } from './pending-journal.js';
 import { copyState, shadowOf, type Shadow } from './persistence-plan.js';
 import { acquireProjectLease, ProjectOpenElsewhereError, type ProjectLease } from './project-lease.js';
 import type { ElicitationStore } from './elicitation.js';
+import type { SkillState } from '@caotang/skills';
 import { ProjectSession, type FolderBaseline, type SessionCoherence } from './session.js';
 import { ProjectAssets, coverFileHeld, folderPictures, forgetBrowserAssets } from './project-assets.js';
 import { nativeFolderId, rememberNativeFolder } from './native-folders.js';
@@ -173,6 +174,8 @@ export interface SessionDefaults {
   readonly appRules?: () => readonly PermissionRule[];
   /** The app's elicitation store, so the panel can render a server's mid-call question and carry the writer's answer back. */
   readonly elicitation?: ElicitationStore;
+  /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). */
+  readonly extensionStates?: () => readonly SkillState[];
 }
 
 let defaults: SessionDefaults = {};
@@ -274,6 +277,7 @@ async function sessionFor(
       ...(defaults.coherence === undefined ? {} : { coherence: defaults.coherence }),
       ...(defaults.appRules === undefined ? {} : { appRules: defaults.appRules }),
       ...(defaults.elicitation === undefined ? {} : { elicitation: defaults.elicitation }),
+      ...(defaults.extensionStates === undefined ? {} : { extensionStates: defaults.extensionStates }),
       ...(defaults.debounceMs === undefined ? {} : { debounceMs: defaults.debounceMs }),
       ...(defaults.retention === undefined ? {} : { retention: defaults.retention }),
       onClosed: () => lease.release(),

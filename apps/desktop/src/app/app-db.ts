@@ -23,8 +23,7 @@ export const APP_DB_NAME = 'caotang-app';
  * (`STORE_SKILL_REVIEWS`); version 4 adds the run history of a project's recurring tasks (`STORE_TASK_RUNS`); version 5 adds the
  * writer's consents for tasks that start by themselves (`STORE_TASK_CONSENTS`); version 6 adds the runtime-shaped stores the home
  * agent's no-project conversation uses; version 7 adds the writer's reviews of a project's macros (`STORE_MACRO_REVIEWS`); version 8 adds
- * the extensions the writer installed (#62); version 9 adds the writer's folder-scoped allow rules of a project (`STORE_SCOPED_RULES`,
- * #520). Each upgrade
+ * the installed extensions (`STORE_EXTENSIONS`); version 9 adds the writer's folder-scoped allow rules of a project (`STORE_SCOPED_RULES`, #520). Each upgrade
  * only adds stores, so the `kv` records, the journals, the reviews and the histories are untouched by it.
  */
 const APP_DB_VERSION = 9;
@@ -57,6 +56,13 @@ const STORE_SCOPED_RULES = 'scoped-rules';
  * When each recurring task of a project last ran on this machine, and its history (task-runs.ts), keyed `<projectId>:<taskId>`. Kept
  * here and never in a project, a bundle or an export: what a writer has already seen is the writer's, not the folder's.
  */
+/**
+ * The installed extensions, keyed by the extension's name (extensions.md §3): the pin, the toggle, the skills and suggested
+ * servers the bundle carried, and when it was installed. Kept here and never in a project, a bundle or an export — an
+ * extension belongs to the writer's installation, and a shared project cannot ship its own approval.
+ */
+const STORE_EXTENSIONS = 'extensions';
+
 const STORE_TASK_RUNS = 'task-runs';
 
 /**
@@ -166,6 +172,16 @@ export interface TaskRunDb {
   delete(keys: readonly string[]): Promise<void>;
 }
 
+/** The installed extensions, in the database's `extensions` store (extensions.md §3). App-scoped: keyed by the extension's name, no project. */
+export interface ExtensionDb {
+  /** Every installed extension, in key order. */
+  list<T>(): Promise<readonly T[]>;
+  /** Replaces the record kept under the extension's name. */
+  put(name: string, value: unknown): Promise<void>;
+  /** Removes the record under the extension's name. A name with nothing stored is not an error. */
+  delete(name: string): Promise<void>;
+}
+
 /** One consent: the writer allowed task `taskId` of project `projectId` to start by itself as its body hash was `hash`, at `grantedAt` (ISO-8601). */
 export interface TaskConsentRow {
   readonly key: string;
@@ -205,6 +221,8 @@ export interface AppDb {
   readonly reviews?: SkillReviewDb;
   /** The writer's macro reviews. Absent on a stand-in that keeps only settings; no macro is then trusted across a reload. */
   readonly macroReviews?: MacroReviewDb;
+  /** The installed extensions. Absent on a stand-in that keeps only settings; nothing is then installed across a reload. */
+  readonly extensions?: ExtensionDb;
   /** The writer's folder-scoped allow rules. Absent on a stand-in that keeps only settings; no scoped approval survives a reload. */
   readonly scopedRules?: ScopedRulesDb;
   /** The recurring tasks' run history. Absent on a stand-in that keeps only settings; a task is then offered again after a reload. */
@@ -258,6 +276,7 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
       if (!db.objectStoreNames.contains(STORE_MACRO_REVIEWS)) {
         db.createObjectStore(STORE_MACRO_REVIEWS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
       }
+      if (!db.objectStoreNames.contains(STORE_EXTENSIONS)) db.createObjectStore(STORE_EXTENSIONS, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(STORE_SCOPED_RULES)) db.createObjectStore(STORE_SCOPED_RULES, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(STORE_TASK_RUNS)) {
         db.createObjectStore(STORE_TASK_RUNS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
@@ -355,6 +374,23 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
             if (keys.length === 0) return;
             const tx = db.transaction(STORE_MACRO_REVIEWS, 'readwrite');
             for (const key of keys) tx.objectStore(STORE_MACRO_REVIEWS).delete(key);
+            await committed(tx);
+          },
+        },
+        extensions: {
+          async list<T>(): Promise<readonly T[]> {
+            const tx = db.transaction(STORE_EXTENSIONS, 'readonly');
+            const rows = await requestOf(tx.objectStore(STORE_EXTENSIONS).getAll() as IDBRequest<{ key: string; value: T }[]>, tx);
+            return rows.map((row) => row.value);
+          },
+          async put(name: string, value: unknown): Promise<void> {
+            const tx = db.transaction(STORE_EXTENSIONS, 'readwrite');
+            tx.objectStore(STORE_EXTENSIONS).put({ key: name, value });
+            await committed(tx);
+          },
+          async delete(name: string): Promise<void> {
+            const tx = db.transaction(STORE_EXTENSIONS, 'readwrite');
+            tx.objectStore(STORE_EXTENSIONS).delete(name);
             await committed(tx);
           },
         },

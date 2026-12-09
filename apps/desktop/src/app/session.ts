@@ -133,7 +133,7 @@ import { dropDanglingImages, shotCommandPort } from '@caotang/storyboard';
 import { InkCompilerNotLoaded } from '@caotang/dialogue';
 import { blockOf, checkMacro, createHookRunner, macroPin, dialogueFactsOf, excludedBy, exportHookNodes, hookMessages, projectScanInput, type GoalOptions, type Harness, type HarnessOptions, type HookRun, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
 import type { McpClient, UntrustedResource } from '@caotang/mcp-client';
-import type { SkillFile } from '@caotang/skills';
+import type { SkillFile, SkillState } from '@caotang/skills';
 
 import type { ElicitationStore } from './elicitation.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
@@ -289,6 +289,8 @@ export interface SessionOptions {
   readonly assets?: ProjectAssets;
   /** The app's MCP client (extensibility §3). With it, `tool.search` searches its servers and `mcp.invoke` reaches a loaded tool. */
   readonly mcp?: { readonly client: McpClient };
+  /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). Read at each turn; absent, no extension skill is offered. */
+  readonly extensionStates?: () => readonly SkillState[];
   /** The app's elicitation store: a server's mid-call question surfaces here as a card, and the writer's answer goes back. */
   readonly elicitation?: ElicitationStore;
   readonly mcpHooks?: (projectId: string) => readonly McpReadHook[];
@@ -436,7 +438,7 @@ export class ProjectSession {
   readonly mentions = new CodexMentions();
   private readonly registry: CommandRegistry;
   /** What the harness reads of the app, kept until it is made (`harnessReady`). */
-  private readonly harnessOptions: Pick<SessionOptions, 'mcp' | 'mcpHooks' | 'modelHooks' | 'presentAssets' | 'coherence'>;
+  private readonly harnessOptions: Pick<SessionOptions, 'mcp' | 'mcpHooks' | 'modelHooks' | 'presentAssets' | 'coherence' | 'extensionStates'>;
   private readonly agentHarness: SessionOptions['agentHarness'];
   /** The app's elicitation store, exposed for the panel's input card. */
   readonly elicitation?: ElicitationStore;
@@ -533,7 +535,7 @@ export class ProjectSession {
     // The browser's copy of the project's images, so a reopened project's images read back after a reload. Every read and
     // write of the assets waits for this binding (project-assets.ts), so nothing is written to a store that is not yet bound.
     void this.assets.persistFor(options.projectId);
-    this.harnessOptions = { mcp: options.mcp, mcpHooks: options.mcpHooks, modelHooks: options.modelHooks, presentAssets: options.presentAssets, coherence: options.coherence };
+    this.harnessOptions = { mcp: options.mcp, mcpHooks: options.mcpHooks, modelHooks: options.modelHooks, presentAssets: options.presentAssets, coherence: options.coherence, extensionStates: options.extensionStates };
     this.agentHarness = options.agentHarness;
     this.elicitation = options.elicitation;
     void this.refreshAssetRecords();
@@ -692,6 +694,7 @@ export class ProjectSession {
         ...(this.harnessOptions.modelHooks === undefined ? {} : { modelHooks: () => this.harnessOptions.modelHooks?.(this.projectId) ?? [] }),
         ...(this.harnessOptions.presentAssets === undefined ? {} : { presentAssets: this.harnessOptions.presentAssets }),
         ...(this.harnessOptions.coherence === undefined ? {} : { coherence: this.harnessOptions.coherence }),
+        ...(this.harnessOptions.extensionStates === undefined ? {} : { extensionStates: this.harnessOptions.extensionStates }),
         ...(this.agentHarness?.additionalEntries === undefined ? {} : { additionalEntries: this.agentHarness.additionalEntries }),
         ...(this.agentHarness?.onlyTools === undefined ? {} : { onlyTools: this.agentHarness.onlyTools }),
         ...(this.agentHarness?.asyncPorts === undefined ? {} : { extraAsyncPorts: this.agentHarness.asyncPorts }),

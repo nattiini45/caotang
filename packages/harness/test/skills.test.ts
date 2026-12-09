@@ -310,3 +310,102 @@ describe('skillStatesOf', () => {
     expect(skillStatesOf(state, source)).toHaveLength(1);
   });
 });
+
+describe('extension skills (extensions.md §5)', () => {
+  /** An extension skill as the host hands it over: parsed, enabled and reviewed by the install, with its origin named. */
+  function extensionSkill(name: string, extensionName: string, options: { description?: string; body?: string } = {}) {
+    const parsed = parseSkillFolder(name, skillFiles(name, options));
+    if (parsed.skill === undefined) throw new Error('test skill does not parse');
+    return { skill: parsed.skill, enabled: true, reviewed: true, extensionName };
+  }
+
+  it('an extension skill joins the catalog after the project’s, within the same budget', () => {
+    const { harness } = withSkills({ 'close-third': skillFiles('close-third', { description: 'Close third person.' }) });
+    void harness;
+    const state = makeState();
+    state.skills.set('close-third', skillFiles('close-third', { description: 'Close third person.' }));
+    const pin = pinOf('close-third', skillFiles('close-third', { description: 'Close third person.' }));
+    const harness2 = makeHarness({
+      skills: {
+        reviewedPin: (name) => (name === 'close-third' ? pin : undefined),
+        extensions: () => [extensionSkill('coverage', 'screenplay-coverage', { description: 'Coverage notes.' })],
+      },
+    }, state);
+    const catalog = harness2.skillCatalog();
+    expect(catalog?.text.split('\n').slice(1)).toEqual(['- close-third: Close third person.', '- coverage: Coverage notes.']);
+    expect(harness2.skillClashes()).toEqual([]);
+  });
+
+  it('a project skill wins a name clash, the extension’s is not offered, and the clash is reported', () => {
+    const state = makeState();
+    const files = skillFiles('coverage', { description: 'The project’s own coverage.' });
+    state.skills.set('coverage', files);
+    const pin = pinOf('coverage', files);
+    const harness = makeHarness({
+      skills: {
+        reviewedPin: (name) => (name === 'coverage' ? pin : undefined),
+        extensions: () => [extensionSkill('coverage', 'screenplay-coverage', { description: 'The extension’s coverage.' })],
+      },
+    }, state);
+    const catalog = harness.skillCatalog();
+    expect(catalog?.text).toContain('The project’s own coverage.');
+    expect(catalog?.text).not.toContain('The extension’s coverage.');
+    expect(harness.skillClashes()).toEqual([{ name: 'coverage', extension: 'screenplay-coverage' }]);
+  });
+
+  it('two extensions with the same skill name clash, and the first is offered', () => {
+    const state = makeState();
+    const harness = makeHarness({
+      skills: {
+        reviewedPin: () => undefined,
+        extensions: () => [
+          extensionSkill('coverage', 'first-extension', { description: 'The first extension’s coverage.' }),
+          extensionSkill('coverage', 'second-extension', { description: 'The second extension’s coverage.' }),
+        ],
+      },
+    }, state);
+    const catalog = harness.skillCatalog();
+    expect(catalog?.text).toContain('The first extension’s coverage.');
+    expect(catalog?.text).not.toContain('The second extension’s coverage.');
+    expect(harness.skillClashes()).toEqual([{ name: 'coverage', extension: 'second-extension' }]);
+  });
+
+  it('skill.load marks the extension’s instructions with their unverified origin', () => {
+    const state = makeState();
+    const harness = makeHarness({
+      skills: {
+        reviewedPin: () => undefined,
+        extensions: () => [extensionSkill('coverage', 'screenplay-coverage')],
+      },
+    }, state);
+    const value = valueOf(load(harness, 'coverage')) as unknown as { data: { note?: string; instructions: string } };
+    expect(value.data.instructions).toBe(STYLE);
+    expect(value.data.note).toMatch(/extension “screenplay-coverage”/u);
+    expect(value.data.note).toMatch(/not verified/u);
+  });
+
+  it('an extension skill a project shadows cannot be loaded under its name', () => {
+    const state = makeState();
+    const files = skillFiles('coverage', { description: 'The project’s own coverage.' });
+    state.skills.set('coverage', files);
+    const pin = pinOf('coverage', files);
+    const harness = makeHarness({
+      skills: {
+        reviewedPin: (name) => (name === 'coverage' ? pin : undefined),
+        extensions: () => [extensionSkill('coverage', 'screenplay-coverage')],
+      },
+    }, state);
+    // The name resolves to the project's skill — the load is the project's, never the shadowed extension one.
+    const value = valueOf(load(harness, 'coverage')) as { data: { note?: string } };
+    expect(value.data.note ?? '').not.toMatch(/extension/u);
+  });
+
+  it('a disabled extension skill is not offered because the host does not list it', () => {
+    // The contract: the host lists nothing for an extension that is off or whose pin no longer matches, so the harness
+    // has nothing to merge. What the harness does with an empty list is what it does with no extensions at all.
+    const state = makeState();
+    const harness = makeHarness({ skills: { reviewedPin: () => undefined, extensions: () => [] } }, state);
+    expect(harness.skillCatalog()).toBeUndefined();
+    expect(harness.skillClashes()).toEqual([]);
+  });
+});

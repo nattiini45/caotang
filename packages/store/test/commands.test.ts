@@ -1849,7 +1849,9 @@ describe('the bus/store split these applies depend on', () => {
     // A hall's starter adds `hall.apply`, and removing one `hall.clear`, each with an apply of the store's own: 89 names, 71 implemented.
     // The source shelf adds `source.annotate`, `source.rename`, `source.setMeta` and `source.delete`, each with an apply of the store's own. Its two import commands register only with the source port: 95 names, 75 implemented.
     // The re-extraction adds `source.retext`, which registers only with the source port like the imports: 96 names, 75 implemented.
-    expect(Object.keys(registry)).toHaveLength(96);
+    // The three extension commands are bus names whose applies are never the project store's — they are the app's own host's
+    // (extensions.md §4), so in every project registry they stay descriptor-only: 96 + 3 = 99 names, 75 implemented.
+    expect(Object.keys(registry)).toHaveLength(99);
     expect(implemented).toHaveLength(75);
   });
 });

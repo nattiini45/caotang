@@ -21,7 +21,7 @@ import type { ProjectSession } from '../app/session.js';
 import { isImeEnter } from '../app/keymap.js';
 import { openSourcePdf, renderSourcePdfPage, type SourcePdfDocument, type SourcePdfViewport } from '../source-pdf/render.js';
 import { rotateRect, unrotateRect } from '../source-pdf/rotation.js';
-import { chooseOccurrence, itemLineOffsets, paddedItemText, projectionOffset } from '../source-pdf/text-items.js';
+import { chooseOccurrence, itemLineOffsets, itemsInSpan, paddedItemText, projectionOffset } from '../source-pdf/text-items.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
 import { countAnnotations, countPages, errorText, metadataLine, pageCount } from './source-shelf-format.js';
@@ -47,6 +47,8 @@ export interface SourcePassageRequest {
   readonly serial: number;
   readonly sourceId: string;
   readonly page: number;
+  /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2). */
+  readonly span?: { readonly from: number; readonly to: number };
 }
 
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
@@ -67,6 +69,9 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const [editingNote, setEditingNote] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const [annotationBusy, setAnnotationBusy] = useState(false);
   const [passageMenuOpen, setPassageMenuOpen] = useState(false);
+  const [focusSpan, setFocusSpan] = useState<{ readonly page: number; readonly span: { readonly from: number; readonly to: number } } | null>(
+    () => passageRequest?.sourceId === source.id && passageRequest.span !== undefined ? { page: passageRequest.page, span: passageRequest.span } : null,
+  );
 
   const currentProjection = projection?.pages?.[page - 1];
   const selectionModel = useMemo(() => {
@@ -79,6 +84,11 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
       raw: currentProjection.lines.join(' '),
     };
   }, [currentProjection]);
+
+  const focusedItems = useMemo(() => {
+    if (focusSpan === null || focusSpan.page !== page || selectionModel === undefined) return undefined;
+    return new Set(itemsInSpan(selectionModel.lines, selectionModel.items, selectionModel.offsets, focusSpan.span.from, focusSpan.span.to));
+  }, [focusSpan, page, selectionModel]);
 
   useEffect(() => {
     const capture = (): void => {
@@ -120,6 +130,16 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     document.addEventListener('selectionchange', capture);
     return () => document.removeEventListener('selectionchange', capture);
   }, [selectionModel]);
+
+  useEffect(() => {
+    if (focusedItems === undefined || focusedItems.size === 0) return;
+    const layer = textLayer.current;
+    if (layer === null) return;
+    // Landing focus in the page is part of the navigation (sources-and-evidence.md §5.2): the writer's next
+    // keystroke and the screen reader's next announcement start at the passage the citation named.
+    layer.querySelector('[data-focus-passage]')?.scrollIntoView({ block: 'center' });
+    layer.focus();
+  }, [focusedItems]);
 
   useEffect(() => {
     let cancelled = false;
@@ -198,6 +218,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     if (next === page) return;
     setPassage(null);
     setPassageMenuOpen(false);
+    setFocusSpan(null);
     setPage(next);
   };
 
@@ -209,6 +230,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     if (passageRequest?.sourceId === source.id) {
       setPassage(null);
       setPassageMenuOpen(false);
+      setFocusSpan(passageRequest.span === undefined ? null : { page: passageRequest.page, span: passageRequest.span });
       setPage(passageRequest.page);
     }
   }
@@ -344,6 +366,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
                     <span
                       key={`${item.line}-${index}`}
                       data-source-item={index}
+                      {...(focusedItems?.has(index) === true ? { 'data-focus-passage': '' } : {})}
                       style={{
                         insetInlineStart: `${rect.x * 100}%`,
                         top: `${rect.y * 100}%`,
