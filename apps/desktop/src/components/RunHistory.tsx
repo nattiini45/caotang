@@ -8,6 +8,8 @@ import { agentFor, whenAgent } from '../app/agent-registry.js';
 import { InterruptedRuns } from './InterruptedRuns.js';
 import { CompactionActivity } from './CompactionActivity.js';
 
+/* lingui-set comment="Run history copy. Interpolated values: hidden is a count of runs not yet shown." */
+
 export function RunHistory({ session, onResume }: { session: ProjectSession; onResume: () => void }): ReactNode {
   const [agent, setAgent] = useState(() => agentFor(session));
   useEffect(() => {
@@ -84,9 +86,9 @@ function WindowedRuns({ agent, runs, busy, shown, onShowMore, onResume }: {
   readonly onResume: () => void;
 }): ReactNode {
   const open = (run: (typeof runs)[number]): boolean => run.status === undefined || run.status === 'interrupted' || run.status === 'running' || run.status === 'awaiting-approval';
-  // The array's own order stands: the window is the first `shown` rows of it, plus every open run beyond the window —
-  // an interrupted run is the panel's offer and is never windowed away, wherever it sorts (#588).
-  const visible = runs.filter((run, index) => index < shown || open(run));
+  // The array sorts oldest first, so the window is its tail — the newest rows are what a writer almost always opens the
+  // history for — plus every open run wherever it sorts: an interrupted run is never windowed away (#588).
+  const visible = runs.filter((run, index) => index >= runs.length - shown || open(run));
   const hidden = runs.length - visible.length;
   return (
     <>

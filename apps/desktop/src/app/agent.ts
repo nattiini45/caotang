@@ -2083,6 +2083,13 @@ export class AgentController {
       // asks for the event-stream read itself (#588). An interrupted run keeps the eager read — it is the panel's offer,
       // there is almost never more than one, and its resume answer may not wait.
       if (run.status !== 'interrupted') {
+        // A detail already read for this run survives the reload: reloading is what every settled turn does when it ends,
+        // and dropping the detail would read the same stream again every time (#588).
+        const held = previous.get(run.runId);
+        if (held !== undefined && held.detailPending !== true) {
+          views.push({ ...fields, runId: run.runId, intent: held.intent, applied: held.applied, total: held.total, spend: held.spend, resumable: false, note: held.note });
+          continue;
+        }
         views.push({ ...fields, runId: run.runId, intent: run.intent, applied: 0, total: 0, spend: null, resumable: false, note: null, detailPending: true });
         continue;
       }
