@@ -17,7 +17,7 @@
  * to see is shown beside the current text's nearest match, so the difference is visible rather than asserted.
  */
 
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import './cited-answer.css';
@@ -93,12 +93,14 @@ export function citationStateWord(display: CitationDisplay | undefined): 'drifte
   return display === undefined || display.state === 'verified' ? undefined : display.state;
 }
 
-function CitationChip({ citation, number, title, onOpen, display }: {
+function CitationChip({ citation, number, title, onOpen, display, onCardShow, onCardHide }: {
   readonly citation: ReportCitation;
   readonly number: number;
   readonly title: string;
   readonly onOpen?: (citation: ReportCitation) => void;
   readonly display?: CitationDisplay;
+  readonly onCardShow: (id: string) => void;
+  readonly onCardHide: () => void;
 }): ReactNode {
   useLingui();
   const word = citationStateWord(display);
@@ -115,17 +117,31 @@ function CitationChip({ citation, number, title, onOpen, display }: {
         aria-label={label}
         {...(word === undefined ? {} : { 'data-citation-state': word })}
         {...(onOpen === undefined ? {} : { onClick: () => onOpen(citation) })}
+        onMouseEnter={() => onCardShow(citation.id)}
+        onMouseLeave={onCardHide}
+        onFocus={() => onCardShow(citation.id)}
+        onBlur={onCardHide}
       >
         [{number}]{stateText === undefined ? null : <> ⚠ {stateText}</>}
       </button>
-      <span className="citation-passage" role="note">
-        <UserText value={citation.quote} />
-        {display?.state !== 'drifted' || display.nearest === undefined ? null : (
-          <span className="citation-nearest">
-            <Trans>Nearest match in the current text:</Trans>{' '}<UserText value={display.nearest} />
-          </span>
-        )}
-      </span>
+    </span>
+  );
+}
+
+function CitationPassageCard({ citation, display, onCardShow, onCardHide }: {
+  readonly citation: ReportCitation;
+  readonly display?: CitationDisplay;
+  readonly onCardShow: (id: string) => void;
+  readonly onCardHide: () => void;
+}): ReactNode {
+  return (
+    <span className="citation-passage" role="note" data-testid={`citation-passage-${citation.id}`} onMouseEnter={() => onCardShow(citation.id)} onMouseLeave={onCardHide}>
+      <UserText value={citation.quote} />
+      {display?.state !== 'drifted' || display.nearest === undefined ? null : (
+        <span className="citation-nearest">
+          <Trans>Nearest match in the current text:</Trans>{' '}<UserText value={display.nearest} />
+        </span>
+      )}
     </span>
   );
 }
@@ -146,13 +162,35 @@ export function CitedAnswer({ text, citations, titleOf, onOpen, statusOf }: {
   useLingui();
   const numbering = citationNumbering(text, citations);
   const segments = splitCitedAnswer(text, citations);
+  // The passage card renders in normal flow between the prose and the strip, so an open card pushes the strip
+  // down and can never cover it — wherever the chip sits in the answer. A short close delay lets the pointer
+  // travel from the chip to the card; focus moves cleanly because the card carries nothing focusable.
+  const [openCard, setOpenCard] = useState<string | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showCard = (id: string): void => {
+    clearTimeout(closeTimer.current);
+    setOpenCard(id);
+  };
+  const hideCard = (): void => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setOpenCard(null), 120);
+  };
+  const openCitation = openCard === null ? undefined : citations.find((citation) => citation.id === openCard);
   return (
     <>
       <p className="agent-report-text cited-answer-text">
         {segments.map((segment, index) => segment.kind === 'text'
           ? <span key={index}>{segment.text}</span>
-          : <CitationChip key={segment.citation.id} citation={segment.citation} number={numbering.get(segment.citation.id) ?? 0} title={titleOf(segment.citation.sourceId)} onOpen={onOpen} {...(statusOf === undefined ? {} : { display: statusOf(segment.citation) })} />)}
+          : <CitationChip key={segment.citation.id} citation={segment.citation} number={numbering.get(segment.citation.id) ?? 0} title={titleOf(segment.citation.sourceId)} onOpen={onOpen} onCardShow={showCard} onCardHide={hideCard} {...(statusOf === undefined ? {} : { display: statusOf(segment.citation) })} />)}
       </p>
+      {openCitation === undefined ? null : (
+        <CitationPassageCard
+          citation={openCitation}
+          {...(statusOf === undefined ? {} : { display: statusOf(openCitation) })}
+          onCardShow={showCard}
+          onCardHide={hideCard}
+        />
+      )}
       <ol className="citation-strip" aria-label={t`Sources cited in this answer`} data-testid="citation-strip">
         {citations.map((citation) => {
           const firstLine = firstLineOf(citation.quote);

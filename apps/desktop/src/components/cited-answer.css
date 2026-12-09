@@ -4,12 +4,8 @@
   display: inline-block;
 }
 
-/* The card's positioning context is the whole answer column, not the chip: anchored at the column's start and
-   capped at its width it can never push past the panel, however narrow the panel or far along the line the chip sits. */
-.cited-answer-text {
-  position: relative;
-}
-
+/* The card renders in normal flow between the answer's prose and its strip (cited-answer.tsx): an open card pushes
+   the strip down, so it can never cover the row that says what the citation is — however narrow the panel. */
 .citation-chip {
   /* Inline in prose: the browser's button font and leading would make the chip taller than the line it sits in. */
   font: inherit;
@@ -23,11 +19,8 @@
 }
 
 .citation-passage {
-  display: none;
-  position: absolute;
-  inset-inline-start: 0;
-  margin-block-start: 1.4em;
-  z-index: 30;
+  display: block;
+  margin: var(--space-1) 0 0;
   width: max-content;
   max-width: min(32em, 100%);
   padding: var(--space-2) var(--space-3);
@@ -38,11 +31,6 @@
   font-size: var(--text-sm);
   white-space: pre-wrap;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
-}
-
-.citation-chip-wrap:hover .citation-passage,
-.citation-chip-wrap:focus-within .citation-passage {
-  display: block;
 }
 
 .citation-strip {

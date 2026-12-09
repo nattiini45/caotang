@@ -117,6 +117,18 @@ test('the answer carries its citation as a numbered chip that opens the passage 
   // Hovering or focusing the chip shows the passage.
   await turn.getByTestId('citation-chip-c_1').hover();
   await expect(turn.locator('.citation-passage')).toContainText('first line');
+  // The open card never covers the strip row that says what the citation is: the rectangles do not intersect.
+  const overlap = await page.evaluate(() => {
+    const card = document.querySelector('.citation-passage');
+    if (card === null) return null;
+    const cardRect = card.getBoundingClientRect();
+    return [...document.querySelectorAll('.citation-strip-row')].map((row) => {
+      const rowRect = row.getBoundingClientRect();
+      return !(cardRect.right <= rowRect.left || cardRect.left >= rowRect.right || cardRect.bottom <= rowRect.top || cardRect.top >= rowRect.bottom);
+    });
+  });
+  expect(overlap).not.toBeNull();
+  expect(overlap!.every((hit) => !hit)).toBe(true);
   // Activating the chip opens the shelf's reader at the passage's page.
   await turn.getByTestId('citation-chip-c_1').click();
   await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.', { timeout: 15000 });
@@ -282,6 +294,18 @@ test('a citation whose text changed under it is marked drifted with the nearest 
   expect(boxes).not.toBeNull();
   expect(boxes!.cardRight).toBeLessThanOrEqual(boxes!.panelRight + 1);
   expect(boxes!.scroll).toBeLessThanOrEqual(1);
+  // The open card never covers a strip row — least of all the drifted row that says what drifted (Held finding).
+  const overlap = await page.evaluate(() => {
+    const passage = document.querySelector('.citation-passage');
+    if (passage === null) return null;
+    const cardRect = passage.getBoundingClientRect();
+    return [...document.querySelectorAll('.citation-strip-row')].map((row) => {
+      const rowRect = row.getBoundingClientRect();
+      return !(cardRect.right <= rowRect.left || cardRect.left >= rowRect.right || cardRect.bottom <= rowRect.top || cardRect.top >= rowRect.bottom);
+    });
+  });
+  expect(overlap).not.toBeNull();
+  expect(overlap!.every((hit) => !hit)).toBe(true);
   // The strip row reads as one wrapping line of prose, never scattered flex columns.
   const stripRowLayout = await turn.getByTestId('citation-strip-c_1').evaluate((node) => {
     const style = getComputedStyle(node);
