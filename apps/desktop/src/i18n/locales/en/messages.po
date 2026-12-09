@@ -4571,11 +4571,6 @@ msgstr "Added the {kind, select, status {status} label {label} other {status}} �
 msgid "store.coherence.addKnowledgeFact"
 msgstr "added the knowledge fact {fact}"
 
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Added: {paths}"
-msgstr "Added: {paths}"
-
 #. Interpolated values: kind, name
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts
@@ -5073,20 +5068,10 @@ msgstr "Applying"
 msgid "Approve a background review"
 msgstr "Approve a background review"
 
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Approve the install"
-msgstr "Approve the install"
-
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "Approve the selected pages"
 msgstr "Approve the selected pages"
-
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Approve the update"
-msgstr "Approve the update"
 
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Approve this large read scope, or narrow the checks before starting."
@@ -5203,11 +5188,6 @@ msgstr "Asks before it changes anything"
 #: apps/desktop/src/app/agent-rules-model.ts
 msgid "Asks before the agent touches"
 msgstr "Asks before the agent touches"
-
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Asks for: {permissions}"
-msgstr "Asks for: {permissions}"
 
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
@@ -5799,7 +5779,6 @@ msgstr "Campaign index"
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: calls
@@ -5831,7 +5810,6 @@ msgstr "Campaign index"
 #: apps/desktop/src/components/editor-labels.ts
 #: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/EncodingDialog.tsx
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
@@ -6188,11 +6166,6 @@ msgstr "Changed since you approved it. The agent does not see it until you appro
 #: packages/store/src/commands-coherence.ts
 msgid "store.coherence.changeKnowledgeFact"
 msgstr "changed the knowledge fact {fact}"
-
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Changed: {paths}"
-msgstr "Changed: {paths}"
 
 #. Agent rules in the writer's words. Interpolated values: action, effect, doing and tools complete the rule sentence; path, tool and title name what the rule covers.
 #: apps/desktop/src/app/agent-rules-model.ts
@@ -10552,16 +10525,6 @@ msgstr "Inspector goal measure"
 msgid "Inspector goal words"
 msgstr "Inspector goal words"
 
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Install the extension “{title}”?"
-msgstr "Install the extension “{title}”?"
-
-#. Carried-extension banner copy. Interpolated values: name, title, project.
-#: apps/desktop/src/components/CarriedExtensionNotice.tsx
-msgid "Installed the extension “{name}”. Its skills are offered once you turn it on in the agent’s context."
-msgstr "Installed the extension “{name}”. Its skills are offered once you turn it on in the agent’s context."
-
 #. Interpolated values: bytes, folder, max, name, path, problem, size, taken
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
@@ -10908,11 +10871,6 @@ msgstr "Its reading order holds no text."
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Its shots are in “{title}”."
 msgstr "Its shots are in “{title}”."
-
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Its skill “{skill}” would not be offered: “{winner}” already carries a skill of that name."
-msgstr "Its skill “{skill}” would not be offered: “{winner}” already carries a skill of that name."
 
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
@@ -15087,11 +15045,6 @@ msgstr "Read the skill “{name}”"
 msgid "harness.progress.timelineRead.content"
 msgstr "Read the timeline"
 
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Read the whole bundle before you install it. Everything it asks to be is on this card, as plain text."
-msgstr "Read the whole bundle before you install it. Everything it asks to be is on this card, as plain text."
-
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #: apps/desktop/src/components/HostedSaveNotice.tsx
@@ -15743,11 +15696,6 @@ msgstr "removed the knowledge fact {fact} and {count} {count, plural, one {decla
 msgid "Removed the prompt for {vendor}."
 msgstr "Removed the prompt for {vendor}."
 
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Removed: {paths}"
-msgstr "Removed: {paths}"
-
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "Removes “{removed}”"
@@ -16069,9 +16017,7 @@ msgid "Revert"
 msgstr "Revert"
 
 #. Background task and Inbox status. Counts describe drafts, calls, tokens or findings; titles and model labels are supplied text.
-#. Carried-extension banner copy. Interpolated values: name, title, project.
 #: apps/desktop/src/components/BackgroundTasks.tsx
-#: apps/desktop/src/components/CarriedExtensionNotice.tsx
 msgid "Review"
 msgstr "Review"
 
@@ -16136,11 +16082,6 @@ msgstr "Review reports ({count})"
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "Review the agent’s changes"
 msgstr "Review the agent’s changes"
-
-#. Carried-extension banner copy. Interpolated values: name, title, project.
-#: apps/desktop/src/components/CarriedExtensionNotice.tsx
-msgid "Review the carried extension"
-msgstr "Review the carried extension"
 
 #. The review of returned photographs. Interpolated values: number and count are page and panel numbers; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPhotoReturn.tsx
@@ -17713,11 +17654,6 @@ msgstr "Skipped"
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "Skipped {name}."
 msgstr "Skipped {name}."
-
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Skipped {path}: {why}"
-msgstr "Skipped {path}: {why}"
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
@@ -21163,11 +21099,6 @@ msgstr "The values “{name}” takes."
 msgid "The variable “{from}” has no letters or digits ink can use in a name, so it is imported as “{to}”."
 msgstr "The variable “{from}” has no letters or digits ink can use in a name, so it is imported as “{to}”."
 
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "The version you have stays active until you approve this. Read what changed; a bundle you do not want is one click away from never landing."
-msgstr "The version you have stays active until you approve this. Read what changed; a bundle you do not want is one click away from never landing."
-
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #: apps/desktop/src/app/folder-diff.ts
@@ -21429,11 +21360,6 @@ msgstr "This browser would not keep a spare copy of the unsaved text, so a reloa
 msgid "this browser’s copy"
 msgstr "this browser’s copy"
 
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "This bundle travels with the project “{project}”. Approving installs it for every project on this machine, not just this one."
-msgstr "This bundle travels with the project “{project}”. Approving installs it for every project on this machine, not just this one."
-
 #. Interpolated values: subject
 #: apps/desktop/src/components/lazy-view.tsx
 msgid "This can happen after an update, or when the connection drops."
@@ -21611,11 +21537,6 @@ msgstr "This Inklewriter story becomes one dialogue container for each knot-clus
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "This is a Scrivener 1 project. Open it once in Scrivener 3, then import the saved project."
 msgstr "This is a Scrivener 1 project. Open it once in Scrivener 3, then import the saved project."
-
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "This is an older version than the one installed. You can install it, but check why."
-msgstr "This is an older version than the one installed. You can install it, but check why."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/SkillsPanel.tsx
@@ -21803,16 +21724,6 @@ msgstr "This project has no skills yet."
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "This project has no tasks file to save to."
 msgstr "This project has no tasks file to save to."
-
-#. Carried-extension banner copy. Interpolated values: name, title, project.
-#: apps/desktop/src/components/CarriedExtensionNotice.tsx
-msgid "This project includes a version of the extension “{title}” you have not reviewed."
-msgstr "This project includes a version of the extension “{title}” you have not reviewed."
-
-#. Carried-extension banner copy. Interpolated values: name, title, project.
-#: apps/desktop/src/components/CarriedExtensionNotice.tsx
-msgid "This project includes the extension “{title}”, which you have not reviewed."
-msgstr "This project includes the extension “{title}”, which you have not reviewed."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
@@ -22836,11 +22747,6 @@ msgstr "Update document details"
 #: apps/desktop/src/components/BinderFilters.tsx
 msgid "Update saved filter…"
 msgstr "Update saved filter…"
-
-#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
-#: apps/desktop/src/components/ExtensionReviewCard.tsx
-msgid "Update the extension “{title}”?"
-msgstr "Update the extension “{title}”?"
 
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress.ts

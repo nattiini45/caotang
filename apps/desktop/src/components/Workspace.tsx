@@ -85,7 +85,13 @@ import { LazyBoundary, lazyView } from './lazy-view.js';
  */
 const HostedSaveNotice = lazyView(() => import('./HostedSaveNotice.js'));
 const BrowserNotices = lazyView(() => import('./BrowserStorageBanner.js'));
-const CarriedExtensionNotice = lazyView(() => import('./CarriedExtensionNotice.js')); 
+const CarriedExtensionNotice = lazyView(async () => {
+  const module = await import('./CarriedExtensionNotice.js');
+  // The notice shares the Settings dialogue's catalogue (its review card is the install card), in place before it draws.
+  const { settingsCatalogueReady } = await import('./settings-catalogue.js');
+  await settingsCatalogueReady;
+  return module;
+});
 import type { TimelineFocusRequest } from '../app/timeline-model.js';
 import { clearTray, pendingRows } from '../app/timeline-tray.js';
 import { EditorPane, type RevealRequest } from './EditorPane.js';
