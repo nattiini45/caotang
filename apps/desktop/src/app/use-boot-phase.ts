@@ -23,6 +23,15 @@ function extensionStatesLazy(services: AppServices): () => readonly SkillState[]
   });
   return () => impl?.() ?? [];
 }
+
+/** The installed-extensions accessor of extensions.md §7, as lazy as the skill states': until the module lands, nothing is installed. */
+function installedExtensionsLazy(services: AppServices): () => readonly import('./extensions-commands.js').StoredExtension[] {
+  let impl: (() => readonly import('./extensions-commands.js').StoredExtension[]) | null = null;
+  void import('./extensions.js').then((module) => {
+    impl = () => module.extensionCommandsOf(services.db, services.mcp).mirror();
+  });
+  return () => impl?.() ?? [];
+}
 import { interfacePending, settleInterface } from './interface.js';
 import { bootMachine, type BootPhase } from './boot-phase.js';
 
@@ -47,7 +56,7 @@ export function useBootPhase(): BootPhase {
         const appRules = () => services.settings.current().agent.rules;
         const mcpHooks = (projectId: string) => mcpHooksForProject(services.settings.current().mcpHooks, projectId);
         const modelHooks = (projectId: string) => modelHooksForProject(services.settings.current().modelHooks, projectId);
-        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, extensionStates: extensionStatesLazy(services) });
+        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, extensionStates: extensionStatesLazy(services), installedExtensions: installedExtensionsLazy(services) });
       };
       apply();
       detach = services.settings.subscribe(apply);

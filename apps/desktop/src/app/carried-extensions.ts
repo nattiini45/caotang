@@ -70,3 +70,49 @@ export function carriedReview(read: CarriedExtensionRead, installed: readonly St
   const match = installed.some((row) => row.name === read.name && row.pin === read.bundle?.pin);
   return { state: match ? 'reviewed' : 'unreviewed' };
 }
+
+/** The carried folder's files as the bundle reader and the install command take them: inner path to bytes. */
+export function carriedFilesMap(files: readonly { readonly path: string; readonly bytes: Uint8Array }[]): ReadonlyMap<string, Uint8Array> {
+  return new Map(files.map((file) => [file.path, file.bytes]));
+}
+
+/**
+ * The carried reads of an opened project's state (extensions.md §7): the bytes the load read, through the same bundle reader as
+ * a picked folder. Nothing is cached across sessions and nothing here touches disk — the state already holds the bytes.
+ */
+export function readCarriedState(carried: ReadonlyMap<string, readonly { readonly path: string; readonly bytes: Uint8Array }[]>): readonly CarriedExtensionRead[] {
+  const out: CarriedExtensionRead[] = [];
+  for (const [name, files] of carried) {
+    const read = readBundle(carriedFilesMap(files));
+    out.push({ name, ...(read.bundle === undefined ? {} : { bundle: read.bundle }), errors: read.errors });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface CarriedNoticeView {
+  readonly name: string;
+  readonly title: string;
+  /** `unreviewed` when nothing installed carries the pin under this name; `update` when the name is installed under a different pin. */
+  readonly kind: 'unreviewed' | 'update';
+  readonly bundle: import('@caotang/extensions').ExtensionBundle;
+}
+
+/**
+ * The banner's rows of a session (extensions.md §7): the carried reads the writer has not reviewed, in the words the banner
+ * names them. A reviewed or ignored read is not here — the first adds nothing, the second is not an extension at all.
+ */
+export function carriedNotices(reads: readonly CarriedExtensionRead[], installed: readonly StoredExtension[]): readonly CarriedNoticeView[] {
+  const out: CarriedNoticeView[] = [];
+  for (const read of reads) {
+    if (read.bundle === undefined) continue;
+    const same = installed.find((row) => row.name === read.name);
+    if (same !== undefined && same.pin === read.bundle.pin) continue;
+    out.push({
+      name: read.name,
+      title: read.bundle.manifest.title,
+      kind: same === undefined ? 'unreviewed' : 'update',
+      bundle: read.bundle,
+    });
+  }
+  return out;
+}

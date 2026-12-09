@@ -176,6 +176,8 @@ export interface SessionDefaults {
   readonly elicitation?: ElicitationStore;
   /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). */
   readonly extensionStates?: () => readonly SkillState[];
+  /** The installed extensions, for the carried notices of extensions.md §7. */
+  readonly installedExtensions?: () => readonly import('./extensions-commands.js').StoredExtension[];
 }
 
 let defaults: SessionDefaults = {};
@@ -278,6 +280,7 @@ async function sessionFor(
       ...(defaults.appRules === undefined ? {} : { appRules: defaults.appRules }),
       ...(defaults.elicitation === undefined ? {} : { elicitation: defaults.elicitation }),
       ...(defaults.extensionStates === undefined ? {} : { extensionStates: defaults.extensionStates }),
+      ...(defaults.installedExtensions === undefined ? {} : { installedExtensions: defaults.installedExtensions }),
       ...(defaults.debounceMs === undefined ? {} : { debounceMs: defaults.debounceMs }),
       ...(defaults.retention === undefined ? {} : { retention: defaults.retention }),
       onClosed: () => lease.release(),

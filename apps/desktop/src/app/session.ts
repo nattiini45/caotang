@@ -134,6 +134,8 @@ import { InkCompilerNotLoaded } from '@caotang/dialogue';
 import { blockOf, checkMacro, createHookRunner, macroPin, dialogueFactsOf, excludedBy, exportHookNodes, hookMessages, projectScanInput, type GoalOptions, type Harness, type HarnessOptions, type HookRun, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
 import type { McpClient, UntrustedResource } from '@caotang/mcp-client';
 import type { SkillFile, SkillState } from '@caotang/skills';
+import { carriedNotices, readCarriedState, type CarriedNoticeView } from './carried-extensions.js';
+import type { StoredExtension } from './extensions-commands.js';
 
 import type { ElicitationStore } from './elicitation.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
@@ -291,6 +293,8 @@ export interface SessionOptions {
   readonly mcp?: { readonly client: McpClient };
   /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). Read at each turn; absent, no extension skill is offered. */
   readonly extensionStates?: () => readonly SkillState[];
+  /** The installed extensions, for the carried notices of extensions.md §7. Read at each call; absent, every carried bundle is unreviewed. */
+  readonly installedExtensions?: () => readonly StoredExtension[];
   /** The app's elicitation store: a server's mid-call question surfaces here as a card, and the writer's answer goes back. */
   readonly elicitation?: ElicitationStore;
   readonly mcpHooks?: (projectId: string) => readonly McpReadHook[];
@@ -438,7 +442,7 @@ export class ProjectSession {
   readonly mentions = new CodexMentions();
   private readonly registry: CommandRegistry;
   /** What the harness reads of the app, kept until it is made (`harnessReady`). */
-  private readonly harnessOptions: Pick<SessionOptions, 'mcp' | 'mcpHooks' | 'modelHooks' | 'presentAssets' | 'coherence' | 'extensionStates'>;
+  private readonly harnessOptions: Pick<SessionOptions, 'mcp' | 'mcpHooks' | 'modelHooks' | 'presentAssets' | 'coherence' | 'extensionStates' | 'installedExtensions'>;
   private readonly agentHarness: SessionOptions['agentHarness'];
   /** The app's elicitation store, exposed for the panel's input card. */
   readonly elicitation?: ElicitationStore;
@@ -535,7 +539,7 @@ export class ProjectSession {
     // The browser's copy of the project's images, so a reopened project's images read back after a reload. Every read and
     // write of the assets waits for this binding (project-assets.ts), so nothing is written to a store that is not yet bound.
     void this.assets.persistFor(options.projectId);
-    this.harnessOptions = { mcp: options.mcp, mcpHooks: options.mcpHooks, modelHooks: options.modelHooks, presentAssets: options.presentAssets, coherence: options.coherence, extensionStates: options.extensionStates };
+    this.harnessOptions = { mcp: options.mcp, mcpHooks: options.mcpHooks, modelHooks: options.modelHooks, presentAssets: options.presentAssets, coherence: options.coherence, extensionStates: options.extensionStates, installedExtensions: options.installedExtensions };
     this.agentHarness = options.agentHarness;
     this.elicitation = options.elicitation;
     void this.refreshAssetRecords();
@@ -1093,6 +1097,14 @@ export class ProjectSession {
   /** The project's skills as the Skills panel lists them, with where each stands with the writer's review. */
   skills(): SkillsView {
     return skillsView(this.state, (name) => this.skillReviews.pinOf(name));
+  }
+
+  /**
+   * The carried extensions the writer has not reviewed, for the project window's banner (extensions.md §7). Computed at each call
+   * from the state's bytes: nothing is cached, and a folder that does not read as a bundle is not here — it is not an extension.
+   */
+  carriedNotices(): readonly CarriedNoticeView[] {
+    return carriedNotices(readCarriedState(this.state.carriedExtensions), this.harnessOptions.installedExtensions?.() ?? []);
   }
 
   commandClient(): McpClient | undefined {

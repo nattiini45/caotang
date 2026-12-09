@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { carriedReview, readCarriedExtensions, type CarriedFs } from '../src/app/carried-extensions.js';
+import { carriedNotices, carriedReview, readCarriedExtensions, readCarriedState, type CarriedFs } from '../src/app/carried-extensions.js';
 
 function memfs(tree: Record<string, string>): CarriedFs {
   const files = new Map(Object.entries(tree).map(([path, text]) => [path, new TextEncoder().encode(text)]));
@@ -79,5 +79,30 @@ describe('carriedReview', () => {
     const broken = reads.find((read) => read.name === 'broken');
     if (broken === undefined) throw new Error('missing read');
     expect(carriedReview(broken, []).state).toBe('ignored');
+  });
+});
+
+describe('readCarriedState and carriedNotices', () => {
+  const carried = new Map([
+    ['coverage-pack', [
+      { path: 'manifest.json', bytes: new TextEncoder().encode(MANIFEST) },
+      { path: 'skills/coverage/SKILL.md', bytes: new TextEncoder().encode('---\nname: coverage\ndescription: Covers.\n---\n# Coverage\n') },
+    ]],
+  ]);
+
+  it('reads the state\u2019s bytes through the bundle reader', () => {
+    const reads = readCarriedState(carried);
+    expect(reads.map((read) => read.name)).toEqual(['coverage-pack']);
+    expect(reads[0]?.bundle?.pin).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('names unreviewed and update rows for the banner and hides the rest', () => {
+    const reads = readCarriedState(carried);
+    const pin = reads[0]?.bundle?.pin;
+    expect(carriedNotices(reads, []).map((row) => row.kind)).toEqual(['unreviewed']);
+    const match = { name: 'coverage-pack', pin } as never;
+    expect(carriedNotices(reads, [match])).toEqual([]);
+    const stale = { name: 'coverage-pack', pin: 'f'.repeat(64) } as never;
+    expect(carriedNotices(reads, [stale]).map((row) => row.kind)).toEqual(['update']);
   });
 });

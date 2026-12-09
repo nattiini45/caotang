@@ -250,6 +250,7 @@ function projectScanState(state: ProjectState, hidden: ReadonlySet<string>, scop
     declinedDocFiles: new Set(),
     declinedText: new Map(),
     skills: new Map(),
+    carriedExtensions: new Map(),
     removedSkillFiles: new Set(),
     agentFiles: emptyAgentFiles(),
     removedAgentFiles: new Set(),
