@@ -446,3 +446,27 @@ test('the Modern transcript keeps an ambiguous chip still while its card opens, 
   await page.mouse.click(before!.x + before!.width / 2, before!.y + before!.height / 2);
   await expect(page.getByTestId('citation-evidence-picker')).toBeVisible();
 });
+
+test('a reopened Modern transcript settles with its end in view', async ({ page }) => {
+  test.setTimeout(120000);
+  // The panel snaps to the end at mount before the lazy transcript content is measurable; when the content then
+  // finishes expanding, nothing re-snaps, so a reopened conversation used to stay scrolled away from its end.
+  await page.addInitScript(() => {
+    localStorage.setItem('caotang.interface', 'modern');
+  });
+  await fakeEndpoint(page, readThenCite);
+  await useFakeEndpoint(page);
+  await citeFirstLine(page, 'Bottom Snap Book');
+  await reopenProject(page, 'Bottom Snap Book');
+
+  const panel = page.getByTestId('agent-panel');
+  const chip = panel.locator('.agent-turn').last().getByTestId('citation-chip-c_1');
+  await expect(chip).toHaveText('[1]', { timeout: 30000 });
+  const body = panel.locator('.agent-body');
+  // Let the lazy transcript content finish rendering and expanding, then the end is in view — and stays so.
+  await page.waitForTimeout(1500);
+  const gap = async () => body.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
+  expect(await gap()).toBeLessThan(24);
+  await page.waitForTimeout(1500);
+  expect(await gap()).toBeLessThan(24);
+});

@@ -767,6 +767,39 @@ export function AgentPanel({
     if (body !== null) body.scrollTop = body.scrollHeight;
   }, [inWindow, snapshot]);
 
+  useEffect(() => {
+    // The transcript renders in stages after mount — the body div itself remounts when the session id arrives, and
+    // the turns' lazy content resolves in commits the store snapshot never sees — so the mount-time snap above can
+    // fire before any of it is measurable, and a reopened conversation would stay scrolled away from its end. While
+    // the writer remains at the end, attach-time, growth and resize each re-snap; scrolling away stops it at once.
+    if (!inWindow || !open) return;
+    const body = bodyRef.current;
+    if (body === null) return;
+    const snap = (): void => {
+      // A transient card in flow (the citation passage) never pulls the transcript: following its insertion would
+      // move the hovered chip out from under the pointer, the held #1120 finding the scroller's overflow-anchor
+      // rule alone cannot stop once growth re-snaps here.
+      if (!bodyStuckToEnd.current || body.querySelector('[data-no-scroll-follow]') !== null) return;
+      body.scrollTop = body.scrollHeight;
+    };
+    snap();
+    const resize = new ResizeObserver(snap);
+    const watch = (): void => {
+      for (const child of Array.from(body.children)) resize.observe(child);
+    };
+    watch();
+    const mutations = new MutationObserver(() => {
+      watch();
+      snap();
+    });
+    mutations.observe(body, { childList: true, subtree: true, characterData: true });
+    return () => {
+      resize.disconnect();
+      mutations.disconnect();
+    };
+    // The body div keys on the session id, so a session arriving after mount replaces it and the observers must reattach.
+  }, [inWindow, open, snapshot.sessionId]);
+
   const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
     : null;
