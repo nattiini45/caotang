@@ -3550,6 +3550,11 @@ msgstr ""
 
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #: apps/desktop/src/components/ExtensionsSection.tsx
+msgid "This is a Claude Code plugin. Its skills and commands are read as a bundle — nothing is run, and every part that does not carry over is listed below with its reason."
+msgstr ""
+
+#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/ExtensionsSection.tsx
 msgid "This is an older version than the one installed. You can install it, but check why."
 msgstr ""
 

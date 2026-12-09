@@ -155,4 +155,19 @@ describe('readClaudePlugin', () => {
     expect(read.bundle).toBeUndefined();
     expect(read.errors.some((error) => error.code === 'bad_skill')).toBe(true);
   });
+
+  it('the synthesised bytes ride with the read, and they are what the pin covers', () => {
+    const read = readClaudePlugin(goodPlugin());
+    expect(read.files).toBeDefined();
+    // The synthesised map is the bundle the writer installs: the manifest, the skill folders and the converted commands —
+    // never the plugin's own paths (`.claude-plugin/plugin.json`, `commands/…`).
+    const paths = [...(read.files as ReadonlyMap<string, Uint8Array>).keys()];
+    expect(paths).toContain('manifest.json');
+    expect(paths.some((path) => path.startsWith('.claude-plugin/'))).toBe(false);
+    expect(paths.some((path) => path.startsWith('commands/'))).toBe(false);
+    // And the same synthesis bytes for bytes on every read, so one plugin pins one way.
+    const again = readClaudePlugin(goodPlugin());
+    expect(JSON.stringify([...(again.files as ReadonlyMap<string, Uint8Array>).keys()].sort())).toBe(JSON.stringify(paths.sort()));
+  });
+
 });

@@ -219,3 +219,51 @@ test('a skill name two extensions carry is reported on the card and in the list,
   await expect(loserRow.getByTestId('extension-clash')).toHaveCount(0);
 });
 
+/** A Claude Code plugin as a zip: the marker manifest, one command, one hook that cannot carry. */
+async function pluginZip(testInfo: { outputPath: (name: string) => string }): Promise<string> {
+  const { zipSync } = await ZIP_ENGINE.load();
+  const enc = new TextEncoder();
+  const entries: Record<string, Uint8Array> = {
+    '.claude-plugin/plugin.json': enc.encode(JSON.stringify({ name: 'coverage-pack', version: '1.0.0', description: 'Coverage conventions.' })),
+    'commands/cover.md': enc.encode(['---', 'description: Cover this scene', '---', '', 'Read the scene and note the turning points.', ''].join('\n')),
+    'hooks/hooks.json': enc.encode('{}'),
+  };
+  const path = testInfo.outputPath('coverage-pack-plugin.zip');
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
+
+test('a Claude Code plugin reads as a bundle: the import is named, the skipped parts are listed, the command becomes a skill', async ({ page }, testInfo) => {
+  await page.goto('/');
+  const { dialog, section } = await openExtensions(page);
+
+  const zip = await pluginZip(testInfo);
+  await section.getByTestId('extension-zip-input').setInputFiles(zip);
+  const card = dialog.getByTestId('extension-review-card');
+  await expect(card).toBeVisible();
+
+  // The card names the import and lists what does not carry over, with the reason.
+  await expect(card.getByTestId('extension-plugin-note')).toContainText('This is a Claude Code plugin');
+  await expect(card).toContainText('hooks/hooks.json');
+  await expect(card).toContainText('shell hook');
+
+  // The command became a skill the writer reads as plain text.
+  await card.getByText('skills/cover/SKILL.md').click();
+  const text = card.locator('details', { hasText: 'skills/cover/SKILL.md' }).locator('pre');
+  await expect(text).toContainText('disable-model-invocation');
+  await expect(text).toContainText('turning points');
+
+  // The install lands the synthesised bundle: the row carries the plugin's name, and a second import pins the same —
+  // the update card shows no diff at all, because the synthesised bytes are identical.
+  await card.getByTestId('extension-approve').click();
+  const row = dialog.locator('[data-extension="coverage-pack"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('1.0.0');
+
+  await section.getByTestId('extension-zip-input').setInputFiles(zip);
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('extension-diff')).not.toContainText('Added:');
+  await expect(card.getByTestId('extension-diff')).not.toContainText('Removed:');
+  await expect(card.getByTestId('extension-diff')).not.toContainText('Changed:');
+  await card.getByTestId('extension-cancel').click();
+});
