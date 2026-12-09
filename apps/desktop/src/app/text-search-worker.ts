@@ -13,7 +13,7 @@ export interface SourceSearchWorker {
     query: string,
     resolve: {
       readonly revisionOf: (sourceId: string) => string | undefined;
-      readonly pagesOf: (sourceId: string) => Promise<readonly { readonly page: number; readonly text: string }[] | undefined>;
+      readonly unitsOf: (sourceId: string) => Promise<readonly { readonly address: { readonly page: number } | { readonly block: string }; readonly text: string }[] | undefined>;
     },
     signal?: AbortSignal,
   ) => Promise<readonly SourceSearchHitWire[] | null>;
@@ -25,7 +25,7 @@ export function createTextSearchWorker(): SourceSearchWorker {
   let closed = false;
   let nextId = 0;
   const pending = new Map<number, (result: NonNullable<TextSearchReply['result']>) => void>();
-  type SourceFeed = { readonly sourceId: string; readonly revision: string; readonly pages: readonly { readonly page: number; readonly text: string }[] };
+  type SourceFeed = { readonly sourceId: string; readonly revision: string; readonly units: readonly { readonly address: { readonly page: number } | { readonly block: string }; readonly text: string }[] };
   const pendingSources = new Map<number, (hits: readonly SourceSearchHitWire[] | null) => void>();
   // The feeds each pending request carries, so a revision counts as shipped only when its question is answered
   // — a null reply (a transient indexing failure) leaves the feed unsent, and the retry sends it again.
@@ -111,9 +111,9 @@ export function createTextSearchWorker(): SourceSearchWorker {
     }
     for (const [sourceId, revision] of revisions) {
       if (shipped.get(sourceId) === revision) continue;
-      const pages = await resolve.pagesOf(sourceId);
-      if (pages === undefined) return null;
-      index.push({ sourceId, revision, pages });
+      const units = await resolve.unitsOf(sourceId);
+      if (units === undefined) return null;
+      index.push({ sourceId, revision, units });
     }
     if (closed || signal?.aborted) return null;
     try {

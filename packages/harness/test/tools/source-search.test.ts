@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@caotang/store';
 
 import { createSourceSearchPort } from '../../src/tools/source-search-port.js';
+import { createObservationTable, covers } from '../../src/tools/source-observations.js';
 import type { ContextOverrides } from '@caotang/context';
 
 function stateWithSources(): ProjectState {
@@ -121,5 +122,19 @@ describe('source.search scan and availability edges', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe('io-error');
+  });
+  it('carries a block hit through and records it as an observed passage', async () => {
+    const table = createObservationTable();
+    const blockHits = [{ sourceId: 's_AAAAAAAAAA', block: 'b_3', from: 4, to: 17, snippet: 'the tide turned' }];
+    const port = createSourceSearchPort({ searchSources: async () => blockHits }, table);
+    const context = { state: stateWithSources(), contextOverrides: pinned(['s_AAAAAAAAAA']), turnId: 'turn-b' } as never;
+    const result = await port({ query: 'tide' }, context);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const data = result.value.data as { hits: readonly { sourceId: string; block?: string }[] };
+    expect(data.hits).toEqual(blockHits);
+    expect(covers(table.of('turn-b'), 's_AAAAAAAAAA', { block: 'b_3' }, 4, 17)).toBe(true);
+    expect(covers(table.of('turn-b'), 's_AAAAAAAAAA', { block: 'b_3' }, 4, 18)).toBe(false);
+    expect(covers(table.of('turn-b'), 's_AAAAAAAAAA', { page: 1 }, 4, 17)).toBe(false);
   });
 });

@@ -1227,8 +1227,11 @@ function TurnBlock({
   // §5.2's unverified states derive against the projection the shelf holds now: the report's records are immutable,
   // so a re-extraction or a machine without the file shows here, never in the record.
   const reportCitations = turn.report?.status === 'replied' ? (turn.report.citations ?? []) : [];
-  const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], reportCitations, session.state.sources?.annotations ?? []);
-  const citationStatusOf = (citation: ReportCitation): CitationDisplay | undefined => citationStatuses.get(citation);
+  // The derivation and the picker are page-shaped (#1115's ladder); a block citation never enters the map and so
+  // renders unmarked — the map's own rule for a record nothing has answered — until the ladder's block rung lands.
+  const pageCitations = reportCitations.filter((citation): citation is ReportCitation & { readonly page: number } => 'page' in citation);
+  const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], pageCitations, session.state.sources?.annotations ?? []);
+  const citationStatusOf = (citation: ReportCitation): CitationDisplay | undefined => 'page' in citation ? citationStatuses.get(citation) : undefined;
   // §5.3's picker: an ambiguous chip opens it rather than the reader. The choice is written as a citation
   // annotation — project data, so the derivation above settles the chip on the next render.
   const [evidenceCitation, setEvidenceCitation] = useState<ReportCitation | null>(null);
@@ -1255,7 +1258,7 @@ function TurnBlock({
     }
   };
   const openCitationWithEvidence = (citation: ReportCitation): void => {
-    const display = citationStatuses.get(citation);
+    const display = 'page' in citation ? citationStatuses.get(citation) : undefined;
     if (display?.state === 'ambiguous') {
       void openEvidence(citation);
       return;

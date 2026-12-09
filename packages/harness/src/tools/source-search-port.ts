@@ -14,14 +14,13 @@ import { pinnedSourceIds } from './source-reads.js';
 import { SOURCE_SEARCH_HITS } from './source-search.js';
 import type { ObservationTable } from './source-observations.js';
 
-/** One hit of a source search: the page as the reader counts it (1-based), the exact span in the page's joined projection text, and the snippet the model quotes back. */
-export interface SourceSearchHit {
+/** One hit of a source search: the unit's address as the anchor uses it — the page as the reader counts it (1-based) for a PDF, the block's id for an imported kind — the exact span in the unit's joined projection text, and the snippet the model quotes back. */
+export type SourceSearchHit = {
   readonly sourceId: string;
-  readonly page: number;
   readonly from: number;
   readonly to: number;
   readonly snippet: string;
-}
+} & ({ readonly page: number } | { readonly block: string });
 
 /** What the host owes: the ranked hits over exactly the projections of the sources asked for, best first — or `undefined` when the index cannot answer, which the row refuses aloud rather than as an empty result. */
 export interface SourceSearchHost {
@@ -88,7 +87,7 @@ export function createSourceSearchPort(host: SourceSearchHost, observations?: Ob
     }
     const hits = answer.slice(0, SOURCE_SEARCH_HITS);
     // sources-and-evidence.md §5.1: a hit's span is an observed passage, so a citation may rest on it.
-    observations?.record(context.turnId, hits.map((hit) => ({ sourceId: hit.sourceId, page: hit.page, from: hit.from, to: hit.to })));
+    observations?.record(context.turnId, hits.map((hit) => ({ sourceId: hit.sourceId, ...('page' in hit ? { page: hit.page } : { block: hit.block }), from: hit.from, to: hit.to }) as never));
     const value: ToolValue = {
       data: { hits },
       summary: hits.length === 0 ? `no hits for ${query}` : `${hits.length} ${hits.length === 1 ? 'hit' : 'hits'} for ${query}`,

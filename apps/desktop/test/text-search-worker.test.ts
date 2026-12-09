@@ -154,8 +154,8 @@ it('refuses missing worker support and an already-aborted call before doing any 
 
 it('resends a source index feed whose answer failed, instead of caching it as shipped', async () => {
   const search = createTextSearchWorker();
-  const pages = [{ page: 1, text: 'The ferry was late, as always.' }];
-  const resolve = { revisionOf: () => 'rev-1', pagesOf: async () => pages };
+  const pages = [{ address: { page: 1 }, text: 'The ferry was late, as always.' }];
+  const resolve = { revisionOf: () => 'rev-1', unitsOf: async () => pages };
   const first = search.searchSources(['s1'], 'ferry', resolve);
   await vi.waitFor(() => expect(HeldWorker.instances).toHaveLength(1));
   const worker = HeldWorker.instances[0]!;
@@ -181,8 +181,8 @@ it('resends a source index feed whose answer failed, instead of caching it as sh
 
 it('resends the source index after an abort terminates the worker, because the index dies with it', async () => {
   const search = createTextSearchWorker();
-  const pages = [{ page: 1, text: 'The ferry was late, as always.' }];
-  const resolve = { revisionOf: () => 'rev-1', pagesOf: async () => pages };
+  const pages = [{ address: { page: 1 }, text: 'The ferry was late, as always.' }];
+  const resolve = { revisionOf: () => 'rev-1', unitsOf: async () => pages };
   const first = search.searchSources(['s1'], 'ferry', resolve);
   await vi.waitFor(() => expect(HeldWorker.instances).toHaveLength(1));
   const worker = HeldWorker.instances[0]!;

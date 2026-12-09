@@ -13,40 +13,42 @@ import { boundary, compare, fold, passages, type Token } from './internals.js';
  * the caller feeds page texts and asks by source id.
  * ------------------------------------------------------------------ */
 
-/** One page of a projection fed to the source index: the page as the reader counts it (1-based) and its joined projection text. */
+/** The address one projection unit carries — the page as the reader counts it (1-based) for a PDF, the block's id for an imported kind — as the anchor addresses it (sources-and-evidence.md §4.2). */
+export type SourceUnitAddress = { readonly page: number } | { readonly block: string };
+
+/** One unit of a projection fed to the source index: its address and its joined projection text. */
 export interface SourceIndexPage {
-  readonly page: number;
+  readonly address: SourceUnitAddress;
   readonly text: string;
 }
 
-/** One source-search hit: the passage's exact span in the page's joined text, its snippet, and the terms it matched. */
-export interface SourcePassageHit {
+/** One source-search hit: the passage's exact span in the unit's joined text, its snippet, and the terms it matched. */
+export type SourcePassageHit = {
   readonly sourceId: string;
-  readonly page: number;
   readonly from: number;
   readonly to: number;
   readonly snippet: string;
   readonly score: number;
   readonly matched: readonly string[];
-}
+} & SourceUnitAddress;
 
 export interface SourceLexicalIndex {
-  /** Index one source's pages, replacing what the source had. The revision is the caller's freshness token: re-indexing with it unchanged is a no-op. */
+  /** Index one source's units, replacing what the source had. The revision is the caller's freshness token: re-indexing with it unchanged is a no-op. */
   indexSource(sourceId: string, pages: readonly SourceIndexPage[], revision: number | string): void;
   removeSource(sourceId: string): void;
   /** The ranked passages over exactly the sources asked for, best first. */
   search(sourceIds: readonly string[], query: string, limit?: number): readonly SourcePassageHit[];
 }
 
-interface SourceIndexedUnit {
+type SourceIndexedUnit = {
   readonly sourceId: string;
-  readonly page: number;
+  readonly order: number;
   readonly from: number;
   readonly to: number;
   readonly text: string;
   readonly tokens: readonly Token[];
   readonly counts: ReadonlyMap<string, number>;
-}
+} & SourceUnitAddress;
 
 export function createSourceLexicalIndex(config: { readonly locale?: string; readonly k1?: number; readonly b?: number } = {}): SourceLexicalIndex {
   const k1 = config.k1 ?? 1.2;
@@ -58,13 +60,15 @@ export function createSourceLexicalIndex(config: { readonly locale?: string; rea
     indexSource(sourceId, pages, revision) {
       if (sources.get(sourceId)?.revision === revision) return;
       const units: SourceIndexedUnit[] = [];
-      for (const { page, text } of pages) {
+      let order = 0;
+      for (const { address, text } of pages) {
+        order += 1;
         for (const [from, to] of passages(text)) {
           const slice = text.slice(from, to);
           const tokens = tokenizeText(slice);
           const counts = new Map<string, number>();
           for (const token of tokens) counts.set(token.term, (counts.get(token.term) ?? 0) + 1);
-          units.push({ sourceId, page, from, to, text: slice, tokens, counts });
+          units.push({ sourceId, order, ...address, from, to, text: slice, tokens, counts });
         }
       }
       sources.set(sourceId, { revision, units });
@@ -98,9 +102,13 @@ export function createSourceLexicalIndex(config: { readonly locale?: string; rea
         const first = unit.tokens.find((token) => matched.includes(token.term))!.from;
         const start = boundary(unit.text, Math.max(0, first - 100));
         const end = boundary(unit.text, Math.min(unit.text.length, start + 300));
-        hits.push({ sourceId: unit.sourceId, page: unit.page, from: unit.from, to: unit.to, snippet: unit.text.slice(start, end), score, matched });
+        hits.push({ sourceId: unit.sourceId, ...('page' in unit ? { page: unit.page } : { block: unit.block }), from: unit.from, to: unit.to, snippet: unit.text.slice(start, end), score, matched } as SourcePassageHit);
       }
-      hits.sort((a, b) => b.score - a.score || compare(a.sourceId, b.sourceId) || a.page - b.page || a.from - b.from);
+      const orderOf = (hit: SourcePassageHit): number => {
+        const units = sources.get(hit.sourceId)?.units ?? [];
+        return units.find((unit) => unit.from === hit.from && ('page' in hit ? 'page' in unit && unit.page === hit.page : 'block' in unit && unit.block === hit.block))?.order ?? 0;
+      };
+      hits.sort((a, b) => b.score - a.score || compare(a.sourceId, b.sourceId) || orderOf(a) - orderOf(b) || a.from - b.from);
       return hits.slice(0, limit);
     },
   };

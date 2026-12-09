@@ -272,23 +272,23 @@
   },
   {
     "id": "tool.source.list",
-    "sha256": "0d72ba732d599a922d62adacb7e9e158b9517afd66554ed59ec102594cd13786",
-    "descriptionVersion": 3
+    "sha256": "00b081e00e512a3e0f946b3d4de0d27984eb26f1d29f47494db58dfb8a9b6462",
+    "descriptionVersion": 4
   },
   {
     "id": "tool.source.read",
-    "sha256": "c10976ab510b01465eefcdd9d4ea7d2be328a84a846da9955c77d5359818127c",
-    "descriptionVersion": 2
-  },
-  {
-    "id": "tool.source.search",
-    "sha256": "83bfd1d3bb85f71b5e087c0c29dd7438413f1e2d94001ab64bb900d47cf3b1a3",
+    "sha256": "e385d268ba574f4c1440c7768bca17e4ae5601a199b723db98b5dd61ad9c26f7",
     "descriptionVersion": 3
   },
   {
+    "id": "tool.source.search",
+    "sha256": "b0f7e89c2c47314c316733f0ea8c04d105f943516ae83c22e6493199545f828e",
+    "descriptionVersion": 4
+  },
+  {
     "id": "tool.source.cite",
-    "sha256": "8037935dd9ea6a4d823f7182b255241570a4d4a00d524c3f25c9d3174b038980",
-    "descriptionVersion": 1
+    "sha256": "dca6526eb5a4c6407746a02ef67332d30379c95fae02e7b69a7c326efbb2d5fa",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.timeline.read",

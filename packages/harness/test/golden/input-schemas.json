@@ -1652,7 +1652,7 @@
   },
   "source.search": {
     "type": "object",
-    "description": "Search the pinned sources for a passage. Hits name the source, the page and the exact span; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched.",
+    "description": "Search the pinned sources for a passage. Hits name the source, the unit (a page or a block, as source.list’s map says) and the exact span; read the position with source.read before citing it. Only sources pinned in this turn's context choices are searched.",
     "properties": {
       "query": {
         "type": "string",

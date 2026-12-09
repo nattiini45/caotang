@@ -17,7 +17,7 @@ import { param, type ObjectSpec } from '../schema.js';
 export const SOURCE_SEARCH_HITS = 8;
 
 export const sourceSearchParams: ObjectSpec = param.object(
-  'Search the pinned sources for a passage. Hits name the source, the page and the exact span; read the page with source.read before citing it. Only sources pinned in this turn\'s context choices are searched.',
+  'Search the pinned sources for a passage. Hits name the source, the unit (a page or a block, as source.list’s map says) and the exact span; read the position with source.read before citing it. Only sources pinned in this turn\'s context choices are searched.',
   {
     query: param.string('The words or phrase to find.', { nonBlank: true }),
     sourceId: param.string('Search only this one pinned source; omit to search every pinned source.', { nonBlank: true }),
@@ -28,9 +28,10 @@ export const sourceSearchParams: ObjectSpec = param.object(
 export const sourceSearchResult = param.object('The ranked hits, at most eight.', {
   hits: param.list('The hits, best first.', param.object('One hit.', {
     sourceId: param.string('The source the hit is in.'),
-    page: param.integer('The page as the reader counts it, 1-based.'),
-    from: param.integer('The first character of the span in the page\u2019s joined projection text.'),
+    page: param.integer('The page as the reader counts it, 1-based — a PDF hit carries this.'),
+    block: param.string('The block’s id — a hit in an imported kind carries this. Exactly one of page and block is present.'),
+    from: param.integer('The first character of the span in the unit\u2019s joined projection text.'),
     to: param.integer('One past the last character of the span.'),
     snippet: param.string('The passage around the hit.'),
-  }, ['sourceId', 'page', 'from', 'to', 'snippet'])),
+  }, ['sourceId', 'from', 'to', 'snippet'])),
 }, ['hits']);

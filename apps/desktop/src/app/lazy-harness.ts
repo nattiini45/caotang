@@ -122,15 +122,19 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
         searchSources: async (sourceIds, query) => {
           const hits = await search.searchSources(sourceIds, query, {
             revisionOf: (sourceId) => host.state.sources?.sources.find((source) => source.id === sourceId)?.text?.sha256,
-            pagesOf: async (sourceId) => {
+            unitsOf: async (sourceId) => {
               const record = host.state.sources?.sources.find((source) => source.id === sourceId);
               if (record === undefined) return undefined;
               const bytes = await host.readSourceBytes(sourceProjectionArtifactPath(record));
               if (bytes === undefined) return undefined;
               try {
                 const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-                if (!validProjection(parsed) || parsed.pages === undefined) return undefined;
-                return parsed.pages.map((page, index) => ({ page: index + 1, text: joinedProjectionText(page.lines) }));
+                if (!validProjection(parsed)) return undefined;
+                if (parsed.pages !== undefined && parsed.pages.length > 0) {
+                  return parsed.pages.map((page, index) => ({ address: { page: index + 1 } as const, text: joinedProjectionText(page.lines) }));
+                }
+                if (parsed.blocks === undefined) return undefined;
+                return parsed.blocks.map((block) => ({ address: { block: block.id } as const, text: joinedProjectionText(block.lines) }));
               } catch {
                 return undefined;
               }

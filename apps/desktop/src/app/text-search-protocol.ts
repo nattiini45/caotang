@@ -26,21 +26,20 @@ export function isTextSearchRequest(data: unknown): data is TextSearchRequest {
   return typeof manifest === 'object' && manifest !== null && documents instanceof Map;
 }
 
-/** A source-search request (sources-and-evidence.md §4.2): the pinned sources to search, the query, and the page texts of any source the worker has not indexed at this revision yet. */
+/** A source-search request (sources-and-evidence.md §4.2): the pinned sources to search, the query, and the unit texts of any source the worker has not indexed at this revision yet. */
 export interface SourceSearchRequest {
   readonly id: number;
   readonly sourceQuery: string;
   readonly sourceIds: readonly string[];
-  readonly index?: readonly { readonly sourceId: string; readonly revision: string; readonly pages: readonly { readonly page: number; readonly text: string }[] }[];
+  readonly index?: readonly { readonly sourceId: string; readonly revision: string; readonly units: readonly { readonly address: { readonly page: number } | { readonly block: string }; readonly text: string }[] }[];
 }
 
-export interface SourceSearchHitWire {
+export type SourceSearchHitWire = {
   readonly sourceId: string;
-  readonly page: number;
   readonly from: number;
   readonly to: number;
   readonly snippet: string;
-}
+} & ({ readonly page: number } | { readonly block: string });
 
 export interface SourceSearchReply {
   readonly id: number;
