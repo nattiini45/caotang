@@ -360,3 +360,48 @@ test('an ambiguous citation opens the evidence picker, and choosing an occurrenc
   const again = page.getByTestId('agent-panel').locator('.agent-turn').last();
   await expect(again.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
 });
+
+test('the Modern transcript keeps an ambiguous chip still while its card opens, so the first click lands', async ({ page }) => {
+  test.setTimeout(120000);
+  // Held finding: in Modern, hovering the chip opened the card and the transcript's scroll anchoring moved the
+  // chip up, so a click aimed at it landed on the report instead and the picker never opened.
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.addInitScript(() => {
+    localStorage.setItem('caotang.interface', 'modern');
+  });
+  await fakeEndpoint(page, readThenCite);
+  await useFakeEndpoint(page);
+  await citeFirstLine(page, 'Still Chip Book');
+  await editProjectionRow(page, 'duplicate');
+  await reopenProject(page, 'Still Chip Book');
+
+  const panel = page.getByTestId('agent-panel');
+  const turn = panel.locator('.agent-turn').last();
+  const chip = turn.getByTestId('citation-chip-c_1');
+  await expect(chip).toHaveText('[1] ⚠ ambiguous', { timeout: 30000 });
+
+  // The defect's geometry: the transcript at its bottom edge, the chip inside the scrollport, the layout settled.
+  const body = panel.locator('.agent-body');
+  await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await page.waitForTimeout(800);
+  await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  const before = await chip.boundingBox();
+  expect(before).not.toBeNull();
+  const bodyBox = await body.boundingBox();
+  expect(bodyBox).not.toBeNull();
+  // The chip is in the scrollport, or the geometry cannot reproduce the held finding and the test says so.
+  expect(before!.y).toBeGreaterThanOrEqual(bodyBox!.y - 1);
+  expect(before!.y + before!.height).toBeLessThanOrEqual(bodyBox!.y + bodyBox!.height + 1);
+
+  // Hover opens the card; the chip does not move while it opens.
+  await page.mouse.move(before!.x + before!.width / 2, before!.y + before!.height / 2);
+  await expect(turn.locator('.citation-passage')).toBeVisible();
+  const after = await chip.boundingBox();
+  expect(after).not.toBeNull();
+  expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after!.x - before!.x)).toBeLessThanOrEqual(1);
+
+  // One click at the pre-hover position opens the picker — no re-aimed second click.
+  await page.mouse.click(before!.x + before!.width / 2, before!.y + before!.height / 2);
+  await expect(page.getByTestId('citation-evidence-picker')).toBeVisible();
+});
