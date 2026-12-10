@@ -11,11 +11,9 @@
 import { startsWith } from './bytes.js';
 import { walkJpeg, walkPng, walkWebp } from './containers.js';
 import type { PictureMime } from './model.js';
-import { EXIF_HEADER, Tiff } from './tiff.js';
+import { EXIF_HEADER, TAG_ORIENTATION, Tiff } from './tiff.js';
 
 export type Orientation = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-
-const TAG_ORIENTATION = 0x0112;
 
 /** The orientations that turn a picture on its side (EXIF 5–8): its displayed width is its encoded height, and the other way round. */
 export function isSideways(orientation: number | undefined): boolean {

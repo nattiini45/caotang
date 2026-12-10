@@ -4,6 +4,9 @@
  * reads; the strip and the import pipeline load with the first import (`@caotang/pictures/prepare`).
  */
 
+import { startsWith, u16, u32 } from './bytes.js';
+
+export const TAG_ORIENTATION = 0x0112;
 export const TAG_GPS_IFD = 0x8825;
 export const TAG_EXIF_IFD = 0x8769;
 export const TAG_MAKER_NOTE = 0x927c;
@@ -30,15 +33,12 @@ export class Tiff {
 
   u16(at: number): number {
     if (at < 0 || at + 2 > this.bytes.length) throw new Malformed('u16 out of range');
-    const a = this.bytes[at] ?? 0;
-    const b = this.bytes[at + 1] ?? 0;
-    return this.little ? a | (b << 8) : (a << 8) | b;
+    return u16(this.bytes, at, this.little);
   }
 
   u32(at: number): number {
     if (at < 0 || at + 4 > this.bytes.length) throw new Malformed('u32 out of range');
-    const b = [this.bytes[at] ?? 0, this.bytes[at + 1] ?? 0, this.bytes[at + 2] ?? 0, this.bytes[at + 3] ?? 0];
-    return this.little ? ((b[3]! << 24) >>> 0) + (b[2]! << 16) + (b[1]! << 8) + b[0]! : ((b[0]! << 24) >>> 0) + (b[1]! << 16) + (b[2]! << 8) + b[3]!;
+    return u32(this.bytes, at, this.little);
   }
 
   ifd0(): number {
@@ -67,23 +67,17 @@ export class Tiff {
 
 export const EXIF_HEADER = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00]; // "Exif\0\0"
 
-export function hasPrefix(bytes: Uint8Array, prefix: readonly number[], at = 0): boolean {
-  return prefix.every((byte, index) => bytes[at + index] === byte);
-}
-
-/** The EXIF Orientation (1–8) a JPEG states, or `undefined`. Exposed for the tests that pin the strip keeps it. */
-export function jpegOrientation(bytes: Uint8Array): number | undefined {
+/** The TIFF block of a JPEG's first `Exif` APP1 segment, read; `undefined` when there is none or it cannot be read. */
+function jpegExif(bytes: Uint8Array): Tiff | undefined {
   let at = 2;
   while (at + 4 <= bytes.length && bytes[at] === 0xff) {
     const marker = bytes[at + 1] ?? 0;
     if (marker === 0xda || marker === 0xd9) return undefined;
-    const length = ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0);
+    const length = u16(bytes, at + 2, false);
     const payload = bytes.subarray(at + 4, at + 2 + length);
-    if (marker === 0xe1 && hasPrefix(payload, EXIF_HEADER)) {
+    if (marker === 0xe1 && startsWith(payload, EXIF_HEADER)) {
       try {
-        const tiff = new Tiff(payload.subarray(EXIF_HEADER.length));
-        const entry = tiff.entries(tiff.ifd0()).find((candidate) => candidate.tag === 0x0112);
-        return entry === undefined ? undefined : tiff.u16(entry.at + 8);
+        return new Tiff(payload.subarray(EXIF_HEADER.length));
       } catch {
         return undefined;
       }
@@ -93,23 +87,23 @@ export function jpegOrientation(bytes: Uint8Array): number | undefined {
   return undefined;
 }
 
+/** The EXIF Orientation (1–8) a JPEG states, or `undefined`. Exposed for the tests that pin the strip keeps it. */
+export function jpegOrientation(bytes: Uint8Array): number | undefined {
+  const tiff = jpegExif(bytes);
+  try {
+    const entry = tiff?.entries(tiff.ifd0()).find((candidate) => candidate.tag === TAG_ORIENTATION);
+    return entry === undefined ? undefined : tiff?.u16(entry.at + 8);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Whether a JPEG's EXIF block still holds a GPS IFD pointer. Exposed for the tests. */
 export function jpegHasGps(bytes: Uint8Array): boolean {
-  let at = 2;
-  while (at + 4 <= bytes.length && bytes[at] === 0xff) {
-    const marker = bytes[at + 1] ?? 0;
-    if (marker === 0xda || marker === 0xd9) return false;
-    const length = ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0);
-    const payload = bytes.subarray(at + 4, at + 2 + length);
-    if (marker === 0xe1 && hasPrefix(payload, EXIF_HEADER)) {
-      try {
-        const tiff = new Tiff(payload.subarray(EXIF_HEADER.length));
-        return tiff.pointer(tiff.ifd0(), TAG_GPS_IFD) !== undefined;
-      } catch {
-        return false;
-      }
-    }
-    at += 2 + length;
+  const tiff = jpegExif(bytes);
+  try {
+    return tiff !== undefined && tiff.pointer(tiff.ifd0(), TAG_GPS_IFD) !== undefined;
+  } catch {
+    return false;
   }
-  return false;
 }

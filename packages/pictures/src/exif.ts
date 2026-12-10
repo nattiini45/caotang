@@ -24,20 +24,11 @@ export interface StripResult {
   readonly removed: readonly StrippedPart[];
 }
 
-import { EXIF_HEADER, Malformed, TAG_BODY_SERIAL, TAG_CAMERA_SERIAL, TAG_EXIF_IFD, TAG_GPS_IFD, TAG_LENS_SERIAL, TAG_MAKER_NOTE, Tiff, hasPrefix } from './tiff.js';
+import { concatBytes, crc32, latin1, startsWith, u16, u32, writeU16, writeU32 } from './bytes.js';
+import { EXIF_HEADER, Malformed, TAG_BODY_SERIAL, TAG_CAMERA_SERIAL, TAG_EXIF_IFD, TAG_GPS_IFD, TAG_LENS_SERIAL, TAG_MAKER_NOTE, Tiff } from './tiff.js';
 
 /** A TIFF block, edited in place. */
 class TiffEditor extends Tiff {
-  private setU16(at: number, value: number): void {
-    if (this.little) {
-      this.bytes[at] = value & 0xff;
-      this.bytes[at + 1] = (value >> 8) & 0xff;
-    } else {
-      this.bytes[at] = (value >> 8) & 0xff;
-      this.bytes[at + 1] = value & 0xff;
-    }
-  }
-
   private zero(from: number, length: number): void {
     const start = Math.max(0, from);
     const end = Math.min(this.bytes.length, from + length);
@@ -56,7 +47,7 @@ class TiffEditor extends Tiff {
     const tailEnd = offset + 2 + count * 12 + 4; // the following entries and the next-IFD offset
     this.bytes.copyWithin(entry.at, tailStart, tailEnd);
     this.zero(tailEnd - 12, 12);
-    this.setU16(offset, count - 1);
+    writeU16(this.bytes, offset, count - 1, this.little);
     return true;
   }
 
@@ -96,12 +87,6 @@ function scrubTiff(block: Uint8Array): StrippedPart[] {
 
 const XMP_JPEG_HEADER = 'http://ns.adobe.com/xap/1.0/\0';
 
-function latin1(bytes: Uint8Array): string {
-  let out = '';
-  for (let at = 0; at < bytes.length; at += 8192) out += String.fromCharCode(...bytes.subarray(at, at + 8192));
-  return out;
-}
-
 /** Whether an XMP packet names a GPS property (`exif:GPSLatitude` and its kin). */
 function xmpHasLocation(bytes: Uint8Array): boolean {
   return /GPS(Latitude|Longitude|Altitude|Position|DestLatitude|DestLongitude|Coordinates)/i.test(latin1(bytes));
@@ -109,23 +94,13 @@ function xmpHasLocation(bytes: Uint8Array): boolean {
 
 /** Scrubs a TIFF block that may carry the `Exif\0\0` header in front, in place; `undefined` means drop the block. */
 function scrubExifPayload(payload: Uint8Array): StrippedPart[] | undefined {
-  const start = hasPrefix(payload, EXIF_HEADER) ? EXIF_HEADER.length : 0;
+  const start = startsWith(payload, EXIF_HEADER) ? EXIF_HEADER.length : 0;
   try {
     return scrubTiff(payload.subarray(start));
   } catch (error) {
     if (error instanceof Malformed) return undefined;
     throw error;
   }
-}
-
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
 }
 
 function stripJpeg(input: Uint8Array): StripResult {
@@ -143,12 +118,12 @@ function stripJpeg(input: Uint8Array): StripResult {
       at += 2;
       continue;
     }
-    const length = ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0);
+    const length = u16(bytes, at + 2, false);
     const end = at + 2 + length;
     if (length < 2 || end > bytes.length) break;
     const segment = bytes.subarray(at, end);
     const payload = bytes.subarray(at + 4, end);
-    if (marker === 0xe1 && hasPrefix(payload, EXIF_HEADER)) {
+    if (marker === 0xe1 && startsWith(payload, EXIF_HEADER)) {
       const stripped = scrubExifPayload(payload);
       if (stripped === undefined) removed.add('unreadable metadata');
       else {
@@ -163,30 +138,7 @@ function stripJpeg(input: Uint8Array): StripResult {
     at = end;
   }
   parts.push(bytes.subarray(at));
-  return removed.size === 0 ? { bytes: input, removed: [] } : { bytes: concat(parts), removed: [...removed] };
-}
-
-let crcTable: Uint32Array | undefined;
-
-function crc32(bytes: Uint8Array): number {
-  if (crcTable === undefined) {
-    crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n += 1) {
-      let c = n;
-      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      crcTable[n] = c >>> 0;
-    }
-  }
-  let crc = 0xffffffff;
-  for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function writeU32be(bytes: Uint8Array, at: number, value: number): void {
-  bytes[at] = (value >>> 24) & 0xff;
-  bytes[at + 1] = (value >>> 16) & 0xff;
-  bytes[at + 2] = (value >>> 8) & 0xff;
-  bytes[at + 3] = value & 0xff;
+  return removed.size === 0 ? { bytes: input, removed: [] } : { bytes: concatBytes(parts), removed: [...removed] };
 }
 
 function stripPng(input: Uint8Array): StripResult {
@@ -195,7 +147,7 @@ function stripPng(input: Uint8Array): StripResult {
   const removed = new Set<StrippedPart>();
   let at = 8;
   while (at + 12 <= bytes.length) {
-    const length = (((bytes[at] ?? 0) << 24) >>> 0) + ((bytes[at + 1] ?? 0) << 16) + ((bytes[at + 2] ?? 0) << 8) + (bytes[at + 3] ?? 0);
+    const length = u32(bytes, at, false);
     const end = at + 12 + length;
     if (end > bytes.length) break;
     const type = latin1(bytes.subarray(at + 4, at + 8));
@@ -206,7 +158,7 @@ function stripPng(input: Uint8Array): StripResult {
       if (stripped === undefined) removed.add('unreadable metadata');
       else {
         for (const part of stripped) removed.add(part);
-        if (stripped.length > 0) writeU32be(bytes, at + 8 + length, crc32(bytes.subarray(at + 4, at + 8 + length)));
+        if (stripped.length > 0) writeU32(bytes, at + 8 + length, crc32(bytes.subarray(at + 4, at + 8 + length)), false);
         parts.push(chunk);
       }
     } else if (type === 'iTXt' && latin1(data.subarray(0, 17)) === 'XML:com.adobe.xmp' && xmpHasLocation(data)) {
@@ -218,7 +170,7 @@ function stripPng(input: Uint8Array): StripResult {
     if (type === 'IEND') break;
   }
   parts.push(bytes.subarray(at));
-  return removed.size === 0 ? { bytes: input, removed: [] } : { bytes: concat(parts), removed: [...removed] };
+  return removed.size === 0 ? { bytes: input, removed: [] } : { bytes: concatBytes(parts), removed: [...removed] };
 }
 
 function stripWebp(input: Uint8Array): StripResult {
@@ -230,7 +182,7 @@ function stripWebp(input: Uint8Array): StripResult {
   let at = 12;
   while (at + 8 <= bytes.length) {
     const type = latin1(bytes.subarray(at, at + 4));
-    const length = (bytes[at + 4] ?? 0) | ((bytes[at + 5] ?? 0) << 8) | ((bytes[at + 6] ?? 0) << 16) | (((bytes[at + 7] ?? 0) << 24) >>> 0);
+    const length = u32(bytes, at + 4, true);
     const end = Math.min(bytes.length, at + 8 + length + (length % 2));
     const chunk = bytes.subarray(at, end);
     const data = bytes.subarray(at + 8, Math.min(bytes.length, at + 8 + length));
@@ -255,13 +207,9 @@ function stripWebp(input: Uint8Array): StripResult {
     at = end;
   }
   if (removed.size === 0) return { bytes: input, removed: [] };
-  const out = concat(parts);
+  const out = concatBytes(parts);
   if (dropped) {
-    const riffSize = out.length - 8;
-    out[4] = riffSize & 0xff;
-    out[5] = (riffSize >>> 8) & 0xff;
-    out[6] = (riffSize >>> 16) & 0xff;
-    out[7] = (riffSize >>> 24) & 0xff;
+    writeU32(out, 4, out.length - 8, true);
   }
   return { bytes: out, removed: [...removed] };
 }

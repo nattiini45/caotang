@@ -4,7 +4,7 @@
  * input ends the walk with a refusal instead of looping.
  */
 
-import { ascii, startsWith, u16, u32 } from './bytes.js';
+import { PNG_SIGNATURE, RIFF_SIGNATURE, WEBP_SIGNATURE, ascii, startsWith, u16, u32 } from './bytes.js';
 
 export interface Segment {
   /** JPEG: the marker byte. PNG and WebP: the four-character chunk type. */
@@ -19,8 +19,6 @@ export interface Segment {
 }
 
 export type WalkResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string };
-
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export interface JpegWalk {
   readonly segments: readonly Segment[];
@@ -79,7 +77,7 @@ export interface WebpWalk {
 }
 
 export function walkWebp(bytes: Uint8Array): WalkResult<WebpWalk> {
-  if (!startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) || !startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)) {
+  if (!startsWith(bytes, RIFF_SIGNATURE) || !startsWith(bytes, WEBP_SIGNATURE, 8)) {
     return { ok: false, message: 'the file does not start like a WebP' };
   }
   const riffEnd = 8 + u32(bytes, 4, true);
