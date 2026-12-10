@@ -4,13 +4,14 @@
  * Cancel leaves the folder or bundle as it was. An accept the folder check refuses writes nothing either, and the dialog says why.
  */
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { select, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate, listFormat } from '@caotang/i18n';
 
 import { formatterLocale } from '../i18n/format-locale.js';
 import type { FolderFileChange, PendingRecovery, RecoveryRefusal } from '../app/lifecycle.js';
+import { DialogShell } from './modal.js';
 
 /* lingui-set comment="Interpolated values: confirm, file, files, generation, name, path" */
 
@@ -27,51 +28,24 @@ export interface RecoveryDialogProps {
 }
 
 export function RecoveryDialog({ recovery, busy, refusal, files, onConfirm, onCancel }: RecoveryDialogProps): ReactNode {
-  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const copy = recoveryCopy(recovery);
   // A refusal that asks for a reopen, not a yes: the accept cannot be retried as it stands, so the only button is Close.
   const closeOnly = refusal === 'changed' || refusal === 'files';
 
   // Mounted only while there is an offer to answer, so it opens with the offer and closes when it is taken away.
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-    };
-  }, []);
-
   return (
-    <dialog
-      ref={ref}
-      className="confirm"
+    <DialogShell
+      priority="confirm"
+      title={copy.title}
+      titleId={titleId}
       aria-labelledby={titleId}
       data-testid="recovery-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
+      onCancel={() => {
         if (!busy) onCancel();
       }}
-    >
-      <form method="dialog" className="confirm-body">
-        <h2 id={titleId}>{copy.title}</h2>
-        <div className="confirm-text">
-          <p>{copy.lead}</p>
-          {copy.loss.length > 0 ? (
-            <>
-              <p><Trans>Rebuilding loses:</Trans></p>
-              <ul>
-                {copy.loss.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          <p>{copy.keep}</p>
-          {refusal === null ? null : <p role="alert">{refusalText(refusal, files)}</p>}
-        </div>
-        <div className="confirm-actions">
+      actions={
+        <>
           <button type="button" className="button" autoFocus={!closeOnly} disabled={busy} onClick={onCancel}>
             {closeOnly ? <Trans>Close</Trans> : <Trans>Cancel</Trans>}
           </button>
@@ -80,9 +54,23 @@ export function RecoveryDialog({ recovery, busy, refusal, files, onConfirm, onCa
               {refusal === 'locked' ? copy.confirmAnyway : copy.confirm}
             </button>
           )}
-        </div>
-      </form>
-    </dialog>
+        </>
+      }
+    >
+      <p>{copy.lead}</p>
+      {copy.loss.length > 0 ? (
+        <>
+          <p><Trans>Rebuilding loses:</Trans></p>
+          <ul>
+            {copy.loss.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p>{copy.keep}</p>
+      {refusal === null ? null : <p role="alert">{refusalText(refusal, files)}</p>}
+    </DialogShell>
   );
 }
 
