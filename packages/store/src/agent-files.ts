@@ -22,17 +22,7 @@ export const MEMORY_DIR = 'memory';
 export const MEMORY_INDEX = 'memory/MEMORY.md';
 
 // The caps, the types and the slug rules are the bus's: its `validate` refuses a bad one before any effect, and this codec reads the same.
-export {
-  INSTRUCTIONS_MAX_CHARS,
-  MEMORY_BODY_MAX_CHARS,
-  MEMORY_MAX_FILES,
-  MEMORY_SLUG_MAX_CHARS,
-  MEMORY_TITLE_MAX_CHARS,
-  MEMORY_TYPES,
-  isMemorySlug,
-  slugOf,
-  type MemoryType,
-} from '@caotang/bus';
+export { INSTRUCTIONS_MAX_CHARS, MEMORY_BODY_MAX_CHARS, MEMORY_TITLE_MAX_CHARS, MEMORY_TYPES, isMemorySlug, slugOf } from '@caotang/bus';
 
 export interface MemoryFile {
   /** Lowercase, hyphenated; the file is `memory/<slug>.md`. */
@@ -78,7 +68,7 @@ export function isAgentFilePath(path: string): boolean {
 
 const isMemoryType = (value: string | null | undefined): value is MemoryType => (MEMORY_TYPES as readonly string[]).includes(value ?? '');
 
-export type MemoryParse = { readonly ok: true; readonly file: Omit<MemoryFile, 'slug'> } | { readonly ok: false; readonly reason: string };
+type MemoryParse = { readonly ok: true; readonly file: Omit<MemoryFile, 'slug'> } | { readonly ok: false; readonly reason: string };
 
 const FENCE_RE = /^---[ \t]*\r?\n/;
 
