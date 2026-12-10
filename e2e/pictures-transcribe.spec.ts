@@ -18,17 +18,18 @@
  * packages/harness/test/agent/picture-transcribe.test.ts.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import {
   formatTranscriptionSections,
   TRANSCRIPTION_TEMPERATURE,
   type TranscriptionPageSection,
 } from '../packages/harness/src/tools/transcription-model.js';
+import { agent } from './agent-page.js';
 import { endpointRoute, planThenAnswer, type FakeReply } from './endpoint.js';
-import { registry, solidPng } from './pictures-support.js';
+import { choosePictures, registry, solidPng } from './pictures-support.js';
 import { addHostedProvider } from './provider-setup-support.js';
-import { bodyOf, countOf, createProject, hasTitle, idOf, loose, projectTrace, savedMessage, treeOf, waitForSaved } from './support.js';
+import { bodyOf, closeSettings, countOf, createProject, hasTitle, idOf, loose, openSettings, projectTrace, savedMessage, treeOf, waitForSaved } from './support.js';
 
 /** The one preset origin both vision profiles use; every request to it is answered by the routed fake. */
 const ORIGIN = 'https://api.mistral.ai';
@@ -130,6 +131,12 @@ function imageReads(): { readonly model: string; readonly temperature: unknown; 
     });
 }
 
+/** Restores to before a turn with its button, and confirms. */
+async function restoreTurn(page: Page, button: Locator): Promise<void> {
+  await button.click();
+  await page.getByRole('dialog', { name: 'Restore to before this turn?' }).getByRole('button', { name: 'Restore', exact: true }).click();
+}
+
 /** Adds one Mistral profile (vision rows for both models) with a price, so the card can cost both routes. */
 async function addVisionProfile(page: Page, spec: typeof PRIMARY): Promise<void> {
   const settings = page.getByTestId('settings');
@@ -141,22 +148,6 @@ async function addVisionProfile(page: Page, spec: typeof PRIMARY): Promise<void>
     prices: { prompt: spec.promptPrice, reply: spec.replyPrice },
   });
   await expect(settings.getByText(savedMessage(spec.name))).toBeVisible();
-}
-
-/** Opens the agent drawer, which a freshly made project starts closed. */
-async function openAgent(page: Page): Promise<void> {
-  const panel = page.getByTestId('agent-panel');
-  const toggle = panel.getByRole('button', { name: 'Agent', exact: true });
-  if ((await toggle.count()) > 0) await toggle.click();
-  await expect(panel).toHaveClass(/is-open/);
-}
-
-/** An intent sent from the agent panel, to the active provider. */
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
 }
 
 test('the P14 transcription flow: the plan card shows pages, schedule, both vision routes and costs, the review gate excludes and edits, one publication lands with source links, a re-transcription diffs without overwriting, and undo takes it back', async ({
@@ -175,24 +166,18 @@ test('the P14 transcription flow: the plan card shows pages, schedule, both visi
     await route.fallback();
   });
 
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   await addVisionProfile(page, PRIMARY);
   await addVisionProfile(page, SECOND);
   await settings.locator(`[data-profile="${PRIMARY.name}"]`).getByRole('button', { name: 'Use this profile' }).click();
   await expect(settings.getByText('is now the active profile')).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 
   await createProject(page, 'Transcription Book');
 
   // Three handwritten pages come in through the picture board, as one batch.
-  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
+  await choosePictures(page, PAGES.map((pageFile) => ({ name: pageFile.name, mimeType: 'image/png', buffer: solidPng(pageFile.color) })));
   const board = page.locator('section.pb-board');
-  await expect(board).toBeVisible();
-  await page.getByTestId('pictures-file-input').setInputFiles(
-    PAGES.map((pageFile) => ({ name: pageFile.name, mimeType: 'image/png', buffer: solidPng(pageFile.color) })),
-  );
   await expect(board.locator('.pb-tile')).toHaveCount(3);
   await expect(page.locator('.status-line')).toContainText('Imported 3 pictures.');
   await waitForSaved(page);
@@ -203,8 +188,8 @@ test('the P14 transcription flow: the plan card shows pages, schedule, both visi
   transcribeParams.assetIds = ids;
 
   // The intent reaches the planner on the active profile; the card stages before anything is sent.
-  await openAgent(page);
-  await sendIntent(page, 'Transcribe the three handwritten pages.');
+  await agent(page).open();
+  await agent(page).send('Transcribe the three handwritten pages.');
   const card = page.getByTestId('plan-card');
   await expect(card).toBeVisible();
   await expect(card).toContainText('pictures.transcribe');
@@ -311,7 +296,7 @@ test('the P14 transcription flow: the plan card shows pages, schedule, both visi
   await expect(details.getByRole('region', { name: 'Placements' })).toContainText(loose(`Placed on a paragraph of “${TITLE}”`));
 
   // A re-transcription: the card warns that pages already point at an approved document, and the run is a new ghost.
-  await sendIntent(page, 'Transcribe the three handwritten pages again.');
+  await agent(page).send('Transcribe the three handwritten pages again.');
   // The first turn's card stays in the turns list; the new decision is the last card.
   const cardAgain = page.getByTestId('plan-card').last();
   await expect(cardAgain).toBeVisible();
@@ -350,16 +335,14 @@ test('the P14 transcription flow: the plan card shows pages, schedule, both visi
   // Both turns offer a restore once the second has settled; until then `.last()` would be the first turn's.
   const restores = page.getByRole('button', { name: 'Restore to before this turn' });
   await expect(restores).toHaveCount(2);
-  await restores.last().click();
-  await page.getByRole('dialog', { name: 'Restore to before this turn?' }).getByRole('button', { name: 'Restore', exact: true }).click();
+  await restoreTurn(page, restores.last());
   await expect(page.getByRole('status').filter({ hasText: 'Restored to before that turn.' })).toBeVisible();
   expect(await hasTitle(page, SECOND_TITLE)).toBe(false);
   expect((await registry(page)).links.filter((link) => link.role === 'source')).toHaveLength(2);
   expect(await bodyOf(page, docId)).toBe(`${FIRST_READ[0]}\n\n${EDITED_PAGE_TWO}`);
 
   // Restoring the first turn takes its publication back too: document, links and records in the one undo group.
-  await restores.first().click();
-  await page.getByRole('dialog', { name: 'Restore to before this turn?' }).getByRole('button', { name: 'Restore', exact: true }).click();
+  await restoreTurn(page, restores.first());
   // The first restore's status may still be on screen, so the outcome itself is waited for.
   await expect.poll(() => hasTitle(page, TITLE)).toBe(false);
   expect((await registry(page)).links.filter((link) => link.role === 'source')).toHaveLength(0);
