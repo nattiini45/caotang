@@ -9,13 +9,11 @@ import { DEFAULT_RECIPE_NAME } from '@caotang/bus';
 import { type ExportRecipe, type ProjectState } from '@caotang/store';
 import { COLOUR_EMOJI_FORMATS, COLOUR_EMOJI_HINT, COLOUR_EMOJI_LABEL, colourEmojiDefault, recipesOf } from '../src/index.js';
 import { IDS, makeProject, PROJECT_NAME } from './fixture.js';
-import { exporterRig, holdRecipe, okValue, type ExporterRig } from './rig.js';
-import { ASSETS, makeMediaProject } from './media-fixture.js';
+import { mediaRig, holdRecipe, okValue, type ExporterRig } from './rig.js';
+import { makeMediaProject } from './media-fixture.js';
 
-/** A rig (`rig.ts`) over one project, with the byline and the pictures the media fixture reads. */
-function rig(state: ProjectState): ExporterRig {
-  return exporterRig({ state, metadata: () => ({ author: 'Ada Lovelace' }), assets: () => ASSETS });
-}
+/** The media rig (`rig.ts`) over one project. */
+const rig = (state: ProjectState): ExporterRig => mediaRig({ state });
 
 // A project that predates recipes has no `recipes` key and holds the default (exporter.md §4). The exporter offers that
 // default and the bus checks an export's recipe name against the same list, and both take the name from the bus's one constant.

@@ -5,27 +5,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
-  MemoryArtifactFs,
-  type ProjectState,
-} from '@caotang/store';
-import { createExporter, renderMedia, type ExporterService, type MediaRequest } from '../src/index.js';
+import { addDocument, addFolder, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import { renderMedia, type MediaRequest } from '../src/index.js';
 import { MediaRefusedError } from '../src/errors.js';
 import { readRows } from './xlsx-read.js';
 import { unzipText } from './xml.js';
-import { COMPILED_AT, PROJECT_NAME } from './fixture.js';
-
-const OPENED = new Date(COMPILED_AT);
-
-const SHOW_ID = 'n_SHOW000001';
-const EPISODE_ID = 'n_EPISODE001';
+import { PROJECT_NAME } from './fixture.js';
+import { mediaRequest, mediaRig, type ExporterRig } from './rig.js';
+import { OPENED, SHOW_ID, makeShowProject as showProject } from './show-fixture.js';
 
 /** One episode: a narration before the first segment, a declared and an estimated speech line, a text line, and a line still unminted. */
-export const EPISODE_BODY = [
+const EPISODE_BODY = [
   '# Episode 1',
   '',
   'NARRATION: Previously, on the show. [0:08] <!-- lineId: sl_0K3M9T2Q7X -->',
@@ -39,44 +29,17 @@ export const EPISODE_BODY = [
   'HOST_A: See you next week.',
 ].join('\n');
 
-export function makeShowProject(options: { episode?: string } = {}): ProjectState {
-  const state = createProjectState(createEmptyManifest(PROJECT_NAME, OPENED, { locale: 'en-US' }));
-  addFolder(state, { parentId: 'manuscript', title: 'The Show', now: OPENED, id: SHOW_ID });
-  const episode = addDocument(state, {
-    parentId: SHOW_ID,
-    title: 'Episode 1',
-    body: options.episode ?? EPISODE_BODY,
-    now: OPENED,
-    id: EPISODE_ID,
-  });
-  Object.assign(episode, { kind: 'av-script' });
-  return state;
+/** The show project (`show-fixture.ts`) with this file's episode, in a folder not marked as a show. */
+function makeShowProject(options: { episode?: string } = {}): ProjectState {
+  return showProject({ episode: options.episode ?? EPISODE_BODY, asShow: false });
 }
 
-function requestFor(state: ProjectState, format: MediaRequest['format']): MediaRequest {
-  return {
-    state,
-    format,
-    includeRootIds: ['manuscript'],
-    title: 'The Show',
-    author: '',
-    date: '2026-11-16',
-    titlePage: false,
-    base: 'Show',
-    assets: new Map(),
-  };
-}
+const requestFor = (state: ProjectState, format: MediaRequest['format']): MediaRequest =>
+  mediaRequest(state, format, { title: 'The Show', date: '2026-11-16', base: 'Show' });
 
-function rig(options: { state?: ProjectState } = {}): { readonly exporter: ExporterService } {
-  const state = options.state ?? makeShowProject();
-  return {
-    exporter: createExporter({
-      readState: () => state,
-      artifacts: new MemoryArtifactFs(),
-      clock: { now: () => COMPILED_AT },
-      metadata: () => ({ author: 'Ada Lovelace' }),
-    }),
-  };
+/** A rig (`rig.ts`) over the show project, under the media tests' byline. */
+function rig(options: { state?: ProjectState } = {}): ExporterRig {
+  return mediaRig({ state: options.state ?? makeShowProject(), pictures: false });
 }
 
 describe('the VO script', () => {

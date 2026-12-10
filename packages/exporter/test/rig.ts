@@ -8,8 +8,9 @@ import { okValue } from '@caotang/bus/testing';
 import { MemoryArtifactFs, type ExportRecipe, type ProjectState } from '@caotang/store';
 import { storeHarness } from '@caotang/store/testing';
 
-import { createExporter, type ByteArtifacts, type ExporterOptions } from '../src/index.js';
+import { createExporter, type ByteArtifacts, type ExporterOptions, type MediaRequest } from '../src/index.js';
 import { COMPILED_AT, makeProject } from './fixture.js';
+import { ASSETS, makeMediaProject } from './media-fixture.js';
 
 export { okValue };
 
@@ -50,6 +51,28 @@ export function exporterRig(options: ExporterRigOptions = {}) {
 }
 
 export type ExporterRig = ReturnType<typeof exporterRig>;
+
+/** A rig over the media fixture under the byline the media tests read, with the fixture's pictures unless `pictures` is false. */
+export function mediaRig(options: ExporterRigOptions & { readonly pictures?: boolean } = {}): ExporterRig {
+  const { state = makeMediaProject(), pictures = true, ...rest } = options;
+  return exporterRig({ state, metadata: () => ({ author: 'Ada Lovelace' }), ...(pictures ? { assets: () => ASSETS } : {}), ...rest });
+}
+
+/** A request for the media compile itself, below the exporter: the whole manuscript, no title page and no byline. */
+export function mediaRequest(state: ProjectState, format: MediaRequest['format'], extra: Partial<MediaRequest> = {}): MediaRequest {
+  return {
+    state,
+    format,
+    includeRootIds: ['manuscript'],
+    title: 'The Lighthouse Keeper',
+    author: '',
+    date: '2026-10-02',
+    titlePage: false,
+    base: 'Lighthouse',
+    assets: new Map(),
+    ...extra,
+  };
+}
 
 /** A recipe as the manifest holds it: the exporter reads recipes from the state, and `recipe.save` is what writes them. */
 export function holdRecipe(r: ProjectState | { readonly state: ProjectState }, recipe: ExportRecipe): void {

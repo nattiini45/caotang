@@ -12,13 +12,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@caotang/store';
 import { PROJECT_NAME } from './fixture.js';
-import { exporterRig, holdRecipe, logRows, okValue, type ExporterRig } from './rig.js';
-import { ASSETS, UNKEYED_INK, BROKEN_INK, makeMediaProject } from './media-fixture.js';
+import { mediaRig, holdRecipe, logRows, okValue, type ExporterRig } from './rig.js';
+import { UNKEYED_INK, BROKEN_INK, makeMediaProject } from './media-fixture.js';
 
-/** A rig (`rig.ts`) over one project, with the byline and the pictures the media fixture reads. */
-function rig(state: ProjectState = makeMediaProject()): ExporterRig {
-  return exporterRig({ state, metadata: () => ({ author: 'Ada Lovelace' }), assets: () => ASSETS });
-}
+/** The media rig (`rig.ts`) over one project. */
+const rig = (state?: ProjectState): ExporterRig => mediaRig({ state });
 
 
 describe('a prompt pack through the bus — three artifacts, one compile', () => {

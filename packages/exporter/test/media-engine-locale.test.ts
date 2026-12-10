@@ -9,26 +9,12 @@ import { describe, expect, it } from 'vitest';
 
 import { addDocument, nodeById, type ProjectState } from '@caotang/store';
 
-import { renderMedia, type MediaRequest } from '../src/index.js';
+import { renderMedia } from '../src/index.js';
 import { inkJsonFileName } from '../src/media.js';
 import { MEDIA_IDS, OPENED, makeMediaProject } from './media-fixture.js';
+import { mediaRequest } from './rig.js';
 
 const ANNA = 'c_ANNA000001';
-
-function requestFor(state: ProjectState, format: MediaRequest['format'], extra: Partial<MediaRequest> = {}): MediaRequest {
-  return {
-    state,
-    format,
-    includeRootIds: ['manuscript'],
-    title: 'The Lighthouse Keeper',
-    author: '',
-    date: '2026-10-02',
-    titlePage: false,
-    base: 'Lighthouse',
-    assets: new Map(),
-    ...extra,
-  };
-}
 
 /** The fixture project with the innkeeper container's settings set to `dialogue`. */
 function withSettings(dialogue: Record<string, unknown>, state: ProjectState = makeMediaProject()): ProjectState {
@@ -56,14 +42,14 @@ function linesOf(text: string | undefined): string[] {
 
 describe('dialogue table: the locale column', () => {
   it('writes the project language as the locale of a container that sets none', () => {
-    const output = renderMedia(requestFor(makeMediaProject(), 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(makeMediaProject(), 'dialogue-csv'));
     const lines = linesOf(output.files[0]?.text);
     expect(lines[0]).toBe('lineId,speaker,text,context,charLimit,locale');
     expect(lines.slice(1).every((line) => line.endsWith(',en'))).toBe(true);
   });
 
   it('writes the container’s own locale when it sets one', () => {
-    const output = renderMedia(requestFor(withSettings({ locBaseline: 'de-DE' }), 'dialogue-csv', { charLimit: 42 }));
+    const output = renderMedia(mediaRequest(withSettings({ locBaseline: 'de-DE' }), 'dialogue-csv', { charLimit: 42 }));
     const lines = linesOf(output.files[0]?.text);
     expect(lines).toContain('l_0000000001,,The innkeeper looks up.,start,42,de-DE');
   });
@@ -71,7 +57,7 @@ describe('dialogue table: the locale column', () => {
   it('writes each container’s locale on its own rows, in one table', () => {
     const state = withSettings({ locBaseline: 'fr' });
     addCellar(state, { engineTarget: 'generic-csv' });
-    const output = renderMedia(requestFor(state, 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(state, 'dialogue-csv'));
     expect(output.files.map((file) => file.name)).toEqual(['Lighthouse (dialogue).csv']);
     const lines = linesOf(output.files[0]?.text);
     expect(lines).toContain('l_0000000005,,"Ale arrives, foaming.",ale,,fr');
@@ -81,7 +67,7 @@ describe('dialogue table: the locale column', () => {
   it('leaves the locale empty, and says so, when neither the container nor the project has one', () => {
     const state = makeMediaProject();
     delete state.manifest.project.language;
-    const output = renderMedia(requestFor(state, 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(state, 'dialogue-csv'));
     expect(linesOf(output.files[0]?.text)).toContain('l_0000000001,,The innkeeper looks up.,start,,');
     expect(output.notes).toContain('a container has no locale and the project has no language, so its rows have an empty locale');
   });
@@ -90,21 +76,21 @@ describe('dialogue table: the locale column', () => {
 describe('dialogue table: the engine target picks the file', () => {
   it('keeps the dialogue table for the generic-csv target, the ink-json target and no target', () => {
     for (const dialogue of [{}, { engineTarget: 'generic-csv' }, { engineTarget: 'ink-json' }]) {
-      const output = renderMedia(requestFor(withSettings(dialogue), 'dialogue-csv'));
+      const output = renderMedia(mediaRequest(withSettings(dialogue), 'dialogue-csv'));
       expect(output.files.map((file) => file.name)).toEqual(['Lighthouse (dialogue).csv']);
       expect(linesOf(output.files[0]?.text)[0]).toBe('lineId,speaker,text,context,charLimit,locale');
     }
   });
 
   it('notes a container whose target is the Ink story, and still writes its lines to the table', () => {
-    const output = renderMedia(requestFor(withSettings({ engineTarget: 'ink-json' }), 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(withSettings({ engineTarget: 'ink-json' }), 'dialogue-csv'));
     expect(output.notes).toContain(
       '"The innkeeper": its engine target is Ink, compiled to JSON; its lines are in the dialogue table, as this compile asks',
     );
   });
 
   it('writes a yarn-csv container as a Yarn Spinner strings file', () => {
-    const output = renderMedia(requestFor(withSettings({ engineTarget: 'yarn-csv', locBaseline: 'en-GB' }), 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(withSettings({ engineTarget: 'yarn-csv', locBaseline: 'en-GB' }), 'dialogue-csv'));
     expect(output.files.map((file) => file.name)).toEqual(['Lighthouse (dialogue, Yarn).csv']);
     expect(output.files[0]?.mimeType).toBe('text/csv;charset=utf-8');
     expect(linesOf(output.files[0]?.text)).toEqual([
@@ -138,7 +124,7 @@ describe('dialogue table: the engine target picks the file', () => {
         updatedAt: 'Fri 2026-10-02 5:00 PM CEST (UTC+02:00)',
       },
     ];
-    const lines = linesOf(renderMedia(requestFor(state, 'dialogue-csv')).files[0]?.text);
+    const lines = linesOf(renderMedia(mediaRequest(state, 'dialogue-csv')).files[0]?.text);
     expect(lines).toContain('en,line:l_0000000001,Anna: The innkeeper looks up.,The innkeeper,start,2,7eaade17,start / Anna');
     // A choice label is an option, so it carries no speaker.
     expect(lines).toContain('en,line:l_0000000003_c,Order an ale,The innkeeper,start,4,94133bcd,start / Anna');
@@ -147,7 +133,7 @@ describe('dialogue table: the engine target picks the file', () => {
   it('guards the Yarn text cells as the table guards its own', () => {
     const state = makeMediaProject({ innkeeper: ['=== start ===', '=1+1 # lineId: l_0000000301', '-> END'].join('\n') });
     withSettings({ engineTarget: 'yarn-csv' }, state);
-    const lines = linesOf(renderMedia(requestFor(state, 'dialogue-csv')).files[0]?.text);
+    const lines = linesOf(renderMedia(mediaRequest(state, 'dialogue-csv')).files[0]?.text);
     expect(lines[1]).toBe("en,line:l_0000000301,'=1+1,The innkeeper,start,2,bac90eef,start");
   });
 
@@ -156,7 +142,7 @@ describe('dialogue table: the engine target picks the file', () => {
     const state = withSettings({ engineTarget: 'yarn-csv', locBaseline: '=HYPERLINK("x")' });
     addCellar(state, {});
     state.manifest.project.language = '@SUM(1)';
-    const output = renderMedia(requestFor(state, 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(state, 'dialogue-csv'));
     const table = linesOf(output.files[0]?.text);
     const yarn = linesOf(output.files[1]?.text);
     expect(table[1]).toBe("l_0000000201,Mara,It is cold down here.,cellar,,'@SUM(1)");
@@ -166,7 +152,7 @@ describe('dialogue table: the engine target picks the file', () => {
   it('writes both files when the selection mixes a Yarn container and a table container', () => {
     const state = withSettings({ engineTarget: 'yarn-csv' });
     addCellar(state, {});
-    const output = renderMedia(requestFor(state, 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(state, 'dialogue-csv'));
     expect(output.files.map((file) => file.name)).toEqual(['Lighthouse (dialogue).csv', 'Lighthouse (dialogue, Yarn).csv']);
     const table = linesOf(output.files[0]?.text);
     const yarn = linesOf(output.files[1]?.text);
@@ -177,7 +163,7 @@ describe('dialogue table: the engine target picks the file', () => {
   });
 
   it('says the character limit is not in the Yarn file, which has no column for it', () => {
-    const output = renderMedia(requestFor(withSettings({ engineTarget: 'yarn-csv' }), 'dialogue-csv', { charLimit: 42 }));
+    const output = renderMedia(mediaRequest(withSettings({ engineTarget: 'yarn-csv' }), 'dialogue-csv', { charLimit: 42 }));
     expect(output.files[0]?.text).not.toContain('42');
     expect(output.notes).toContain('the Yarn strings file has no character limit column, so the limit is not in it');
   });
@@ -185,14 +171,14 @@ describe('dialogue table: the engine target picks the file', () => {
   it('still refuses a Yarn container with an unkeyed line, as the table does', () => {
     const state = makeMediaProject({ innkeeper: ['=== start ===', 'No id here.', '-> END'].join('\n') });
     withSettings({ engineTarget: 'yarn-csv' }, state);
-    expect(() => renderMedia(requestFor(state, 'dialogue-csv'))).toThrow(/"The innkeeper" line 2 has no line id/);
+    expect(() => renderMedia(mediaRequest(state, 'dialogue-csv'))).toThrow(/"The innkeeper" line 2 has no line id/);
   });
 });
 
 describe('Ink story: the engine target and the locale', () => {
   it('names the file by the container’s own locale, and leaves the compiled JSON as inkjs wrote it', () => {
-    const plain = renderMedia(requestFor(makeMediaProject(), 'ink-json'));
-    const localised = renderMedia(requestFor(withSettings({ locBaseline: 'de' }), 'ink-json'));
+    const plain = renderMedia(mediaRequest(makeMediaProject(), 'ink-json'));
+    const localised = renderMedia(mediaRequest(withSettings({ locBaseline: 'de' }), 'ink-json'));
     expect(plain.files.map((file) => file.name)).toEqual(['The innkeeper.ink.json']);
     expect(localised.files.map((file) => file.name)).toEqual(['The innkeeper.de.ink.json']);
     expect(localised.files[0]?.text).toBe(plain.files[0]?.text);
@@ -210,7 +196,7 @@ describe('Ink story: the engine target and the locale', () => {
     const cellar = nodeById(state, 'n_CELLAR0001');
     if (cellar === undefined) throw new Error('no cellar');
     cellar.title = 'The innkeeper';
-    const output = renderMedia(requestFor(state, 'ink-json'));
+    const output = renderMedia(mediaRequest(state, 'ink-json'));
     expect(output.files.map((file) => file.name)).toEqual(['The innkeeper.de.ink.json', 'The innkeeper.de.ink-2.json']);
   });
 
@@ -219,14 +205,14 @@ describe('Ink story: the engine target and the locale', () => {
       ['yarn-csv', 'the Yarn string table'],
       ['generic-csv', 'a CSV table for any engine'],
     ] as const) {
-      const output = renderMedia(requestFor(withSettings({ engineTarget: target }), 'ink-json'));
+      const output = renderMedia(mediaRequest(withSettings({ engineTarget: target }), 'ink-json'));
       expect(output.files).toHaveLength(1);
       expect(output.notes).toContain(`"The innkeeper": its engine target is ${words}; this compile writes the Ink story, as it was asked to`);
     }
   });
 
   it('says nothing about a container whose target is the Ink story', () => {
-    const output = renderMedia(requestFor(withSettings({ engineTarget: 'ink-json' }), 'ink-json'));
+    const output = renderMedia(mediaRequest(withSettings({ engineTarget: 'ink-json' }), 'ink-json'));
     expect(output.notes.some((note) => note.includes('engine target'))).toBe(false);
   });
 });

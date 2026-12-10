@@ -6,68 +6,16 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
-  MemoryArtifactFs,
-  type CodexEntry,
-  type ProjectState,
-} from '@caotang/store';
-import { createExporter, type ExporterService } from '../src/index.js';
+import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
 import { renderMedia } from '../src/media.js';
 import { MediaRefusedError } from '../src/errors.js';
 import { COMPILED_AT, PROJECT_NAME } from './fixture.js';
+import { mediaRig, type ExporterRig } from './rig.js';
+import { EPISODE_BODY, OPENED, SHOW_ID, makeShowProject } from './show-fixture.js';
 
-const OPENED = new Date(COMPILED_AT);
-
-const SHOW_ID = 'n_SHOW000001';
-const EPISODE_ID = 'n_EPISODE001';
-
-/** Three timed segments — 0 s, 10 s and 41.6 s — so every YouTube gate holds. */
-const EPISODE_BODY = [
-  '# Episode 1',
-  '',
-  '## Cold open',
-  'NARRATION: Previously, on the show. [0:10] <!-- lineId: sl_0K3M9T2Q7X -->',
-  '',
-  '## The interview',
-  'HOST_A: Welcome back to the show today. [0:30] <!-- lineId: sl_1000000002 -->',
-  'GUEST: We lit the lamp. <!-- lineId: sl_1000000003 -->',
-  'A note for the editor, not to be read.',
-  '',
-  '## Outro',
-  'HOST_A: See you next week.',
-].join('\n');
-
-function makeShowProject(options: { episode?: string; showMeta?: Record<string, unknown>; codex?: CodexEntry[] } = {}): ProjectState {
-  const state = createProjectState(createEmptyManifest(PROJECT_NAME, OPENED, { locale: 'en-US' }));
-  const show = addFolder(state, { parentId: 'manuscript', title: 'The Show', now: OPENED, id: SHOW_ID });
-  Object.assign(show, { kind: 'show' });
-  if (options.showMeta !== undefined) Object.assign(show, { showMeta: options.showMeta });
-  const episode = addDocument(state, {
-    parentId: SHOW_ID,
-    title: 'Episode 1',
-    body: options.episode ?? EPISODE_BODY,
-    now: OPENED,
-    id: EPISODE_ID,
-  });
-  Object.assign(episode, { kind: 'av-script' });
-  for (const entry of options.codex ?? []) (state.manifest.codex ??= []).push(entry);
-  return state;
-}
-
-function rig(options: { state?: ProjectState } = {}): { readonly exporter: ExporterService } {
-  const state = options.state ?? makeShowProject();
-  return {
-    exporter: createExporter({
-      readState: () => state,
-      artifacts: new MemoryArtifactFs(),
-      clock: { now: () => COMPILED_AT },
-      metadata: () => ({ author: 'Ada Lovelace' }),
-    }),
-  };
+/** A rig (`rig.ts`) over the show project (`show-fixture.ts`), under the media tests' byline. */
+function rig(options: { state?: ProjectState } = {}): ExporterRig {
+  return mediaRig({ state: options.state ?? makeShowProject(), pictures: false });
 }
 
 async function textOf(state: ProjectState, format: 'show-notes' | 'transcript-md' | 'teleprompter'): Promise<string> {

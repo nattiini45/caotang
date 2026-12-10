@@ -5,9 +5,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { MemoryArtifactFs } from '@caotang/store';
-import { COMPILE_LOG_PATH, createEmitter, type Emitter } from '../src/emit.js';
+import { createEmitter, type Emitter } from '../src/emit.js';
 import { ExportNotReadyError } from '../src/errors.js';
 import type { CompileLogEntry } from '../src/types.js';
+import { logRows } from './rig.js';
 
 const entry = (over: Partial<Omit<CompileLogEntry, 'output' | 'outputs'>> = {}): Omit<CompileLogEntry, 'output' | 'outputs'> => ({
   at: '2026-10-08T09:30:00.000Z',
@@ -39,10 +40,6 @@ async function ready(fs: MemoryArtifactFs): Promise<Emitter> {
   const emitter = createEmitter({ artifacts: fs });
   await emitter.ready();
   return emitter;
-}
-
-function logRows(fs: MemoryArtifactFs): Array<Record<string, unknown>> {
-  return JSON.parse(fs.snapshot()[COMPILE_LOG_PATH] ?? '[]') as Array<Record<string, unknown>>;
 }
 
 describe('reserveGroup — a set of names is reserved together', () => {

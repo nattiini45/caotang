@@ -10,17 +10,16 @@ import type { ProjectState } from '@caotang/store';
 import { loadArabicFontInNode, loadCjkFontInNode, loadEmojiFontInNode, loadHebrewFontInNode } from '@caotang/pdf-fonts/node-loader';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { EXPORT_MIME, isBinaryFormat, isMediaFormat, MediaRefusedError } from '../src/index.js';
-import { exporterRig, holdRecipe, okValue, type ExporterRig } from './rig.js';
+import { holdRecipe, mediaRig, okValue, type ExporterRig } from './rig.js';
 import { drawnWords } from './rtl-text.js';
-import { ASSETS, MEDIA_IDS, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
+import { MEDIA_IDS, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
 
-/** A rig over the media fixture (`rig.ts`), with a byte store, the CJK, emoji, Arabic and Hebrew fonts, and the byline these tests read. */
+/** The media rig (`rig.ts`) with a byte store and the CJK, emoji, Arabic and Hebrew fonts. */
 function rig(options: { bytes?: boolean; state?: ProjectState; fonts?: boolean; language?: string; rtlFonts?: boolean } = {}): ExporterRig {
-  return exporterRig({
-    state: options.state ?? makeMediaProject(),
+  return mediaRig({
+    state: options.state,
     bytes: options.bytes !== false,
     metadata: () => ({ author: 'Ada Lovelace', ...(options.language === undefined ? {} : { language: options.language }) }),
-    assets: () => ASSETS,
     ...(options.fonts === false ? {} : { loadFallbackFont: loadCjkFontInNode, loadEmojiFont: loadEmojiFontInNode }),
     ...(options.fonts === false || options.rtlFonts === false ? {} : { loadArabicFont: loadArabicFontInNode, loadHebrewFont: loadHebrewFontInNode }),
   });
