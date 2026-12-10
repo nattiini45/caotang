@@ -177,29 +177,27 @@ function compile(command: BuiltinCommand, parsed: ParsedSlash, context: SlashCon
   );
 }
 
+type Resolver = (command: BuiltinCommand, parsed: ParsedSlash, context: SlashContext) => SlashResolution;
+
+const RESOLVERS: Readonly<Record<BuiltinCommandName, Resolver>> = {
+  help: (_command, parsed) => {
+    const word = parsed.head[0];
+    const topic = word?.startsWith('/') === true ? word.slice(1) : word;
+    return { kind: 'session', action: 'help', command: 'help', ...(topic === undefined || topic === '' ? {} : { arg: topic.toLowerCase() }) };
+  },
+  plan: (command, parsed) =>
+    parsed.raw === ''
+      ? ask('plan', argOf(command, 'request'), 'say what to plan, as in /plan tighten the opening of chapter 2.')
+      : { kind: 'intent', intent: parsed.raw, command: 'plan', forcePlan: true },
+  draft,
+  synopses,
+  scan: coherence,
+  review: coherence,
+  compile,
+  restore: (_command, parsed) => ({ kind: 'session', action: 'restore', command: 'restore', ...(parsed.head[0] === undefined ? {} : { arg: parsed.head[0].toLowerCase() }) }),
+  context: () => ({ kind: 'session', action: 'context', command: 'context' }),
+};
+
 export function resolveBuiltin(command: BuiltinCommand, parsed: ParsedSlash, context: SlashContext): SlashResolution {
-  switch (command.name) {
-    case 'help': {
-      const word = parsed.head[0];
-      const topic = word?.startsWith('/') === true ? word.slice(1) : word;
-      return { kind: 'session', action: 'help', command: 'help', ...(topic === undefined || topic === '' ? {} : { arg: topic.toLowerCase() }) };
-    }
-    case 'plan':
-      return parsed.raw === ''
-        ? ask('plan', argOf(command, 'request'), 'say what to plan, as in /plan tighten the opening of chapter 2.')
-        : { kind: 'intent', intent: parsed.raw, command: 'plan', forcePlan: true };
-    case 'draft':
-      return draft(command, parsed, context);
-    case 'synopses':
-      return synopses(command, parsed, context);
-    case 'scan':
-    case 'review':
-      return coherence(command, parsed, context);
-    case 'compile':
-      return compile(command, parsed, context);
-    case 'restore':
-      return { kind: 'session', action: 'restore', command: 'restore', ...(parsed.head[0] === undefined ? {} : { arg: parsed.head[0].toLowerCase() }) };
-    case 'context':
-      return { kind: 'session', action: 'context', command: 'context' };
-  }
+  return RESOLVERS[command.name](command, parsed, context);
 }
