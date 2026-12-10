@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile, type CoherenceFile, type Finding } from '../../packages/coherence/src/index.js';
 
 import {
@@ -19,7 +18,7 @@ import {
   severitySections,
 } from '../../apps/desktop/src/app/findings-model.js';
 import { addDocument, type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
 
 const NOW = '2026-10-08T09:00:00.000Z';

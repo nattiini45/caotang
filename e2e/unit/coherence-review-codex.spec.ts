@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile } from '../../packages/coherence/src/index.js';
 import type { ChatMessage, ChatRequest, ProfileView, ProviderGateway } from '../../packages/gateway/src/index.js';
 import {
@@ -11,7 +10,7 @@ import {
 } from '../../packages/store/src/index.js';
 
 import { gatewayCoherenceModel, planCoherenceReview, runCoherenceReview } from '../../apps/desktop/src/app/coherence-review.js';
-import { IDS } from './fixtures.js';
+import { expect, IDS, test } from './fixtures.js';
 
 // The codex a review sends for one document is the L2 selection of codex.md §5 and §6: a never entry is never sent, a manual
 // entry only when attached to the scene or a folder above it, and a detected entry only when its name or alias is in the text.
