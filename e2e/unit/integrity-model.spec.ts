@@ -79,6 +79,7 @@ import {
 } from '../../apps/desktop/src/app/fs-access.js';
 
 import { expect, expectKind, IDS, project, test, type Closable } from './fixtures.js';
+import { mapStorage } from './map-storage.js';
 import { standInPageEvents } from './page-events.js';
 import { changeAfterWrite, folderTree, memoryFolderNamed, sameFolderAgain, sameFolderAs, type Entry, type MemoryFolder } from './memory-folder.js';
 
@@ -2265,7 +2266,7 @@ test.describe('a store another tab has upgraded stops this tab, and the words ar
   test('a stopped session makes no later write attempt: no writing status, the store keeps its text, and the words are kept for this tab', async () => {
     // The unsent copy is kept in the browser's local storage (unsent-copy.ts), which this test stands in for. The session reads that storage
     // when it is made, so the stand-in is in place before the session is.
-    const kept = memoryLocalStorage();
+    const kept = mapStorage();
     globals.localStorage = kept;
     try {
       const idb = new MemoryIndexedDb();
@@ -2318,27 +2319,6 @@ test.describe('a store another tab has upgraded does not reject into the page', 
     await expect(wordsWrittenToday(store, day)).resolves.toBe(0);
   });
 });
-
-/** A stand-in for the browser's local storage, where the unsent copy (unsent-copy.ts) is kept. */
-function memoryLocalStorage(): Storage {
-  const items = new Map<string, string>();
-  return {
-    get length() {
-      return items.size;
-    },
-    key: (index: number) => [...items.keys()][index] ?? null,
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      items.set(key, String(value));
-    },
-    removeItem: (key: string) => {
-      items.delete(key);
-    },
-    clear: () => {
-      items.clear();
-    },
-  } as unknown as Storage;
-}
 
 // ---------------------------------------------------------------------------
 // What an open says to the writer

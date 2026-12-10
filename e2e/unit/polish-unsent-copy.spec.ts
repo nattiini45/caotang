@@ -1,5 +1,3 @@
-import { expect, test } from '@playwright/test';
-
 import { addDocument, addFolder } from '../../packages/store/src/index.js';
 import { shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
 import {
@@ -17,45 +15,17 @@ import {
   unsentStamp,
   writeUnsentEntry,
   type UnsentDocument,
-  type UnsentStorage,
 } from '../../apps/desktop/src/app/unsent-copy.js';
-import { IDS, project } from './fixtures.js';
 import { TabStop } from '../../apps/desktop/src/app/tab-stop.js';
+
+import { expect, IDS, project, test } from './fixtures.js';
+import { mapStorage } from './map-storage.js';
 
 /**
  * The unsent copy of a stopped tab (unsent-copy.ts): which words it holds, how each stop keeps its own entry, how a put-back is retried
  * without a second create, and that a browser which keeps no storage, refuses a write, or holds a value this build did not write, is
  * tolerated. The browser's storage is a plain map here.
  */
-
-/** A storage that keeps its rows in a map, with switches that make every call, or only the reads, throw, as a privacy mode can. */
-function mapStorage(): UnsentStorage & { rows: Map<string, string>; broken: boolean; readBroken: boolean } {
-  const rows = new Map<string, string>();
-  const storage = {
-    rows,
-    broken: false,
-    readBroken: false,
-    get length(): number {
-      return rows.size;
-    },
-    key(index: number): string | null {
-      return [...rows.keys()][index] ?? null;
-    },
-    getItem(key: string): string | null {
-      if (storage.broken || storage.readBroken) throw new Error('storage is blocked');
-      return rows.get(key) ?? null;
-    },
-    setItem(key: string, value: string): void {
-      if (storage.broken) throw new Error('quota exceeded');
-      rows.set(key, value);
-    },
-    removeItem(key: string): void {
-      if (storage.broken) throw new Error('storage is blocked');
-      rows.delete(key);
-    },
-  };
-  return storage;
-}
 
 const PROJECT = 'p_TESTPROJ01';
 
@@ -214,6 +184,7 @@ test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () =>
 
     const blocked = mapStorage();
     blocked.broken = true;
+    blocked.readBroken = true;
     expect(readUnsentEntries(blocked, PROJECT)).toEqual([]);
     expect(writeUnsentEntry(blocked, PROJECT, STOP_A, [{ docId: IDS.sceneA, title: 'Scene A', body: 'Words.' }])).toBe(false);
     expect(() => clearUnsentCopy(blocked, PROJECT)).not.toThrow();

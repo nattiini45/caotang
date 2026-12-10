@@ -16,38 +16,13 @@ import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { readUnsentEntries, type UnsentStorage } from '../../apps/desktop/src/app/unsent-copy.js';
 
 import { expect, IDS, project, test, type Closable } from './fixtures.js';
+import { mapStorage, type MapStorage } from './map-storage.js';
 import { standInPageEvents } from './page-events.js';
 
 /**
  * The pending journal (pending-journal.ts): the typing not yet saved, kept in the browser's storage so a reload cannot take it. The storage
- * is a plain map here, with switches that make it refuse a write the way a full quota does.
+ * is a plain map here (map-storage.ts).
  */
-
-function mapStorage(): UnsentStorage & { rows: Map<string, string>; broken: boolean } {
-  const rows = new Map<string, string>();
-  const storage = {
-    rows,
-    broken: false,
-    get length(): number {
-      return rows.size;
-    },
-    key(index: number): string | null {
-      return [...rows.keys()][index] ?? null;
-    },
-    getItem(key: string): string | null {
-      return rows.get(key) ?? null;
-    },
-    setItem(key: string, value: string): void {
-      if (storage.broken) throw new Error('quota exceeded');
-      rows.set(key, value);
-    },
-    removeItem(key: string): void {
-      if (storage.broken) throw new Error('storage is blocked');
-      rows.delete(key);
-    },
-  };
-  return storage;
-}
 
 const PROJECT = 'p_PENDING001';
 const NOW = '2026-10-22T10:00:00.000Z';
@@ -90,7 +65,7 @@ function journalOf(storage: UnsentStorage | undefined, source: PendingSource): P
 }
 
 /** A journal over a map storage and a fresh source. */
-function journalRig(): { storage: ReturnType<typeof mapStorage>; source: TestSource; journal: PendingJournal } {
+function journalRig(): { storage: MapStorage; source: TestSource; journal: PendingJournal } {
   const storage = mapStorage();
   const source = aSource();
   return { storage, source, journal: journalOf(storage, source) };
@@ -263,7 +238,7 @@ test.describe('recovery on open (recoverPending)', () => {
   standInPageEvents();
 
   /** A map storage whose journal for `session` holds `entries`. */
-  function journaled(session: ProjectSession, ...entries: PendingEntry[]): ReturnType<typeof mapStorage> {
+  function journaled(session: ProjectSession, ...entries: PendingEntry[]): MapStorage {
     const storage = mapStorage();
     storage.rows.set(pendingKey(session.projectId), JSON.stringify(entries));
     return storage;
