@@ -1,4 +1,4 @@
-import { assertNever, canMove, defineMachine, type MachineTable } from '@caotang/machine';
+import { assertNever, canMove, type MachineTable } from '@caotang/machine';
 import type { Lane } from '../lanes.js';
 
 type UnsavedSource = { readonly kind: 'local'; readonly dirty: boolean } | { readonly kind: 'autosave' };
@@ -51,5 +51,3 @@ export function stepEditorSession(state: EditorSession, event: EditorSessionEven
     default: return assertNever(event);
   }
 }
-
-export const editorSessionMachine = defineMachine(editorSessionTable, stepEditorSession);
