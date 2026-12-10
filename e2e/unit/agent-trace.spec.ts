@@ -1,7 +1,7 @@
 import { standInDomEvents } from './agent-rig.js';
-import { expect, test } from './fixtures.js';
+import { expect, sessionOver, test } from './fixtures.js';
 
-import { MemoryIndexedDb, openRuntimeStore } from '../../packages/store/src/index.js';
+import { MemoryIndexedDb, type RuntimeStore } from '../../packages/store/src/index.js';
 import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '../../packages/gateway/src/index.js';
 import { DEMO_INTENTS } from '../../packages/gateway/src/mock/index.js';
 import { TRACE_REVIEWS, createTraceStore, parseTrace, type TraceRecord } from '../../packages/harness/src/index.js';
@@ -12,7 +12,6 @@ import { activeCoherenceModel } from '../../apps/desktop/src/app/coherence-revie
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { exportBundle } from '../../apps/desktop/src/app/lifecycle.js';
 import { ProviderService } from '../../apps/desktop/src/app/providers.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { normalizeSettings } from '../../apps/desktop/src/app/settings.js';
 import { SettingsStore } from '../../apps/desktop/src/app/services.js';
 import { TabTrace, traceFileName } from '../../apps/desktop/src/app/trace-store.js';
@@ -26,18 +25,16 @@ import { zipEntries } from '../zip-entries.js';
 
 standInDomEvents();
 
-async function open(db: Awaited<ReturnType<typeof openAppDb>> | null = null) {
+async function open(store: RuntimeStore, db: Awaited<ReturnType<typeof openAppDb>> | null = null) {
   const { service } = await ProviderService.open({ db, vault: null });
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  return { providers: service, session, store, controller: new AgentController(session, service) };
+  const session = await sessionOver(sampleProjectState(), store);
+  return { providers: service, session, controller: new AgentController(session, service), close: () => session.close() };
 }
 
 const kindsOf = (records: readonly TraceRecord[]): string[] => records.map((record) => record.kind);
 
-test('a turn on the demo provider is traced from its start to its report, every model call a request and a response', async () => {
-  const { providers, session, controller } = await open();
+test('a turn on the demo provider is traced from its start to its report, every model call a request and a response', async ({ store, track }) => {
+  const { providers, controller } = track(await open(store));
   providers.trace.keep(true);
 
   const report = await controller.submit(DEMO_INTENTS.continuity);
@@ -62,10 +59,9 @@ test('a turn on the demo provider is traced from its start to its report, every 
 
   const parsed = parseTrace(providers.trace.export({ turnId: report?.turnId }));
   expect(parsed.ok).toBe(true);
-  await session.close();
 });
 
-test('with the setting off, no observer is attached and no sink is given, and the store stays empty', async () => {
+test('with the setting off, no observer is attached and no sink is given, and the store stays empty', async ({ store, track }) => {
   const attached: Array<unknown> = [];
   const trace = new TabTrace({ setObserver: (observe) => attached.push(observe) });
   trace.keep(true);
@@ -79,13 +75,12 @@ test('with the setting off, no observer is attached and no sink is given, and th
   expect(trace.sink()).toBeUndefined();
   expect(trace.store.turns()).toEqual([]);
 
-  const { providers, session, controller } = await open();
+  const { providers, controller } = track(await open(store));
   providers.trace.keep(true);
   providers.trace.keep(false);
   await controller.submit(DEMO_INTENTS.continuity);
   expect(providers.trace.store.turns()).toEqual([]);
   expect(providers.trace.store.bytes).toBe(0);
-  await session.close();
 });
 
 test('turning the setting off while a model call is streaming keeps its reply out of the store', async () => {
@@ -118,8 +113,8 @@ test('the setting is a boolean in the existing settings record: on unless turned
   expect(normalizeSettings({ agent: { keepTraces: 'no' } }).agent.keepTraces).toBe(true);
 });
 
-test('a review made outside a turn lands in the reviews group, beside the turns', async () => {
-  const { providers, session, controller } = await open();
+test('a review made outside a turn lands in the reviews group, beside the turns', async ({ store, track }) => {
+  const { providers, controller } = track(await open(store));
   providers.trace.keep(true);
   await controller.submit(DEMO_INTENTS.continuity);
 
@@ -138,12 +133,11 @@ test('a review made outside a turn lands in the reviews group, beside the turns'
   expect(reviews[1]).toMatchObject({ 'gen_ai.response.finish_reasons': ['error'], error: { kind: expect.any(String) } });
   expect(turnTimeline(providers.trace.store, TRACE_REVIEWS).reviews).toBe(true);
   expect(providers.ledger.turnRows().filter((row) => row.turnId.startsWith('review-'))).toHaveLength(1);
-  await session.close();
 });
 
-test('nothing about the trace reaches the app database or a project bundle', async () => {
+test('nothing about the trace reaches the app database or a project bundle', async ({ store, track }) => {
   const db = await openAppDb(new MemoryIndexedDb());
-  const { providers, session, store, controller } = await open(db);
+  const { providers, session, controller } = track(await open(store, db));
   const settings = new SettingsStore(db, normalizeSettings({}));
   await settings.persist();
   providers.trace.keep(true);
@@ -163,7 +157,6 @@ test('nothing about the trace reaches the app database or a project bundle', asy
   const entries = zipEntries(bundle.bytes);
   expect([...entries.keys()].some((name) => /trace/i.test(name))).toBe(false);
   for (const [, bytes] of entries) expect(new TextDecoder().decode(bytes)).not.toContain('caotang.trace/1');
-  await session.close();
 });
 
 test('an export is named for the project and the turn', () => {

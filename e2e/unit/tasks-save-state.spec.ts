@@ -1,7 +1,7 @@
 import { standInDomEvents } from './agent-rig.js';
 import { expect, project, test } from './fixtures.js';
 
-import { MemoryIndexedDb, openRuntimeStore, writeProjectState } from '../../packages/store/src/index.js';
+import { writeProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
 
 import { shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
@@ -24,9 +24,9 @@ const TASK = {
   permission: 'ask',
 } as const;
 
-async function sessionWithTasks(): Promise<{ session: ProjectSession; home: Awaited<ReturnType<typeof openTasksHome>> }> {
+/** A session on `store`, which holds the fixture project, with the project's tasks home attached. */
+async function sessionWithTasks(store: RuntimeStore): Promise<{ session: ProjectSession; home: Awaited<ReturnType<typeof openTasksHome>> }> {
   const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   await writeProjectState(store, state);
   const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
   const home = await openTasksHome(state.manifest.project.id, store);
@@ -34,8 +34,8 @@ async function sessionWithTasks(): Promise<{ session: ProjectSession; home: Awai
   return { session, home };
 }
 
-test('the save indicator reads saving from the moment a tasks save is asked for until it has landed', async () => {
-  const { session, home } = await sessionWithTasks();
+test('the save indicator reads saving from the moment a tasks save is asked for until it has landed', async ({ store }) => {
+  const { session, home } = await sessionWithTasks(store);
   await session.settle();
   expect(session.saveState()).toBe('saved');
 
@@ -51,8 +51,8 @@ test('the save indicator reads saving from the moment a tasks save is asked for 
   await session.close();
 });
 
-test('two tasks saves in a row read saving until the second has landed', async () => {
-  const { session, home } = await sessionWithTasks();
+test('two tasks saves in a row read saving until the second has landed', async ({ store }) => {
+  const { session, home } = await sessionWithTasks(store);
   const first = home.save({ formatVersion: 1, tasks: [TASK] });
   const second = home.save({ formatVersion: 1, tasks: [{ ...TASK, enabled: false }] });
   await first;
@@ -62,13 +62,8 @@ test('two tasks saves in a row read saving until the second has landed', async (
   await session.close();
 });
 
-test('a tasks save that cannot be made leaves the indicator reading failed', async () => {
-  const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
-  const home = await openTasksHome(state.manifest.project.id, store);
-  session.attachTasks(home);
+test('a tasks save that cannot be made leaves the indicator reading failed', async ({ store }) => {
+  const { session, home } = await sessionWithTasks(store);
   // A store that refuses the write: the save reports why, and nothing is left in flight.
   store.db.close();
   const failure = await home.save({ formatVersion: 1, tasks: [TASK] });
