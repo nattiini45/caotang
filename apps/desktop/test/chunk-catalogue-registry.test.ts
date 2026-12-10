@@ -8,14 +8,7 @@ import { i18n, type Messages } from '@lingui/core';
 import { describe, expect, it } from 'vitest';
 
 import { activateCatalogue, activateEnglish, registerChunkCatalogue, withEnglishFallback } from '../src/i18n/runtime.js';
-
-function deferred(): { promise: Promise<Messages>; resolve: (messages: Messages) => void } {
-  let resolve: (messages: Messages) => void = () => undefined;
-  const promise = new Promise<Messages>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+import { deferred } from './support/async.js';
 
 async function settled(promise: Promise<unknown>): Promise<boolean> {
   let done = false;
@@ -37,7 +30,7 @@ describe('the chunk catalogue registry', () => {
 
   it('includes a chunk that registers while a German switch is loading', async () => {
     activateEnglish();
-    const entryWait = deferred();
+    const entryWait = deferred<Messages>();
     await registerChunkCatalogue({ name: 'test-gate', en: { 'chunk-gate': ['Gate'] }, load: { de: () => entryWait.promise } });
     const switching = activateCatalogue('de');
     await registerChunkCatalogue({ name: 'test-late', en: { 'chunk-late': ['Late'] }, load: { de: async () => ({ 'chunk-late': ['Spät'] }) } });
@@ -49,7 +42,7 @@ describe('the chunk catalogue registry', () => {
 
   it('loads every registered chunk\'s catalogue before a German activation, and only then activates', async () => {
     activateEnglish();
-    const german = deferred();
+    const german = deferred<Messages>();
     await registerChunkCatalogue({ name: 'test-switch', en: { 'chunk-switch': ['Switch'] }, load: { de: () => german.promise } });
 
     const switching = activateCatalogue('de');
@@ -66,7 +59,7 @@ describe('the chunk catalogue registry', () => {
 
   it('holds the ready promise until the active language\'s chunk catalogue is in place', async () => {
     await activateCatalogue('de');
-    const german = deferred();
+    const german = deferred<Messages>();
     const ready = registerChunkCatalogue({ name: 'test-ready', en: { 'chunk-ready': ['Ready'] }, load: { de: () => german.promise } });
 
     expect(await settled(ready)).toBe(false);

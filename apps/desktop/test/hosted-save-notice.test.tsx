@@ -6,10 +6,7 @@
  * by their titles rather than their file names; and both answers work — keep this device's text, or leave it for now.
  */
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { addDocument, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import type { ProjectState } from '@caotang/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { ProjectSession } from '../src/app/session.js';
@@ -17,13 +14,13 @@ import { HostedSaveNotice } from '../src/components/HostedSaveNotice.js';
 import { HostedTarget, type HostedQueuePort, type HostedReplay } from '../src/app/hosted-target.js';
 import { forgetHostedTarget, installHostedTarget } from '../src/app/hosted-target-registry.js';
 import { setHostedProject } from '../src/app/studio-host.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { setupView } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
+import { projectFixture } from './support/project.js';
 
 const DOC = 'n_LIGHTHOUSE';
 const PATH = `docs/${DOC}.md`;
 
-let root: Root;
-let host: HTMLDivElement;
 let state: ProjectState;
 let session: ProjectSession;
 let sends: boolean[];
@@ -61,35 +58,24 @@ function target(answers: HostedReplay[] = [accepted], held: readonly string[] = 
 async function render(one: HostedTarget, onReopenAccount?: () => void): Promise<void> {
   await one.rememberOpened(state, {});
   installHostedTarget(one);
-  await act(async () => root.render(
-    <I18nProvider i18n={i18n}><HostedSaveNotice session={session} onReopenAccount={onReopenAccount} /></I18nProvider>,
-  ));
+  await view.render(<HostedSaveNotice session={session} onReopenAccount={onReopenAccount} />);
 }
 
+setupEnglish();
+
 beforeEach(() => {
-  activateEnglish();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
-  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event('close')); } });
   sends = [];
-  state = createProjectState(createEmptyManifest('The lighthouse', new Date(0)));
-  addDocument(state, { parentId: 'manuscript', id: DOC, title: 'The lamp goes out', body: 'The lamp went out.', now: new Date(0) });
+  state = projectFixture({ name: 'The lighthouse', now: new Date(0), docs: [{ id: DOC, title: 'The lamp goes out', body: 'The lamp went out.' }] });
   session = { projectId: 'p_lighthouse', state } as unknown as ProjectSession;
-  host = document.createElement('div');
-  document.body.append(host);
-  root = createRoot(host);
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
+afterEach(() => {
   forgetHostedTarget('p_lighthouse');
   setHostedProject(null);
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
+
+const view = setupView({ stubs: ['dialog'] });
 
 /** Everything the notice shows: a status line in the workspace, and the question, which the app's dialog renders in the body. */
 function shown(): string {
@@ -105,7 +91,7 @@ function button(label: string): HTMLButtonElement {
 
 it('says nothing while a save is idle', async () => {
   await render(target());
-  expect(host.innerHTML).toBe('');
+  expect(view.host.innerHTML).toBe('');
 });
 
 it('says the changes are on this device when the server does not take the save, and sends them only when asked', async () => {
@@ -141,12 +127,12 @@ it('puts one window warning and both recovery actions in the desktop header inst
   try {
     await one.rememberOpened(state, {});
     installHostedTarget(one);
-    await act(async () => root.render(<I18nProvider i18n={i18n}>
+    await view.render(<>
       <HostedSaveNotice session={session} localSaving={false} />
       <HostedSaveNotice session={session} />
-    </I18nProvider>));
+    </>);
     await act(async () => one.save(state));
-    expect(host.textContent).toBe('');
+    expect(view.host.textContent).toBe('');
     expect(mount.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(mount.textContent).toContain(warning);
     expect(shown()).not.toContain('Closing this tab');

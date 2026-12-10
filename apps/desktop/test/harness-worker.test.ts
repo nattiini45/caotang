@@ -8,6 +8,7 @@ import { projectContextInput } from '../../../packages/context/src/index.js';
 import { STORM, makeState } from '../../../packages/harness/test/fixtures.js';
 import { createHarnessWorker } from '../src/workers/harness-worker-port.js';
 import type { HarnessWorkerReply, HarnessWorkerRequest } from '../src/workers/harness-protocol.js';
+import { expectOk } from './support/narrow.js';
 
 class HeldWorker {
   static instances: HeldWorker[] = [];
@@ -86,12 +87,10 @@ it('computes a scan and returns drafts and coverage, not a held file', async () 
   const worker = HeldWorker.instances[0]!;
   await worker.answer(0);
   const outcome = await pending;
-  expect(outcome.ok).toBe(true);
-  if (outcome.ok) {
-    expect(outcome.count).toBeGreaterThan(0);
-    expect(Array.isArray(outcome.compute.drafts)).toBe(true);
-    expect(outcome.compute.ranIds.length).toBeGreaterThan(0);
-  }
+  expectOk(outcome);
+  expect(outcome.count).toBeGreaterThan(0);
+  expect(Array.isArray(outcome.compute.drafts)).toBe(true);
+  expect(outcome.compute.ranIds.length).toBeGreaterThan(0);
   handle.dispose();
 });
 
@@ -192,7 +191,7 @@ it('rejects malformed nested check data before it can reach publication', async 
   const pending = handle.scan(input);
   const worker = HeldWorker.instances[0]!;
   const outcome = await computeScanWorker(input);
-  if (!outcome.ok) throw new Error('The fixture must compute a scan.');
+  expectOk(outcome, 'The fixture must compute a scan.');
   worker.raw({ id: 1, ok: true, op: 'scan', outcome: { ...outcome, compute: { ...outcome.compute, reviewed: [null] } } });
   await expect(pending).rejects.toThrow();
   expect(worker.terminate).toHaveBeenCalledOnce();
