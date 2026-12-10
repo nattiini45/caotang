@@ -9,7 +9,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { RED, solidPng } from './pictures-support.js';
+import { RED, solidPng, storageKept } from './pictures-support.js';
 import { binderTitle, compile, countOf, createProject, makeUnder, reopenProject, waitForSaved, type Downloaded } from './support.js';
 import { textEntry, zipEntries } from './zip-entries.js';
 
@@ -32,13 +32,7 @@ async function newComicPage(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1400, height: 1500 });
   // Whether the browser-storage notice shows is the browser's answer to persistent storage: Chromium refuses it here, Firefox may
   // grant it. The spec makes every browser refuse, so the notice is always there to dismiss.
-  await page.addInitScript(() => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => false;
-    proto['persist'] = async () => false;
-  });
+  await storageKept(page, false);
   await createProject(page, PROJECT);
   // The browser-storage notice sits over the top of the sheet in a tall pane and takes the press meant for a top-row balloon.
   await page.getByTestId('storage-banner').getByRole('button', { name: 'Dismiss' }).click();

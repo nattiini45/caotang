@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
+import { storageKept } from './pictures-support.js';
 import { binderMenu, binderTitle, chooseInterfaceLanguage, createProject, firstChapter, newScene, waitForSaved } from './support.js';
 
 export async function pictureComicProject(page: Page, shell: 'classic' | 'modern'): Promise<void> {
@@ -7,10 +8,8 @@ export async function pictureComicProject(page: Page, shell: 'classic' | 'modern
   await page.addInitScript((chosen) => {
     localStorage.setItem('caotang.interface', chosen);
     localStorage.setItem('caotang.theme', 'light');
-    const proto = Object.getPrototypeOf(navigator.storage) as Record<string, unknown>;
-    proto['persisted'] = async () => true;
-    proto['persist'] = async () => true;
   }, shell);
+  await storageKept(page, true);
   await createProject(page, 'Pictures and panels');
   if (shell === 'modern') {
     await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true }).click();

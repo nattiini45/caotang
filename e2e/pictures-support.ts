@@ -7,26 +7,10 @@ import { deflateSync } from 'node:zlib';
 
 import { type Locator, type Page } from '@playwright/test';
 
-export interface PictureRegistry {
-  readonly records: readonly { id: string; file: string; bytes: number; width: number | null; height: number | null; caption: string | null; tags: readonly string[]; workingCopy: boolean }[];
-  readonly links: readonly { id: string; assetId: string; role: string; kind: string; nodeId: string | null; note: string | null }[];
-}
+import { crc32 } from '../packages/ids/src/index.js';
 
-export async function registry(page: Page): Promise<PictureRegistry> {
-  return page.evaluate(() => {
-    const hook = (globalThis as unknown as { __caotang?: { pictures(): unknown } }).__caotang;
-    return hook?.pictures() as PictureRegistry;
-  });
-}
-
-function crc32(data: Buffer): number {
-  let crc = 0xffffffff;
-  for (const byte of data) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
+/** The picture registry as the hook reports it: its records and its placements. */
+export { picturesOf as registry } from './support.js';
 
 function chunk(type: string, data: Buffer): Buffer {
   const head = Buffer.alloc(8);
@@ -109,3 +93,23 @@ export async function send(target: Locator, gesture: 'drop' | 'paste', files: re
 }
 
 export const asSent = (file: { name: string; mimeType: string; buffer: Buffer }): Sent => ({ name: file.name, type: file.mimeType, bytes: file.buffer });
+
+/** Opens the Pictures board and chooses `files` with its picker. */
+export async function choosePictures(page: Page, files: readonly { name: string; mimeType: string; buffer: Buffer }[]): Promise<void> {
+  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
+  await page.getByTestId('pictures-file-input').setInputFiles([...files]);
+}
+
+/**
+ * Has the browser answer whether it keeps this site's storage, before any page script runs: `persisted()` gives `answer`, and so does
+ * `persist()` unless `askable` is false (then a request is the browser's own).
+ */
+export async function storageKept(page: Page, answer: boolean, askable = true): Promise<void> {
+  await page.addInitScript(({ answer, askable }) => {
+    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
+    if (storage === undefined) return;
+    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
+    proto['persisted'] = async () => answer;
+    if (askable) proto['persist'] = async () => answer;
+  }, { answer, askable });
+}
