@@ -3158,11 +3158,6 @@ label.settings-check {
 
 .agent-body {
   overflow-y: auto;
-  /* No browser scroll anchoring: at the bottom edge the browser picks an anchor below a citation card's insertion
-     point and raises scrollTop by the card's height, moving a hovered chip out from under the pointer (the held
-     #1120 finding). Insertions in this transcript only ever happen at its end, where the panel's own stick-to-end
-     logic already follows new turns deliberately — the browser's compensation only ever misfires here. */
-  overflow-anchor: none;
   padding: var(--space-2) var(--space-6) var(--space-6);
 }
 

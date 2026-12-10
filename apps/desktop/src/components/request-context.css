@@ -130,3 +130,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* No browser scroll anchoring on the transcript: at the bottom edge it moved a hovered citation chip out from
+   under the pointer (#1120); this transcript's insertions only ever happen at its end, where the panel already
+   follows new turns deliberately. */
+.agent-body {
+  overflow-anchor: none;
+}
