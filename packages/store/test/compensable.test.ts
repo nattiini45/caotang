@@ -17,7 +17,7 @@ import {
   type UndoEntry,
   type UndoOutcome,
 } from '@caotang/bus';
-import { command, type CommandOptions, fixedClock, okValue, type TestBus } from '@caotang/bus/testing';
+import { command, type CommandOptions, expectRefusal, fixedClock, okValue, type TestBus } from '@caotang/bus/testing';
 
 import {
   MemoryIndexedDb,
@@ -136,9 +136,7 @@ describe('§5 — a body snapshot is the restore artifact, and it is captured be
 
     h.run(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'C: typed after the undo.', expectedRevision: start + 3 } }));
     const stale = h.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'D: written from a plan made against the second write.', expectedRevision: start + 2 } }));
-    expect(stale.ok).toBe(false);
-    if (stale.ok) throw new Error('unreachable');
-    expect(stale.error.code).toBe('revision-conflict');
+    expectRefusal(stale, 'revision-conflict');
     expect(getBody(h.state, LANDING)).toBe('C: typed after the undo.');
     expect(getRevision(h.state, LANDING)).toBe(start + 4);
   });
@@ -533,9 +531,7 @@ describe('§2 + §9 — refusals happen before any capture, and a refusal regist
   it('an unknown docId is refused in validate, so no snapshot is taken and no group opens', () => {
     const h = harness();
     const result = h.execute(cmd({ name: 'doc.write', params: { docId: UNKNOWN, body: 'Nowhere.' } }));
-    expect(result.ok).toBe(false);
-    if (result.ok) throw new Error('unreachable');
-    expect(result.error.code).toBe('not-found');
+    expectRefusal(result, 'not-found');
     expect(h.snapshots).toEqual([]);
     expect(h.undo.groups()).toEqual([]);
   });
@@ -543,17 +539,15 @@ describe('§2 + §9 — refusals happen before any capture, and a refusal regist
   it('a folder has no body, and the refusal names the type', () => {
     const h = harness();
     const result = h.execute(cmd({ name: 'doc.write', params: { docId: CHAPTER_ONE, body: 'x' } }));
-    expect(result.ok).toBe(false);
-    if (result.ok) throw new Error('unreachable');
-    expect(result.error.message).toContain('not a document');
+    const error = expectRefusal(result);
+    expect(error.message).toContain('not a document');
     expect(h.snapshots).toEqual([]);
   });
 
   it('an out-of-range offset is refused before the splice — §2 validate-first', () => {
     const h = harness();
     const result = h.execute(cmd({ name: 'editor.insert', params: { docId: STORM, offset: 9_999, text: 'x' } }));
-    expect(result.ok).toBe(false);
-    if (result.ok) throw new Error('unreachable');
+    expectRefusal(result);
     expect(getBody(h.state, STORM)).toBe(STORM_BODY);
     expect(h.snapshots).toEqual([]);
     expect(h.undo.groups()).toEqual([]);
