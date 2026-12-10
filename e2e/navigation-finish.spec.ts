@@ -1,23 +1,29 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, waitForSaved, chooseInterfaceLanguage, showInkSource } from './support.js';
+import { chooseInterfaceLanguage, closeSettings, createProject, makeUnder, openSettings, showInkSource, waitForSaved } from './support.js';
+
+/** Chooses the Modern interface in Settings › Appearance, and returns Settings, still open. */
+async function chooseModern(page: Page): Promise<Locator> {
+  const settings = await openSettings(page, { tab: 'appearance' });
+  await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: 'Modern', exact: true }).check();
+  return settings;
+}
+
+/** Dismisses the storage banner, when it shows, by its Dismiss button in the interface's language. */
+async function dismissStorageBanner(page: Page, dismiss: string): Promise<void> {
+  const banner = page.getByTestId('storage-banner');
+  if (await banner.isVisible()) await banner.getByRole('button', { name: dismiss, exact: true }).click();
+}
 
 async function modern(page: Page): Promise<void> {
-  await page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
-  await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: 'Modern', exact: true }).check();
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSettings(await chooseModern(page));
   await expect(page.getByTestId('modern-stage')).toBeVisible();
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) await banner.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await dismissStorageBanner(page, 'Dismiss');
 }
 
 async function media(page: Page, item: string): Promise<void> {
   await createProject(page, 'Navigation book');
-  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: item, exact: true }).click();
-  await page.keyboard.press('Escape');
+  await makeUnder(page, 'Manuscript', item);
 }
 
 async function go(page: Page, query: string, option: string): Promise<void> {
@@ -149,15 +155,11 @@ test('the last Agent log survives resizing in both directions', async ({ page })
 test('German document modes fit the narrow ornament and translate dialogue controls', async ({ page }) => {
   test.setTimeout(90_000);
   await media(page, 'New screenplay scene here');
-  await page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
-  await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: 'Modern', exact: true }).check();
+  const settings = await chooseModern(page);
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) await banner.getByRole('button', { name: 'Zurückweisen', exact: true }).click();
+  await dismissStorageBanner(page, 'Zurückweisen');
   const bar = page.getByTestId('modern-top-ornament');
   const sceneModes = bar.getByRole('radiogroup', { name: 'Ansicht der Szene' });
   await expect(sceneModes.getByRole('radio')).toHaveText(['Skript', 'Quelle', 'Seiten']);
