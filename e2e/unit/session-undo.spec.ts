@@ -3,6 +3,7 @@ import {
   getRevision,
   type CodexEntry,
 } from '../../packages/store/src/index.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 
 import { expect, IDS, project, sessionFor, test } from './fixtures.js';
 import { standInPageEvents } from './page-events.js';
@@ -18,22 +19,7 @@ standInPageEvents();
 
 
 /** A codex entry with the fields a detection pass reads. Only the name matters to these tests. */
-function codexEntry(id: string, name: string): CodexEntry {
-  return {
-    id,
-    name,
-    aliases: [],
-    type: 'character',
-    description: 'Keeps the lighthouse.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  };
-}
+const keeper = (id: string, name: string): CodexEntry => codexEntry({ id, name, description: 'Keeps the lighthouse.' });
 
 test('an older change cannot be undone while a later one stands, and the later text is kept', async () => {
   const session = await sessionFor(project());
@@ -63,7 +49,7 @@ test('an older change cannot be undone while a later one stands, and the later t
 
 test('an undo followed by new text is counted from the new text, at a revision the undo moved past', async () => {
   const state = project();
-  const elena = codexEntry('c_ELENA00001', 'Elena');
+  const elena = keeper('c_ELENA00001', 'Elena');
   state.manifest.codex = [elena];
   const session = await sessionFor(state);
   try {
