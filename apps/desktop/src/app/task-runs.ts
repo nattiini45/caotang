@@ -10,9 +10,10 @@
 
 import { lastRunsOf, withRun, type TaskRunRecord } from '@caotang/tasks';
 
-import { activeAppDb, type TaskRunDb } from './app-db.js';
+import { messageOf } from '@caotang/ids';
 
-const keyOf = (projectId: string, taskId: string): string => `${projectId}:${taskId}`;
+import { activeAppDb, type TaskRunDb } from './app-db.js';
+import { dropProjectRows, rowKey } from './pin-reviews.js';
 
 export class TaskRuns {
   private readonly histories = new Map<string, readonly TaskRunRecord[]>();
@@ -31,7 +32,7 @@ export class TaskRuns {
     try {
       for (const row of await runs.db.list(projectId)) runs.histories.set(row.taskId, row.history);
     } catch (error) {
-      runs.failure = error instanceof Error ? error.message : String(error);
+      runs.failure = messageOf(error);
     }
     return runs;
   }
@@ -57,10 +58,10 @@ export class TaskRuns {
     this.histories.set(record.taskId, history);
     if (this.db === null) return;
     try {
-      await this.db.put({ key: keyOf(this.projectId, record.taskId), projectId: this.projectId, taskId: record.taskId, history });
+      await this.db.put({ key: rowKey(this.projectId, record.taskId), projectId: this.projectId, taskId: record.taskId, history });
       this.failure = null;
     } catch (error) {
-      this.failure = error instanceof Error ? error.message : String(error);
+      this.failure = messageOf(error);
     }
   }
 
@@ -69,21 +70,14 @@ export class TaskRuns {
     this.histories.delete(taskId);
     if (this.db === null) return;
     try {
-      await this.db.delete([keyOf(this.projectId, taskId)]);
+      await this.db.delete([rowKey(this.projectId, taskId)]);
     } catch (error) {
-      this.failure = error instanceof Error ? error.message : String(error);
+      this.failure = messageOf(error);
     }
   }
 }
 
-/** Removes every history kept for a project, when the project is removed. A database that cannot be reached leaves them: they name no project that exists. */
-export async function dropTaskRunsOf(projectId: string, db: { readonly taskRuns?: TaskRunDb } | null = activeAppDb()): Promise<void> {
-  const runs = db?.taskRuns;
-  if (runs === undefined) return;
-  try {
-    const kept = await runs.list(projectId);
-    await runs.delete(kept.map((row) => row.key));
-  } catch {
-    // A history of a project that is gone is never read, so a failed sweep costs a few bytes and nothing else.
-  }
+/** Removes every history kept for a project, when the project is removed. */
+export function dropTaskRunsOf(projectId: string, db: { readonly taskRuns?: TaskRunDb } | null = activeAppDb()): Promise<void> {
+  return dropProjectRows(db?.taskRuns, projectId);
 }

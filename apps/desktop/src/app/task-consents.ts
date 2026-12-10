@@ -15,8 +15,7 @@ import { t } from '@lingui/core/macro';
 import { isIdWithPrefix } from '@caotang/ids';
 
 import { activeAppDb, type TaskConsentDb } from './app-db.js';
-
-const keyOf = (projectId: string, taskId: string): string => `${projectId}:${taskId}`;
+import { dropProjectRows, rowKey } from './pin-reviews.js';
 
 export class TaskConsents {
   private readonly granted = new Map<string, { readonly hash: string; readonly grantedAt: string }>();
@@ -34,7 +33,7 @@ export class TaskConsents {
     if (consents.db === null) return consents;
     try {
       for (const row of await consents.db.list(projectId)) {
-        if (row.projectId !== projectId || row.key !== keyOf(projectId, row.taskId) || !isIdWithPrefix('t', row.taskId)) continue;
+        if (row.projectId !== projectId || row.key !== rowKey(projectId, row.taskId) || !isIdWithPrefix('t', row.taskId)) continue;
         if (!/^[a-f0-9]{64}$/.test(row.hash) || !Number.isFinite(Date.parse(row.grantedAt))) continue;
         consents.granted.set(row.taskId, { hash: row.hash, grantedAt: row.grantedAt });
       }
@@ -66,7 +65,7 @@ export class TaskConsents {
     if (this.db === null) return t`This browser will not keep the allowance on this machine, so the task stays offered when it is due.`;
     this.pendingGrants.add(taskId);
     try {
-      await this.db.put({ key: keyOf(this.projectId, taskId), projectId: this.projectId, taskId, hash, grantedAt: at });
+      await this.db.put({ key: rowKey(this.projectId, taskId), projectId: this.projectId, taskId, hash, grantedAt: at });
     } catch {
       return t`The allowance could not be saved on this machine, so the task stays offered when it is due. Try again.`;
     } finally {
@@ -82,7 +81,7 @@ export class TaskConsents {
     if (this.db === null) return null;
     this.revoking.add(taskId);
     try {
-      await this.db.delete([keyOf(this.projectId, taskId)]);
+      await this.db.delete([rowKey(this.projectId, taskId)]);
       this.granted.delete(taskId);
     } catch {
       return t`The allowance could not be taken back on this machine. Try again.`;
@@ -97,7 +96,7 @@ export class TaskConsents {
     this.granted.delete(taskId);
     if (this.db === null) return;
     try {
-      await this.db.delete([keyOf(this.projectId, taskId)]);
+      await this.db.delete([rowKey(this.projectId, taskId)]);
     } catch {
       // A consent of a task that is gone is never read.
     }
@@ -105,13 +104,6 @@ export class TaskConsents {
 }
 
 /** Removes every consent kept for a project, when the project is removed. */
-export async function dropTaskConsentsOf(projectId: string, db: { readonly taskConsents?: TaskConsentDb } | null = activeAppDb()): Promise<void> {
-  const consents = db?.taskConsents;
-  if (consents === undefined) return;
-  try {
-    const kept = await consents.list(projectId);
-    await consents.delete(kept.map((row) => row.key));
-  } catch {
-    // A consent of a project that is gone is never read, so a failed sweep costs a few bytes and nothing else.
-  }
+export function dropTaskConsentsOf(projectId: string, db: { readonly taskConsents?: TaskConsentDb } | null = activeAppDb()): Promise<void> {
+  return dropProjectRows(db?.taskConsents, projectId);
 }
