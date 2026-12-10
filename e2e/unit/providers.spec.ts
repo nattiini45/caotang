@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, memoryDb, test } from './fixtures.js';
 
-import { APP_KEYS, type AppDb } from '../../apps/desktop/src/app/app-db.js';
+import { APP_KEYS } from '../../apps/desktop/src/app/app-db.js';
 import { DEMO_PROFILE_NAME, ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { withoutIsolates } from '../support.js';
 import { createManualClock } from '../../packages/gateway/src/index.js';
@@ -10,27 +10,6 @@ import { createManualClock } from '../../packages/gateway/src/index.js';
  * stands in for IndexedDB, and a scripted fetch stands in for the endpoint. What is checked is the app's own logic: the
  * probes and their trial activation, the restore that keeps a profile's id, and the usage and log it keeps across a reload.
  */
-
-/** The app database's contract, held in a Map. Values are copied, as IndexedDB's structured clone copies them. */
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    async get<T>(key: string): Promise<T | undefined> {
-      return rows.has(key) ? (structuredClone(rows.get(key)) as T) : undefined;
-    },
-    async put(key: string, value: unknown): Promise<void> {
-      rows.set(key, structuredClone(value));
-    },
-    async list<T>(prefix: string) {
-      return [...rows.entries()].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key: string): Promise<void> {
-      rows.delete(key);
-    },
-    close(): void {},
-  };
-}
 
 const ENDPOINT = 'https://127.0.0.1:5999/v1';
 

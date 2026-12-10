@@ -1,29 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { standInDomEvents } from './agent-rig.js';
+import { expect, IDS, project, test } from './fixtures.js';
 
 import { MemoryIndexedDb, openRuntimeStore, writeProjectState } from '../../packages/store/src/index.js';
 import { emptyCoherenceFile, type CoherenceFile } from '../../packages/coherence/src/index.js';
 
 import { shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
 import { CoherenceFolderError, ProjectSession } from '../../apps/desktop/src/app/session.js';
-import { IDS, project } from './fixtures.js';
 
 // The save indicator reads the store, and a findings write is not in the store until it lands. So the indicator must read saving
 // while a findings write is queued or running, and a failed findings write must not read as saved (coherence.md §3, §8).
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previousGlobals: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previousGlobals = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previousGlobals === null) return;
-  globals['document'] = previousGlobals.document;
-  globals['window'] = previousGlobals.window;
-});
+standInDomEvents();
 
 /** A session on a fresh in-memory store that holds the fixture project, as the lifecycle makes one. */
 async function sessionOf(): Promise<ProjectSession> {

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { standInDomEvents } from './agent-rig.js';
+import { expect, project, test } from './fixtures.js';
 
 import {
   MemoryIndexedDb,
@@ -26,7 +27,6 @@ import {
 } from '../../apps/desktop/src/app/skills-model.js';
 
 import { withoutIsolates } from '../support.js';
-import { project } from './fixtures.js';
 
 /**
  * The Skills panel's model and the app's side of skills (extensibility.md §10): what the list says about each skill, the review card, what
@@ -40,18 +40,7 @@ const md = (name: string, body = 'Write plainly.'): string => ['---', `name: ${n
 const folderOf = (name: string, extra: SkillFile[] = []): SkillFile[] => [file('SKILL.md', md(name)), ...extra];
 const pinOfFolder = (name: string, files: SkillFile[]): string => parseSkillFolder(name, files).skill?.pin ?? '';
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 async function sessionFor(state: ProjectState, reviews?: SkillReviews) {
   const store = await openRuntimeStore(new MemoryIndexedDb());

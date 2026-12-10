@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { emptyProject, expect, test } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
 
 import { consistencyLinesOf, packPreviewOf } from '../../apps/desktop/src/media/prompt-pack-model.js';
@@ -19,7 +19,7 @@ import {
 } from '../../apps/desktop/src/media/prompt-edit-model.js';
 import type { AssetRecord, VideoShotRef } from '../../apps/desktop/src/media/engines.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
-import { createEmptyManifest, createProjectState, nodeById, type ProjectState } from '../../packages/store/src/index.js';
+import { nodeById, type ProjectState } from '../../packages/store/src/index.js';
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';
@@ -44,7 +44,7 @@ function runwayDraft(overrides: Partial<PromptDraft> = {}): PromptDraft {
 }
 
 function storyboard(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   addShotNode(state, {
     parentId: FOLDER,

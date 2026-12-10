@@ -3,7 +3,8 @@
  * (av-script.md §6). Below the browser, on a real folder open.
  */
 
-import { expect, test } from '@playwright/test';
+import { standInDomEvents } from './agent-rig.js';
+import { emptyProject, expect, test } from './fixtures.js';
 
 import { openFolder, type OpenOutcome } from '../../apps/desktop/src/app/lifecycle.js';
 import { folderArtifactFs } from '../../apps/desktop/src/app/fs-access.js';
@@ -11,8 +12,6 @@ import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/
 import {
   MemoryIndexedDb,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
   nodeById,
   openRuntimeStore,
   writeProject,
@@ -20,20 +19,7 @@ import {
 
 import { memoryFolder } from './memory-folder.js';
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 const FOLDER = 'n_SB0F01DERA';
@@ -41,7 +27,7 @@ const SHOT = 'n_SH0TA00001';
 const EPISODE = 'n_EP1S0DE001';
 
 test('an unrecognised coverage kind is kept on open and its notice names the kind', async () => {
-  const state = createProjectState(createEmptyManifest('Future coverage', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Future coverage', NOW);
   addDocument(state, { parentId: 'manuscript', title: 'Episode 1', body: 'HOST: The ferry waits. [0:03]', kind: 'av-script', now: NOW, id: EPISODE });
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Episode 1 — Shots', id: FOLDER, now: NOW });
   addShotNode(state, { parentId: FOLDER, id: SHOT, title: 'Wide', stored: {}, now: NOW });

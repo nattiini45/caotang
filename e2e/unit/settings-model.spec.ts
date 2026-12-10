@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { emptyProject, expect, test } from './fixtures.js';
 
 import {
   DEFAULT_SETTINGS,
@@ -10,8 +10,6 @@ import type { InterfaceCatalogue } from '../../apps/desktop/src/i18n/catalogues.
 import { languageChoices, type InterfaceLanguageStats } from '../../apps/desktop/src/i18n/picker.js';
 import {
   ZIP_ENGINE,
-  createEmptyManifest,
-  createProjectState,
   exportProjectZip,
 } from '../../packages/store/src/index.js';
 import { localDayKey } from '../../packages/gateway/src/index.js';
@@ -348,7 +346,7 @@ test.describe('the project bundle and the interface preference', () => {
   const NOW = new Date('2026-10-25T00:00:00.000Z');
 
   test('carries no interface-language preference in any entry, and repeated exports of one state are byte-identical', async () => {
-    const state = createProjectState(createEmptyManifest('Bundle Check', NOW, { locale: 'en-US' }));
+    const state = emptyProject('Bundle Check', NOW);
 
     // The preference lives in app settings only; the state handed to the exporter has no field for it.
     // The every-entry scan below is the evidence, and the two exports prove the export is deterministic.

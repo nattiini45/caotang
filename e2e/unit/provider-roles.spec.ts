@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, memoryDb, test } from './fixtures.js';
 
-import { APP_KEYS, type AppDb } from '../../apps/desktop/src/app/app-db.js';
+import { APP_KEYS } from '../../apps/desktop/src/app/app-db.js';
 import { ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { applyPatch, DEFAULT_SETTINGS, normalizeSettings } from '../../apps/desktop/src/app/settings.js';
 
@@ -10,27 +10,6 @@ import { applyPatch, DEFAULT_SETTINGS, normalizeSettings } from '../../apps/desk
  * logic: the `provider.roles` record as settings keep it, and `resolveForRole`/`roleAllows` on the service, down
  * to a routed call landing in the ledger under its role.
  */
-
-/** The app database's contract, held in a Map. Values are copied, as IndexedDB's structured clone copies them. */
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    async get<T>(key: string): Promise<T | undefined> {
-      return rows.has(key) ? (structuredClone(rows.get(key)) as T) : undefined;
-    },
-    async put(key: string, value: unknown): Promise<void> {
-      rows.set(key, structuredClone(value));
-    },
-    async list<T>(prefix: string) {
-      return [...rows.entries()].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key: string): Promise<void> {
-      rows.delete(key);
-    },
-    close(): void {},
-  };
-}
 
 const ENDPOINT_A = 'https://127.0.0.1:5998/v1';
 const ENDPOINT_B = 'https://127.0.0.1:5999/v1';

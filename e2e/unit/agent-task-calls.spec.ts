@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { standInDomEvents } from './agent-rig.js';
+import { expect, test } from './fixtures.js';
 
 import { MemoryIndexedDb, openRuntimeStore, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
 import { DEMO_INTENTS } from '../../packages/gateway/src/mock/index.js';
@@ -14,20 +15,7 @@ import { DEFAULT_AGENT_SETTINGS, type AgentSettings } from '../../apps/desktop/s
  * lower the limit the writer set in Settings › Agent, so a tasks.json never lets a run make more calls than the writer allowed.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 async function controllerOver(state: ProjectState, store: RuntimeStore, settings: () => AgentSettings) {
   const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });

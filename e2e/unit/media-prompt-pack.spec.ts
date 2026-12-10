@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { emptyProject, expect, test } from './fixtures.js';
 
 import {
   PACK_TEMPLATES,
@@ -9,7 +9,7 @@ import {
   storyboardSnapshotOf,
 } from '../../apps/desktop/src/media/prompt-pack-model.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
-import { createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
+import { type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
 
 const NOW = new Date('2026-10-08T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';
@@ -53,7 +53,7 @@ interface ShotSpec {
 
 /** A project with the storyboard folder, its shots in the order given, and one shot in another folder that is never packed. */
 function project(shots: readonly ShotSpec[]): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 2 — Shots', id: OTHER, now: NOW });
   for (const shot of shots) addShotNode(state, { parentId: FOLDER, id: shot.id, title: shot.title, stored: shot.stored ?? {}, now: NOW });

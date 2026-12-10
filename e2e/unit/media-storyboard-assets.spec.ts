@@ -8,7 +8,8 @@
  * The browser's copy is an in-memory IndexedDB here, set as the page's `indexedDB` for each test, the way the page's own is.
  */
 
-import { expect, test } from '@playwright/test';
+import { globals, standInDomEvents } from './agent-rig.js';
+import { emptyProject, expect, test } from './fixtures.js';
 
 import { ProjectAssets } from '../../apps/desktop/src/app/project-assets.js';
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
@@ -19,8 +20,6 @@ import {
   MemoryIndexedDb,
   addDocument,
   addFolder,
-  createEmptyManifest,
-  createProjectState,
   openRuntimeStore,
   writeProject,
   type ProjectState,
@@ -29,22 +28,8 @@ import {
 import { zipEntries } from '../zip-entries.js';
 import { filesIn, memoryFolder } from './memory-folder.js';
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown; indexedDB: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'], indexedDB: globals['indexedDB'] };
-  // The session's autosave listens to the page's visibility and page-hide events, which these stand in for, as session-exports.spec does.
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-  globals['indexedDB'] = previous.indexedDB;
-});
+// The session's autosave listens to the page's visibility and page-hide events, which these stand in for, as session-exports.spec does.
+standInDomEvents(['indexedDB']);
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 /** Valid asset ids: `a_` and ten Crockford base32 characters (no I, L, O or U). */
@@ -55,7 +40,7 @@ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x0
 
 /** A project with one chapter and one scene, so the project has a body of its own. */
 function manuscript(title: string): ProjectState {
-  const state = createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
+  const state = emptyProject(title, NOW);
   addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', id: 'n_CH100000AA', now: NOW });
   addDocument(state, { parentId: 'n_CH100000AA', title: 'The Landing', id: 'n_SCA0000001', body: 'The boat came in with the tide.', now: NOW });
   return state;
@@ -142,7 +127,7 @@ const THEIRS = Uint8Array.from([1, 2, 3]);
 
 /** A project whose one shot names `image`. */
 function shotProject(image: string): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Shots', id: BOARD, now: NOW });
   addShotNode(state, { parentId: BOARD, id: SHOT, title: 'Wide', stored: { shotSize: 'WS', durationSec: 4, image }, now: NOW });
   return state;

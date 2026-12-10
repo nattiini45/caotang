@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { emptyProject, expect, test } from './fixtures.js';
 
 import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { commitShotCommand } from '../../apps/desktop/src/media/commit.js';
@@ -14,14 +14,14 @@ import {
   type ShotDraft,
 } from '../../apps/desktop/src/media/storyboard-model.js';
 import { applyStoryboardCommands, addShotNode, addStoryboardFolder, shotsIn } from '../../packages/storyboard/src/index.js';
-import { createEmptyManifest, createProjectState, type ProjectState } from '../../packages/store/src/index.js';
+import { type ProjectState } from '../../packages/store/src/index.js';
 
 const NOW = new Date('2026-10-08T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';
 
 /** A project with one storyboard folder, and the shots the test names, in the order given. */
 function storyboard(shots: readonly { id: string; title: string; stored?: unknown }[]): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   for (const shot of shots) {
     addShotNode(state, { parentId: FOLDER, id: shot.id, title: shot.title, stored: shot.stored ?? {}, now: NOW });

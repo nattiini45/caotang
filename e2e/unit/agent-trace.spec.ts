@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { standInDomEvents } from './agent-rig.js';
+import { expect, test } from './fixtures.js';
 
 import { MemoryIndexedDb, openRuntimeStore } from '../../packages/store/src/index.js';
 import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '../../packages/gateway/src/index.js';
@@ -23,20 +24,7 @@ import { zipEntries } from '../zip-entries.js';
  * gathers nothing, the reviews outside a turn are grouped, and nothing about it reaches the app database or a project bundle.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 async function open(db: Awaited<ReturnType<typeof openAppDb>> | null = null) {
   const { service } = await ProviderService.open({ db, vault: null });

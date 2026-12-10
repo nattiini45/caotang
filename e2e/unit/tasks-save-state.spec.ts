@@ -1,31 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { standInDomEvents } from './agent-rig.js';
+import { expect, project, test } from './fixtures.js';
 
 import { MemoryIndexedDb, openRuntimeStore, writeProjectState } from '../../packages/store/src/index.js';
 
 import { shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { openTasksHome } from '../../apps/desktop/src/app/tasks-io.js';
-import { project } from './fixtures.js';
 
 /**
  * The save indicator and a tasks save (agent-harness.md §12): a task is in the store only once its save has landed, so the indicator
  * reads saving until then and a reload begun when it read saved cannot lose the writer's task.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previousGlobals: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previousGlobals = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previousGlobals === null) return;
-  globals['document'] = previousGlobals.document;
-  globals['window'] = previousGlobals.window;
-});
+standInDomEvents();
 
 const TASK = {
   id: 't_A1',
