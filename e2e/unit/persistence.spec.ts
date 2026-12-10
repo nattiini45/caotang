@@ -1,5 +1,3 @@
-import { expect, test } from '@playwright/test';
-
 import {
   MemoryArtifactFs,
   MemoryIndexedDb,
@@ -16,7 +14,7 @@ import {
 import { Persistence, isStaleWrite } from '../../apps/desktop/src/app/persistence.js';
 import { planPersistence, shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
 
-import { IDS, project } from './fixtures.js';
+import { expect, expectKind, IDS, project, test } from './fixtures.js';
 
 test.describe('what the store must be told', () => {
   test('a project the store has never seen is written in full', () => {
@@ -34,8 +32,7 @@ test.describe('what the store must be told', () => {
     // `setBody` is the path every body edit takes: it bumps the revision and the word count.
     setBody(state, IDS.sceneA, 'Four little words here, and one more');
     const plan = planPersistence(shadow, state);
-    expect(plan.kind).toBe('incremental');
-    if (plan.kind !== 'incremental') return;
+    expectKind(plan, 'incremental');
     expect(plan.bodies).toEqual([
       { docId: IDS.sceneA, body: 'Four little words here, and one more', expectedRevision: 0 },
     ]);
@@ -50,8 +47,7 @@ test.describe('what the store must be told', () => {
     const shadow = shadowOf(state);
     state.documents.set('n_NEWDOC0000', { id: 'n_NEWDOC0000', body: 'Fresh', revision: 0 });
     const plan = planPersistence(shadow, state);
-    expect(plan.kind).toBe('incremental');
-    if (plan.kind !== 'incremental') return;
+    expectKind(plan, 'incremental');
     expect(plan.createDocuments).toEqual([{ id: 'n_NEWDOC0000', body: 'Fresh' }]);
     expect(plan.manifest).not.toBeNull();
   });
@@ -80,8 +76,7 @@ test.describe('what the store must be told', () => {
     state.documents.delete(IDS.sceneC);
     state.manifest.tree = state.manifest.tree.filter((node) => node.id !== IDS.sceneC);
     const plan = planPersistence(shadow, state);
-    expect(plan.kind).toBe('incremental');
-    if (plan.kind !== 'incremental') return;
+    expectKind(plan, 'incremental');
     expect(plan.removeDocumentIds).toEqual([IDS.sceneC]);
     expect(plan.manifest).not.toBeNull();
   });
@@ -92,7 +87,7 @@ test.describe('what the store must be told', () => {
     setBody(state, IDS.sceneA, 'Changed once');
     const plan = planPersistence(shadow, state);
     setBody(state, IDS.sceneA, 'Changed again, after planning');
-    if (plan.kind !== 'incremental') throw new Error('expected an incremental plan');
+    expectKind(plan, 'incremental');
     expect(plan.bodies[0]?.body).toBe('Changed once');
     expect(plan.next.docs.get(IDS.sceneA)).toEqual({ body: 'Changed once', revision: 1 });
   });
