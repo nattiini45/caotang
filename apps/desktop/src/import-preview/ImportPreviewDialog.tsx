@@ -260,34 +260,39 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
       await opened.session.closeSafely().catch(() => undefined);
       opened = null;
     };
+    let target = session;
+    // A new project is made only once the import is sure to write; false when the writer chose no folder.
+    const openTarget = async (): Promise<boolean> => {
+      if (!newProject) return true;
+      opened = await makeProject();
+      if (opened === null) {
+        send({ type: 'commit-failed', message: t`No folder was chosen, so nothing was written.` });
+        return false;
+      }
+      target = opened.session;
+      return true;
+    };
+    // The completion opens the new project with it as a notice, or is reported here (always when `say` or the dialog was replaced).
+    const finish = (completion: string, say: boolean): void => {
+      const current = currentImportPreview()?.id === request.id;
+      if (opened !== null && current) {
+        close(true);
+        onOpenProject({ ...opened, notices: [...opened.notices, completion] });
+        return;
+      }
+      if (opened !== null || say || !current) report({ text: completion, tone: 'info' });
+      if (current) close(true);
+    };
     try {
-      let target = session;
       if (source.commit !== undefined) {
-        if (newProject) {
-          opened = await makeProject();
-          if (opened === null) {
-            send({ type: 'commit-failed', message: t`No folder was chosen, so nothing was written.` });
-            return;
-          }
-          target = opened.session;
-        }
+        if (!(await openTarget())) return;
         const done = await source.commit(plan, target);
         if (!done.ok) {
           await releaseOpened();
           failCommit(done.message);
           return;
         }
-        const current = currentImportPreview()?.id === request.id;
-        const completion = done.message ?? t`Imported “${{ file: isolate(source.fileName) }}”.`;
-        if (opened === null) {
-          if (done.message !== undefined || !current) report({ text: completion, tone: 'info' });
-          if (current) close(true);
-        } else if (current) {
-          close(true);
-          onOpenProject({ ...opened, notices: [...opened.notices, completion] });
-        } else {
-          report({ text: completion, tone: 'info' });
-        }
+        finish(done.message ?? t`Imported “${{ file: isolate(source.fileName) }}”.`, done.message !== undefined);
         return;
       }
       const pictures = source.picturesOption === undefined || settings.options[source.picturesOption] === true ? (source.pictures?.() ?? []) : [];
@@ -316,14 +321,7 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         send({ type: 'commit-failed', message: t`${titles} would not come back unchanged from a save, so nothing was imported. Leave ${leaveOut} out and import again.` });
         return;
       }
-      if (newProject) {
-        opened = await makeProject();
-        if (opened === null) {
-          send({ type: 'commit-failed', message: t`No folder was chosen, so nothing was written.` });
-          return;
-        }
-        target = opened.session;
-      }
+      if (!(await openTarget())) return;
       if (built.params.nodes.some((node) => node.sceneMeta !== undefined) && target.coherenceFile() === undefined) {
         await releaseOpened();
         send({ type: 'commit-failed', message: t`This import carries timeline declarations, but no findings file is open for this project. Reopen the project and import again; nothing was written.` });
@@ -336,17 +334,7 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         return;
       }
       const scanned = scan.sentence(source.fileName);
-      const completion = [importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned])].join(' ');
-      const current = currentImportPreview()?.id === request.id;
-      if (opened === null) {
-        report({ text: completion, tone: 'info' });
-        if (current) close(true);
-      } else if (current) {
-        close(true);
-        onOpenProject({ ...opened, notices: [...opened.notices, completion] });
-      } else {
-        report({ text: completion, tone: 'info' });
-      }
+      finish([importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned])].join(' '), true);
     } catch (failure: unknown) {
       await releaseOpened();
       failCommit(failure instanceof Error ? failure.message : String(failure));
