@@ -560,18 +560,15 @@
   gap: var(--space-3) var(--space-4);
 }
 
-:root[data-shell='modern'] .finding-group:has(> .finding:only-of-type) .finding-group-heading {
+/* A lone finding needs no group heading, and the status chip says what Show already says while it shows Open findings. */
+:root[data-shell='modern'] .finding-group:has(> .finding:only-of-type) .finding-group-heading,
+:root[data-shell='modern'] .findings:has(.findings-filter option[value='open']:checked) .finding .status-chip,
+:root[data-shell='modern'] .activity-row .badge.is-source-native {
   display: none;
 }
 
 :root[data-shell='modern'] .finding-group:has(> .finding:only-of-type) > .finding-group-head {
   order: 1;
-}
-
-/* The status chip says what Show already says while it shows Open findings. */
-:root[data-shell='modern'] .findings:has(.findings-filter option[value='open']:checked) .finding .status-chip,
-:root[data-shell='modern'] .activity-row .badge.is-source-native {
-  display: none;
 }
 
 :root[data-shell='modern'] .finding-type {

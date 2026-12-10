@@ -410,7 +410,8 @@
   pointer-events: none;
 }
 
-:root[data-shell='modern'] .modern-notices:not(:has(.modern-toast:not(:empty))) {
+:root[data-shell='modern'] .modern-notices:not(:has(.modern-toast:not(:empty))),
+:root[data-shell='modern'] :is(.modern-toast, .modern-ornament-state):empty {
   display: none;
 }
 
@@ -427,10 +428,6 @@
     opacity: 0;
     transform: translateY(-12px) scale(0.98);
   }
-}
-
-:root[data-shell='modern'] :is(.modern-toast, .modern-ornament-state):empty {
-  display: none;
 }
 
 :root[data-shell='modern'] .modern-toast > :is(.status-line, .storage-banner) {

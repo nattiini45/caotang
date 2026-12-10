@@ -327,18 +327,9 @@
   white-space: nowrap;
 }
 
-/* An open finding: the dot on the title capsule (§6). Its words are for assistive technology. */
-:root[data-shell='modern'] .modern-title-dot {
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--scrim);
-}
-
-/* Ask's dot (§8.10): filled while the agent works, a ring while it waits for an answer, with its window closed. Its words are for
-   assistive technology. */
+/* An open finding: the dot on the title capsule (§6). Ask's dot (§8.10): filled while the agent works, a ring while it waits for an
+   answer, with its window closed. Their words are for assistive technology. */
+:root[data-shell='modern'] .modern-title-dot,
 :root[data-shell='modern'] .modern-ask-dot {
   flex: none;
   inline-size: 8px;

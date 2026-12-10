@@ -123,10 +123,7 @@
   white-space: nowrap;
 }
 
-.av-time[data-estimated] {
-  color: var(--muted);
-}
-
+.av-time[data-estimated],
 .av-time-prefix {
   color: var(--muted);
 }

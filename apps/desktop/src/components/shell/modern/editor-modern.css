@@ -73,9 +73,10 @@
   color: var(--on-glass);
 }
 
-/* The Board's New card, and the Codex's buttons, filter chips and search field: 44 px targets (§9.5). */
+/* The Board's New card, the Codex's buttons, filter chips and search field, and the Binder tab's controls: 44 px targets (§9.5). */
 :root[data-shell='modern'] .corkboard .button,
-:root[data-shell='modern'] .codex :is(.button, .chip-toggle, .codex-search) {
+:root[data-shell='modern'] .codex :is(.button, .chip-toggle, .codex-search),
+:root[data-shell='modern'] :is(.modern-sidebar, .modern-drawer) .binder :is(.button, input:not([type='checkbox']), select, .script-import-ids) {
   min-block-size: var(--target-min);
   min-inline-size: var(--target-min);
 }
@@ -119,11 +120,6 @@
 
 /* The Binder tab (the sidebar, the narrow drawer): Classic's binder with 44 px targets by their box, not a larger look (§9.5); the
    line-id checkbox counts with its label. A row's Collapse / Expand fills the row's height, its glyph where it was. */
-:root[data-shell='modern'] :is(.modern-sidebar, .modern-drawer) .binder :is(.button, input:not([type='checkbox']), select, .script-import-ids) {
-  min-block-size: var(--target-min);
-  min-inline-size: var(--target-min);
-}
-
 :root[data-shell='modern'] :is(.modern-sidebar, .modern-drawer) .row-toggle {
   inline-size: var(--target-min);
   block-size: var(--target-min);

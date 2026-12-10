@@ -546,7 +546,8 @@
   max-height: 220px;
 }
 
-.pp-checks {
+.pp-checks,
+.sb-prompt-grid label {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -951,12 +952,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-4) 10px;
-}
-
-.sb-prompt-grid label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
 }
 
 .sb-check {
@@ -1432,7 +1427,8 @@
   max-inline-size: 520px;
 }
 
-.comic-inspector h3 {
+.comic-inspector h3,
+.comic-review-head h3 {
   margin: 0;
   font-size: 14px;
 }
@@ -1470,11 +1466,6 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-
-.comic-review-head h3 {
-  margin: 0;
-  font-size: 14px;
 }
 
 .comic-review-list {

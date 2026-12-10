@@ -312,7 +312,8 @@
   color: var(--muted);
 }
 
-.pb-facts dd {
+.pb-facts dd,
+.pb-placement p {
   margin: 0;
 }
 
@@ -333,10 +334,6 @@
 .pb-placement {
   display: grid;
   gap: 4px;
-}
-
-.pb-placement p {
-  margin: 0;
 }
 
 .pb-note {

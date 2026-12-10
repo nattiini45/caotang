@@ -307,7 +307,8 @@
   transition: inset-inline var(--dur-1) var(--ease-standard), background-color var(--dur-1) var(--ease-standard);
 }
 
-:root[data-shell='modern'] .wm-task:hover {
+:root[data-shell='modern'] .wm-task:hover,
+:root[data-shell='modern'] .wm-task[aria-pressed='true'] {
   background: var(--accent-soft);
 }
 
@@ -315,10 +316,6 @@
 :root[data-shell='modern'] .wm-task[data-state='minimised']::after {
   background: currentColor;
   opacity: 0.55;
-}
-
-:root[data-shell='modern'] .wm-task[aria-pressed='true'] {
-  background: var(--accent-soft);
 }
 
 :root[data-shell='modern'] .wm-task[aria-pressed='true']::after {
@@ -335,7 +332,7 @@
 
 @media (forced-colors: active) {
   :root[data-shell='modern'] .wm-window { outline: 1px solid CanvasText; }
-  :root[data-shell='modern'] .wm-window[data-focused] { outline: 2px solid Highlight; }
+  :root[data-shell='modern'] .wm-window[data-focused],
   :root[data-shell='modern'] .wm-task[aria-pressed='true'] { outline: 2px solid Highlight; }
   :root[data-shell='modern'] .wm-task::after { forced-color-adjust: none; }
   :root[data-shell='modern'] .wm-task[data-state='open']::after,

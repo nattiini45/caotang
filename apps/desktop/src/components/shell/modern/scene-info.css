@@ -24,7 +24,8 @@
   box-shadow: var(--elev-glass);
 }
 
-:root[data-shell='modern'] .scene-info:focus-visible {
+:root[data-shell='modern'] .scene-info:focus-visible,
+:root[data-shell='modern'] .scene-info .inspector-disclosure > summary:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
@@ -101,11 +102,6 @@
   border-radius: var(--radius-inner);
   font: 600 15px/1.2 var(--ui);
   cursor: pointer;
-}
-
-:root[data-shell='modern'] .scene-info .inspector-disclosure > summary:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
 }
 
 :root[data-shell='modern'] .scene-info .inspector-disclosure[open] {
