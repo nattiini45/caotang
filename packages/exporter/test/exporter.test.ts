@@ -10,132 +10,31 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type ExecutionOutcome,
-  type Result,
-  type UndoStore,
-} from '@caotang/bus';
-import { countBody, createProjectCommandRegistry, MemoryArtifactFs, type ProjectState } from '@caotang/store';
-import type { ExportRecipe } from '@caotang/store';
+import { execute, type Command } from '@caotang/bus';
+import { countBody, createProjectCommandRegistry } from '@caotang/store';
 import { strFromU8, unzipSync } from 'fflate/browser';
-import {
-  createExporter,
-  NoPersistentIdentifierError,
-  type ByteArtifacts,
-  type ExportMetadataInput,
-  SCENE_STYLE_ROWS,
-  type ExporterService,
-  type SceneStyleRow,
-} from '../src/index.js';
-import { BODIES, COMPILED_AT, IDS, makeProject, PROJECT_NAME } from './fixture.js';
+import { NoPersistentIdentifierError, SCENE_STYLE_ROWS, type ExportMetadataInput, type SceneStyleRow } from '../src/index.js';
+import { BODIES, COMPILED_AT, IDS, PROJECT_NAME } from './fixture.js';
+import { exporterRig, holdRecipe, logRows, okValue, type ExporterRig, type ExporterRigOptions } from './rig.js';
 import { solidPng } from './figure-fixtures.js';
 import { processPictureInNode } from '../src/picture-process-node.js';
 import { imageSizeOf } from '../src/image-size.js';
-import type { ProcessPicture } from '@caotang/pictures';
-
-type Dispatch = Result<ExecutionOutcome, CommandError>;
 
 /** A stored EPUB identifier, the way an app would supply one through the metadata seam. */
 const EPUB_IDENTIFIER = 'urn:uuid:3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d';
 
-interface Rig {
-  readonly state: ProjectState;
-  readonly fs: MemoryArtifactFs;
-  readonly exporter: ExporterService;
-  readonly bus: BusContext<ProjectState>;
-  readonly undo: UndoStore;
-  readonly run: (name: Command['name'], params: Record<string, unknown>) => Dispatch;
-  /** The byte binding's contents, when the rig has one. */
-  readonly bytes: Map<string, Uint8Array>;
-  /** The clock the exporter and the bus read. Set it to make a later compile. */
-  readonly time: { at: number };
-}
+type Rig = ExporterRig;
 
-let serial = 0;
-
-/** A fresh project, exporter and bus. The exporter is **not** awaited: a test that needs `exports/` listed says so. */
-function rig(options: {
-  bytes?: boolean;
-  metadata?: ExportMetadataInput;
-  readAsset?: (path: string) => Promise<Uint8Array | null>;
-  sceneStyles?: readonly SceneStyleRow[];
-  /** The host's picture processor. A cover that needs a transcode is refused without one, so a cover test supplies it. */
-  processPicture?: ProcessPicture;
-} = {}): Rig {
-  const state = makeProject();
-  const fs = new MemoryArtifactFs();
-  const time = { at: COMPILED_AT };
-  const clock = { now: () => time.at };
-  const bytes = new Map<string, Uint8Array>();
-  const binding: ByteArtifacts | undefined = options.bytes
-    ? {
-        writeBytes: async (path, data) => void bytes.set(path, data),
-        removeBytes: async (path) => void bytes.delete(path),
-      }
-    : undefined;
-  const exporter = createExporter({
-    readState: () => state,
-    artifacts: fs,
-    ...(binding === undefined ? {} : { bytes: binding }),
-    clock,
-    metadata: () => options.metadata ?? {},
-    ...(options.sceneStyles === undefined ? {} : { sceneStyles: options.sceneStyles }),
-    ...(options.readAsset === undefined ? {} : { readAsset: options.readAsset }),
-    ...(options.processPicture === undefined ? {} : { processPicture: options.processPicture }),
-  });
-  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (name: Command['name'], params: Record<string, unknown>): Dispatch => {
-    serial += 1;
-    const command = {
-      id: `cmd_TEST${String(serial).padStart(6, '0')}`,
-      name,
-      params,
-      issuedBy: 'user',
-      createdAt: COMPILED_AT,
-    } as Command;
-    return execute(command, bus, registry);
-  };
-  return { state, fs, exporter, bus, undo, run, bytes, time };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
-}
-
-function logRows(fs: MemoryArtifactFs): Array<Record<string, unknown>> {
-  return JSON.parse(fs.snapshot()['exports/compile-log.json'] ?? '[]') as Array<Record<string, unknown>>;
+/** A fresh rig over the prose fixture (`rig.ts`), with the project's stored EPUB fields given as they are read. */
+function rig(options: Omit<ExporterRigOptions, 'state' | 'metadata'> & { readonly metadata?: ExportMetadataInput } = {}): Rig {
+  const { metadata, ...rest } = options;
+  return exporterRig({ ...rest, ...(metadata === undefined ? {} : { metadata: () => metadata }) });
 }
 
 /** The words of the four scenes the fixture compiles, counted by the store's own rule. */
 function fixtureWords(): number {
   return [BODIES.prologue, BODIES.landing, BODIES.storm, BODIES.morning]
     .reduce((sum, body) => sum + countBody(body).words, 0);
-}
-
-
-/** A recipe as the manifest holds it: the exporter reads recipes from the state, and `recipe.save` is what writes them. */
-function holdRecipe(r: { readonly state: ProjectState }, recipe: ExportRecipe): void {
-  const kept = (r.state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name);
-  r.state.manifest.recipes = [...kept, recipe];
 }
 
 describe('export.compile — the whole manuscript', () => {

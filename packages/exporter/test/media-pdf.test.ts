@@ -6,88 +6,27 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type ExecutionOutcome,
-  type Result,
-  type UndoStore,
-} from '@caotang/bus';
-import { createProjectCommandRegistry, MemoryArtifactFs, type ExportRecipe, type ProjectState } from '@caotang/store';
+import type { ProjectState } from '@caotang/store';
 import { loadArabicFontInNode, loadCjkFontInNode, loadEmojiFontInNode, loadHebrewFontInNode } from '@caotang/pdf-fonts/node-loader';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
-import { createExporter, EXPORT_MIME, isBinaryFormat, isMediaFormat, MediaRefusedError, type ByteArtifacts, type ExporterService } from '../src/index.js';
-import { COMPILED_AT } from './fixture.js';
+import { EXPORT_MIME, isBinaryFormat, isMediaFormat, MediaRefusedError } from '../src/index.js';
+import { exporterRig, holdRecipe, okValue, type ExporterRig } from './rig.js';
 import { drawnWords } from './rtl-text.js';
 import { ASSETS, MEDIA_IDS, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
 
-type Dispatch = Result<ExecutionOutcome, CommandError>;
-
-interface Rig {
-  readonly state: ProjectState;
-  readonly fs: MemoryArtifactFs;
-  readonly exporter: ExporterService;
-  readonly undo: UndoStore;
-  readonly bytes: Map<string, Uint8Array>;
-  readonly run: (name: Command['name'], params: Record<string, unknown>) => Dispatch;
-}
-
-let serial = 0;
-
-function rig(options: { bytes?: boolean; state?: ProjectState; fonts?: boolean; language?: string; rtlFonts?: boolean } = {}): Rig {
-  const state = options.state ?? makeMediaProject();
-  const fs = new MemoryArtifactFs();
-  const clock = { now: () => COMPILED_AT };
-  const bytes = new Map<string, Uint8Array>();
-  const binding: ByteArtifacts | undefined =
-    options.bytes === false
-      ? undefined
-      : { writeBytes: async (path, data) => void bytes.set(path, data), removeBytes: async (path) => void bytes.delete(path) };
-  const exporter = createExporter({
-    readState: () => state,
-    artifacts: fs,
-    ...(binding === undefined ? {} : { bytes: binding }),
-    clock,
+/** A rig over the media fixture (`rig.ts`), with a byte store, the CJK, emoji, Arabic and Hebrew fonts, and the byline these tests read. */
+function rig(options: { bytes?: boolean; state?: ProjectState; fonts?: boolean; language?: string; rtlFonts?: boolean } = {}): ExporterRig {
+  return exporterRig({
+    state: options.state ?? makeMediaProject(),
+    bytes: options.bytes !== false,
     metadata: () => ({ author: 'Ada Lovelace', ...(options.language === undefined ? {} : { language: options.language }) }),
     assets: () => ASSETS,
     ...(options.fonts === false ? {} : { loadFallbackFont: loadCjkFontInNode, loadEmojiFont: loadEmojiFontInNode }),
     ...(options.fonts === false || options.rtlFonts === false ? {} : { loadArabicFont: loadArabicFontInNode, loadHebrewFont: loadHebrewFontInNode }),
   });
-  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (name: Command['name'], params: Record<string, unknown>): Dispatch => {
-    serial += 1;
-    const command = { id: `cmd_PDF${String(serial).padStart(7, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command;
-    return execute(command, bus, registry);
-  };
-  return { state, fs, exporter, undo, bytes, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
 }
 
 const ascii = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-
-function holdRecipe(state: ProjectState, recipe: ExportRecipe): void {
-  state.manifest.recipes = [...(state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name), recipe];
-}
 
 describe('pdf — the format', () => {
   it('is a media format with a binary artifact, served as application/pdf', () => {

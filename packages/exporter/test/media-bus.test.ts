@@ -10,88 +10,16 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type ExecutionOutcome,
-  type Result,
-  type UndoStore,
-} from '@caotang/bus';
-import { createProjectCommandRegistry, MemoryArtifactFs, type ProjectState } from '@caotang/store';
-import type { ExportRecipe } from '@caotang/store';
-import { createExporter, type ExporterService } from '../src/index.js';
-import { COMPILED_AT, PROJECT_NAME } from './fixture.js';
+import type { ProjectState } from '@caotang/store';
+import { PROJECT_NAME } from './fixture.js';
+import { exporterRig, holdRecipe, logRows, okValue, type ExporterRig } from './rig.js';
 import { ASSETS, UNKEYED_INK, BROKEN_INK, makeMediaProject } from './media-fixture.js';
 
-type Dispatch = Result<ExecutionOutcome, CommandError>;
-
-interface Rig {
-  readonly state: ProjectState;
-  readonly fs: MemoryArtifactFs;
-  readonly exporter: ExporterService;
-  readonly bus: BusContext<ProjectState>;
-  readonly undo: UndoStore;
-  readonly run: (name: Command['name'], params: Record<string, unknown>) => Dispatch;
+/** A rig (`rig.ts`) over one project, with the byline and the pictures the media fixture reads. */
+function rig(state: ProjectState = makeMediaProject()): ExporterRig {
+  return exporterRig({ state, metadata: () => ({ author: 'Ada Lovelace' }), assets: () => ASSETS });
 }
 
-let serial = 0;
-
-function rig(state: ProjectState = makeMediaProject()): Rig {
-  const fs = new MemoryArtifactFs();
-  const clock = { now: () => COMPILED_AT };
-  const exporter = createExporter({
-    readState: () => state,
-    artifacts: fs,
-    clock,
-    metadata: () => ({ author: 'Ada Lovelace' }),
-    assets: () => ASSETS,
-  });
-  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (name: Command['name'], params: Record<string, unknown>): Dispatch => {
-    serial += 1;
-    const command = {
-      id: `cmd_MEDIA${String(serial).padStart(6, '0')}`,
-      name,
-      params,
-      issuedBy: 'user',
-      createdAt: COMPILED_AT,
-    } as Command;
-    return execute(command, bus, registry);
-  };
-  return { state, fs, exporter, bus, undo, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
-}
-
-function logRows(fs: MemoryArtifactFs): Array<Record<string, unknown>> {
-  return JSON.parse(fs.snapshot()['exports/compile-log.json'] ?? '[]') as Array<Record<string, unknown>>;
-}
-
-
-/** A recipe as the manifest holds it: the exporter reads recipes from the state, and `recipe.save` is what writes them. */
-function holdRecipe(r: { readonly state: ProjectState }, recipe: ExportRecipe): void {
-  const kept = (r.state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name);
-  r.state.manifest.recipes = [...kept, recipe];
-}
 
 describe('a prompt pack through the bus — three artifacts, one compile', () => {
   it('writes the three artifacts, logs one row that names all three, and reports them as outputs', async () => {
