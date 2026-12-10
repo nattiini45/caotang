@@ -16,6 +16,7 @@
  */
 
 import { t } from '@lingui/core/macro';
+import { messageOf, toHex } from '@caotang/ids';
 
 import { KeyStoredElsewhere } from './native-vault.js';
 
@@ -53,7 +54,6 @@ export interface McpSettingsPort {
   update(patch: { readonly mcp: McpSettings }, options?: { readonly publishAfterSave?: boolean }): Promise<string | null>;
 }
 
-/** The part of the key store the MCP client uses: a token is put, read, checked and removed under its reference. */
 /**
  * The address a server's own URL names: where its bearer token may be sent, and nothing else. A URL that does not parse names
  * an address nothing reaches, so the token it would bind is denied rather than sent anywhere.
@@ -66,6 +66,7 @@ export function serverOrigin(url: string): string {
   }
 }
 
+/** The part of the key store the MCP client uses: a token is put, read, checked and removed under its reference. */
 export interface McpKeyPort {
   /** Stores a server's token for that server's own origin: a host that keeps its own keys records the pairing (#864). */
   put(ref: string, token: string, origin: string): Promise<void>;
@@ -197,7 +198,7 @@ export class McpApp {
       // A reference this computer holds for another server's address is that server's entry, so there is nothing here to remove
       // or put back: the writer is told which address it belongs to and enters this server's own token (#879).
       if (error instanceof KeyStoredElsewhere) return { ok: false, message: error.message };
-      message = error instanceof Error ? error.message : String(error);
+      message = messageOf(error);
     }
     const named = this.client.settings().servers.some((current) => current.auth.kind === 'bearer' && current.auth.tokenRef === ref);
     // The undo is best effort: the answer is already a refusal, and a vault that cannot put the old token back must not turn it
@@ -256,11 +257,7 @@ export class McpApp {
   }
 }
 
-function randomRef(): string {
-  const bytes = new Uint8Array(12);
-  globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
+const randomRef = (): string => toHex(globalThis.crypto.getRandomValues(new Uint8Array(12)));
 
 /** A fixture a development page may install to answer a server without a network (see the module note). */
 interface FixtureServer {
