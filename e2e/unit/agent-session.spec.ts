@@ -1,26 +1,17 @@
-import { expect, test } from '@playwright/test';
 import { withoutIsolates } from '../support.js';
 
-import {
-  MemoryIndexedDb,
-  getBody,
-  getRevision,
-  openRuntimeStore,
-  readBodySnapshots,
-  readProjectState,
-  readSessions,
-  type ProjectState,
-  type RuntimeStore,
-} from '../../packages/store/src/index.js';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type ChatChunk } from '../../packages/gateway/src/index.js';
-import { DEMO_INTENTS, createMockProvider, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
-import type { GhostPreview } from '../../packages/editor/src/tiptap/index.js';
+import { getBody, getRevision, readBodySnapshots, readProjectState, readSessions } from '../../packages/store/src/index.js';
+import type { ChatChunk } from '../../packages/gateway/src/index.js';
+import { DEMO_INTENTS, userTextOf } from '../../packages/gateway/src/mock/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { AgentController } from '../../apps/desktop/src/app/agent.js';
 import { DEMO_PROFILE_NAME, ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { activityMarkdown } from '../../apps/desktop/src/app/activity-model.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
+
+import { expect, scriptedProviders, sessionOver, sleep, test, until as untilWithin } from './fixtures.js';
+import { demoProviders, idOfTitle, planner, planOf, plannerReply, recordingGhost, standInDomEvents } from './agent-rig.js';
 
 /**
  * The agent controller and the session under it, run headless on the demo provider: the demo intents through the real loop,
@@ -30,72 +21,16 @@ import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
  * a recording one, and show it on screen the way the editor does.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 const FRIEND_TITLE = 'The Friend';
 
-function idOfTitle(state: ProjectState, title: string): string {
-  const node = state.manifest.tree.find((entry) => entry.title === title);
-  if (node === undefined) throw new Error(`no node titled ${title}`);
-  return node.id;
-}
+/** The first turn of a session also waits for the harness chunk to load, so the wait is a long one. */
+const until = (predicate: () => boolean, label: string): Promise<void> => untilWithin(predicate, label, 20_000);
 
-async function sessionOver(state: ProjectState, store: RuntimeStore, extra: { retention?: { checkpointCap: number; checkpointDays: number } } = {}) {
-  return new ProjectSession({
-    store,
-    projectId: state.manifest.project.id,
-    state,
-    shadow: null,
-    ...(extra.retention === undefined ? {} : { retention: extra.retention }),
-  });
-}
-
-/** The provider services on the demo profile, with no network: the demo provider answers from its scripts. */
-async function demoProviders(): Promise<ProviderService> {
-  return (await ProviderService.open({ db: null, vault: null })).service;
-}
-
-/** Resolves once `predicate` holds, polling briefly; fails the test if it never does. The first turn of a session also waits for the harness chunk to load. */
-async function until(predicate: () => boolean, label: string, ms = 20_000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
-
-/** A ghost region that keeps what the controller writes into it, standing in for the editor's own ghost preview. */
-function recordingGhost(): GhostPreview & { written(): string } {
-  let text = '';
-  const region = {
-    clear(): void {
-      text = '';
-    },
-    append(delta: string): void {
-      text += delta;
-    },
-    written: (): string => text,
-  };
-  return region as unknown as GhostPreview & { written(): string };
-}
-
-test('the continuity demo is a read: its findings go to the Findings inbox, the reply counts them, and the turn carries none', async () => {
+test('the continuity demo is a read: its findings go to the Findings inbox, the reply counts them, and the turn carries none', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const controller = new AgentController(session, await demoProviders());
 
   const report = await controller.submit(DEMO_INTENTS.continuity);
@@ -109,13 +44,11 @@ test('the continuity demo is a read: its findings go to the Findings inbox, the 
   expect(turn?.findings.length).toBe(0);
   expect(session.state.coherence?.findings.length).toBe(1);
   expect(turn?.provider).toBe(DEMO_PROFILE_NAME);
-  await session.close();
 });
 
-test('a drafted scene waits for the writer, is written on approval, and restores to before the turn', async () => {
+test('a drafted scene waits for the writer, is written on approval, and restores to before the turn', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const controller = new AgentController(session, await demoProviders());
   const friend = idOfTitle(state, FRIEND_TITLE);
 
@@ -152,13 +85,11 @@ test('a drafted scene waits for the writer, is written on approval, and restores
   expect(markdown).toContain('## Agent turns');
   expect(markdown).toContain(`### ${DEMO_INTENTS.draftScene}`);
   expect(markdown).toContain('Text replaced');
-  await session.close();
 });
 
-test('an approval waits until the draft is on screen in its scene, and a scene whose editor is hidden does not count', async () => {
+test('an approval waits until the draft is on screen in its scene, and a scene whose editor is hidden does not count', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const controller = new AgentController(session, await demoProviders());
   const friend = idOfTitle(state, FRIEND_TITLE);
 
@@ -185,13 +116,11 @@ test('an approval waits until the draft is on screen in its scene, and a scene w
   controller.answer({ action: 'approve' });
   expect((await running)?.status).toBe('applied');
   expect(getBody(state, friend).startsWith('The ferry came in')).toBe(true);
-  await session.close();
 });
 
-test('restoring to before a turn takes back the changes made after it, and says how many went back with it', async () => {
+test('restoring to before a turn takes back the changes made after it, and says how many went back with it', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const controller = new AgentController(session, await demoProviders());
   const friend = idOfTitle(state, FRIEND_TITLE);
 
@@ -211,13 +140,11 @@ test('restoring to before a turn takes back the changes made after it, and says 
   // The restore takes the typing back too, so the scene is as it was before the turn, and the result says so.
   expect(await controller.restore(report!.turnId)).toMatchObject({ ok: true, later: 1 });
   expect(getBody(state, friend)).toBe('');
-  await session.close();
 });
 
-test('cancelling a draft writes nothing, and retires its ghost', async () => {
+test('cancelling a draft writes nothing, and retires its ghost', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const controller = new AgentController(session, await demoProviders());
 
   const running = controller.submit(DEMO_INTENTS.draftScene);
@@ -229,13 +156,11 @@ test('cancelling a draft writes nothing, and retires its ghost', async () => {
   expect(getBody(state, idOfTitle(state, FRIEND_TITLE))).toBe('');
   expect(controller.snapshot().ghosts).toEqual([]);
   expect(controller.snapshot().pending).toBeNull();
-  await session.close();
 });
 
-test('a controller whose panel has gone does not wait for a decision it can never receive', async () => {
+test('a controller whose panel has gone does not wait for a decision it can never receive', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const controller = new AgentController(session, await demoProviders());
 
   controller.detach();
@@ -246,10 +171,9 @@ test('a controller whose panel has gone does not wait for a decision it can neve
   // Attached again (React's second effect run), it takes decisions as before.
   controller.attach();
   expect(controller.snapshot().busy).toBe(false);
-  await session.close();
 });
 
-test('a demo turn runs on the built-in demo profile, and never reaches an endpoint that is active', async () => {
+test('a demo turn runs on the built-in demo profile, and never reaches an endpoint that is active', async ({ store, track }) => {
   let requests = 0;
   const providers = (
     await ProviderService.open({
@@ -267,8 +191,7 @@ test('a demo turn runs on the built-in demo profile, and never reaches an endpoi
   requests = 0;
 
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const controller = new AgentController(session, providers);
 
   const report = await controller.submit(DEMO_INTENTS.continuity, { demo: true });
@@ -277,15 +200,13 @@ test('a demo turn runs on the built-in demo profile, and never reaches an endpoi
   expect(report?.text).toContain('Found 1 continuity finding');
   expect(requests).toBe(0);
   expect(controller.snapshot().turns[0]?.provider).toBe(DEMO_PROFILE_NAME);
-  await session.close();
 });
 
-test('a turn starts with the dialogue tools loaded when a dialogue container is selected, and loads nothing for prose', async () => {
+test('a turn starts with the dialogue tools loaded when a dialogue container is selected, and loads nothing for prose', async ({ store, track }) => {
   const state = sampleProjectState();
   const prose = state.manifest.tree.find((node) => node.type === 'document');
   if (prose === undefined) throw new Error('the sample has no document');
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const preloaded: (readonly string[])[] = [];
   await session.harnessReady();
   const withRules = session.harness.withRules;
@@ -308,21 +229,19 @@ test('a turn starts with the dialogue tools loaded when a dialogue container is 
   Object.assign(prose, { type: 'dialogue', kind: 'branching' });
   await controller.submit(DEMO_INTENTS.continuity);
   expect(preloaded).toEqual([['dialogue.draft', 'dialogue.table']]);
-  await session.close();
 });
 
-test('the snapshot sweep runs when a project opens, and keeps the checkpoint cap (command-bus §5.1)', async () => {
+test('the snapshot sweep runs when a project opens, and keeps the checkpoint cap (command-bus §5.1)', async ({ store }) => {
   const state = sampleProjectState();
   const projectId = state.manifest.project.id;
   const friend = idOfTitle(state, FRIEND_TITLE);
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const first = await sessionOver(state, store, { retention: { checkpointCap: 100, checkpointDays: 30 } });
   for (const body of ['a', 'ab', 'abc', 'abcd']) first.dispatch('doc.write', { docId: friend, body });
   await first.settle();
   // Snapshots are written by the bus's sink, which the apply does not wait for, so they are read once they have landed.
   let before = await readBodySnapshots(store, projectId);
   for (let attempt = 0; attempt < 200 && before.length < 4; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await sleep(5);
     before = await readBodySnapshots(store, projectId);
   }
   expect(before.length).toBeGreaterThanOrEqual(3);
@@ -341,11 +260,10 @@ test('the snapshot sweep runs when a project opens, and keeps the checkpoint cap
   await second.close();
 });
 
-test('the words of a sitting are counted into its session line, and the line is kept when the sitting ends', async () => {
+test('the words of a sitting are counted into its session line, and the line is kept when the sitting ends', async ({ store }) => {
   const state = sampleProjectState();
   const projectId = state.manifest.project.id;
   const friend = idOfTitle(state, FRIEND_TITLE);
-  const store: RuntimeStore = await openRuntimeStore(new MemoryIndexedDb());
   const session = await sessionOver(state, store);
 
   expect(session.sittingOpen()).toBe(false);
@@ -361,10 +279,9 @@ test('the words of a sitting are counted into its session line, and the line is 
   expect(lines[0]).toMatchObject({ wordsWritten: 5, docIds: [friend] });
 });
 
-test('an agent turn is not a sitting: its writes are not counted as words the writer typed', async () => {
+test('an agent turn is not a sitting: its writes are not counted as words the writer typed', async ({ store }) => {
   const state = sampleProjectState();
   const projectId = state.manifest.project.id;
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const session = await sessionOver(state, store);
   const controller = new AgentController(session, await demoProviders());
 
@@ -380,19 +297,6 @@ test('an agent turn is not a sitting: its writes are not counted as words the wr
   expect(await readSessions(store, projectId)).toHaveLength(0);
 });
 
-/**
- * A provider service on a scripted mock profile: the scripts answer every request and nothing goes to the network. The controller
- * reads only the parts of the service it needs (its gateway, the active profile, the demo profile and the usage save).
- */
-async function scriptedProviders(scripts: readonly MockScript[]): Promise<ProviderService> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Scripted', kind: 'mock', isActive: true });
-  const gateway = createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [...scripts] }) });
-  const service = { gateway, active: () => profile, demoProfile: async () => profile, persist: async () => undefined };
-  return service as unknown as ProviderService;
-}
-
 /** A reply that is held until `gate` opens, the way a model's answer arrives after its request has been sent. */
 async function* heldReply(gate: Promise<void>, content: string): AsyncGenerator<ChatChunk> {
   await gate;
@@ -400,13 +304,15 @@ async function* heldReply(gate: Promise<void>, content: string): AsyncGenerator<
   yield { finishReason: 'stop' };
 }
 
-/** A plan of steps, as the planner's reply carries it. */
-const planOf = (...steps: readonly { tool: string; params: Record<string, unknown>; expect: string }[]): string => JSON.stringify({ steps });
+/** A controller whose planner answers "Compile the manuscript." with a Markdown compile of the manuscript. */
+async function compiling(session: ProjectSession): Promise<AgentController> {
+  const compile = planOf({ tool: 'export.compile', params: { selection: { root: 'manuscript' }, format: 'md' }, expect: 'the manuscript is compiled' });
+  return new AgentController(session, await scriptedProviders([plannerReply('Compile the manuscript.', compile)]));
+}
 
-test('a second turn is refused while an approved turn is still running its adjusting call, and the panel says it is working', async () => {
+test('a second turn is refused while an approved turn is still running its adjusting call, and the panel says it is working', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
+  const session = track(await sessionOver(state, store));
   const friend = idOfTitle(state, FRIEND_TITLE);
   const intent = 'Summarise the friend.';
   // A synopsis of 450 words is over the 2000-character limit, which the apply checks and the card does not, so the apply refuses it
@@ -424,7 +330,7 @@ test('a second turn is refused while an approved turn is still running its adjus
     session,
     await scriptedProviders([
       {
-        match: (req) => isPlannerCall(req) && userTextOf(req).includes(`Request: ${intent}`),
+        match: planner(intent),
         respond: (req) => {
           if (!req.messages.some((message) => message.role === 'assistant')) return { content: long };
           adjusting = true;
@@ -461,18 +367,12 @@ test('a second turn is refused while an approved turn is still running its adjus
   expect(report?.status).toBe('applied');
   expect(controller.snapshot().busy).toBe(false);
   expect(state.manifest.tree.find((node) => node.id === friend)?.synopsis).toBe('A short synopsis.');
-  await session.close();
 });
 
-test('approving a compile lists the project’s images again before it compiles, as the export dialog does', async () => {
+test('approving a compile lists the project’s images again before it compiles, as the export dialog does', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
-  const compile = planOf({ tool: 'export.compile', params: { selection: { root: 'manuscript' }, format: 'md' }, expect: 'the manuscript is compiled' });
-  const controller = new AgentController(
-    session,
-    await scriptedProviders([{ match: (req) => isPlannerCall(req) && userTextOf(req).includes('Request: Compile the manuscript.'), respond: () => ({ content: compile }) }]),
-  );
+  const session = track(await sessionOver(state, store));
+  const controller = await compiling(session);
   // The order the listing and the compile happen in: the listing is recorded when it is taken, with whether the compile's activity
   // row was already written, and the compile once the turn has settled.
   const compiled = (): boolean => session.log.entries().some((entry) => entry.command.startsWith('export.'));
@@ -492,18 +392,12 @@ test('approving a compile lists the project’s images again before it compiles,
 
   // The listing was taken once, before the approved compile ran, so the compile names the images as they are now.
   expect(order).toEqual(['list', 'compile']);
-  await session.close();
 });
 
-test('an approved compile waits for the writer again when the project’s images could not be listed again, as the export dialog does not compile then', async () => {
+test('an approved compile waits for the writer again when the project’s images could not be listed again, as the export dialog does not compile then', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
-  const compile = planOf({ tool: 'export.compile', params: { selection: { root: 'manuscript' }, format: 'md' }, expect: 'the manuscript is compiled' });
-  const controller = new AgentController(
-    session,
-    await scriptedProviders([{ match: (req) => isPlannerCall(req) && userTextOf(req).includes('Request: Compile the manuscript.'), respond: () => ({ content: compile }) }]),
-  );
+  const session = track(await sessionOver(state, store));
+  const controller = await compiling(session);
   const exported = (): boolean => session.harness.log.entries().some((entry) => entry.command.startsWith('export.'));
   const listing = session.exportsReady.bind(session);
   let fail = true;
@@ -527,18 +421,12 @@ test('an approved compile waits for the writer again when the project’s images
   controller.answer({ action: 'approve' });
   await running;
   expect(exported()).toBe(true);
-  await session.close();
 });
 
-test('an approved compile whose image listing fails after Stop is cancelled, not parked again, and nothing is exported', async () => {
+test('an approved compile whose image listing fails after Stop is cancelled, not parked again, and nothing is exported', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
-  const compile = planOf({ tool: 'export.compile', params: { selection: { root: 'manuscript' }, format: 'md' }, expect: 'the manuscript is compiled' });
-  const controller = new AgentController(
-    session,
-    await scriptedProviders([{ match: (req) => isPlannerCall(req) && userTextOf(req).includes('Request: Compile the manuscript.'), respond: () => ({ content: compile }) }]),
-  );
+  const session = track(await sessionOver(state, store));
+  const controller = await compiling(session);
   let listing = false;
   let fail: (error: Error) => void = () => undefined;
   session.exportsReady = () =>
@@ -560,18 +448,12 @@ test('an approved compile whose image listing fails after Stop is cancelled, not
   expect(controller.snapshot().pending).toBeNull();
   expect(controller.snapshot().busy).toBe(false);
   expect(session.harness.log.entries().some((entry) => entry.command.startsWith('export.'))).toBe(false);
-  await session.close();
 });
 
-test('a compile the mode approves is held for the writer when the project’s images could not be listed again, and nothing is exported', async () => {
+test('a compile the mode approves is held for the writer when the project’s images could not be listed again, and nothing is exported', async ({ store, track }) => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = await sessionOver(state, store);
-  const compile = planOf({ tool: 'export.compile', params: { selection: { root: 'manuscript' }, format: 'md' }, expect: 'the manuscript is compiled' });
-  const controller = new AgentController(
-    session,
-    await scriptedProviders([{ match: (req) => isPlannerCall(req) && userTextOf(req).includes('Request: Compile the manuscript.'), respond: () => ({ content: compile }) }]),
-  );
+  const session = track(await sessionOver(state, store));
+  const controller = await compiling(session);
   session.exportsReady = async () => {
     throw new Error('the listing failed');
   };
@@ -587,5 +469,4 @@ test('a compile the mode approves is held for the writer when the project’s im
   controller.answer({ action: 'cancel' });
   await running;
   expect(session.harness.log.entries().some((entry) => entry.command.startsWith('export.'))).toBe(false);
-  await session.close();
 });

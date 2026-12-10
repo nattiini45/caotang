@@ -1,0 +1,100 @@
+/**
+ * What the agent, task and media model specs share beyond fixtures.ts: the stand-ins for the page's `document` and `window`, the demo
+ * provider service, planner scripts, a recording ghost region and a gate a test opens. Not a spec file: it is imported. It lives in
+ * e2e/unit because it imports app modules, which only this folder's Lingui transform can load (playwright.config.ts).
+ */
+
+import type { ProjectState } from '../../packages/store/src/index.js';
+import { isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
+import type { GhostPreview } from '../../packages/editor/src/tiptap/index.js';
+import type { AgentController } from '../../apps/desktop/src/app/agent.js';
+import { ProviderService } from '../../apps/desktop/src/app/providers.js';
+
+import { test } from './fixtures.js';
+
+export const globals = globalThis as unknown as Record<string, unknown>;
+
+/**
+ * Stands an EventTarget in for `document` and `window` around the calling file's tests: a session registers its flush signals on both,
+ * and a Node worker has neither. `restore` names more globals the file sets itself, put back with these after its last test.
+ */
+export function standInDomEvents(restore: readonly string[] = []): void {
+  let previous: Map<string, unknown> | null = null;
+  test.beforeAll(() => {
+    previous = new Map(['document', 'window', ...restore].map((name) => [name, globals[name]]));
+    globals['document'] = new EventTarget();
+    globals['window'] = new EventTarget();
+  });
+  test.afterAll(() => {
+    for (const [name, value] of previous ?? []) globals[name] = value;
+  });
+}
+
+/** The provider services on the demo profile, with no network: the demo provider answers from its scripts. */
+export async function demoProviders(): Promise<ProviderService> {
+  return (await ProviderService.open({ db: null, vault: null })).service;
+}
+
+export function idOfTitle(state: ProjectState, title: string): string {
+  const node = state.manifest.tree.find((entry) => entry.title === title);
+  if (node === undefined) throw new Error(`no node titled ${title}`);
+  return node.id;
+}
+
+/**
+ * Matches the planner request of the turn asked for `intent`. The mock gateway picks the first matching script and never consumes it,
+ * so an unguarded planner match would answer every turn from one script.
+ */
+export const planner = (intent: string) => (req: Parameters<MockScript['match']>[0]): boolean => isPlannerCall(req) && userTextOf(req).includes(`Request: ${intent}`);
+
+/** A plan of steps, as the planner's reply carries it. */
+export const planOf = (...steps: readonly { tool: string; params?: Record<string, unknown>; expect: string }[]): string => JSON.stringify({ steps });
+
+/** The planner's reply to `intent`: `content` as it is. */
+export function plannerReply(intent: string, content: string): MockScript {
+  return { match: planner(intent), respond: () => ({ content }) };
+}
+
+/**
+ * Approves every card the controller shows, once each, and counts the approvals in `approvals`. A screenplay scene lets the approval
+ * through without a draft preview. Returns the unsubscribe.
+ */
+export function autoApprover(controller: AgentController, approvals: { count: number } = { count: 0 }): () => void {
+  let lastPending = false;
+  return controller.subscribe(() => {
+    const snapshot = controller.snapshot();
+    if (!snapshot.busy) return;
+    if (snapshot.pending === null) {
+      lastPending = false;
+      return;
+    }
+    if (lastPending || !snapshot.approvable) return;
+    lastPending = true;
+    approvals.count += 1;
+    Promise.resolve().then(() => controller.answer({ action: 'approve' }));
+  });
+}
+
+/** A ghost region that keeps what the controller writes into it, standing in for the editor's own ghost preview. */
+export function recordingGhost(): GhostPreview & { written(): string } {
+  let text = '';
+  const region = {
+    clear(): void {
+      text = '';
+    },
+    append(delta: string): void {
+      text += delta;
+    },
+    written: (): string => text,
+  };
+  return region as unknown as GhostPreview & { written(): string };
+}
+
+/** A promise a test holds shut and opens from outside, so what awaits `opened` goes on only then. */
+export function gate(): { readonly opened: Promise<void>; readonly open: () => void } {
+  let open = (): void => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open: () => open() };
+}
