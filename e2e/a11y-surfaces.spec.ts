@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { storageKept } from './modern-support.js';
+import { binderTitle, createProject, firstChapter, projectWithScene } from './support.js';
 
 /**
  * The shell's surfaces, as rendered, pass the axe rules the suite holds them to: no colour-contrast violation (WCAG 2.2 1.4.3;
@@ -165,13 +166,7 @@ test('every surface of the shell and its dialogs passes the colour-contrast, tar
 }) => {
   test.setTimeout(180_000);
   // A chapter with a scene in it, so the binder has a container row, a document row with its status chip, and a scene to open.
-  await createProject(page, 'Every Surface');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry was late, as always.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'Every Surface', 'The Landing', 'The ferry was late, as always.');
 
   const found: Record<string, string[]> = {};
   const check = async (name: string, selector: string): Promise<void> => {
@@ -235,13 +230,7 @@ test('the storage banner, shown while the browser has not kept the project, pass
 }) => {
   // The banner shows only while the browser reports the project's storage as not kept, so the check stubs that answer (as
   // sessions.spec.ts does) before the app loads.
-  await page.addInitScript(() => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => false;
-    proto['persist'] = async () => false;
-  });
+  await storageKept(page, false);
   await createProject(page, 'Banner Book');
   const banner = page.getByTestId('storage-banner');
   await expect(banner).toBeVisible();

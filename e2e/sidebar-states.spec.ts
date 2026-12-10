@@ -1,7 +1,7 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
-import { createProject, idOf, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { createProject, idOf, projectWithScene, waitForSaved, chooseInterfaceLanguage} from './support.js';
 import { showBinder, switchToModern } from './modern-walk.js';
 import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
 
@@ -172,16 +172,17 @@ test('findings save failures offer a working retry without pretending the panel 
   await expect(page.getByRole('heading', { name: 'No findings recorded' })).toBeVisible();
 });
 
-test('Activity explains an Undo refused because pending typing became a later change', async ({ page }) => {
-  await createProject(page, 'Undo states');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Scene');
-  await page.keyboard.press('Enter');
+/** A scene named Scene, then typing the autosave timer has not reached yet, with Activity open: an Undo of the rename is refused. */
+async function typingPending(page: Page, project: string): Promise<void> {
+  await projectWithScene(page, project, 'Scene');
   await page.clock.install();
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await page.getByRole('textbox', { name: 'Document text' }).fill('Typing that has not reached the autosave timer.');
   await page.getByRole('tab', { name: 'Activity' }).click();
+}
+
+test('Activity explains an Undo refused because pending typing became a later change', async ({ page }) => {
+  await typingPending(page, 'Undo states');
   const rows = page.getByRole('list', { name: 'Activity' });
   await rows.getByRole('button', { name: 'Undo: Renamed' }).first().click();
   const failure = page.getByRole('alert').filter({ has: page.getByRole('img', { name: 'Undo failed' }) });
@@ -192,15 +193,7 @@ test('Activity explains an Undo refused because pending typing became a later ch
 });
 
 test('Activity drops a failed Undo alert when global Undo takes back that group', async ({ page }) => {
-  await createProject(page, 'Global Undo states');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Scene');
-  await page.keyboard.press('Enter');
-  await page.clock.install();
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Typing that has not reached the autosave timer.');
-  await page.getByRole('tab', { name: 'Activity' }).click();
+  await typingPending(page, 'Global Undo states');
   await page.getByRole('list', { name: 'Activity' }).getByRole('button', { name: 'Undo: Renamed' }).first().click();
   const failure = page.getByRole('alert').filter({ has: page.getByRole('img', { name: 'Undo failed' }) });
   await expect(failure).toContainText('later changes');

@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
-import { composeAndConfirm, createProject, waitForSaved } from './support.js';
+import { openAppearance } from './modern-walk.js';
+import { composeAndConfirm, createProject, newScene, waitForSaved } from './support.js';
 
 /**
  * Modern's palette (M9, #310; modern-interface.md §8.9, §8.11, §9.1, §9.2): Ctrl+K (Cmd+K) opens a modal dialog "Search and
@@ -16,19 +17,6 @@ import { composeAndConfirm, createProject, waitForSaved } from './support.js';
  * exist before Modern's own views do.
  */
 
-async function openAppearance(page: Page): Promise<Locator> {
-  const toolbarSettings = page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true });
-  if ((await toolbarSettings.count()) > 0) {
-    await toolbarSettings.click();
-  } else {
-    await page.getByTestId('modern-top-ornament').getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: 'Settings' }).click();
-  }
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
-  return settings;
-}
-
 async function switchTo(page: Page, name: 'Classic' | 'Modern'): Promise<void> {
   const settings = await openAppearance(page);
   await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name }).check();
@@ -39,16 +27,8 @@ async function switchTo(page: Page, name: 'Classic' | 'Modern'): Promise<void> {
 /** A chapter with two scenes and a codex entry, built in Classic, then Modern on, with the first scene open in the editor. */
 async function harbourInModern(page: Page): Promise<void> {
   await createProject(page, 'Harbour Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  const newDocument = page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' });
-  await newDocument.click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Lin’s ticket');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry left at dawn, and Lin had the only ticket.');
-  await newDocument.click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The harbour at night');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Lanterns on the water.');
+  await newScene(page, 'Lin’s ticket', { text: 'The ferry left at dawn, and Lin had the only ticket.' });
+  await newScene(page, 'The harbour at night', { text: 'Lanterns on the water.' });
   await page.getByRole('tab', { name: 'Codex' }).click();
   await page.getByRole('button', { name: 'New entry' }).click();
   const name = page.getByRole('textbox', { name: 'Name', exact: true });

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, type Page } from '@playwright/test';
 
+import { settle } from './a11y-support.js';
 import type { Pending, Setup, Step } from './modern-homes.js';
 import { cspViolations, PROJECT, runStep, setUp, showBinder, test, watchCsp } from './modern-walk.js';
 
@@ -117,7 +118,7 @@ async function open(page: Page, surface: Surface, options: { scheme?: 'light' | 
   for (const step of surface.open) await runStep(page, step);
   await expect(page.locator(surface.scope).first()).toBeVisible();
   // Let a morph or a fade run out, so the checks read the surface where it rests.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
+  await settle(page);
 }
 
 /** axe on the surface: WCAG 2.2 A/AA and best practice, without colour contrast (the computed check's) and the page-level rules. */

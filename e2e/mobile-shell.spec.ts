@@ -1,7 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { smallTargets } from './a11y-support.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeReply } from './endpoint.js';
-import { bodyOf, idOf, selectionOf, waitForSaved } from './support.js';
+import { storageKept } from './modern-support.js';
+import { markEditsForReview } from './modern-walk.js';
+import { bodyOf, idOf, newScene, openSample as openSampleProject, selectionOf, waitForSaved } from './support.js';
 
 /**
  * The narrow layout (ui-modules §0.6, §1), below 960 px: one centre column, the binder rail as a drawer, the inspector as a bottom
@@ -23,12 +26,9 @@ async function newProject(page: Page, name = 'Phone Book'): Promise<void> {
   await waitForSaved(page);
 }
 
-/** The sample project, opened by the first-run card with its demo turn. */
+/** The sample project, opened by the first-run card with its demo turn; its binder is in the drawer. */
 async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(toggle(page, 'Binder')).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
+  await openSampleProject(page, { report: true, ready: (opened) => expect(toggle(opened, 'Binder')).toBeVisible() });
 }
 
 const toggle = (page: Page, name: 'Binder' | 'Inspector') => page.getByRole('button', { name, exact: true });
@@ -49,10 +49,7 @@ async function openMenuItem(page: Page, name: string | RegExp): Promise<void> {
 /** A chapter and a scene made in the drawer, then the drawer closed by choosing the scene. */
 async function sceneInDrawer(page: Page, title: string): Promise<void> {
   await openDrawer(page);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-  await page.keyboard.press('Enter');
+  await newScene(page, title);
   await tree(page).locator('.row-title', { hasText: title }).tap();
   await expect(tree(page)).toBeHidden();
 }
@@ -60,35 +57,6 @@ async function sceneInDrawer(page: Page, title: string): Promise<void> {
 /** Whether the page scrolls sideways: its scroll width is more than the width it is shown in. */
 async function sidewaysOverflow(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-}
-
-/**
- * The controls on screen smaller than 44 by 44 px, one line each. A checkbox or a radio is measured by its label, which is what a touch
- * lands on. Anything inert, hidden or off screen is not a target the writer can reach, and a link inside a sentence (an inline button) keeps its line.
- */
-async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const found: string[] = [];
-    const selector =
-      'button, [role=tab], [role=radio], [role=menuitem], [role=menuitemradio], [role=treeitem], select, summary, textarea, input:not([type=hidden]):not([type=file])';
-    for (const element of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
-      if (element.closest('[inert]') !== null || element.classList.contains('visually-hidden')) continue;
-      const style = getComputedStyle(element);
-      if (style.visibility === 'hidden' || style.display === 'none') continue;
-      // A link in a sentence has text beside it in its parent, and keeps its line (WCAG 2.5.8, inline).
-      const inSentence = [element.previousSibling, element.nextSibling].some((side) => side?.nodeType === Node.TEXT_NODE && (side.textContent ?? '').trim() !== '');
-      if (inSentence) continue;
-      const label = element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio') ? element.closest('label') : null;
-      const box = (label ?? element).getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) continue;
-      if (box.right < 0 || box.left > window.innerWidth || box.bottom < 0 || box.top > window.innerHeight) continue;
-      if (box.width < 43.5 || box.height < 43.5) {
-        const name = element.getAttribute('aria-label') ?? element.textContent ?? '';
-        found.push(`${element.tagName.toLowerCase()}.${element.className} "${name.trim().slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`);
-      }
-    }
-    return found;
-  });
 }
 
 test.describe('the shell at 375 and 768 px', () => {
@@ -403,13 +371,7 @@ test.describe('writing on a touch screen', () => {
   });
 
   test('the storage banner says what a phone’s browser may do, and Export a backup is one tap away', async ({ page }) => {
-    await page.addInitScript(() => {
-      const storage = navigator.storage;
-      if (storage === undefined) return;
-      const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-      proto['persisted'] = async () => false;
-      proto['persist'] = async () => false;
-    });
+    await storageKept(page, false);
     await newProject(page);
     const banner = page.getByTestId('storage-banner');
     await expect(banner).toBeVisible();
@@ -650,6 +612,24 @@ test.describe('review marks', () => {
     ],
   };
 
+  /** The Friend chosen in the drawer, BEFORE typed into it and saved, and then all of it selected; its text field. */
+  async function friendSelected(page: Page): Promise<{ friend: string; surface: Locator }> {
+    await openDrawer(page);
+    await tree(page).locator('.row-title', { hasText: 'The Friend' }).tap();
+    await expect(tree(page)).toBeHidden();
+    const friend = await idOf(page, 'The Friend');
+    const surface = page.locator(`[data-doc-id="${friend}"]`).getByRole('textbox', { name: 'Document text' });
+    await surface.tap();
+    await expect(surface).toBeFocused();
+    await page.keyboard.type(BEFORE);
+    await expect(surface).toHaveText(BEFORE);
+    await waitForSaved(page);
+    await expect.poll(() => bodyOf(page, friend)).toBe(`${BEFORE}\n`);
+    await page.keyboard.press('Control+A');
+    await expect.poll(() => selectionOf(page)).toEqual({ docId: friend, from: 0, to: BEFORE.length });
+    return { friend, surface };
+  }
+
   test('typing waits for a late first-run agent panel to settle', async ({ page }) => {
     let release = (): void => undefined;
     let requested = (): void => undefined;
@@ -672,20 +652,7 @@ test.describe('review marks', () => {
     })();
     release();
     await settled;
-
-    await openDrawer(page);
-    await tree(page).locator('.row-title', { hasText: 'The Friend' }).tap();
-    await expect(tree(page)).toBeHidden();
-    const friend = await idOf(page, 'The Friend');
-    const surface = page.locator(`[data-doc-id="${friend}"]`).getByRole('textbox', { name: 'Document text' });
-    await surface.tap();
-    await expect(surface).toBeFocused();
-    await page.keyboard.type(BEFORE);
-    await expect(surface).toHaveText(BEFORE);
-    await waitForSaved(page);
-    await expect.poll(() => bodyOf(page, friend)).toBe(`${BEFORE}\n`);
-    await page.keyboard.press('Control+A');
-    await expect.poll(() => selectionOf(page)).toEqual({ docId: friend, from: 0, to: BEFORE.length });
+    await friendSelected(page);
   });
 
   test('an applied rewrite is marked, and the review bar’s buttons are on the page, 44 px, and keyboard operable', async ({ page }) => {
@@ -693,30 +660,12 @@ test.describe('review marks', () => {
     await fakeEndpoint(page, planThenAnswer(PLAN, 'Reworded.', REWRITE));
     await useFakeEndpoint(page);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.getByTestId('settings');
-    await settings.getByRole('button', { name: 'Writing' }).click();
-    await settings.getByRole('combobox', { name: 'When you apply an agent edit' }).selectOption('suggestions');
-    await settings.getByRole('button', { name: 'Save writing settings' }).click();
-    await expect(settings.getByText(/Saved\./)).toBeVisible();
-    await settings.getByRole('button', { name: 'Close' }).click();
+    await markEditsForReview(page);
 
     await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
     await expect(page.getByTestId('agent-panel').locator('.agent-turn')).toHaveCount(1);
     await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-state', 'idle');
-    await openDrawer(page);
-    await tree(page).locator('.row-title', { hasText: 'The Friend' }).tap();
-    await expect(tree(page)).toBeHidden();
-    const friend = await idOf(page, 'The Friend');
-    const surface = page.locator(`[data-doc-id="${friend}"]`).getByRole('textbox', { name: 'Document text' });
-    await surface.tap();
-    await expect(surface).toBeFocused();
-    await page.keyboard.type(BEFORE);
-    await expect(surface).toHaveText(BEFORE);
-    await waitForSaved(page);
-    await expect.poll(() => bodyOf(page, friend)).toBe(`${BEFORE}\n`);
-    await page.keyboard.press('Control+A');
-    await expect.poll(() => selectionOf(page)).toEqual({ docId: friend, from: 0, to: BEFORE.length });
+    const { friend, surface } = await friendSelected(page);
 
     const field = page.getByRole('combobox', { name: 'Intent' });
     await expect(field).toBeEnabled();

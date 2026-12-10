@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createProject, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { fitsWidth } from './a11y-support.js';
+import { closeSettings, createProject, openSettings, waitForSaved, chooseInterfaceLanguage} from './support.js';
 
 /**
  * The shell, home and settings surfaces under a padded pseudo catalogue (i18n.md §8.1, §8.3; I5 / #196).
@@ -20,31 +21,12 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-/** Opens Settings from the surface's stable test id, and waits for the lazy chunk. */
-async function openSettings(page: Page): Promise<ReturnType<Page['getByTestId']>> {
-  await page.getByTestId('open-settings').focus();
-  await page.keyboard.press('Enter');
-  const settings = page.getByTestId('settings');
-  await expect(settings).toBeVisible();
-  return settings;
-}
-
 /** Switches the interface to the padded LTR pseudo catalogue and returns the Settings dialog. */
 async function switchToPseudo(page: Page, settings: ReturnType<Page['getByTestId']>): Promise<void> {
   await settings.locator('[data-section="appearance"]').click();
   // Async radios need `click`, not `check`: the input's change is handled by the switcher.
   await chooseInterfaceLanguage(page, settings, 'en-XA');
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en-XA');
-}
-
-/** Closes Settings by structure: after the switch its buttons are pseudo text, not English. */
-async function closeSettings(settings: ReturnType<Page['getByTestId']>): Promise<void> {
-  await settings.locator('.settings-head button').click();
-}
-
-/** The page does not scroll sideways: padded labels fit the window at this width. */
-async function fitsWidth(page: Page): Promise<boolean> {
-  return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 }
 
 for (const width of [960, 1100]) {
@@ -60,7 +42,7 @@ for (const width of [960, 1100]) {
       await expect(page.locator('.new-project button[type="submit"]')).toHaveText('Create project');
       expect(await fitsWidth(page)).toBe(true);
 
-      const settings = await openSettings(page);
+      const settings = await openSettings(page, { via: 'keyboard' });
       await expect(settings.locator('h2')).toHaveText('Settings');
       await switchToPseudo(page, settings);
       // The dialog fits too, with the longer padded section names.
@@ -93,7 +75,7 @@ for (const width of [960, 1100]) {
       await waitForSaved(page);
       expect(await fitsWidth(page)).toBe(true);
 
-      const settings = await openSettings(page);
+      const settings = await openSettings(page, { via: 'keyboard' });
       await switchToPseudo(page, settings);
       await closeSettings(settings);
 

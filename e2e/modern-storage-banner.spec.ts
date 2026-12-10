@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { chooseInterfaceLanguage } from './support.js';
+import { storageKept } from './modern-support.js';
+import { chooseInterfaceLanguage, openSettings } from './support.js';
 import { test as tagged } from './test.js';
 
 /**
@@ -12,19 +13,10 @@ import { test as tagged } from './test.js';
 
 /** A German Modern project whose browser has not promised to keep this site's storage, with the banner still up. */
 async function germanProjectWithBanner(page: Page, chooseGerman = true): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-    const storage = Object.getPrototypeOf(navigator.storage) as Record<string, unknown>;
-    storage['persisted'] = async () => false;
-    storage['persist'] = async () => false;
-  });
+  await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+  await storageKept(page, false);
   await page.goto('/');
-  if (chooseGerman) {
-    await page.getByTestId('open-settings').click();
-    const settings = page.getByTestId('settings');
-    await settings.locator('[data-section="appearance"]').click();
-    await chooseInterfaceLanguage(page, settings, 'de');
-  }
+  if (chooseGerman) await chooseInterfaceLanguage(page, await openSettings(page, { via: 'testid', tab: 'appearance' }), 'de');
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('de');
   if (chooseGerman && await page.getByTestId('settings').isVisible()) await page.keyboard.press('Escape');
   await page.getByLabel('Projektname', { exact: true }).fill('Kodex Notizen');

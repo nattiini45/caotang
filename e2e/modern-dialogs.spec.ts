@@ -1,13 +1,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { test } from './test.js';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
+import { axeLines, axeScan, settle as settleAll } from './a11y-support.js';
 import { NO_PIN } from './classic-pin.js';
-import { binderTitle, waitForSaved } from './support.js';
+import { dismissStorageNotice } from './modern-support.js';
+import { binderMenu, newScene, openSettings } from './support.js';
 import { bigPhoto } from './pictures-support.js';
 
 /**
@@ -21,9 +22,6 @@ import { bigPhoto } from './pictures-support.js';
  */
 
 test.use({ storageState: NO_PIN, bypassCSP: true });
-
-const require = createRequire(import.meta.url);
-const AXE = require.resolve('axe-core');
 
 /** The axe rules a Modern surface is held to here; colour contrast on glass is the computed test's (§9.3). */
 const AXE_RULES = ['target-size', 'aria-allowed-role', 'aria-dialog-name', 'button-name', 'label', 'select-name'] as const;
@@ -60,8 +58,8 @@ async function clearAnimations(page: Page): Promise<void> {
 }
 
 /** Waits until nothing on the page is animating, so sizes are read at rest. */
-async function settle(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
+function settle(page: Page): Promise<void> {
+  return settleAll(page, 'idle');
 }
 
 interface Material {
@@ -120,19 +118,7 @@ function undersized(scope: Locator): Promise<string[]> {
 }
 
 async function axeProblems(page: Page, selector: string): Promise<string[]> {
-  if (!(await page.evaluate(() => 'axe' in globalThis))) await page.addScriptTag({ path: AXE });
-  return page.evaluate(
-    async ({ scope, rules }) => {
-      const axe = (globalThis as unknown as {
-        axe: { run: (context: Element, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> };
-      }).axe;
-      const root = document.querySelector(scope);
-      if (root === null) return [`no ${scope}`];
-      const result = await axe.run(root, { runOnly: { type: 'rule', values: rules } });
-      return result.violations.flatMap((violation) => violation.nodes.map((node) => `${violation.id}: ${node.target.join(' ')}`));
-    },
-    { scope: selector, rules: [...AXE_RULES] },
-  );
+  return axeLines((await axeScan(page, selector, { runOnly: { type: 'rule', values: [...AXE_RULES] } })).violations);
 }
 
 /**
@@ -180,17 +166,39 @@ async function openBinder(page: Page): Promise<void> {
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
 }
 
-async function projectWithScene(page: Page, name: string): Promise<void> {
+/** A project made from Home, the Modern stage showing. */
+async function newProject(page: Page, name: string): Promise<void> {
   await page.getByLabel('Project name').fill(name);
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByTestId('modern-stage')).toBeVisible();
+}
+
+async function projectWithScene(page: Page, name: string): Promise<void> {
+  await newProject(page, name);
   await openBinder(page);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide. Nobody was on it.');
-  await waitForSaved(page);
+  await newScene(page, 'The Landing', { text: 'The boat came in with the tide. Nobody was on it.' });
+}
+
+/** A picture too large to keep as it is, dropped on Pictures: the Choice dialog it asks. */
+async function largePicture(page: Page): Promise<Locator> {
+  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
+  const photo = await bigPhoto(page, 'wide.jpg', '#a33');
+  await page.getByTestId('pictures-file-input').setInputFiles([photo]);
+  return page.getByRole('dialog', { name: 'This picture is large' });
+}
+
+/**
+ * The Choice dialog's order in both shells: Cancel first and focused in every engine (#347), so Enter never takes an answer; the first
+ * answer is the one filled primary (#362), on the trailing side of Cancel.
+ */
+async function expectChoiceOrder(page: Page, choice: Locator): Promise<void> {
+  await expect(choice.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(choice.getByRole('button', { name: 'Keep originals' })).toHaveClass(/is-primary/);
+  await expect(choice.locator('.confirm-actions > button')).toHaveText(['Cancel', 'Keep originals', 'Store 4096 px working copies']);
+  await settle(page);
+  const cancelBox = await choice.getByRole('button', { name: 'Cancel' }).boundingBox();
+  const importBox = await choice.getByRole('button', { name: 'Keep originals' }).boundingBox();
+  expect(importBox?.x).toBeGreaterThan((cancelBox?.x ?? 0) + (cancelBox?.width ?? 0));
 }
 
 test('Import and More disclosures dismiss without swallowing the next action or the sidebar’s Escape', { tag: '@modern' }, async ({ page }) => {
@@ -390,11 +398,7 @@ test('a Confirm dialog is glass and grows out of the row; the status line that f
   await projectWithScene(page, 'Harbour Book');
   // Where storage is not persisted (WebKit), the storage notice is a toast of its own above the status line; it is dismissed so the
   // status line is the one toast measured here.
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) {
-    await banner.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(banner).toBeHidden();
-  }
+  await dismissStorageNotice(page);
 
   await openBinder(page);
   // Focus the row from the keyboard's side: a click would choose the scene, and choosing one closes an unpinned sidebar (#307).
@@ -432,9 +436,7 @@ test('a Confirm dialog is glass and grows out of the row; the status line that f
 
 test('removing a project from Home asks in a glass Confirm dialog, and Cancel gives focus back to Remove', { tag: '@modern' }, async ({ page }) => {
   await start(page);
-  await page.getByLabel('Project name').fill('Short Story');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await newProject(page, 'Short Story');
   await openFromMore(page, 'Projects');
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
 
@@ -502,18 +504,8 @@ test('the Recovery and Encoding dialogs a bundle import asks are glass, keep the
 test('a Choice dialog is glass, keeps the focus inside, and every control in it is 44 px', { tag: '@modern' }, async ({ page }) => {
   await start(page);
   await projectWithScene(page, 'Harbour Book');
-  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-  const photo = await bigPhoto(page, 'wide.jpg', '#a33');
-  await page.getByTestId('pictures-file-input').setInputFiles([photo]);
-  const choice = page.getByRole('dialog', { name: 'This picture is large' });
-  // Focus starts on Cancel in every engine (#347), so Enter never takes an answer; the first answer is the one filled primary (#362).
-  await expect(choice.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(choice.getByRole('button', { name: 'Keep originals' })).toHaveClass(/is-primary/);
-  await expect(choice.locator('.confirm-actions > button')).toHaveText(['Cancel', 'Keep originals', 'Store 4096 px working copies']);
-  await settle(page);
-  const cancelBox = await choice.getByRole('button', { name: 'Cancel' }).boundingBox();
-  const importBox = await choice.getByRole('button', { name: 'Keep originals' }).boundingBox();
-  expect(importBox?.x).toBeGreaterThan((cancelBox?.x ?? 0) + (cancelBox?.width ?? 0));
+  const choice = await largePicture(page);
+  await expectChoiceOrder(page, choice);
   await expectModernDialog(page, choice, 'dialog.confirm[open]');
   await page.keyboard.press('Escape');
   await expect(choice).toBeHidden();
@@ -524,8 +516,7 @@ test('the Vocabulary dialog, opened from Scene info’s label picker, is glass, 
   await projectWithScene(page, 'Harbour Book');
   await openBinder(page);
   // Scene info (#308) holds the inspector in Modern; its label picker opens the Vocabulary dialog as Classic's does.
-  await binderTitle(page, 'The Landing').click({ button: 'right' });
-  await page.getByRole('menu', { name: 'Actions for The Landing' }).getByRole('menuitem', { name: 'Edit synopsis' }).click();
+  await binderMenu(page, 'The Landing', 'Edit synopsis', { keepOpen: true });
   const info = page.getByRole('dialog', { name: 'Scene info' });
   await expect(info).toBeVisible();
   await info.getByRole('button', { name: /^Label: No label/ }).click();
@@ -539,9 +530,7 @@ test('the Vocabulary dialog, opened from Scene info’s label picker, is glass, 
 test('under reduced motion a dialog only fades in: nothing moves', { tag: '@modern' }, async ({ page }) => {
   await start(page, { reducedMotion: true });
   await clearAnimations(page);
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await expect(settings).toBeVisible();
+  await openSettings(page, { via: 'testid' });
   await settle(page);
   const calls = (await animations(page)).filter((call) => call.tag === 'dialog');
   expect(calls.length).toBeGreaterThan(0);
@@ -556,9 +545,7 @@ test('under reduced motion a dialog only fades in: nothing moves', { tag: '@mode
 test('Reduce transparency makes every dialog and menu an opaque sheet', { tag: '@modern' }, async ({ page }) => {
   await page.addInitScript(() => (globalThis as unknown as { localStorage: Storage }).localStorage.setItem('caotang.modern.transparency', 'reduced'));
   await start(page);
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await expect(settings).toBeVisible();
+  const settings = await openSettings(page, { via: 'testid' });
   await settle(page);
   const look = await material(settings);
   expect(alphaOf(look.background)).toBe(1);
@@ -570,16 +557,8 @@ test('Classic Confirm and Choice dialogs put Cancel first and keep the action on
   await page.goto('/');
   await page.getByLabel('Project name').fill('Classic Order');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-  const photo = await bigPhoto(page, 'wide.jpg', '#a33');
-  await page.getByTestId('pictures-file-input').setInputFiles([photo]);
-  const choice = page.getByRole('dialog', { name: 'This picture is large' });
-  await expect(choice.locator('.confirm-actions > button')).toHaveText(['Cancel', 'Keep originals', 'Store 4096 px working copies']);
-  await expect(choice.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(choice.getByRole('button', { name: 'Keep originals' })).toHaveClass(/is-primary/);
-  const cancelBox = await choice.getByRole('button', { name: 'Cancel' }).boundingBox();
-  const importBox = await choice.getByRole('button', { name: 'Keep originals' }).boundingBox();
-  expect(importBox?.x).toBeGreaterThan((cancelBox?.x ?? 0) + (cancelBox?.width ?? 0));
+  const choice = await largePicture(page);
+  await expectChoiceOrder(page, choice);
   await page.keyboard.press('Tab');
   await expect(choice.getByRole('button', { name: 'Keep originals' })).toBeFocused();
   await page.keyboard.press('Escape');
@@ -593,9 +572,7 @@ test('Classic Confirm and Choice dialogs put Cancel first and keep the action on
 test('Classic dialogs keep Classic’s look: no glass, no morph', async ({ page }) => {
   await page.addInitScript(() => (globalThis as unknown as { localStorage: Storage }).localStorage.setItem('caotang.interface', 'classic'));
   await page.goto('/');
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await expect(settings).toBeVisible();
+  const settings = await openSettings(page, { via: 'testid' });
   const look = await material(settings);
   expect(alphaOf(look.background)).toBe(1);
   expect(look.backdrop === '' || look.backdrop === 'none').toBe(true);

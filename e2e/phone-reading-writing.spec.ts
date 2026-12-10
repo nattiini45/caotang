@@ -2,17 +2,14 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { NO_PIN } from './classic-pin.js';
+import { storageKept } from './modern-support.js';
 import { waitForSaved } from './support.js';
 
 test.use({ viewport: { width: 390, height: 844 }, storageState: NO_PIN });
 
 async function create(page: Page, shell: string, name = 'The Harbour'): Promise<void> {
-  await page.addInitScript((value) => {
-    localStorage.setItem('caotang.interface', value);
-    const storage = Object.getPrototypeOf(navigator.storage) as Record<string, unknown>;
-    storage['persisted'] = async () => false;
-    storage['persist'] = async () => false;
-  }, shell);
+  await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
+  await storageKept(page, false);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.locator('.new-project > label > input').fill(name);

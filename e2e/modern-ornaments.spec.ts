@@ -2,7 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { NO_PIN } from './classic-pin.js';
-import { createProject, selectionOf, waitForSaved } from './support.js';
+import { dismissStorageNotice, leaveBinder, openBinder } from './modern-support.js';
+import { createProject, newScene, selectionOf, waitForSaved } from './support.js';
 
 /**
  * Modern's ornaments, **⋯** and the view morph (M5, #306; modern-interface.md §6, §7.1, §7.3, §8.1–§8.3, §9.5): the top ornament is a
@@ -24,27 +25,16 @@ async function modernScene(page: Page, name = 'Ferry Book'): Promise<Locator> {
   await page.goto('/');
   await createProject(page, name);
   await expect(page.getByTestId('modern-stage')).toBeVisible();
-  // The binder is in #307's sidebar, closed and inert until Manuscript in the tab bar opens it.
-  await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true }).click();
-  await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Lin’s ticket');
-  await page.keyboard.press('Enter');
+  await openBinder(page);
+  await newScene(page, 'Lin’s ticket');
   const surface = page.getByRole('textbox', { name: 'Document text' });
   await surface.click();
   await page.keyboard.type('Alpha beta.');
   await waitForSaved(page);
   // Choosing the scene closed the unpinned sidebar on the editor; the pointer leaves it too, so nothing lies over the page.
-  const size = page.viewportSize() ?? { width: 1440, height: 900 };
-  await page.mouse.move(size.width - 60, Math.round(size.height / 2));
-  await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'closed');
+  await leaveBinder(page);
   // The storage notice sits at the top centre, over the title capsule, until #311 places notices.
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) {
-    await banner.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(banner).toBeHidden();
-  }
+  await dismissStorageNotice(page);
   return surface;
 }
 

@@ -2,7 +2,8 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { NO_PIN } from './classic-pin.js';
-import { createProject, waitForSaved } from './support.js';
+import { cspViolations, openAppearance, watchCsp } from './modern-walk.js';
+import { createProject, projectWithScene } from './support.js';
 
 /**
  * The Modern stage, page and materials (M4, #305; modern-interface.md §5.3, §6, §9.4, §11): choosing Modern in Settings › Appearance
@@ -48,42 +49,9 @@ function isOpaque(colour: string): boolean {
   return parts.length < 4 || Number.parseFloat(parts[3] ?? '1') === 1;
 }
 
-async function watchCsp(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    (window as Window & { __cspViolations?: string[] }).__cspViolations = [];
-    document.addEventListener('securitypolicyviolation', (event) => {
-      (window as Window & { __cspViolations?: string[] }).__cspViolations?.push(`${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
-}
-
-function cspViolations(page: Page): Promise<string[] | undefined> {
-  return page.evaluate(() => (window as Window & { __cspViolations?: string[] }).__cspViolations);
-}
-
 /** A project with one scene that has words in it, open in Classic. */
 async function sceneWithWords(page: Page): Promise<void> {
-  await createProject(page, 'Harbour Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Lin’s ticket');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry left at dawn, and Lin had the only ticket.');
-  await waitForSaved(page);
-}
-
-/** Opens Settings › Appearance from either shell (Classic's toolbar, or Modern's **⋯**, named More). */
-async function openAppearance(page: Page) {
-  const toolbarSettings = page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true });
-  if ((await toolbarSettings.count()) > 0) {
-    await toolbarSettings.click();
-  } else {
-    await page.getByTestId('modern-top-ornament').getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: 'Settings' }).click();
-  }
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
-  return settings;
+  await projectWithScene(page, 'Harbour Book', 'Lin’s ticket', 'The ferry left at dawn, and Lin had the only ticket.');
 }
 
 async function switchTo(page: Page, name: 'Classic' | 'Modern') {

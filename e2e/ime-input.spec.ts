@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { fakeEndpoint, useFakeEndpoint, type FakeReply } from './endpoint.js';
-import { binderTitle, bodyOf, countOf, createProject, firstChapter, idOf, savedMessage, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, countOf, createProject, firstChapter, idOf, openSample, projectWithScene, savedMessage, waitForSaved } from './support.js';
 
 /**
  * Composition-safe input (#188, ui-modules §2.5). With an input method, the Enter that commits a candidate reaches the app as a
@@ -60,13 +60,6 @@ async function compositionEnd(locator: Locator): Promise<void> {
   await locator.dispatchEvent('compositionend', { data: '' });
 }
 
-/** The sample project, opened by the first-run card's demo, with the agent panel showing its one demo turn. */
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
-}
-
 /** A plain answer to every call: one model call per turn, and no tool steps to follow. */
 const ANSWER: FakeReply = (request) => (request.tools !== undefined ? { text: 'Answered.' } : JSON.stringify({ reply: 'Answered.' }));
 
@@ -81,18 +74,14 @@ function countModelCalls(page: Page): string[] {
 
 /** A chapter with one scene in it, selected, so the inspector shows the scene's fields. */
 async function selectedScene(page: Page): Promise<void> {
-  await createProject(page, 'IME Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await projectWithScene(page, 'IME Book');
   await binderTitle(page, 'The Landing').click();
 }
 
 test('the Intent box sends on the ordinary Enter and never on the composing one, where both Enter facts are used', async ({ page }) => {
   await fakeEndpoint(page, ANSWER);
   await useFakeEndpoint(page);
-  await openSample(page);
+  await openSample(page, { goto: false, report: true });
   const calls = countModelCalls(page);
   const turns = page.locator('.agent-turn');
   await expect(turns).toHaveCount(1);
@@ -119,7 +108,7 @@ test('a browser-level Chromium composition keeps its text in the Intent box and 
   test.skip(browserName !== 'chromium', 'The composition is driven through CDP, which only Chromium offers; the synthetic cases cover the rest.');
   await fakeEndpoint(page, ANSWER);
   await useFakeEndpoint(page);
-  await openSample(page);
+  await openSample(page, { goto: false, report: true });
   const calls = countModelCalls(page);
   const turns = page.locator('.agent-turn');
   await expect(turns).toHaveCount(1);
