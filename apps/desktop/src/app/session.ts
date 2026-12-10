@@ -50,7 +50,7 @@
  */
 
 import { t } from '@lingui/core/macro';
-import { type CoherenceFile, type DeterministicCheckId, type ScanData, type ToolResult } from '@caotang/coherence';
+import { type CoherenceFile, type ScanData, type ToolResult } from '@caotang/coherence';
 import {
   createActivityLog,
   err,
@@ -119,11 +119,10 @@ import {
 import { newId } from '@caotang/ids';
 import type { EmitFailure, ExportJob, ExportPreview, ExportPreviewRequest, ExportProof } from '@caotang/exporter';
 import { shotCommandPort } from '@caotang/storyboard';
-import { checkMacro, createHookRunner, macroPin, dialogueFactsOf, hookMessages, type GoalOptions, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
+import { checkMacro, createHookRunner, macroPin, dialogueFactsOf, hookMessages, type GoalOptions, type Harness, type PictureOutbox, type SourcedRule, type TranscriptionGenerationInput } from '@caotang/harness';
 import type { McpClient, UntrustedResource } from '@caotang/mcp-client';
-import type { SkillFile, SkillState } from '@caotang/skills';
+import type { SkillFile } from '@caotang/skills';
 import { carriedNotices, readCarriedState, type CarriedNoticeView } from './carried-extensions.js';
-import type { StoredExtension } from './extensions-commands.js';
 
 import type { ElicitationStore } from './elicitation.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
@@ -131,7 +130,6 @@ import type * as RecoveryModule from './run-recovery.js';
 import { runRecoveryUrl } from './run-recovery-url.js';
 import { withAccess, type AgentAccess } from './agent-rules-model.js';
 import type { runPictureTranscription } from '../media/picture-transcription.js';
-import type { ReviewProviders } from './coherence-review.js';
 import { CoherenceReviewSession } from './coherence-review-state.js';
 import { SessionHandle } from './session-handle.js';
 import { forgetTray } from './timeline-tray.js';
@@ -152,7 +150,6 @@ import { skillsView, type SkillsView } from './skills-model.js';
 import type { DirectoryHandleLike } from './fs-access.js';
 import type { TasksHome } from './tasks-io.js';
 import { Persistence } from './persistence.js';
-import type { Shadow } from './persistence-plan.js';
 import { dropHistoryOf } from './history-store.js';
 import { PendingJournal, type PendingFailure } from './pending-journal.js';
 import { browserStorage } from './unsent-copy.js';
@@ -166,107 +163,12 @@ import { SessionFindings, type CoherencePort, type CoherenceStatus, type ScanOpt
 import { SessionExports } from './session-exports.js';
 import { SessionPictures } from './session-pictures.js';
 import { SessionUndo, type RestoreResult, type SessionUndoOutcome } from './session-undo.js';
+import type { Durability, FolderBaseline, RejectedDispatch, SessionOptions, WrittenBody } from './session-types.js';
 
 export type { SaveState } from './save-channel.js';
 export { CoherenceFolderError, type CoherencePort, type CoherenceStatus, type ScanOptions } from './session-coherence.js';
 export type { RestoreResult, SessionUndoOutcome } from './session-undo.js';
-
-/** A dispatch that returned an error: the command, who issued it, and the error's code. */
-export interface RejectedDispatch {
-  readonly command: CommandName;
-  readonly issuedBy: 'user' | 'agent';
-  readonly code: CommandError['code'];
-}
-
-/** The body this session last stored for a document, and the revision the store gave that write. */
-export interface WrittenBody {
-  readonly body: string;
-  readonly revision: number;
-}
-
-/**
- * What the browser says about this project's storage (ui-modules §5.3). `persisted` is `null` until the browser has
- * answered, and the two estimates are `null` where the browser does not give them. Mirrored here for the UI; the
- * browser's own API is authoritative.
- */
-export interface Durability {
-  readonly persisted: boolean | null;
-  readonly usage: number | null;
-  readonly quota: number | null;
-}
-
-/**
- * The copy of a project folder that this session last loaded from the folder or saved to it, with the folder it was in: the folder's
- * `caotang.json` text, the body nodes it named, and the digest of every document and codex file it held then, with the title each of those
- * files had. A copy is a baseline for that folder only: a save into any other folder has none to compare with (lifecycle `saveFolder`).
- */
-export interface FolderBaseline {
-  readonly folder: DirectoryHandleLike;
-  readonly manifestText: string;
-  readonly documentIds: readonly string[];
-  /** The digest of each document and codex file, by path, as the folder held it when this copy was taken (folder-digests.ts). */
-  readonly digests: ReadonlyMap<string, string>;
-  /** The title each of those files had, by the id its name carries, so a change to a file this copy no longer holds is still named. */
-  readonly titles: ReadonlyMap<string, string>;
-}
-
-export interface SessionOptions {
-  readonly sessionLog?: {
-    read(): Promise<SessionRecord[]>;
-    append(record: SessionRecord): Promise<void>;
-  };
-  readonly saveChannels?: readonly SaveChannel[];
-  readonly store: RuntimeStore;
-  readonly projectId: string;
-  readonly state: ProjectState;
-  /** What the store is known to hold for this project. `null` means "nothing yet": the first pass writes everything. */
-  readonly shadow: Shadow | null;
-  /** The autosave debounce, from the writer's settings (ui-modules §5.1). Defaults to the spec's 800 ms. */
-  readonly debounceMs?: number;
-  /** The snapshot retention limits (command-bus §5.1). Defaults to 100 checkpoints kept for 30 days. */
-  readonly retention?: RetentionConfig;
-  /** Runs once, when the session has closed. The lifecycle gives the project's lease back here (project-lease.ts). */
-  readonly onClosed?: () => void;
-  /** The project's asset store, when the page already holds one for this project (lifecycle.ts). A new one is made otherwise. */
-  readonly assets?: ProjectAssets;
-  /** The app's MCP client (extensibility §3). With it, `tool.search` searches its servers and `mcp.invoke` reaches a loaded tool. */
-  readonly mcp?: { readonly client: McpClient };
-  /** The skills of the writer's enabled extensions, as harness states (extensions.md §5). Read at each turn; absent, no extension skill is offered. */
-  readonly extensionStates?: () => readonly SkillState[];
-  /** The installed extensions, for the carried notices of extensions.md §7. Read at each call; absent, every carried bundle is unreviewed. */
-  readonly installedExtensions?: () => readonly StoredExtension[];
-  /** The app's elicitation store: a server's mid-call question surfaces here as a card, and the writer's answer goes back. */
-  readonly elicitation?: ElicitationStore;
-  readonly mcpHooks?: (projectId: string) => readonly McpReadHook[];
-  readonly modelHooks?: (projectId: string) => readonly ModelHook[];
-  /** The asset ids under the project's `assets/` folder, read at each call for the image check (storyboard.md §4). Absent, none are present. */
-  readonly presentAssets?: () => ReadonlySet<string>;
-  /** What the agent's coherence tools read from the app (`SessionCoherence`). Absent, every check runs and no review is wired. */
-  readonly coherence?: SessionCoherence;
-  /** The writer's reviews of this project's skills (skill-reviews.ts). Absent, no skill is reviewed, so the agent is told of none. */
-  readonly skillReviews?: SkillReviews;
-  readonly scopedRules?: ScopedRules;
-  /** The writer's reviews of this project's macros (macro-reviews.ts). Absent, no macro is reviewed, so the agent is offered none. */
-  readonly macroReviews?: MacroReviews;
-  /** The writer's own agent rules, read at each call (Settings › Agent). Absent, the app has none. The project's rules are the project's own. */
-  readonly appRules?: () => readonly PermissionRule[];
-  /** A host-specific harness surface (the no-project home session). Ordinary projects leave this out. */
-  readonly agentHarness?: {
-    readonly additionalEntries?: HarnessOptions['additionalEntries'];
-    readonly onlyTools?: HarnessOptions['onlyTools'];
-    readonly asyncPorts?: HarnessOptions['asyncPorts'];
-  };
-}
-
-/**
- * What the app tells a session's coherence tools, read at each call: the deterministic checks the writer has on (Settings ›
- * Coherence), and the providers a review's model comes from (no model when none is active).
- */
-export interface SessionCoherence {
-  readonly checks: () => readonly DeterministicCheckId[];
-  /** The providers the review's model follows, read at each call; `activeCoherenceModel` turns them into the model once the harness is loaded. */
-  readonly providers: ReviewProviders;
-}
+export type { Durability, FolderBaseline, RejectedDispatch, SessionCoherence, SessionOptions, WrittenBody } from './session-types.js';
 
 /** A user command with a fresh id, issued now. */
 function userCommand<N extends CommandName>(name: N, params: CommandParams[N]): Command<CommandParams[N]> {
