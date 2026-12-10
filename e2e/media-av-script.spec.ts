@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, firstChapter, treeOf, waitForSaved } from './support.js';
+import { binderMenu, binderTitle, bodyOf, createProject, makeUnder, reopenProject, treeOf, waitForSaved } from './support.js';
 
 const SCRIPT = [
   '# Episode one',
@@ -14,15 +14,21 @@ const SCRIPT = [
 ].join('\n');
 
 async function makeEpisode(page: Page): Promise<void> {
-  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'New show here' }).click();
-  await page.keyboard.press('Escape');
+  await makeUnder(page, 'Manuscript', 'New show here');
   await expect(binderTitle(page, 'Untitled show')).toBeVisible();
 
-  await binderTitle(page, 'Untitled show').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'New episode here' }).click();
-  await page.keyboard.press('Escape');
+  await binderMenu(page, 'Untitled show', 'New episode here');
   await expect(page.getByRole('region', { name: /Episode: Untitled episode/ })).toBeVisible();
+}
+
+/** The stored source of the episode, or nothing while it has none. */
+async function episodeBody(page: Page): Promise<string> {
+  return (await bodyOf(page, (await treeOf(page)).find((node) => node.title === 'Untitled episode')?.id ?? '')) ?? '';
+}
+
+/** How many of the episode's lines have been given an id. */
+async function mintedLines(page: Page): Promise<number> {
+  return ((await episodeBody(page)).match(/lineId: sl_/g) ?? []).length;
 }
 
 test('a writer makes a show and an episode, writes its source, and reads its segments, timings and estimates', async ({ page }) => {
@@ -40,9 +46,8 @@ test('a writer makes a show and an episode, writes its source, and reads its seg
   await expect(source).toBeVisible();
   await source.fill(SCRIPT);
 
-  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
-  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sl_');
-  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sc_');
+  await expect.poll(() => episodeBody(page)).toContain('<!-- lineId: sl_');
+  await expect.poll(() => episodeBody(page)).toContain('<!-- lineId: sc_');
   await waitForSaved(page);
 
   await page.getByRole('radio', { name: 'Source', exact: true }).focus();
@@ -68,9 +73,8 @@ test('a writer edits one AV line without losing its timing or minted id', async 
 
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await page.getByRole('textbox', { name: 'Episode source' }).fill(SCRIPT);
-  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
-  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sl_');
-  const before = (await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '';
+  await expect.poll(() => episodeBody(page)).toContain('<!-- lineId: sl_');
+  const before = await episodeBody(page);
   const id = /Maya: Hello there\. <!-- lineId: (sl_[0-9A-Z]{10}) -->/.exec(before)?.[1];
   expect(id).toBeTruthy();
 
@@ -80,7 +84,7 @@ test('a writer edits one AV line without losing its timing or minted id', async 
   await row.click();
   await row.press('ControlOrMeta+A');
   await row.pressSequentially('Welcome back.');
-  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain(`Maya: Welcome back. <!-- lineId: ${id} -->`);
+  await expect.poll(() => episodeBody(page)).toContain(`Maya: Welcome back. <!-- lineId: ${id} -->`);
   await waitForSaved(page);
 
   await page.getByRole('radio', { name: 'Episode' }).click();
@@ -96,8 +100,7 @@ test('a mint while Source is not showing leaves no stale caret behind', async ({
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
   const source = page.getByRole('textbox', { name: 'Episode source' });
   await source.fill('## Main\nNarrator: Start. [0:02]\n');
-  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
-  await expect.poll(async () => bodyOf(page, (await episodeNode())?.id ?? '')).toContain('<!-- lineId: sl_');
+  await expect.poll(() => episodeBody(page)).toContain('<!-- lineId: sl_');
 
   await source.evaluate((field) => {
     const area = field as HTMLTextAreaElement;
@@ -106,7 +109,7 @@ test('a mint while Source is not showing leaves no stale caret behind', async ({
   });
   await source.pressSequentially('Narrator: Again.');
   await page.getByRole('radio', { name: 'Episode' }).click();
-  await expect.poll(async () => (((await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '').match(/lineId: sl_/g) ?? []).length).toBe(2);
+  await expect.poll(() => mintedLines(page)).toBe(2);
 
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await source.evaluate((field) => {
@@ -131,8 +134,7 @@ test('a mint keeps the caret where several lines gained ids', async ({ page }) =
     area.focus();
     area.setSelectionRange(caret, caret);
   }, at);
-  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
-  await expect.poll(async () => (((await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '').match(/lineId: sl_/g) ?? []).length).toBe(2);
+  await expect.poll(() => mintedLines(page)).toBe(2);
 
   await source.pressSequentially('X');
   await expect(source).toHaveValue(/^## Main\nNarrator:X/);
@@ -144,24 +146,20 @@ test('an episode keeps the text typed after an undo, across a reload', async ({ 
 
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
   const source = page.getByRole('textbox', { name: 'Episode source' });
-  const episodeNode = () => treeOf(page).then((tree) => tree.find((node) => node.title === 'Untitled episode'));
-  const episodeBody = async (): Promise<string> => (await bodyOf(page, (await episodeNode())?.id ?? '')) ?? '';
 
   await source.fill('## Main\nNarrator: First.\n');
-  await expect.poll(episodeBody).toContain('Narrator: First. <!-- lineId: sl_');
+  await expect.poll(() => episodeBody(page)).toContain('Narrator: First. <!-- lineId: sl_');
   await waitForSaved(page);
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(source).toHaveValue('');
-  await expect.poll(episodeBody).toBe('');
+  await expect.poll(() => episodeBody(page)).toBe('');
 
   await source.fill('## Main\nNarrator: Second.\n');
-  await expect.poll(episodeBody).toContain('Narrator: Second. <!-- lineId: sl_');
+  await expect.poll(() => episodeBody(page)).toContain('Narrator: Second. <!-- lineId: sl_');
   await waitForSaved(page);
 
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Undo Signal' }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'Undo Signal');
   await page.getByRole('button', { name: 'Expand Untitled show' }).click();
   await binderTitle(page, 'Untitled episode').click();
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
