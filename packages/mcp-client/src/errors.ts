@@ -109,75 +109,39 @@ export function serverErrorText(serverName: string, toolName: string, detail: st
   return `server '${serverName}' returned an error for '${toolName}': ${detail}. Caotang cannot undo an external effect; check the arguments against the tool's schema, or drop this step`;
 }
 
+/** Each code's bus code, what the envelope names as its target, and the next step it offers. */
+const ENVELOPE: Record<McpErrorCode, { readonly code: CommandError['code']; readonly target: 'tool' | 'server'; readonly correctiveHint: string }> = {
+  unreachable: { code: 'io-error', target: 'tool', correctiveHint: 'open Settings › MCP & tools to check the server, or drop this step' },
+  pin_mismatch: {
+    code: 'permission-denied',
+    target: 'tool',
+    correctiveHint: 'the user must review the changed tool list in Settings › MCP & tools before this tool can be called again',
+  },
+  schema: { code: 'invalid-params', target: 'tool', correctiveHint: "fix the arguments at the listed paths to match the tool's input schema, then call it again" },
+  timeout: { code: 'io-error', target: 'tool', correctiveHint: 'drop this step or report it to the user; Caotang does not retry an external call' },
+  cancelled: {
+    code: 'io-error',
+    target: 'tool',
+    correctiveHint: 'the call was cancelled; do not retry it unless the user asks, and check whether the server already did part of the work',
+  },
+  server_error: { code: 'io-error', target: 'server', correctiveHint: 'report the server error to the user, or drop this step' },
+  not_found: { code: 'not-found', target: 'tool', correctiveHint: "pick the resource again from the server's list" },
+  input_required: { code: 'io-error', target: 'server', correctiveHint: 'tell the user this server needs input Caotang cannot ask for yet' },
+};
+
 /**
  * The bus envelope for an external failure. Codes follow command-bus §7's ten: a network
  * failure is `io-error`, an approval gap is `permission-denied`, and a bad argument is
  * `invalid-params` with every path listed in `details.failures` (§2: per-op, not one at a time).
  */
 export function toCommandError(error: McpError, serverName: string, toolName: string): CommandError {
-  switch (error.code) {
-    case 'unreachable':
-      return {
-        code: 'io-error',
-        message: error.message,
-        target: toolName,
-        correctiveHint: 'open Settings › MCP & tools to check the server, or drop this step',
-      };
-    case 'pin_mismatch':
-      return {
-        code: 'permission-denied',
-        message: error.message,
-        target: toolName,
-        correctiveHint: 'the user must review the changed tool list in Settings › MCP & tools before this tool can be called again',
-      };
-    case 'schema': {
-      const failures: PerOpFailure[] = (error.failures ?? []).map((failure) => ({
-        target: failure.path === '' ? '(the arguments)' : failure.path,
-        code: 'invalid-params',
-        message: describeFailure(failure),
-      }));
-      return {
-        code: 'invalid-params',
-        message: error.message,
-        target: toolName,
-        details: { failures },
-        correctiveHint: "fix the arguments at the listed paths to match the tool's input schema, then call it again",
-      };
-    }
-    case 'timeout':
-      return {
-        code: 'io-error',
-        message: error.message,
-        target: toolName,
-        correctiveHint: 'drop this step or report it to the user; Caotang does not retry an external call',
-      };
-    case 'cancelled':
-      return {
-        code: 'io-error',
-        message: error.message,
-        target: toolName,
-        correctiveHint: 'the call was cancelled; do not retry it unless the user asks, and check whether the server already did part of the work',
-      };
-    case 'server_error':
-      return {
-        code: 'io-error',
-        message: error.message,
-        target: serverName,
-        correctiveHint: 'report the server error to the user, or drop this step',
-      };
-    case 'not_found':
-      return {
-        code: 'not-found',
-        message: error.message,
-        target: toolName,
-        correctiveHint: "pick the resource again from the server's list",
-      };
-    case 'input_required':
-      return {
-        code: 'io-error',
-        message: error.message,
-        target: serverName,
-        correctiveHint: 'tell the user this server needs input Caotang cannot ask for yet',
-      };
-  }
+  const { code, target, correctiveHint } = ENVELOPE[error.code];
+  const envelope = { code, message: error.message, target: target === 'server' ? serverName : toolName };
+  if (error.code !== 'schema') return { ...envelope, correctiveHint };
+  const failures: PerOpFailure[] = (error.failures ?? []).map((failure) => ({
+    target: failure.path === '' ? '(the arguments)' : failure.path,
+    code: 'invalid-params',
+    message: describeFailure(failure),
+  }));
+  return { ...envelope, details: { failures }, correctiveHint };
 }

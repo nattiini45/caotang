@@ -35,14 +35,15 @@
 
 import type { ApplyContext, CommandApply, CommandDescriptor, CommandError, Result } from '@caotang/bus';
 import { ApplyRefusal, err, ok } from '@caotang/bus';
+import { isRecord } from '@caotang/ids';
 
 import type { McpCallOptions, McpClient, McpToolResult, McpTransport } from './client-types.js';
-import { McpFailure, PIN_MISMATCH_TEXT, outputSchemaText, outputUncheckedText, schemaText, serverErrorText, toCommandError, unreachableText, unsupportedSchemaText, type McpError } from './errors.js';
+import { PIN_MISMATCH_TEXT, outputSchemaText, outputUncheckedText, schemaText, toCommandError, unsupportedSchemaText, type McpError } from './errors.js';
 import { IMAGE_STUB_ESTIMATE, isImageBlock, resolveStagedArguments, routeImages, type ImageStager, type StagedImage } from './images.js';
-import type { EffectiveRisk } from './risk.js';
+import { asyncRegistration, closedParams, fromMcpError, liveServer, mcpErrorOf, refuse, type Outcome } from './mcp-command.js';
+import { agentRiskOf, type EffectiveRisk } from './risk.js';
 import { validateArguments } from './schema.js';
 import type { LoadedTools } from './search.js';
-import { isRecord } from '@caotang/ids';
 
 export const MCP_INVOKE_NAME = 'mcp.invoke' as const;
 
@@ -126,7 +127,7 @@ export interface UntrustedCallResult {
 }
 
 /** The apply's answer. A failed call is an error envelope (and still has its activity row); a call that ran is data. */
-export type McpInvokeOutcome = { readonly ok: true; readonly value: UntrustedCallResult } | { readonly ok: false; readonly error: CommandError };
+export type McpInvokeOutcome = Outcome<UntrustedCallResult>;
 
 /** The bus registration shape (command-bus §2 and §9), for `mcp.invoke` once it joins the closed name set. */
 export interface McpInvokeRegistration {
@@ -157,14 +158,9 @@ export function prepareInvoke(deps: ValidateDeps, params: unknown): Result<McpIn
   if (!shape.ok) return shape;
   const { serverKey, toolName, args, expectedPins } = shape.value;
 
-  const server = deps.client.serverFor(serverKey);
-  if (server === undefined) {
-    return refuse('not-found', `no MCP server with key '${serverKey}' is configured`, toolName, 'call tool.search to find the tool under a server that is connected');
-  }
-  const health = deps.client.healthOf(serverKey);
-  if (health === undefined || (health.state !== 'connected' && health.state !== 'healthy')) {
-    return fromMcpError({ code: 'unreachable', message: unreachableText(server.name) }, server.name, toolName);
-  }
+  const live = liveServer(deps.client, serverKey, toolName, 'call tool.search to find the tool under a server that is connected');
+  if (!live.ok) return live;
+  const server = live.value;
   const tool = deps.client.describe(serverKey, toolName);
   if (tool === undefined) {
     return refuse(
@@ -185,8 +181,7 @@ export function prepareInvoke(deps: ValidateDeps, params: unknown): Result<McpIn
       'call tool.search, then call the tool by the qualified name it returns',
     );
   }
-  if (tool.pinState !== 'verified') return fromMcpError({ code: 'pin_mismatch', message: PIN_MISMATCH_TEXT }, server.name, toolName);
-  if (expectedPins !== undefined && !expectedPins.includes(tool.candidateHash)) {
+  if (tool.pinState !== 'verified' || (expectedPins !== undefined && !expectedPins.includes(tool.candidateHash))) {
     return fromMcpError({ code: 'pin_mismatch', message: PIN_MISMATCH_TEXT }, server.name, toolName);
   }
 
@@ -270,10 +265,7 @@ export async function applyMcpInvoke(deps: InvokeDeps, params: McpInvokeNormaliz
   try {
     result = await deps.transport.callTool(serverKey, toolName, outbound.args, deps.callOptions?.());
   } catch (error) {
-    const mcp: McpError =
-      error instanceof McpFailure
-        ? error.error
-        : { code: 'server_error', message: serverErrorText(serverName, toolName, error instanceof Error ? error.message : String(error)) };
+    const mcp = mcpErrorOf(error, serverName, toolName);
     // A call that was sent and then timed out or was cancelled may have done part of its work on the server. A read is trusted not to act;
     // anything else is said to have maybe acted, in the row, the message the model reads and the details a card reads.
     const unsure = (mcp.code === 'timeout' || mcp.code === 'cancelled') && params.risk !== 'read-auto';
@@ -386,26 +378,16 @@ function failedWords(code: McpError['code'], unsure: boolean): string {
  * failure, so the outcome the bus records is never a failure dressed as a completed command.
  */
 export function mcpInvokeRegistration(deps: InvokeDeps): McpInvokeRegistration {
-  return {
-    descriptor: {
-      mutates: 'none',
+  return asyncRegistration<McpInvokeNormalized>(
+    {
       agentRisk: 'write-confirm',
-      undo: 'none',
-      // The row is the external call's, whatever source the caller named (command-bus §8).
-      activitySource: 'mcp',
-      // The apply awaits the server, so only `executeAsync` may run it. `execute()` refuses it before anything runs.
-      asyncApply: true,
       // The gate's risk for this call: the external tool's effective risk, never write-auto (extensibility §4, §7).
-      agentRiskOf: (normalized) => ((normalized as McpInvokeNormalized).risk === 'read-auto' ? 'read' : 'write-confirm'),
+      agentRiskOf: (normalized) => agentRiskOf((normalized as McpInvokeNormalized).risk),
       validate: (params) => prepareInvoke(deps, params),
     },
-    apply: async (_state, params, context) => {
-      const outcome = await applyMcpInvoke(deps, params, context);
-      if (!outcome.ok) throw new McpInvokeFailure(outcome.error);
-      return outcome.value;
-    },
-    source: 'mcp',
-  };
+    (params, context) => applyMcpInvoke(deps, params, context),
+    McpInvokeFailure,
+  );
 }
 
 interface ParsedInvoke {
@@ -415,14 +397,10 @@ interface ParsedInvoke {
   readonly expectedPins: readonly string[] | undefined;
 }
 
-function parseInvokeParams(params: unknown): Result<ParsedInvoke, CommandError> {
-  if (!isRecord(params)) {
-    return refuse('invalid-params', 'mcp.invoke takes an object of named parameters', undefined, 'send { "serverKey", "toolName", "args" }');
-  }
-  const extra = Object.keys(params).find((key) => !INVOKE_KEYS.includes(key));
-  if (extra !== undefined) {
-    return refuse('invalid-params', `"${extra}" is not a parameter of mcp.invoke`, undefined, `accepted parameters: ${INVOKE_KEYS.join(', ')}`);
-  }
+function parseInvokeParams(raw: unknown): Result<ParsedInvoke, CommandError> {
+  const closed = closedParams(raw, MCP_INVOKE_NAME, INVOKE_KEYS, 'send { "serverKey", "toolName", "args" }');
+  if (!closed.ok) return closed;
+  const params = closed.value;
   const serverKey = params['serverKey'];
   if (typeof serverKey !== 'string' || serverKey === '') {
     return refuse('invalid-params', '"serverKey" is required and must be the server key', undefined, 'use the s_ key that tool.search returned');
@@ -440,12 +418,4 @@ function parseInvokeParams(params: unknown): Result<ParsedInvoke, CommandError> 
     return refuse('invalid-params', '"expectedPins" must be a list of pin hashes', toolName, 'omit it, or pass the hashes tool.search reported');
   }
   return ok({ serverKey, toolName, args, expectedPins: pins as readonly string[] | undefined });
-}
-
-function refuse(code: CommandError['code'], message: string, target: string | undefined, correctiveHint: string): Result<never, CommandError> {
-  return err({ code, message, ...(target === undefined ? {} : { target }), correctiveHint });
-}
-
-function fromMcpError(error: McpError, serverName: string, toolName: string): Result<never, CommandError> {
-  return err(toCommandError(error, serverName, toolName));
 }
