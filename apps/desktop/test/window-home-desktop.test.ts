@@ -1,23 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { emptyLayout, parseLayout, reduceLayout, serialiseLayout, type Layout } from '@caotang/windows';
 
-import type { AppDb } from '../src/app/app-db.js';
 import { HOME_KINDS, homeWindowOf, initialHomeLayout, keepsHomeWindow, openHome, restoreHomeLayout } from '../src/components/shell/windows/home-surfaces.js';
 import { HOME, layoutKey, loadLayout, saveLayout } from '../src/components/shell/windows/layout-store.js';
+import { memoryDb } from './support/session.js';
 
 /** The no-project desktop (window-manager.md §7, §8, W-5): its windows, its first arrangement, and its own saved layout. */
 
 const desktop = { w: 1440, h: 800 };
-
-function memoryDb(): AppDb {
-  const rows = new Map<string, unknown>();
-  return {
-    get: async (key: string) => rows.get(key),
-    put: async (key: string, value: unknown) => {
-      rows.set(key, structuredClone(value));
-    },
-  } as unknown as AppDb;
-}
 
 describe('the no-project desktop', () => {
   it('has the Projects window and the home agent, one window each', () => {
