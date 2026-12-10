@@ -155,9 +155,7 @@ function command(facts: KeyFacts): boolean {
  * B and T, the timeline's filter). It is {@link chordKey}, so there is one layout rule for every chord (ui-modules §2.5): a
  * printed ASCII character wins, a character in another script reads through the physical key, and a named key keeps its name.
  */
-export function layoutLetter(key: string, code: string): string {
-  return chordKey(key, code);
-}
+export const layoutLetter: (key: string, code: string) => string = chordKey;
 
 /**
  * The action a keystroke asks for, or `null` when it means nothing to the app.
@@ -201,21 +199,9 @@ export function resolveKey(facts: KeyFacts, context: KeyContext): KeyAction | nu
 
   // Everything below is a bare key, so it is meaningless while the user is typing.
   if (context.inTextField) return null;
-  // ui-modules §2.5 and §3.2: Alt+arrow moves the focused node. Up and Down change its place among its siblings, and Left
-  // and Right take it out of its folder or into the folder before it. A corkboard card has one parent, so only the order applies.
+  const arrow = context.rtl === true ? mirrorArrow(key) : key;
   if (facts.alt && !command(facts) && !facts.shift && (context.inBinder || context.inCorkboard === true)) {
-    switch (context.rtl === true ? mirrorArrow(key) : key) {
-      case 'ArrowUp':
-        return 'reorder-up';
-      case 'ArrowDown':
-        return 'reorder-down';
-      case 'ArrowLeft':
-        return context.inBinder ? 'reparent-out' : 'reorder-up';
-      case 'ArrowRight':
-        return context.inBinder ? 'reparent-in' : 'reorder-down';
-      default:
-        return null;
-    }
+    return ALT_ARROWS.get(arrow)?.[context.inBinder ? 0 : 1] ?? null;
   }
   if (facts.ctrl || facts.meta || facts.alt) return null;
 
@@ -228,20 +214,28 @@ export function resolveKey(facts: KeyFacts, context: KeyContext): KeyAction | nu
   if (key === 'F2') return context.inBinder || context.inCorkboard === true ? 'rename' : null;
   if (key === 'Delete') return context.inBinder || context.inCorkboard === true ? 'delete' : null;
   if (!context.inBinder) return null;
-
-  switch (context.rtl === true ? mirrorArrow(key) : key) {
-    case 'ArrowUp':
-      return 'move-up';
-    case 'ArrowDown':
-      return 'move-down';
-    case 'ArrowLeft':
-      return 'move-left';
-    case 'ArrowRight':
-      return 'move-right';
-    default:
-      return null;
-  }
+  return TREE_ARROWS.get(arrow) ?? null;
 }
+
+/**
+ * ui-modules §2.5 and §3.2: Alt+arrow moves the focused node, on a binder node and on a corkboard card. Up and Down change its place
+ * among its siblings, and Left and Right take it out of its folder or into the folder before it. A card has one parent, so only the
+ * order applies.
+ */
+const ALT_ARROWS = new Map<string, readonly [binder: KeyAction, card: KeyAction]>([
+  ['ArrowUp', ['reorder-up', 'reorder-up']],
+  ['ArrowDown', ['reorder-down', 'reorder-down']],
+  ['ArrowLeft', ['reparent-out', 'reorder-up']],
+  ['ArrowRight', ['reparent-in', 'reorder-down']],
+]);
+
+/** The bare arrows walk the binder's tree. */
+const TREE_ARROWS = new Map<string, KeyAction>([
+  ['ArrowUp', 'move-up'],
+  ['ArrowDown', 'move-down'],
+  ['ArrowLeft', 'move-left'],
+  ['ArrowRight', 'move-right'],
+]);
 
 /** True when the keystroke is the app-wide open-in-editor chord, with the text-field rule already applied. */
 export function isOpenInEditorChord(facts: KeyFacts, context: KeyContext): boolean {
@@ -344,14 +338,7 @@ const CHORDS: Partial<Record<KeyAction, Chord>> = {
  */
 export function shortcutLabel(action: KeyAction, layout?: KeyboardLayoutMap | null): string {
   const chord = CHORDS[action];
-  if (chord === undefined) {
-    switch (action) {
-      case 'select-card':
-        return t`Enter or Space`;
-      default:
-        return t`Arrow keys`;
-    }
-  }
+  if (chord === undefined) return action === 'select-card' ? t`Enter or Space` : t`Arrow keys`;
   const names = shortcutNames();
   const [modifiers, key] = chord;
   const spelled = typeof key === 'string' ? key : 'named' in key ? names[key.named] : printedKeyLabel(key.printed, layout);
