@@ -1,6 +1,7 @@
 import { taskStatusTable } from '../apps/desktop/src/app/task-store.js';
 import { agentControllerTable } from '../apps/desktop/src/app/agent-state.js';
 import { sessionSelectionTable } from '../apps/desktop/src/app/agent-session-state.js';
+import { goalRunTable } from '../apps/desktop/src/app/agent-goal-state.js';
 import { recurringRunTable } from '../apps/desktop/src/app/recurring-state.js';
 import { turnMarkerTable } from '../packages/harness/src/agent/turn-marker.js';
 import { folderSaveTable } from '../apps/desktop/src/app/folder-save-model.js';
@@ -43,7 +44,7 @@ import { homeOpenTable } from '../apps/desktop/src/app/home-open-flow.js';
 import { providerVerificationTable } from '../packages/gateway/src/verification.js';
 
 export const machineTables = [
-  sprintTable, taskStatusTable, agentControllerTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable,
+  sprintTable, taskStatusTable, agentControllerTable, goalRunTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable,
   exportCompileMachine.table, exportReadinessMachine.table, encodingPanelMachine.table,
   sidebarTable, menuTable, findingStatusTable, callIdTable, runtimeConnectionTable, runStatusTable,
   assetStagingTable, assetRemovalHoldTable, autosaveTable, reviewTable, interfaceTable,
