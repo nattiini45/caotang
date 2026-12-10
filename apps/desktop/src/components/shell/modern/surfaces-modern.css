@@ -121,7 +121,7 @@
 }
 
 /* Classic's opaque panels inside a dialog step back, so the sheet reads as one piece of glass; their lines stay. */
-:root[data-shell='modern'] dialog:where(:not(.modern-palette)) :is(.settings-nav, .settings-head, .export-actions, .project-dialog-actions) {
+:root[data-shell='modern'] dialog:where(:not(.modern-palette)) :is(.settings-nav, .settings-head) {
   background: transparent;
 }
 

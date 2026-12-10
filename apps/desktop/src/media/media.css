@@ -1159,48 +1159,6 @@
   color: var(--ink-soft);
 }
 
-/* The report a Twee import shows before it writes: the dialog is the shared .confirm one, with a list in it. */
-.twee-report ul {
-  margin: var(--space-4) 0 0;
-  padding-inline-start: 18px;
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--ink-soft);
-}
-
-.twee-report h3 {
-  margin: var(--space-5) 0 0;
-  font-size: 13.5px;
-}
-
-/* The optional codex rows of a Final Draft import (issue #265): unticked checkboxes, scrolling when the cast is long. */
-.fdx-seeds {
-  margin: 12px 0 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-size: 13.5px;
-}
-
-.fdx-seeds p {
-  margin: 4px 0 0;
-  color: var(--ink-soft);
-}
-
-.twee-report .fdx-seeds ul {
-  max-height: 14rem;
-  overflow: auto;
-  padding-inline-start: 0;
-  list-style: none;
-}
-
-.fdx-seed {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 4px;
-}
-
 .scene-check {
   display: flex;
   align-items: center;
@@ -1249,24 +1207,9 @@
   stroke-width: 0.6;
 }
 
-.comic-panel.has-picture {
-  fill: var(--line);
-}
-
 .comic-panel-number {
   font-size: 6px;
   fill: var(--ink);
-}
-
-.comic-panel-picture {
-  font-size: 5px;
-  fill: var(--ink);
-}
-
-.comic-balloon {
-  fill: var(--raised);
-  stroke: var(--ink);
-  stroke-width: 0.5;
 }
 
 .comic-balloon-text {
