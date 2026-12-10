@@ -8,20 +8,13 @@
 import { describe, expect, it } from 'vitest';
 import { loadComicBook, pageFromTemplate, serializeComicBook, serializeComicPage } from '@caotang/comic';
 import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
   execute,
-  executeAsync,
   type ActivityEntry,
-  type ActivityLog,
-  type BusContext,
   type Command,
   type CommandName,
   type ExecutionOutcome,
-  type UndoStore,
 } from '@caotang/bus';
+import { command, fixedClock, okValue, type TestBus } from '@caotang/bus/testing';
 
 import {
   addDocument,
@@ -34,6 +27,7 @@ import {
   type CoherenceState,
   type ProjectState,
 } from '../src/index.js';
+import { storeHarness } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-02T15:00:00.000Z');
 
@@ -65,61 +59,28 @@ const SHOW = 'n_SHOW00000000';
 const EPISODE = 'n_EPISODE00001';
 
 const TICK = 1_760_000_000_000;
-const clock = { now: () => TICK };
+const clock = fixedClock(TICK);
 
-interface Harness {
-  readonly bus: BusContext<ProjectState>;
-  readonly log: ActivityLog;
-  readonly notified: ExecutionOutcome[];
+interface Harness extends TestBus<ProjectState> {
   run(command: Command): Promise<ExecutionOutcome>;
   /** The single row the command wrote. */
   row(name: CommandName): ActivityEntry;
 }
 
 function harnessOver(state: ProjectState): Harness {
-  const registry = createProjectCommandRegistry({ clock });
-  const notified: ExecutionOutcome[] = [];
-  const undo: UndoStore = createUndoStore({
-    dispatch: (command) => execute(command, bus, registry),
-  });
-  const log = createActivityLog();
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
+  const h = storeHarness({ clock, state });
   return {
-    bus,
-    log,
-    notified,
-    async run(command) {
-      const result = await executeAsync(command, bus, registry);
-      if (!result.ok) throw new Error(`${command.name} was refused: ${result.error.message}`);
-      return result.value;
-    },
+    ...h,
+    run: async (command) => okValue(await h.executeAsync(command)),
     row(name) {
-      const rows = log.entries().filter((entry) => entry.command === name);
+      const rows = h.log.entries().filter((entry) => entry.command === name);
       if (rows.length !== 1) throw new Error(`expected exactly one ${name} row, found ${rows.length}`);
       return rows[0]!;
     },
   };
 }
 
-let ordinal = 0;
-function cmd(name: CommandName, params: Record<string, unknown>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_B19TEST${String(ordinal).padStart(4, '0')}`,
-    name,
-    params,
-    issuedBy: 'user',
-    createdAt: TICK - 1_000,
-  };
-}
+const cmd = (name: CommandName, params: Record<string, unknown>): Command => command(name, params, { createdAt: TICK - 1_000 });
 
 interface Case {
   readonly name: CommandName;
