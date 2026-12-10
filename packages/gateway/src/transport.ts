@@ -317,8 +317,6 @@ interface AttemptPlan<Y, T> {
   failed?(): void;
   /** Whether a failure may still be retried; absent means always (nothing of a value call reaches the caller early). */
   retryable?(): boolean;
-  /** Told of the failure the last attempt ended on, before it is thrown. */
-  gaveUp?(err: unknown): void;
 }
 
 /**
@@ -363,7 +361,6 @@ async function* attempts<Y, T>(base: TransportDeps, spec: CallSpec, plan: Attemp
         const wait = err instanceof ProviderError && (plan.retryable?.() ?? true) ? retryWait(deps, err, attempt, totalAt, paceMs) : undefined;
         if (wait === undefined) {
           logAttempt(deps, spec, attempt, outcomeOf(err), { status, error: err });
-          plan.gaveUp?.(err);
           throw err;
         }
         logAttempt(deps, spec, attempt, 'retrying', { status, error: err });
@@ -507,8 +504,6 @@ export async function* streamChat(
   base: TransportDeps,
   spec: CallSpec,
   stats: StreamStats,
-  /** Receives the fault the last attempt ended on: an exhausted stream ends with `finishReason: 'error'` and throws nothing. */
-  gaveUp?: (fault: ProviderError | undefined) => void,
 ): AsyncGenerator<ChatChunk, void, undefined> {
   const state: StreamState = { delivered: '', reasoningChars: 0, sawDelta: false };
   const estimate = (): Usage => {
@@ -531,7 +526,6 @@ export async function* streamChat(
       failed: estimate,
       // Once output reached the caller, another attempt would repeat it.
       retryable: () => !state.sawDelta,
-      gaveUp: (err) => gaveUp?.(err instanceof ProviderError ? err : undefined),
       async *read({ deps, response, deadline, ok }) {
         const outcome = yield* readStream(deps, spec, response, deadline, state);
         const usage = outcome.usage ?? estimate();

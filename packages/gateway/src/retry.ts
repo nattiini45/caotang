@@ -71,12 +71,6 @@ export function parseRetryAfter(value: string | null, now: number): number | und
 }
 
 /**
- * Whether a failure is worth another attempt, before any output has been delivered.
- * Only transport trouble, rate limits, and 5xx qualify. A 401, a 404, a context-length
- * refusal, a malformed stream, and a provider's in-stream error are the same answer on
- * every try, so retrying them only delays the message.
- */
-/**
  * Why a failed request may be sent to the role's next target, or undefined when no other provider would answer differently
  * (provider-gateway §6). Rate limits, transport trouble, an overloaded or failing provider and a model the route no longer
  * has qualify; an auth, protocol, context-length or cancelled failure does not.
@@ -96,6 +90,12 @@ export function fallbackReasonOf(error: unknown): FallbackReason | undefined {
   return undefined;
 }
 
+/**
+ * Whether a failure is worth another attempt, before any output has been delivered.
+ * Only transport trouble, rate limits, and 5xx qualify. A 401, a 404, a context-length
+ * refusal, a malformed stream, and a provider's in-stream error are the same answer on
+ * every try, so retrying them only delays the message.
+ */
 export function isRetryable(error: ProviderError): boolean {
   if (error.permanent) return false;
   if (error.kind === 'network' || error.kind === 'rate_limit') return true;

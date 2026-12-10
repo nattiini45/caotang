@@ -1,6 +1,7 @@
 import type { Clock } from './clock.js';
 import { ProviderError } from './errors.js';
-import type { GatewayTraceEvent, MovedFrom } from './gateway.js';
+import type { GatewayTraceEvent } from './gateway-types.js';
+import type { MovedFrom } from './route.js';
 import { redactDeep } from './redact.js';
 import type { RequestLogEntry, RequestOutcome } from './request-log.js';
 import type { StreamStats } from './transport.js';
