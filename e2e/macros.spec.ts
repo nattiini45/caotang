@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeRequest } from './endpoint.js';
-import { traceNames } from './support.js';
+import { countOf, openSample, openSettings, trace, traceNames, treeOf } from './support.js';
 
 /**
  * Macros (extensibility §10), end to end on the sample project with a fake model: a plan the writer approved is saved as a macro with one
@@ -19,8 +20,7 @@ const PLAN = {
 };
 
 const turn = (page: Page) => page.locator('.agent-turn', { hasText: INTENT });
-const treeStatus = (page: Page, title: string) =>
-  page.evaluate((wanted) => (globalThis as unknown as { __caotang: { tree(): { title: string; status: string | null }[] } }).__caotang.tree().find((row) => row.title === wanted)?.status ?? null, title);
+const treeStatus = async (page: Page, title: string) => (await treeOf(page)).find((row) => row.title === title)?.status ?? null;
 
 /** Every request the model was sent, so a test can say what it was and was not told. */
 const seen: FakeRequest[] = [];
@@ -33,12 +33,8 @@ test.beforeEach(async ({ page }) => {
     return reply(request);
   });
   await useFakeEndpoint(page);
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(INTENT);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await openSample(page, { goto: false });
+  await agent(page).send(INTENT);
   await page.getByTestId('plan-card').getByRole('button', { name: 'Approve plan', exact: true }).click();
   await expect(turn(page).getByTestId('checkpoint')).toBeVisible();
   await expect(page.getByRole('treeitem', { name: /The Landing/ })).toContainText(/revised/i);
@@ -60,10 +56,18 @@ async function saveAsMacro(page: Page): Promise<void> {
 }
 
 async function openMacros(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page);
   await settings.getByRole('button', { name: 'Macros', exact: true }).click();
   await expect(settings.getByTestId('macros-panel')).toBeVisible();
+}
+
+/** Reloads and opens the sample from the projects screen, whose list can be slow to fill under a loaded run. */
+async function reopenSample(page: Page): Promise<void> {
+  await page.reload();
+  const projectRow = page.getByRole('listitem').filter({ hasText: 'Sample manuscript' });
+  await expect(projectRow).toBeVisible({ timeout: 20_000 });
+  await projectRow.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible({ timeout: 20_000 });
 }
 
 test('Save as macro is offered under the approved plan, and the macro it makes runs as that plan with another value', async ({ page }) => {
@@ -127,17 +131,14 @@ test('a macro can be edited and deleted, and the panel lists, edits and deletes'
   await settings.getByRole('button', { name: /^Delete/ }).click();
   await expect(settings.getByTestId('macro-row')).toHaveCount(0);
   await expect(settings.getByText('This project has no macros yet.')).toBeVisible();
-  const names = await traceNames(page);
-  expect(names.filter((name) => name === 'macro.save')).toHaveLength(2);
-  expect(names).toContain('macro.delete');
+  expect(await countOf(page, 'macro.save')).toBe(2);
+  expect(await traceNames(page)).toContain('macro.delete');
 });
 
 test('the agent is not told of a macro: no request after the save names one, lists a tool for one, or carries its text', async ({ page }) => {
   await saveAsMacro(page);
   const before = seen.length;
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await field.fill('How many scenes are there?');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send('How many scenes are there?');
   await expect.poll(() => seen.length).toBeGreaterThan(before);
   const after = seen.slice(before);
   for (const request of after) {
@@ -147,7 +148,7 @@ ${request.user}
 ${request.tool}`).not.toMatch(/macro|Revise a scene/i);
   }
   // Only the writer saved it.
-  const rows = await page.evaluate(() => (globalThis as unknown as { __caotang: { activity(): { command: string; issuedBy: string }[] } }).__caotang.activity().filter((row) => row.command.startsWith('macro.')));
+  const rows = (await trace(page)).filter((row) => row.command.startsWith('macro.'));
   expect(rows).toHaveLength(1);
   expect(rows.every((row) => row.issuedBy === 'user')).toBe(true);
 });
@@ -185,11 +186,7 @@ test('a macro the writer has not reviewed waits for the review, and approving it
       });
     }
   });
-  await page.reload();
-  const projectRow = page.getByRole('listitem').filter({ hasText: 'Sample manuscript' });
-  await expect(projectRow).toBeVisible({ timeout: 20_000 });
-  await projectRow.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible({ timeout: 20_000 });
+  await reopenSample(page);
   await openMacros(page);
 
   // Unreviewed: the panel says the agent cannot see it, and offers the review.
@@ -213,10 +210,7 @@ test('a macro the writer has not reviewed waits for the review, and approving it
   await expect(row.getByTestId('macro-review-open')).toHaveCount(0);
 
   // The approval survives a reload: it is kept, not derived again.
-  await page.reload();
-  await expect(projectRow).toBeVisible({ timeout: 20_000 });
-  await projectRow.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible({ timeout: 20_000 });
+  await reopenSample(page);
   await openMacros(page);
   await expect(row).toContainText('Approved. The agent can run this macro.');
 });
