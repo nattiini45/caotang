@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { openDeclarations } from './scene-declarations.js';
 import { binderRow, binderTitle, countOf, createProject, firstChapter, waitForSaved } from './support.js';
 
 /**
@@ -20,11 +21,6 @@ async function sceneWithDialogue(page: Page): Promise<void> {
   await page.getByRole('menu', { name: `Actions for ${chapter}` }).getByRole('menuitem', { name: 'New dialogue here' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Dialogue: Untitled dialogue' })).toBeVisible();
-}
-
-async function openDeclarations(page: Page): Promise<void> {
-  const meta = page.getByTestId('scene-meta');
-  if ((await meta.getAttribute('open')) === null) await meta.locator('summary').click();
 }
 
 test('a scene is linked to a dialogue container in the inspector, the list holds only dialogue containers, and the link clears and survives a reload', async ({ page }) => {

@@ -1,28 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, countOf, createProject, traceNames, waitForSaved, withoutIsolates } from './support.js';
+import { chapterWithScenes, openDeclarations } from './scene-declarations.js';
+import { binderTitle, countOf, traceNames, waitForSaved, withoutIsolates } from './support.js';
 
 /**
  * Threads on a scene (coherence.md §5.5): a writer declares that Scene A plants a thread and Scene B pays it off, edits and
  * removes it, and the scan names a payoff it did not read. Each change is one `coherence.setSceneMeta`.
  */
-
-async function twoScenes(page: Page): Promise<void> {
-  await createProject(page, 'Threads Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
-}
-
-async function openDeclarations(page: Page): Promise<void> {
-  const meta = page.getByTestId('scene-meta');
-  if ((await meta.getAttribute('open')) === null) await meta.locator('summary').click();
-}
 
 async function typeInto(page: Page, scene: string, text: string): Promise<void> {
   await binderTitle(page, scene).click();
@@ -32,7 +16,7 @@ async function typeInto(page: Page, scene: string, text: string): Promise<void> 
 }
 
 test('a thread is declared, edited and removed in the inspector, and the scan names a payoff it did not read', async ({ page }) => {
-  await twoScenes(page);
+  await chapterWithScenes(page, 'Threads Book');
   await typeInto(page, 'Scene A', 'A lamp stood on the sill.');
 
   await binderTitle(page, 'Scene A').click();

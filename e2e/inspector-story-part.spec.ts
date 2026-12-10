@@ -1,16 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
+import { openDeclarations } from './scene-declarations.js';
 import { binderRow, binderTitle, createProject, traceNames, waitForSaved, writerText } from './support.js';
 
 /**
  * Negative days and story parts in the Inspector (coherence.md §5.2.2, §8; timeline.md §2.2–§2.3): the day field takes a minus
  * sign and reads it back as "Day −14", a folder declares a part that covers its scenes, and a scene's own part wins.
  */
-/** Opens the scene declarations, which keep their own open state across a selection change. */
-async function openDeclarations(page: Page): Promise<void> {
-  const details = page.getByTestId('scene-meta');
-  if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await details.locator('summary').click();
-}
 
 test('a scene takes a day before day 0, and a folder’s epilogue covers its scene until the scene declares its own part', async ({ page }) => {
   await createProject(page, 'Parts Book');

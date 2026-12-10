@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { declaredAndScanned } from './scene-declarations.js';
 import { binderRow, binderTitle, createProject, traceNames, waitForSaved } from './support.js';
 
 /**
@@ -18,48 +19,6 @@ async function openCoherenceSettings(page: Page): Promise<ReturnType<Page['getBy
   await settings.getByRole('button', { name: 'Coherence' }).click();
   await expect(settings.getByRole('heading', { name: 'Coherence' })).toBeVisible();
   return settings;
-}
-
-/** A chapter with two scenes, built from the binder the way a writer would. */
-async function chapterWithScenes(page: Page, name: string): Promise<void> {
-  await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-    await field.fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
-}
-
-/** Two declared scenes, scanned: the same declarations the findings tab's own spec uses, so the scan yields two findings. */
-async function declaredAndScanned(page: Page, name: string): Promise<void> {
-  await chapterWithScenes(page, name);
-  const surface = page.getByRole('textbox', { name: 'Document text' });
-  await binderTitle(page, 'Scene A').click();
-  await page.getByTestId('scene-meta').locator('summary').click();
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('5');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await surface.click();
-  await page.keyboard.type('The ferry was late, as always.');
-  await waitForSaved(page);
-
-  await binderTitle(page, 'Scene B').click();
-  await page.getByTestId('scene-meta').locator('summary').click();
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('1');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await page.getByRole('combobox', { name: 'Add a scene this follows' }).selectOption({ label: 'Scene A' });
-  await expect(page.getByRole('list', { name: 'Follows these scenes' })).toContainText('Scene A');
-  await expect.poll(() => traceNames(page)).toContain('coherence.setSceneMeta');
-  await surface.click();
-  await page.keyboard.type('The lamp went out before the ferry came in.');
-  await waitForSaved(page);
-
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
-  await expect(page.getByTestId('findings-open')).toHaveText('2 open');
 }
 
 /**

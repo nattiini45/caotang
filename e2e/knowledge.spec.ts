@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { openDeclarations } from './scene-declarations.js';
 import { binderRow, binderTitle, countOf, createProject, traceNames, waitForSaved, withoutIsolates } from './support.js';
 
 /**
@@ -20,11 +21,6 @@ async function twoScenes(page: Page): Promise<void> {
     await page.getByRole('textbox', { name: 'Document text' }).fill(`${scene}: Anna crossed the yard.`);
     await waitForSaved(page);
   }
-}
-
-async function openDeclarations(page: Page): Promise<void> {
-  const meta = page.getByTestId('scene-meta');
-  if ((await meta.getAttribute('open')) === null) await meta.locator('summary').click();
 }
 
 async function declare(page: Page, scene: string, row: 'Learns' | 'Knows'): Promise<void> {

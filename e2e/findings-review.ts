@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type * as ProvidersModule from '../apps/desktop/src/app/providers.js';
 import type { ChatMessage } from '../packages/gateway/src/index.js';
 import { fakeEndpoint, useFakeEndpoint as configureFakeEndpoint } from './endpoint.js';
-import { createProject, firstChapter, waitForSaved } from './support.js';
+import { createProject, firstChapter, newScene } from './support.js';
 
 export interface ReviewWindow {
   reviewCalls: number;
@@ -14,13 +14,7 @@ export async function planHeldReview(page: Page): Promise<void> {
   await configureFakeEndpoint(page);
   await createProject(page, 'Review Book');
   await firstChapter(page);
-  for (const title of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-    await page.keyboard.press('Enter');
-    await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry arrived.');
-    await waitForSaved(page);
-  }
+  for (const title of ['Scene A', 'Scene B']) await newScene(page, title, { text: 'The ferry arrived.' });
   await page.evaluate(async () => {
     const path = '/src/app/providers.ts';
     const { ProviderService } = await import(path) as typeof ProvidersModule;
