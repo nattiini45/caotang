@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeRequest } from './endpoint.js';
-import { chooseInterfaceLanguage, createProject, projectTrace } from './support.js';
+import { chooseInterfaceLanguage, closeSettings, createProject, openSample, openSettings, projectTrace } from './support.js';
 
 test('the plan previews a private model hook before approval and sends it only at execution', async ({ page }, info) => {
   const check = 'Check the note for a change of viewpoint.';
@@ -17,11 +18,8 @@ test('the plan previews a private model hook before approval and sends it only a
     return '{"decision":"allow","reason":""}';
   });
   await useFakeEndpoint(page);
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="hooks"]').click();
+  await openSample(page, { goto: false });
+  const settings = await openSettings(page, { via: 'testid', tab: 'hooks' });
   await settings.getByRole('button', { name: 'Add model hook', exact: true }).click();
   const form = settings.getByRole('form', { name: 'New model hook' });
   await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Check viewpoint');
@@ -35,12 +33,9 @@ test('the plan previews a private model hook before approval and sends it only a
   await save.click();
   await expect(settings.getByRole('strong').filter({ hasText: 'Check viewpoint' })).toBeVisible();
   expect(observed).toEqual([]);
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSettings(settings);
 
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill('Add the two requested notes.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send('Add the two requested notes.');
   const card = page.getByTestId('plan-card');
   await expect(card.getByRole('list', { name: 'Model hook prompt estimates' })).toHaveCount(2);
   const first = card.getByRole('list', { name: 'Model hook prompt estimates' }).first();
@@ -61,9 +56,7 @@ test('the plan previews a private model hook before approval and sends it only a
 test('German model hook settings can be saved with the keyboard and survive reload', async ({ page }, info) => {
   await page.goto('/');
   await createProject(page, 'Hook rehearsal');
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
+  const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'de');
   await settings.locator('[data-section="hooks"]').click();
   await expect(settings.getByText(/Aktive Modell-Hooks senden Ihre Prüfanweisungen/)).toBeVisible();
@@ -100,9 +93,7 @@ test('a model hook rewrite needs a fresh approval in Auto mode', async ({ page }
   await useFakeEndpoint(page);
   await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
   await expect(page.locator('.agent-report-text').filter({ hasText: 'continuity finding' })).toBeVisible();
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="hooks"]').click();
+  const settings = await openSettings(page, { via: 'testid', tab: 'hooks' });
   await settings.getByRole('button', { name: 'Add model hook' }).click();
   const form = settings.getByRole('form', { name: 'New model hook' });
   await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Tide direction');
@@ -112,10 +103,9 @@ test('a model hook rewrite needs a fresh approval in Auto mode', async ({ page }
   await form.getByRole('checkbox', { name: 'Let this hook propose replacement text' }).check();
   await form.getByRole('button', { name: 'Save model hook' }).click();
   await expect(settings.getByRole('status', { name: '' }).filter({ hasText: 'Saved the model hook.' })).toBeVisible();
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSettings(settings);
   await page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Auto' }).check();
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Add the requested tide note.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send('Add the requested tide note.');
   const card = page.getByTestId('plan-card');
   const diff = card.getByRole('figure', { name: 'Model hook rewrite' });
   await expect(diff.getByText('Tide direction')).toBeVisible();
@@ -146,9 +136,7 @@ test('a turn-end model hook can request a follow-up without receiving the conver
   await useFakeEndpoint(page);
   await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
   await expect(page.locator('.agent-report-text').filter({ hasText: 'continuity finding' })).toBeVisible();
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="hooks"]').click();
+  const settings = await openSettings(page, { via: 'testid', tab: 'hooks' });
   await settings.getByRole('button', { name: 'Add model hook' }).click();
   const form = settings.getByRole('form', { name: 'New model hook' });
   await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Follow-up check');
@@ -161,9 +149,8 @@ test('a turn-end model hook can request a follow-up without receiving the conver
   await form.getByRole('button', { name: 'Save model hook' }).click();
   await expect(settings.getByRole('status').filter({ hasText: 'Saved the model hook.' })).toBeVisible();
   expect(received).toEqual([]);
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Intent' }).fill(privateIntent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await closeSettings(settings);
+  await agent(page).send(privateIntent);
   await expect(page.locator('.agent-report-text').filter({ hasText: /^Follow-up: the scene takes place by the coast\.$/ })).toBeVisible();
   expect(received).toHaveLength(2);
   expect(received.every((request) => !request.includes(privateIntent) && !request.includes('lighthouse') && request.includes('replied'))).toBe(true);
