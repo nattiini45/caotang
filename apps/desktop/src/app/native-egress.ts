@@ -18,12 +18,11 @@ import type { FetchLike, NativeEgressTarget, ProfileView } from '@caotang/gatewa
 import type { McpSettings } from '@caotang/mcp-client';
 
 import type { EgressError, EgressReply, NativeEgressBridge } from '../../../desktop-shell/src/egress-contract.cjs';
+import { desktopAt } from './desktop-bridge.js';
 
 /** The bridge, when this page is running in the desktop shell. */
 function bridge(): NativeEgressBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const desktop = window.caotangDesktop;
-  return desktop !== undefined && desktop.version >= 4 ? desktop.net : undefined;
+  return desktopAt(4)?.net;
 }
 
 /** Whether provider and MCP calls are made by the main process here. The interface says so where it matters. */

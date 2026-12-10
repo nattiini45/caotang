@@ -9,24 +9,21 @@
  */
 import { t } from '@lingui/core/macro';
 
+import { desktopAt } from './desktop-bridge.js';
 import type { NativeCommand, NativeDesktop, NativeLabels, NativeOsBridge, NativeRefusal, NativeShellState, NativeWindowState } from '../../../desktop-shell/src/os-contract.cjs';
 
 /** The `os` namespace, or `undefined` on the web build and in any shell older than version 3. */
 export function osBridge(): NativeOsBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const bridge = window.caotangDesktop;
-  return bridge !== undefined && bridge.version >= 3 ? bridge.os : undefined;
+  return desktopAt(3)?.os;
 }
 
 /** The account calls, only in a shell of version 8 or later (desktop.md §Account connector). */
 export function accountBridge(): Pick<NativeOsBridge, 'accountProjects' | 'onAccountProjects' | 'openAccount'> | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const bridge = window.caotangDesktop;
-  return bridge !== undefined && bridge.version >= 8 ? bridge.os : undefined;
+  return desktopAt(8)?.os;
 }
 
 export function canSetCloseToTray(): boolean {
-  return typeof window !== 'undefined' && (window.caotangDesktop?.version ?? 0) >= 7;
+  return desktopAt(7) !== undefined;
 }
 
 /** The commands the shell has sent since this page started: a native menu item, a link, or a folder the system handed over. */

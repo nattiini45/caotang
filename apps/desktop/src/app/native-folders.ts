@@ -2,14 +2,13 @@ import { t } from '@lingui/core/macro';
 
 import type { FolderReply, NativeFolder, NativeFolderBridge, NativeFolderChange } from '../../../desktop-shell/src/folder-contract.cjs';
 
+import { desktopAt } from './desktop-bridge.js';
 import type { DirectoryHandleLike, FileHandleLike, HandleLike } from './fs-access.js';
 
 const nativeIds = new WeakMap<DirectoryHandleLike, string>();
 
-/** Version 2 added the folder calls and version 3 the `os` ones, so a folder call needs 2 or later and this stays true. */
 function bridge(): NativeFolderBridge | undefined {
-  const desktop = typeof window === 'undefined' ? undefined : window.caotangDesktop;
-  return desktop !== undefined && desktop.version >= 4 ? desktop.folders : undefined;
+  return desktopAt(4)?.folders;
 }
 
 export function nativeFoldersAvailable(): boolean {
