@@ -6,6 +6,7 @@
 import type { ApplyContext } from '@caotang/bus';
 import { createAssetStaging, type RetryableAssetStaging } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
+import { refusalOf } from '@caotang/bus/testing';
 
 import {
   EXTERNAL_IMAGE_BYTES_CAP,
@@ -420,10 +421,9 @@ describe('mcp.invoke with pictures', () => {
     const { staging, staged } = countingStaging();
     const { stager } = stagerOver(staging);
     const { outcome, reports } = run(client, loaded, params, stager);
-    const result = await outcome;
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error).toMatchObject({ code: 'limit-exceeded', target: 'lore_lookup' });
-    expect(result.error.message).toContain('4-image cap');
+    const result = refusalOf(await outcome);
+    expect(result).toMatchObject({ code: 'limit-exceeded', target: 'lore_lookup' });
+    expect(result.message).toContain('4-image cap');
     expect(staged()).toBe(0);
     expect(reports).toEqual([{ affected: [], summary: 'called Story Bible › lore_lookup (external) — a picture in the result was refused, so it was not returned' }]);
   });
@@ -432,9 +432,8 @@ describe('mcp.invoke with pictures', () => {
     const { client, loaded, params } = await prepared(scriptReturning([{ type: 'text', text: 'x'.repeat(4_000) }, imageBlock(png())]));
     const { staging } = countingStaging();
     const { stager } = stagerOver(staging);
-    const result = await run(client, loaded, params, stager, 100).outcome;
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.code).toBe('limit-exceeded');
+    const result = refusalOf(await run(client, loaded, params, stager, 100).outcome);
+    expect(result.code).toBe('limit-exceeded');
     expect(stager.heldIds()).toEqual([]);
   });
 
@@ -473,10 +472,9 @@ describe('mcp.invoke with pictures', () => {
     const { staging } = countingStaging();
     const { stager } = stagerOver(staging);
     const { outcome, reports } = run(client, loaded, params, stager);
-    const result = await outcome;
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.code).toBe('not-found');
-    expect(result.error.message).toContain('The tool was not called');
+    const result = refusalOf(await outcome);
+    expect(result.code).toBe('not-found');
+    expect(result.message).toContain('The tool was not called');
     expect(calls).toEqual([]);
     expect(reports).toEqual([{ affected: [], summary: 'refused Story Bible › lore_lookup (external): a staged picture could not be sent' }]);
   });

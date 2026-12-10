@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { checkMachine } from '@caotang/machine/testing';
 import { healthMachine, type ConnectionHealth, type HealthEvent } from '../src/health.js';
-import { createLoadedTools, createMcpClient, createMcpTransport, createMockWire, prepareInvoke, prepareReadResource, unreachableText, WireError, type McpWire } from '../src/index.js';
+import { createLoadedTools, createMcpClient, createMcpTransport, createMockWire, prepareInvoke, prepareReadResource, unreachableText, WireError } from '../src/index.js';
+import type { LoadedTools, McpClient, McpClientOptions, McpServerConfig, McpWire } from '../src/index.js';
 import { serverFor } from './support.js';
 
 const KEY = 's_AAAAAAAAAA';
@@ -22,6 +23,26 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/** A client over one server, the Story Bible unless another is given, whose connections the factory makes. */
+function wireClient(wire: NonNullable<McpClientOptions['wire']>, options: Partial<McpClientOptions> & { readonly server?: McpServerConfig } = {}): McpClient {
+  const { server = serverFor(KEY), ...rest } = options;
+  return createMcpClient({ settings: { enabled: true, servers: [server] }, wire, ...rest });
+}
+
+/** A mock wire with no tools whose listing is `listTools`. */
+function listingWire(listTools: McpWire['listTools']): McpWire {
+  return { ...createMockWire({ listTools: [], respond: () => ({ content: [] }) }), listTools };
+}
+
+/** Both commands are refused as unreachable before a tool or a resource is looked up. */
+function expectUnreachable(client: McpClient, loaded: LoadedTools): void {
+  const refused = { ok: false, error: { code: 'io-error', message: unreachableText('Story Bible') } };
+  expect([
+    prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'known_tool', args: {} }),
+    prepareReadResource({ client }, { serverKey: KEY, uri: 'test://known-resource', pickedBy: 'writer' }),
+  ]).toMatchObject([refused, refused]);
+}
+
 describe('MCP connection health', () => {
   it('agrees with every table row and refuses stale completions and approvals', () => {
     expect(checkMachine(healthMachine, { states, events })).toEqual([]);
@@ -32,10 +53,7 @@ describe('MCP connection health', () => {
   });
 
   it.each(['network', 'cors', 'timeout', 'abort', 'auth', 'http', 'protocol', 'result', 'revision', 'not-found', 'input-required'] as const)('names a %s listing failure without parsing its detail', async (reason) => {
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      wire: () => ({ ...createMockWire({ listTools: [], respond: () => ({ content: [] }) }), listTools: async () => { throw new WireError(reason, 'Failure.'); } }),
-    });
+    const client = wireClient(() => listingWire(async () => { throw new WireError(reason, 'Failure.'); }));
     expect(await client.connect(KEY)).toMatchObject({ state: 'failed', reason });
     expect(client.healthOf(KEY)).not.toHaveProperty('kind');
     await client.disconnect(KEY);
@@ -48,14 +66,14 @@ describe('MCP connection health', () => {
     const token = deferred<string>();
     let reads = 0;
     let listings = 0;
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY, 'Private', { auth: { kind: 'bearer', tokenRef: 'ref' } })] },
+    const wire = () => listingWire(async () => {
+      listings += 1;
+      if (listings === 1) throw new WireError('auth', 'Rejected.', 401);
+      return [];
+    });
+    const client = wireClient(wire, {
+      server: serverFor(KEY, 'Private', { auth: { kind: 'bearer', tokenRef: 'ref' } }),
       resolveBearer: () => { reads += 1; return token.promise; },
-      wire: () => ({ ...createMockWire({ listTools: [], respond: () => ({ content: [] }) }), listTools: async () => {
-        listings += 1;
-        if (listings === 1) throw new WireError('auth', 'Rejected.', 401);
-        return [];
-      } }),
     });
     const transitions: string[] = [];
     client.onHealthChange((health) => { transitions.push(health.state); });
@@ -75,10 +93,7 @@ describe('MCP connection health', () => {
   });
 
   it('does not tell a caller that a failed server is merely configured', async () => {
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      wire: () => { throw new WireError('network', 'Unavailable.'); },
-    });
+    const client = wireClient(() => { throw new WireError('network', 'Unavailable.'); });
     await client.connect(KEY);
     await expect(createMcpTransport(client).callTool(KEY, 'missing', {})).rejects.toMatchObject({
       error: { message: "server 'Story Bible' unreachable. Check the URL in Settings › MCP & tools, or drop this step" },
@@ -87,15 +102,12 @@ describe('MCP connection health', () => {
   });
 
   it.each(['network', 'auth', 'cors'] as const)('reports a %s connection failure before looking up a previously listed tool or resource', async (reason) => {
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      wire: () => createMockWire({
-        listTools: [{ name: 'known_tool', inputSchema: { type: 'object' } }],
-        resources: [{ uri: 'test://known-resource', name: 'Known resource' }],
-        readResource: () => [], respond: () => ({ content: [] }),
-        fail: (phase) => { if (phase === 'call') throw new WireError(reason, 'Unavailable.'); },
-      }),
-    });
+    const client = wireClient(() => createMockWire({
+      listTools: [{ name: 'known_tool', inputSchema: { type: 'object' } }],
+      resources: [{ uri: 'test://known-resource', name: 'Known resource' }],
+      readResource: () => [], respond: () => ({ content: [] }),
+      fail: (phase) => { if (phase === 'call') throw new WireError(reason, 'Unavailable.'); },
+    }));
     await client.connect(KEY);
     await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '');
     expect(client.listResources(KEY)).toHaveLength(1);
@@ -104,27 +116,15 @@ describe('MCP connection health', () => {
     const loaded = createLoadedTools();
     loaded.beginTurn('turn-1');
     loaded.load([`mcp__${KEY}__known_tool`]);
-    const refused = { ok: false, error: { code: 'io-error', message: unreachableText('Story Bible') } };
-    expect([
-      prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'known_tool', args: {} }),
-      prepareReadResource({ client }, { serverKey: KEY, uri: 'test://known-resource', pickedBy: 'writer' }),
-    ]).toMatchObject([refused, refused]);
+    expectUnreachable(client, loaded);
     await client.close();
   });
 
   it('reports an unfinished connection before looking up tools or resources', async () => {
     const listing = deferred<Awaited<ReturnType<McpWire['listTools']>>>();
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      wire: () => ({ ...createMockWire({ listTools: [], respond: () => ({ content: [] }) }), listTools: () => listing.promise }),
-    });
+    const client = wireClient(() => listingWire(() => listing.promise));
     const pending = client.connect(KEY);
-    const loaded = createLoadedTools();
-    const refused = { ok: false, error: { code: 'io-error', message: unreachableText('Story Bible') } };
-    expect([
-      prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'known_tool', args: {} }),
-      prepareReadResource({ client }, { serverKey: KEY, uri: 'test://known-resource', pickedBy: 'writer' }),
-    ]).toMatchObject([refused, refused]);
+    expectUnreachable(client, createLoadedTools());
     listing.resolve([]);
     await pending;
     await client.close();
@@ -132,10 +132,7 @@ describe('MCP connection health', () => {
 
   it.each(['disconnect', 'disable', 'master', 'remove'] as const)('ignores a late listing after %s', async (action) => {
     const listing = deferred<Awaited<ReturnType<McpWire['listTools']>>>();
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      wire: () => ({ ...createMockWire({ listTools: [], respond: () => ({ content: [] }) }), listTools: () => listing.promise }),
-    });
+    const client = wireClient(() => listingWire(() => listing.promise));
     const pending = client.connect(KEY);
     expect(client.healthOf(KEY)?.state).toBe('connecting');
     if (action === 'disconnect') await client.disconnect(KEY);
@@ -153,13 +150,10 @@ describe('MCP connection health', () => {
   it('joins a connect requested by a health observer without starting another listing', async () => {
     const listing = deferred<Awaited<ReturnType<McpWire['listTools']>>>();
     let calls = 0;
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      wire: () => ({ ...createMockWire({ listTools: [], respond: () => ({ content: [] }) }), listTools: () => {
-        calls += 1;
-        return listing.promise;
-      } }),
-    });
+    const client = wireClient(() => listingWire(() => {
+      calls += 1;
+      return listing.promise;
+    }));
     let joined: Promise<unknown> | undefined;
     client.onHealthChange((health) => { if (health.state === 'connecting') joined = client.connect(KEY); });
     const connected = client.connect(KEY);
@@ -171,10 +165,7 @@ describe('MCP connection health', () => {
 
   it('does not contact a server disconnected by a connecting-state observer', async () => {
     let calls = 0;
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      wire: () => { calls += 1; return createMockWire({ listTools: [], respond: () => ({ content: [] }) }); },
-    });
+    const client = wireClient(() => { calls += 1; return createMockWire({ listTools: [], respond: () => ({ content: [] }) }); });
     client.onHealthChange((health) => { if (health.state === 'connecting') void client.disconnect(KEY); });
     expect(await client.connect(KEY)).toMatchObject({ state: 'configured' });
     expect(calls).toBe(0);

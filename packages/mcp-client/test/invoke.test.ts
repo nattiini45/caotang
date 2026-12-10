@@ -17,6 +17,7 @@ import {
   executeAsync,
 } from '@caotang/bus';
 import { afterEach, describe, expect, it } from 'vitest';
+import { refusalOf } from '@caotang/bus/testing';
 
 import {
   EXTERNAL_RESULT_TOKEN_CAP,
@@ -114,57 +115,50 @@ function commandFor(params: Record<string, unknown>): Command {
 describe('validate: the refusals, in the order they are checked', () => {
   it('refuses a key that names no server', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = prepareInvoke({ client, loaded: loadedWith() }, { serverKey: 's_ZZZZZZZZZZ', toolName: 'lore_lookup', args: {} });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error).toMatchObject({ code: 'not-found', message: "no MCP server with key 's_ZZZZZZZZZZ' is configured" });
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: 's_ZZZZZZZZZZ', toolName: 'lore_lookup', args: {} }));
+    expect(result).toMatchObject({ code: 'not-found', message: "no MCP server with key 's_ZZZZZZZZZZ' is configured" });
   });
 
   it('names an unreachable server with the §6 text, before anything else is checked', async () => {
     const { client } = await openClient({ connect: [] });
-    const result = prepareInvoke({ client, loaded: loadedWith() }, { serverKey: SHELF_KEY, toolName: 'shelf_search', args: { q: 'x' } });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.code).toBe('io-error');
-    expect(result.error.message).toBe(unreachableText('Research Shelf'));
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: SHELF_KEY, toolName: 'shelf_search', args: { q: 'x' } }));
+    expect(result.code).toBe('io-error');
+    expect(result.message).toBe(unreachableText('Research Shelf'));
   });
 
   it('refuses a tool the server does not list, and names the corrective search', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'no_such_tool', args: {} });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toBe("'no_such_tool' is not listed on server 'Story Bible'");
-    expect(result.error.correctiveHint).toContain('tool.search');
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'no_such_tool', args: {} }));
+    expect(result.message).toBe("'no_such_tool' is not listed on server 'Story Bible'");
+    expect(result.correctiveHint).toContain('tool.search');
   });
 
   it('refuses a disabled tool and asks for it to be enabled', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
     await client.setToolEnabled(STORY_KEY, 'lore_update', false);
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_update'));
-    const result = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 'a', text: 'b' } });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toBe("'lore_update' is disabled on server 'Story Bible'");
+    const result = refusalOf(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 'a', text: 'b' } }));
+    expect(result.message).toBe("'lore_update' is disabled on server 'Story Bible'");
   });
 
   it('refuses a tool that was not loaded this turn, with the §5 sentence', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toBe(`${qualified(STORY_KEY, 'lore_lookup')} is not loaded this turn — call tool.search first`);
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
+    expect(result.message).toBe(`${qualified(STORY_KEY, 'lore_lookup')} is not loaded this turn — call tool.search first`);
   });
 
   it('refuses a tool whose pin is not verified, with the §6 pin text', async () => {
     const { client } = await openClient({ approve: [] });
-    const result = prepareInvoke({ client, loaded: loadedWith(qualified(STORY_KEY, 'lore_lookup')) }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.code).toBe('permission-denied');
-    expect(result.error.message).toBe(PIN_MISMATCH_TEXT);
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith(qualified(STORY_KEY, 'lore_lookup')) }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
+    expect(result.code).toBe('permission-denied');
+    expect(result.message).toBe(PIN_MISMATCH_TEXT);
   });
 
   it('refuses expectedPins that the current pin does not match, and accepts the one it does', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
-    const refused = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' }, expectedPins: ['0'.repeat(64)] });
-    if (refused.ok) throw new Error('expected a refusal');
-    expect(refused.error.message).toBe(PIN_MISMATCH_TEXT);
+    const refused = refusalOf(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' }, expectedPins: ['0'.repeat(64)] }));
+    expect(refused.message).toBe(PIN_MISMATCH_TEXT);
     const current = client.describe(STORY_KEY, 'lore_lookup')?.candidateHash ?? '';
     expect(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' }, expectedPins: [current] }).ok).toBe(true);
   });
@@ -172,11 +166,10 @@ describe('validate: the refusals, in the order they are checked', () => {
   it('lists every schema violation at its JSON path, ordered by path', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_update'));
-    const result = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 3 } });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.code).toBe('invalid-params');
-    expect(result.error.message).toBe("arguments do not match the tool's input schema: /entry must be string; /text is required");
-    expect(result.error.details).toEqual({
+    const result = refusalOf(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 3 } }));
+    expect(result.code).toBe('invalid-params');
+    expect(result.message).toBe("arguments do not match the tool's input schema: /entry must be string; /text is required");
+    expect(result.details).toEqual({
       failures: [
         { target: '/entry', code: 'invalid-params', message: '/entry must be string' },
         { target: '/text', code: 'invalid-params', message: '/text is required' },
@@ -186,17 +179,15 @@ describe('validate: the refusals, in the order they are checked', () => {
 
   it('refuses a parameter the command does not list, and names the accepted set', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: {}, token: 'x' });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toBe('"token" is not a parameter of mcp.invoke');
-    expect(result.error.correctiveHint).toBe('accepted parameters: serverKey, toolName, args, expectedPins');
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: {}, token: 'x' }));
+    expect(result.message).toBe('"token" is not a parameter of mcp.invoke');
+    expect(result.correctiveHint).toBe('accepted parameters: serverKey, toolName, args, expectedPins');
   });
 
   it('refuses args that are not an object', async () => {
     const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: ['x'] });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toBe('"args" is required and must be an object of the tool\'s arguments');
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: ['x'] }));
+    expect(result.message).toBe('"args" is required and must be an object of the tool\'s arguments');
   });
 
   it("refuses a schema the checker cannot read, and says it is the server's schema", async () => {
@@ -205,9 +196,8 @@ describe('validate: the refusals, in the order they are checked', () => {
       [SHELF_KEY]: echoScript([]),
     };
     const { client } = await openClient({ scripts, approve: [STORY_KEY] });
-    const result = prepareInvoke({ client, loaded: loadedWith(qualified(STORY_KEY, 'odd')) }, { serverKey: STORY_KEY, toolName: 'odd', args: {} });
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toBe("the tool's input schema uses unevaluatedProperties, which Caotang cannot check, so the call is refused");
+    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith(qualified(STORY_KEY, 'odd')) }, { serverKey: STORY_KEY, toolName: 'odd', args: {} }));
+    expect(result.message).toBe("the tool's input schema uses unevaluatedProperties, which Caotang cannot check, so the call is refused");
   });
 });
 
@@ -416,9 +406,8 @@ describe('apply: the outcomes, and their activity rows', () => {
     await client.refresh(STORY_KEY);
 
     const { context, reports } = capture();
-    const outcome = await applyMcpInvoke(depsOf(client, loaded), params, context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('permission-denied');
+    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), params, context));
+    expect(outcome.code).toBe('permission-denied');
     expect(calls).toEqual([]);
     expect(reports).toEqual([{ affected: [], summary: `refused Story Bible › lore_lookup (external): ${PIN_MISMATCH_TEXT}` }]);
   });
@@ -446,9 +435,8 @@ describe('apply: a call is checked against what the person was shown, not only a
     expect(client.describe(STORY_KEY, 'lore_lookup')?.effectiveRisk).toBe('write-confirm');
 
     const { context, reports } = capture();
-    const outcome = await applyMcpInvoke(depsOf(client, loaded), prepared.value, context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error).toMatchObject({ code: 'permission-denied', message: PIN_MISMATCH_TEXT });
+    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), prepared.value, context));
+    expect(outcome).toMatchObject({ code: 'permission-denied', message: PIN_MISMATCH_TEXT });
     expect(calls).toEqual([]);
     expect(reports).toEqual([{ affected: [], summary: `refused Story Bible › lore_lookup (external): ${PIN_MISMATCH_TEXT}` }]);
   });
@@ -474,9 +462,8 @@ describe('apply: a call is checked against what the person was shown, not only a
     expect(client.describe(STORY_KEY, 'lore_lookup')?.candidateHash).not.toBe(prepared.value.hash);
 
     const { context } = capture();
-    const outcome = await applyMcpInvoke(depsOf(client, loaded), prepared.value, context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('permission-denied');
+    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), prepared.value, context));
+    expect(outcome.code).toBe('permission-denied');
     expect(calls).toEqual([]);
   });
 });
@@ -615,10 +602,9 @@ describe('apply: the listing is read again, and an answer over the cap is refuse
     expect(client.describe(STORY_KEY, 'lore_lookup')?.pinState).toBe('verified');
 
     const { context, reports } = capture();
-    const outcome = await applyMcpInvoke(depsOf(client, loaded), params, context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('permission-denied');
-    expect(outcome.error.message).toBe(PIN_MISMATCH_TEXT);
+    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), params, context));
+    expect(outcome.code).toBe('permission-denied');
+    expect(outcome.message).toBe(PIN_MISMATCH_TEXT);
     expect(calls).toEqual([]);
     expect(client.healthOf(STORY_KEY)).toMatchObject({ state: 'connected', pendingReview: true });
     expect(reports).toEqual([{ affected: [], summary: `refused Story Bible › lore_lookup (external): ${PIN_MISMATCH_TEXT}` }]);

@@ -8,6 +8,7 @@
 
 import type { ApplyContext } from '@caotang/bus';
 import { afterEach, describe, expect, it } from 'vitest';
+import { refusalOf } from '@caotang/bus/testing';
 
 import {
   applyMcpInvoke,
@@ -109,32 +110,29 @@ describe('mcp.invoke holds a non-error answer to the output schema its tool decl
   it('refuses a mismatch as a postcondition, listing every path and saying the tool already ran', async () => {
     const { deps, params } = await served(PAGES, { content: IN_PROSE, structuredContent: { pages: ['a', 7], total: -1, extra: true } });
     const reports: Parameters<ApplyContext['report']>[0][] = [];
-    const outcome = await applyMcpInvoke(deps, params, { report: (entry) => reports.push(entry) });
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('postcondition');
-    expect(outcome.error.target).toBe('lore_lookup');
-    expect(outcome.error.message).toContain('/pages/1 must be string');
-    expect(outcome.error.message).toContain('/total must be >= 0');
-    expect(outcome.error.message).toContain('/extra is not allowed');
-    expect(outcome.error.message).toContain('The tool ran on the server, so any effect it had is already in place');
+    const outcome = refusalOf(await applyMcpInvoke(deps, params, { report: (entry) => reports.push(entry) }));
+    expect(outcome.code).toBe('postcondition');
+    expect(outcome.target).toBe('lore_lookup');
+    expect(outcome.message).toContain('/pages/1 must be string');
+    expect(outcome.message).toContain('/total must be >= 0');
+    expect(outcome.message).toContain('/extra is not allowed');
+    expect(outcome.message).toContain('The tool ran on the server, so any effect it had is already in place');
     expect(JSON.stringify(outcome)).not.toContain('Two pages match.');
     expect(reports).toEqual([{ affected: [], summary: 'called Story Bible › lore_lookup (external) — the structured result did not match its output schema' }]);
   });
 
   it('names the structured content itself when the root is the wrong type', async () => {
     const { deps, params } = await served(PAGES, { content: IN_PROSE, structuredContent: 'two pages' });
-    const outcome = await applyMcpInvoke(deps, params, report());
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.message).toContain('the structured content must be object');
+    const outcome = refusalOf(await applyMcpInvoke(deps, params, report()));
+    expect(outcome.message).toContain('the structured content must be object');
   });
 
   it('refuses an answer with no structured content when the tool declared a schema, and says the tool ran', async () => {
     const { deps, params } = await served(PAGES, { content: IN_PROSE });
-    const outcome = await applyMcpInvoke(deps, params, report());
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('postcondition');
-    expect(outcome.error.message).toContain('declared an output schema but returned no structured content');
-    expect(outcome.error.message).toContain('already in place');
+    const outcome = refusalOf(await applyMcpInvoke(deps, params, report()));
+    expect(outcome.code).toBe('postcondition');
+    expect(outcome.message).toContain('declared an output schema but returned no structured content');
+    expect(outcome.message).toContain('already in place');
   });
 
   it('does not check an answer from a tool that declared no schema, whatever it carries', async () => {
@@ -165,10 +163,9 @@ describe('mcp.invoke holds a non-error answer to the output schema its tool decl
 
   it('refuses an output schema it cannot check, by the keyword, rather than passing the answer on unchecked', async () => {
     const { deps, params } = await served({ type: 'object', unevaluatedProperties: false }, { content: IN_PROSE, structuredContent: {} });
-    const outcome = await applyMcpInvoke(deps, params, report());
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.message).toContain('its output schema uses unevaluatedProperties, which Caotang cannot check');
-    expect(outcome.error.message).toContain('already in place');
+    const outcome = refusalOf(await applyMcpInvoke(deps, params, report()));
+    expect(outcome.message).toContain('its output schema uses unevaluatedProperties, which Caotang cannot check');
+    expect(outcome.message).toContain('already in place');
   });
 
   it('counts structured content toward the 8,000-token cap, and refuses an answer whose blocks alone would fit', async () => {
@@ -237,11 +234,10 @@ describe('over the SDK’s own wire', () => {
 
   it('refuses a mismatch with mcp.invoke’s own sentence, not the SDK’s, so the writer is told the tool ran', async () => {
     const { deps, params } = await wired({ pages: 'Mara', total: 1 });
-    const outcome = await applyMcpInvoke(deps, params, report());
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('postcondition');
-    expect(outcome.error.message).toContain('/pages must be array');
-    expect(outcome.error.message).toContain('already in place');
-    expect(outcome.error.message).not.toContain('Structured content does not match');
+    const outcome = refusalOf(await applyMcpInvoke(deps, params, report()));
+    expect(outcome.code).toBe('postcondition');
+    expect(outcome.message).toContain('/pages must be array');
+    expect(outcome.message).toContain('already in place');
+    expect(outcome.message).not.toContain('Structured content does not match');
   });
 });

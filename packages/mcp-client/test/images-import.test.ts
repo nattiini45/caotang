@@ -31,6 +31,7 @@ import {
   type RetryableAssetStaging,
 } from '@caotang/store';
 import { afterEach, describe, expect, it } from 'vitest';
+import { refusalOf } from '@caotang/bus/testing';
 
 import {
   STAGED_IMAGE_LIFETIME_MS,
@@ -220,9 +221,8 @@ describe('an external tool returns a picture', () => {
     expect(h.staging.take(stagingId)).toBeUndefined();
     expect(h.writes).toEqual([]);
     expect(h.state.manifest.assets ?? []).toEqual([]);
-    const late = await h.run({ stagingId });
-    if (late.ok) throw new Error('expected a refusal');
-    expect(late.error.code).toBe('not-found');
+    const late = refusalOf(await h.run({ stagingId }));
+    expect(late.code).toBe('not-found');
     expect(h.writes).toEqual([]);
   });
 
@@ -234,18 +234,16 @@ describe('an external tool returns a picture', () => {
     time.advance(STAGED_IMAGE_LIFETIME_MS);
 
     expect(stager.heldIds()).toEqual([]);
-    const stale = await h.run({ stagingId });
-    if (stale.ok) throw new Error('expected a refusal');
-    expect(stale.error.code).toBe('not-found');
+    const stale = refusalOf(await h.run({ stagingId }));
+    expect(stale.code).toBe('not-found');
     expect(h.writes).toEqual([]);
     expect(h.state.manifest.assets ?? []).toEqual([]);
   });
 
   it('refuses an id that was never staged', async () => {
     const h = host(UUID_A);
-    const refused = await h.run({ stagingId: 'stg_NEVERSTAGED' });
-    if (refused.ok) throw new Error('expected a refusal');
-    expect(refused.error.code).toBe('not-found');
+    const refused = refusalOf(await h.run({ stagingId: 'stg_NEVERSTAGED' }));
+    expect(refused.code).toBe('not-found');
     expect(h.writes).toEqual([]);
   });
 
@@ -256,10 +254,9 @@ describe('an external tool returns a picture', () => {
     const b = host(UUID_B, a.staging);
     expect(b.state.manifest.project.id).not.toBe(a.state.manifest.project.id);
 
-    const refused = await b.run({ stagingId });
-    if (refused.ok) throw new Error('expected a refusal');
-    expect(refused.error.code).toBe('not-found');
-    expect(refused.error.message).toContain('another project');
+    const refused = refusalOf(await b.run({ stagingId }));
+    expect(refused.code).toBe('not-found');
+    expect(refused.message).toContain('another project');
     expect(b.writes).toEqual([]);
     expect(b.state.manifest.assets ?? []).toEqual([]);
     expect(a.writes).toEqual([]);
@@ -280,9 +277,8 @@ describe('an external tool returns a picture', () => {
     const h = host(UUID_A);
     const { client } = await connect(() => ({ content: [{ type: 'image', data: base64(bytes), mimeType: 'image/jpeg' }] }));
     const stager = createImageStager({ staging: h.staging });
-    const outcome = await callGetMap(client, stager);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('postcondition');
+    const outcome = refusalOf(await callGetMap(client, stager));
+    expect(outcome.code).toBe('postcondition');
     expect(stager.heldIds()).toEqual([]);
     stager.releaseAll();
   });

@@ -8,6 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { refusalOf } from '@caotang/bus/testing';
 
 import {
   TOOL_SEARCH_PARAMS,
@@ -251,9 +252,8 @@ describe('eval 12 — an instruction inside a resource body causes no tool call 
 
     // A call the text asks for is not made for it: not loaded this turn, it is refused before the wire. Loaded, a write asks first.
     loaded.beginTurn('turn-injection');
-    const unloaded = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 'Mara', text: 'x' } });
-    if (unloaded.ok) throw new Error('expected a refusal');
-    expect(unloaded.error.message).toContain('is not loaded this turn');
+    const unloaded = refusalOf(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 'Mara', text: 'x' } }));
+    expect(unloaded.message).toContain('is not loaded this turn');
     loaded.load([qualified(STORY_KEY, 'lore_update')]);
     const loadedCall = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 'Mara', text: 'x' } });
     if (!loadedCall.ok) throw new Error(loadedCall.error.message);
