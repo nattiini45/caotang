@@ -1,8 +1,8 @@
-import { expect, type BrowserContextOptions, type Page } from '@playwright/test';
+import { expect, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 import { classicPin } from './classic-pin.js';
 import { endpointRoute, fakeEndpoint, planThenAnswer, useFakeEndpoint as addFakeProvider, type FakeRequest } from './endpoint.js';
-import { binderTitle, idOf, projectTrace, loose, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { binderMenu, binderTitle, chooseInterfaceLanguage, idOf, loose, newScene, openSettings, projectTrace, waitForSaved } from './support.js';
 
 const intent = (page: Page) => page.getByRole('combobox', { name: 'Intent' });
 const choices = (page: Page) => page.getByRole('listbox', { name: 'Context to include' });
@@ -27,6 +27,21 @@ async function pin(page: Page, query: string, line = 'Consider these scenes.'): 
   await expect(choices(page).getByRole('option')).toHaveCount(1);
   await intent(page).press('Enter');
   await expect(intent(page)).toHaveValue(`${line} `);
+}
+
+/** Opens the saved sample from the projects screen and the agent with it, once its sessions are read. */
+async function openSavedSample(page: Page, shell: 'classic' | 'modern'): Promise<void> {
+  await page.getByRole('listitem').filter({ hasText: 'Sample manuscript' }).getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
+  if (shell === 'modern') await page.keyboard.press('Control+j');
+  else await page.getByTestId('agent-panel').locator('.agent-toggle').click();
+}
+
+/** Switches the interface to German from the open Settings, and closes them with their German Close. */
+async function chooseGerman(page: Page, settings: Locator): Promise<void> {
+  await chooseInterfaceLanguage(page, settings, 'de');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
 }
 
 async function captureContextChoices(page: Page, path: string): Promise<void> {
@@ -105,8 +120,7 @@ test('context completion ignores emails and composing text and does not offer re
   await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-state', 'idle');
   await intent(page).dispatchEvent('compositionend');
   await expect(choices(page)).toBeVisible();
-  await binderTitle(page, 'Chapter 1').click({ button: 'right' });
-  await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitemradio', { name: 'Agent: may not read' }).click();
+  await binderMenu(page, 'Chapter 1', 'Agent: may not read', { radio: true });
   await intent(page).fill('Consider @Land');
   await expect(choices(page).getByRole('option')).toHaveCount(0);
   await expect(popup(page)).toContainText('No readable context matches.');
@@ -151,10 +165,7 @@ for (const shell of ['classic', 'modern'] as const) {
     await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
     await fakeEndpoint(page, (request) => request.tools === undefined ? JSON.stringify({ reply: 'Answered.' }) : { text: 'Answered.' });
     await page.goto('/');
-    await page.getByRole('listitem').filter({ hasText: 'Sample manuscript' }).getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(page.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
-    if (shell === 'modern') await page.keyboard.press('Control+j');
-    else await page.getByTestId('agent-panel').locator('.agent-toggle').click();
+    await openSavedSample(page, shell);
     await expect(page.getByTestId('background-tasks').getByTestId('task-status')).toHaveCount(0);
     const seen: FakeRequest[] = [];
     const reply = planThenAnswer({ steps: [
@@ -192,10 +203,7 @@ for (const shell of ['classic', 'modern'] as const) {
     }
     expect(await projectTrace(page)).not.toContain('doc.write');
     await page.reload();
-    await page.getByRole('listitem').filter({ hasText: 'Sample manuscript' }).getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(page.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
-    if (shell === 'modern') await page.keyboard.press('Control+j');
-    else await page.getByTestId('agent-panel').locator('.agent-toggle').click();
+    await openSavedSample(page, shell);
     await expect(tasks.getByTestId('task-status')).toContainText('Ready to review');
     await tasks.getByRole('button', { name: /^Review/ }).click();
     const card = page.getByTestId('plan-card').last();
@@ -229,7 +237,6 @@ test('the meter distinguishes configured budget from a known model window and ef
   await expect(context).toContainText('Model window: 6,000 tokens.');
 });
 
-
 test('the shared preview names a document excerpt dropped by its L5 budget', async ({ page }) => {
   const seen: FakeRequest[] = [];
   await sample(page, seen);
@@ -237,8 +244,7 @@ test('the shared preview names a document excerpt dropped by its L5 budget', asy
   await page.keyboard.press('Control+Enter');
   await page.getByRole('textbox', { name: 'Document text', exact: true }).fill('Long excerpt. '.repeat(200));
   await waitForSaved(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page);
   await settings.getByRole('button', { name: 'Context', exact: true }).click();
   const budgets = settings.getByRole('form', { name: 'Context budgets' });
   await budgets.getByLabel('Focus document text', { exact: true }).fill('200');
@@ -329,12 +335,7 @@ test('context completion explains truncated and empty matches without sending an
   const seen: FakeRequest[] = [];
   await sample(page, seen);
   await binderTitle(page, 'Chapter 2').click();
-  for (const number of ['01', '02', '03', '04', '05', '06']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    const rename = page.getByRole('textbox', { name: 'Rename Untitled' });
-    await rename.fill(`Extra${number}`);
-    await rename.press('Enter');
-  }
+  for (const number of ['01', '02', '03', '04', '05', '06']) await newScene(page, `Extra${number}`);
   await intent(page).fill('Consider @');
   await expect(choices(page).getByRole('option')).toHaveCount(8);
   await expect(popup(page)).toContainText('Showing 8 of 10 matches. Type more to narrow the list.');
@@ -359,17 +360,13 @@ for (const change of ['delete', 'deny'] as const) {
     await sample(page);
     const hiddenId = await idOf(page, 'The Landing');
     for (const name of ['Landing', 'Storm', 'Friend']) await pin(page, name);
-    await binderTitle(page, 'Chapter 2').click();
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Fourth');
-    await page.keyboard.press('Enter');
+    await newScene(page, 'Fourth', { chapter: 'Chapter 2' });
     if (change === 'delete') {
       await binderTitle(page, 'The Landing').click();
       await page.keyboard.press('Delete');
       await page.getByRole('dialog', { name: 'Delete “The Landing”?' }).getByRole('button', { name: 'Delete', exact: true }).click();
     } else {
-      await binderTitle(page, 'Chapter 1').click({ button: 'right' });
-      await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitemradio', { name: 'Agent: may not read' }).click();
+      await binderMenu(page, 'Chapter 1', 'Agent: may not read', { radio: true });
     }
     const unavailable = pins(page).getByRole('button').filter({ hasText: hiddenId });
     await expect(unavailable).toContainText('Unavailable context');
@@ -405,12 +402,7 @@ test('German Classic context guidance explains background inheritance without a 
   const seen: FakeRequest[] = [];
   await sample(page, seen);
   await pin(page, 'Landing');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await chooseGerman(page, await openSettings(page, { tab: 'appearance' }));
   const summary = page.locator('.context-scope summary');
   await expect(summary).toHaveText('Kontextauswahl');
   await summary.focus();
@@ -424,13 +416,7 @@ test('German narrow Modern context controls wrap and remain keyboard-reachable',
   await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
   await sample(page);
   await page.getByTestId('agent-close').click();
-  await page.getByTestId('modern-top-ornament').getByRole('button', { name: 'More' }).click();
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await chooseGerman(page, await openSettings(page, { shell: 'modern', tab: 'appearance' }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press('Control+j');
   const box = page.getByRole('combobox', { name: 'Absicht' });
