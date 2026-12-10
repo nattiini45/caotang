@@ -1,10 +1,4 @@
-/**
- * Write-path contract tests — [project-format.md §1/§4](docs/architecture/project-format.md).
- *
- * §4 is where the interesting promises live: atomic replacement, the rolling
- * `caotang.json.bak.N` ladder, and the rule that `sessions.jsonl` is append-only
- * and never rewritten by an artifact write.
- */
+/** Write-path contract tests — [project-format.md §1/§4](docs/architecture/project-format.md): atomic replacement, the backup ladder, an append-only sessions.jsonl. */
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,8 +8,6 @@ import {
   SESSIONS_FILE,
   SNAPSHOT_COUNT,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
   parseCodexFile,
   readProject,
   removeNode,
@@ -25,6 +17,7 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '../src/index.js';
+import { codexEntry, projectWith } from '../src/testing.js';
 
 const T0 = new Date('2026-09-28T01:00:00.000Z');
 const T1 = new Date('2026-09-28T01:10:00.000Z');
@@ -33,34 +26,20 @@ const T3 = new Date('2026-09-28T01:30:00.000Z');
 const T4 = new Date('2026-09-28T01:40:00.000Z');
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Keeper', T0));
-  addDocument(state, {
-    parentId: 'manuscript',
-    title: 'The Landing',
-    body: 'The ferry was late, as always.',
-    now: T0,
-    id: 'n_3W8RN2TQ6C',
-  });
-  return state;
+  return projectWith({ title: 'Keeper', now: T0, nodes: [{ title: 'The Landing', body: 'The ferry was late, as always.', id: 'n_3W8RN2TQ6C' }] });
 }
 
 function elena(): CodexEntry {
-  return {
+  return codexEntry({
     id: 'c_5H8QK2M9RT',
     name: 'Elena Voss',
     aliases: ['Lena'],
-    type: 'character',
     description: "The lighthouse keeper's daughter.",
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
     attachments: ['n_3W8RN2TQ6C'],
     keywords: ['protagonist'],
-    origin: 'manual',
-    sources: [],
     createdAt: T0.toISOString(),
     updatedAt: T0.toISOString(),
-  };
+  });
 }
 
 describe('artifact write path', () => {
