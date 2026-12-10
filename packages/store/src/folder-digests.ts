@@ -19,6 +19,7 @@ import { INSTRUCTIONS_FALLBACK, INSTRUCTIONS_FILE, MEMORY_INDEX, isAgentFilePath
 import { isSkillFilePath, listSkillFilePaths } from './skills-fs.js';
 import { listCarriedFilePaths } from './carried-extensions-fs.js';
 import { SOURCES_DIRECTORY, SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
+import { joinWords } from './coherence-words.js';
 import type { ProjectState } from './state.js';
 
 /**
@@ -218,11 +219,7 @@ export function projectFileChanges(
   return all.filter((item, index) => all.findIndex((other) => other.label === item.label && other.change === item.change) === index);
 }
 
-/** Items joined for a sentence: `a`, `a and b`, `a, b and c`. */
-export function joinWords(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
+export { joinWords };
 
 /**
  * What another program did, in one sentence's words, from a drift: each file changed, removed or added, named by {@link projectFileLabel}.
