@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
+import { agent } from './agent-page.js';
+import { openSample as openSampleWith, openSettings, treeOf } from './support.js';
 
 /**
  * The permission modes (agent-harness §4) in the agent panel, on the demo provider so no key is needed: Plan only keeps a write it
@@ -9,28 +11,13 @@ import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
  * opened by the first-run card's read-only demo, which runs the continuity scan and writes nothing.
  */
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
+const openSample = (page: Page): Promise<void> => openSampleWith(page, { report: true });
+const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 const modes = (page: Page) => page.getByRole('group', { name: 'Mode' });
 
 async function synopsisOf(page: Page, title: string): Promise<string> {
-  const found = await page.evaluate((wanted) => {
-    const caotang = (globalThis as unknown as { __caotang?: { tree(): { title: string; synopsis: string }[] } }).__caotang;
-    return caotang?.tree().find((row) => row.title === wanted)?.synopsis ?? null;
-  }, title);
-  return found ?? '';
+  return (await treeOf(page)).find((row) => row.title === title)?.synopsis ?? '';
 }
 
 test('the mode control is a radio group named by its visible label, Ask is on, and a pick moves the choice', async ({ page }) => {
@@ -93,9 +80,7 @@ test('Accept edits applies the demo synopses with no card, behind an auto-approv
 });
 
 test('Settings › Agent can turn Auto off, and the panel stops offering it', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   await settings.getByRole('button', { name: 'Agent', exact: true }).click();
   await settings.getByRole('radio', { name: /^Auto/ }).check();
   await settings.getByRole('checkbox', { name: 'Turn Auto mode off' }).check();

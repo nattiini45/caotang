@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
-import { createProject } from './support.js';
+import { createProject, reopenProject } from './support.js';
 
 /**
  * Seeds finished and interrupted runs straight into the runtime store. The windowing question (#588) is about what the
@@ -49,9 +49,7 @@ async function seedRuns(page: Page, finished: number): Promise<void> {
 test('a large history mounts only its first window, reads details on demand, and reaches older and interrupted runs (#588)', async ({ page }) => {
   await createProject(page, 'Windowed History Book');
   await seedRuns(page, 12);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Windowed History Book' }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'Windowed History Book');
 
   await page.getByRole('tab', { name: 'Activity', exact: true }).click();
   await page.locator('summary').filter({ hasText: /^Agent run logs$/ }).click();
@@ -88,8 +86,7 @@ for (const shell of ['classic', 'modern'] as const) {
       // Twenty-two settled runs: the first press widens the window without exhausting it, so both the focus move and
       // the count the note announces are testable.
       await seedRuns(page, 22);
-      await page.reload();
-      await page.getByRole('listitem').filter({ hasText: `Windowed Focus Book ${shell} ${input}` }).getByRole('button', { name: 'Open' }).click();
+      await reopenProject(page, `Windowed Focus Book ${shell} ${input}`);
       if (shell === 'modern') await page.locator('#modern-binder-agent').click();
       const activity = page.getByRole('tab', { name: 'Activity', exact: true });
       await expect(activity).toBeVisible();
