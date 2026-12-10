@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import {
   createActivityLog,
   createIdempotencyCache,
@@ -25,7 +24,7 @@ import {
   unknownTermsOf,
 } from '../../apps/desktop/src/app/furniture-store.js';
 import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, memoryDb, project, test } from './fixtures.js';
 
 const PROJECT_ID = 'p_TESTPROJ01';
 const NOW = Date.parse('2026-10-08T09:00:00.000Z');
@@ -39,23 +38,6 @@ test('a saved filter names the vocabulary terms the project no longer holds, and
   expect(unknownTermsOf({}, vocabulary)).toEqual([]);
 });
 
-/** An in-memory app database: the same two calls the store makes, over a map. */
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    get: async <T>(key: string): Promise<T | undefined> => rows.get(key) as T | undefined,
-    put: async (key: string, value: unknown): Promise<void> => {
-      rows.set(key, structuredClone(value));
-    },
-    list: async <T>(prefix: string) =>
-      [...rows.entries()].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => ({ key, value: structuredClone(value) as T })),
-    delete: async (key: string): Promise<void> => {
-      rows.delete(key);
-    },
-    close: (): void => {},
-  };
-}
 
 /**
  * The part of a session the furniture store reads, over the real bus: a dispatch runs through `execute()` and the store's own
