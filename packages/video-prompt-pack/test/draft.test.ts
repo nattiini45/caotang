@@ -14,7 +14,7 @@ import {
   type VideoShotRef,
 } from '../src/index.js';
 
-import { SHOTS, draftReply, fakeModel, refFor, storyboard, withRef } from './fixtures.js';
+import { SHOTS, boardWithRefs, draftReply, fakeModel, refFor, storyboard, withRef } from './fixtures.js';
 
 const S1_FIELDS = {
   camera: 'ignored camera',
@@ -115,7 +115,7 @@ describe('stagePromptDraft drafts in storyboard order and writes nothing', () =>
       notes: 'keep the grain',
       bestTake: { seed: 42, model: 'gen4', vendorParams: { cfg: 0.5 } },
     });
-    const board = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, existing), ...SHOTS.slice(1)] });
+    const board = boardWithRefs(existing);
     const proposal = await stagePromptDraft({ shotIds: ['s1'], vendor: 'runway-gen4' }, board, fakeModel((request) => replies()(request)));
     expect(proposal.items[0]?.ref).toMatchObject({ durationSec: 10, aspectRatio: '16:9', seed: 42, notes: 'keep the grain', bestTake: { seed: 42 } });
   });
@@ -177,7 +177,7 @@ describe('stagePromptDraft refuses what it cannot draft, before the model is cal
 describe('commitPromptDraft applies an approved proposal, or refuses it whole', () => {
   it('writes each shot’s record for the vendor, in full, and keeps the other vendors’ records', async () => {
     const other = refFor('veo-3.1', { prompt: { subject: 'Ferry' }, durationSec: 6 });
-    const board = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, other), ...SHOTS.slice(1)] });
+    const board = boardWithRefs(other);
     const proposal = await stagePromptDraft({ shotIds: ['s1', 's2'], vendor: 'runway-gen4' }, board, fakeModel((request) => replies()(request)));
     const outcome = commitPromptDraft(proposal, board);
     expect(outcome.ok).toBe(true);

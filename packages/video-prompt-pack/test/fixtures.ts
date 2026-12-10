@@ -141,6 +141,11 @@ export function withRef(shot: ShotNode, ref: VideoShotRef): ShotNode {
   return { ...shot, vendorRefs: [ref] };
 }
 
+/** The shared storyboard with a record set on each of its first shots, in order: the first ref on s1, the next on s2. */
+export function boardWithRefs(...refs: readonly VideoShotRef[]): StoryboardSnapshot {
+  return storyboard({ shots: SHOTS.map((shot, index) => (refs[index] === undefined ? shot : withRef(shot, refs[index]))) });
+}
+
 export interface FakeModel extends PromptModel {
   readonly calls: PromptModelRequest[];
 }

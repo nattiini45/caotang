@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { resolveReferences, type ShotNode } from '../src/index.js';
+import { resolveReferences, type CodexEntryWithRefs, type ShotNode, type StoryboardSnapshot } from '../src/index.js';
 
 import { CODEX, FERRY, HARBOUR, SHOTS, WOLF, codexEntry, storyboard } from './fixtures.js';
 
@@ -13,6 +13,12 @@ function shot(id: string): ShotNode {
   const found = SHOTS.find((candidate) => candidate.id === id);
   if (found === undefined) throw new Error(`no shot ${id}`);
   return found;
+}
+
+/** The fixture storyboard with one codex entry changed by `fields`. */
+function boardWith(entry: CodexEntryWithRefs, fields: Partial<CodexEntryWithRefs>): StoryboardSnapshot {
+  const changed = codexEntry(entry.name, { ...entry, ...fields });
+  return storyboard({ codex: CODEX.map((candidate) => (candidate.id === entry.id ? changed : candidate)) });
 }
 
 describe('the codex mention order (§3, step 2)', () => {
@@ -53,9 +59,8 @@ describe('the include policy filters the mention set (codex.md §5)', () => {
   });
 
   it('withholds a `manual` entry that is attached outside the shot’s own scope', () => {
-    const outside = codexEntry('Ferry', { ...FERRY, attachments: ['board2'] });
-    const codex = CODEX.map((entry) => (entry.id === FERRY.id ? outside : entry));
-    const { provenance, references } = resolveReferences({ shot: shot('s1'), storyboard: storyboard({ codex }) });
+    const board = boardWith(FERRY, { attachments: ['board2'] });
+    const { provenance, references } = resolveReferences({ shot: shot('s1'), storyboard: board });
     expect(provenance.withheld).toContainEqual({ entryId: 'c_ferry', name: 'Ferry', reason: 'manual-unattached' });
     expect(references.some((reference) => reference.entryId === 'c_ferry')).toBe(false);
   });
@@ -66,16 +71,14 @@ describe('the include policy filters the mention set (codex.md §5)', () => {
   });
 
   it('supplies a `manual` entry attached to the project root, the top of every shot’s focus scope (codex.md §5)', () => {
-    const rooted = codexEntry('Ferry', { ...FERRY, attachments: ['root'] });
-    const codex = CODEX.map((entry) => (entry.id === FERRY.id ? rooted : entry));
-    const { provenance } = resolveReferences({ shot: shot('s1'), storyboard: storyboard({ codex }) });
+    const board = boardWith(FERRY, { attachments: ['root'] });
+    const { provenance } = resolveReferences({ shot: shot('s1'), storyboard: board });
     expect(provenance.supplied.map((entry) => entry.entryId)).toContain('c_ferry');
   });
 
   it('withholds a mentioned entry that has no visual reference, and says so', () => {
-    const bare = codexEntry('Harbour', { ...HARBOUR, visualRefs: undefined });
-    const codex = CODEX.map((entry) => (entry.id === HARBOUR.id ? bare : entry));
-    const { provenance } = resolveReferences({ shot: shot('s2'), storyboard: storyboard({ codex }) });
+    const board = boardWith(HARBOUR, { visualRefs: undefined });
+    const { provenance } = resolveReferences({ shot: shot('s2'), storyboard: board });
     expect(provenance.withheld).toContainEqual({ entryId: 'c_harbour', name: 'Harbour', reason: 'no-visual-reference' });
     expect(provenance.source).toBe('none');
   });
@@ -107,12 +110,11 @@ describe('the shot’s own override comes first (§3, step 1)', () => {
   });
 
   it('keeps a reference to an entry with no visual reference, with no file name, so the validator can report it', () => {
-    const bare = codexEntry('Harbour', { ...HARBOUR, visualRefs: undefined });
-    const codex = CODEX.map((entry) => (entry.id === HARBOUR.id ? bare : entry));
+    const board = boardWith(HARBOUR, { visualRefs: undefined });
     const resolution = resolveReferences({
       shot: shot('s3'),
       override: [{ type: 'character', entryId: 'c_harbour' }],
-      storyboard: storyboard({ codex }),
+      storyboard: board,
     });
     expect(resolution.references).toEqual([{ type: 'character', source: 'shot', entryId: 'c_harbour', label: 'Harbour' }]);
     expect(resolution.provenance.withheld).toEqual([{ entryId: 'c_harbour', name: 'Harbour', reason: 'no-visual-reference' }]);
@@ -152,12 +154,11 @@ describe('an override keeps the rules that forbid a send, and replaces the rules
   });
 
   it('withholds an entry with an empty description that the override names, even when it has a visual reference', () => {
-    const blank = codexEntry('Harbour', { ...HARBOUR, description: '   ', visualRefs: ['a_wolf'] });
-    const codex = CODEX.map((entry) => (entry.id === HARBOUR.id ? blank : entry));
+    const board = boardWith(HARBOUR, { description: '   ', visualRefs: ['a_wolf'] });
     const { provenance, references } = resolveReferences({
       shot: shot('s3'),
       override: [{ type: 'image', entryId: 'c_harbour' }],
-      storyboard: storyboard({ codex }),
+      storyboard: board,
     });
     expect(references).toEqual([]);
     expect(provenance.supplied).toEqual([]);
@@ -167,9 +168,8 @@ describe('an override keeps the rules that forbid a send, and replaces the rules
 
 describe('an empty description drops a mentioned entry, even when it has a visual reference (codex.md §2)', () => {
   it('supplies nothing for the entry, and the provenance names it as withheld', () => {
-    const blank = codexEntry('Harbour', { ...HARBOUR, description: '   ', visualRefs: ['a_wolf'] });
-    const codex = CODEX.map((entry) => (entry.id === HARBOUR.id ? blank : entry));
-    const { provenance, references } = resolveReferences({ shot: shot('s2'), storyboard: storyboard({ codex }) });
+    const board = boardWith(HARBOUR, { description: '   ', visualRefs: ['a_wolf'] });
+    const { provenance, references } = resolveReferences({ shot: shot('s2'), storyboard: board });
     expect(references.some((reference) => reference.entryId === 'c_harbour')).toBe(false);
     expect(provenance.supplied.some((entry) => entry.entryId === 'c_harbour')).toBe(false);
     expect(provenance.withheld).toContainEqual({ entryId: 'c_harbour', name: 'Harbour', reason: 'empty-description' });
@@ -179,9 +179,8 @@ describe('an empty description drops a mentioned entry, even when it has a visua
 
 describe('references that name nothing and the deterministic order', () => {
   it('keeps a codex visual reference whose asset is gone, with no file name', () => {
-    const missing = codexEntry('Harbour', { ...HARBOUR, visualRefs: ['a_gone'] });
-    const codex = CODEX.map((entry) => (entry.id === HARBOUR.id ? missing : entry));
-    const { references } = resolveReferences({ shot: shot('s2'), storyboard: storyboard({ codex }) });
+    const board = boardWith(HARBOUR, { visualRefs: ['a_gone'] });
+    const { references } = resolveReferences({ shot: shot('s2'), storyboard: board });
     expect(references).toEqual([{ type: 'image', source: 'codex', entryId: 'c_harbour', assetId: 'a_gone', fileName: undefined, label: 'Harbour' }]);
   });
 

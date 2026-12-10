@@ -9,18 +9,13 @@ import {
   renderPromptPack,
   templateById,
   type PackRun,
-  type ShotNode,
   type StoryboardSnapshot,
   type VideoShotRef,
 } from '../src/index.js';
 
-import { SHOTS, refFor, storyboard, withRef } from './fixtures.js';
+import { boardWithRefs, refFor } from './fixtures.js';
 
-const REF1 = refFor('runway-gen4', {
-  prompt: { camera: 'Slow dolly-in', subject: 'Elena', action: 'walks down the quay', context: 'Harbour at dusk', style: 'Film grain' },
-  durationSec: 5,
-  aspectRatio: '16:9',
-});
+const REF1 = refFor('runway-gen4', { durationSec: 5, aspectRatio: '16:9' });
 const REF2 = refFor('runway-gen4', {
   prompt: { subject: 'The ferryman', action: 'points at the harbour', style: 'Grey light' },
   durationSec: 5,
@@ -30,7 +25,7 @@ const REF2 = refFor('runway-gen4', {
 
 /** A storyboard where s1 and s2 both carry a Runway record, ready to export. */
 function ready(ref1: VideoShotRef = REF1, ref2: VideoShotRef = REF2): StoryboardSnapshot {
-  return storyboard({ shots: [withRef(SHOTS[0] as ShotNode, ref1), withRef(SHOTS[1] as ShotNode, ref2), ...SHOTS.slice(2)] });
+  return boardWithRefs(ref1, ref2);
 }
 
 function text(run: ReturnType<typeof preparePack>, artifact: 'json' | 'markdown' | 'csv'): string {
@@ -113,7 +108,7 @@ describe('the JSON pack is the canonical artifact', () => {
 
   it('carries no attach list for a vendor that takes names only', () => {
     const wanRef = refFor('wan-2.6', { prompt: { subject: 'Elena' }, durationSec: 5 });
-    const board = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, wanRef), ...SHOTS.slice(1)] });
+    const board = boardWithRefs(wanRef);
     const document = JSON.parse(text(preparePack(board, 'wan-2.6'), 'json')) as Record<string, unknown>;
     expect('attach' in document).toBe(false);
   });
@@ -127,11 +122,11 @@ describe('the JSON pack is the canonical artifact', () => {
   it('forces prompt_extend to false for Wan, and maps Sora’s frame size from the aspect and the resolution', () => {
     const wan = refFor('wan-2.6', { prompt: { subject: 'Elena' }, durationSec: 5, aspectRatio: '16:9', resolution: '720p' });
     const sora = refFor('sora-2', { prompt: { subject: 'Elena' }, durationSec: 8, aspectRatio: '9:16', resolution: '1080p' });
-    const wanDoc = JSON.parse(text(preparePack(storyboard({ shots: [withRef(SHOTS[0] as ShotNode, wan), ...SHOTS.slice(1)] }), 'wan-2.6'), 'json')) as {
+    const wanDoc = JSON.parse(text(preparePack(boardWithRefs(wan), 'wan-2.6'), 'json')) as {
       shots: Array<{ mapped: Record<string, unknown> }>;
     };
     expect(wanDoc.shots[0]?.mapped.prompt_extend).toBe(false);
-    const soraDoc = JSON.parse(text(preparePack(storyboard({ shots: [withRef(SHOTS[0] as ShotNode, sora), ...SHOTS.slice(1)] }), 'sora-2'), 'json')) as {
+    const soraDoc = JSON.parse(text(preparePack(boardWithRefs(sora), 'sora-2'), 'json')) as {
       shots: Array<{ mapped: Record<string, unknown> }>;
     };
     expect(soraDoc.shots[0]?.mapped.size).toBe('1080x1920');
@@ -197,14 +192,12 @@ describe('the Markdown pack is the reviewable artifact', () => {
     expect(markdown).not.toContain('> hold on the ferryman');
   });
 
-  it('closes no comment early, whether the note ends it with --> or with --!>', () => {
-    for (const [note, safe] of [
-      ['a --> b', 'a --&gt; b'],
-      ['a --!> b', 'a --!&gt; b'],
-    ] as const) {
-      const markdown = text(preparePack(ready(REF1, { ...REF2, notes: note }), 'runway-gen4'), 'markdown');
-      expect(markdown).toContain(`<!-- Notes: ${safe} -->`);
-    }
+  it.each([
+    ['a --> b', 'a --&gt; b'],
+    ['a --!> b', 'a --!&gt; b'],
+  ])('closes no comment early when the note is %s', (note, safe) => {
+    const markdown = text(preparePack(ready(REF1, { ...REF2, notes: note }), 'runway-gen4'), 'markdown');
+    expect(markdown).toContain(`<!-- Notes: ${safe} -->`);
   });
 
   it('escapes a backslash in a table cell before the pipe, so the pipe stays inside the cell', () => {
@@ -238,12 +231,10 @@ describe('the CSV shot list follows RFC 4180', () => {
     expect(renderPromptPack(run, 'json')).toMatchObject({ ok: true, fileName: 'runway-gen4-prompt-pack.json' });
   });
 
-  it('writes a field a spreadsheet would run as a formula as text, with a leading single quote', () => {
-    for (const subject of ['=1+1', '+SUM(A1)', '-2+3', '@cmd']) {
-      const tricky = refFor('runway-gen4', { prompt: { subject }, durationSec: 5, aspectRatio: '16:9' });
-      const line = text(preparePack(ready(tricky, REF2), 'runway-gen4'), 'csv').split('\r\n')[1] ?? '';
-      expect(line.split(',')[5]).toBe(`'${subject}.`);
-    }
+  it.each(['=1+1', '+SUM(A1)', '-2+3', '@cmd'])('writes %s, which a spreadsheet would run as a formula, as text with a leading single quote', (subject) => {
+    const tricky = refFor('runway-gen4', { prompt: { subject }, durationSec: 5, aspectRatio: '16:9' });
+    const line = text(preparePack(ready(tricky, REF2), 'runway-gen4'), 'csv').split('\r\n')[1] ?? '';
+    expect(line.split(',')[5]).toBe(`'${subject}.`);
   });
 
   it('applies the quote before RFC 4180 quoting, so a guarded field with a comma is still quoted', () => {

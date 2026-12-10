@@ -14,10 +14,9 @@ import {
   stagePromptVariantTool,
   stagePromptDraft,
   type PromptPackToolEntry,
-  type ShotNode,
 } from '../src/index.js';
 
-import { SHOTS, draftReply, fakeModel, refFor, storyboard, withRef } from './fixtures.js';
+import { boardWithRefs, draftReply, fakeModel, refFor, storyboard } from './fixtures.js';
 
 function entry(name: string): PromptPackToolEntry {
   const found = PROMPT_PACK_TOOL_ENTRIES.find((candidate) => candidate.meta.name === name);
@@ -101,7 +100,7 @@ describe('commitPromptDraftTool', () => {
   it('refuses a stale proposal with the conflict named, and asks for a new draft', async () => {
     const board = storyboard();
     const proposal = await stagePromptDraft({ shotIds: ['s1'], vendor: 'runway-gen4' }, board, fakeModel(draftReply({ 1: { subject: 'Elena' } })));
-    const moved = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, refFor('runway-gen4')), ...SHOTS.slice(1)] });
+    const moved = boardWithRefs(refFor('runway-gen4'));
     const result = commitPromptDraftTool(proposal, { storyboard: moved });
     expect(result).toMatchObject({ ok: false, code: 'conflict' });
     if (result.ok) return;
@@ -121,7 +120,7 @@ describe('the variant tool', () => {
   });
 
   it('offers the alternatives, and turns a pick into a commit-ready proposal', async () => {
-    const board = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, refFor('runway-gen4', { prompt: { subject: 'Elena' }, durationSec: 5 })), ...SHOTS.slice(1)] });
+    const board = boardWithRefs(refFor('runway-gen4', { prompt: { subject: 'Elena' }, durationSec: 5 }));
     const model = fakeModel(() => JSON.stringify({ alternatives: ['Wide orbit', 'Handheld drift', 'Static frame'] }));
     const staged = await stagePromptVariantTool({ shot: 's1', vendor: 'runway-gen4', variation: 'camera' }, { storyboard: board, model });
     expect(staged.ok).toBe(true);
@@ -133,7 +132,7 @@ describe('the variant tool', () => {
   });
 
   it('refuses a pick that was not offered', async () => {
-    const board = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, refFor('runway-gen4', { prompt: { subject: 'Elena' } })), ...SHOTS.slice(1)] });
+    const board = boardWithRefs(refFor('runway-gen4', { prompt: { subject: 'Elena' } }));
     const model = fakeModel(() => JSON.stringify({ alternatives: ['a', 'b', 'c'] }));
     const staged = await stagePromptVariantTool({ shot: 's1', vendor: 'runway-gen4', variation: 'style' }, { storyboard: board, model });
     if (!staged.ok) throw new Error('staging failed');

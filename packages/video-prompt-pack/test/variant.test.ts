@@ -15,7 +15,7 @@ import {
   type StoryboardSnapshot,
 } from '../src/index.js';
 
-import { SHOTS, fakeModel, refFor, storyboard, withRef } from './fixtures.js';
+import { SHOTS, boardWithRefs, fakeModel, refFor, storyboard, withRef } from './fixtures.js';
 
 const PROMPT = { camera: 'Slow dolly-in', subject: 'Elena', action: 'walks down the quay', context: 'Harbour at dusk', style: 'Film grain' };
 
@@ -111,7 +111,7 @@ describe('the axes and the pick', () => {
     const board = withPrompt();
     const proposal = await stagePromptVariant({ shot: 's1', vendor: 'runway-gen4', variation: 'camera' }, board, fakeModel(() => ALTERNATIVES));
     const picked = variantPickProposal(proposal, 'Wide orbit', board);
-    const moved = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, refFor('runway-gen4', { prompt: { subject: 'Someone else' } })), ...SHOTS.slice(1)] });
+    const moved = boardWithRefs(refFor('runway-gen4', { prompt: { subject: 'Someone else' } }));
     expect(commitPromptDraft(picked, moved).ok).toBe(false);
   });
 });
