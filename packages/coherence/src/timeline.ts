@@ -72,7 +72,10 @@ export interface PartTreeNode {
   readonly parentId: string | null;
 }
 
-function declaredPart(meta: { readonly storyPart?: unknown } | undefined): DeclaredStoryPart | undefined {
+/** A node's part fields as the codec may have left them: read, not trusted. */
+type PartMeta = { readonly storyPart?: unknown; readonly mainStory?: unknown } | undefined;
+
+function declaredPart(meta: PartMeta): DeclaredStoryPart | undefined {
   const part = meta?.storyPart;
   return typeof part === 'string' && (STORY_PARTS as readonly string[]).includes(part) ? (part as DeclaredStoryPart) : undefined;
 }
@@ -85,7 +88,7 @@ function declaredPart(meta: { readonly storyPart?: unknown } | undefined): Decla
  */
 export function effectiveStoryParts(
   tree: readonly PartTreeNode[],
-  sceneMeta: Readonly<Record<string, { readonly storyPart?: unknown; readonly mainStory?: unknown } | undefined>>,
+  sceneMeta: Readonly<Record<string, PartMeta>>,
 ): Map<string, EffectiveStoryPart> {
   const parents = new Map<string, string | null>();
   for (const node of tree) parents.set(node.id, node.parentId);
@@ -93,7 +96,7 @@ export function effectiveStoryParts(
     const part = declaredPart(sceneMeta[id]);
     if (part !== undefined) return { storyPart: part };
     // timeline.md §2.3: the additive main-story mark, read only where no part is declared.
-    return (sceneMeta[id] as { readonly mainStory?: unknown } | undefined)?.mainStory === true ? { mainStory: true } : undefined;
+    return sceneMeta[id]?.mainStory === true ? { mainStory: true } : undefined;
   };
   const resolved = new Map<string, EffectiveStoryPart>();
   for (const node of tree) {
@@ -114,13 +117,8 @@ export function effectiveStoryParts(
 /** One node's effective part. For many nodes, {@link effectiveStoryParts} walks the tree once. */
 export function storyPartOf(
   tree: readonly PartTreeNode[],
-  sceneMeta: Readonly<Record<string, { readonly storyPart?: unknown; readonly mainStory?: unknown } | undefined>>,
+  sceneMeta: Readonly<Record<string, PartMeta>>,
   nodeId: string,
 ): EffectiveStoryPart {
   return effectiveStoryParts(tree, sceneMeta).get(nodeId) ?? declaredPart(sceneMeta[nodeId]) ?? 'main';
-}
-
-/** The meta a scene carries, for callers that hold a `SceneMeta` and want its own declaration (not the effective part). */
-export function declaredStoryPart(meta: SceneMeta | undefined): DeclaredStoryPart | undefined {
-  return declaredPart(meta);
 }
