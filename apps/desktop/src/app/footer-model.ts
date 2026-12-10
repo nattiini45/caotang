@@ -12,7 +12,8 @@ import type { ProjectGoal } from '@caotang/furniture';
 import { SPRINT_MAX_MINUTES, SPRINT_MIN_MINUTES } from '@caotang/furniture';
 import type { GoalState } from '@caotang/furniture';
 import { dateTimeFormat, isolate, numberFormat } from '@caotang/i18n';
-import { plural, select, selectOrdinal, t } from '@lingui/core/macro';
+import { i18n, type MessageDescriptor } from '@lingui/core';
+import { msg, plural, select, selectOrdinal, t } from '@lingui/core/macro';
 
 import { formatterLocale } from '../i18n/format-locale.js';
 
@@ -94,25 +95,18 @@ const WEEKDAY_KEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
 /** A weekday as a reset day names it, 0 (Sunday) to 6 (Saturday), as `Date.getDay` counts them (goals-progress §9.3). */
 export function weekdayName(day: number): string {
-  switch (day) {
-    case 0:
-      return t`Sunday`;
-    case 1:
-      return t`Monday`;
-    case 2:
-      return t`Tuesday`;
-    case 3:
-      return t`Wednesday`;
-    case 4:
-      return t`Thursday`;
-    case 5:
-      return t`Friday`;
-    case 6:
-      return t`Saturday`;
-    default:
-      return t`Monday`;
-  }
+  return i18n._(WEEKDAY_NAMES[day] ?? WEEKDAY_NAMES[1]);
 }
+
+const WEEKDAY_NAMES = [
+  msg`Sunday`,
+  msg`Monday`,
+  msg`Tuesday`,
+  msg`Wednesday`,
+  msg`Thursday`,
+  msg`Friday`,
+  msg`Saturday`,
+] as const satisfies readonly MessageDescriptor[];
 
 /** A day of the month as a person says it: 1st, 2nd, 3rd, 4th, 11th, 21st, 22nd, 28th (ICU `selectOrdinal`). */
 export function ordinalDay(day: number): string {
@@ -151,19 +145,16 @@ export function resetSentence(goal: Partial<Pick<ProjectGoal, 'kind' | 'resetDay
 
 /** A goal's state in the words the footer uses. */
 export function goalStateWords(state: GoalState): string {
-  switch (state) {
-    case 'open':
-      return t`in progress`;
-    case 'met':
-      return t`met`;
-    case 'exceeded':
-      return t`over the limit`;
-    case 'overdue':
-      return t`past the deadline`;
-    case 'target-missing':
-      return t`its folder is gone`;
-  }
+  return i18n._(GOAL_STATE_WORDS[state]);
 }
+
+const GOAL_STATE_WORDS = {
+  open: msg`in progress`,
+  met: msg`met`,
+  exceeded: msg`over the limit`,
+  overdue: msg`past the deadline`,
+  'target-missing': msg`its folder is gone`,
+} satisfies Readonly<Record<GoalState, MessageDescriptor>>;
 
 /** mm:ss left, rounded up, so the last second of a sprint still reads as a second. */
 export function formatRemaining(ms: number): string {
