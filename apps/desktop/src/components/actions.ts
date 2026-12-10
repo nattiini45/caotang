@@ -175,11 +175,6 @@ export function saveRecipe(session: ProjectSession, recipe: CommandParams['recip
   return session.dispatch('recipe.save', recipe);
 }
 
-/** `recipe.delete`: remove a saved recipe by name. */
-export function deleteRecipe(session: ProjectSession, name: string): Outcome {
-  return session.dispatch('recipe.delete', { name });
-}
-
 /**
  * `export.compileSelection` (exporter.md §5): the nodes named, and nothing inferred from them. A recipe, when named, supplies the
  * options the part compiles with (the title page, the contents, the author and the character limit), as it does for a manuscript.

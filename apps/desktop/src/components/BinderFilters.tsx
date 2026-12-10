@@ -9,7 +9,6 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { isolate } from '@caotang/i18n';
-import type { SavedFilter } from '@caotang/furniture';
 
 import { criteriaOf, filterResultFor, furnitureFor, isEmptyDraft, tagsOf } from '../app/furniture-store.js';
 import type { ProjectSession } from '../app/session.js';
@@ -18,10 +17,10 @@ import { More, useComposingEnter, useSession } from './shared.js';
 
 /* lingui-set comment="The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number." */
 /** binder-filters §5: the text field is debounced, so a filter follows the writer's typing without a re-render per key. */
-export const FILTER_TEXT_DEBOUNCE_MS = 150;
+const FILTER_TEXT_DEBOUNCE_MS = 150;
 
 /** The id of the filter text field. `Ctrl+Alt+F` focuses it (see `focusBinderFilter`). */
-export const FILTER_TEXT_ID = 'binder-filter-text';
+const FILTER_TEXT_ID = 'binder-filter-text';
 
 /**
  * Moves focus to the filter text field (binder-filters §5). It is a no-op when the binder rail is not showing, as in focus
@@ -295,9 +294,4 @@ export function BinderFilterBar({ session }: { session: ProjectSession }): React
       ) : null}
     </section>
   );
-}
-
-/** The one saved filter a row names, for the footer's list: what it is called and what it matches. */
-export function savedFilterMatches(session: ProjectSession, filter: SavedFilter): number {
-  return filterResultFor(session.state, filter.criteria, new Date()).matchCount;
 }

@@ -267,7 +267,7 @@ function GoalSummary({
 }
 
 /** The sprint timer (sprint.ts): a countdown the writer starts, with the words typed while it runs. View state, not saved. */
-export function SprintTimer({ session }: { session: ProjectSession }): ReactNode {
+function SprintTimer({ session }: { session: ProjectSession }): ReactNode {
   useSession(session);
   const store = furnitureFor(session);
   const furniture = useSyncExternalStore(store.subscribe, store.snapshot);

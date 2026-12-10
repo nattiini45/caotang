@@ -17,7 +17,7 @@ import { accessibleText } from '../i18n/accessible-text.js';
  * What each level means on the corkboard. A level's accessible name is its letter, then its label (`S: Small cards, title only`), so
  * the name keeps the letter the button shows (WCAG 2.5.3) and says what the card shows.
  */
-export const CORKBOARD_ZOOM_LABEL: Readonly<Record<ZoomLevel, MessageDescriptor>> = {
+const CORKBOARD_ZOOM_LABEL: Readonly<Record<ZoomLevel, MessageDescriptor>> = {
   S: msg`Small cards, title only`,
   M: msg`Medium cards, title and synopsis`,
   L: msg`Large cards, title, synopsis, status, label and keywords`,

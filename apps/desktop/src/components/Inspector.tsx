@@ -44,7 +44,7 @@ import { namesCollator } from '../i18n/locale.js';
 
 /* lingui-set comment="The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count." */
 /** ui-modules §4.1 and project-format §2: the limits the inspector enforces before the command does. */
-export const NOTES_MAX_CHARS = 50_000;
+const NOTES_MAX_CHARS = 50_000;
 export const KEYWORDS_MAX = 32;
 export const KEYWORD_CHARS_MAX = 64;
 

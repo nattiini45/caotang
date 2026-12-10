@@ -336,7 +336,7 @@ function NumberField({ label, value, signed = false, onCommit }: {
  * The Story part select (coherence.md §5.2.2). "Inherit" writes `null` and names the part it returns to; "Main story" is a
  * declaration of its own, so it overrides a prologue or epilogue folder above without moving the node.
  */
-export function StoryPartSelect({ session, node }: { session: ProjectSession; node: TreeNode }): ReactNode {
+function StoryPartSelect({ session, node }: { session: ProjectSession; node: TreeNode }): ReactNode {
   useSession(session);
   useLingui();
   const report = useReport();

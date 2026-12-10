@@ -19,7 +19,7 @@ import { isModern } from '../app/interface.js';
 import { pendingLabel } from '../app/review-text.js';
 
 /** What one suggestion does, in words: the added and removed text is quoted, shortened by the editor. */
-export function describeSuggestion(suggestion: ReviewSuggestion): string {
+function describeSuggestion(suggestion: ReviewSuggestion): string {
   if (suggestion.kind === 'replace') return t`Replaces “${{ removed: suggestion.removed }}” with “${{ added: suggestion.added }}”`;
   if (suggestion.kind === 'delete') return suggestion.removed === '' ? t`Removes a paragraph` : t`Removes “${{ removed: suggestion.removed }}”`;
   return suggestion.added === '' ? t`Adds a paragraph` : t`Adds “${{ added: suggestion.added }}”`;
