@@ -507,7 +507,11 @@ export const BUDGET = {
   // rounded up to the thousand. The first-load ceiling does not move (1,118.8 kB gzip measured). [bundle-raise rule 2026-12-08]
   // Merged over the word-diff raise: both features are lazy and disjoint, so their costs add — 11,608,814 B measured on the merged tree.
   // The ceiling is the measurement plus about 1% (11,724,902), rounded up to the thousand. The first-load ceiling does not move. [bundle-raise rule 2026-12-08]
-  totalJs: 11_725_000,
+  // `source.reanchor` (#835): 11,726,888 B measured on the branch rebased over main c431241d; the picker tree beneath it measures
+  // 11,724,436, so the re-pointing costs 2,452 bytes — the settle-on-annotation path, the reanchor command's wiring and their catalogue
+  // text, all inside the lazy agent chunks, the first load unchanged and its ceiling unmoved. The ceiling is the measurement plus
+  // about 1% (11,844,157), rounded up to the thousand. [bundle-raise rule 2026-12-10]
+  totalJs: 11_845_000,
   /**
    * Named lazy chunks with a raw cap each, that must exist and must not be in the first load (modern-interface.md §12). `modern-shell`
    * is Modern's JS (ModernShell, the stage, the page, later the ornaments, sidebar, popovers, palette and companion): target 60 kB, cap
