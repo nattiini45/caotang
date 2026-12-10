@@ -69,45 +69,8 @@ export class ProviderError extends Error {
 }
 
 /**
- * §4's user-facing text. Kept as functions so the wording is in one place and the
- * tests can assert it byte for byte.
- */
-export const providerMessages = {
-  network: (host: string, reason?: string): string =>
-    `Could not reach ${host}${reason ? ` (${reason})` : ''}. Check your connection and the base URL in Settings.`,
-  auth: (host: string): string => `Key rejected by ${host}. Check the profile in Settings.`,
-  endpoint: (path: string, baseUrl: string): string =>
-    `No ${path} at ${baseUrl}. Most OpenAI-compatible bases end in /v1.`,
-  rateLimit: (host: string): string =>
-    `${host} is rate limiting this profile. Wait a moment and try again, or switch profiles in Settings.`,
-  provider: (host: string, status: number, excerpt: string): string =>
-    `${host} returned HTTP ${status}${excerpt ? `: ${excerpt}` : '.'}`,
-  providerStream: (host: string, excerpt: string): string => `${host} reported an error: ${excerpt}`,
-  protocol: (host: string, excerpt: string): string => `${host} sent a response Caotang could not read: ${excerpt}`,
-  contextLength: (promptTokens: number, window: number | string): string =>
-    `Prompt ≈ ${promptTokens} tokens exceeds model window (${window}). Reduce context: see activity log token budget.`,
-  /**
-   * The model list of a preset the sweep found browser-reachable, when the browser rejected that one request. The chat route is
-   * a different request and may answer; a mistyped key can look the same, because a provider's 401 for the list may carry no
-   * CORS header. So it says what was not read, not that the host cannot be reached.
-   */
-  modelListUnreadable: (host: string): string =>
-    `The browser did not let this page read the model list from ${host}. That happens when the connection is down, and also when ${host} does not allow a web page to read that answer (a mistyped key can look the same). Chat may still work: send a message to find out, or check the key in Settings.`,
-  /** A model server on this computer that the browser could not use. `fix` is the preset's exact setting. */
-  localCors: (product: string, fix: string): string =>
-    `${product} did not accept the request from this page, so the browser blocked it. ${fix}`,
-  localRefused: (product: string, address: string): string =>
-    `Nothing is listening on ${address}. Is ${product} running? Start it, or correct the address in Settings.`,
-  localDenied: (product: string): string =>
-    `Your browser blocked this page from reaching ${product} on this computer. Allow this site to connect to apps on your device in the browser’s site settings, then try again.`,
-  missingKey: (name: string): string =>
-    `The key stored for "${name}" cannot be read on this device. Enter it again in Settings.`,
-  aborted: 'The request was aborted.',
-};
-
-/**
- * I7's refs for §4's fixed text, mirroring {@link providerMessages} sentence for sentence: the throw site hands the app
- * the id, the values and the English ICU template, and the app renders it in the interface language where the
+ * I7's refs for §4's fixed text, and the one source of its wording ({@link providerMessages} renders them): the throw site
+ * hands the app the id, the values and the English ICU template, and the app renders it in the interface language where the
  * catalogue has the id — the English `message` still goes to the SDK, the CLI, the logs and every host that shows the
  * package's own text. An interpolated clause a catalogue value cannot express as a bare word is composed the way the
  * English composes it (`reason` carries its parentheses, `excerpt` its colon or the closing stop).
@@ -153,12 +116,18 @@ export const providerRefs = {
     message: 'Prompt ≈ {promptTokens} tokens exceeds model window ({window}). Reduce context: see activity log token budget.',
     values: { promptTokens, window },
   }),
+  /**
+   * The model list of a preset the sweep found browser-reachable, when the browser rejected that one request. The chat route is
+   * a different request and may answer; a mistyped key can look the same, because a provider's 401 for the list may carry no
+   * CORS header. So it says what was not read, not that the host cannot be reached.
+   */
   modelListUnreadable: (host: string): MessageRef => ({
     id: 'gateway.modelListUnreadable',
     message:
       'The browser did not let this page read the model list from {host}. That happens when the connection is down, and also when {host} does not allow a web page to read that answer (a mistyped key can look the same). Chat may still work: send a message to find out, or check the key in Settings.',
     values: { host },
   }),
+  /** A model server on this computer that the browser could not use. `fix` is the preset's exact setting. */
   localCors: (product: string, fix: string): MessageRef => ({
     id: 'gateway.localCors',
     message: '{product} did not accept the request from this page, so the browser blocked it. {fix}',
@@ -189,6 +158,26 @@ export const providerRefs = {
     message: 'No provider profile is active. Add one in Settings.',
   }),
 };
+
+/** A ref's English: its template with each `{name}` replaced by its value. */
+export function renderRef(ref: MessageRef): string {
+  return ref.message.replace(/\{(\w+)\}/g, (_, name: string) => String(ref.values?.[name] ?? ''));
+}
+
+type ProviderRefs = typeof providerRefs;
+
+/** §4's user-facing text, rendered from {@link providerRefs}; functions, so the tests can assert the wording byte for byte. */
+export const providerMessages = {
+  ...(Object.fromEntries(
+    Object.entries(providerRefs).map(([name, ref]) => [name, (...args: never[]) => renderRef((ref as (...values: never[]) => MessageRef)(...args))]),
+  ) as { readonly [K in keyof ProviderRefs]: (...args: Parameters<ProviderRefs[K]>) => string }),
+  aborted: 'The request was aborted.',
+};
+
+/** A §4 error whose message is the ref's English and which carries the ref for the app to translate. */
+export function providerError(kind: ProviderErrorKind, ref: MessageRef, init: Omit<ProviderErrorInit, 'messageRef'> = {}): ProviderError {
+  return new ProviderError(kind, renderRef(ref), { ...init, messageRef: ref });
+}
 
 /**
  * A request the egress guard refused. Not a provider failure, so it is not one of the

@@ -16,43 +16,12 @@
 
 import type { SseEvent } from '../sse.js';
 import { assertValidMessage, dataUrlOf, imagePartsOf, textOf } from '../parts.js';
-import type {
-  ModelInfo,
-  ReasoningBlock,
-  ToolCall,
-  Usage,
-} from '../types.js';
+import type { FinishReason, ReasoningBlock, ToolCall } from '../types.js';
 import { boundaryIndex, partsOf, tokensOf, type CacheSettings } from './cache.js';
+import { eventRecord, openAiUsage, ownValue, presetHeaders, recordOf, schemaHint, strictOf, withAuth } from './common.js';
 import { applyEffort } from './effort.js';
 import { parseModels } from './models.js';
-import { withBreakdown } from './openai-chat.js';
-import type {
-  BodyInput,
-  ProviderAdapter,
-  StreamParser,
-  StreamPiece,
-} from './types.js';
-
-function usageOf(raw: unknown): Usage | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined;
-  const record = raw as Record<string, unknown>;
-  const prompt = record.input_tokens ?? record.prompt_tokens;
-  const completion = record.output_tokens ?? record.completion_tokens;
-  // A figure that cannot be a count (negative, or not finite) is no usage.
-  if (typeof prompt !== 'number' || typeof completion !== 'number') return undefined;
-  if (!(Number.isFinite(prompt) && prompt >= 0 && Number.isFinite(completion) && completion >= 0)) return undefined;
-  // `input_tokens` already counts the cached and the written tokens; the details are subsets of it (issue #78, step 2).
-  const inputDetails = detailsOf(record.input_tokens_details) ?? detailsOf(record.prompt_tokens_details);
-  const outputDetails = detailsOf(record.output_tokens_details) ?? detailsOf(record.completion_tokens_details);
-  return withBreakdown(
-    { promptTokens: prompt, completionTokens: completion },
-    { cached: inputDetails?.cached_tokens, written: inputDetails?.cache_write_tokens, reasoning: outputDetails?.reasoning_tokens },
-  );
-}
-
-function detailsOf(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
-}
+import type { BodyInput, ProviderAdapter, StreamParser, StreamPiece } from './types.js';
 
 /** OpenAI's explicit breakpoint on an `input_text` block (GPT-5.6 and later). The lifetime is the request's, the 30-minute default. */
 const BREAKPOINT = { mode: 'explicit' } as const;
@@ -70,8 +39,7 @@ function wireInput(req: BodyInput['req'], cache?: CacheSettings): { instructions
   const instructions: string[] = [];
   const input: unknown[] = [];
 
-  const format = req.responseFormat;
-  const hint = format !== undefined && format !== 'text' ? `Respond with JSON matching: ${JSON.stringify(format.jsonSchemaHint)}` : undefined;
+  const hint = schemaHint(req);
   if (hint !== undefined && cache === undefined) instructions.push(hint);
 
   const explicit = cache?.style === 'explicit' ? cache : undefined;
@@ -192,82 +160,55 @@ function responsesStreamParser(): StreamParser {
     reasoningText = '';
   };
 
+  const reasoningDelta = (record: Record<string, unknown>): StreamPiece[] => {
+    if (typeof record.delta !== 'string' || record.delta === '') return [];
+    reasoningText += record.delta;
+    return [{ reasoning: record.delta }];
+  };
+  /** The response ended: its usage, when it reports one, then the finish and the end of the stream. */
+  const ended = (record: Record<string, unknown>, finish: FinishReason): StreamPiece[] => {
+    const usage = openAiUsage(recordOf(record.response)?.usage, 'responses');
+    return [...(usage === undefined ? [] : [{ usage }]), { finish }, { done: true }];
+  };
+  /** The pieces each named event contributes; an event this table does not name contributes none. */
+  const handlers: Readonly<Record<string, (record: Record<string, unknown>, data: string) => StreamPiece[]>> = {
+    'response.output_text.delta': (record) => (typeof record.delta === 'string' && record.delta !== '' ? [{ text: record.delta }] : []),
+    'response.reasoning_text.delta': reasoningDelta,
+    'response.reasoning_summary_text.delta': reasoningDelta,
+    'response.function_call_arguments.delta': (record) => {
+      const itemId = typeof record.item_id === 'string' ? record.item_id : '';
+      const acc = calls.get(itemId) ?? { id: itemId, name: '', argumentsJson: '' };
+      acc.argumentsJson += typeof record.delta === 'string' ? record.delta : '';
+      calls.set(itemId, acc);
+      if (!order.includes(itemId)) order.push(itemId);
+      return [];
+    },
+    'response.output_item.done': (record) => {
+      if (typeof record.item === 'object' && record.item !== null) {
+        recordCall(record.item as Record<string, unknown>);
+        recordReasoning(record.item as Record<string, unknown>);
+      }
+      return [];
+    },
+    'response.completed': (record) => ended(record, order.length > 0 ? 'tool_calls' : 'stop'),
+    'response.incomplete': (record) => ended(record, 'length'),
+    'response.failed': (record) => {
+      const message = recordOf(recordOf(record.response)?.error)?.message;
+      return [{ error: typeof message === 'string' ? message : 'the response failed' }];
+    },
+    error: (record, data) => {
+      const message = recordOf(record.error)?.message;
+      return [{ error: typeof message === 'string' ? message : data }];
+    },
+  };
+
   return {
     push(ev: SseEvent): StreamPiece[] {
       const data = ev.data;
       if (data === '[DONE]') return [{ done: true }];
-      let json: unknown;
-      try {
-        json = JSON.parse(data);
-      } catch {
-        return [{ malformed: data }];
-      }
-      if (typeof json !== 'object' || json === null || Array.isArray(json)) return [{ malformed: data }];
-      const record = json as Record<string, unknown>;
-      const type = typeof record.type === 'string' ? record.type : ev.event;
-      const pieces: StreamPiece[] = [];
-
-      switch (type) {
-        case 'response.output_text.delta': {
-          const delta = record.delta;
-          if (typeof delta === 'string' && delta !== '') pieces.push({ text: delta });
-          break;
-        }
-        case 'response.reasoning_text.delta':
-        case 'response.reasoning_summary_text.delta': {
-          const delta = record.delta;
-          if (typeof delta === 'string' && delta !== '') {
-            reasoningText += delta;
-            pieces.push({ reasoning: delta });
-          }
-          break;
-        }
-        case 'response.function_call_arguments.delta': {
-          const itemId = typeof record.item_id === 'string' ? record.item_id : '';
-          const delta = typeof record.delta === 'string' ? record.delta : '';
-          const acc = calls.get(itemId) ?? { id: itemId, name: '', argumentsJson: '' };
-          acc.argumentsJson += delta;
-          calls.set(itemId, acc);
-          if (!order.includes(itemId)) order.push(itemId);
-          break;
-        }
-        case 'response.output_item.done': {
-          const item = record.item;
-          if (typeof item === 'object' && item !== null) {
-            recordCall(item as Record<string, unknown>);
-            recordReasoning(item as Record<string, unknown>);
-          }
-          break;
-        }
-        case 'response.completed': {
-          const response = record.response as Record<string, unknown> | undefined;
-          const usage = usageOf(response?.usage);
-          if (usage !== undefined) pieces.push({ usage });
-          pieces.push({ finish: order.length > 0 ? 'tool_calls' : 'stop' }, { done: true });
-          break;
-        }
-        case 'response.incomplete': {
-          const response = record.response as Record<string, unknown> | undefined;
-          const usage = usageOf(response?.usage);
-          if (usage !== undefined) pieces.push({ usage });
-          pieces.push({ finish: 'length' }, { done: true });
-          break;
-        }
-        case 'response.failed': {
-          const response = record.response as Record<string, unknown> | undefined;
-          const err = response?.error as Record<string, unknown> | undefined;
-          pieces.push({ error: typeof err?.message === 'string' ? err.message : 'the response failed' });
-          break;
-        }
-        case 'error': {
-          const err = record.error as Record<string, unknown> | undefined;
-          pieces.push({ error: typeof err?.message === 'string' ? err.message : data });
-          break;
-        }
-        default:
-          break;
-      }
-      return pieces;
+      const record = eventRecord(data);
+      if (record === undefined) return [{ malformed: data }];
+      return ownValue(handlers, typeof record.type === 'string' ? record.type : ev.event)?.(record, data) ?? [];
     },
     finish() {
       const toolCalls = order.map((id) => calls.get(id)).filter((c): c is ToolCall => c !== undefined && c.id !== '');
@@ -284,34 +225,11 @@ function responsesStreamParser(): StreamParser {
 export const openaiResponsesAdapter: ProviderAdapter = {
   id: 'openai-responses',
 
-  completePath() {
-    return '/responses';
-  },
-
-  modelsPath() {
-    return '/models';
-  },
+  completePath: () => '/responses',
+  modelsPath: () => '/models',
 
   headers(ctx, secrets) {
-    const headers: Record<string, string> = {
-      ...(ctx.quirks.versionHeaders ?? {}),
-      ...(ctx.quirks.extraHeaders ?? {}),
-    };
-    if (secrets.apiKey !== undefined && secrets.apiKey !== '') {
-      switch (ctx.quirks.auth ?? 'bearer') {
-        case 'x-api-key':
-          headers['x-api-key'] = secrets.apiKey;
-          break;
-        case 'api-key':
-          headers['api-key'] = secrets.apiKey;
-          break;
-        default:
-          headers.authorization = `Bearer ${secrets.apiKey}`;
-          break;
-      }
-    }
-    // Custom headers go last: a generic profile's own headers are the escape hatch and may override any of the above.
-    return { ...headers, ...Object.fromEntries((secrets.headers ?? []).map((h) => [h.name, h.value])) };
+    return withAuth(presetHeaders(ctx), ctx, secrets, 'bearer');
   },
 
   buildBody(input: BodyInput): Record<string, unknown> {
@@ -335,7 +253,7 @@ export const openaiResponsesAdapter: ProviderAdapter = {
         name: tool.name,
         description: tool.description,
         parameters: tool.parameters,
-        ...(ctx.caps.toolStrict === undefined ? {} : { strict: ctx.caps.toolStrict }),
+        ...strictOf(ctx.caps),
       }));
       body.tool_choice = req.toolChoice === 'none' ? 'none' : 'auto';
     }
@@ -351,7 +269,5 @@ export const openaiResponsesAdapter: ProviderAdapter = {
     return responsesStreamParser();
   },
 
-  parseModels(json: unknown): ModelInfo[] | undefined {
-    return parseModels(json);
-  },
+  parseModels,
 };
