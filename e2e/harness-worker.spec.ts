@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { test } from './test.js';
 import type * as UiAgentModule from '../apps/desktop/test/ui-agent-fixture.js';
 
-import { holdHarnessWorker, scanProject, scanStartupCancellation } from './harness-worker-flow.js';
+import { holdHarnessWorker, holdRoute, scanProject, scanStartupCancellation } from './harness-worker-flow.js';
 import { waitForSaved } from './support.js';
 type UiAgent = typeof UiAgentModule;
 
@@ -75,28 +75,20 @@ test.describe('narrow dark touch controls', () => {
 });
 
 test('cancelling while reply validation loads settles immediately and never publishes the late result', async ({ page, context }) => {
-  let release = (): void => {};
-  let entered = (): void => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  const started = new Promise<void>((resolve) => { entered = resolve; });
-  await context.route(/\/harness-worker-validation\.ts(?:[?#]|$)/, async (route) => {
-    entered();
-    await held;
-    await route.continue();
-  });
+  const gate = await holdRoute(context, /\/harness-worker-validation\.ts(?:[?#]|$)/);
   try {
     await scanProject(page, 'classic');
     const scan = page.getByRole('button', { name: 'Scan the manuscript', exact: true });
     await scan.click();
-    await started;
+    await gate.started;
     await page.getByRole('button', { name: 'Cancel scan', exact: true }).click();
     await expect(page.getByTestId('scan-running')).toHaveCount(0);
     await expect(scan).toBeEnabled();
     await expect(page.getByTestId('scan-note')).toContainText('cancelled');
     await expect(page.getByRole('region', { name: 'Run history' }).locator('[data-run]')).toHaveCount(0);
-    release();
+    gate.release();
     await scan.click();
     await expect(page.getByRole('region', { name: 'Run history' }).locator('[data-run]')).toHaveCount(1);
     await expect(page.getByTestId('scan-running')).toHaveCount(0);
-  } finally { release(); }
+  } finally { gate.release(); }
 });
