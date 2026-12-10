@@ -1,21 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type CommandName,
-} from '../../packages/bus/src/index.js';
-import { newId } from '../../packages/ids/src/index.js';
-import { createProjectCommandRegistry, type ProjectState, type SessionRecord } from '../../packages/store/src/index.js';
+import type { ProjectState, SessionRecord } from '../../packages/store/src/index.js';
 
 import { goalProgress, localeFirstWeekday } from '../../packages/furniture/src/index.js';
 import { goalSentence, paceCountOf, resetSentence, unitOf } from '../../apps/desktop/src/app/footer-model.js';
 import { FurnitureStore, goalProbeOf } from '../../apps/desktop/src/app/furniture-store.js';
 import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import { busSession } from './bus-session.js';
 import { project } from './fixtures.js';
 import { pinFormatLocale } from '../../apps/desktop/src/i18n/locale.js';
 
@@ -28,39 +19,8 @@ import { pinFormatLocale } from '../../apps/desktop/src/i18n/locale.js';
 const PROJECT_ID = 'p_GOALKINDS1';
 const NOW = Date.parse('2026-10-08T09:00:00.000Z');
 
-/** The part of a session the furniture store and the goal probe read, over the real bus, with a fixed open sitting. */
-function sessionOver(state: ProjectState, sittingWords = 0): ProjectSession {
-  const registry = createProjectCommandRegistry({ clock: { now: () => NOW } });
-  const listeners = new Set<() => void>();
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  return {
-    projectId: PROJECT_ID,
-    state,
-    undo: bus.undo,
-    sittingWords: () => sittingWords,
-    settle: async () => {},
-    saveState: () => 'saved',
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    dispatch: (name: CommandName, params: Record<string, unknown>) => {
-      const result = execute({ id: newId('cmd'), name, params, issuedBy: 'user', createdAt: NOW }, bus, registry);
-      for (const listener of listeners) listener();
-      return result;
-    },
-  } as unknown as ProjectSession;
-}
+/** The part of a session the furniture store and the goal probe read, over the real bus, with a fixed open sitting (bus-session.ts). */
+const sessionOver = (state: ProjectState, sittingWords = 0): ProjectSession => busSession(state, { projectId: PROJECT_ID, now: NOW, sittingWords });
 
 test.describe('the sentence and the unit a goal reads in (goals-progress §2.2, §9.2, §9.3)', () => {
   // The dates below are British: the formatter locale (D3) is pinned to en-GB, so they read the same on every machine.

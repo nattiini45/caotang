@@ -1,14 +1,4 @@
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type CommandName,
-} from '../../packages/bus/src/index.js';
-import { newId } from '../../packages/ids/src/index.js';
-import { createProjectCommandRegistry, type ProjectState } from '../../packages/store/src/index.js';
+import type { ProjectState } from '../../packages/store/src/index.js';
 
 import type { AppDb } from '../../apps/desktop/src/app/app-db.js';
 import {
@@ -24,6 +14,7 @@ import {
   unknownTermsOf,
 } from '../../apps/desktop/src/app/furniture-store.js';
 import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import { busSession } from './bus-session.js';
 import { expect, IDS, memoryDb, project, test } from './fixtures.js';
 
 const PROJECT_ID = 'p_TESTPROJ01';
@@ -39,43 +30,8 @@ test('a saved filter names the vocabulary terms the project no longer holds, and
 });
 
 
-/**
- * The part of a session the furniture store reads, over the real bus: a dispatch runs through `execute()` and the store's own
- * registry, so a saved filter or goal is what the bus wrote into the manifest, and nothing is faked.
- */
-function sessionOver(state: ProjectState): ProjectSession {
-  const registry = createProjectCommandRegistry({ clock: { now: () => NOW } });
-  const listeners = new Set<() => void>();
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  return {
-    projectId: PROJECT_ID,
-    state,
-    undo: bus.undo,
-    sittingWords: () => 0,
-    // Nothing is pending in a test session: its saves settle at once, and the save state reads as saved.
-    settle: async () => {},
-    saveState: () => 'saved',
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    dispatch: (name: CommandName, params: Record<string, unknown>) => {
-      const result = execute({ id: newId('cmd'), name, params, issuedBy: 'user', createdAt: NOW }, bus, registry);
-      for (const listener of listeners) listener();
-      return result;
-    },
-  } as unknown as ProjectSession;
-}
+/** The part of a session the furniture store reads, over the real bus (bus-session.ts). */
+const sessionOver = (state: ProjectState): ProjectSession => busSession(state, { projectId: PROJECT_ID, now: NOW });
 
 /** The saved filter and goal an older build kept in the app database, before they moved into the manifest. */
 const STORED_AT = '2026-09-13T10:00:00.000Z';
