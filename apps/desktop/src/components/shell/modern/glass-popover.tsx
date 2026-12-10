@@ -8,7 +8,7 @@
  * (a menu, a dialog) decides its own role and moves focus in.
  */
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { uiIsRtl } from '../../../i18n/direction.js';
 import { overlayBand } from '../../shared.js';
@@ -53,6 +53,31 @@ export function placePopover({ anchor, size, viewport, prefer, align, rtl, gap =
     edge === 'center' ? anchor.left + anchor.width / 2 - size.width / 2 : edge === 'right' ? anchor.left + anchor.width - size.width : anchor.left;
   const x = Math.min(Math.max(gap, wanted), Math.max(gap, viewport.width - size.width - gap));
   return { x: Math.round(x), y: Math.round(Math.max(gap, y)), side, maxHeight: Math.round(room) };
+}
+
+/** The items of a glass menu that can be chosen, in order. */
+export function menuItems(menu: HTMLElement | null): HTMLElement[] {
+  if (menu === null) return [];
+  return Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')).filter((node) => !node.hasAttribute('disabled'));
+}
+
+/**
+ * A glass menu's keys (APG menu): the arrow keys move between its items, wrapping, Home and End go to the first and the last (unless
+ * `ends` is false), and Tab closes it. Escape is the popover's own.
+ */
+export function onMenuKey(event: ReactKeyboardEvent<HTMLElement>, onClose: () => void, ends = true): void {
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    onClose();
+    return;
+  }
+  const list = menuItems(event.currentTarget);
+  const at = list.indexOf(event.target as HTMLElement);
+  const steps: Readonly<Record<string, number>> = { ArrowDown: at + 1, ArrowUp: at - 1 + list.length, ...(ends ? { Home: 0, End: list.length - 1 } : {}) };
+  const next = steps[event.key];
+  if (next === undefined || list.length === 0) return;
+  event.preventDefault();
+  list[next % list.length]?.focus();
 }
 
 export function GlassPopover({

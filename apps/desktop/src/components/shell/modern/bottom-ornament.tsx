@@ -21,7 +21,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type
 import { shortcutLabel } from '../../../app/keymap.js';
 import { onStepKey } from '../ClassicShell.js';
 import { ASK_ID, COMPANION_ID, askState, toggleCompanion } from './companion-actions.js';
-import { GlassPopover } from './glass-popover.js';
+import { GlassPopover, menuItems, onMenuKey } from './glass-popover.js';
 import { Icon } from './icons.js';
 import { BINDER_BUTTON_ID, DRAWER_ID } from './narrow-ids.js';
 import { openPalette } from './requests.js';
@@ -29,7 +29,7 @@ import type { ModernSlotProps } from './slots.js';
 import { viewName } from './top-ornament.js';
 import type { ModernView } from './layout.js';
 import { chooseView, modernViewOf, orderViews, viewControlId } from './views.js';
-import { useMenuPhase } from './use-menu-phase.js';
+import { useGlassMenu } from './use-menu-phase.js';
 
 export function BottomOrnament({ regions, pageId }: ModernSlotProps): ReactNode {
   const { view } = regions;
@@ -173,24 +173,11 @@ function useViewsMenu({
 }): { button: ReactNode; popover: ReactNode } {
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const { phase: menu, close, toggle, onClosed } = useMenuPhase();
+  const { phase: menu, close, toggle, popoverProps } = useGlassMenu();
   const on = views.includes(chosen);
   useLayoutEffect(() => {
-    if (menu === 'open') list.current?.querySelector<HTMLElement>('[role="menuitemradio"]')?.focus();
+    if (menu === 'open') menuItems(list.current)[0]?.focus();
   }, [menu]);
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const items = Array.from(list.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
-    const at = items.indexOf(event.target as HTMLElement);
-    const next = event.key === 'ArrowDown' ? (at + 1) % items.length : event.key === 'ArrowUp' ? (at - 1 + items.length) % items.length : null;
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      close();
-      return;
-    }
-    if (next === null) return;
-    event.preventDefault();
-    items[next]?.focus();
-  };
   return {
     button: (
       <button
@@ -209,17 +196,8 @@ function useViewsMenu({
     ),
     popover:
       menu === 'closed' ? null : (
-        <GlassPopover
-          opener={button}
-          prefer="above"
-          align="end"
-          className="modern-menu-popover"
-          closing={menu === 'closing'}
-          onDismiss={close}
-          onClosed={onClosed}
-          testId="modern-views-popover"
-        >
-          <div ref={list} role="menu" aria-label={t`Views`} className="modern-menu" data-state={menu} onKeyDown={onKeyDown}>
+        <GlassPopover opener={button} {...popoverProps} prefer="above" align="end" testId="modern-views-popover">
+          <div ref={list} role="menu" aria-label={t`Views`} className="modern-menu" data-state={menu} onKeyDown={(event) => onMenuKey(event, close, false)}>
             {views.map((name, index) => (
               <button
                 key={name}
