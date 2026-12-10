@@ -23,6 +23,15 @@ function baselineOf(row: RunRow): RunBaseline | undefined {
   return value as RunBaseline;
 }
 
+/**
+ * Whether the row carries a restore point, answered from the row itself. The check a list performs to decide whether a
+ * restore action exists must never read the baseline body a second time (the row already holds it), so the existence
+ * question is a field presence check, and the body is validated only when a restore actually uses it.
+ */
+export function rowHasRunBaseline(row: RunRow): boolean {
+  return (row as RunRow & { readonly baseline?: unknown }).baseline !== undefined;
+}
+
 export async function readRunBaseline(store: RuntimeStore, projectId: string, runId: string): Promise<RunBaseline | undefined> {
   const row = await readRun(store, runId);
   if (row === undefined || row.projectId !== projectId) throw new RunNotFoundError(runId);
