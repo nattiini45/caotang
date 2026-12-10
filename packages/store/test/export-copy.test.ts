@@ -9,15 +9,12 @@ import { describe, expect, it } from 'vitest';
 import {
   MANIFEST_FILE,
   MemoryArtifactFs,
-  addDocument,
-  addFolder,
   cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
   exportProjectZip,
   readProject,
   writeProject,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const STAMP = new Date('2026-10-14T09:00:00.000Z');
 const LATER = new Date('2026-10-14T12:00:00.000Z');
@@ -25,10 +22,14 @@ const CHAPTER = 'n_CHAPTR0001';
 const KEPT = 'n_KEEP000001';
 
 function twoLevelProject() {
-  const state = createProjectState(createEmptyManifest('Export Book', STAMP));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: STAMP, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', now: STAMP, id: KEPT });
-  return state;
+  return projectWith({
+    title: 'Export Book',
+    now: STAMP,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', id: KEPT },
+    ],
+  });
 }
 
 describe('an export does not stamp the project it exports', () => {

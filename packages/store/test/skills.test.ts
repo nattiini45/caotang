@@ -7,11 +7,8 @@ import {
   MemoryArtifactFs,
   SKILLS_DIR,
   UnsafeZipEntryError,
-  addDocument,
   changesInWords,
   cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
   driftOf,
   exportProjectZip,
   importProjectZip,
@@ -22,6 +19,7 @@ import {
   ZIP_ENGINE,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
 import { commitProject, openRuntimeStore, readProjectState, writeProjectSkills, writeProjectState } from '../src/runtime/store.js';
 
@@ -31,9 +29,7 @@ const dec = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(
 const skillMd = (name: string, body = 'Write in close third person.'): string => `---\r\nname: ${name}\r\ndescription: Style for ${name}\r\nx-vendor: kept\r\n---\r\n${body}\r\n`;
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  return state;
+  return projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 }
 
 /** A project holding two skills, one with a reference, a script and a binary asset. */

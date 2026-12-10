@@ -4,16 +4,14 @@ import { BUNDLE_BYTES_MAX } from '@caotang/extensions';
 
 import {
   MemoryArtifactFs,
-  addDocument,
   cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
   readProject,
   exportProjectZip,
   importProjectZip,
   writeProject,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
 import { commitProject, openRuntimeStore, readProjectState, writeProjectState } from '../src/runtime/store.js';
 
@@ -31,9 +29,7 @@ const MANIFEST = JSON.stringify({
 });
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  return state;
+  return projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 }
 
 function withCarried(): ProjectState {

@@ -34,14 +34,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   MemoryArtifactFs,
-  addDocument,
-  createEmptyManifest,
-  createProjectState,
   exportProjectZip,
   readProject,
   writeProject,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const T0 = new Date('2026-10-20T09:00:00.000Z');
 const T1 = new Date('2026-10-20T09:30:00.000Z');
@@ -55,10 +53,14 @@ const STRAY_CODEX = 'codex/c_VANSHED002.md';
 const SCREENPLAY = 'n_SCRPT00001';
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Keeper', T0));
-  addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', now: T0, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Held', body: 'The ferry was late.', now: T0, id: HELD });
-  return state;
+  return projectWith({
+    title: 'Keeper',
+    now: T0,
+    nodes: [
+      { title: 'Chapter 1', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Held', body: 'The ferry was late.', id: HELD },
+    ],
+  });
 }
 
 /**
@@ -66,18 +68,14 @@ function project(): ProjectState {
  * save wrote before the kind had one of its own is the older name beside it (paths.ts `bodyNamesOf`).
  */
 function screenplayProject(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Keeper', T0));
-  addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', now: T0, id: CHAPTER });
-  addDocument(state, {
-    parentId: CHAPTER,
-    title: 'Script',
-    body: 'INT. FERRY - DAY',
-    type: 'document',
-    kind: 'screenplay',
+  return projectWith({
+    title: 'Keeper',
     now: T0,
-    id: SCREENPLAY,
+    nodes: [
+      { title: 'Chapter 1', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Script', body: 'INT. FERRY - DAY', type: 'document', kind: 'screenplay', id: SCREENPLAY },
+    ],
   });
-  return state;
 }
 
 /** A folder whose codex file the load cannot read. The documents are all readable, so a refusal this state provokes is the codex one. */

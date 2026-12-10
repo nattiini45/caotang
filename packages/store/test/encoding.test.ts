@@ -13,9 +13,6 @@ import { zipSync } from 'fflate';
 import {
   MemoryArtifactFs,
   RECOVERED_TITLE,
-  addDocument,
-  createEmptyManifest,
-  createProjectState,
   decodeAs,
   decodeForPreview,
   decodeStrict,
@@ -28,6 +25,7 @@ import {
   recoverProject,
   writeProject,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENC = new TextEncoder();
@@ -35,11 +33,10 @@ const BODY = 'The ferry was late.';
 
 /** A project on disk, written by the real writer, with one document holding {@link BODY}. */
 async function writtenProject(): Promise<{ fs: MemoryArtifactFs; docId: string }> {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW), { now: NOW });
-  const node = addDocument(state, { parentId: 'manuscript', title: 'The Landing', body: BODY, now: NOW });
+  const state = projectWith({ now: NOW, nodes: [{ title: 'The Landing', body: BODY }] });
   const fs = new MemoryArtifactFs();
   await writeProject(fs, state, { now: NOW });
-  return { fs, docId: node.id };
+  return { fs, docId: state.manifest.tree.at(-1)!.id };
 }
 
 /** UTF-16 for BMP text, little-endian or big-endian, with or without the byte-order mark. */

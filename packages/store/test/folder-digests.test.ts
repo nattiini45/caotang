@@ -10,10 +10,6 @@ import {
   FolderDriftError,
   MANIFEST_FILE,
   MemoryArtifactFs,
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
   digestOfBytes,
   digestOfFile,
   digestsAfterWrite,
@@ -30,6 +26,7 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '../src/index.js';
+import { codexEntry, projectWith } from '../src/testing.js';
 
 const STAMP = new Date('2026-10-13T09:00:00.000Z');
 const CHAPTER = 'n_CHAPTR0001';
@@ -40,30 +37,25 @@ const ELENA = 'c_5H8QK2M9RT';
 const ENC = new TextEncoder();
 
 function twoDocuments(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Digest Book', STAMP));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: STAMP, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', now: STAMP, id: KEPT });
-  addDocument(state, { parentId: CHAPTER, title: 'Gone', body: 'Cut before the save.', now: STAMP, id: GONE });
-  return state;
+  return projectWith({
+    title: 'Digest Book',
+    now: STAMP,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', id: KEPT },
+      { parentId: CHAPTER, title: 'Gone', body: 'Cut before the save.', id: GONE },
+    ],
+  });
 }
 
 function elena(): CodexEntry {
-  return {
+  return codexEntry({
     id: ELENA,
     name: 'Elena Voss',
-    aliases: [],
-    type: 'character',
     description: 'The lighthouse keeper’s daughter.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
     createdAt: STAMP.toISOString(),
     updatedAt: STAMP.toISOString(),
-  };
+  });
 }
 
 describe('digestOfBytes is the SHA-256 of the bytes', () => {

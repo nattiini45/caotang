@@ -13,8 +13,6 @@ import {
   SessionsShrinkError,
   UnsafeZipEntryError,
   ZIP_ENGINE,
-  addDocument,
-  addFolder,
   buildToc,
   bundleFilename,
   createEmptyManifest,
@@ -33,6 +31,7 @@ import {
   type ProjectState,
   type SessionRecord,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const NOW = new Date('2026-10-01T00:00:00.000Z');
 
@@ -47,11 +46,14 @@ async function zipOf(files: Record<string, Uint8Array>, options: { mtime: Date }
 
 /** A small project: a root folder, a nested folder, and two documents. */
 function sample(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  const folder = addFolder(state, { parentId: 'manuscript', title: 'Part One', now: NOW });
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  addDocument(state, { parentId: folder.id, title: 'Arrival', body: 'It was a dark and stormy night.', now: NOW });
-  return state;
+  return projectWith({
+    now: NOW,
+    nodes: [
+      { title: 'Part One', type: 'folder', id: 'n_PART000001' },
+      { title: 'Overture', body: 'Cold open.' },
+      { parentId: 'n_PART000001', title: 'Arrival', body: 'It was a dark and stormy night.' },
+    ],
+  });
 }
 
 /** The A5 record shape: `{startedAt, endedAt, wordsWritten, docIds[]}` — no project id. */

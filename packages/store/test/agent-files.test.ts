@@ -6,12 +6,9 @@ import {
   INSTRUCTIONS_FILE,
   MEMORY_INDEX,
   MemoryArtifactFs,
-  addDocument,
   agentFileTexts,
   changesInWords,
   cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
   driftOf,
   exportProjectZip,
   hasAgentFiles,
@@ -30,6 +27,7 @@ import {
   type MemoryFile,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
 import { commitProject, openRuntimeStore, readProjectState, writeProjectAgentFiles, writeProjectState } from '../src/runtime/store.js';
 
@@ -55,9 +53,7 @@ const endings: MemoryFile = {
 };
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  return state;
+  return projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 }
 
 function withAgentFiles(): ProjectState {

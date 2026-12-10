@@ -21,14 +21,11 @@ import { newId } from '@caotang/ids';
 
 import { declarationChangeWords, dismissalWordsOf, runWordsOf } from '../src/coherence-words.js';
 import {
-  addDocument,
-  addFolder,
-  createEmptyManifest,
   createProjectCommandRegistry,
-  createProjectState,
   emptyCoherenceState,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-01T09:00:00.000Z');
 const clock = { now: () => Date.parse('2026-10-08T10:00:00.000Z') };
@@ -43,9 +40,13 @@ const MESSAGE = 'Elena is expected in "The Storm" but is never named there';
  * otherwise), and one whole-manuscript scan that took no findings.
  */
 function fixture(status: 'open' | 'fixed' = 'open'): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'The Storm', body: 'The gale arrived at dawn.', now: OPENED, id: STORM });
+  const state = projectWith({
+    now: OPENED,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER },
+      { parentId: CHAPTER, title: 'The Storm', body: 'The gale arrived at dawn.', id: STORM },
+    ],
+  });
   const coherence = emptyCoherenceState();
   coherence.findings.push({ id: FINDING, status, message: MESSAGE, updatedAt: OPENED.toISOString(), evidence: [{ docId: STORM }] });
   coherence.runs.push({
