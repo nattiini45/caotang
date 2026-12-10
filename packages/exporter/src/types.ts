@@ -14,63 +14,53 @@ import type { CommandError } from '@caotang/bus';
 import type { ExportRecipeOptions as StoreExportRecipeOptions, ProjectState } from '@caotang/store';
 
 /**
- * The formats this build compiles. The prose formats are exporter.md §2 and §3 (`epub` is §3a's). The rest
- * are the media-track formats of the one-source compile, each compiled from its own package's renderer: the
- * screenplay Fountain and FDX, the dialogue table and compiled Ink, the storyboard shot list and the video
- * prompt pack. The dialogue table and the shot list are written as CSV and as a spreadsheet (XLSX). The screenplay PDF (`pdf`, screenplay.md §5.3) follows: the paginated script, with Courier Prime embedded. The storyboard contact sheet (`contact-sheet-pdf`, storyboard.md §6) is appended last.
+ * The formats this build compiles (exporter.md §3), in their public order: a new format is appended, never inserted. Each format's
+ * extension, MIME type and kind are its row in `format-registry.ts`.
  */
 export const EXPORT_FORMATS = [
   'md',
   'txt',
   'docx',
   'epub',
+  // The one-source compile's media formats (media-track.md §1): screenplay.md §5, dialogue-narrative.md §4, storyboard.md §6,
+  // video-prompt-pack.md §5, and the coherence report.
   'fountain',
   'fdx',
   'ink-json',
   'dialogue-csv',
   'shot-list-csv',
   'promptpack',
-  // The one-source compile's Review row: the coherence report, as Markdown and as JSON. Appended, so the order above holds.
   'coherence-md',
   'coherence-json',
-  // The spreadsheet variants of the dialogue table and the shot list (storyboard.md §8 A4, dialogue-narrative.md §6). Appended, so the
-  // order above holds.
   'dialogue-xlsx',
   'shot-list-xlsx',
-  // The screenplay PDF (screenplay.md §5.3).
   'pdf',
-  // The storyboard's contact sheet (storyboard.md §6): a PDF of shot cards. Appended last, so the order above holds.
   'contact-sheet-pdf',
-  // The comic PDF (comics.md §5): one PDF page per comic page, at trim plus bleed. Appended after the contact sheet.
+  // comics.md §5.
   'comic-pdf',
-  // The timeline's own exports (timeline.md §8): its table as CSV and as a spreadsheet, and the drawn axis as SVG
-  // and as a paginated PDF. Appended after the comic PDF, so the order above holds.
+  // timeline.md §8.
   'timeline-csv',
   'timeline-xlsx',
   'timeline-svg',
   'timeline-pdf',
-  // The comic's raster formats (comics.md §5): a CBZ and a fixed-layout EPUB, both drawn on a canvas, so only the app makes them.
-  // Appended after the timeline's, so the order above holds.
+  // comics.md §5: drawn on a canvas, so only the app makes them.
   'cbz',
   'comic-epub',
-  // The AV script's VO script (av-script.md §5), as CSV and as a spreadsheet. Appended after the comic's, so the order above holds.
+  // av-script.md §5.
   'vo-script-csv',
   'vo-script-xlsx',
-  // The AV script's reading formats (av-script.md §5): show notes, a transcript and a teleprompter. Appended, so the order above holds.
   'show-notes',
   'transcript-md',
   'teleprompter',
-  // The AV script's captions and chapters (av-script.md §5): WebVTT and the Podcasting 2.0 chapters document. Appended, so the order above holds.
   'vtt',
   'chapters-json',
-  // The web publish targets (web-publishing.md §3): a self-contained HTML article per document, and the two
-  // feeds, appended last so the order above holds.
+  // web-publishing.md §3.
   'html',
   'rss',
   'atom',
-  // The AV script's feed (av-script.md §5): a podcast RSS over the feed writer, appended after the web feeds.
+  // av-script.md §5.
   'podcast-rss',
-  // The prose PDF (exporter.md §3): the manuscript paginated through the screenplay PDF's engine. Appended, so the order above holds.
+  // exporter.md §3: the manuscript paginated through the screenplay PDF's engine.
   'prose-pdf',
 ] as const;
 
@@ -113,19 +103,12 @@ export const MEDIA_FORMATS = [
 
 export type MediaFormat = (typeof MEDIA_FORMATS)[number];
 
-/** Formats whose artifact is a binary container, which `ArtifactFs` (string-only) cannot hold. The SVG is text, so it is not here. */
-export const BINARY_FORMATS: readonly ExportFormat[] = ['docx', 'epub', 'dialogue-xlsx', 'shot-list-xlsx', 'pdf', 'contact-sheet-pdf', 'comic-pdf', 'timeline-xlsx', 'timeline-pdf', 'cbz', 'comic-epub', 'vo-script-xlsx', 'prose-pdf'];
-
 export function isExportFormat(value: string): value is ExportFormat {
   return (EXPORT_FORMATS as readonly string[]).includes(value);
 }
 
 export function isMediaFormat(format: ExportFormat): format is MediaFormat {
   return (MEDIA_FORMATS as readonly string[]).includes(format);
-}
-
-export function isBinaryFormat(format: ExportFormat): boolean {
-  return BINARY_FORMATS.includes(format);
 }
 
 /** The document a `docFilter` is asked about — the in-process view, never the bus's (exporter.md §5). */
@@ -357,44 +340,6 @@ export interface ExportMetadataInput {
   readonly isbn?: string;
   /** The cover image's asset id, when the writer chose one. The bytes are read from the project's `assets/` at compile. */
   readonly coverAssetId?: string | null;
-}
-
-/**
- * The formats whose Proof is the file itself, shown as text: the compile's own renderer runs and its text is returned. Every format not
- * listed has no Proof: today that is the binary containers (DOCX, EPUB, the spreadsheets, the PDFs), which the dialog has no renderer
- * for (exporter.md §7 E5). A test holds this list and `BINARY_FORMATS` to cover `EXPORT_FORMATS` between them.
- */
-export const TEXT_PROOF_FORMATS = [
-  'md',
-  'txt',
-  'fountain',
-  'fdx',
-  'ink-json',
-  'dialogue-csv',
-  'shot-list-csv',
-  'promptpack',
-  'coherence-md',
-  'coherence-json',
-  // Merge: the timeline's two text formats (timeline.md §8) render as text, so they have a Proof too.
-  'timeline-csv',
-  'timeline-svg',
-  'vo-script-csv',
-  'show-notes',
-  'transcript-md',
-  'teleprompter',
-  'vtt',
-  'chapters-json',
-  // The HTML article and the two feeds are text, so they have a Proof (web-publishing.md §3).
-  'html',
-  'rss',
-  'atom',
-  // The podcast feed is text too (av-script.md §5).
-  'podcast-rss',
-] as const satisfies readonly ExportFormat[];
-
-/** Whether a format has a Proof: it is listed in {@link TEXT_PROOF_FORMATS}. A format added without being listed has none. */
-export function hasTextProof(format: ExportFormat): boolean {
-  return (TEXT_PROOF_FORMATS as readonly string[]).includes(format);
 }
 
 /**
