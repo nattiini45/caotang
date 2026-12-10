@@ -3,44 +3,17 @@
  * backup lands in Research with its dates kept as note lines, its tags as keywords or as folders by the writer's choice, and an iA
  * Writer project's Content Blocks come in in index order. The commit is the one `binder.importTree` the bus accepts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { createEmptyManifest, createProjectState } from '@caotang/store';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type PreviewNode, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
 import { TEXTBUNDLE_CHIPS, textbundlePreviewSource, textbundleZipPreviewSource } from '../src/import-preview/textbundle-source.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
+import { setupImportPreview } from './support/import-preview.js';
 
-/** The same reader session the real Worker runs, in process, so these tests exercise real reader output in Node. */
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const bearInfo = (title: string, created: string): string =>
   JSON.stringify({ version: 2, creatorIdentifier: 'net.shinyfrog.bear', title, 'net.shinyfrog.bear': { creationDate: created, modificationDate: created } });

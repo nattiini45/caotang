@@ -1,46 +1,17 @@
 /** The CSV/TSV import on the shared preview (#288): delimiter and encoding reads, role mapping, codex rows and timeline scene metadata. */
 import { readFileSync } from 'node:fs';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { emptyCoherenceFile } from '@caotang/coherence';
 import { createEmptyManifest, createProjectState } from '@caotang/store';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, codexBatchRefusal, initialSettings, type CommitInput, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
 import { tablePreviewSource } from '../src/import-preview/table-source.js';
+import { InProcessWorker, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  static reads = 0;
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    if (message.kind === 'read') InProcessWorker.reads += 1;
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  InProcessWorker.reads = 0;
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 const settingsWith = (base: PreviewSettings, chips: Record<string, string>): PreviewSettings => ({ chips: { ...base.chips, ...chips }, options: { ...base.options } });

@@ -1,37 +1,11 @@
 /** The yWriter import on the shared preview (#291): calendar-date anchoring and scene declarations. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { NO_OVERRIDES, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
 import { yw7LossText, yw7PreviewSource } from '../src/import-preview/yw7-source.js';
+import { setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const PROJECT = `<?xml version="1.0" encoding="utf-8"?>
 <YWRITER7>

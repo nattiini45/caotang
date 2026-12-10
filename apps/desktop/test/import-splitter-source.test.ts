@@ -6,14 +6,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { isolate } from '@caotang/i18n';
 import { splitImport, type ImportDocument, type SplitResult } from '@caotang/import-core';
 import { addFolder, createEmptyManifest, createProjectState } from '@caotang/store';
 
 import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { activateCatalogue } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, scanTree, type CommitInput, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
 import { RTF_OPTIONS, rtfErrorText, rtfPreviewSource, rtfSizeRefusal } from '../src/import-preview/rtf-source.js';
@@ -39,37 +39,9 @@ import {
   withoutPictures,
 } from '../src/import-preview/splitter-source.js';
 import { TEXT_CHIPS, plainTextPreviewSource, plainTextSizeRefusal } from '../src/import-preview/text-source.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { setupImportPreview } from './support/import-preview.js';
 
-/**
- * An in-process stand-in for the preview's `'self'` Worker: it runs the same reader session the real Worker runs, so these tests
- * exercise real reader output in Node. The Worker transport itself is covered by import-reader-host.test.ts and the e2e specs.
- */
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const repo = resolve(__dirname, '../../..');
 const fixture = (path: string): Uint8Array => new Uint8Array(readFileSync(resolve(repo, path)));

@@ -4,45 +4,19 @@
  * script's own parser, and the round trip goes through the **real exporter's** `vtt` compile, so the check is independent of this
  * source's own idea of the format.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { parseEpisode } from '@caotang/script';
 import { addDocument, addFolder, createEmptyManifest, createProjectState, MemoryArtifactFs } from '@caotang/store';
 import { createExporter } from '@caotang/exporter';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { activateCatalogue } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
 import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type ImportPreviewSource, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
 import { CAPTIONS_CHIPS, CAPTIONS_OPTIONS, captionsBaseName, captionsPreviewSource, captionsSizeRefusal } from '../src/import-preview/captions-source.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { setupImportPreview } from './support/import-preview.js';
 
-/** The same reader session the real Worker runs, in process, so these tests exercise real reader output in Node. */
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const VTT = [
   'WEBVTT - The Lighthouse Keeper',

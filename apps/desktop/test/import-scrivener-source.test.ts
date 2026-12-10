@@ -1,37 +1,14 @@
 /** The Scrivener import on the shared preview (#275): nested binder structure, metadata, compile exclusions, media stubs and Trash. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { NO_OVERRIDES, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
+import type { ReaderOpen } from '../src/import-preview/reader-protocol.js';
 import { scrivenerPreviewSource } from '../src/import-preview/scrivener-source.js';
+import { commitOf, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 function fixtureReq(): ReaderOpen {
   const root = 'packages/import-scrivener/test/fixtures/ScrivenerTesting.scriv';
@@ -270,11 +247,11 @@ describe('the Scrivener preview', () => {
     expect(alice?.page?.body).toContain('Alice lorem');
     expect([...(alice?.description ?? '')].length).toBe(2_000);
     expect(alice?.description).toMatch(/…$/);
-    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    const commit = commitOf(plan, { codexRows: rows });
     expect(commit.params.codex?.pages).toHaveLength(3);
     expect(commit.params.codex?.entries.map((entry) => [entry.name, entry.type])).toEqual([['Alice', 'character'], ['Harbour', 'location'], ['Compass', 'object']]);
     const crowded = { ...(rows[0] as NonNullable<(typeof rows)[number]>), keywords: [...Array.from({ length: 32 }, (_, index) => `k${index}`), 'collection:Rewrite', 'collection:To Do'] };
-    const capped = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: [crowded], codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    const capped = commitOf(plan, { codexRows: [crowded] });
     expect(capped.params.codex?.entries[0]?.keywords).toHaveLength(32);
     expect(capped.notices.join('\n')).toContain('2 keywords left out.');
     const asResearch = { ...settings, chips: { ...settings.chips, [characters?.id ?? '']: 'research' } };
@@ -315,7 +292,7 @@ describe('the Scrivener preview', () => {
     expect(researchNote?.notes).toContain('Scene date: 2026-05-10');
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(plan.goals).toEqual([{ target: 50_000, deadline: '2026-05-05' }]);
-    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: [], codexAnswers: {}, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    const commit = commitOf(plan);
     expect(commit.params.goals).toEqual([{ target: 50_000, deadline: '2026-05-05' }]);
     const report = source.report?.(plan).flatMap((list) => list.lines).join('\n') ?? '';
     expect(report).toContain('saved search');

@@ -2,43 +2,16 @@
  * The screenplay preview source (issue #389): Fountain and FDX ride the shared worker/preview path. Both become screenplay
  * documents in one `binder.importTree`; FDX codex seeds start unticked, and scene colours arrive as label fields with their colours.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { createEmptyManifest, createProjectState } from '@caotang/store';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, buildCommit, defaultCodexAnswer, initialSettings, type CommitInput, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
+import { NO_EDITS, defaultCodexAnswer, initialSettings, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
 import { screenplayPreviewSource } from '../src/import-preview/screenplay-source.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { commitOf, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const FOUNTAIN = ['Title: The Landing', '', '# Act One', '', 'INT. HARBOUR - DAY', '', 'Mara watches the ferry.', '', 'EXT. ROCKS - NIGHT', '', 'The lamp turns.'].join('\n');
 const FDX = [
@@ -65,24 +38,6 @@ function planOf(source: ImportPreviewSource): PreviewPlan {
   return source.plan(initialSettings(source.chips(), source.options()), NO_EDITS.overrides);
 }
 
-function commitOf(source: ImportPreviewSource, plan: PreviewPlan, input: Partial<CommitInput> = {}): ReturnType<typeof buildCommit> {
-  return buildCommit({
-    plan,
-    edits: NO_EDITS,
-    destination: 'manuscript',
-    mapping: {},
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: [],
-    codexAnswers: {},
-    codexHeld: [],
-    pictures: [],
-    ...input,
-  }, PREVIEW_HELPERS);
-}
-
 function project(): ReturnType<typeof createProjectState> {
   const now = new Date('2026-11-01T10:00:00Z');
   return createProjectState(createEmptyManifest('Fixture', now), { now });
@@ -95,7 +50,7 @@ describe('the screenplay preview source', () => {
     expect(plan.counts).toMatchObject({ parts: 1, chapters: 0, scenes: 2 });
     expect(plan.markers.some((marker) => marker.kind === 'scene')).toBe(true);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('title page');
-    const commit = commitOf(source, plan);
+    const commit = commitOf(plan);
     const documents = commit.params.nodes.filter((node) => node.type === 'document');
     expect(documents).toHaveLength(2);
     expect(documents.every((node) => node.kind === 'screenplay')).toBe(true);
@@ -111,7 +66,7 @@ describe('the screenplay preview source', () => {
     expect(defaultCodexAnswer(rows[0]?.id ?? '', new Set(), rows[0]?.initialAction)).toEqual({ action: 'skip' });
     expect(source.fields?.()).toEqual([{ key: 'Label', count: 1, samples: ['Red'], suggested: 'label' }]);
     expect(source.termColors?.()).toEqual({ labels: { Red: '#ff0000' } });
-    const commit = commitOf(source, plan, {
+    const commit = commitOf(plan, {
       mapping: { Label: 'label' },
       labelAnswers: { Red: { action: 'add' } },
       termColors: source.termColors?.(),
@@ -160,7 +115,7 @@ Mara watches.`, 'long.fountain', 'fountain');
     expect(plan.tree[0]?.title).toBe('Untitled');
     expect(plan.tree[0]?.synopsis).toHaveLength(2000);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('The synopsis of “Untitled” is too long');
-    expect(commitOf(source, plan).params.nodes[0]?.title).toBe('Untitled');
+    expect(commitOf(plan).params.nodes[0]?.title).toBe('Untitled');
   });
 
   it('refuses a tree over the shared node limit before commit', async () => {

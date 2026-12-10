@@ -1,39 +1,13 @@
 /** The Scapple import on the shared preview (#295): its three modes, spatial groups, pictures, codex rows and relations. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { codexImportCommands, IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, importedSentence, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { NO_OVERRIDES, importedSentence, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { scapplePreviewSource } from '../src/import-preview/scapple-source.js';
+import { commitOf, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -81,7 +55,7 @@ describe('the Scapple preview', () => {
     expect(group?.children?.map((node) => node.title)).toEqual(['Mara Vale', 'Harbour']);
     expect(flatten(plan.tree).find((node) => node.title === 'portrait.png')).toMatchObject({ place: 'research', synopsis: '' });
     const rows = source.codexRows?.(settings) ?? [];
-    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: {}, codexHeld: [], pictures: source.pictures?.() ?? [] }, PREVIEW_HELPERS);
+    const commit = commitOf(plan, { codexRows: rows, pictures: source.pictures?.() ?? [] });
     const folderIndex = commit.params.nodes.findIndex((node) => node.title === 'Scapple group 7');
     expect(folderIndex).toBeGreaterThanOrEqual(0);
     expect(commit.params.nodes[folderIndex]).toMatchObject({ type: 'folder', place: 'research' });
@@ -97,7 +71,7 @@ describe('the Scapple preview', () => {
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(flatten(plan.tree).map((node) => node.title)).toContain('portrait.png');
     expect(flatten(plan.tree).map((node) => node.title)).not.toContain('Mara Vale');
-    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: {}, codexHeld: [], pictures: source.pictures?.() ?? [] }, PREVIEW_HELPERS);
+    const commit = commitOf(plan, { codexRows: rows, pictures: source.pictures?.() ?? [] });
     expect(commit.params.codex?.entries[0]).toMatchObject({ name: 'Mara Vale', relations: [{ target: 'Harbour' }] });
     expect(commit.params.codex?.pages?.map((page) => page.title)).toEqual(['Mara Vale', 'Harbour']);
     expect(commit.pictures).toHaveLength(1);
@@ -182,7 +156,7 @@ describe('the Scapple preview', () => {
     const rows = source.codexRows?.(settings) ?? [];
     expect(rows.map((row) => row.name)).toEqual(['Twin', 'Twin']);
     const plan = source.plan(settings, NO_OVERRIDES);
-    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: { [rows[1]?.id ?? '']: { action: 'skip' } }, codexHeld: [], pictures: [] }, PREVIEW_HELPERS);
+    const commit = commitOf(plan, { codexRows: rows, codexAnswers: { [rows[1]?.id ?? '']: { action: 'skip' } } });
     expect(commit.params.codex?.entries).toHaveLength(1);
     expect(commit.params.codex?.entries[0]?.relations).toBeUndefined();
     expect(commit.notices.join('\n')).toContain('relation');
