@@ -135,6 +135,12 @@ const drawer: Target = { testId: 'modern-drawer' };
 
 const see = (target: Target, extra: { focused?: boolean; gone?: boolean } = {}): Step => ({ see: target, ...extra });
 
+/** The palette offers each of Settings' ten sections by its name. */
+const settingsSections: Route = {
+  via: 'palette › each of the ten sections by name',
+  steps: ['Providers', 'Context', 'Agent', 'Macros', 'Hooks', 'Writing', 'Coherence', 'MCP & tools', 'Appearance', 'Data'].map((section): Step => ({ offers: section, detail: 'Settings' })),
+};
+
 /** A shell action's routes: **⋯** and the palette (§7.1), each ending at what the action opens. */
 function actionRoutes(label: string, opens: Target, extra: readonly Route[] = []): Route[] {
   return [
@@ -253,12 +259,7 @@ export const MODERN_HOMES: readonly Home[] = [
     classic: 'Settings',
     modern: '⋯ › Settings; palette (each section by name)',
     setup: 'scene',
-    routes: actionRoutes('Settings', settings, [
-      {
-        via: 'palette › each of the ten sections by name',
-        steps: ['Providers', 'Context', 'Agent', 'Macros', 'Hooks', 'Writing', 'Coherence', 'MCP & tools', 'Appearance', 'Data'].map((section): Step => ({ offers: section, detail: 'Settings' })),
-      },
-    ]),
+    routes: actionRoutes('Settings', settings, [settingsSections]),
   },
   {
     id: 'theme',
@@ -783,10 +784,7 @@ export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
   folder: [{ via: 'the palette offers Save to folder', steps: [{ offers: 'Save to folder' }], chromiumOnly: true }],
   settings: windowedAction('Settings', settings, [
     { via: 'Start › Settings', steps: [{ start: 'Settings' }, see(settings)] },
-    {
-      via: 'palette › each of the ten sections by name',
-      steps: ['Providers', 'Context', 'Agent', 'Macros', 'Hooks', 'Writing', 'Coherence', 'MCP & tools', 'Appearance', 'Data'].map((section): Step => ({ offers: section, detail: 'Settings' })),
-    },
+    settingsSections,
   ]),
   theme: [
     { via: 'palette › Dark theme', steps: [{ palette: 'Dark theme' }, see({ css: "html[data-theme='dark']" })] },
