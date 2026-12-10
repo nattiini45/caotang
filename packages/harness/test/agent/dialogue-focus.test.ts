@@ -8,10 +8,10 @@ import { describe, expect, it } from 'vitest';
 
 import { addDocument, type ProjectState } from '@caotang/store';
 
-import { createAgentPorts, createAgentSession, createContextPort, type AgentEvent, type Decision, type PendingCard } from '../../src/index.js';
+import { createAgentPorts, type AgentEvent, type Decision, type PendingCard } from '../../src/index.js';
 import { checkedHarness, clock, makeState, OPENED } from '../fixtures.js';
-import { mockGateway } from './gateway.js';
 import { prose, steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const INTENT = 'Write the reply at the tavern.';
 const CONTAINER = 'n_TAVERN0001';
@@ -26,23 +26,14 @@ function withContainer(): ProjectState {
 
 /** One turn that drafts a reply in the container, and the writer's decision on the card it shows. */
 async function draftTurn(state: ProjectState, decision: Decision): Promise<{ pending: PendingCard[]; events: AgentEvent[] }> {
-  const gateway = await mockGateway([
-    transcript(INTENT, [steps({ tool: 'dialogue.draft', params: { doc: CONTAINER, instruction: 'A thank-you.' }, expect: 'the reply is drafted' })]),
-    prose('Brief: A thank-you.', '=== reply ===\nThanks for the drink.\n-> END'),
-  ]);
-  const harness = checkedHarness({ state, ports: createAgentPorts(), clock: clock.now });
-  const pending: PendingCard[] = [];
-  const events: AgentEvent[] = [];
-  const session = createAgentSession({
-    harness,
-    gateway,
-    context: createContextPort({ state }),
-    decide: async (card) => {
-      pending.push(card);
-      return decision;
-    },
-    emit: (event) => events.push(event),
-    sessionId: 'dialogue-focus',
+  const { session, asked: pending, events } = await sessionFixture({
+    harness: checkedHarness({ state, ports: createAgentPorts(), clock: clock.now }),
+    scripts: [
+      transcript(INTENT, [steps({ tool: 'dialogue.draft', params: { doc: CONTAINER, instruction: 'A thank-you.' }, expect: 'the reply is drafted' })]),
+      prose('Brief: A thank-you.', '=== reply ===\nThanks for the drink.\n-> END'),
+    ],
+    decide: () => decision,
+    session: { sessionId: 'dialogue-focus' },
   });
   await session.submit(INTENT);
   return { pending, events };

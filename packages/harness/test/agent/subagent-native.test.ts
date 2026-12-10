@@ -10,9 +10,10 @@ import type { ChatRequest, Gateway } from '@caotang/gateway';
 import { subagentScript } from '@caotang/gateway/mock';
 import type { MockResponse, MockScript } from '@caotang/gateway/mock';
 
-import { childTools, createAgentPorts, createAgentSession, createContextPort, DELEGATE_NOTICE, PLANNER_SYSTEM_PREFIX, READER } from '../../src/index.js';
+import { childTools, createAgentPorts, DELEGATE_NOTICE, PLANNER_SYSTEM_PREFIX, READER } from '../../src/index.js';
 import { makeHarness, makeState } from '../fixtures.js';
 import { mockGateway } from './gateway.js';
+import { sessionFixture } from './session.js';
 import { textOf } from '@caotang/gateway';
 
 const INTENT = 'Who knows about the lamp?';
@@ -45,7 +46,7 @@ describe('a delegation on the native wire', () => {
     };
     const state = makeState();
     const harness = makeHarness({ ports: createAgentPorts() }, state);
-    const session = createAgentSession({ harness, gateway, context: createContextPort({ state }), decide: async () => ({ action: 'approve' }), sessionId: 'native' });
+    const { session } = await sessionFixture({ harness, gateway, session: { sessionId: 'native' } });
     const report = await session.submit(INTENT, { preload: ['agent.delegate'] });
 
     expect(report.status).toBe('replied');

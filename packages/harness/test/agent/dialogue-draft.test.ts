@@ -8,10 +8,10 @@ import { describe, expect, it } from 'vitest';
 
 import { addDocument, getBody, getRevision, type ProjectState } from '@caotang/store';
 
-import { createAgentPorts, createAgentSession, createContextPort, type AgentEvent, type Decision, type PendingCard } from '../../src/index.js';
+import { createAgentPorts, type Decision } from '../../src/index.js';
 import { checkedHarness, clock, makeState, OPENED } from '../fixtures.js';
-import { mockGateway } from './gateway.js';
 import { prose, steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const INTENT = 'Write the reply at the tavern.';
 const CONTAINER = 'n_TAVERN0001';
@@ -27,23 +27,14 @@ function withContainer(): ProjectState {
 
 /** One turn: a planner that proposes the draft, the Ink the model writes, and the writer's decision on the card. */
 async function draftTurn(state: ProjectState, ink: string, decision: Decision) {
-  const gateway = await mockGateway([
-    transcript(INTENT, [steps({ tool: 'dialogue.draft', params: { doc: CONTAINER, instruction: 'A thank-you.' }, expect: 'the reply is drafted' })]),
-    prose('Brief: A thank-you.', ink),
-  ]);
-  const harness = checkedHarness({ state, ports: createAgentPorts(), clock: clock.now });
-  const pending: PendingCard[] = [];
-  const events: AgentEvent[] = [];
-  const session = createAgentSession({
-    harness,
-    gateway,
-    context: createContextPort({ state }),
-    decide: async (card) => {
-      pending.push(card);
-      return decision;
-    },
-    emit: (event) => events.push(event),
-    sessionId: 'dialogue-draft',
+  const { session, asked: pending, events } = await sessionFixture({
+    harness: checkedHarness({ state, ports: createAgentPorts(), clock: clock.now }),
+    scripts: [
+      transcript(INTENT, [steps({ tool: 'dialogue.draft', params: { doc: CONTAINER, instruction: 'A thank-you.' }, expect: 'the reply is drafted' })]),
+      prose('Brief: A thank-you.', ink),
+    ],
+    decide: () => decision,
+    session: { sessionId: 'dialogue-draft' },
   });
   const report = await session.submit(INTENT);
   return { report, pending, events };
