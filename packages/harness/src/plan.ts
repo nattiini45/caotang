@@ -152,24 +152,22 @@ export interface PlanHost {
   run(call: ToolCall, turn: TurnContext): ToolOutcome;
 }
 
-/** The step index a plan starts at, read from its options. Nothing before it is checked or run. */
-function startOf(plan: Plan, options: PlanOptions): number {
-  const from = options.from ?? 0;
-  if (!Number.isInteger(from) || from < 0 || from > plan.steps.length) return 0;
-  return from;
+/** A step index from the options, or `fallback` when it names no place in the plan. */
+const stepIndex = (plan: Plan, value: number | undefined, fallback: number): number =>
+  value !== undefined && Number.isInteger(value) && value >= 0 && value <= plan.steps.length ? value : fallback;
+
+/** The steps a run covers: from `from` (nothing before it is checked or run) to before `until`, the whole plan by default. */
+function rangeOf(plan: Plan, options: PlanOptions): { readonly start: number; readonly end: number } {
+  return { start: stepIndex(plan, options.from, 0), end: stepIndex(plan, options.until, plan.steps.length) };
 }
 
-/** The step index a run stops before: the plan's end unless `until` names an earlier step. */
-function endOf(plan: Plan, options: PlanOptions): number {
-  const until = options.until;
-  if (until === undefined || !Number.isInteger(until) || until < 0 || until > plan.steps.length) return plan.steps.length;
-  return until;
-}
+/** The undo group the first step that registered one did. */
+const groupOf = (steps: readonly StepResult[]): string | undefined => steps.find((entry) => entry.value.undoGroupId !== undefined)?.value.undoGroupId;
 
 /** A plan as the model sent it, checked against the plan schema. */
 export function parsePlan(input: unknown): Result<Plan, CommandError> {
   const checked = checkParams('agent.plan', planParams, input);
-  if (!checked.ok) return checked as Result<Plan, CommandError>;
+  if (!checked.ok) return checked;
   return ok(checked.value as unknown as Plan);
 }
 
@@ -232,8 +230,8 @@ function lookupKinds(error: CommandError): readonly LookupKind[] {
 /** Checks every step from the plan's start, in order, with no effect. */
 export function preflight(plan: Plan, host: PlanHost, options: PlanOptions = {}): PlanPreflight {
   const steps: PlanStepPreflight[] = [];
-  const end = endOf(plan, options);
-  for (let index = startOf(plan, options); index < end; index += 1) {
+  const { start, end } = rangeOf(plan, options);
+  for (let index = start; index < end; index += 1) {
     const step = plan.steps[index] as PlanStep;
     const base = { index, tool: step.tool, expect: step.expect };
     if (!host.known(step.tool)) {
@@ -281,8 +279,9 @@ export function preflight(plan: Plan, host: PlanHost, options: PlanOptions = {})
  * the bus has no error code for it (edit-anchors §3 step 5).
  */
 export function askBackFor(error: CommandError): AskBack {
-  const anchored = error.details?.['askBackCode'] === 'anchor_unresolvable';
-  const code: AskBackCode = anchored ? 'anchor_unresolvable' : error.details?.['askBackCode'] === 'hook_blocked' ? 'hook_blocked' : askBackCodeFor(error.code);
+  const flagged = error.details?.['askBackCode'];
+  const anchored = flagged === 'anchor_unresolvable';
+  const code: AskBackCode = anchored || flagged === 'hook_blocked' ? flagged : (ASK_BACK_BY_ERROR[error.code] ?? 'needs_input');
   const reason = error.message;
   const drift =
     typeof error.details?.['actualRevision'] === 'number' && typeof error.details['expectedRevision'] === 'number'
@@ -296,58 +295,41 @@ export function askBackFor(error: CommandError): AskBack {
     reason,
     ...(drift === undefined ? {} : { revisionDrift: drift }),
     ...(candidates === undefined ? {} : { candidates }),
-    options: optionsFor(code),
+    options: ASK_BACK_OPTIONS[code],
   };
 }
 
-function askBackCodeFor(code: CommandError['code']): AskBackCode {
-  switch (code) {
-    case 'revision-conflict':
-      return 'conflict';
-    case 'postcondition':
-    case 'internal':
-      return 'verify_failed';
-    default:
-      return 'needs_input';
-  }
-}
+/** The ask-back of a bus error code; every code not named here needs the model's input. */
+const ASK_BACK_BY_ERROR: Partial<Record<CommandErrorCode, AskBackCode>> = {
+  'revision-conflict': 'conflict',
+  postcondition: 'verify_failed',
+  internal: 'verify_failed',
+};
 
-function optionsFor(code: AskBackCode): readonly string[] {
-  switch (code) {
-    case 'conflict':
-      return [
-        'read the document again with doc.read and rebuild this step against its current text',
-        'drop this step and approve the rest of the plan',
-        'undo this turn to restore the state before it',
-      ];
-    case 'verify_failed':
-      return [
-        'undo this turn to restore the state before it',
-        'report the failed check to the user and keep the turn as it is',
-        'approve a corrected plan for the remaining work',
-      ];
-    case 'anchor_unresolvable':
-      return [
-        're-select the text in the editor',
-        'read the document again with doc.read',
-        'drop this step',
-      ];
-    case 'needs_input':
-      return [
-        'fix the params named in the reason and approve a corrected plan',
-        're-read the project with binder.read_tree or project.overview',
-        'drop this step and approve the rest of the plan',
-      ];
-    case 'budget_exhausted':
-      return ['raise the limit in Settings › Agent, then send the request again', 'stop here and keep what was applied'];
-    case 'hook_blocked':
-      return [
-        'change the step so the hook passes, and approve a corrected plan',
-        'drop this step and approve the rest of the plan',
-        'tell the writer which hook is in the way; only the writer can change a hook',
-      ];
-  }
-}
+const ASK_BACK_OPTIONS: Readonly<Record<AskBackCode, readonly string[]>> = {
+  conflict: [
+    'read the document again with doc.read and rebuild this step against its current text',
+    'drop this step and approve the rest of the plan',
+    'undo this turn to restore the state before it',
+  ],
+  verify_failed: [
+    'undo this turn to restore the state before it',
+    'report the failed check to the user and keep the turn as it is',
+    'approve a corrected plan for the remaining work',
+  ],
+  anchor_unresolvable: ['re-select the text in the editor', 'read the document again with doc.read', 'drop this step'],
+  needs_input: [
+    'fix the params named in the reason and approve a corrected plan',
+    're-read the project with binder.read_tree or project.overview',
+    'drop this step and approve the rest of the plan',
+  ],
+  budget_exhausted: ['raise the limit in Settings › Agent, then send the request again', 'stop here and keep what was applied'],
+  hook_blocked: [
+    'change the step so the hook passes, and approve a corrected plan',
+    'drop this step and approve the rest of the plan',
+    'tell the writer which hook is in the way; only the writer can change a hook',
+  ],
+};
 
 /** The call id a plan's step is dispatched under: the plan's own id and the step's index in the whole plan. */
 export function planStepCallId(planCallId: string, index: number): string {
@@ -372,10 +354,10 @@ export function runPlan(
   if (!pre.ok) return { status: 'refused', preflight: pre };
 
   const completed: StepResult[] = [];
-  const end = endOf(plan, options);
-  for (let index = startOf(plan, options); index < end; index += 1) {
+  const { start, end } = rangeOf(plan, options);
+  for (let index = start; index < end; index += 1) {
     if (options.signal?.aborted === true) {
-      const stopped = completed.find((entry) => entry.value.undoGroupId !== undefined)?.value.undoGroupId;
+      const stopped = groupOf(completed);
       return { status: 'stopped', completed, stoppedAt: index, ...(stopped === undefined ? {} : { undoGroupId: stopped }) };
     }
     const step = plan.steps[index] as PlanStep;
@@ -391,7 +373,7 @@ export function runPlan(
       { turnId: turn.turnId, ...(turn.source === undefined ? {} : { source: turn.source }), permission: { approvedPlan: true } },
     );
     if (!outcome.ok) {
-      const group = completed.find((entry) => entry.value.undoGroupId !== undefined)?.value.undoGroupId ?? outcome.error.details?.['undoGroupId'];
+      const group = groupOf(completed) ?? outcome.error.details?.['undoGroupId'];
       return {
         status: 'failed',
         completed,
@@ -403,7 +385,7 @@ export function runPlan(
     }
     completed.push({ index, tool: step.tool, expect: step.expect, value: outcome.value });
   }
-  const group = completed.find((entry) => entry.value.undoGroupId !== undefined)?.value.undoGroupId;
+  const group = groupOf(completed);
   return { status: 'applied', steps: completed, ...(group === undefined ? {} : { undoGroupId: group }) };
 }
 
