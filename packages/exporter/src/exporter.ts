@@ -19,7 +19,7 @@
  */
 
 import { ApplyRefusal, DEFAULT_RECIPE_NAME, type CommandError } from '@caotang/bus';
-import { ArtifactNotFoundError, EXPORTS_DIR, identifierUrn, type ArtifactFs, type ProjectState } from '@caotang/store';
+import { ArtifactNotFoundError, identifierUrn, type ArtifactFs, type ProjectState } from '@caotang/store';
 import type { AssetRecord } from '@caotang/video-prompt-pack';
 import type { ComicLetteringFontLoader, FontLoader } from '@caotang/pdf-fonts';
 import type { ProcessPicture } from '@caotang/pictures';
@@ -29,6 +29,7 @@ import type { IndicFontLoaders } from './indic-font.js';
 import type { ComicRasterizer } from './comic-raster.js';
 import { createEmitter, isSkippedRendered, splitRendered, type ByteArtifacts, type Emitter, type EmitFailure } from './emit.js';
 import type { ExportJob } from './export-job.js';
+import { publishBusPlan, requestOfDispatch, type ExportDispatch } from './bus.js';
 import {
   ExportUnavailableError,
   MediaRefusedError,
@@ -58,7 +59,7 @@ import {
   type PlanRequest,
   type ProsePdfPlan,
   type RenderedFile,
-} from './prose-plan.js';
+} from './plan.js';
 import { proseFilesOf } from './prose-render.js';
 import type { RenderInput } from './render-input.js';
 import { layoutProsePdf, type ProsePdfOptions } from './render-prose-pdf.js';
@@ -67,7 +68,6 @@ import {
   isExportFormat,
   isMediaFormat,
   type CompileLogEntry,
-  type ExportCommandDigest,
   type ExportCommandOutcome,
   type ExportCommandPortShape,
   type ExportCommandRequest,
@@ -84,6 +84,7 @@ import {
 } from './types.js';
 
 export { EXPORT_MIME } from './format-registry.js';
+export type { ExportDispatch } from './bus.js';
 
 export interface ExporterOptions {
   /** The project being compiled, read at each call — the state changes between commands. */
@@ -199,12 +200,6 @@ export interface ExporterOptions {
   readonly readCitationStyle?: StyleFileReader;
 }
 
-/** A bus export command as a caller dispatches it: its name, and the params the bus validated for it. */
-export interface ExportDispatch {
-  readonly name: 'export.compile' | 'export.compileSelection';
-  readonly params: Readonly<Record<string, unknown>>;
-}
-
 /** The exporter as a service: the §4 interface, plus what an app needs to run it. */
 export interface ExporterService extends Exporter {
   /** Resolves once `exports/` has been listed. The bus port refuses until then. */
@@ -224,25 +219,6 @@ export interface ExporterService extends Exporter {
    * write-confirm). A failure that is not a refusal is a defect, and it is thrown.
    */
   refusalOf(state: ProjectState, dispatch: ExportDispatch, at: number): CommandError | undefined;
-}
-
-/**
- * The port request a bus export dispatch makes. This is the mapping the store's export applies make (store commands.ts): a whole-manuscript
- * command names the manuscript and passes its recipe through, and a part command names its nodes. The params are the bus's, already checked.
- */
-function requestOfDispatch(dispatch: ExportDispatch, at: number): ExportCommandRequest {
-  const params = dispatch.params;
-  const selection: ExportCommandRequest['selection'] =
-    dispatch.name === 'export.compileSelection'
-      ? { kind: 'nodes', includeRootIds: Array.isArray(params['includeRootIds']) ? params['includeRootIds'].map(String) : [] }
-      : { kind: 'manuscript' };
-  return {
-    selection,
-    format: String(params['format']),
-    ...(typeof params['recipeName'] === 'string' ? { recipeName: params['recipeName'] } : {}),
-    ...(typeof params['templateId'] === 'string' ? { templateId: params['templateId'] } : {}),
-    at,
-  };
 }
 
 /** The recipe a project that predates recipes holds (exporter.md §4). Its name is the bus's, which the bus checks an export against. */
@@ -733,50 +709,8 @@ export function createExporter(options: ExporterOptions): ExporterService {
   }
 
   function compileForBus(state: ProjectState, request: ExportCommandRequest): ExportCommandOutcome {
-    const { format, base, compiled } = planForBus(state, request);
-    const entry = { ...compiled.entry, notes: [...compiled.entry.notes, ...(request.notes?.() ?? [])] };
-
-    // The names are reserved together, and only after the plan has accepted the compile: a refused plan reserves nothing.
-    const placed = emitter.reserveGroup(filesOf(compiled, artifactName(base, format)));
-    // A slugged article's file name IS its front-matter route: under `frontMatter` an occupied name
-    // cannot take a suffix — `post-2.html` would still declare `permalink: post`. Refuse the route's
-    // collision rather than write a second file claiming it.
-    if (compiled.kind === 'prose' && compiled.format === 'html' && compiled.html?.frontMatter === true) {
-      const articles = compiled.html.articles;
-      const occupied = placed.filter((file, i) => articles[i]?.slugged === true && file.path !== `${EXPORTS_DIR}/${file.name}`);
-      if (occupied.length > 0) {
-        emitter.restoreAll(placed.map((file) => file.path));
-        const names = occupied.slice(0, 3).map((file) => `"${file.name.replace(/\.html$/, '')}"`);
-        throw new MediaRefusedError('html', [
-          `the route ${names.join(', ')} is already taken by an export — a second file would publish the same permalink; remove the older export and compile again`,
-        ]);
-      }
-    }
-    const paths = placed.map((file) => file.path);
-    const job = emitter.publishFiles({
-      files: placed.map((file) => ({ path: file.path, format, render: file.render })),
-      entry,
-    });
-
-    const digest: ExportCommandDigest = {
-      jobId: job.id,
-      status: 'queued',
-      format,
-      output: paths[0] ?? '',
-      chapterCount: compiled.entry.chapterCount,
-      sceneCount: compiled.entry.sceneCount,
-      blockCount: compiled.entry.blockCount,
-      wordCount: compiled.entry.wordCount,
-      skippedDocs: [...compiled.entry.skippedDocs],
-      tocIncluded: compiled.entry.tocIncluded,
-      notes: [...entry.notes],
-      ...(paths.length > 1 ? { outputs: paths } : {}),
-    };
-    return {
-      digest,
-      restoreLabel: `delete ${paths.join(', ')}`,
-      restore: () => emitter.restoreAll(paths),
-    };
+    const busPlan = planForBus(state, request);
+    return publishBusPlan(emitter, busPlan, filesOf(busPlan.compiled, artifactName(busPlan.base, busPlan.format)), request.notes?.() ?? []);
   }
 
   /**

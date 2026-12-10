@@ -13,7 +13,7 @@ import { EXPORT_MIME } from './format-registry.js';
 import { imageSizeOf } from './image-size.js';
 import { epubCoverSpec, profileForSource } from './picture-profile.js';
 import { parseProse } from './prose.js';
-import type { HtmlPlan, ProsePlan, RenderedFile } from './prose-plan.js';
+import type { HtmlPlan, ProsePlan, RenderedFile } from './plan.js';
 import { renderDocx } from './render-docx.js';
 import { renderEpub, type EpubCover, type EpubInput } from './render-epub.js';
 import { renderAtom, renderRss } from './render-feed.js';
