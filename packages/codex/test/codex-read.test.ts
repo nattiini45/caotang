@@ -120,19 +120,16 @@ describe('codexRead — id fetch', () => {
     expect(result.note).toContain('68000 characters');
   });
 
-  it('never splits a surrogate pair when it cuts an over-long description', () => {
-    // Every code point is two code units. The cut lands at the same offset whatever the
-    // lead, so a lead of one character moves the pairs onto the other alignment, and one
-    // of the two descriptions has its naive cut inside a pair.
-    for (const lead of ['', 'x']) {
-      const long = `${lead}${'\u{1D49C}'.repeat(40000)}`;
-      const result = codexRead({ id: 'c_Astral' }, { entries: [entry('Astral', { id: 'c_Astral', description: long })] });
-      const shown = result.entries[0]?.description ?? '';
-      expect(shown.length).toBeGreaterThan(0);
-      expect(long.startsWith(shown)).toBe(true);
-      expect(shown).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
-      expect(Math.ceil(JSON.stringify(result).length / 4)).toBeLessThanOrEqual(CODEX_READ_TOKEN_CAP);
-    }
+  // Every code point is two code units. The cut lands at the same offset whatever the lead, so a lead of one
+  // character moves the pairs onto the other alignment, and one of the two descriptions has its naive cut inside a pair.
+  it.each(['', 'x'])('never splits a surrogate pair when it cuts an over-long description led by %j', (lead) => {
+    const long = `${lead}${'\u{1D49C}'.repeat(40000)}`;
+    const result = codexRead({ id: 'c_Astral' }, { entries: [entry('Astral', { description: long })] });
+    const shown = result.entries[0]?.description ?? '';
+    expect(shown.length).toBeGreaterThan(0);
+    expect(long.startsWith(shown)).toBe(true);
+    expect(shown).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(Math.ceil(JSON.stringify(result).length / 4)).toBeLessThanOrEqual(CODEX_READ_TOKEN_CAP);
   });
 
   it('returns no entry, with a note, when the name and aliases alone overflow the cap', () => {

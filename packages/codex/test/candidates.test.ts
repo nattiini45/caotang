@@ -240,11 +240,9 @@ describe('focusScope', () => {
 });
 
 describe('expandAttachments', () => {
-  it('reaches a folder and every descendant of it, and no sibling', () => {
+  it.each(['act2', 'ch3', 'sub', 'ch4'])('reaches %s from an attachment to act2, the folder or a descendant of it, and no sibling', (id) => {
     const reached = expandAttachments([entry('Deep', { attachments: ['act2'] })], TREE);
-    for (const id of ['act2', 'ch3', 'sub', 'ch4']) {
-      expect(reached.get(id)?.map((e) => e.name), id).toEqual(['Deep']);
-    }
+    expect(reached.get(id)?.map((e) => e.name), id).toEqual(['Deep']);
     expect(reached.get('ch1')).toBeUndefined();
   });
 

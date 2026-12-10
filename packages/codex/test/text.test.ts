@@ -32,10 +32,8 @@ describe('caseFold', () => {
     expect(caseFold('İ')).toBe('İ');
   });
 
-  it('never changes the length of the string, so indices carry across', () => {
-    for (const sample of ['İstanbul', 'ΟΔΥΣΣΕΎΣ', 'ßtraße', 'plain ASCII', '艾琳 Élodie 𝒜']) {
-      expect(caseFold(sample).length, sample).toBe(sample.length);
-    }
+  it.each(['İstanbul', 'ΟΔΥΣΣΕΎΣ', 'ßtraße', 'plain ASCII', '艾琳 Élodie 𝒜'])('never changes the length of %s, so indices carry across', (sample) => {
+    expect(caseFold(sample).length, sample).toBe(sample.length);
   });
 });
 

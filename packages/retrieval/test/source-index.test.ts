@@ -8,10 +8,16 @@ const PAGES = [
   { page: 3, text: 'The harbour again, this time in winter. The tide was low.' },
 ];
 
+/** An index holding PAGES as source s_AAAAAAAAAA, at revision 1. */
+function indexedPages(): ReturnType<typeof createSourceLexicalIndex> {
+  const index = createSourceLexicalIndex();
+  index.indexSource('s_AAAAAAAAAA', PAGES, 1);
+  return index;
+}
+
 describe('the source lexical index (sources-and-evidence.md §4.2)', () => {
   it('ranks the page with the denser match first and names exact spans in the page text', () => {
-    const index = createSourceLexicalIndex();
-    index.indexSource('s_AAAAAAAAAA', PAGES, 1);
+    const index = indexedPages();
     const hits = index.search(['s_AAAAAAAAAA'], 'tide harbour');
     expect(hits.length).toBeGreaterThan(0);
     const first = hits[0]!;
@@ -26,8 +32,7 @@ describe('the source lexical index (sources-and-evidence.md §4.2)', () => {
   });
 
   it('searches only the sources asked for', () => {
-    const index = createSourceLexicalIndex();
-    index.indexSource('s_AAAAAAAAAA', PAGES, 1);
+    const index = indexedPages();
     index.indexSource('s_BBBBBBBBBB', [{ page: 1, text: 'The tide in another book entirely.' }], 1);
     const hits = index.search(['s_BBBBBBBBBB'], 'tide');
     expect(hits.every((hit) => hit.sourceId === 's_BBBBBBBBBB')).toBe(true);
@@ -35,8 +40,7 @@ describe('the source lexical index (sources-and-evidence.md §4.2)', () => {
   });
 
   it('matches a quoted phrase as a phrase, not as loose words', () => {
-    const index = createSourceLexicalIndex();
-    index.indexSource('s_AAAAAAAAAA', PAGES, 1);
+    const index = indexedPages();
     const hits = index.search(['s_AAAAAAAAAA'], '"tide was low"');
     expect(hits.length).toBe(1);
     expect(hits[0]?.page).toBe(3);
@@ -44,8 +48,7 @@ describe('the source lexical index (sources-and-evidence.md §4.2)', () => {
   });
 
   it('re-indexes a source when its projection changes and forgets a removed one', () => {
-    const index = createSourceLexicalIndex();
-    index.indexSource('s_AAAAAAAAAA', PAGES, 1);
+    const index = indexedPages();
     index.indexSource('s_AAAAAAAAAA', [{ page: 1, text: 'Nothing about the sea at all.' }], 2);
     expect(index.search(['s_AAAAAAAAAA'], 'tide')).toHaveLength(0);
     index.indexSource('s_BBBBBBBBBB', [{ page: 1, text: 'tide' }], 1);
@@ -65,8 +68,7 @@ describe('the source lexical index (sources-and-evidence.md §4.2)', () => {
   });
 
   it('finds nothing for a blank query or a term the corpus lacks', () => {
-    const index = createSourceLexicalIndex();
-    index.indexSource('s_AAAAAAAAAA', PAGES, 1);
+    const index = indexedPages();
     expect(index.search(['s_AAAAAAAAAA'], '')).toHaveLength(0);
     expect(index.search(['s_AAAAAAAAAA'], 'xylophone')).toHaveLength(0);
   });
