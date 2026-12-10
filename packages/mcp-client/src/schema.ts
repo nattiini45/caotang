@@ -135,25 +135,20 @@ function checkType(schema: Record<string, unknown>, value: unknown, path: string
   }
 }
 
+const TYPE_TESTS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  null: (value) => value === null,
+  boolean: (value) => typeof value === 'boolean',
+  number: (value) => typeof value === 'number' && Number.isFinite(value),
+  integer: (value) => typeof value === 'number' && Number.isInteger(value),
+  string: (value) => typeof value === 'string',
+  array: (value) => Array.isArray(value),
+  object: (value) => isRecord(value),
+};
+
 function matchesType(name: string, value: unknown): boolean {
-  switch (name) {
-    case 'null':
-      return value === null;
-    case 'boolean':
-      return typeof value === 'boolean';
-    case 'number':
-      return typeof value === 'number' && Number.isFinite(value);
-    case 'integer':
-      return typeof value === 'number' && Number.isInteger(value);
-    case 'string':
-      return typeof value === 'string';
-    case 'array':
-      return Array.isArray(value);
-    case 'object':
-      return isRecord(value);
-    default:
-      throw new Unsupported(`type "${name}"`);
-  }
+  const test = Object.hasOwn(TYPE_TESTS, name) ? TYPE_TESTS[name] : undefined;
+  if (test === undefined) throw new Unsupported(`type "${name}"`);
+  return test(value);
 }
 
 function checkEnumAndConst(schema: Record<string, unknown>, value: unknown, path: string, out: SchemaFailure[]): void {
@@ -247,7 +242,7 @@ function checkArray(schema: Record<string, unknown>, value: unknown[], path: str
     if (seen.size !== value.length) out.push({ path, message: 'must not contain duplicate items' });
   }
   if (Object.hasOwn(schema, 'contains')) {
-    const matching = value.filter((item) => collect(schema['contains'], item, path, context, depth).length === 0).length;
+    const matching = value.filter((item) => matches(schema['contains'], item, path, context, depth)).length;
     const atLeast = numberKeyword(schema, 'minContains') ?? 1;
     const atMost = numberKeyword(schema, 'maxContains');
     if (matching < atLeast) out.push({ path, message: `must contain at least ${atLeast} matching item${atLeast === 1 ? '' : 's'}` });
@@ -258,10 +253,7 @@ function checkArray(schema: Record<string, unknown>, value: unknown[], path: str
 function checkObject(schema: Record<string, unknown>, value: Record<string, unknown>, path: string, context: Context, depth: number, out: SchemaFailure[]): void {
   const properties = recordKeyword(schema, 'properties');
   const patterns = recordKeyword(schema, 'patternProperties');
-  const requiredNames = Object.hasOwn(schema, 'required') ? stringList(schema['required'], 'required') : [];
-  for (const name of requiredNames) {
-    if (!Object.hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
-  }
+  if (Object.hasOwn(schema, 'required')) requireNames(value, schema['required'], 'required', path, out);
 
   for (const [key, child] of Object.entries(value)) {
     let matched = false;
@@ -301,22 +293,14 @@ function checkObject(schema: Record<string, unknown>, value: Record<string, unkn
   const dependentSchemas = recordKeyword(schema, 'dependentSchemas');
   if (dependentRequired !== undefined) {
     for (const [key, names] of Object.entries(dependentRequired)) {
-      if (!Object.hasOwn(value, key)) continue;
-      for (const name of stringList(names, 'dependentRequired')) {
-        if (!Object.hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
-      }
+      if (Object.hasOwn(value, key)) requireNames(value, names, 'dependentRequired', path, out);
     }
   }
   if (dependencies !== undefined) {
     for (const [key, dependency] of Object.entries(dependencies)) {
       if (!Object.hasOwn(value, key)) continue;
-      if (Array.isArray(dependency)) {
-        for (const name of stringList(dependency, 'dependencies')) {
-          if (!Object.hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
-        }
-      } else {
-        check(dependency, value, path, context, depth + 1, out);
-      }
+      if (Array.isArray(dependency)) requireNames(value, dependency, 'dependencies', path, out);
+      else check(dependency, value, path, context, depth + 1, out);
     }
   }
   if (dependentSchemas !== undefined) {
@@ -332,31 +316,38 @@ function checkCombinators(schema: Record<string, unknown>, value: unknown, path:
   }
   if (Object.hasOwn(schema, 'anyOf')) {
     const branches = arrayKeyword(schema, 'anyOf');
-    if (!branches.some((branch) => collect(branch, value, path, context, depth).length === 0)) {
+    if (!branches.some((branch) => matches(branch, value, path, context, depth))) {
       out.push({ path, message: 'must match at least one of the permitted shapes' });
     }
   }
   if (Object.hasOwn(schema, 'oneOf')) {
     const branches = arrayKeyword(schema, 'oneOf');
-    const matching = branches.filter((branch) => collect(branch, value, path, context, depth).length === 0).length;
+    const matching = branches.filter((branch) => matches(branch, value, path, context, depth)).length;
     if (matching === 0) out.push({ path, message: 'must match one of the permitted shapes' });
     if (matching > 1) out.push({ path, message: 'must match exactly one of the permitted shapes' });
   }
-  if (Object.hasOwn(schema, 'not') && collect(schema['not'], value, path, context, depth).length === 0) {
+  if (Object.hasOwn(schema, 'not') && matches(schema['not'], value, path, context, depth)) {
     out.push({ path, message: 'must not match the excluded shape' });
   }
   if (Object.hasOwn(schema, 'if')) {
-    const condition = collect(schema['if'], value, path, context, depth).length === 0;
+    const condition = matches(schema['if'], value, path, context, depth);
     if (condition && Object.hasOwn(schema, 'then')) check(schema['then'], value, path, context, depth + 1, out);
     if (!condition && Object.hasOwn(schema, 'else')) check(schema['else'], value, path, context, depth + 1, out);
   }
 }
 
-/** The failures one subschema produces for one value, kept apart from the caller's list. */
-function collect(subschema: unknown, value: unknown, path: string, context: Context, depth: number): SchemaFailure[] {
+/** Every listed name the object lacks is a failure at that name's path. */
+function requireNames(value: Record<string, unknown>, names: unknown, keyword: string, path: string, out: SchemaFailure[]): void {
+  for (const name of stringList(names, keyword)) {
+    if (!Object.hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
+  }
+}
+
+/** Whether the value passes one subschema. Its failures are kept apart from the caller's list. */
+function matches(subschema: unknown, value: unknown, path: string, context: Context, depth: number): boolean {
   const failures: SchemaFailure[] = [];
   check(subschema, value, path, context, depth + 1, failures);
-  return failures;
+  return failures.length === 0;
 }
 
 /** A local `$ref`: `#` or a JSON pointer into the same document. Anything else is refused. */

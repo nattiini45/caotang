@@ -14,14 +14,13 @@ import {
   listResources,
   listTemplates,
   removedFrom,
-  reviewedPins,
   stateOf,
   type Catalog,
 } from './catalog.js';
 import { asWireError, catalogFailureDetail } from './client-failures.js';
 import type { ExternalPromptDescriptor, ExternalResourceDescriptor, ExternalToolDescriptor, McpServerHealth, ReviewCard, ReviewTool } from './client-types.js';
 import type { McpServerConfig, ToolPin } from './config.js';
-import { diffPins, hasDelta, listingFingerprint, pinStateOf, type PinDelta } from './pins.js';
+import { diffPins, hasDelta, listingFingerprint, pinsAfterReview, pinStateOf, type ListedPin, type PinDelta } from './pins.js';
 import { effectiveRiskOf } from './risk.js';
 import { defined } from './util.js';
 import type { McpWire, WireAnnotations, WireCapabilities, WireOptions, WireTool } from './wire.js';
@@ -302,15 +301,16 @@ export async function catalogFor(server: McpServerConfig, catalog: Catalog): Pro
 export function pinCatalog(server: McpServerConfig, catalog: Catalog | undefined, now: () => string): void {
   if (catalog === undefined) return;
   const at = now();
+  // An empty map is not kept, so a server with no prompts or templates is saved as it always was.
+  const review = (field: 'pinnedPrompts' | 'pinnedTemplates', listed: readonly ListedPin[]): void => {
+    const pins = pinsAfterReview(server[field] ?? {}, listed, at);
+    if (Object.keys(pins).length === 0) delete server[field];
+    else server[field] = pins;
+  };
   if (catalog.promptsUnavailable === undefined) {
-    setPins(server, 'pinnedPrompts', reviewedPins(server.pinnedPrompts, catalog.prompts.map((prompt) => ({ key: prompt.name, hash: prompt.candidateHash })), at));
+    review('pinnedPrompts', catalog.prompts.map((prompt) => ({ qualifiedName: prompt.name, hash: prompt.candidateHash })));
   }
   if (catalog.resourcesUnavailable === undefined) {
-    setPins(server, 'pinnedTemplates', reviewedPins(server.pinnedTemplates, catalog.templates.map((template) => ({ key: template.uriTemplate, hash: template.candidateHash })), at));
+    review('pinnedTemplates', catalog.templates.map((template) => ({ qualifiedName: template.uriTemplate, hash: template.candidateHash })));
   }
-}
-
-function setPins(server: McpServerConfig, field: 'pinnedPrompts' | 'pinnedTemplates', pins: Record<string, ToolPin> | undefined): void {
-  if (pins === undefined) delete server[field];
-  else server[field] = pins;
 }
