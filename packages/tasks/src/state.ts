@@ -4,7 +4,9 @@
  * its recovery posture, which is `tasks.json`'s.
  */
 
-import { isTaskId } from './codec.js';
+import { isRecord } from '@caotang/ids';
+
+import { isTaskId, readVersionedJson } from './codec.js';
 
 export const TASK_STATE_FORMAT_VERSION = 1;
 
@@ -24,24 +26,12 @@ export type StateParseOutcome =
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** A missing file is an empty state, not a corrupt one: the first run on a machine has no history. */
 export function parseTaskState(text: string | undefined): StateParseOutcome {
   if (text === undefined) return { kind: 'ok', file: emptyTaskState() };
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (error) {
-    return { kind: 'corrupt', reason: error instanceof Error ? error.message : 'not JSON' };
-  }
-  if (!isRecord(raw) || !('formatVersion' in raw)) return { kind: 'foreign' };
-  const version = raw['formatVersion'];
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { kind: 'corrupt', reason: 'its formatVersion is not a whole number from 1' };
-  if (version > TASK_STATE_FORMAT_VERSION) return { kind: 'newer', formatVersion: version };
-  const runs = raw['lastRuns'];
+  const read = readVersionedJson(text, TASK_STATE_FORMAT_VERSION);
+  if (read.kind !== 'object') return read;
+  const runs = read.raw['lastRuns'];
   if (runs !== undefined && !isRecord(runs)) return { kind: 'corrupt', reason: 'lastRuns is not an object' };
   const lastRuns: Record<string, string> = {};
   for (const [id, at] of Object.entries(runs ?? {})) {

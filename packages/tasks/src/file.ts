@@ -75,32 +75,19 @@ export async function loadTasks(fs: ArtifactFs, options: { readonly now?: Date }
   const text = await fs.read(TASKS_FILE);
   const outcome = parseTasksFile(text);
   if (outcome.kind === 'ok') return { status: 'loaded', file: outcome.file, notices: outcome.notices, writable: true };
-  if (outcome.kind === 'foreign') {
-    return {
-      status: 'read-only',
-      file: emptyTasksFile(),
-      notices: [
-        {
-          code: 'foreign-file',
-          message:
-            'tasks.json in this folder is not a Caotang tasks file (it has no formatVersion). It is left as it is, and tasks are not saved to it until it is renamed or removed.',
-        },
-      ],
-      writable: false,
-    };
-  }
-  if (outcome.kind === 'newer') {
-    return {
-      status: 'read-only',
-      file: emptyTasksFile(),
-      notices: [
-        {
-          code: 'newer-format',
-          message: `tasks.json was written by a newer Caotang (format ${outcome.formatVersion}). Tasks are not shown and the file is not changed.`,
-        },
-      ],
-      writable: false,
-    };
+  if (outcome.kind === 'foreign' || outcome.kind === 'newer') {
+    const notice: LoadNotice =
+      outcome.kind === 'foreign'
+        ? {
+            code: 'foreign-file',
+            message:
+              'tasks.json in this folder is not a Caotang tasks file (it has no formatVersion). It is left as it is, and tasks are not saved to it until it is renamed or removed.',
+          }
+        : {
+            code: 'newer-format',
+            message: `tasks.json was written by a newer Caotang (format ${outcome.formatVersion}). Tasks are not shown and the file is not changed.`,
+          };
+    return { status: 'read-only', file: emptyTasksFile(), notices: [notice], writable: false };
   }
 
   const preservedAs = corruptTasksFile(options.now ?? new Date());

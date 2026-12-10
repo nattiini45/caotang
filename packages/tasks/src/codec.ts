@@ -12,7 +12,7 @@
 
 import { DETERMINISTIC_CHECK_IDS, type DeterministicCheckId } from '@caotang/coherence';
 import { parsePlan, type PlanStep } from '@caotang/harness';
-import { ID_BODY_PATTERN } from '@caotang/ids';
+import { ID_BODY_PATTERN, isRecord, unknownKeys } from '@caotang/ids';
 
 import {
   BODY_KINDS,
@@ -54,8 +54,6 @@ export type ParseOutcome =
   | { readonly kind: 'newer'; readonly formatVersion: number }
   | { readonly kind: 'foreign' };
 
-type Obj = Record<string, unknown>;
-
 const TOP_KEYS = ['formatVersion', 'tasks'] as const;
 const TASK_KEYS = ['id', 'name', 'enabled', 'schedule', 'whenDue', 'body', 'permission', 'maxModelCalls'] as const;
 
@@ -64,10 +62,6 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const isTaskId = (value: unknown): value is string => typeof value === 'string' && TASK_ID.test(value);
 export const isClock = (value: unknown): value is string => typeof value === 'string' && CLOCK.test(value);
-
-const isRecord = (value: unknown): value is Obj => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const unknownKeys = (obj: Obj, allowed: readonly string[]): string[] => Object.keys(obj).filter((key) => !allowed.includes(key));
 
 /** Permission words a file may use, and what each is read as. A word above `ask` is a cap, not an error. */
 const PERMISSION_WORDS: Readonly<Record<string, TaskPermission>> = {
@@ -178,19 +172,33 @@ function readTask(raw: unknown, index: number, taken: Set<string>, notices: Load
   };
 }
 
-/** Reads `tasks.json` text. Never throws on content. */
-export function parseTasksFile(text: string): ParseOutcome {
+/** A versioned JSON file read as far as its `formatVersion`: the object, or the recovery posture it calls for. `tasks.json` and the task state share it. */
+export type VersionedJson =
+  | { readonly kind: 'object'; readonly raw: Record<string, unknown> }
+  | { readonly kind: 'corrupt'; readonly reason: string }
+  | { readonly kind: 'newer'; readonly formatVersion: number }
+  | { readonly kind: 'foreign' };
+
+export function readVersionedJson(text: string, current: number): VersionedJson {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch (error) {
     return { kind: 'corrupt', reason: error instanceof Error ? error.message : 'not JSON' };
   }
-  // Well-formed JSON that does not claim to be a Caotang tasks file is someone else's, and is left as it is.
+  // Well-formed JSON that does not claim to be a Caotang file of this kind is someone else's, and is left as it is.
   if (!isRecord(raw) || !('formatVersion' in raw)) return { kind: 'foreign' };
   const version = raw['formatVersion'];
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { kind: 'corrupt', reason: 'its formatVersion is not a whole number from 1' };
-  if (version > TASKS_FORMAT_VERSION) return { kind: 'newer', formatVersion: version };
+  if (version > current) return { kind: 'newer', formatVersion: version };
+  return { kind: 'object', raw };
+}
+
+/** Reads `tasks.json` text. Never throws on content. */
+export function parseTasksFile(text: string): ParseOutcome {
+  const read = readVersionedJson(text, TASKS_FORMAT_VERSION);
+  if (read.kind !== 'object') return read;
+  const { raw } = read;
   if (raw['tasks'] !== undefined && !Array.isArray(raw['tasks'])) return { kind: 'corrupt', reason: 'tasks is not a list' };
 
   const notices: LoadNotice[] = [];
