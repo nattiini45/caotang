@@ -8,49 +8,28 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
   createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
   execute,
   ok,
   type ApplyContext,
-  type BusContext,
   type Command,
   type CommandApply,
   type CommandDescriptor,
   type CommandRegistry,
   type ActivityEntry,
-  type ExecutionOutcome,
 } from '@caotang/bus';
-import { expectRefusal } from '../src/testing.js';
+import { command, type CommandOptions, createTestBus, expectRefusal } from '../src/testing.js';
 
 import { makeSnapshot, THE_LANDING } from './fixtures.js';
 
 const TICK = 1_760_000_000_000;
 
-interface Harness {
-  readonly bus: BusContext;
-  readonly log: ReturnType<typeof createActivityLog>;
-  readonly notified: ExecutionOutcome[];
-}
-
-function harness(): Harness {
-  const undo = createUndoStore();
-  const log = createActivityLog();
-  const notified: ExecutionOutcome[] = [];
-  const bus: BusContext = {
-    state: { name: 'project state, never handed to a view command' },
-    view: createViewState(),
+/** A bus with no inverse dispatcher, inside an approved plan (§4's flow facts). */
+const harness = () =>
+  createTestBus(COMMAND_REGISTRY, { name: 'project state, never handed to a view command' }, {
     read: () => makeSnapshot({}),
-    // §4's flow facts, as a *context object* — `checkPermission` takes the object, not a function to call.
     permission: { approvedPlan: true },
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
-  return { bus, log, notified };
-}
+    dispatchInverses: false,
+  });
 
 type FakeApply = (state: unknown, params: Record<string, unknown>, context: ApplyContext) => unknown;
 
@@ -80,35 +59,16 @@ function reporting(
 }
 
 /** `entryFor` bare — the entry for an apply that reports **itself**. */
-function selfReporting(
-  descriptor: Partial<CommandDescriptor>,
-  apply: FakeApply,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, apply);
-}
-
+const selfReporting = entryFor;
 /** The same, minus the report. §8's refusal subject and nothing else. */
-function silent(
-  descriptor: Partial<CommandDescriptor>,
-  apply: FakeApply,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, apply);
-}
+const silent = entryFor;
 
 function registryWith(entry: { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> }): CommandRegistry {
   return { ...COMMAND_REGISTRY, 'doc.write': entry } as CommandRegistry;
 }
 
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_B19A${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'user',
-    createdAt: TICK,
-    ...partial,
-  };
-}
+const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
+  command(name, params, { createdAt: TICK, ...options });
 
 const wrote = (_s: unknown, p: Record<string, unknown>) => ({ written: p.body });
 const captured = (_s: unknown, p: Record<string, unknown>, context: ApplyContext) => {

@@ -11,15 +11,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ApplyRefusal,
   COMMAND_REGISTRY,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
   err,
   execute,
   executeAsync,
   ok,
-  type BusContext,
   type Command,
   type CommandDescriptor,
   type CommandError,
@@ -27,7 +22,7 @@ import {
   type PermissionContext,
   type ValidationSnapshot,
 } from '../src/index.js';
-import { expectRefusal } from '../src/testing.js';
+import { createTestBus, expectRefusal } from '../src/testing.js';
 
 /** A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. */
 const descriptor: CommandDescriptor<unknown> = {
@@ -52,20 +47,8 @@ const apply = async (_state: unknown, params: unknown, context: { report: (repor
 
 const registry: CommandRegistry = { ...COMMAND_REGISTRY, 'mcp.invoke': { descriptor, apply } } as unknown as CommandRegistry;
 
-function busFor(permission?: PermissionContext) {
-  const log = createActivityLog();
-  const bus: BusContext<unknown> = {
-    state: {},
-    view: createViewState(),
-    read: () => ({}) as unknown as ValidationSnapshot,
-    ...(permission === undefined ? {} : { permission }),
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  return { bus, log };
-}
+const busFor = (permission?: PermissionContext) =>
+  createTestBus(registry, {}, { read: () => ({}) as unknown as ValidationSnapshot, permission });
 
 function call(params: Record<string, unknown>, callId: string): Command {
   return { id: `cmd_${callId}`, name: 'mcp.invoke', params, issuedBy: 'agent', turnId: 'turn-1', callId, createdAt: 1 };
