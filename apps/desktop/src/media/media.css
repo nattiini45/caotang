@@ -1212,15 +1212,6 @@
   fill: var(--ink);
 }
 
-.comic-balloon-text {
-  padding: 1px 2px;
-  font-size: 3.2px;
-  line-height: 1.2;
-  color: var(--ink);
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
 /* ------------------------------------------------------------------ *
  * Comic page editor (comics.md §3.3): the same sheet, now interactive
  * ------------------------------------------------------------------ */
@@ -1258,7 +1249,8 @@
   flex: 1 1 320px;
 }
 
-.comic-panel-g {
+.comic-panel-g,
+.comic-balloon-g {
   cursor: move;
   outline: none;
 }
@@ -1301,12 +1293,9 @@
   pointer-events: all;
 }
 
-.comic-balloon-g {
-  cursor: move;
-  outline: none;
-}
-
-.comic-balloon-shape {
+.comic-balloon-shape,
+.comic-balloon-tail,
+.comic-balloon-circle {
   pointer-events: none;
 }
 
@@ -1314,11 +1303,6 @@
   fill: transparent;
   stroke: none;
   pointer-events: all;
-}
-
-.comic-balloon-tail,
-.comic-balloon-circle {
-  pointer-events: none;
 }
 
 .comic-tail-handle {

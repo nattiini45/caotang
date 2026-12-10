@@ -89,7 +89,6 @@
     flex-basis: 100%;
   }
 
-
   /* The skip link is a 44 px target too (§9.1, §9.5). */
   :root[data-shell='modern'] .modern-stage .modern-skip {
     display: flex;
