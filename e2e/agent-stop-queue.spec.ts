@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeReply } from './endpoint.js';
-import { composeAndConfirm, dragVisibleElement } from './support.js';
+import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureEndpoint, type FakeReply } from './endpoint.js';
+import { composeAndConfirm, dragVisibleElement, openSample } from './support.js';
 
 /**
  * Stop, steer and the queue in the agent panel (agent-harness §8, "Stop and steer"). The model is a fake endpoint (endpoint.ts), and
@@ -45,14 +45,18 @@ async function hold(page: Page, marker: string): Promise<() => void> {
   return release;
 }
 
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-turn')).toHaveCount(1);
-}
-
 const intentBox = (page: Page) => page.getByRole('combobox', { name: 'Intent' });
 const turns = (page: Page) => page.locator('.agent-turn');
+
+/** The sample, open with its demo turn done, on the endpoint `reply` answers for. */
+async function sampleOn(page: Page, reply: FakeReply, marker?: string): Promise<() => void> {
+  await fakeEndpoint(page, reply);
+  const release = marker === undefined ? () => {} : await hold(page, marker);
+  await configureEndpoint(page);
+  await openSample(page, { goto: false });
+  await expect(turns(page)).toHaveCount(1);
+  return release;
+}
 
 async function typeAndPress(page: Page, text: string, key: string): Promise<void> {
   await intentBox(page).fill(text);
@@ -60,10 +64,7 @@ async function typeAndPress(page: Page, text: string, key: string): Promise<void
 }
 
 test('messages typed while a turn runs are queued and run in order, and a note the turn did not read becomes the next message', async ({ page }) => {
-  await fakeEndpoint(page, echo);
-  const release = await hold(page, 'Request: First held question');
-  await useFakeEndpoint(page);
-  await openSample(page);
+  const release = await sampleOn(page, echo, 'Request: First held question');
 
   await typeAndPress(page, 'First held question', 'Enter');
   await expect(page.getByTestId('agent-stop')).toBeVisible();
@@ -97,10 +98,7 @@ test('messages typed while a turn runs are queued and run in order, and a note t
 
 test('a queued message can be edited, moved by the arrow buttons and by dragging, and removed', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1100 });
-  await fakeEndpoint(page, echo);
-  const release = await hold(page, 'Request: Keep me busy');
-  await useFakeEndpoint(page);
-  await openSample(page);
+  const release = await sampleOn(page, echo, 'Request: Keep me busy');
 
   await typeAndPress(page, 'Keep me busy', 'Enter');
   await expect(page.getByTestId('agent-stop')).toBeVisible();
@@ -135,10 +133,7 @@ test('a queued message can be edited, moved by the arrow buttons and by dragging
 test('the Enter that confirms an input-method candidate neither sends from the Intent box nor commits a queued message’s edit (#188)', async ({
   page,
 }) => {
-  await fakeEndpoint(page, echo);
-  const release = await hold(page, 'Request: Keep me busy');
-  await useFakeEndpoint(page);
-  await openSample(page);
+  const release = await sampleOn(page, echo, 'Request: Keep me busy');
 
   // The Intent box is in a form: the composing Enter is cancelled, so the form is not submitted, and the line stays in the box.
   expect(await composeAndConfirm(intentBox(page), '保持忙碌')).toBe(true);
@@ -169,10 +164,7 @@ test('the Enter that confirms an input-method candidate neither sends from the I
 });
 
 test('Stop ends a running turn as "Stopped by you.", and the queued message behind it still runs', async ({ page }) => {
-  await fakeEndpoint(page, echo);
-  await hold(page, 'Request: Stop this one');
-  await useFakeEndpoint(page);
-  await openSample(page);
+  await sampleOn(page, echo, 'Request: Stop this one');
 
   await typeAndPress(page, 'Stop this one', 'Enter');
   await typeAndPress(page, 'Then this', 'Enter');
@@ -186,10 +178,7 @@ test('Stop ends a running turn as "Stopped by you.", and the queued message behi
 });
 
 test('Escape stops the turn only when the Intent box is empty', async ({ page }) => {
-  await fakeEndpoint(page, echo);
-  const release = await hold(page, 'Request: Escape test');
-  await useFakeEndpoint(page);
-  await openSample(page);
+  const release = await sampleOn(page, echo, 'Request: Escape test');
 
   await typeAndPress(page, 'Escape test', 'Enter');
   await expect(page.getByTestId('agent-stop')).toBeVisible();
@@ -215,9 +204,7 @@ test('a note typed while a card waits offers Send with Cancel and Queue as next 
     ],
   };
   const planning = planThenAnswer(plan, 'Understood.', 'A storm takes the lamp.');
-  await fakeEndpoint(page, (request) => (requestOf(request.user).startsWith('Add a note') ? planning(request) : echo(request)));
-  await useFakeEndpoint(page);
-  await openSample(page);
+  await sampleOn(page, (request) => (requestOf(request.user).startsWith('Add a note') ? planning(request) : echo(request)));
 
   await typeAndPress(page, 'Add a note and a synopsis.', 'Enter');
   const card = page.getByTestId('plan-card');

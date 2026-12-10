@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import type { FakeAnswer, FakeReply, FakeRequest } from './endpoint.js';
+import { fakeEndpoint, useFakeEndpoint as configureEndpoint, type FakeAnswer, type FakeReply, type FakeRequest } from './endpoint.js';
+import { openSample } from './support.js';
 
 /**
  * What the agent and run specs share beyond the agent page object: a scripted model turn that discovers and calls its tools, an ask
@@ -37,4 +38,12 @@ export async function askAndExpect(page: Page, intent: string, text: string, tim
   const panel = page.getByTestId('agent-panel');
   await expect(panel.locator('.agent-turn').last()).toContainText(text, { timeout });
   await expect(panel).toHaveAttribute('data-state', 'idle');
+}
+
+/** The sample project, opened by the first-run demo, with `reply` answering as the active endpoint; with `intent`, sent from the panel. */
+export async function sampleWith(page: Page, reply: FakeReply, intent?: string): Promise<void> {
+  await fakeEndpoint(page, reply);
+  await configureEndpoint(page);
+  await openSample(page, { goto: false });
+  if (intent !== undefined) await agent(page).send(intent);
 }
