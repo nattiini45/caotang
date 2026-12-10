@@ -1,4 +1,4 @@
-import { chooseInterfaceLanguage } from './support.js';
+import { chooseInterfaceLanguage, closeSettings, openSettings } from './support.js';
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
@@ -20,7 +20,7 @@ for (const variant of [
   { shell: 'modern', language: 'de', width: 390, height: 844, theme: 'light' },
   { shell: 'classic', language: 'en', width: 1280, height: 900, theme: 'light' },
   { shell: 'classic', language: 'de', width: 390, height: 844, theme: 'dark' },
-]) {
+] as const) {
   test(`${variant.shell} ${variant.language} context stays bounded in default and opened states`, { tag: variant.shell === 'modern' ? '@modern' : [] }, async ({ page }, testInfo) => {
     await page.addInitScript(({ shell, theme }) => {
       localStorage.setItem('caotang.interface', shell);
@@ -32,16 +32,11 @@ for (const variant of [
     const panel = page.getByTestId('agent-panel');
     await expect(panel).toHaveAttribute('data-state', 'idle');
     if (variant.language === 'de') {
-      if (variant.shell === 'modern') {
-        await page.getByTestId('agent-close').click();
-        await page.getByTestId('modern-top-ornament').getByRole('button', { name: 'More' }).click();
-        await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-      } else await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      const settings = page.getByTestId('settings');
-      await settings.locator('[data-section="appearance"]').click();
+      if (variant.shell === 'modern') await page.getByTestId('agent-close').click();
+      const settings = await openSettings(page, { shell: variant.shell, tab: 'appearance' });
       await chooseInterfaceLanguage(page, settings, 'de');
       await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-      await settings.locator('.settings-head button').click();
+      await closeSettings(settings);
       if (variant.shell === 'modern') await page.keyboard.press('Control+j');
     }
     await page.setViewportSize({ width: variant.width, height: variant.height });

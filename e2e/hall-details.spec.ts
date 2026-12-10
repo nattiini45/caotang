@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { hallOf } from './halls-support.js';
 import { binderRow, binderTitle, traceNames, waitForSaved } from './support.js';
 
 /**
@@ -17,14 +18,6 @@ async function panel(page: Page, name: string) {
   const dialog = page.getByRole('dialog', { name: 'Project' });
   await expect(dialog).toBeVisible();
   return dialog;
-}
-
-/** The project's hall as its manifest holds it, read through the dev-only hook. */
-async function hallOf(page: Page): Promise<{ id: string; version: number; starter?: string } | null> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as { __caotang?: { hall(): { id: string; version: number; starter?: string } | null } }).__caotang;
-    return caotang?.hall() ?? null;
-  });
 }
 
 /** A project made with a hall picked on Home, then left in the writing shell. */

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { hallOf } from './halls-support.js';
 import { binderRow, binderTitle, createProject, traceNames, waitForSaved } from './support.js';
 
 /**
@@ -19,14 +20,6 @@ function watchHallFiles(page: Page): () => string[] {
     if (path.startsWith('/halls/')) asked.push(path.slice('/halls/'.length));
   });
   return () => [...asked];
-}
-
-/** The hall the open project's manifest holds, read through the dev-only hook. */
-async function hallOf(page: Page): Promise<{ id: string; version: number; starter?: string } | null> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as { __caotang?: { hall(): { id: string; version: number; starter?: string } | null } }).__caotang;
-    return caotang?.hall() ?? null;
-  });
 }
 
 /** The project's own words for codex types, read through the dev-only hook. */
