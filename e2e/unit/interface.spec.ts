@@ -70,10 +70,11 @@ function storage(initial: Record<string, string> = {}): Storage & { readonly map
   };
 }
 
+const host = globalThis as unknown as Record<string, unknown>;
+
 /** Stands up the page's globals for one test and returns the root's dataset. */
 function page(store: Storage | 'throws'): Record<string, string> {
   const dataset: Record<string, string> = {};
-  const host = globalThis as unknown as Record<string, unknown>;
   host['document'] = { documentElement: { dataset } };
   host['window'] =
     store === 'throws'
@@ -87,7 +88,6 @@ function page(store: Storage | 'throws'): Record<string, string> {
 }
 
 test.afterEach(() => {
-  const host = globalThis as unknown as Record<string, unknown>;
   delete host['document'];
   delete host['window'];
 });
