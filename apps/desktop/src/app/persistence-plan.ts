@@ -177,6 +177,9 @@ export function copyState(state: ProjectState): ProjectState {
   for (const [path, text] of state.declinedText) copy.declinedText.set(path, text);
   for (const [folder, files] of copySkills(state.skills)) copy.skills.set(folder, files);
   for (const path of state.removedSkillFiles) copy.removedSkillFiles.add(path);
+  // The carried extensions ride exactly as the skills do: a full restatement that dropped them would strip a browser
+  // project's `.agents/extensions/` from the store, and the §7 banner would go silently inactive after a reload.
+  for (const [name, files] of state.carriedExtensions) copy.carriedExtensions.set(name, files.map((file) => ({ path: file.path, bytes: file.bytes.slice() })));
   copy.agentFiles = cloneAgentFiles(state.agentFiles);
   for (const path of state.removedAgentFiles) copy.removedAgentFiles.add(path);
   if (state.sources !== undefined) copy.sources = structuredClone(state.sources);

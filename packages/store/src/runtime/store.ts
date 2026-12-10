@@ -206,6 +206,13 @@ export interface ProjectRow {
    */
   skillFiles?: Record<string, Uint8Array>;
   /**
+   * `ProjectState.carriedExtensions`, flattened: every carried file by its path inside `.agents/extensions/` (`<name>/<path>`), as
+   * bytes. Optional, and absent means no carried extensions, which is what a row written before they existed has. A structural
+   * commit carries it across, as it does `skillFiles`. The app never writes into the folder itself (extensions.md §7), so what is
+   * here is exactly what the load read.
+   */
+  carriedFiles?: Record<string, Uint8Array>;
+  /**
    * `ProjectState.agentFiles`, as the texts of its files by project path (`CAOTANG.md`, `memory/MEMORY.md`, `memory/<slug>.md`; agent-files.ts
    * `agentFileTexts`). A rehydrated state parses them again. Optional, and absent means no agent files, which is what a row written before
    * they existed has. A structural commit carries it across, as it does `skillFiles`.
@@ -855,6 +862,14 @@ function readProjectStateRows(
             state.skills.set(folder, files);
           }
           for (const files of state.skills.values()) files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+          for (const [path, bytes] of Object.entries(row.carriedFiles ?? {})) {
+            const slash = path.indexOf('/');
+            const name = path.slice(0, slash);
+            const files = state.carriedExtensions.get(name) ?? [];
+            files.push({ path: path.slice(slash + 1), bytes: bytes.slice() });
+            state.carriedExtensions.set(name, files);
+          }
+          for (const files of state.carriedExtensions.values()) files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
           if (row.agentFiles !== undefined || row.agentFilesUnreadable !== undefined) {
             state.agentFiles = parseAgentFiles(row.agentFiles ?? {}, row.agentFilesUnreadable ?? []).files;
           }
@@ -970,6 +985,13 @@ function skillFilesOf(state: ProjectState): Record<string, Uint8Array> {
   return files;
 }
 
+/** The state's carried extensions as a row stores them: `<name>/<path>` to bytes, copied. */
+function carriedFilesOf(state: ProjectState): Record<string, Uint8Array> {
+  const files: Record<string, Uint8Array> = {};
+  for (const [name, list] of state.carriedExtensions) for (const file of list) files[`${name}/${file.path}`] = file.bytes.slice();
+  return files;
+}
+
 /** The agent files as a row stores them: the texts by path, and the paths held back. Neither key when the state has no agent files. */
 function agentFilesRowOf(files: AgentFiles): Pick<ProjectRow, 'agentFiles' | 'agentFilesUnreadable'> {
   return {
@@ -1011,6 +1033,9 @@ export function commitProject(store: RuntimeStore, commit: ProjectCommit): Promi
         }
         if (previous?.skillFiles !== undefined) {
           row.skillFiles = { ...previous.skillFiles };
+        }
+        if (previous?.carriedFiles !== undefined) {
+          row.carriedFiles = { ...previous.carriedFiles };
         }
         if (previous?.agentFiles !== undefined) row.agentFiles = { ...previous.agentFiles };
         if (previous?.agentFilesUnreadable !== undefined) row.agentFilesUnreadable = [...previous.agentFilesUnreadable];
@@ -1219,6 +1244,7 @@ export async function writeProjectState(
         declinedDocFiles: [...state.declinedDocFiles],
         declinedText: Object.fromEntries(state.declinedText),
         ...(state.skills.size === 0 ? {} : { skillFiles: skillFilesOf(state) }),
+        ...(state.carriedExtensions.size === 0 ? {} : { carriedFiles: carriedFilesOf(state) }),
         ...agentFilesRowOf(state.agentFiles),
       };
       // The coherence set is not in the state, so the row keeps the one it held (ProjectRow.coherenceFiles). The read
@@ -1242,6 +1268,7 @@ export async function writeProjectState(
               && JSON.stringify(previous.declinedDocFiles ?? []) === JSON.stringify([...expected.declinedDocFiles])
               && JSON.stringify(previous.declinedText ?? {}) === JSON.stringify(Object.fromEntries(expected.declinedText))
               && JSON.stringify(previous.skillFiles ?? {}) === JSON.stringify(skillFilesOf(expected))
+              && JSON.stringify(previous.carriedFiles ?? {}) === JSON.stringify(carriedFilesOf(expected))
               && JSON.stringify(previous.agentFiles ?? {}) === JSON.stringify(expectedAgent.agentFiles ?? {})
               && JSON.stringify(previous.agentFilesUnreadable ?? []) === JSON.stringify(expectedAgent.agentFilesUnreadable ?? [])
               && existing.length === expected.documents.size && existing.every((row) => {

@@ -442,8 +442,8 @@ msgstr "Added “{name}”. It is not connected yet: connect it to review its to
 msgid "Added {count}: {names}."
 msgstr "Added {count}: {names}."
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Added: {paths}"
 msgstr "Added: {paths}"
 
@@ -564,13 +564,13 @@ msgstr "Appearance"
 msgid "Approve for the agent"
 msgstr "Approve for the agent"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Approve the install"
 msgstr "Approve the install"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Approve the update"
 msgstr "Approve the update"
 
@@ -620,8 +620,8 @@ msgstr "Ask"
 msgid "Asks first"
 msgstr "Asks first"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Asks for: {permissions}"
 msgstr "Asks for: {permissions}"
 
@@ -722,7 +722,7 @@ msgstr "Cache reads"
 msgid "Cache writes"
 msgstr "Cache writes"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, name, provider, total
@@ -731,7 +731,7 @@ msgstr "Cache writes"
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #. Private Background model hook settings.
 #. Read-only MCP hooks in project Settings.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 #: apps/desktop/src/components/HookSettings.tsx
 #: apps/desktop/src/components/MacrosPanel.tsx
 #: apps/desktop/src/components/McpHookSettings.tsx
@@ -772,8 +772,8 @@ msgstr "Change rule: {text}"
 msgid "Changed since review"
 msgstr "Changed since review"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Changed: {paths}"
 msgstr "Changed: {paths}"
 
@@ -1642,8 +1642,8 @@ msgstr "Install a bundle…"
 msgid "Install a folder…"
 msgstr "Install a folder…"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Install the extension “{title}”?"
 msgstr "Install the extension “{title}”?"
 
@@ -1662,7 +1662,9 @@ msgstr "Installed extensions"
 msgid "installed the extension “{name}” {version}"
 msgstr "installed the extension “{name}” {version}"
 
+#. Carried-extension banner copy. Interpolated values: name, title, project.
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
+#: apps/desktop/src/components/CarriedExtensionNotice.tsx
 #: apps/desktop/src/components/ExtensionsSection.tsx
 msgid "Installed the extension “{name}”. Its skills are offered once you turn it on in the agent’s context."
 msgstr "Installed the extension “{name}”. Its skills are offered once you turn it on in the agent’s context."
@@ -1688,8 +1690,8 @@ msgstr "Issued by"
 msgid "Its skill “{skill}” is not offered, because “{winner}” already carries a skill of that name."
 msgstr "Its skill “{skill}” is not offered, because “{winner}” already carries a skill of that name."
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Its skill “{skill}” would not be offered: “{winner}” already carries a skill of that name."
 msgstr "Its skill “{skill}” would not be offered: “{winner}” already carries a skill of that name."
 
@@ -2395,8 +2397,8 @@ msgstr "Read “{name}”"
 msgid "Read the user guide"
 msgstr "Read the user guide"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Read the whole bundle before you install it. Everything it asks to be is on this card, as plain text."
 msgstr "Read the whole bundle before you install it. Everything it asks to be is on this card, as plain text."
 
@@ -2533,8 +2535,8 @@ msgstr "removed the extension “{name}”"
 msgid "Removed the extension “{name}”. Its files are gone from this installation; no project file was touched."
 msgstr "Removed the extension “{name}”. Its files are gone from this installation; no project file was touched."
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Removed: {paths}"
 msgstr "Removed: {paths}"
 
@@ -2606,6 +2608,11 @@ msgstr "Resource templates removed since the last review: {names}."
 msgid "resources unavailable: {reason}"
 msgstr "resources unavailable: {reason}"
 
+#. Carried-extension banner copy. Interpolated values: name, title, project.
+#: apps/desktop/src/components/CarriedExtensionNotice.tsx
+msgid "Review"
+msgstr "Review"
+
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "Review macro…"
@@ -2615,6 +2622,11 @@ msgstr "Review macro…"
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Review of {name}"
 msgstr "Review of {name}"
+
+#. Carried-extension banner copy. Interpolated values: name, title, project.
+#: apps/desktop/src/components/CarriedExtensionNotice.tsx
+msgid "Review the carried extension"
+msgstr "Review the carried extension"
 
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
@@ -3020,8 +3032,8 @@ msgstr "Sign-in: none needed."
 msgid "Size"
 msgstr "Size"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Skipped {path}: {why}"
 msgstr "Skipped {path}: {why}"
 
@@ -3541,8 +3553,8 @@ msgstr "The usage file could not be downloaded. Try exporting it again."
 msgid "The value sent for each level. Leave a level empty to not offer it."
 msgstr "The value sent for each level. Leave a level empty to not offer it."
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "The version you have stays active until you approve this. Read what changed; a bundle you do not want is one click away from never landing."
 msgstr "The version you have stays active until you approve this. Read what changed; a bundle you do not want is one click away from never landing."
 
@@ -3605,6 +3617,11 @@ msgstr "This browser could not keep the picture. Check that site data is allowed
 msgid "This browser has not promised to keep these pictures. Attach a folder, or export a bundle, for a copy of them that stays yours."
 msgstr "This browser has not promised to keep these pictures. Attach a folder, or export a bundle, for a copy of them that stays yours."
 
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
+msgid "This bundle travels with the project “{project}”. Approving installs it for every project on this machine, not just this one."
+msgstr "This bundle travels with the project “{project}”. Approving installs it for every project on this machine, not just this one."
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "This event happens after the action. A hook can report a problem, but cannot undo or block it."
@@ -3615,13 +3632,13 @@ msgstr "This event happens after the action. A hook can report a problem, but ca
 msgid "This history stays in this browser. The CSV contains daily accounting, not prompts, replies or keys."
 msgstr "This history stays in this browser. The CSV contains daily accounting, not prompts, replies or keys."
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "This is a Claude Code plugin. Its skills and commands are read as a bundle — nothing is run, and every part that does not carry over is listed below with its reason."
 msgstr "This is a Claude Code plugin. Its skills and commands are read as a bundle — nothing is run, and every part that does not carry over is listed below with its reason."
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "This is an older version than the one installed. You can install it, but check why."
 msgstr "This is an older version than the one installed. You can install it, but check why."
 
@@ -3674,6 +3691,16 @@ msgstr "This project has no rules. Right-click a folder or document in the binde
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "This project has reached its hook limit. Delete a hook before adding another."
 msgstr "This project has reached its hook limit. Delete a hook before adding another."
+
+#. Carried-extension banner copy. Interpolated values: name, title, project.
+#: apps/desktop/src/components/CarriedExtensionNotice.tsx
+msgid "This project includes a version of the extension “{title}” you have not reviewed."
+msgstr "This project includes a version of the extension “{title}” you have not reviewed."
+
+#. Carried-extension banner copy. Interpolated values: name, title, project.
+#: apps/desktop/src/components/CarriedExtensionNotice.tsx
+msgid "This project includes the extension “{title}”, which you have not reviewed."
+msgstr "This project includes the extension “{title}”, which you have not reviewed."
 
 #: apps/desktop/src/components/ProjectServer.tsx
 msgid "This project is not in a folder yet. Save it to a folder to serve it."
@@ -3863,8 +3890,8 @@ msgstr "Until the server says more: a small window, no native tools, no image in
 msgid "unverified author: {author}"
 msgstr "unverified author: {author}"
 
-#. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
-#: apps/desktop/src/components/ExtensionsSection.tsx
+#. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
+#: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "Update the extension “{title}”?"
 msgstr "Update the extension “{title}”?"
 

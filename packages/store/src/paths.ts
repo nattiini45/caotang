@@ -33,6 +33,17 @@ export function skillFilePath(folder: string, path: string): string {
 }
 
 /**
+ * Where a project's carried extensions live: one bundle folder per extension, `.agents/extensions/<name>/manifest.json` and the
+ * files beside it (project-format.md §1, extensions.md §7). A project may carry an extension but never the consent to it.
+ */
+export const EXTENSIONS_DIR = '.agents/extensions';
+
+/** The project-relative path of one file of one carried extension: `.agents/extensions/<name>/<path>`. */
+export function extensionFilePath(name: string, path: string): string {
+  return `${EXTENSIONS_DIR}/${name}/${path}`;
+}
+
+/**
  * §5.1 tolerates this pre-ladder name for hand-made artifacts: "legacy
  * `caotang.json.bak` tolerated". It is tried *last*, after the whole N=3 ladder,
  * because the ladder generations are the ones a Caotang write path produced and

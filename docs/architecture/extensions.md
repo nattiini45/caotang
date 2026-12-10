@@ -1,6 +1,6 @@
 # Extension bundles — third-party skills, commands and suggested MCP servers, with no third-party code
 
-> Status: **built, in part.** Slices 1 and 2 of §9 are built: the headless `@caotang/extensions` package, the three `extension.*` bus commands with their host-injected applies, the app-database slice, Settings › Extensions with the install and diff cards, the precedence merge with the clash report, and the zip/folder reading with its caps. Not built: project scope (§7), the Claude plugin import (§8), the hooks/macros permissions (they refuse as unsupported), and the shipped `known-bad.json` data file — the reader's mechanism is built and the list ships empty with a later slice. The decisions in §12 bind the work when it is cut. Issue #62; the owner's decision is "C now, B deferred" (decisions.md, MCP server and client).
+> Status: **built, in part.** Slices 1 and 2 of §9 are built: the headless `@caotang/extensions` package, the three `extension.*` bus commands with their host-injected applies, the app-database slice, Settings › Extensions with the install and diff cards, the precedence merge with the clash report, and the zip/folder reading with its caps. Project scope (§7) and the Claude plugin import (§8) are built. Not built: the hooks/macros permissions (they refuse as unsupported) and the shipped `known-bad.json` data file — the reader's mechanism is built and the list ships empty with a later slice. The decisions in §12 bind the work when it is cut. Issue #62; the owner's decision is "C now, B deferred" (decisions.md, MCP server and client).
 > Scope: what a writer can install from someone else without Caotang running someone else's code: the bundle format, the trust model, the install, update and remove flows, and what each part does once installed.
 > Cross-refs: skills (the unit a bundle wraps), review and pin = [extensibility.md](extensibility.md) §10 · MCP servers, `parseServerImport`, `checkServerUrl`, pins = extensibility.md §3/§4 · tool permission model, rules and hooks = [agent-harness.md](agent-harness.md) §4 · bus commands and `agentRisk` = [command-bus.md](command-bus.md) §9 · project layout = [project-format.md](project-format.md) §1 · the non-goal = [ARCHITECTURE.md](../ARCHITECTURE.md) §4.
 
@@ -88,9 +88,18 @@ An extension's text is **prompt content from a third party**. It is provenance-m
 
 The MCP master switch and the 20-server cap are unchanged.
 
-## 7. Project scope (a later slice)
+## 7. Project scope
 
-The first slice is app scope. A project may later carry `.agents/extensions/<name>/` (project-format.md §1; reserved now, and loaders ignore it today). **A project may carry an extension but never the consent:** the reviewed pin lives in app settings only, so a shared project cannot approve its own extension. An unreviewed carried extension shows a banner, "This project includes an extension you have not reviewed", and not a silent inactivity.
+The first slice is app scope. A project may carry `.agents/extensions/<name>/` — the same bundle files as a folder (§1), one folder per extension, inside the project. The folder travels with the project: a copy, an export and a `.caotang` bundle carry it, so a shared project brings the extensions it was written with.
+
+**A project may carry an extension but never the consent:** the reviewed pin lives in app settings only (§3.5), so a shared project cannot approve its own extension. The carried copy is read with the same reader and the same refusals as a picked folder (§3.2); a folder that is not a valid bundle is ignored like any unknown file, exactly as loaders ignore it today. A valid carried bundle is read on every project open and never cached across sessions. Its files round-trip byte-for-byte like a skill's — an in-browser project keeps what it read and a save carries it back unchanged — but the app never writes into the folder itself: no command, no migration and no install alters or adds a byte in `.agents/extensions/`.
+
+A carried bundle is in exactly one of two states:
+
+- **Reviewed.** Its pin matches the pin of an installed extension of the same name in app settings. It is active — but it adds nothing to the merge, because installing is already what made it active in app scope (§3.4). The project view says nothing.
+- **Unreviewed.** No installed extension of the same name carries its pin — never installed, removed since, or a different version. The project shows a banner, "This project includes an extension you have not reviewed", naming the extension, and not a silent inactivity. The banner's action opens the review card of §3.3 over the carried bytes, and the card says in plain words that approving installs the extension for every project on this machine, not just this one, and names the project it came from. A different pin under a name already installed is an update: the card is the diff card of §3.6, and the installed version stays active until the writer approves — never a silent update. Approving either card installs or updates in app scope, pin and all, exactly as a picked install does. A carried pin on the shipped `known-bad.json` is unreviewed with the reason named, never active.
+
+Nothing in the project can state consent, skip the card or change the pin: the folder is data, the consent is the writer's click, and a project that arrives with its extension already reviewed (the writer installed it earlier) shows no banner at all.
 
 ## 8. Claude Code plugin import (a later slice)
 

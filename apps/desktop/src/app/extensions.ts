@@ -142,29 +142,25 @@ export function createExtensionCommands(db: AppDb | null, mcp: McpApp): Extensio
     return result;
   }
   let mirrored: readonly StoredExtension[] = [];
-  const refresh = (): void => {
-    void port.list().then((rows) => {
+  const refresh = (): Promise<void> =>
+    port.list().then((rows) => {
       mirrored = rows;
     });
-  };
-  refresh();
+  void refresh();
   return {
     install(files) {
       return run('extension.install', { stagingId: staging.stage(files) }).then((result) => {
-        refresh();
-        return result;
+        return refresh().then(() => result);
       });
     },
     setEnabled(name, enabled) {
       return run('extension.setEnabled', { name, enabled }).then((result) => {
-        refresh();
-        return result;
+        return refresh().then(() => result);
       });
     },
     remove(name) {
       return run('extension.remove', { name }).then((result) => {
-        refresh();
-        return result;
+        return refresh().then(() => result);
       });
     },
     list: () => port.list(),
