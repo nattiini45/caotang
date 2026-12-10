@@ -1,7 +1,8 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { test } from '../test.js';
 
 import { NO_PIN } from '../classic-pin.js';
+import { layoutSaved, place, reopen, task, win, windowedProject } from './windows-support.js';
 
 /**
  * The windowed desktop remembers its layout per project on this device (window-manager.md §8, W-2, #987): a reload brings back each
@@ -11,46 +12,13 @@ import { NO_PIN } from '../classic-pin.js';
 
 test.use({ storageState: NO_PIN });
 
-const win = (page: Page, kind: string): Locator => page.getByTestId(`wm-window-${kind}`);
-const task = (page: Page, name: string): Locator => page.getByRole('toolbar', { name: 'Windows' }).getByRole('button', { name, exact: true });
-
-async function place(locator: Locator): Promise<{ x: number; y: number; w: number; h: number }> {
-  return locator.evaluate((el) => {
-    const read = (name: string): number => parseFloat(el.style.getPropertyValue(name));
-    return { x: read('--wm-x'), y: read('--wm-y'), w: read('--wm-w'), h: read('--wm-h') };
-  });
-}
-
 /** Places match within a few pixels: the notice row above the desktop can differ by a line between two loads, and a restore scales. */
 function expectNear(actual: { x: number; y: number; w: number; h: number }, expected: { x: number; y: number; w: number; h: number }): void {
   for (const key of ['x', 'y', 'w', 'h'] as const) expect(Math.abs(actual[key] - expected[key])).toBeLessThanOrEqual(6);
 }
 
-async function project(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-    localStorage.setItem('caotang.modern.windows', 'on');
-  });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await page.getByLabel('Project name').fill('Harbour Book');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(win(page, 'binder')).toBeVisible();
-}
-
-/** The desktop says when its debounced layout write has landed (data-layout-save), so a reload never races the save. */
-async function layoutSaved(page: Page): Promise<void> {
-  await expect(page.getByTestId('windowed-desktop')).toHaveAttribute('data-layout-save', 'saved');
-}
-
-async function reopen(page: Page): Promise<void> {
-  await page.reload();
-  await page.getByRole('button', { name: 'Open', exact: true }).click();
-  await expect(page.getByTestId('windowed-desktop')).toBeVisible();
-}
-
 test('a reload brings back every window where it was, as it was', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
+  await windowedProject(page);
   const binder = win(page, 'binder');
   await binder.getByRole('button', { name: 'Minimise Binder' }).focus();
   await page.keyboard.press('Control+Alt+ArrowRight');
@@ -74,7 +42,7 @@ test('a reload brings back every window where it was, as it was', { tag: '@moder
 });
 
 test('a smaller browser window scales the saved layout and keeps every title bar reachable', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
+  await windowedProject(page);
   const binder = win(page, 'binder');
   const title = await binder.locator('.wm-title').boundingBox();
   if (title === null) throw new Error('no title');
@@ -96,7 +64,7 @@ test('a smaller browser window scales the saved layout and keeps every title bar
 });
 
 test('a saved layout that cannot be read falls back to the first arrangement', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
+  await windowedProject(page);
   await layoutSaved(page);
   await page.evaluate(async () => {
     const names = (await indexedDB.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith('caotang-app'));

@@ -1,10 +1,10 @@
-import { createRequire } from 'node:module';
-
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import { test } from '../test.js';
 
+import { axeLines, axeScan } from '../a11y-support.js';
 import { NO_PIN } from '../classic-pin.js';
 import { selectionOf, waitForSaved } from '../support.js';
+import { live, place, task, win, windowedProject, windowedScene } from './windows-support.js';
 
 /**
  * The windowed desktop (window-manager.md §4–§6, W-1, #986): Modern's Windows switch arranges the binder, the page, Scene info and the
@@ -13,32 +13,10 @@ import { selectionOf, waitForSaved } from '../support.js';
 
 test.use({ storageState: NO_PIN });
 
-const AXE = createRequire(import.meta.url).resolve('axe-core');
-
-const win = (page: Page, kind: string): Locator => page.getByTestId(`wm-window-${kind}`);
-const task = (page: Page, name: string): Locator => page.getByRole('toolbar', { name: 'Windows' }).getByRole('button', { name, exact: true });
-const live = (page: Page): Locator => page.getByTestId('wm-live');
-
-/** A window's place on the desktop, from the properties the desktop writes, so a notice row above it never shifts the reading. */
-async function place(locator: Locator): Promise<{ x: number; y: number }> {
-  return locator.evaluate((el) => ({ x: parseFloat(el.style.getPropertyValue('--wm-x')), y: parseFloat(el.style.getPropertyValue('--wm-y')) }));
-}
-
 async function box(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   const b = await locator.boundingBox();
   if (b === null) throw new Error('no box');
   return b;
-}
-
-async function windowedProject(page: Page, windows = true): Promise<void> {
-  await page.addInitScript((on) => {
-    localStorage.setItem('caotang.interface', 'modern');
-    if (on) localStorage.setItem('caotang.modern.windows', 'on');
-  }, windows);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await page.getByLabel('Project name').fill('Harbour Book');
-  await page.getByRole('button', { name: 'Create project' }).click();
 }
 
 test('with the switch off Modern is unchanged, and the switch in Settings turns windows on at once', { tag: '@modern' }, async ({ page }) => {
@@ -117,11 +95,7 @@ test('windows move, snap, maximise, minimise to the taskbar, restore and close b
 
 test('the page keeps the editor through a close, and the empty desktop reopens it', { tag: '@modern' }, async ({ page }) => {
   await windowedProject(page);
-  const binder = win(page, 'binder');
-  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill('The ferry');
-  await page.keyboard.press('Enter');
+  await windowedScene(page, 'The ferry');
   const text = win(page, 'document').getByRole('textbox', { name: 'Document text' });
   await text.fill('Lin had the only ticket.');
   await waitForSaved(page);
@@ -134,11 +108,7 @@ test('the page keeps the editor through a close, and the empty desktop reopens i
 
 test('the caret comes back where it was when a closed page reopens (#998)', { tag: '@modern' }, async ({ page }) => {
   await windowedProject(page);
-  const binder = win(page, 'binder');
-  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill('The ferry');
-  await page.keyboard.press('Enter');
+  await windowedScene(page, 'The ferry');
   const text = win(page, 'document').getByRole('textbox', { name: 'Document text' });
   await text.fill('Lin had the only ticket.');
   await expect(text).toHaveText('Lin had the only ticket.');
@@ -249,15 +219,8 @@ test.describe('axe', () => {
   await task(page, 'Agent').click();
   await task(page, 'Scene info').click();
   await win(page, 'binder').getByRole('button', { name: 'Minimise Binder' }).click();
-  await page.addScriptTag({ path: AXE });
-  const violations = await page.evaluate(async () => {
-    const axe = (globalThis as unknown as { axe: { run: (c: Element, o: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe;
-    const root = document.querySelector('[data-testid="windowed-desktop"]');
-    if (root === null) return ['no desktop'];
-    const result = await axe.run(root, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag22aa'] } });
-    return result.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`));
-  });
-  expect(violations).toEqual([]);
+  const scan = await axeScan(page, '[data-testid="windowed-desktop"]', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag22aa'] } });
+  expect(axeLines(scan.violations)).toEqual([]);
   });
 });
 
@@ -278,11 +241,7 @@ test('a click on a maximised or snapped title bar keeps the window as it is', { 
 
 test('opening the agent window moves the keyboard into it', { tag: '@modern' }, async ({ page }) => {
   await windowedProject(page);
-  const binder = win(page, 'binder');
-  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill('The ferry');
-  await page.keyboard.press('Enter');
+  await windowedScene(page, 'The ferry');
   await win(page, 'document').getByRole('textbox', { name: 'Document text' }).click();
   await page.keyboard.press('Control+j');
   await expect(win(page, 'agent')).toBeVisible();
@@ -291,11 +250,7 @@ test('opening the agent window moves the keyboard into it', { tag: '@modern' }, 
 
 test('focus mode keeps its Leave capsule and fades every window but the page', { tag: '@modern' }, async ({ page }) => {
   await windowedProject(page);
-  const binder = win(page, 'binder');
-  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill('The ferry');
-  await page.keyboard.press('Enter');
+  await windowedScene(page, 'The ferry');
   await win(page, 'document').getByRole('textbox', { name: 'Document text' }).click();
   await page.keyboard.press('Control+Shift+F');
   await expect(page.getByTestId('modern-focus-leave').getByRole('button', { name: 'Leave focus mode' })).toBeVisible();
