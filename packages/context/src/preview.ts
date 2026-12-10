@@ -23,6 +23,7 @@ import {
   type PreviewLayer,
   type PromptPreview,
 } from './types.js';
+import { definedOf } from './fields.js';
 
 /** 12k, 8.1k, 4k: a token count as the warning shows it. */
 function kTokens(tokens: number): string {
@@ -70,10 +71,10 @@ export function buildPreview(assembled: AssembledPrompt): PromptPreview {
       name: LAYER_NAMES[layer.id],
       included: layer.included,
       tokens: layer.tokens,
-      ...(layer.budget === undefined ? {} : { budget: layer.budget }),
+      ...definedOf(layer, ['budget']),
       ...(fraction === undefined ? {} : { fraction }),
       ...(layer.kept.length === 0 ? {} : { kept: layer.kept.map((item) => ({ ...item })) }),
-      drops: layer.drops.map((drop) => ({ label: drop.label, text: drop.text, reason: drop.reason, ...(drop.ref === undefined ? {} : { ref: drop.ref }) })),
+      drops: layer.drops.map((drop) => ({ label: drop.label, text: drop.text, reason: drop.reason, ...definedOf(drop, ['ref']) })),
       notes: [...layer.notes],
       ...(cache !== undefined && layer.included && cache.layers.has(layer.id) ? { likelyCached: true as const } : {}),
     };
