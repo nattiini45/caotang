@@ -22,7 +22,7 @@ import type { Mock } from 'vitest';
 import { countBody, createAutosave, domFlushSignals } from '@caotang/store';
 import type { Autosave, DocumentWriter } from '@caotang/store';
 import { caotangSchema, parseWithDiagnostics, serialize } from '../src/index.js';
-import { createReview, diffHunks, loadSuggestionLayer } from '../src/tiptap/suggestions.js';
+import { createReview, diffHunks, loadEngine, loadSuggestionLayer } from '../src/tiptap/suggestions.js';
 import type { DiffEngine } from '../src/tiptap/suggestions.js';
 import { focusDom, mountInto, pressUndo, tiptapOf } from './tiptap-harness.js';
 
@@ -544,10 +544,7 @@ describe('when the marks are not trusted', () => {
 
 describe('the diff', () => {
   it('turns a reworded paragraph into word-sized hunks and an unchanged document into none', async () => {
-    const real = await import('diff-match-patch');
-    const module = real as unknown as { diff_match_patch?: new () => DiffEngine; default?: { diff_match_patch?: new () => DiffEngine } & (new () => DiffEngine) };
-    const Engine = (module.diff_match_patch ?? module.default?.diff_match_patch ?? module.default) as new () => DiffEngine;
-    const engine = new Engine();
+    const engine = await loadEngine();
     const old = (await parseWithDiagnostics(BEFORE)).doc;
     const next = (await parseWithDiagnostics(AFTER)).doc;
     expect(diffHunks(engine, old, old)).toEqual([]);

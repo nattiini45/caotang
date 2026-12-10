@@ -22,11 +22,12 @@
  */
 import { Extension, Mark } from '@tiptap/core';
 import type { Extensions } from '@tiptap/core';
-import type { MarkSpec, Node as PmNode, Slice } from '@tiptap/pm/model';
+import type { Mark as PmMark, MarkSpec, Node as PmNode, Slice } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { Transaction } from '@tiptap/pm/state';
 import { isHistoryTransaction } from '@tiptap/pm/history';
 import { Mapping, ReplaceStep } from '@tiptap/pm/transform';
+import type { Step } from '@tiptap/pm/transform';
 import {
   applySuggestion,
   applySuggestions,
@@ -95,14 +96,16 @@ export interface SuggestionLayer {
  * Marks
  * ------------------------------------------------------------------ */
 
-const markIds = (node: PmNode): string[] => {
-  const ids: string[] = [];
-  for (const mark of node.marks) {
-    const name = mark.type.name;
-    if (name === 'insertion' || name === 'deletion' || name === 'modification') ids.push(String(mark.attrs['id']));
-  }
-  return ids;
-};
+/** The three review marks, with the tag each renders as. */
+const REVIEW_MARKS = new Map([
+  ['insertion', 'ins'],
+  ['deletion', 'del'],
+  ['modification', 'span'],
+]);
+
+const isReviewMark = (mark: PmMark): boolean => REVIEW_MARKS.has(mark.type.name);
+
+const markIds = (node: PmNode): string[] => node.marks.filter(isReviewMark).map((mark) => String(mark.attrs['id']));
 
 /**
  * The marks. They carry an `id` (a modification also carries the library's `type`, `attrName`, `previousValue` and `newValue`), and
@@ -117,33 +120,20 @@ const markSpec = (tag: string, name: string): Pick<MarkSpec, 'toDOM'> => ({
   ],
 });
 
-const INSERTION = Mark.create({
-  name: 'insertion',
-  priority: 10,
-  inclusive: false,
-  excludes: 'deletion modification insertion',
-  addAttributes: () => ({ id: { default: null } }),
-});
-const DELETION = Mark.create({
-  name: 'deletion',
-  priority: 10,
-  inclusive: false,
-  excludes: 'insertion modification deletion',
-  addAttributes: () => ({ id: { default: null } }),
-});
-const MODIFICATION = Mark.create({
-  name: 'modification',
-  priority: 10,
-  inclusive: false,
-  excludes: 'deletion insertion',
-  addAttributes: () => ({
-    id: { default: null },
-    type: { default: null },
-    attrName: { default: null },
-    previousValue: { default: null },
-    newValue: { default: null },
-  }),
-});
+const reviewMark = (name: string, excludes: string, attrs: readonly string[] = []): Mark =>
+  Mark.create({
+    name,
+    priority: 10,
+    inclusive: false,
+    excludes,
+    addAttributes: () => Object.fromEntries(['id', ...attrs].map((attr) => [attr, { default: null }])),
+  });
+
+const MARKS = [
+  reviewMark('insertion', 'deletion modification insertion'),
+  reviewMark('deletion', 'insertion modification deletion'),
+  reviewMark('modification', 'deletion insertion', ['type', 'attrName', 'previousValue', 'newValue']),
+];
 
 /**
  * The writer's own typing never becomes a deletion. A character typed inside a struck-through span inherits its mark, and the
@@ -179,12 +169,10 @@ const typingGuard = (): Plugin =>
  * ------------------------------------------------------------------ */
 
 const hasMarks = (doc: PmNode): boolean => {
-  const { insertion, deletion, modification } = doc.type.schema.marks;
-  if (insertion === undefined || deletion === undefined || modification === undefined) return false;
   let found = false;
   doc.descendants((node) => {
     if (found) return false;
-    if (node.marks.some((mark) => mark.type === insertion || mark.type === deletion || mark.type === modification)) found = true;
+    found = node.marks.some(isReviewMark);
     return !found;
   });
   return found;
@@ -229,9 +217,11 @@ const sweep = (doc: PmNode, mode: 'accept' | 'reject'): Transaction => {
 /** `doc` with any review mark `sweep` could not settle removed, so no document leaves here holding a mark the plain schema lacks. */
 const unmarked = (doc: PmNode): PmNode => {
   if (!hasMarks(doc)) return doc;
-  const { insertion, deletion, modification } = doc.type.schema.marks;
   const tr = EditorState.create({ doc }).tr;
-  for (const type of [insertion, deletion, modification]) if (type !== undefined) tr.removeMark(0, tr.doc.content.size, type);
+  for (const name of REVIEW_MARKS.keys()) {
+    const type = doc.type.schema.marks[name];
+    if (type !== undefined) tr.removeMark(0, tr.doc.content.size, type);
+  }
   return tr.doc;
 };
 
@@ -264,8 +254,8 @@ const spansOf = (doc: PmNode): SuggestionSpan[] => {
   const byId = new Map<string, Draft>();
   doc.descendants((node, pos) => {
     for (const mark of node.marks) {
+      if (!isReviewMark(mark)) continue;
       const name = mark.type.name;
-      if (name !== 'insertion' && name !== 'deletion' && name !== 'modification') continue;
       const id = String(mark.attrs['id']);
       const draft = byId.get(id) ?? { from: pos, to: pos, added: '', removed: '' };
       draft.from = Math.min(draft.from, pos);
@@ -365,6 +355,53 @@ interface Token {
   readonly space: boolean;
 }
 
+/** The keys as one string of token names, or `null` when the table is full. */
+const encode = (table: TokenTable, keys: readonly string[]): string | null => {
+  let text = '';
+  for (const key of keys) {
+    const id = table.idOf(key);
+    if (id === null) return null;
+    text += id;
+  }
+  return text;
+};
+
+/** A run of changes in a diff, as the ranges `[a0, a1)` and `[b0, b1)` of the two sequences. */
+interface Region {
+  a0: number;
+  a1: number;
+  b0: number;
+  b1: number;
+}
+
+const changedRuns = (diffs: readonly DiffOp[]): Region[] => {
+  const runs: Region[] = [];
+  let i = 0;
+  let j = 0;
+  let open: Region | null = null;
+  for (const [op, text] of diffs) {
+    const n = text.length;
+    if (op === 0) {
+      open = null;
+      i += n;
+      j += n;
+      continue;
+    }
+    if (open === null) {
+      open = { a0: i, a1: i, b0: j, b1: j };
+      runs.push(open);
+    }
+    if (op < 0) {
+      i += n;
+      open.a1 = i;
+    } else {
+      j += n;
+      open.b1 = j;
+    }
+  }
+  return runs;
+};
+
 /** The words, spaces, marks and leaf nodes of a textblock, each with its position in the document. */
 const tokensOf = (block: PmNode, contentStart: number): Token[] => {
   const out: Token[] = [];
@@ -401,55 +438,15 @@ const inlineHunks = (
 ): Hunk[] | null => {
   const a = tokensOf(oldBlock, oldStart);
   const b = tokensOf(newBlock, newStart);
-  let textA = '';
-  let textB = '';
-  for (const token of a) {
-    const id = table.idOf(token.key);
-    if (id === null) return null;
-    textA += id;
-  }
-  for (const token of b) {
-    const id = table.idOf(token.key);
-    if (id === null) return null;
-    textB += id;
-  }
+  const textA = encode(table, a.map((token) => token.key));
+  const textB = textA === null ? null : encode(table, b.map((token) => token.key));
+  if (textA === null || textB === null) return null;
   const diffs = engine.diff_main(textA, textB, false);
   engine.diff_cleanupSemantic(diffs);
 
-  // The regions that changed, as token ranges of both sequences. Two regions with only a space or two between them are one, so a
-  // reworded phrase is one suggestion and not a word-by-word scatter.
-  interface Region {
-    a0: number;
-    a1: number;
-    b0: number;
-    b1: number;
-  }
-  const regions: Region[] = [];
-  let i = 0;
-  let j = 0;
-  let open: Region | null = null;
-  for (const [op, text] of diffs) {
-    const n = text.length;
-    if (op === 0) {
-      open = null;
-      i += n;
-      j += n;
-      continue;
-    }
-    if (open === null) {
-      open = { a0: i, a1: i, b0: j, b1: j };
-      regions.push(open);
-    }
-    if (op < 0) {
-      i += n;
-      open.a1 = i;
-    } else {
-      j += n;
-      open.b1 = j;
-    }
-  }
+  // Two changed regions with only a space or two between them are one, so a reworded phrase is one suggestion, not a scatter.
   const merged: Region[] = [];
-  for (const region of regions) {
+  for (const region of changedRuns(diffs)) {
     const before = merged[merged.length - 1];
     if (before !== undefined && region.a0 - before.a1 <= 2 && a.slice(before.a1, region.a0).every((token) => token.space)) {
       before.a1 = region.a1;
@@ -527,18 +524,9 @@ const childHunks = (
   const startOld = (k: number): number => (k < oldKids.length ? (oldKids[k] as { pos: number }).pos : oldEnd);
   const startNew = (k: number): number => (k < newKids.length ? (newKids[k] as { pos: number }).pos : newEnd);
 
-  let textA = '';
-  let textB = '';
-  for (const kid of oldKids) {
-    const id = table.idOf(keyOfNode(kid.node));
-    if (id === null) return null;
-    textA += id;
-  }
-  for (const kid of newKids) {
-    const id = table.idOf(keyOfNode(kid.node));
-    if (id === null) return null;
-    textB += id;
-  }
+  const textA = encode(table, oldKids.map((kid) => keyOfNode(kid.node)));
+  const textB = textA === null ? null : encode(table, newKids.map((kid) => keyOfNode(kid.node)));
+  if (textA === null || textB === null) return null;
   const diffs = engine.diff_main(textA, textB, false);
 
   const hunks: Hunk[] = [];
@@ -586,27 +574,9 @@ const childHunks = (
     return true;
   };
 
-  let i = 0;
-  let j = 0;
-  let runOld = -1;
-  let runNew = -1;
-  for (const [op, text] of diffs) {
-    const n = text.length;
-    if (op === 0) {
-      if (runOld >= 0 && !settle(runOld, i, runNew, j)) return null;
-      runOld = -1;
-      i += n;
-      j += n;
-      continue;
-    }
-    if (runOld < 0) {
-      runOld = i;
-      runNew = j;
-    }
-    if (op < 0) i += n;
-    else j += n;
+  for (const run of changedRuns(diffs)) {
+    if (!settle(run.a0, run.a1, run.b0, run.b1)) return null;
   }
-  if (runOld >= 0 && !settle(runOld, i, runNew, j)) return null;
   return hunks;
 };
 
@@ -618,8 +588,8 @@ export const diffHunks = (engine: DiffEngine, oldDoc: PmNode, newDoc: PmNode): H
  * The layer
  * ------------------------------------------------------------------ */
 
-/** Loads the diff engine the way the anchor ladder loads it: once, from the CommonJS module's three possible shapes. */
-const loadEngine = async (): Promise<DiffEngine> => {
+/** Loads the diff engine the way the anchor ladder loads it: from the CommonJS module's three possible shapes. */
+export const loadEngine = async (): Promise<DiffEngine> => {
   const module = (await import('diff-match-patch')) as unknown as {
     diff_match_patch?: new () => DiffEngine;
     default?: { diff_match_patch?: new () => DiffEngine } & (new () => DiffEngine);
@@ -629,24 +599,30 @@ const loadEngine = async (): Promise<DiffEngine> => {
   return new ctor();
 };
 
-/** One transaction made of the steps of the commands that resolve `ids`, run one after another on the state each leaves. */
+/** `steps` as one transaction over `state`, or `null` when one fails or there are none. */
+const resolution = (state: EditorState, steps: readonly Step[]): Transaction | null => {
+  const tr = state.tr;
+  let failed = false;
+  for (const step of steps) failed = tr.maybeStep(step).failed !== null || failed;
+  if (failed || tr.steps.length === 0) return null;
+  // The library's commands set this on their own transaction; a merged one is a new object that must say the same.
+  return tr.setMeta(suggestChangesKey, { skip: true });
+};
+
+/** The steps of the commands that resolve `ids`, run one after another on the state each leaves, as one transaction. */
 const chain = (
   state: EditorState,
   runs: ReadonlyArray<(on: EditorState, dispatch: (tr: Transaction) => void) => boolean>,
 ): Transaction | null => {
-  const merged = state.tr;
+  const steps: Step[] = [];
   let on = padded(state.doc);
-  let failed = false;
   for (const run of runs) {
     run(on, (tr) => {
-      for (const step of tr.steps) failed = merged.maybeStep(step).failed !== null || failed;
+      steps.push(...tr.steps);
       on = on.apply(tr);
     });
   }
-  if (failed || merged.steps.length === 0) return null;
-  // The commands set this on their own transaction; the merged one is a new object that must say the same.
-  merged.setMeta(suggestChangesKey, { skip: true });
-  return merged;
+  return resolution(state, steps);
 };
 
 /** What the review calls need from the adapter that owns the editor. */
@@ -758,31 +734,24 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
     for (const listener of [...listeners]) listener();
   });
 
-  /** Accepts or rejects suggestions in one Lane 1 transaction, so one Ctrl+Z puts them back. */
-  const resolveIds = (ids: readonly string[], mode: 'accept' | 'reject'): number => {
-    if (host.destroyed() || ids.length === 0) return 0;
-    const tr = layer.resolve(editor.state, ids, mode);
+  /** Commits a resolution as one Lane 1 transaction, so one Ctrl+Z puts it back, and counts what it settled among `among`. */
+  const commitResolution = (tr: Transaction | null, mode: 'accept' | 'reject', among?: ReadonlySet<string>): number => {
     if (tr === null) return 0;
     if (mode === 'accept') tr.setMeta(REVIEW_ACCEPT, true);
     const before = pendingSpans();
     host.commit(tr);
-    return settledCount(before, pendingSpans(), new Set(ids));
+    return settledCount(before, pendingSpans(), among);
   };
+  const resolveIds = (ids: readonly string[], mode: 'accept' | 'reject'): number =>
+    host.destroyed() || ids.length === 0 ? 0 : commitResolution(layer.resolve(editor.state, ids, mode), mode, new Set(ids));
   const idsOfToolCall = (toolCallId: string): string[] => {
     const turns = new Set([...turnTools].filter(([, call]) => call === toolCallId).map(([turn]) => turn));
     return pendingSpans()
       .filter((span) => turns.has(span.turn))
       .map((span) => span.id);
   };
-  const resolveAll = (mode: 'accept' | 'reject'): number => {
-    if (host.destroyed()) return 0;
-    const tr = layer.resolveAll(editor.state, mode);
-    if (tr === null) return 0;
-    if (mode === 'accept') tr.setMeta(REVIEW_ACCEPT, true);
-    const before = pendingSpans();
-    host.commit(tr);
-    return settledCount(before, pendingSpans());
-  };
+  const resolveAll = (mode: 'accept' | 'reject'): number =>
+    host.destroyed() ? 0 : commitResolution(layer.resolveAll(editor.state, mode), mode);
   const moveTo = (direction: 1 | -1): boolean => {
     const spans = pendingSpans();
     if (spans.length === 0) return false;
@@ -863,16 +832,12 @@ export const loadSuggestionLayer = async (diff?: DiffEngine): Promise<Suggestion
   const layer: Omit<SuggestionLayer, 'createReview'> = {
     extensions: (options) => [
       ...caotangExtensions({ ...options, reviewMarks: true }),
-      INSERTION,
-      DELETION,
-      MODIFICATION,
+      ...MARKS,
       Extension.create({
         name: 'reviewSchema',
         extendMarkSchema: (extension) => {
-          if (extension.name === 'insertion') return markSpec('ins', 'insertion');
-          if (extension.name === 'deletion') return markSpec('del', 'deletion');
-          if (extension.name === 'modification') return markSpec('span', 'modification');
-          return {};
+          const tag = REVIEW_MARKS.get(extension.name);
+          return tag === undefined ? {} : markSpec(tag, extension.name);
         },
         addProseMirrorPlugins: () => [suggestChanges(), typingGuard()],
       }),
@@ -894,14 +859,7 @@ export const loadSuggestionLayer = async (diff?: DiffEngine): Promise<Suggestion
       return tracked.setSelection(state.selection.map(tracked.doc, tracked.mapping));
     },
     resolve: resolveWith,
-    resolveAll: (state, mode) => {
-      const tr = state.tr;
-      let failed = false;
-      for (const step of sweep(state.doc, mode).steps) failed = tr.maybeStep(step).failed !== null || failed;
-      if (failed || tr.steps.length === 0) return null;
-      tr.setMeta(suggestChangesKey, { skip: true });
-      return tr;
-    },
+    resolveAll: (state, mode) => resolution(state, sweep(state.doc, mode).steps),
     select: (state, span) => {
       const $from = state.doc.resolve(Math.min(span.from, state.doc.content.size));
       const $to = state.doc.resolve(Math.min(span.to, state.doc.content.size));
