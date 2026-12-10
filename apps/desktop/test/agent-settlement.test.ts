@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '@caotang/gateway';
-import { createMockProvider, isPlannerCall, type MockScript } from '@caotang/gateway/mock';
-import { addDocument, MemoryIndexedDb, openRuntimeStore } from '@caotang/store';
+import { createManualClock } from '@caotang/gateway';
+import { isPlannerCall, type MockScript } from '@caotang/gateway/mock';
+import { addDocument } from '@caotang/store';
 import { createTraceStore, type PlanStep } from '@caotang/harness';
 
 import { AgentController } from '../src/app/agent.js';
-import { ProjectSession } from '../src/app/session.js';
-import type { ProviderService } from '../src/app/providers.js';
 import { sampleProjectState } from '../src/app/demo.js';
 import type * as LazyHarness from '../src/app/lazy-harness.js';
+import { deferred } from './support/async.js';
+import { mockProviders, when } from './support/agent.js';
+import { openSession } from './support/session.js';
 
 const clock = vi.hoisted(() => ({ current: null as ReturnType<typeof createManualClock> | null, beforeSubmit: null as (() => Promise<void>) | null }));
 
@@ -46,46 +47,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function deferred() {
-  let resolve = () => {};
-  const promise = new Promise<void>((done) => { resolve = done; });
-  return { promise, resolve };
-}
-
 async function fixture(scripts: readonly MockScript[] = []) {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  const keys = createKeyStore(createMemoryVaultPort());
+  const { session } = await openSession(state);
   const traceClock = createManualClock(0);
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Mock', kind: 'mock', isActive: true });
-  const providers = {
-    gateway: createGateway({ profiles, keys, clock: traceClock, mock: createMockProvider({ scripts: [...scripts] }) }),
-    now: () => { const at = traceClock.now(); traceClock.advance(1); return at; },
-    active: () => profile,
-    persist: async () => undefined,
-  } as unknown as ProviderService;
+  const { providers } = await mockProviders({ scripts, clock: traceClock, extend: { now: () => { const at = traceClock.now(); traceClock.advance(1); return at; } } });
   const controller = new AgentController(session, providers);
   const target = state.manifest.tree.find((node) => node.title === 'The Storm')!.id;
   const steps: PlanStep[] = [{ tool: 'meta.set', params: { targets: [target], keywords_add: ['storm'] }, expect: 'The Storm is tagged' }];
   return { session, providers, controller, steps, target, traceClock };
 }
 
-function when(controller: AgentController, ready: () => boolean): Promise<void> {
-  return new Promise((resolve) => {
-    const check = () => {
-      if (ready()) {
-        unsubscribe();
-        resolve();
-      }
-    };
-    const unsubscribe = controller.subscribe(check);
-    check();
-  });
-}
-
-const cardShown = (controller: AgentController) => when(controller, () => controller.snapshot().pending !== null);
+const cardShown = (controller: AgentController) => when(controller, (snapshot) => snapshot.pending !== null);
 
 it('publishes loading and stopping before a lazy turn starts, then returns to idle', async () => {
   const f = await fixture();
@@ -208,7 +181,7 @@ it('retires a background offer when its turn reaches the deadline', async () => 
     for (const title of ['Scene 4', 'Scene 5']) {
       addDocument(f.session.state, { parentId: 'manuscript', title, body: `${title} text.`, now: new Date() });
     }
-    const offered = when(f.controller, () => f.controller.snapshot().offer !== null);
+    const offered = when(f.controller, (snapshot) => snapshot.offer !== null);
     const running = f.controller.submit('Summarise the scenes.');
     await offered;
     clock.current.advance(60_000);

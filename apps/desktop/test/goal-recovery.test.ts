@@ -6,64 +6,20 @@
  * `passed` without one proves recovery spends nothing until the writer asks.
  */
 
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { emptyCoherenceFile, type DeterministicCheckId } from '@caotang/coherence';
-import type { Goal, GoalCheckpoint } from '@caotang/harness';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '@caotang/gateway';
-import { createMockProvider } from '@caotang/gateway/mock';
-import { addDocument, appendGoalCheckpoint, createGoalRun, createRunLogPort, deleteGoalRun, markGoalsInterrupted, openRuntimeStore, readGoalRun, readRun, recordGoalIteration, removeAgentSession, resumeGoalRun, writeProjectState, MemoryIndexedDb } from '@caotang/store';
+import type { Goal, GoalCheckpoint, RunLogPort } from '@caotang/harness';
+import { addDocument, appendGoalCheckpoint, createGoalRun, createRunLogPort, deleteGoalRun, markGoalsInterrupted, readGoalRun, readRun, recordGoalIteration, removeAgentSession, resumeGoalRun } from '@caotang/store';
 
-import { AgentController, type AgentSnapshot } from '../src/app/agent.js';
-import type { AppDb } from '../src/app/app-db.js';
 import { sampleProjectState } from '../src/app/demo.js';
-import type { ProviderService } from '../src/app/providers.js';
-import { ProjectSession } from '../src/app/session.js';
-import { TaskStore } from '../src/app/task-store.js';
+import { controllerFixture, setupAgentTeardown, when } from './support/agent.js';
 
 const GOAL = 'g_7QK4M2N8RT';
-const sessions: { session: ProjectSession; controller: AgentController }[] = [];
 
+setupAgentTeardown();
 beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('navigator', { locks: { request: vi.fn() } });
 });
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  for (const { session, controller } of sessions.splice(0)) {
-    controller.stop();
-    controller.detach();
-    await controller.tasksIdle();
-    await session.close();
-  }
-  vi.unstubAllGlobals();
-});
-
-function memoryDb(): AppDb {
-  const rows = new Map<string, unknown>();
-  return {
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) {
-      return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key) { rows.delete(key); },
-    close() {},
-  };
-}
-
-function when(controller: AgentController, ready: (snapshot: AgentSnapshot) => boolean): Promise<void> {
-  return new Promise((resolve) => {
-    const check = () => {
-      if (!ready(controller.snapshot())) return;
-      unsubscribe();
-      resolve();
-    };
-    const unsubscribe = controller.subscribe(check);
-    check();
-  });
-}
 
 /** A goal whose only check the sample project already meets, so a resume settles without a turn. */
 function passedGoal() {
@@ -79,23 +35,12 @@ async function fixture(reply = false, response: unknown = { reply: 'Nothing to c
   const state = sampleProjectState();
   for (let index = 0; index < extraDocuments; index += 1) addDocument(state, { parentId: 'manuscript', title: `Extra scene ${index + 1}`, body: 'The boat returned.', now: new Date(0) });
   for (const node of state.manifest.tree) if (node.type === 'document') node.synopsis = 'Already written.';
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Mock', kind: 'mock', isActive: true });
-  const providers = {
-    gateway: createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: reply ? [{ match: () => true, respond: () => ({ content: JSON.stringify(response) }) }] : [] }) }),
-    active: () => profile,
-    persist: async () => undefined,
-  } as unknown as ProviderService;
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null, ...(coherenceChecks === undefined ? {} : { coherence: { checks: coherenceChecks, providers } }) });
-  const controller: AgentController = new AgentController(session, providers, () => ({}), () => false, {
-    store: new TaskStore(memoryDb()),
-    locksAvailable: () => false,
-    sleep: () => when(controller, (snapshot) => !snapshot.busy),
+  const { session, controller, store, providers } = await controllerFixture({
+    state,
+    scripts: reply ? [{ match: () => true, respond: () => ({ content: JSON.stringify(response) }) }] : [],
+    session: (providers) => ({ written: true, ...(coherenceChecks === undefined ? {} : { coherence: { checks: coherenceChecks, providers } }) }),
+    background: { locks: false, sleep: true },
   });
-  sessions.push({ session, controller });
   await controller.loadSessions();
   await controller.newSession();
   const goal = passedGoal();
@@ -103,6 +48,23 @@ async function fixture(reply = false, response: unknown = { reply: 'Nothing to c
   await createGoalRun(store, { goalId: GOAL, projectId: session.projectId, sessionId: controller.snapshot().sessionId, checkpoint, at: 100 });
   await appendGoalCheckpoint(store, GOAL, { checkpoint: { ...checkpoint, nextIteration: 2 }, at: 200 });
   return { session, controller, store, providers };
+}
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+/** Attaches the controller and waits until it offers the one goal record. */
+async function goalOffered(f: Fixture): Promise<void> {
+  f.controller.attach();
+  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+}
+
+/** Logs run `runId` with `events` and links it to the goal as an iteration at `at`. */
+async function seedIteration(f: Fixture, runId: string, intent: string, events: Parameters<RunLogPort['append']>[1], options: { readonly at?: number; readonly status?: 'interrupted' | 'finished'; readonly link?: boolean } = {}): Promise<void> {
+  const { at = 200, status = 'interrupted', link = true } = options;
+  const port = createRunLogPort(f.store);
+  await port.create({ schema: 3, runId, projectId: f.session.projectId, kind: 'turn', intent, createdAt: 200, updatedAt: at, status });
+  if (events.length > 0) await port.append(runId, events);
+  if (link) await recordGoalIteration(f.store, GOAL, runId, at);
 }
 
 it('keeps the final no-turn check table in the recovery view', async () => {
@@ -141,8 +103,7 @@ it.each([false, true])('runs an isolated Background verifier through the product
     reviews += 1;
     yield { delta: JSON.stringify({ pass: gate, reasons: gate ? [] : ['The wording could be clearer.'] }), finishReason: 'stop' as const };
   });
-  f.controller.attach();
-  await when(f.controller, snapshot => snapshot.goals.length === 1);
+  await goalOffered(f);
   const unsubscribe = f.controller.subscribe(() => { if (f.controller.snapshot().pending !== null) f.controller.answer({ action: 'approve' }); });
   try {
     const scope = { mode: 'doc', docIds: [node.id] } as const;
@@ -198,8 +159,7 @@ it('forwards the prepared goal read boundary through asynchronous controller set
     if (setups === 2) tightened = true;
   });
   vi.spyOn(f.session.harness, 'withheldAnywhere').mockImplementation(() => new Set(tightened ? [node.id] : []));
-  f.controller.attach();
-  await when(f.controller, snapshot => snapshot.goals.length === 1);
+  await goalOffered(f);
   const id = 'g_7QK4M2N8RZ';
   const scope = { mode: 'doc', docIds: [node.id] } as const;
   await f.controller.startGoal({ ...passedGoal(), id, checks: [{ kind: 'status.all', scope, status: 'final' }, { kind: 'verifier', scope, rubric: 'The departure is clear.', gate: true }] });
@@ -230,8 +190,7 @@ it('lets Stop settle an in-flight verifier without starting another actor or rev
     });
     signal.throwIfAborted();
   });
-  f.controller.attach();
-  await when(f.controller, snapshot => snapshot.goals.length === 1);
+  await goalOffered(f);
   const unsubscribe = f.controller.subscribe(() => { if (f.controller.snapshot().pending !== null) f.controller.answer({ action: 'approve' }); });
   const id = 'g_7QK4M2N8RZ';
   const scope = { mode: 'doc', docIds: [node.id] } as const;
@@ -318,8 +277,7 @@ it('requires explicit approval for a large coherence scope and retains it in the
 
 it('offers a goal a reload abandoned as interrupted, resumes it only when the writer asks, then settles it', async () => {
   const f = await fixture();
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const offered = f.controller.snapshot().goals[0]!;
   expect(offered).toMatchObject({ goalId: GOAL, status: 'interrupted', resumable: true, unreadable: false, intent: 'Keep every scene as it is.', nextIteration: 2 });
   expect((await readGoalRun(f.store, GOAL))?.status).toBe('interrupted');
@@ -341,8 +299,7 @@ it('offers a goal a reload abandoned as interrupted, resumes it only when the wr
 
 it('discards a goal record without touching the project or anything it ran', async () => {
   const f = await fixture();
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const before = JSON.stringify(f.session.state.manifest);
   await f.controller.discardGoal(GOAL);
   expect(await readGoalRun(f.store, GOAL)).toBeUndefined();
@@ -352,8 +309,7 @@ it('discards a goal record without touching the project or anything it ran', asy
 
 it('Stop owns the goal between turns and prevents its next provider request', async () => {
   const f = await fixture();
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   let stopped = false;
   const unsubscribe = f.controller.subscribe(() => {
     if (stopped || f.controller.snapshot().goalAction !== 'running') return;
@@ -373,8 +329,7 @@ it('Stop owns the goal between turns and prevents its next provider request', as
 
 it('runs goal iterations through the normal conversation lifecycle and retains their run-log ids', async () => {
   const f = await fixture(true);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const id = 'g_7QK4M2N8RW';
   await f.controller.startGoal({ ...passedGoal(), id, checks: [{ kind: 'status.all', status: 'final', scope: { mode: 'full' } }] });
   const row = await readGoalRun(f.store, id);
@@ -391,8 +346,7 @@ it('runs goal iterations through the normal conversation lifecycle and retains t
 
 it('reserves the controller while Resume is awaiting its durable record', async () => {
   const f = await fixture();
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const resuming = f.controller.resumeGoal(GOAL);
   expect(f.controller.snapshot().busy).toBe(true);
   const ordinary = await f.controller.submit('A separate request must wait.');
@@ -455,15 +409,11 @@ it('counts a crash-lost reserved call from the active iteration before resuming 
   const goal = { ...passedGoal(), checks: [{ kind: 'status.all' as const, status: 'final', scope: { mode: 'full' as const } }], limits: { maxModelCalls: 1 } };
   const spend = { modelCalls: 0, promptTokens: 0, completionTokens: 0, estimatedTokens: 0, steps: 0, activeMs: 0 };
   await appendGoalCheckpoint(f.store, GOAL, { checkpoint: { goal, iterations: [], results: [], nextIteration: 1, spend }, at: 200 });
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'active-iteration', projectId: f.session.projectId, kind: 'turn', intent: goal.intent, createdAt: 200, updatedAt: 200, status: 'interrupted' });
-  await port.append('active-iteration', [
+  await seedIteration(f, 'active-iteration', goal.intent, [
     { t: 'turn.start', v: 3, turnId: 'active-turn', intent: goal.intent, wire: 'planner', native: false, seq: 0, at: 200 },
     { t: 'spend', turnId: 'active-turn', spend, reservedCalls: 1, seq: 1, at: 201 },
   ]);
-  await recordGoalIteration(f.store, GOAL, 'active-iteration', 200);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   await f.controller.resumeGoal(GOAL);
   expect((await readGoalRun(f.store, GOAL))?.result?.status).toBe('budget');
   expect(f.controller.snapshot().turns).toEqual([]);
@@ -478,15 +428,11 @@ it.each([
   const goal = { ...passedGoal(), checks: [{ kind: 'status.all' as const, status: 'final', scope: { mode: 'full' as const } }], limits };
   const spend = { modelCalls: 0, promptTokens: 0, completionTokens: 0, estimatedTokens: 0, steps: 0, activeMs: 0 };
   await appendGoalCheckpoint(f.store, GOAL, { checkpoint: { goal, iterations: [], results: [], nextIteration: 1, spend }, at: 200 });
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'unresolved-model', projectId: f.session.projectId, kind: 'turn', intent: goal.intent, createdAt: 200, updatedAt: 200, status: 'interrupted' });
-  await port.append('unresolved-model', [
+  await seedIteration(f, 'unresolved-model', goal.intent, [
     { t: 'turn.start', v: 3, turnId: 'unresolved-turn', intent: goal.intent, wire: 'planner', native: false, seq: 0, at: 200 },
     { t: 'spend', turnId: 'unresolved-turn', spend, reservedCalls: 1, seq: 1, at: 201 },
   ]);
-  await recordGoalIteration(f.store, GOAL, 'unresolved-model', 200);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const offered = f.controller.snapshot().goals[0];
   await f.controller.resumeGoal(GOAL);
   const saved = await readGoalRun(f.store, GOAL);
@@ -508,15 +454,11 @@ it('does not mark running goals interrupted when Web Locks are missing', async (
 it('settles recovery as failed when conservative spend cannot be persisted', async () => {
   const f = await fixture();
   const checkpoint = (await readGoalRun(f.store, GOAL))!.checkpoint as GoalCheckpoint;
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'pending-budget-save', projectId: f.session.projectId, kind: 'turn', intent: checkpoint.goal.intent, createdAt: 200, updatedAt: 200, status: 'interrupted' });
-  await port.append('pending-budget-save', [
+  await seedIteration(f, 'pending-budget-save', checkpoint.goal.intent, [
     { t: 'turn.start', v: 3, turnId: 'pending-turn', intent: checkpoint.goal.intent, wire: 'planner', native: false, seq: 0, at: 200 },
     { t: 'spend', turnId: 'pending-turn', spend: checkpoint.spend, reservedCalls: 1, seq: 1, at: 201 },
   ]);
-  await recordGoalIteration(f.store, GOAL, 'pending-budget-save', 200);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const transaction = f.store.db.transaction.bind(f.store.db);
   vi.spyOn(f.store.db, 'transaction').mockImplementation((names, mode, options) => {
     const stores = typeof names === 'string' ? [names] : [...names];
@@ -550,8 +492,7 @@ it('refuses goal Start and Resume without Web Locks while ordinary turns and Dis
   const f = await fixture(true);
   await markGoalsInterrupted(f.store, f.session.projectId, 300);
   vi.stubGlobal('navigator', {});
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const id = 'g_7QK4M2N8RZ';
   await f.controller.startGoal({ ...passedGoal(), id });
   expect(await readGoalRun(f.store, id)).toBeUndefined();
@@ -567,8 +508,7 @@ it('refuses goal Start and Resume without Web Locks while ordinary turns and Dis
 
 it('makes a goal discard-only when its owning conversation is deleted', async () => {
   const f = await fixture();
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   await f.controller.deleteSession(f.controller.snapshot().sessionId);
   expect(f.controller.snapshot().goals[0]).toMatchObject({ resumable: false, note: expect.stringContaining('conversation') });
   await f.controller.discardGoal(GOAL);
@@ -590,16 +530,12 @@ it.each(['current', 'stale'] as const)('does not offer or resume a goal-owned it
   const f = await fixture(true);
   const checkpoint = (await readGoalRun(f.store, GOAL))!.checkpoint as GoalCheckpoint;
   await appendGoalCheckpoint(f.store, GOAL, { checkpoint: { ...checkpoint, goal: { ...checkpoint.goal, limits: { maxModelCalls: 0 } } }, at: 200 });
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'goal-owned-turn', projectId: f.session.projectId, kind: 'turn', intent: 'An iteration of the goal.', createdAt: 200, updatedAt: 200, status: 'interrupted' });
-  await port.append('goal-owned-turn', [
+  await seedIteration(f, 'goal-owned-turn', 'An iteration of the goal.', [
     { t: 'turn.start', v: 3, turnId: 'owned-turn', intent: 'An iteration of the goal.', wire: 'planner', native: false, seq: 0, at: 200 },
     { t: 'skills.loaded', turnId: 'owned-turn', skills: [], seq: 1, at: 201 },
     { t: 'messages', turnId: 'owned-turn', appended: [{ role: 'user', content: 'An iteration of the goal.' }], seq: 2, at: 202 },
-  ]);
-  if (view === 'current') await recordGoalIteration(f.store, GOAL, 'goal-owned-turn', 200);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  ], { link: view === 'current' });
+  await goalOffered(f);
   if (view === 'stale') {
     await resumeGoalRun(f.store, GOAL, 300);
     await recordGoalIteration(f.store, GOAL, 'goal-owned-turn', 300);
@@ -614,15 +550,11 @@ it.each(['current', 'stale'] as const)('does not offer or resume a goal-owned it
 
 it('keeps a goal interrupted when its linked iteration may already have written to an MCP server', async () => {
   const f = await fixture();
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'uncertain-mcp', projectId: f.session.projectId, kind: 'turn', intent: 'Send the scene.', createdAt: 200, updatedAt: 200, status: 'interrupted' });
-  await port.append('uncertain-mcp', [
+  await seedIteration(f, 'uncertain-mcp', 'Send the scene.', [
     { t: 'turn.start', v: 3, turnId: 'external-turn', intent: 'Send the scene.', wire: 'planner', native: false, seq: 0, at: 200 },
     { t: 'step.intent', turnId: 'external-turn', callId: 'external-write', index: 0, tool: 'mcp__test__write', expect: {}, structure: 'unchanged', seq: 1, at: 201 },
   ]);
-  await recordGoalIteration(f.store, GOAL, 'uncertain-mcp', 200);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   expect(f.controller.snapshot().goals[0]).toMatchObject({ resumable: false, note: expect.stringContaining('server may already have acted') });
   await f.controller.resumeGoal(GOAL);
   expect((await readGoalRun(f.store, GOAL))?.status).toBe('interrupted');
@@ -632,16 +564,12 @@ it('keeps a goal interrupted when its linked iteration may already have written 
 
 it('keeps a goal discard-only after an unfinished iteration completed an MCP action', async () => {
   const f = await fixture();
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'completed-mcp', projectId: f.session.projectId, kind: 'turn', intent: 'Send the scene.', createdAt: 200, updatedAt: 202, status: 'interrupted' });
-  await port.append('completed-mcp', [
+  await seedIteration(f, 'completed-mcp', 'Send the scene.', [
     { t: 'turn.start', v: 3, turnId: 'external-turn', intent: 'Send the scene.', wire: 'planner', native: false, seq: 0, at: 200 },
     { t: 'step.intent', turnId: 'external-turn', callId: 'external-write', index: 0, tool: 'mcp__test__write', expect: {}, structure: 'unchanged', seq: 1, at: 201 },
     { t: 'step.applied', turnId: 'external-turn', callId: 'external-write', index: 0, tool: 'mcp__test__write', after: {}, seq: 2, at: 202 },
-  ]);
-  await recordGoalIteration(f.store, GOAL, 'completed-mcp', 202);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  ], { at: 202 });
+  await goalOffered(f);
   const offered = f.controller.snapshot().goals[0];
   await f.controller.resumeGoal(GOAL);
   expect((await readGoalRun(f.store, GOAL))?.status).toBe('interrupted');
@@ -651,9 +579,7 @@ it('keeps a goal discard-only after an unfinished iteration completed an MCP act
 
 it('keeps a goal discard-only when its linked iteration has no readable log', async () => {
   const f = await fixture();
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'empty-iteration', projectId: f.session.projectId, kind: 'turn', intent: 'Missing events.', createdAt: 200, updatedAt: 200, status: 'interrupted' });
-  await recordGoalIteration(f.store, GOAL, 'empty-iteration', 200);
+  await seedIteration(f, 'empty-iteration', 'Missing events.', []);
   await f.controller.loadGoals();
   expect(f.controller.snapshot().goals[0]).toMatchObject({ resumable: false, note: expect.any(String) });
 });
@@ -673,8 +599,7 @@ it('persists the closing coherence scan when a goal passes without an iteration'
 
 it('sends no model request when the active goal-to-run link fails in storage', async () => {
   const f = await fixture(true);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const transaction = f.store.db.transaction.bind(f.store.db);
   let writes = 0;
   vi.spyOn(f.store.db, 'transaction').mockImplementation((names, mode, options) => {
@@ -692,15 +617,11 @@ it('sends no model request when the active goal-to-run link fails in storage', a
 
 it('does not repeat a completed iteration whose goal checkpoint did not reach storage', async () => {
   const f = await fixture();
-  const port = createRunLogPort(f.store);
-  await port.create({ schema: 3, runId: 'completed-with-stale-goal', projectId: f.session.projectId, kind: 'turn', intent: 'Finished work.', createdAt: 200, updatedAt: 200, status: 'finished' });
-  await port.append('completed-with-stale-goal', [
+  await seedIteration(f, 'completed-with-stale-goal', 'Finished work.', [
     { t: 'turn.start', v: 3, turnId: 'completed-turn', intent: 'Finished work.', wire: 'planner', native: false, seq: 0, at: 200 },
     { t: 'turn.end', turnId: 'completed-turn', status: 'replied', summary: 'Finished work.', seq: 1, at: 201 },
-  ]);
-  await recordGoalIteration(f.store, GOAL, 'completed-with-stale-goal', 200);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  ], { status: 'finished' });
+  await goalOffered(f);
   await f.controller.resumeGoal(GOAL);
   expect((await readGoalRun(f.store, GOAL))?.status).toBe('interrupted');
   expect(f.controller.snapshot().message).toContain('completed iteration has no saved goal checkpoint');
@@ -709,8 +630,7 @@ it('does not repeat a completed iteration whose goal checkpoint did not reach st
 
 it('settles a committed terminal checkpoint after a crash without another iteration', async () => {
   const f = await fixture(true);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const id = 'g_7QK4M2N8RY';
   await f.controller.startGoal({ ...passedGoal(), id, maxIterations: 1, checks: [{ kind: 'status.all', status: 'final', scope: { mode: 'full' } }] });
   const completed = (await readGoalRun(f.store, id))!;
@@ -750,8 +670,7 @@ it('offers a checkpoint with invalid cost spend only for discarding, without con
 
 it.each(['start', 'resume', 'discard'] as const)('drains queued messages after a goal %s releases the controller', async (action) => {
   const f = await fixture(true);
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   let queued = false;
   const unsubscribe = f.controller.subscribe(() => {
     if (queued || f.controller.snapshot().goalAction === null) return;
@@ -773,8 +692,7 @@ it.each(['start', 'resume', 'discard'] as const)('drains queued messages after a
 
 it('settles a resumed goal when harness setup fails instead of leaving it running', async () => {
   const f = await fixture();
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   vi.spyOn(f.session, 'harnessReady').mockRejectedValueOnce(new Error('The harness could not load.'));
   await f.controller.resumeGoal(GOAL);
   expect(await readGoalRun(f.store, GOAL)).toMatchObject({ status: 'settled', result: { status: 'failed', reason: 'The harness could not load.' } });
@@ -841,8 +759,7 @@ it('keeps a malformed goal row available for Discard without breaking the recove
 
 it.each(['start', 'resume'] as const)('refuses an out-of-scope goal %s write before any approval or project mutation', async (action) => {
   const f = await fixture(true, { steps: [{ tool: 'meta.set', params: { targets: ['The Friend'], status: 'final' }, expect: 'The friend is final.' }] });
-  f.controller.attach();
-  await when(f.controller, (snapshot) => snapshot.goals.length === 1);
+  await goalOffered(f);
   const allowed = f.session.state.manifest.tree.find((node) => node.title === 'The Storm')!;
   const target = f.session.state.manifest.tree.find((node) => node.title === 'The Friend')!;
   const before = structuredClone(target);

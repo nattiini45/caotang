@@ -1,47 +1,19 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type ChatRequest } from '@caotang/gateway';
-import { createMockProvider, type MockScript } from '@caotang/gateway/mock';
+import { expect, it, vi } from 'vitest';
+import type { ChatRequest } from '@caotang/gateway';
+import type { MockScript } from '@caotang/gateway/mock';
 import { emptyCoherenceFile, planReview } from '@caotang/coherence';
-import { MemoryIndexedDb, openRuntimeStore, type ProjectState } from '@caotang/store';
+import type { ProjectState } from '@caotang/store';
 
 import { AgentController } from '../src/app/agent.js';
-import type { AppDb } from '../src/app/app-db.js';
 import { sampleProjectState } from '../src/app/demo.js';
 import type { ProviderService } from '../src/app/providers.js';
 import type { QueuedReviewApproval } from '../src/app/queued-review.js';
-import { ProjectSession } from '../src/app/session.js';
 import { TaskStore, type TaskRecord, type TaskReviewReport } from '../src/app/task-store.js';
 import type { PlanOffer, PlanOfferReview, PlanStep } from '@caotang/harness';
+import { mockProviders, setupAgentTeardown, track } from './support/agent.js';
+import { memoryDb, openSession } from './support/session.js';
 
-const sessions: { session: ProjectSession; controller: AgentController }[] = [];
-
-beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  for (const { session, controller } of sessions.splice(0)) {
-    controller.stop();
-    controller.detach();
-    await controller.tasksIdle();
-    await session.close();
-  }
-  vi.unstubAllGlobals();
-});
-
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) { return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-    async delete(key) { rows.delete(key); },
-    close() {},
-  };
-}
+setupAgentTeardown();
 
 function bodyOf(user: string): string {
   const start = user.indexOf('--- BEGIN DOCUMENT ---\n') + '--- BEGIN DOCUMENT ---\n'.length;
@@ -75,33 +47,22 @@ const reviewScripts: MockScript[] = [
 
 async function fixture(seed?: (db: ReturnType<typeof memoryDb>, state: ProjectState, profileId: string) => void, extraScripts?: readonly MockScript[]) {
   const state = sampleProjectState();
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Mock', kind: 'mock', isActive: true });
-  const scripts = [...reviewScripts, ...(extraScripts ?? [])];
-  const makeGateway = () => createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts }) });
+  const mock = await mockProviders({ scripts: [...reviewScripts, ...(extraScripts ?? [])], roles: true });
+  const { profile } = mock;
   const db = memoryDb();
   seed?.(db, state, profile.id);
-  const build = async (gateway: ReturnType<typeof makeGateway>) => {
-    const store = await openRuntimeStore(new MemoryIndexedDb());
-    const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null, coherence: { checks: () => [], providers: { active: () => profile, gateway, resolveForRole: () => ({ profile, model: profile.defaultModel }) } } });
+  const build = async (gateway: ProviderService['gateway']) => {
+    const { session } = await openSession(state, { coherence: { checks: () => [], providers: { active: () => profile, gateway, resolveForRole: () => ({ profile, model: profile.defaultModel }) } } });
     session.attachCoherence({ file: emptyCoherenceFile(), writable: true, notices: [] }, { save: async () => undefined, attachFolder: async () => undefined });
-    const providers = {
-      gateway,
-      active: () => profile,
-      get: (id: string) => profiles.get(id),
-      resolveForRole: () => ({ profile, model: profile.defaultModel }),
-      persist: async () => undefined,
-    } as unknown as ProviderService;
-    const controller = new AgentController(session, providers, () => ({}), () => false, { store: new TaskStore(db), locksAvailable: () => true });
+    const controller = new AgentController(session, { ...mock.providers, gateway }, () => ({}), () => false, { store: new TaskStore(db), locksAvailable: () => true });
     controller.attach();
-    sessions.push({ session, controller });
+    track(session, controller);
     return { session, controller, gateway };
   };
-  const first = await build(makeGateway());
+  const first = await build(mock.providers.gateway);
   return {
     state, db, profile, ...first,
-    reopen: async (freshLedger: boolean) => build(freshLedger ? makeGateway() : first.gateway),
+    reopen: async (freshLedger: boolean) => build(freshLedger ? mock.gateway() : first.gateway),
   };
 }
 
