@@ -16,7 +16,7 @@
 
 import type { RandomBytes } from '@caotang/ids';
 
-import { MAX_BALLOONS_PER_PANEL, MAX_PANELS_PER_PAGE, mintBalloonId, mintPanelId } from './codec.js';
+import { MAX_BALLOONS_PER_PANEL, MAX_PANELS_PER_PAGE, freshPanel, mintBalloonId } from './codec.js';
 import { panelRectsFor, templateForPanelCount } from './layout.js';
 import { msg, type MessageRef } from './message.js';
 import type { Balloon, ComicPage, ComicBookSettings, DialogueCoverage, Panel, Rect, TextAnchor } from './model.js';
@@ -100,6 +100,15 @@ interface LetterContext extends ScriptSource {
   readingDirection: string;
   speakerId: (speakerName: string) => string | undefined;
   randomBytes?: RandomBytes;
+}
+
+function letterContext(
+  source: ScriptSource & { speakerId?: (speakerName: string) => string | undefined; randomBytes?: RandomBytes },
+  readingDirection: string,
+): LetterContext {
+  const context: LetterContext = { docId: source.docId, body: source.body, revision: source.revision, readingDirection, speakerId: source.speakerId ?? (() => undefined) };
+  if (source.randomBytes !== undefined) context.randomBytes = source.randomBytes;
+  return context;
 }
 
 const isMine = (entry: DialogueCoverage, docId: string): boolean => entry.kind === 'comic-script-line' && entry.docId === docId;
@@ -289,9 +298,7 @@ export function planComicDerive(input: DeriveInput): DerivePlan {
     };
   }
 
-  const speakerId = input.speakerId ?? (() => undefined);
-  const context: LetterContext = { docId: input.docId, body: input.body, revision: input.revision, readingDirection: input.book.readingDirection, speakerId };
-  if (input.randomBytes !== undefined) context.randomBytes = input.randomBytes;
+  const context = letterContext(input, input.book.readingDirection);
   const direction = input.book.readingDirection === 'rtl' ? 'rtl' : 'ltr';
   const derived: DerivedPage[] = [];
 
@@ -343,11 +350,7 @@ function buildPage(
     base = {
       size: input.book.pageSize,
       ...(layout === undefined ? {} : { layout }),
-      panels: panelRectsFor(count, { size: input.book.pageSize, direction }).map((rect): Panel => {
-        const id = mintPanelId(taken, input.randomBytes);
-        taken.add(id);
-        return { id, rect: [rect[0], rect[1], rect[2], rect[3]], border: 'thin', balloons: [] };
-      }),
+      panels: panelRectsFor(count, { size: input.book.pageSize, direction }).map((rect) => freshPanel(rect, taken, input.randomBytes)),
     };
   } else if (existing.panels.length === count) {
     base = { ...existing, panels: existing.panels.map((p) => ({ ...p })) };
@@ -382,12 +385,7 @@ function buildPage(
     for (let i = 0; i < count; i += 1) {
       const rect = rects[i] as Rect;
       const kept = existing.panels[i];
-      if (kept !== undefined) panels.push({ ...kept, rect: [rect[0], rect[1], rect[2], rect[3]] });
-      else {
-        const id = mintPanelId(taken, input.randomBytes);
-        taken.add(id);
-        panels.push({ id, rect: [rect[0], rect[1], rect[2], rect[3]], border: 'thin', balloons: [] });
-      }
+      panels.push(kept === undefined ? freshPanel(rect, taken, input.randomBytes) : { ...kept, rect: [rect[0], rect[1], rect[2], rect[3]] });
     }
     base = { ...existing, panels };
     if (layout === undefined) delete base.layout;
@@ -480,14 +478,7 @@ export function planComicLetter(input: LetterInput): LetterPlan {
     only = { panel: input.panel, ...(input.line === undefined ? {} : { line: input.line }) };
   }
 
-  const context: LetterContext = {
-    docId: input.docId,
-    body: input.body,
-    revision: input.revision,
-    readingDirection: input.readingDirection,
-    speakerId: input.speakerId ?? (() => undefined),
-  };
-  if (input.randomBytes !== undefined) context.randomBytes = input.randomBytes;
+  const context = letterContext(input, input.readingDirection);
   const taken = takenIds(input.page);
   let placed = 0;
   let updated = 0;
