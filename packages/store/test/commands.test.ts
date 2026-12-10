@@ -402,11 +402,7 @@ describe('doc.write — §6: "Mismatch → conflict"', () => {
     const h = harness();
     const before = { ...h.state.documents.get(LANDING) };
 
-    const error = refusalOf(execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'A rewritten opening.', expectedRevision: 999 } }),
-      h.bus,
-      h.registry,
-    ));
+    const error = refusalOf(h.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'A rewritten opening.', expectedRevision: 999 } })));
 
     expect(error.code).toBe('revision-conflict');
     expect(error.message).toContain('doc was modified since plan (rev 999 → ');
@@ -435,11 +431,7 @@ describe('doc.write — §6: "Mismatch → conflict"', () => {
     const planned = h.state.documents.get(LANDING)!.revision;
     h.run(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'First.', expectedRevision: planned } }));
 
-    const second = refusalOf(execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Second.', expectedRevision: planned } }),
-      h.bus,
-      h.registry,
-    ));
+    const second = refusalOf(h.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Second.', expectedRevision: planned } })));
 
     expect(second.code).toBe('revision-conflict');
     expect(h.state.documents.get(LANDING)!.body).toBe('First.');
@@ -703,11 +695,7 @@ describe('binder.setMeta — the inverse of a field the request could not expres
 
   it('refuses a vocabulary id the project does not define, and writes nothing', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { status: 'polished' } } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { status: 'polished' } } })));
     expect(refused.code).toBe('invalid-params');
     expect(node(h.state, LANDING).status).toBe('draft');
     expect(h.undo.groups()).toHaveLength(0);
@@ -814,11 +802,7 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
     // A *folder* descendant, because a document parent is refused earlier and more specifically ("cannot hold
     // children") — a cycle check that only ever sees documents would pass without ever reaching the cycle branch.
     addFolder(h.state, { parentId: CHAPTER_ONE, title: 'Interlude', now: OPENED, id: INTERLUDE });
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: INTERLUDE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: INTERLUDE, index: 0 } })));
     expect(refused.code).toBe('cycle');
     expect(node(h.state, CHAPTER_ONE).parentId).toBe('manuscript');
     expect(children(h.state, INTERLUDE)).toEqual([]);
@@ -828,22 +812,14 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
 
   it('refuses a move of a node into itself', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: CHAPTER_ONE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: CHAPTER_ONE, index: 0 } })));
     expect(refused.code).toBe('cycle');
     expect(h.undo.groups()).toHaveLength(0);
   });
 
   it('refuses to move a fixed root — §9: the manuscript-root invariant', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: 'manuscript', newParentId: CHAPTER_ONE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: 'manuscript', newParentId: CHAPTER_ONE, index: 0 } })));
     expect(refused.message).toContain('fixed root and cannot be moved');
     expect(node(h.state, 'manuscript').parentId).toBe('root');
     expect(h.undo.groups()).toHaveLength(0);
@@ -851,11 +827,7 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
 
   it('refuses a move of a node that is not in the tree, before any effect', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: UNKNOWN, newParentId: CHAPTER_ONE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: UNKNOWN, newParentId: CHAPTER_ONE, index: 0 } })));
     expect(refused.code).toBe('not-found');
     expect(refused.correctiveHint).toBe('use binder.read_tree to list valid ids');
     expect(h.undo.groups()).toHaveLength(0);
@@ -927,14 +899,10 @@ describe('codex.attach — codex.md §2 `attachments`, and an inverse of only wh
   it('refuses a node in both lists, in pure and total validate, before any effect', () => {
     const h = harness();
     h.run(cmd({ name: 'codex.attach', params: { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] } }));
-    const refused = refusalOf(execute(
-      cmd({
-        name: 'codex.attach',
-        params: { entryId: ENTRY, attachTo: [STORM, LANDING], detachFrom: [LANDING] },
-      }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({
+      name: 'codex.attach',
+      params: { entryId: ENTRY, attachTo: [STORM, LANDING], detachFrom: [LANDING] },
+    })));
     expect(refused.code).toBe('invalid-params');
     expect(refused.message).toContain('is in both attachTo and detachFrom');
     // The pre-existing attachment survived, and nothing was appended.
@@ -944,11 +912,7 @@ describe('codex.attach — codex.md §2 `attachments`, and an inverse of only wh
 
   it('refuses an entry that is not in the manifest', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'codex.attach', params: { entryId: 'c_MISSING0000', attachTo: [LANDING], detachFrom: [] } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'codex.attach', params: { entryId: 'c_MISSING0000', attachTo: [LANDING], detachFrom: [] } })));
     expect(refused.code).toBe('not-found');
     expect(attachments(h.state, ENTRY)).toEqual([]);
   });
@@ -1105,11 +1069,7 @@ describe('binder.create and its exact inverse, project.deleteNode', () => {
   it('refuses a document parent, because only a container holds children', () => {
     const h = harness();
     const refused = refusalOf(
-      execute(
-        cmd({ name: 'binder.create', params: { parentId: LANDING, type: 'document', title: 'Nested' } }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({ name: 'binder.create', params: { parentId: LANDING, type: 'document', title: 'Nested' } })),
     );
     expect(refused.message).toContain('cannot hold children');
     expect(h.state.manifest.tree.map((n) => n.id)).not.toContain('n_NESTED0000');
@@ -1253,11 +1213,7 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
   it('is refused for a fixed root, and removeNode refuses it again on its own', () => {
     const h = harness();
     const refused = refusalOf(
-      execute(
-        cmd({ name: 'project.deleteNode', params: { nodeId: 'manuscript' } }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({ name: 'project.deleteNode', params: { nodeId: 'manuscript' } })),
     );
     expect(refused.message).toContain('fixed root');
     expect(nodeById(h.state, CHAPTER_ONE)).toBeDefined();
@@ -1333,15 +1289,11 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     // **And the op cannot even name it** (silently dropping it would prove the same thing about the *result* while
     // telling the caller `ok`).
     const h2 = harness({ approvedPlan: true });
-    const result = execute(
-      cmd({
-        name: 'codex.upsert',
-        params: { entries: [{ action: 'create', name: 'Elena, second', origin: 'agent' }] },
-        issuedBy: 'agent',
-      }),
-      h2.bus,
-      h2.registry,
-    );
+    const result = h2.execute(cmd({
+      name: 'codex.upsert',
+      params: { entries: [{ action: 'create', name: 'Elena, second', origin: 'agent' }] },
+      issuedBy: 'agent',
+    }));
     expect(result.ok, 'an op naming its own origin must be refused').toBe(false);
     if (result.ok) return;
     expect(result.error.message).toContain('"origin"');
@@ -1465,11 +1417,7 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     const h = harness();
     const before = (h.state.manifest.codex ?? []).length;
     const refused = refusalOf(
-      execute(
-        cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create' }] } }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create' }] } })),
     );
     expect(refused.message).toContain('name is required on create');
     expect(h.state.manifest.codex ?? []).toHaveLength(before);
@@ -1508,19 +1456,15 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
   it('refuses the whole batch when one op is bad, and writes nothing', () => {
     const h = harness();
     const refused = refusalOf(
-      execute(
-        cmd({
-          name: 'codex.upsert',
-          params: {
-            entries: [
-              { action: 'create', name: 'Fine' },
-              { action: 'update', id: 'c_MISSING0000', description: 'nope' },
-            ],
-          },
-        }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({
+        name: 'codex.upsert',
+        params: {
+          entries: [
+            { action: 'create', name: 'Fine' },
+            { action: 'update', id: 'c_MISSING0000', description: 'nope' },
+          ],
+        },
+      })),
     );
     expect(refused.message).toContain('batch refused');
     expect(refused.correctiveHint).toContain('nothing was written');

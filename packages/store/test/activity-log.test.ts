@@ -8,7 +8,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadComicBook, pageFromTemplate, serializeComicBook, serializeComicPage } from '@caotang/comic';
 import {
-  execute,
   type ActivityEntry,
   type Command,
   type CommandName,
@@ -830,11 +829,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
     const h = harnessOver(fixture());
     // `binder.setSynopsis` caps at 2000 chars, so this is refused at `validate` —
     // before the effect, and before any apply could have reported.
-    const result = execute(
-      cmd('binder.setSynopsis', { nodeId: STORM, synopsis: 'x'.repeat(2001) }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    );
+    const result = h.execute(cmd('binder.setSynopsis', { nodeId: STORM, synopsis: 'x'.repeat(2001) }));
     expect(result.ok).toBe(false);
     // §8's "one entry per *executed* command": a row means the bus did something.
     expect(h.log.length).toBe(0);

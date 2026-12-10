@@ -135,11 +135,7 @@ describe('§5 — a body snapshot is the restore artifact, and it is captured be
     expect(getRevision(h.state, LANDING)).toBe(start + 3);
 
     h.run(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'C: typed after the undo.', expectedRevision: start + 3 } }));
-    const stale = execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'D: written from a plan made against the second write.', expectedRevision: start + 2 } }),
-      h.bus,
-      h.registry,
-    );
+    const stale = h.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'D: written from a plan made against the second write.', expectedRevision: start + 2 } }));
     expect(stale.ok).toBe(false);
     if (stale.ok) throw new Error('unreachable');
     expect(stale.error.code).toBe('revision-conflict');
@@ -536,11 +532,7 @@ describe('§5.1 rule 7 — the snapshot lives in the runtime store, never the ar
 describe('§2 + §9 — refusals happen before any capture, and a refusal registers nothing', () => {
   it('an unknown docId is refused in validate, so no snapshot is taken and no group opens', () => {
     const h = harness();
-    const result = execute(
-      cmd({ name: 'doc.write', params: { docId: UNKNOWN, body: 'Nowhere.' } }),
-      h.bus,
-      h.registry,
-    );
+    const result = h.execute(cmd({ name: 'doc.write', params: { docId: UNKNOWN, body: 'Nowhere.' } }));
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('unreachable');
     expect(result.error.code).toBe('not-found');
@@ -550,11 +542,7 @@ describe('§2 + §9 — refusals happen before any capture, and a refusal regist
 
   it('a folder has no body, and the refusal names the type', () => {
     const h = harness();
-    const result = execute(
-      cmd({ name: 'doc.write', params: { docId: CHAPTER_ONE, body: 'x' } }),
-      h.bus,
-      h.registry,
-    );
+    const result = h.execute(cmd({ name: 'doc.write', params: { docId: CHAPTER_ONE, body: 'x' } }));
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('unreachable');
     expect(result.error.message).toContain('not a document');
@@ -563,11 +551,7 @@ describe('§2 + §9 — refusals happen before any capture, and a refusal regist
 
   it('an out-of-range offset is refused before the splice — §2 validate-first', () => {
     const h = harness();
-    const result = execute(
-      cmd({ name: 'editor.insert', params: { docId: STORM, offset: 9_999, text: 'x' } }),
-      h.bus,
-      h.registry,
-    );
+    const result = h.execute(cmd({ name: 'editor.insert', params: { docId: STORM, offset: 9_999, text: 'x' } }));
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('unreachable');
     expect(getBody(h.state, STORM)).toBe(STORM_BODY);
@@ -577,14 +561,10 @@ describe('§2 + §9 — refusals happen before any capture, and a refusal regist
 
   it('a backwards range is refused, and the body is untouched', () => {
     const h = harness();
-    const result = execute(
-      cmd({
-        name: 'editor.replaceRange',
-        params: { docId: STORM, range: { from: 9, to: 2 }, text: 'x' },
-      }),
-      h.bus,
-      h.registry,
-    );
+    const result = h.execute(cmd({
+      name: 'editor.replaceRange',
+      params: { docId: STORM, range: { from: 9, to: 2 }, text: 'x' },
+    }));
     expect(result.ok).toBe(false);
     expect(getBody(h.state, STORM)).toBe(STORM_BODY);
     expect(h.snapshots).toEqual([]);
@@ -605,7 +585,7 @@ describe('the registration refusal is never reached, because the captures are co
     // bus nothing, or the wrong kind, this fails with the refusal's own message naming the command.
     for (const partial of FIVE) {
       const h = harness();
-      const result = execute(cmd(partial), h.bus, h.registry);
+      const result = h.execute(cmd(partial));
       expect(result.ok, partial.name).toBe(true);
       if (!result.ok) continue;
       const entry = h.entryOf(result.value.undoGroupId!);
