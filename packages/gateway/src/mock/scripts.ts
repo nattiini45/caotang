@@ -71,14 +71,23 @@ function tick(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-/** Last user message, or the last message of any role — the mock's "the prompt". Image parts read as their placeholder, never their bytes. */
-function promptOf(req: ChatRequest): string {
-  for (let i = req.messages.length - 1; i >= 0; i -= 1) {
-    const m = req.messages[i];
-    if (m && m.role === 'user') return textOf(m.content);
+/** The words of a text, one chunk each, with a `pause` before each one: how a provider streams its answer. */
+export async function* wordChunks(text: string, pause: () => Promise<void>): AsyncIterable<ChatChunk> {
+  for (const word of text.split(/(?<=\s)/)) {
+    await pause();
+    if (word.length > 0) yield { delta: word };
   }
-  const last = req.messages.at(-1)?.content ?? '';
-  return typeof last === 'string' ? last : textOf(last);
+}
+
+/** The text of the last message, whichever role sent it. Image parts read as their placeholder, never their bytes. */
+export function lastMessageOf(req: ChatRequest): string {
+  return textOf(req.messages.at(-1)?.content ?? '');
+}
+
+/** Last user message, or the last message of any role — the mock's "the prompt". */
+function promptOf(req: ChatRequest): string {
+  const user = req.messages.findLast((message) => message.role === 'user');
+  return user === undefined ? lastMessageOf(req) : textOf(user.content);
 }
 
 const always = () => true;
@@ -125,12 +134,7 @@ export function nativeCall(name: string, args: unknown): MockScript {
 export function stream(text: string): MockScript {
   return {
     match: always,
-    async *respond(): AsyncIterable<ChatChunk> {
-      for (const word of text.split(/(?<=\s)/)) {
-        await tick();
-        if (word.length > 0) yield { delta: word };
-      }
-    },
+    respond: () => wordChunks(text, tick),
   };
 }
 
