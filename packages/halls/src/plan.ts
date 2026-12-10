@@ -1,6 +1,6 @@
 import type { HallApplyNode, HallApplyParams } from '@caotang/bus';
 
-import { localize } from './localize.js';
+import { localize, starterOf } from './localize.js';
 import type { HallDefinition, Localized, SkeletonNode, StarterRule } from './model.js';
 
 /** What the apply needs to know about the project to plan; nothing here is written. */
@@ -44,7 +44,7 @@ export type HallPlanResult = { readonly ok: true; readonly plan: HallPlan } | { 
  * params and returned as offers. Pure: the same definition, starter and project always give the same plan.
  */
 export function planHallApply(hall: HallDefinition, starterId: string | undefined, project: HallPlanProject, options: HallPlanOptions = {}): HallPlanResult {
-  const starter = starterId === undefined ? hall.starters[0] : hall.starters.find((s) => s.id === starterId);
+  const starter = starterOf(hall, starterId);
   if (starter === undefined) return { ok: false, message: `the ${hall.id} hall has no starter "${starterId ?? ''}"` };
   let fellBack = false;
   const text = (value: Localized): string => {
