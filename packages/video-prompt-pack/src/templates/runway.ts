@@ -9,9 +9,9 @@
  */
 
 import type { VideoShotRef } from '../model.js';
-import { joinSentences, promptParts, sentence } from '../compose.js';
+import { compact, joinSentences, promptParts, sentence } from '../compose.js';
 import { defineTemplate } from '../template.js';
-import { fieldIf, modelField, refName, refNames } from './shared.js';
+import { imageRefNames, refName } from './shared.js';
 
 /** `[camera movement]: [establishing scene]. [additional details].` — the Gen-4 guide's shape. */
 function runwayText(shot: VideoShotRef): string {
@@ -46,16 +46,14 @@ export const RUNWAY_GEN4 = defineTemplate({
     'This template sends no audio cues and no negative prompt.',
   ].join('\n'),
   compose: runwayText,
-  map: (shot, context) => {
-    const referenceImages = refNames(context.references, ['image', 'character']);
-    return {
-      ...modelField(shot),
+  map: (shot, context) =>
+    compact({
+      model: shot.model,
       promptText: runwayText(shot),
-      ...fieldIf('duration', shot.durationSec),
-      ...fieldIf('ratio', shot.aspectRatio),
-      ...fieldIf('seed', shot.seed),
-      ...fieldIf('promptImage', refName(context.references, 'firstFrame')),
-      ...(referenceImages.length > 0 ? { referenceImages } : {}),
-    };
-  },
+      duration: shot.durationSec,
+      ratio: shot.aspectRatio,
+      seed: shot.seed,
+      promptImage: refName(context.references, 'firstFrame'),
+      referenceImages: imageRefNames(context.references),
+    }),
 });

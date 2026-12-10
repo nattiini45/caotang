@@ -57,14 +57,17 @@ export function audioParts(audio: VideoAudio | undefined): Readonly<Record<keyof
 
 /** True when at least one audio cue has text. */
 export function hasAudio(audio: VideoAudio | undefined): boolean {
-  const parts = audioParts(audio);
-  return parts.dialogue !== '' || parts.sfx !== '' || parts.ambient !== '' || parts.music !== '';
+  return Object.values(audioParts(audio)).some((part) => part !== '');
 }
 
 /** True when no prompt part has text. The validator reports this as `empty-prompt`. */
 export function isPromptEmpty(prompt: VideoPrompt): boolean {
-  const parts = promptParts(prompt);
-  return parts.camera === '' && parts.subject === '' && parts.action === '' && parts.context === '' && parts.style === '';
+  return Object.values(promptParts(prompt)).every((part) => part === '');
+}
+
+/** The record without its undefined fields, in the same key order, so an unset field is absent rather than undefined. */
+export function compact<T extends object>(record: T): T {
+  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as T;
 }
 
 /** Whitespace-separated words, the unit the Veo practical ceiling is written in. */

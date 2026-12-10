@@ -9,8 +9,9 @@
  */
 
 import { VIDEO_DURATIONS } from '../model.js';
+import { compact } from '../compose.js';
 import { defineTemplate } from '../template.js';
-import { fieldIf, modelField, refNames, visualSentences } from './shared.js';
+import { imageRefNames, visualSentences } from './shared.js';
 
 export const SEEDANCE_2_5 = defineTemplate({
   id: 'seedance-2.5',
@@ -32,14 +33,12 @@ export const SEEDANCE_2_5 = defineTemplate({
     'Name the references in the prompt, because the images are the only way to hold a character.',
   ].join('\n'),
   compose: (shot) => visualSentences(shot.prompt),
-  map: (shot, context) => {
-    const referenceImages = refNames(context.references, ['image', 'character']);
-    return {
-      ...modelField(shot),
+  map: (shot, context) =>
+    compact({
+      model: shot.model,
       prompt: visualSentences(shot.prompt),
-      ...fieldIf('duration', shot.durationSec),
-      ...fieldIf('ratio', shot.aspectRatio),
-      ...(referenceImages.length > 0 ? { reference_images: referenceImages } : {}),
-    };
-  },
+      duration: shot.durationSec,
+      ratio: shot.aspectRatio,
+      reference_images: imageRefNames(context.references),
+    }),
 });

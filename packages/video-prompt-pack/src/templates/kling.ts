@@ -10,8 +10,8 @@
  * own parameter, and a writer who wants it records it in the best take.
  */
 
-import { visualSentences, modelField, refName, refNames, fieldIf } from './shared.js';
-import { clean } from '../compose.js';
+import { imageRefNames, negativeOf, refName, visualSentences } from './shared.js';
+import { compact } from '../compose.js';
 import { defineTemplate } from '../template.js';
 
 export const KLING_2_6 = defineTemplate({
@@ -38,18 +38,15 @@ export const KLING_2_6 = defineTemplate({
     'Up to six shots can run as one multi-prompt take; this template exports one shot at a time.',
   ].join('\n'),
   compose: (shot) => visualSentences(shot.prompt),
-  map: (shot, context) => {
-    const negative = clean(shot.negativePrompt);
-    const imageList = refNames(context.references, ['image', 'character']);
-    return {
-      ...modelField(shot),
+  map: (shot, context) =>
+    compact({
+      model: shot.model,
       prompt: visualSentences(shot.prompt),
-      ...fieldIf('negative_prompt', negative === '' ? undefined : negative),
-      ...fieldIf('duration', shot.durationSec),
-      ...fieldIf('aspect_ratio', shot.aspectRatio),
-      ...fieldIf('image', refName(context.references, 'firstFrame')),
-      ...fieldIf('image_tail', refName(context.references, 'lastFrame')),
-      ...(imageList.length > 0 ? { image_list: imageList } : {}),
-    };
-  },
+      negative_prompt: negativeOf(shot),
+      duration: shot.durationSec,
+      aspect_ratio: shot.aspectRatio,
+      image: refName(context.references, 'firstFrame'),
+      image_tail: refName(context.references, 'lastFrame'),
+      image_list: imageRefNames(context.references),
+    }),
 });

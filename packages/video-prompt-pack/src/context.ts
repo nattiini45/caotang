@@ -2,24 +2,9 @@
  * The shot-scoped context a draft is written from — [video-prompt-pack.md §7](../../../docs/architecture/video-prompt-pack.md),
  * riding the standard stack of [context-assembly.md §2–§3](../../../docs/architecture/context-assembly.md).
  *
- * This module builds the four layers that are specific to a shot:
- *
- *  - **L2, codex.** The entries this shot's references come from: the codex entries whose visual
- *    references `resolveReferences` supplies (§3), mentioned or named by the override. The layer and the
- *    references are one list, so an entry is in the prompt exactly when its reference is sent. Never a
- *    `never` entry, never an empty description. Budget 1,000 tokens. Pruned from the lowest rank up: a manual
- *    entry that came in through its attachment goes first, then mentioned entries, and `always` entries go
- *    last. Whole entries only, never mid-body.
- *  - **L3, folder chain.** The shot's ancestor folders, title and synopsis. Budget 1,200 tokens. The
- *    nearest folder is kept first; the farthest is pruned first.
- *  - **L4, prior shots.** The one-line prompt of each earlier shot for this vendor, in storyboard order.
- *    Budget 1,000 tokens. The nearest shots are kept first.
- *  - **L5, focus.** The covered script, then the shot's action and image caption. Budget 2,000 tokens.
- *    The action and caption are kept whole. Covered script that does not fit is cut, and the cut is
- *    marked in the text and in the preview. Nothing is cut silently.
- *
- * L0 (system), L1 (project summary), L6 (conversation memory) and L7 (the task) belong to the harness
- * and the drafter. The assembly is a pure function of its inputs, so the same storyboard always yields
+ * This module builds the four layers that are specific to a shot: L2 codex, L3 folder chain, L4 prior shots and
+ * L5 focus, each under its own budget and each documented where it is built. L0, L1, L6 and L7 belong to the
+ * harness and the drafter. The assembly is a pure function of its inputs, so the same storyboard always yields
  * the same bytes, which is what the evals rely on.
  */
 
@@ -82,6 +67,17 @@ export interface ContextInput {
   readonly override?: readonly VideoReference[];
 }
 
+const LAYER_NAMES: Readonly<Record<ShotLayer, { readonly name: string; readonly budget: number }>> = {
+  L2: { name: 'codex', budget: SHOT_CONTEXT_BUDGET.codex },
+  L3: { name: 'folder chain', budget: SHOT_CONTEXT_BUDGET.folders },
+  L4: { name: 'prior shots', budget: SHOT_CONTEXT_BUDGET.priorShots },
+  L5: { name: 'focus', budget: SHOT_CONTEXT_BUDGET.focus },
+};
+
+function preview(layer: ShotLayer, text: string, included: readonly string[], pruned: readonly string[], truncated = false): LayerPreview {
+  return { layer, ...LAYER_NAMES[layer], tokens: estimateTokens(text), included, pruned, truncated };
+}
+
 /** The prefix of `costs` that fits in `budget`. A later item is never kept over an earlier one that was cut. */
 function prefixFit(costs: readonly number[], budget: number): number {
   let used = 0;
@@ -97,6 +93,14 @@ function prefixFit(costs: readonly number[], budget: number): number {
 /** The estimated tokens of a rendered item, plus the newline that joins it to the next. */
 function costOf(text: string): number {
   return estimateTokens(`${text}\n`);
+}
+
+/** Lines listed nearest first: the nearest are kept within the budget, and the kept ones render farthest first. */
+function keepNearest(layer: ShotLayer, items: readonly { readonly label: string; readonly line: string }[]): { text: string; preview: LayerPreview } {
+  const kept = prefixFit(items.map((item) => costOf(item.line)), LAYER_NAMES[layer].budget);
+  const shown = items.slice(0, kept).reverse();
+  const text = shown.map((item) => item.line).join('\n');
+  return { text, preview: preview(layer, text, shown.map((item) => item.label), items.slice(kept).map((item) => item.label)) };
 }
 
 /**
@@ -135,33 +139,20 @@ function codexLayer(input: ContextInput): { text: string; preview: LayerPreview;
   const keptIds = new Set(byRank.slice(0, kept).map((item) => item.entry.id));
   const inCodexOrder = items.filter((item) => keptIds.has(item.entry.id));
   const text = inCodexOrder.map((item) => renderEntry(item.entry)).join('\n\n');
-  const included = inCodexOrder.map((item) => item.entry.name);
-  const pruned = byRank.slice(kept).map((item) => item.entry.name);
   return {
     text,
     entryIds: inCodexOrder.map((item) => item.entry.id),
-    preview: { layer: 'L2', name: 'codex', budget: SHOT_CONTEXT_BUDGET.codex, tokens: estimateTokens(text), included, pruned, truncated: false },
+    preview: preview('L2', text, inCodexOrder.map((item) => item.entry.name), byRank.slice(kept).map((item) => item.entry.name)),
   };
 }
 
-/** L3: the ancestor folders, nearest first when deciding what to keep, and root first when rendering. */
+/** L3: the ancestor folders, title and synopsis, nearest first when deciding what to keep, and root first when rendering. */
 function folderLayer(input: ContextInput): { text: string; preview: LayerPreview } {
   const chain = folderChain(input.shot.id, input.storyboard.tree);
-  const lines = chain.map((link) => (link.synopsis.trim() === '' ? `- ${link.title}` : `- ${link.title}: ${clean(link.synopsis)}`));
-  const kept = prefixFit(lines.map(costOf), SHOT_CONTEXT_BUDGET.folders);
-  const text = lines.slice(0, kept).reverse().join('\n');
-  return {
-    text,
-    preview: {
-      layer: 'L3',
-      name: 'folder chain',
-      budget: SHOT_CONTEXT_BUDGET.folders,
-      tokens: estimateTokens(text),
-      included: chain.slice(0, kept).map((link) => link.title).reverse(),
-      pruned: chain.slice(kept).map((link) => link.title),
-      truncated: false,
-    },
-  };
+  return keepNearest(
+    'L3',
+    chain.map((link) => ({ label: link.title, line: link.synopsis.trim() === '' ? `- ${link.title}` : `- ${link.title}: ${clean(link.synopsis)}` })),
+  );
 }
 
 /** One line of a prompt: camera, then subject and action, then style. Used for the story-so-far. */
@@ -191,21 +182,10 @@ function priorLayer(input: ContextInput): { text: string; preview: LayerPreview 
     }
   }
   prior.sort((a, b) => (storyboardRank.get(b.id) ?? 0) - (storyboardRank.get(a.id) ?? 0));
-  const rendered = prior.map((item) => `${labelOf(item.id)}: ${sentence(item.line)}`);
-  const kept = prefixFit(rendered.map(costOf), SHOT_CONTEXT_BUDGET.priorShots);
-  const text = rendered.slice(0, kept).reverse().join('\n');
-  return {
-    text,
-    preview: {
-      layer: 'L4',
-      name: 'prior shots',
-      budget: SHOT_CONTEXT_BUDGET.priorShots,
-      tokens: estimateTokens(text),
-      included: prior.slice(0, kept).map((item) => labelOf(item.id)).reverse(),
-      pruned: prior.slice(kept).map((item) => labelOf(item.id)),
-      truncated: false,
-    },
-  };
+  return keepNearest(
+    'L4',
+    prior.map((item) => ({ label: labelOf(item.id), line: `${labelOf(item.id)}: ${sentence(item.line)}` })),
+  );
 }
 
 /**
@@ -242,18 +222,8 @@ function focusLayer(shot: ShotNode): { text: string; preview: LayerPreview } {
     }
   }
 
-  return {
-    text,
-    preview: {
-      layer: 'L5',
-      name: 'focus',
-      budget: SHOT_CONTEXT_BUDGET.focus,
-      tokens: estimateTokens(text),
-      included: [...shot.covered.filter((block) => block.text.trim() !== '').map((block) => block.label), ...(action === '' ? [] : ['action']), ...(caption === '' ? [] : ['caption'])],
-      pruned: [],
-      truncated,
-    },
-  };
+  const included = [...shot.covered.filter((block) => block.text.trim() !== '').map((block) => block.label), ...(action === '' ? [] : ['action']), ...(caption === '' ? [] : ['caption'])];
+  return { text, preview: preview('L5', text, included, [], truncated) };
 }
 
 /** Assembles the four shot-scoped layers for one shot and one vendor. Pure. */

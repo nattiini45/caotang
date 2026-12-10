@@ -9,6 +9,7 @@
 
 import type { TreeNode } from '@caotang/store';
 
+import { PromptPackError } from './errors.js';
 import type { FolderLink, ShotNode, StoryboardSnapshot, VideoShotRef } from './model.js';
 
 function compareText(a: string, b: string): number {
@@ -85,11 +86,6 @@ export function folderChain(shotId: string, tree: readonly TreeNode[]): FolderLi
   return chain;
 }
 
-/** The shot itself and its folders: the focus scope a manual codex attachment applies to (codex.md §5). */
-export function scopeIdsOf(shotId: string, tree: readonly TreeNode[]): Set<string> {
-  return new Set([shotId, ...folderChain(shotId, tree).map((link) => link.id)]);
-}
-
 export function shotById(storyboard: StoryboardSnapshot, shotId: string): ShotNode | undefined {
   return storyboard.shots.find((shot) => shot.id === shotId);
 }
@@ -97,6 +93,21 @@ export function shotById(storyboard: StoryboardSnapshot, shotId: string): ShotNo
 /** The shot's prompt record for one vendor, when it has one (storyboard.md §2.2 `vendorRefs`). */
 export function vendorRefOf(shot: ShotNode, vendor: string): VideoShotRef | undefined {
   return shot.vendorRefs?.find((ref) => ref.vendor === vendor);
+}
+
+/** Refuses, never skips, an id that names no storyboard shot. */
+export function requireShotIds(storyboard: StoryboardSnapshot, shotIds: readonly string[]): void {
+  const known = new Set(storyboard.shots.map((shot) => shot.id));
+  const unknown = shotIds.filter((id) => !known.has(id));
+  if (unknown.length > 0) {
+    throw new PromptPackError('unknown-shot', `No storyboard shot has the id ${unknown.join(', ')}. Name shots by the ids in their storyboard folder.`);
+  }
+}
+
+/** A copy of the shots in storyboard order. */
+export function inStoryboardOrder(storyboard: StoryboardSnapshot, shots: readonly ShotNode[]): ShotNode[] {
+  const rank = storyboardRank(storyboard);
+  return [...shots].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
 }
 
 /**

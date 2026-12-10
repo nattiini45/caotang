@@ -4,23 +4,23 @@
  */
 
 import type { ReferenceType, ResolvedReference, VideoPrompt, VideoShotRef } from '../model.js';
-import { joinSentences, promptParts } from '../compose.js';
+import { clean, joinSentences, promptParts } from '../compose.js';
 
-/** `{ [key]: value }` when the value is set, and nothing when it is not, so an unset field is absent rather than null. */
-export function fieldIf<V>(key: string, value: V | undefined): Record<string, V> {
-  return value === undefined ? {} : { [key]: value };
-}
-
-/** The shot's model override, when it has one. */
-export function modelField(shot: VideoShotRef): Record<string, string> {
-  return fieldIf('model', shot.model);
-}
-
-/** The file names of the resolved references of the given types, in resolution order. Unnamed ones are left out. */
-export function refNames(references: readonly ResolvedReference[], types: readonly ReferenceType[]): string[] {
-  return references.flatMap((reference) =>
-    types.includes(reference.type) && reference.fileName !== undefined ? [reference.fileName] : [],
+/**
+ * The file names of the image and character references, in resolution order, or undefined when there are none, so
+ * the payload leaves the list out. Unnamed ones are left out.
+ */
+export function imageRefNames(references: readonly ResolvedReference[]): string[] | undefined {
+  const names = references.flatMap((reference) =>
+    (reference.type === 'image' || reference.type === 'character') && reference.fileName !== undefined ? [reference.fileName] : [],
   );
+  return names.length > 0 ? names : undefined;
+}
+
+/** The shot's negative prompt, cleaned, or undefined when it has none. */
+export function negativeOf(shot: VideoShotRef): string | undefined {
+  const negative = clean(shot.negativePrompt);
+  return negative === '' ? undefined : negative;
 }
 
 /** The file name of the first resolved reference of one type, when there is one. */
