@@ -41,6 +41,8 @@ import { demoStartTable } from '../apps/desktop/src/app/demo-start.js';
 import { windowLifecycle } from '../packages/windows/src/lifecycle.js';
 import { homeOpenTable } from '../apps/desktop/src/app/home-open-flow.js';
 import { providerVerificationTable } from '../packages/gateway/src/verification.js';
+import { quotaTable } from '../packages/sync-server/src/quota-lifecycle.js';
+import { desktopGrantTable } from '../packages/sync-server/src/desktop-grant.js';
 
 export const machineTables = [
   sprintTable, taskStatusTable, agentControllerTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable,
@@ -58,4 +60,5 @@ export const machineTables = [
   sessionTable, bootTable, demoStartTable, homeOpenTable,
   providerVerificationTable,
   windowLifecycle.table,
+  quotaTable, desktopGrantTable,
 ] as const;

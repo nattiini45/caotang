@@ -698,6 +698,34 @@ Initial: `opening`. Final: `blocked`, `closed`, `failed`, `newer`, `stale`.
 | `opening` | `opened` | `open` |
 | `stale` | — | — |
 
+## sync-server.desktop-grant
+
+Initial: `waiting`. Final: `closed`.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `approved` | `cancel` | `closed` |
+| `approved` | `redeem` | `closed` |
+| `closed` | — | — |
+| `waiting` | `approve` | `approved` |
+| `waiting` | `cancel` | `closed` |
+
+## sync-server.quota
+
+Initial: `reserved`. Final: `committed`, `released`.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `aborted` | `settle` | `released` |
+| `committed` | — | — |
+| `released` | — | — |
+| `reserved` | `abort` | `aborted` |
+| `reserved` | `begin` | `writing` |
+| `reserved` | `cancel` | `released` |
+| `writing` | `abort` | `aborted` |
+| `writing` | `cancel` | `aborted` |
+| `writing` | `commit` | `committed` |
+
 ## tab.stop
 
 Initial: `running`. Final: none.
