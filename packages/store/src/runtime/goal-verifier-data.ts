@@ -1,9 +1,10 @@
+import { isRecord as record } from '@caotang/ids';
+
 export const GOAL_VERIFIER_LIMITS = Object.freeze({
   rubric: 4000, title: 160, side: 2000, total: 12000, documents: 5, reply: 20000, reasons: 8, reason: 1000,
 } as const);
 export const GOAL_VERIFIER_UNAVAILABLE_CODES = Object.freeze(['no-changes', 'route', 'reply', 'source', 'budget', 'interrupted', 'stopped'] as const);
 
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const amount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const count = (value: unknown): value is number => amount(value) && Number.isSafeInteger(value);
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max * 2 && [...value].length <= max;

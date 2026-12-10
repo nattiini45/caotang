@@ -1,19 +1,7 @@
 /**
- * The `sessions.jsonl` appender — [project-format.md §1/§4](docs/architecture/project-format.md),
- * [§9 A5](docs/architecture/project-format.md), [editor-engine.md §9](docs/architecture/editor-engine.md)
- * and [command-bus.md §9](docs/architecture/command-bus.md).
- *
- * Every test names the sentence it defends, and the shape of the suite follows
- * the shape of the spec: a test that would still pass with the feature deleted is
- * worse than no test, so the claims that matter are tested as *refusals and
- * absences* — eleven sessions in, still eleven lines out and still in order; a
- * write with no session open, refused; an export that knows less than the file
- * already holds, refused.
- *
- * The word counts in here are supplied by the caller, because §9's counting rule
- * belongs to the editor's ProseMirror document, which the store does not have. A local
- * `countWords` over Markdown would count front matter and `#` headings, and that
- * number would be in the log forever.
+ * The `sessions.jsonl` appender — [project-format.md §1/§4 and §9 A5](docs/architecture/project-format.md),
+ * [editor-engine.md §9](docs/architecture/editor-engine.md) and [command-bus.md §9](docs/architecture/command-bus.md). The claims
+ * are tested as refusals and absences; word counts are supplied by the caller, as the editor counts them.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -51,17 +39,7 @@ const CHAPTER = 'n_3W8RN2TQ6C';
 const SESSION_START = new Date('2026-09-30T04:40:00.000Z');
 const SESSION_END = new Date('2026-09-30T05:05:00.000Z');
 
-// ---------------------------------------------------------------------------
-// Harness
-// ---------------------------------------------------------------------------
-
-/**
- * A clock the test moves by hand, so `startedAt`/`endedAt` say something.
- *
- * It does not move on its own: a clock that advanced on every read would make a
- * session's two timestamps depend on how many times the code under test asked
- * what time it was, which is a coupling worth not having in the assertions.
- */
+/** A clock the test moves by hand, so a session's two timestamps do not depend on how often the code asked the time. */
 class ManualClock {
   constructor(private current: Date) {}
   now = (): Date => this.current;
@@ -107,10 +85,6 @@ function fixtureProject(): ProjectState {
   manifest.project.id = PROJECT;
   return createProjectState(manifest);
 }
-
-// ---------------------------------------------------------------------------
-// A5 — the line
-// ---------------------------------------------------------------------------
 
 describe('§9 A5 — one JSON line per session', () => {
   it('three writes in one sitting are one line, byte-exact', async () => {
@@ -264,10 +238,6 @@ describe('§9 A5 — one JSON line per session', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// §4 — append-only
-// ---------------------------------------------------------------------------
-
 describe('§4 — append-only, never rewritten', () => {
   it('three sessions are three lines, and the first two are byte-identical afterwards', async () => {
     const { store } = await freshStore();
@@ -329,23 +299,8 @@ describe('§4 — append-only, never rewritten', () => {
   });
 
   it('a taken line number is a refusal, not an overwrite', async () => {
-    // The slice's own flagship claim is that `add` (never `put`) makes "never
-    // rewritten" a property of the store call rather than a promise in a
-    // comment — docs/decisions.md: "a `put`
-    // overwrites a line, which is the one thing the format forbids, and it would
-    // do it silently".
-    //
-    // Nothing else in this suite can see that choice, because the next index is
-    // the highest one plus one and so can never collide. **Verified: without
-    // this test, reverting `add` to `put` leaves the suite green** — every other
-    // guard in this file catches its own mutation, and none catches this one.
-    //
-    // A collision needs a row whose stored `index` disagrees with its compound
-    // key, which is exactly the shape a partially-seeded import or a
-    // hand-repaired store leaves behind. The row is planted through the same
-    // test seam the "continues after the highest existing line" test uses; the
-    // appender reads the *values*, so it computes 1, and `[projectId, 1]` is
-    // already on disk.
+    // Pins `add` over `put` (docs/decisions.md): reverting to `put` leaves every other test green. A row whose stored `index`
+    // disagrees with its key (a partial import, a hand-repaired store) makes the next index collide with a line on disk.
     const { factory, store } = await freshStore();
     const backing = factory.dataFor(DB)?.stores.get(SESSION_STORE);
     const planted = record({ startedAt: '2025-01-01T00:00:00.000Z', wordsWritten: 99 });
@@ -442,10 +397,6 @@ describe('§4 — append-only, never rewritten', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// §4 — the file
-// ---------------------------------------------------------------------------
-
 describe('§4 — the file is a projection, and it never shortens', () => {
   it('one line per record, each terminated, with LF by default', () => {
     const text = serializeSessionsLog([
@@ -526,10 +477,6 @@ describe('§4 — the file is a projection, and it never shortens', () => {
     expect(await fs.exists('sessions.jsonl')).toBe(false);
   });
 });
-
-// ---------------------------------------------------------------------------
-// §4 — a count is not a history
-// ---------------------------------------------------------------------------
 
 describe('§4 — the guard compares histories, and no byte already written is rewritten', () => {
   /** A torn line: a record that was cut off mid-write, which is what §4's
@@ -654,29 +601,8 @@ describe('§4 — the guard compares histories, and no byte already written is r
   // -------------------------------------------------------------------------
 
   it('names the line that differs, which it once did not', async () => {
-    // `SessionsShrinkError.divergesAt` is an index into the **parsed** records,
-    // and the message renders it as "its line N" — a claim about the file's
-    // physical lines. Those are the same number only while no line is skipped:
-    // `parseSessionsLog` drops unparseable lines from `records` without
-    // recording where they were, so every damaged line *before* the divergence
-    // shifts the true line up by one and the message never accounts for it.
-    //
-    // Measured across damaged-line counts: 0 → names 3, real 3;
-    // 1 → names 3, real 4; 3 → names 3, real 6; 7 → names 3, real 10.
-    // So the drift is exactly the number of unreadable lines above the
-    // divergence, and it is unbounded.
-    //
-    // **The refusal itself is correct** — the file is left byte-identical and
-    // no history is lost, which is what §4 asks for and what this row's other
-    // tests already hold. What is wrong is the *pointer*: a human sent to line
-    // 3 of a file with seven damaged lines is sent to the wrong place, and the
-    // error is the one tool the refusal gives them to find it.
-    //
-    // **This test pins the behaviour as it is, deliberately.** It is a
-    // characterising test, not an endorsement: it fails the moment
-    // `divergesAt` starts counting physical lines, and at that moment the fix
-    // is to make this expectation the correct one. Correcting it here instead
-    // would be a behaviour change, which belongs in its own change.
+    // Characterises the KNOWN GAP in `SessionsShrinkError`: `divergesAt` indexes the parsed records, so each damaged line above
+    // the divergence makes the named line one too low. The refusal is right; fixing the pointer is a change of its own.
     const fs = new MemoryArtifactFs();
     const recs = [record({ wordsWritten: 1 }), record({ wordsWritten: 2 }), record({ wordsWritten: 3 })];
     const damaged = ['{"startedAt":"2026-09-30T04:40:00.000Z"a', '{"startedAt":"2026-09-30T04:40:00.000Z"b'];
@@ -708,26 +634,8 @@ describe('§4 — the guard compares histories, and no byte already written is r
   });
 
   it('appends with the newline it was asked for, except for the one byte it hardcodes', async () => {
-    // `writeSessionsFile` takes a `newline` option and honours it for every
-    // line it *writes* — but the terminator it inserts in front of an appended
-    // line is a literal `'\n'` in the source, not the option. On a file whose
-    // last line is unterminated, asking for CRLF therefore produces a file with
-    // **one bare LF among CRLF terminators**.
-    //
-    // Measured: with `newline: '\r\n'` the byte after the damaged line is
-    // `"\n{"` — a bare LF — while the appended record it introduces is properly
-    // CRLF-terminated. §4's byte-level promise and `SerializeSessionsOptions`'s
-    // own comment ("a zip of one written on Windows must not differ from a zip
-    // of one written on Linux") are about the bytes, so a mixed-terminator file
-    // is a byte-format defect even though nothing is lost: `parseSessionsLog`
-    // splits on `/\r?\n/`, so both records read back and the damaged line is
-    // still counted as skipped.
-    //
-    // **Latent, not live.** No caller in v0.1 passes `newline` — the export path
-    // takes the default `'\n'`, where a hardcoded `'\n'` is correct — so today
-    // this cannot produce a mixed file. It is pinned because the option is
-    // public, documented, and tested for the *appended* half, so the next caller
-    // to use it would inherit the defect silently.
+    // Characterises the KNOWN GAP in `writeSessionsFile`: the terminator inserted after an unterminated line is a literal `\n`
+    // even with `newline: '\r\n'`. Latent (no caller passes CRLF) and lossless, but the option is public.
     const fs = new MemoryArtifactFs();
     const first = record({ wordsWritten: 1 });
     // A timestamp no record in this file carries, so locating this line cannot
@@ -750,10 +658,6 @@ describe('§4 — the guard compares histories, and no byte already written is r
     expect(parsed.skipped).toBe(1);
   });
 });
-
-// ---------------------------------------------------------------------------
-// editor-engine §9 / command-bus §9 — the composition
-// ---------------------------------------------------------------------------
 
 describe('editor-engine §9 / command-bus §9 — a side-effect of doc.write, not a command', () => {
   it('a flushed write is counted, and an unchanged one is not', async () => {

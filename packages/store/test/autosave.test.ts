@@ -1,19 +1,8 @@
 /**
- * Debounced autosave — [project-format.md §4](docs/architecture/project-format.md)
- * and [editor-engine.md §9](docs/architecture/editor-engine.md).
- *
- * Every test here is written against a claim one of those two sentences makes,
- * and each names the sentence it defends. A test that would still pass with the
- * feature deleted is worse than no test, so the shape of the suite is mostly
- * *negative*: it advances a clock to just before a deadline and asserts nothing
- * happened, it holds a write open and asserts a second one did not start, it
- * fails a transaction and asserts the store did not move.
- *
- * The clock is a seam rather than vitest's fake timers, for a concrete reason:
- * `MemoryIndexedDb` schedules its own request delivery on real `setTimeout(…, 0)`,
- * so a global fake clock would freeze the storage this suite is asserting about.
- * The seam keeps "flush no earlier than 800 ms" an exact claim instead of a
- * sleep.
+ * Debounced autosave — [project-format.md §4](docs/architecture/project-format.md) and
+ * [editor-engine.md §9](docs/architecture/editor-engine.md). Most claims are tested as absences: nothing at 799 ms, no second write
+ * while one is held, no movement after a failed transaction. The clock is a seam, not vitest's fake timers, because
+ * `MemoryIndexedDb` delivers requests on real `setTimeout(…, 0)`.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -30,7 +19,6 @@ import {
   domFlushSignals,
   getBody,
   getRevision,
-  openRuntimeStore,
   readProjectState,
   writeProjectState,
   type Autosave,
@@ -40,16 +28,12 @@ import {
   type WriteDocumentResult,
 } from '../src/index.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { ManualClock, settle } from '../src/testing.js';
+import { closeOpenedStores, ManualClock, openTestStore, settle } from '../src/testing.js';
 
 const OPENED = new Date('2026-09-30T03:00:00.000Z');
 const DB = 'caotang-autosave-test';
 const PROJECT = 'p_9XK2M4Q7RZ';
 const DOC = 'n_7K2QX9M4A1';
-
-// ---------------------------------------------------------------------------
-// Test harness
-// ---------------------------------------------------------------------------
 
 type Step =
   | { kind: 'ok'; revision?: number; changed?: boolean }
@@ -82,16 +66,7 @@ class FakeWriter {
     held.resolve(result);
   }
 
-  /**
-   * Fail a held write, the way a store whose transaction aborted would.
-   *
-   * The other half of `settleHeld`, and it is the one a failure test needs: the
-   * only way to have an edit land *while a write is in flight* is to hold that
-   * write, and the only way to then fail it is to reject it after the fact. A
-   * scripted `fail` fires before the caller gets control back, so every test
-   * using it fails a write with nothing pending — which is precisely the gap a review
-   * found, where 24 green tests never failed a write with an edit in the slot.
-   */
+  /** Fail a held write after the fact: the only way to fail a write with an edit already waiting in the slot. */
   rejectHeld(index: number, error: unknown): void {
     const held = this.held[index];
     if (!held) throw new Error(`no write is held at index ${index}`);
@@ -168,13 +143,7 @@ function harness(steps: Step[] = []): Harness {
   };
 }
 
-const openStores: RuntimeStore[] = [];
-
-afterEach(() => {
-  for (const store of openStores.splice(0)) store.close();
-});
-
-// ---------------------------------------------------------------------------
+afterEach(closeOpenedStores);
 
 describe('§4 — flush ≥ 800 ms after the last edit', () => {
   it('writes nothing at 799 ms and the body at 800 ms', async () => {
@@ -242,11 +211,7 @@ describe('§4 — flush ≥ 800 ms after the last edit', () => {
 });
 
 describe('§4 — a mid-flight edit waits out its own window', () => {
-  // The bug: when the write in flight settled, `runFlush` was called straight away
-  // for the edit that arrived during it. That call cancels the debounce timer the
-  // edit had just armed, so an edit made mid-write went out the moment the write
-  // settled rather than 800 ms after it was typed — §4's "flush ≥ 800 ms after
-  // last edit", broken only on the path a slow write takes.
+  // An edit made while a write is in flight still waits its own 800 ms after the write settles (§4).
   it('writes an edit made during a write 800 ms after that edit, not when the write settles', async () => {
     const { autosave, clock, writer } = harness([{ kind: 'hold' }, { kind: 'ok' }]);
     autosave.open(DOC, { body: 'a', revision: 0 });
@@ -642,17 +607,8 @@ describe('§4 — a failed write keeps the newest body, not the one that failed'
   });
 
   it('keeps a mid-flight edit that undid the failed write, which contains none of it', async () => {
-    // The case that says the rule is *recency*, not containment. An undo or a
-    // select-all-delete while a slow write is in flight is an ordinary thing to
-    // do, and it produces a pending body containing **none** of the body that
-    // failed — `a` is not a superstring of `bbbb`.
-    //
-    // The code refuses to restore `bbbb` over the undo. What this pins is the
-    // *justification*: the rule is not "the newest pending body already contains
-    // the failed one", because taken seriously that argument requires restoring
-    // `bbbb`, which is the defect. The other three tests here only ever make
-    // the pending body *longer*, so every one of them is consistent with a
-    // containment rule; only a shrinking edit separates the two.
+    // The rule is recency, not containment: an undo mid-write leaves a pending body containing none of the failed one, and only
+    // this shrinking edit tells the two rules apart.
     const boom = new Error('quota exceeded');
     const { autosave, clock, writer } = harness([{ kind: 'hold' }]);
     autosave.open(DOC, { body: 'a', revision: 0 });
@@ -773,16 +729,8 @@ describe('§9 — the revision the flush carries', () => {
 
 describe('§4 — re-opening a document is an editor remount, not a re-seed', () => {
   it('keeps a pending body, and the revision it is based on, across a remount', async () => {
-    // An editor can remount mid-debounce (a route change, a pane split, a
-    // collapsed binder). Re-seeding the revision underneath a pending body would
-    // make the next flush guard against a number nothing was written at, so the
-    // whole re-open is skipped while a body is outstanding.
-    //
-    // This is the test that says *where* the guard is: delete
-    // `if (existing.pendingBody !== null) return;` and the flush below carries
-    // revision 7 instead of 0 — a write guarding against a revision the
-    // document was never loaded at, which in a real store is a conflict against
-    // the writer that did produce 7.
+    // A remount mid-debounce must not re-seed the revision under a pending body, or the next flush would guard against a
+    // revision the document was never loaded at.
     const { autosave, clock, writer } = harness();
     autosave.open(DOC, { body: 'a', revision: 0 });
     autosave.noteEdit(DOC, 'b');
@@ -797,15 +745,7 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
   });
 
   it('ignores a re-open while a write is in flight', async () => {
-    // The guard's other arm. `runFlush` clears `pendingBody` *before* it awaits
-    // the write, so a re-open in that window passed a guard testing only
-    // `pendingBody` even though a write was running — and the settle then
-    // overwrote the seed, so a caller told the document was at revision 7 found
-    // the slot back at the write's own 1.
-    //
-    // Delete `|| existing.inFlight !== null` and the two `toMatchObject`s below
-    // are the assertions that fail: the seed takes (revision 7, state 'clean')
-    // while the document is still mid-write.
+    // The guard's other arm: a re-open while a write runs (its body already taken) must not take the seed either.
     const { autosave, clock, writer } = harness([{ kind: 'hold' }]);
     autosave.open(DOC, { body: 'a', revision: 0 });
     autosave.noteEdit(DOC, 'b');
@@ -823,12 +763,8 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
   });
 
   it('a write that fails after a refused re-open cannot write its body over the new revision', async () => {
-    // The corruption the missing guard made reachable, and the reason this is
-    // one behaviour fix rather than two tidy-ups: the re-seed took the slot to
-    // revision 7, the in-flight write failed, and the catch put `b` into a slot
-    // the caller had just said was at 7 — so the next flush wrote the *old* text
-    // against somebody else's write. `expectedRevision` is the assertion; the
-    // body is `b` either way, because losing it is not an option.
+    // Without the guard the failed write would put `b` back into a slot re-seeded at 7, and the next flush would write old text
+    // against somebody else's write: `expectedRevision` is the assertion.
     const { autosave, clock, writer } = harness([{ kind: 'hold' }]);
     autosave.open(DOC, { body: 'a', revision: 0 });
     autosave.noteEdit(DOC, 'b');
@@ -853,11 +789,8 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
   });
 
   it('re-seeds a document that has nothing outstanding, body included', async () => {
-    // The other arm. Nothing is pending, so there is nothing to protect, and the
-    // re-open *is* a fresh load: the slot's idea of what is stored has to move
-    // with it. The no-transaction shortcut reads `persistedBody`, so a
-    // re-seed that moved the revision but not the body would open a write for an
-    // edit that changed nothing.
+    // With nothing pending the re-open is a fresh load, and the stored body moves with the revision, or an unchanged edit would
+    // open a write.
     const { autosave, clock, writer } = harness();
     autosave.open(DOC, { body: 'a', revision: 0 });
     await clock.advance(AUTOSAVE_DEBOUNCE_MS);
@@ -1006,8 +939,7 @@ describe('§4 — the debounce over the real runtime store', () => {
   /** A project in the runtime store, with one scene to edit. */
   async function storedProject(): Promise<{ store: RuntimeStore; factory: MemoryIndexedDb }> {
     const factory = new MemoryIndexedDb();
-    const store = await openRuntimeStore(factory, DB);
-    openStores.push(store);
+    const store = await openTestStore(factory, DB);
     const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
     state.manifest.project.id = PROJECT;
     addDocument(state, {
@@ -1100,10 +1032,6 @@ describe('§4 — the debounce over the real runtime store', () => {
     expect(clock.armed).toBe(0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// reseat, the unsaved body, the body a notice carries, and a writer that throws
-// ---------------------------------------------------------------------------
 
 describe('§9 — a rebase onto the stored body is not a write (reseat)', () => {
   it('drops the unsaved body, and writes nothing for it even after its window would have run out', async () => {
@@ -1278,16 +1206,8 @@ describe('§9 — the unsaved body, and the body a notice carries', () => {
 });
 
 describe('§9 — the body is produced when the write needs it, not when the keystroke arrives', () => {
-  // §9's pipeline is "`onChange` → debounce 800 ms → dispatch `doc.write {docId,
-  // body, expectedRevision}`": the body belongs to the *write*, not to the
-  // keystroke that armed the window. A note may therefore carry a **producer** —
-  // a thunk that yields the text when the body is needed — and the scheduler
-  // calls it once, when the body is needed.
-  //
-  // Why it matters: an editor that renders its text on demand (the Markdown
-  // projection of a whole scene) would otherwise render it on the leading edge of
-  // every keystroke and throw away all but the last one. The debounce is supposed
-  // to amortize that work; a producer is where it is amortized instead.
+  // §9: the body belongs to the write, not the keystroke. A note may carry a producer, called once when the body is needed, so
+  // an editor that renders on demand renders once per window.
 
   it('calls the producer once for a window of edits, and writes the newest text', async () => {
     const { autosave, clock, writer } = harness();
@@ -1412,15 +1332,8 @@ describe('§9 — the body is produced when the write needs it, not when the key
   });
 
   it('a body asked for before the text moves is the body the write sends', async () => {
-    // The editor's text, as the producer the scheduler asks when the body is needed.
-    // A change that is not the user's lands on the document while the user's edit is
-    // still waiting for its window, so the editor asks for the pending body *before*
-    // that change lands: what the user typed is what the write sends, and the
-    // change is the agent's own write to make.
-    //
-    // There is no revision to assert here, and the reason is the scheduler's: a
-    // document with an edit outstanding keeps its revision, so the write goes out
-    // against the one the document was opened at.
+    // The editor reads the pending body before a foreign change lands, so the write sends what the user typed against the
+    // revision the document was opened at.
     const { autosave, clock, writer } = harness();
     autosave.open(DOC, { body: 'a', revision: 0 });
 

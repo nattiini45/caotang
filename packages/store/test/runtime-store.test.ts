@@ -1,12 +1,6 @@
 /**
- * The IndexedDB runtime store — [project-format.md §4](docs/architecture/project-format.md)
- * and [§8](docs/architecture/project-format.md).
- *
- * Every test here is written against a claim a spec sentence makes, and each
- * one names the sentence it is defending. A test that would still pass with the
- * feature deleted is worse than no test, so where a claim is "this must be ONE
- * transaction", the test *fails the transaction* and looks for survivors rather
- * than asserting a success path.
+ * The IndexedDB runtime store — [project-format.md §4 and §8](docs/architecture/project-format.md). Where a claim is "one
+ * transaction", the test fails the transaction and looks for survivors.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -96,8 +90,6 @@ async function freshStore(): Promise<{
   opened.push(pair.store);
   return pair;
 }
-
-// ---------------------------------------------------------------------------
 
 describe('§4 — every mutation is one IndexedDB transaction', () => {
   it('a commit that fails part-way leaves nothing behind', async () => {
@@ -261,14 +253,8 @@ describe('§4 — every mutation bumps a per-document revision', () => {
   });
 
   it('survives a reload, because the counter is runtime state and not manifest state', async () => {
-    // The counter is not in `caotang.json` — that would make every save diff —
-    // but a revision that restarted at 0 on reopen would let an
-    // `expectedRevision` captured before the reload match a document that had
-    // moved on, which is the one failure the counter exists to catch.
-    //
-    // The reload is a *new connection to the same database*, which is what a
-    // tab reopen is: the binding's data lives on the factory, not the
-    // connection, exactly as it does in a browser.
+    // The counter is runtime state, not manifest state, and must survive a reopen (a new connection to the same database), or a
+    // revision captured before the reload would match a document that moved on.
     const { factory, store } = await freshStore();
     const state = fixtureProject();
     await writeProjectState(store, state, { now: OPENED });
@@ -376,19 +362,8 @@ describe('§4/command-bus §6 — the revision guard is inside the write transac
   });
 
   it('two connections guarding the same revision — one lands, one is refused', async () => {
-    // The test that says where the guard *lives*. Both tabs captured revision 0
-    // and both write, so the only thing that can refuse the second one is a guard
-    // that reads the row **inside its own write transaction**: a check-then-act
-    // guard pre-reads 0 in a readonly transaction, opens a second transaction to
-    // write, and both edits land with no error anywhere — the lost update this
-    // invariant exists to prevent, invisible in the body and obvious in the
-    // counter.
-    //
-    // Mutation-checked: moving the comparison into a separate
-    // pre-read transaction and deleting it from the write transaction leaves the
-    // test above fully green. This one fails — both writes land. That asymmetry is
-    // the point: the revision-reaching-2 assertion above proves serialization, not
-    // the guard's location, and only this shape can tell the two apart.
+    // Says where the guard lives: only a check inside the write transaction refuses the second of two writers that both captured
+    // revision 0. Mutation-checked: a pre-read guard leaves the test above green and fails this one.
     const factory = new MemoryIndexedDb();
     const first = await openRuntimeStore(factory, DB);
     const second = await openRuntimeStore(factory, DB);
@@ -552,21 +527,8 @@ describe('§4 — a structural commit creates documents; it never overwrites one
   });
 
   it('two entries in one commit for the same id are refused too', async () => {
-    // This is the only case that can tell a **pre-transaction** read from the
-    // store's own constraint: the second id is not in the store *yet* — it is in
-    // this transaction's own writes — so a lookup taken before the transaction
-    // waves it through, and the second entry overwrites the row the first one
-    // just staged.
-    //
-    // What this test does **not** separate is narrower than the docs/decisions.md
-    // claimed when it called the constraint and "a pre-read" opposites. Measured:
-    // keeping `add` and adding a per-entry `documents.get` *inside* the same
-    // transaction — an in-transaction read, which sees the transaction's own
-    // writes — leaves all 467 tests green, including this one. The discriminator
-    // is therefore **when** the lookup happens, not whether one happens, and the
-    // reason `add` is still the right call is the one the code gives: a
-    // constraint cannot be forgotten or reordered, where a check this function
-    // performs can be. The test pins the outcome; it does not pin the mechanism.
+    // The second id is in this transaction's own writes, not yet in the store, so only a lookup taken inside the transaction (or
+    // `add`'s constraint) refuses it. The test pins the outcome, not the mechanism.
     const { factory, store } = await freshStore();
     const state = fixtureProject();
     await writeProjectState(store, state, { now: OPENED });
@@ -818,12 +780,6 @@ describe('§8 — lossless round-trip to the artifact, with the runtime store in
 });
 
 /**
- * A decline is decided at load, so it has to survive everything between
- * that load and the write that acts on it. This store is what sits in between:
- * autosave writes here and an export reads the state back out, so a record that
- * lives only in memory protects the file for exactly one session.
- */
-/**
  * A store whose transaction aborts as the first `get` on it succeeds, so the callback the store runs on that success finds the
  * transaction already aborted. A real browser can leave a callback in that state when a failure elsewhere in the transaction aborts
  * it under a request. The wrapper changes nothing else: every other call passes straight through to the fake.
@@ -990,16 +946,7 @@ describe('the decline a load recorded survives the store round-trip', () => {
   }
 
   it('a state read back out of the store still declines the file, so saving over the project keeps it', async () => {
-    // Written back to the folder the load came from, which is the case that
-    // loses data: the prune runs against files that are on disk there.
-    //
-    // **The export case is covered now.** Until that change this comment
-    // said an export lost the declined file outright: `exportProjectZip` builds a
-    // fresh folder from state, and the file's text was in neither the source folder
-    // nor the state. The state now carries the text (`ProjectState.declinedText`),
-    // the store persists it with the sets, and `writeProject` carries it into any
-    // target that does not hold the file. Measured by the export tests below and in
-    // `zip.test.ts`, "keeps a codex file the loader declined".
+    // Written back to the folder the load came from, which is the case that loses data: the prune runs against files on disk.
     const source = await folderWithStrayFile();
     const { store } = await freshStore();
     const loaded = await readProject(source, { now: OPENED });

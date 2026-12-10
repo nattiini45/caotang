@@ -1,17 +1,6 @@
 /**
- * Section 5.1's retention ladder - [command-bus.md](docs/architecture/command-bus.md) 5.1.
- *
- * Every test names the sentence it defends, and the shape of the assertion
- * follows the sentence: a limit is tested on **both** edges, two limits that
- * disagree are tested on the case where they disagree, and the store sweep is
- * tested by looking for what survived rather than for a success path.
- *
- * One trap runs through this file, and most of the fixtures below dodge it
- * deliberately. **The oldest row of a document is its pinned baseline**, so a
- * single-document fixture cannot test the cap or the age limit at all: the one row
- * the limit would reach first is the one rule 5 protects. Fixtures that test rules
- * 2 and 3 therefore use one row per document, and only the rule 5 tests reuse a
- * document.
+ * Section 5.1's retention ladder — [command-bus.md](docs/architecture/command-bus.md) 5.1. Each limit is tested on both edges.
+ * A document's oldest row is its pinned baseline, so the fixtures for rules 2 and 3 use one row per document.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -73,8 +62,6 @@ function row(
 
 const key = (r: SnapshotRow) => snapshotKey(r);
 const keys = (rows: readonly SnapshotRow[]) => rows.map(key).sort();
-
-// ---------------------------------------------------------------------------
 
 describe('rule 2 - cap: 100 checkpoints per project, oldest evicted first', () => {
   it('is a no-op at exactly the cap and evicts one row at one over it', () => {
@@ -367,14 +354,7 @@ describe('the sweep - one transaction over the real store', () => {
   });
 
   it('a sweep that fails part-way leaves every snapshot the project had', async () => {
-    // The file header claims the deletes go in one transaction "so a sweep that
-    // fails part-way leaves every snapshot the project had", and names section
-    // 4's one-transaction rule as the reason. That claim is about what survives
-    // a *failure*, so it cannot be shown by a sweep that succeeds -
-    // `abortAfterWrites` is the corpus's own hook for making an abort observable
-    // part-way (memory-idb.ts), and runtime-store.test.ts uses it on section 4's
-    // identical claim. Two rows must be in the plan, or the abort lands after
-    // the only delete and proves nothing about the ones before it.
+    // The one-transaction claim is about a failure, so `abortAfterWrites` aborts the sweep part-way; two rows must be in the plan.
     const db = new MemoryIndexedDb();
     store = await openRuntimeStore(db, DB);
     const rows = [row('a', 1, 40), row('a', 2, 2), row('a', 3, 1), row('b', 1, 1), row('b', 2, 99)];
