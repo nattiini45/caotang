@@ -13,7 +13,7 @@
  *    the node-field writes, rename and move. Everything else — codex, vocabulary, recipes, project fields, coherence, export, mcp,
  *    shots, imports, skills, agent files, create and delete — has a *global* touch, or a footprint this file cannot state, and one such
  *    command in the target or in any later group gives `with-later`. A new command name has no footprint until someone classifies it
- *    (`FOOTPRINT_CLASS` is a `Record<CommandName, …>`, so the compiler asks, and a test lists the table).
+ *    (`FOOTPRINT_CLASS`: a name nobody classified is global, and a test lists the footprinted ones).
  * 2. **Every entry has an activity row that says what it touched.** The row is the record of the node ids (`affected`); an entry with no
  *    row, a row with another command's name, an empty `affected`, a group that is not in the list, or a defect row on the group gives
  *    `with-later`. Nothing is guessed.
@@ -27,7 +27,7 @@
  */
 
 import type { ActivityEntry } from './activity-log.js';
-import type { CommandName } from './command.js';
+import { COMMAND_NAMES, VIEW_COMMAND_NAMES, type CommandName } from './command.js';
 import { entryOfCall, type UndoEntry, type UndoGroup } from './undo.js';
 
 /** Where a restore begins: a whole group, or one step of it (the first entry of `fromCallId` and every entry after it). */
@@ -88,13 +88,10 @@ const move: FootprintOf = (entry, rows, ancestorsOf) => {
   return { nodes: moved, moved, parents: new Set([oldParent, newParent]) };
 };
 
-/**
- * How each command is classified. `content` and `move` are footprints; `global` is a touch this file cannot bound to nodes, or a command
- * whose footprint it does not state; `none` registers nothing to restore (a view command). The record is exhaustive over the closed set of
- * names, so a name added to `COMMAND_NAMES` fails to compile here until it is classified, and the answer for a new name is "global".
- */
-export const FOOTPRINT_CLASS: Readonly<Record<CommandName, 'content' | 'move' | 'global' | 'none'>> = {
-  'binder.create': 'global',
+type FootprintClass = 'content' | 'move' | 'global' | 'none';
+
+/** The commands with a node footprint. Every other name is `global` (a touch this file cannot bound to nodes), or `none` for a view command. */
+const FOOTPRINTED: Readonly<Partial<Record<CommandName, 'content' | 'move'>>> = {
   'binder.move': 'move',
   'binder.rename': 'content',
   'binder.setMeta': 'content',
@@ -105,98 +102,12 @@ export const FOOTPRINT_CLASS: Readonly<Record<CommandName, 'content' | 'move' | 
   'doc.write': 'content',
   'editor.insert': 'content',
   'editor.replaceRange': 'content',
-  'codex.upsert': 'global',
-  'codex.attach': 'global',
-  'export.compile': 'global',
-  'export.compileSelection': 'global',
-  'project.deleteNode': 'global',
-  'view.setSelection': 'none',
-  'view.setActiveDoc': 'none',
-  'view.setScroll': 'none',
-  'view.setExpanded': 'none',
-  'view.setCorkboardScope': 'none',
-  'coherence.setSceneMeta': 'global',
-  'coherence.setFindingStatus': 'global',
-  'coherence.discardRun': 'global',
-  'coherence.addKnowledgeFact': 'global',
-  'coherence.editKnowledgeFact': 'global',
-  'coherence.removeKnowledgeFact': 'global',
-  'mcp.invoke': 'global',
-  'mcp.readResource': 'global',
-  'extension.install': 'global',
-  'extension.setEnabled': 'global',
-  'extension.remove': 'global',
-  'storyboard.create': 'global',
-  'shot.create': 'global',
-  'shot.setMeta': 'global',
-  'project.rename': 'global',
-  'project.restoreRun': 'global',
-  'project.setMetadata': 'global',
-  'project.importAsset': 'global',
-  'vocabulary.upsert': 'global',
-  'vocabulary.remove': 'global',
-  'recipe.save': 'global',
-  'recipe.delete': 'global',
-  'binder.saveFilter': 'global',
-  'binder.deleteFilter': 'global',
-  'project.saveGoal': 'global',
-  'project.deleteGoal': 'global',
-  'shot.importImage': 'global',
-  'shot.importImages': 'global',
-  'asset.import': 'global',
-  'asset.importBatch': 'global',
-  'asset.setMeta': 'global',
-  'screenplay.import': 'global',
-  'dialogue.importInk': 'global',
-  'dialogue.setMeta': 'global',
-  'script.setShowMeta': 'global',
-  'script.setEpisodeMeta': 'global',
-  'skill.import': 'global',
-  'skill.write': 'global',
-  'skill.delete': 'global',
-  'skill.setEnabled': 'global',
-  'project.setInstructions': 'global',
-  'memory.write': 'global',
-  'memory.forget': 'global',
-  'macro.save': 'global',
-  'macro.delete': 'global',
-  'hook.save': 'global',
-  'hook.delete': 'global',
-  'codex.importBatch': 'global',
-  // The timeline batch, the calendar setting, the rest of the picture registry and the comic track touch more than one node's
-  // content or the manifest itself, so their footprint is global until this file states one.
-  'timeline.apply': 'global',
-  'project.setCalendar': 'global',
-  'asset.transcribe': 'global',
-  'asset.setLinkMeta': 'global',
-  'asset.link': 'global',
-  'asset.unlink': 'global',
-  'asset.makeDocumentLevel': 'global',
-  'asset.repin': 'global',
-  'asset.reorderLinks': 'global',
-  'asset.delete': 'global',
-  'asset.sweep': 'global',
-  'asset.relink': 'global',
-  'asset.storeWorkingCopies': 'global',
-  'source.import': 'global',
-  'source.importBatch': 'global',
-  'source.annotate': 'global',
-  'source.rename': 'global',
-  'source.setMeta': 'global',
-  'source.delete': 'global',
-  'source.retext': 'global',
-  'source.reanchor': 'global',
-  'comic.createBook': 'global',
-  'comic.setBook': 'global',
-  'comic.setPage': 'global',
-  'comic.setScript': 'global',
-  'comic.scriptFromPages': 'global',
-  'comic.derive': 'global',
-  'comic.letter': 'global',
-  'binder.importTree': 'global',
-  'hall.apply': 'global',
-  'hall.clear': 'global',
 };
+
+/** How each command is classified, over the whole closed set: a name nobody classified is `global`, the safe answer. */
+export const FOOTPRINT_CLASS = Object.fromEntries(
+  COMMAND_NAMES.map((name) => [name, FOOTPRINTED[name] ?? ((VIEW_COMMAND_NAMES as readonly string[]).includes(name) ? 'none' : 'global')]),
+) as Readonly<Record<CommandName, FootprintClass>>;
 
 const FOOTPRINTS: Readonly<Record<'content' | 'move', FootprintOf>> = { content, move };
 
