@@ -1,13 +1,4 @@
-/**
- * The coherence commands beyond the scene declarations and the finding status. `coherence.discardRun` — the run history's one removal ([coherence.md §7.1](../../../docs/architecture/coherence.md),
- * §8). Its rule is the lifecycle's (`discardRun` in the coherence module): the run goes, and so do the findings it
- * created that the writer or the agent never touched. The store's apply does the removal and keeps what it took, so
- * undo can put it back.
- *
- * Write-confirm for the agent, as the spec's table says: a discard is a writer's tidy-up of derived state, and an agent
- * never needs it to finish a task. The undo is compensable, because the removed run and findings are restored from a
- * copy taken at apply time, not by replaying a command.
- */
+/** The coherence commands beyond the scene declarations and the finding status. */
 
 import type {
   CoherenceAddKnowledgeFactParams,
@@ -279,12 +270,7 @@ export const coherenceSetSceneMeta: CommandDescriptor<CoherenceSetSceneMetaParam
   }),
 };
 
-/**
- * `coherence.setFindingStatus` — one finding's status (coherence.md §6.3, §7.1). The bus gate refuses
- * the agent any status but `fixed` and refuses that dismissal outright (permission.ts); this validate
- * checks what every caller is held to: the finding exists, the status is one the file holds, a
- * dismissal names a reason from the picker, and the move is a transition the lifecycle allows.
- */
+/** `coherence.setFindingStatus` — one finding's status (coherence.md §6.3, §7.1). */
 export const coherenceSetFindingStatus: CommandDescriptor<CoherenceSetFindingStatusParams> = {
   mutates: 'project',
   agentRisk: 'write-confirm',
