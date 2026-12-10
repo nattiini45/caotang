@@ -25,36 +25,34 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
-import { plural, select, t } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
-import { pictureStorageReport, type ProjectState, type RuntimeStore, type SweepCandidate } from '@caotang/store';
+import { messageOf } from '@caotang/ids';
+import { pictureStorageReport, type RuntimeStore, type SweepCandidate } from '@caotang/store';
 
 import { useFolderSave } from './use-folder-save.js';
-import type { FolderOffer } from '../app/folder-save-model.js';
+import { deletePlaceOf, focusAfterDelete, focusSoon, type DeletePlace } from './workspace-delete.js';
+import { DeleteSummary, FolderSaveQuestions, SaveIndicator } from './workspace-folder-questions.js';
 import type { AgentController, SubmitOptions } from '../app/agent.js';
 import type { ManuscriptPassageAttachment, SourcePassageAttachment } from '@caotang/harness';
-import { childrenOf, enclosingFolders, newDocumentRefusalText, newItemParent, nodeById, summarizeSubtree } from '../app/binder-model.js';
+import { enclosingFolders, newDocumentRefusalText, newItemParent, nodeById, summarizeSubtree } from '../app/binder-model.js';
 import { newPlan, newTarget, type NewKind } from '../app/new-menu.js';
 import { downloadBytes } from '../app/download.js';
 import { folderAccessSupported, type DirectoryHandleLike } from '../app/fs-access.js';
 import type { Opened } from '../app/lifecycle.js';
 import { MODAL_DIALOG_SELECTOR, isImeEnter, keyFacts, keyboardLayoutStore, resolveKey } from '../app/keymap.js';
+import type { KeyAction } from '../app/keymap.js';
 import { shellActions } from '../app/shell-actions.js';
 import { NARROW_QUERY, narrowMediaFeature, type NarrowPanel } from '../app/narrow-model.js';
-import {
-  exportBundle,
-  noteLeaveSuggestion,
-  type FolderFileChange,
-  type FolderFilePreview,
-} from '../app/lifecycle.js';
+import { exportBundle, noteLeaveSuggestion } from '../app/lifecycle.js';
 import type { ZoomLevel } from '../app/corkboard-model.js';
 import type { AppServices } from '../app/services.js';
 import { chatModelView, withChatModel } from '../app/chat-model.js';
 import { normalizeRoleSettings } from '../app/settings.js';
 import { contextConfigOf } from '../app/settings.js';
 import type { PendingFailure } from '../app/pending-journal.js';
-import type { ProjectSession, SaveState } from '../app/session.js';
+import type { ProjectSession } from '../app/session.js';
 import { crossedTarget, localDayOfIso, targetProgress, wordsWrittenToday } from '../app/session-progress.js';
 import { focusBinderFilter } from './BinderFilters.js';
 import { dismissBannerForVisit, isBannerDismissedForVisit } from '../app/storage.js';
@@ -106,19 +104,19 @@ import { currentInterface } from '../app/interface.js';
 import { ImportPreviewHost } from '../import-preview/ImportPreviewHost.js';
 import { Inspector } from './Inspector.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
-import { accessibleText } from '../i18n/accessible-text.js';
 import { StaleTabNotice } from './StaleTabNotice.js';
 import {
   clearSelection,
   createNode,
+  createFromSpec,
   createdNodeId,
   deleteNode,
-  explain,
   liveSelection,
   selectNode,
   setExpanded,
+  succeeded,
 } from './actions.js';
-import { ChoiceDialog, ConfirmDialog, ReportChannel, ReportContext, useSession, type MenuAnchor, type StatusMessage } from './shared.js';
+import { ConfirmDialog, ReportChannel, ReportContext, useSerialRequest, useSession, type MenuAnchor, type StatusMessage } from './shared.js';
 import { hostedTargetFor } from '../app/hosted-target-registry.js';
 import { useHallSuggestedChecks, useProjectHall } from '../app/hall-model.js';
 import { hallChecksToOffer, withHallChecks } from '../app/hall-checks.js';
@@ -254,13 +252,13 @@ export function Workspace({
     },
     [session, center, setLeaving],
   );
-  const [timelineFocus, setTimelineFocus] = useState<TimelineFocusRequest | null>(null);
-  const [pictureFocus, setPictureFocus] = useState<PictureFocusRequest | null>(null);
-  const [findingsFocus, setFindingsFocus] = useState<{ readonly factGroup: string; readonly serial: number } | null>(null);
-  const [findingsRunFocus, setFindingsRunFocus] = useState<{ readonly runId: string; readonly serial: number } | null>(null);
+  // Each request to a panel carries a serial, so asking for the same place twice is two requests.
+  const [timelineFocus, setTimelineFocus] = useSerialRequest<Omit<TimelineFocusRequest, 'serial'>>();
+  const [pictureFocus, setPictureFocus] = useSerialRequest<Omit<PictureFocusRequest, 'serial'>>();
+  const [findingsFocus, setFindingsFocus] = useSerialRequest<{ readonly factGroup: string }>();
+  const [findingsRunFocus, setFindingsRunFocus] = useSerialRequest<{ readonly runId: string }>();
   const [inboxReturnTask, setInboxReturnTask] = useState<string | null>(null);
-  const [inboxFocus, setInboxFocus] = useState<{ readonly taskId: string; readonly serial: number } | null>(null);
-  const focusSerial = useRef(0);
+  const [inboxFocus, setInboxFocus] = useSerialRequest<{ readonly taskId: string }>();
   // The narrow layout (ui-modules §1): which panel is open over the centre, and the toolbar's overflow menu. View state only; a wide
   // window never reads it.
   const narrow = useNarrow();
@@ -291,7 +289,7 @@ export function Workspace({
   const [exporting, setExporting] = useModalValue<boolean>('export');
   const [focusDocId, setFocusDocId] = useState<string | null>(null);
   const [reveal, setReveal] = useState<RevealRequest | null>(null);
-  const [codexFocus, setCodexFocus] = useState<{ readonly entryId: string; readonly serial: number } | null>(null);
+  const [codexFocus, setCodexFocus] = useSerialRequest<{ readonly entryId: string }>();
   /** The entry the codex shows (`null`: its list), which the windowed desktop can open in a window of its own (window-manager.md §5.10). */
   const [codexShown, setCodexShown] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(() => activeTheme());
@@ -300,14 +298,14 @@ export function Workspace({
   );
   const [agentOpen, setAgentOpen] = useState(startIntent !== null);
   /** Text the palette put in the agent's Intent box, unsent (modern-interface.md §8.9); the serial makes a repeat count. */
-  const [agentDraft, setAgentDraft] = useState<{ readonly text: string; readonly serial: number } | null>(null);
+  const [agentDraft, setAgentDraft] = useSerialRequest<{ readonly text: string }>();
   // A passage the reader's Discuss selection hands to the panel (sources-and-evidence.md §4): the serial makes a repeat count,
   // and the panel is opened so the writer sees where the passage landed. Nothing is sent.
-  const [agentPassage, setAgentPassage] = useState<{ readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment; readonly serial: number } | null>(null);
+  const [agentPassage, setAgentPassage] = useSerialRequest<{ readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment }>();
   const discussPassage = useCallback((attachment: SourcePassageAttachment | ManuscriptPassageAttachment): void => {
-    setAgentPassage((current) => ({ attachment, serial: (current?.serial ?? 0) + 1 }));
+    setAgentPassage({ attachment });
     setAgentOpen(true);
-  }, []);
+  }, [setAgentPassage]);
   // A citation chip's navigation (sources-and-evidence.md §5.2): the shelf opens at the passage's page and the centre
   // switches so the writer lands in the reader. Each activation is a fresh object, so a repeat of the same citation
   // still navigates — the shelf and the reader both answer a request by identity, never by a serial.
@@ -643,11 +641,7 @@ export function Workspace({
     }
     const outcome = createNode(session, parentId, type);
     const id = createdNodeId(outcome);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    if (id === undefined) return;
+    if (!succeeded(outcome, report) || id === undefined) return;
     selectNode(session, id);
     if (type === 'document') setCenter('editor');
     setRenaming({ nodeId: id, surface: 'binder' });
@@ -692,9 +686,8 @@ export function Workspace({
     setRail('findings');
     setFindingsRunFocus(null);
     setInboxReturnTask(null);
-    focusSerial.current += 1;
-    setFindingsFocus({ factGroup, serial: focusSerial.current });
-  }, []);
+    setFindingsFocus({ factGroup });
+  }, [setFindingsFocus, setFindingsRunFocus]);
 
   const openTaskFindings = async (taskId: string, runId: string): Promise<void> => {
     setAgentOpen(false);
@@ -704,8 +697,7 @@ export function Workspace({
     if (hideRails) setFocusMode(false);
     setFindingsFocus(null);
     setInboxReturnTask(taskId);
-    focusSerial.current += 1;
-    setFindingsRunFocus({ runId, serial: focusSerial.current });
+    setFindingsRunFocus({ runId });
     try {
       await agent?.acknowledgeReviewTask(taskId);
     } catch {
@@ -717,8 +709,7 @@ export function Workspace({
     if (inboxReturnTask === null) return;
     setAgentOpen(true);
     setPanel(null);
-    focusSerial.current += 1;
-    setInboxFocus({ taskId: inboxReturnTask, serial: focusSerial.current });
+    setInboxFocus({ taskId: inboxReturnTask });
     setFindingsRunFocus(null);
     setInboxReturnTask(null);
   };
@@ -726,16 +717,14 @@ export function Workspace({
   /** "Show on timeline" from a finding: the timeline replaces the centre and moves to the scenes the finding cites. */
   const showOnTimeline = useCallback((docIds: readonly string[], findingId: string): void => {
     setCenter('timeline');
-    focusSerial.current += 1;
-    setTimelineFocus({ docIds, findingId, serial: focusSerial.current });
-  }, [setCenter]);
+    setTimelineFocus({ docIds, findingId });
+  }, [setCenter, setTimelineFocus]);
 
   /** "Open on the board" from the Inspector's picture strip: the picture board replaces the centre with that picture's details open. */
   const openPictureBoard = useCallback((assetId: string): void => {
     setCenter('pictures');
-    focusSerial.current += 1;
-    setPictureFocus({ assetId, serial: focusSerial.current });
-  }, [setCenter]);
+    setPictureFocus({ assetId });
+  }, [setCenter, setPictureFocus]);
 
   /** A placement's "Go to it" on the board: the binder item is selected, and a document opens in the editor. */
   const openPictureNode = useCallback(
@@ -760,8 +749,8 @@ export function Workspace({
   const openCodexEntry = useCallback((entryId: string): void => {
     setRail('codex');
     setPanel('rail');
-    setCodexFocus((previous) => ({ entryId, serial: (previous?.serial ?? 0) + 1 }));
-  }, []);
+    setCodexFocus({ entryId });
+  }, [setCodexFocus]);
 
   /** A quoted passage of a finding: its document opens in the editor, and the passage is scrolled to and selected there. */
   const revealPassage = useCallback(
@@ -785,36 +774,24 @@ export function Workspace({
       { ...keyFacts(event), composing: isImeEnter(event) },
       { inTextField, inBinder: false },
     );
-    if (action === null) return;
-    switch (action) {
-      case 'undo':
-        event.preventDefault();
-        undoNow();
-        return;
-      case 'focus-mode':
-        event.preventDefault();
-        toggleFocus();
-        return;
-      case 'focus-filter':
-        // The filter field lives in the binder rail, which focus mode hides and the other rails replace. The chord shows the
-        // binder rail, and the effect below focuses the field once that rail has rendered.
-        event.preventDefault();
+    const chords: Partial<Record<KeyAction, () => void>> = {
+      undo: undoNow,
+      'focus-mode': toggleFocus,
+      // The filter field lives in the binder rail, which focus mode hides and the other rails replace. The chord shows the
+      // binder rail, and the effect below focuses the field once that rail has rendered.
+      'focus-filter': () => {
         setFocusMode(false);
         setRail('binder');
         if (narrow) setPanel('rail');
         setFilterFocusRequest((count) => count + 1);
-        return;
-      case 'new-document':
-        event.preventDefault();
-        createAndEdit(newItemParent(state, selected), 'document');
-        return;
-      case 'open-in-editor':
-        event.preventDefault();
-        openSelected();
-        return;
-      default:
-        return;
-    }
+      },
+      'new-document': () => createAndEdit(newItemParent(state, selected), 'document'),
+      'open-in-editor': openSelected,
+    };
+    const chord = action === null ? undefined : chords[action];
+    if (chord === undefined) return;
+    event.preventDefault();
+    chord();
   };
 
   // A filter chord focuses the field after the binder rail has rendered (see `filterFocusRequest`). The first render makes no request.
@@ -881,8 +858,7 @@ export function Workspace({
    * the removed node's place, else its parent. The surface is the one the request came from.
    */
   const askDelete = (nodeId: string): void => {
-    const surface: DeleteSurface = document.activeElement?.closest('.corkboard') ? 'corkboard' : 'binder';
-    deletePlace.current = { surface, successor: successorOf(state, nodeId) };
+    deletePlace.current = deletePlaceOf(state, nodeId);
     setAskingDelete(nodeId);
   };
 
@@ -894,10 +870,7 @@ export function Workspace({
     deletePlace.current = null;
     const outcome = deleteNode(session, id);
     setAskingDelete(null);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
+    if (!succeeded(outcome, report)) return;
     // A selection that pointed into the removed subtree is cleared rather than left dangling.
     if (selected !== null && nodeById(session.state, selected) === undefined) clearSelection(session);
     setRenaming(null);
@@ -912,7 +885,7 @@ export function Workspace({
         downloadBytes(bundle.bytes, bundle.filename);
         report({ text: [...(before === null ? [] : [before]), t`Exported ${{ file: bundle.filename }}.`, ...bundle.notices].join(' '), tone: 'info' });
       } catch (error) {
-        report({ text: t`The bundle could not be made: ${{ error: errorText(error) }}`, tone: 'error' });
+        report({ text: t`The bundle could not be made: ${{ error: messageOf(error) }}`, tone: 'error' });
       }
     })();
   };
@@ -952,11 +925,7 @@ export function Workspace({
   };
 
   const folderSave = useFolderSave(session, report, pendingFolder);
-  const folderOffer = folderSave.state.kind === 'asking' && folderSave.state.question.kind === 'overwrite' ? folderSave.state.question.offer : null;
-  const notEmptyFolder = folderSave.state.kind === 'asking' && folderSave.state.question.kind === 'not-empty' ? folderSave.state.question.name : null;
   const saveToFolder = (): void => folderSave.pick();
-  const saveAsNewFolder = (): void => folderSave.pick(true);
-  const answerFolderQuestion = folderSave.answer;
   const folderSaving = folderSave.state.kind === 'saving';
 
   const toggleTheme = (): void => {
@@ -1030,45 +999,29 @@ export function Workspace({
    * writer is, because opening another project would have to close this one.
    */
   const nativeCommand = (command: NativeCommand): void => {
-    switch (command.kind) {
-      case 'compile':
-        setExporting(true);
-        return;
-      case 'export-bundle':
-        exportBundleOffering();
-        return;
-      case 'settings':
-        openProviders();
-        return;
-      case 'undo':
-        undoNow();
-        return;
-      case 'focus-mode':
-        toggleFocus();
-        return;
-      case 'go-write':
-      case 'go-board':
-      case 'go-timeline':
-      case 'go-codex':
-      case 'go-pictures':
-        chooseView({ rail, setRail, setCenter }, command.kind.slice('go-'.length) as ModernView);
-        return;
-      case 'go-binder':
-      case 'go-findings':
-        showSidebarTab({ rail, setRail, narrow, setPanel }, command.kind === 'go-binder' ? 'binder' : 'findings');
-        return;
-      case 'go-activity':
-        showSidebarTab({ rail, setRail, narrow, setPanel }, 'agent');
-        return;
-      case 'open-project':
-        report({ text: t`Close this project before opening another one from a link.`, tone: 'info' });
-        return;
-      case 'refused':
-        report({ text: nativeRefusalSentence(command.reason), tone: 'info' });
-        return;
-      default:
-        return;
+    if (command.kind === 'refused') {
+      report({ text: nativeRefusalSentence(command.reason), tone: 'info' });
+      return;
     }
+    const toView = (to: ModernView) => () => chooseView({ rail, setRail, setCenter }, to);
+    const toTab = (to: RailTab | 'agent') => () => showSidebarTab({ rail, setRail, narrow, setPanel }, to);
+    const commands: Partial<Record<NativeCommand['kind'], () => void>> = {
+      compile: () => setExporting(true),
+      'export-bundle': exportBundleOffering,
+      settings: openProviders,
+      undo: undoNow,
+      'focus-mode': toggleFocus,
+      'go-write': toView('write'),
+      'go-board': toView('board'),
+      'go-timeline': toView('timeline'),
+      'go-codex': toView('codex'),
+      'go-pictures': toView('pictures'),
+      'go-binder': toTab('binder'),
+      'go-findings': toTab('findings'),
+      'go-activity': toTab('agent'),
+      'open-project': () => report({ text: t`Close this project before opening another one from a link.`, tone: 'info' }),
+    };
+    commands[command.kind]?.();
   };
   // One subscription for the life of the workspace, and the commands that arrived before it: opening a project closes the screen
   // that would have answered them, so the queue is read again here. The handler is read through a ref, updated in the same commit
@@ -1094,15 +1047,8 @@ export function Workspace({
     for (const [at, step] of plan.entries()) {
       const parentId = step.parentId === '$chapter' ? chapterId : step.parentId;
       if (parentId === undefined) return;
-      const { spec } = step;
-      const outcome =
-        spec.kind === 'comic'
-          ? session.dispatch('comic.createBook', { parentId, title: spec.title, pages: 1 })
-          : session.dispatch('binder.create', { parentId, type: spec.type, title: spec.title, ...(spec.kind === undefined ? {} : { kind: spec.kind }) });
-      if (!outcome.ok) {
-        report({ text: explain(outcome.error), tone: 'error' });
-        return;
-      }
+      const outcome = createFromSpec(session, parentId, step.spec);
+      if (!succeeded(outcome, report)) return;
       made = createdNodeId(outcome);
       if (at === 0 && plan.length > 1) chapterId = made;
     }
@@ -1451,7 +1397,7 @@ export function Workspace({
       openAgent: (text) => {
         setAgentOpen(true);
         setPanel(null);
-        if (text !== null) setAgentDraft((previous) => ({ text, serial: (previous?.serial ?? 0) + 1 }));
+        if (text !== null) setAgentDraft({ text });
       },
       openSceneInfo: () => {
         if (narrow) setPanel('inspector');
@@ -1518,35 +1464,7 @@ export function Workspace({
         <ImportPreviewHost session={session} store={store} onOpenProject={onOpenProject} />
 
 
-        <ConfirmDialog
-          open={folderOffer !== null && !folderQuestion(folderOffer).newFolder}
-          title={folderOffer ? folderQuestion(folderOffer).title : t`Save to the folder?`}
-          confirmLabel={folderOffer ? folderQuestion(folderOffer).confirm : t`Save`}
-          onCancel={folderSave.cancel}
-          onConfirm={answerFolderQuestion}
-        >
-          {folderOffer && !folderQuestion(folderOffer).newFolder ? folderQuestion(folderOffer).body : null}
-        </ConfirmDialog>
-        {/* The questions that can be answered with a new folder: changed documents, another project, and an earlier save of this one. */}
-        <ChoiceDialog
-          open={folderOffer !== null && folderQuestion(folderOffer).newFolder}
-          title={folderOffer ? folderQuestion(folderOffer).title : t`Save to the folder?`}
-          choices={[
-            { label: t`Save as a new folder…`, onChoose: saveAsNewFolder },
-            { label: folderOffer ? folderQuestion(folderOffer).confirm : t`Save`, onChoose: answerFolderQuestion, danger: true },
-          ]}
-          onCancel={folderSave.cancel}
-        >
-          {folderOffer && folderQuestion(folderOffer).newFolder ? folderQuestion(folderOffer).body : null}
-        </ChoiceDialog>
-        <ChoiceDialog
-          open={notEmptyFolder !== null}
-          title={notEmptyQuestion(notEmptyFolder ?? '').title}
-          choices={[{ label: t`Choose another folder…`, onChoose: saveAsNewFolder }]}
-          onCancel={folderSave.cancel}
-        >
-          {notEmptyQuestion(notEmptyFolder ?? '').body}
-        </ChoiceDialog>
+        <FolderSaveQuestions folderSave={folderSave} />
 
         {saveState === 'conflict' ? (
           <StaleTabNotice stop={session.tabStop()} onExport={exportNow} onReload={() => window.location.reload()} />
@@ -1566,329 +1484,6 @@ export function Workspace({
       </Shell>
     </ReportContext.Provider>
   );
-}
-
-function DeleteSummary({ descendants, documents, words }: { descendants: number; documents: number; words: number }): ReactNode {
-  if (descendants === 0) {
-    return (
-      <p>
-        {t`This removes the item and its ${plural(words, { one: '# word', other: '# words' })} from the project. You can undo it right after with Ctrl+Z.`}
-      </p>
-    );
-  }
-  return (
-    <p>
-      {documents > 0
-        ? t`This removes the item, the ${plural(descendants, { one: '# item', other: '# items' })} inside it, and ${plural(words, { one: '# word', other: '# words' })} across ${plural(documents, { one: '# document', other: '# documents' })}. You can undo it right after with Ctrl+Z.`
-        : t`This removes the item, the ${plural(descendants, { one: '# item', other: '# items' })} inside it. You can undo it right after with Ctrl+Z.`}
-    </p>
-  );
-}
-
-/**
- * The save state in the toolbar. A failure says what is safe right now and the one thing to do about it (ui-modules §5.3, rule 4):
- * the words are in this tab and are written again on the next change, and a backup is the copy that does not depend on the browser.
- */
-function SaveIndicator({ state, words, onExport }: { state: SaveState; words: ReturnType<typeof saveStateWords>; onExport: () => void }): ReactNode {
-  return (
-    <span className={`save-state is-${state}`} role="status" data-testid="save-state" data-state={state}>
-      {words.text}
-      {words.offersBackup ? (
-        <>
-          {' '}
-          <button type="button" className="button is-quiet" onClick={onExport}>
-            <Trans>Export a backup</Trans>
-          </button>
-        </>
-      ) : null}
-    </span>
-  );
-}
-
-/** The changed files, one line each, for a question that names them. Nothing renders for a save with none. */
-function changedFilesList(files: readonly FolderFileChange[], previews: readonly FolderFilePreview[], omittedPreviews: number): ReactNode {
-  if (files.length === 0) return null;
-  const MAX_VISIBLE_FOLDER_FILE_LABELS = 12;
-  const hiddenLabels = files.length - MAX_VISIBLE_FOLDER_FILE_LABELS;
-  return (
-    <ul>
-      {files.slice(0, MAX_VISIBLE_FOLDER_FILE_LABELS).map((file, index) => {
-        const kind = file.change;
-        const filePreviews = previews.filter((item) => item.label === file.label && item.change === file.change);
-        const count = filePreviews.length;
-        return (
-          <li key={index}>
-            <div>
-              {t`${{ file: isolate(file.label) }}: ${select(kind, {
-                changed: 'changed',
-                removed: 'removed',
-                added: 'added',
-                other: 'changed',
-              })}`}
-            </div>
-            {filePreviews.map((preview, previewIndex) => {
-              const position = previewIndex + 1;
-              return (
-                <section
-                  className="folder-file-preview"
-                  key={preview.path}
-                  role="region"
-                  aria-label={accessibleText(
-                    count > 1
-                      ? t`Changes for ${{ file: isolate(file.label) }}, file ${{ position }} of ${{ count }}`
-                      : t`Changes for ${{ file: isolate(file.label) }}`,
-                  )}
-                >
-                  <p className="field-note">
-                    {count > 1 ? t`File ${{ position }} of ${{ count }} · − In the folder · + In this tab` : t`− In the folder · + In this tab`}
-                  </p>
-                  <pre className="folder-diff">
-                    {preview.lines.map((line, lineIndex) => {
-                      const marker = line.kind === 'folder' ? '− ' : line.kind === 'tab' ? '+ ' : line.kind === 'context' ? '  ' : '… ';
-                      return <span className={`folder-diff-line is-${line.kind}`} key={lineIndex}>{marker}{line.text || ' '}{'\n'}</span>;
-                    })}
-                  </pre>
-                </section>
-              );
-            })}
-          </li>
-        );
-      })}
-      {files.length > MAX_VISIBLE_FOLDER_FILE_LABELS ? (
-        <li className="field-note">
-          {plural(hiddenLabels, { one: '# more changed file label is not shown.', other: '# more changed file labels are not shown.' })}
-        </li>
-      ) : null}
-      {omittedPreviews > 0 ? (
-        <li className="field-note">
-          {plural(omittedPreviews, {
-            one: 'Detailed comparisons for # more file are not shown to keep the question manageable.',
-            other: 'Detailed comparisons for # more files are not shown to keep the question manageable.',
-          })}
-        </li>
-      ) : null}
-    </ul>
-  );
-}
-
-/** The question a stopped folder save asks, in the words the writer needs to answer it. */
-function folderQuestion({
-  reason,
-  files,
-  previews,
-  omittedPreviews,
-  partial,
-  after,
-  removed,
-}: Pick<FolderOffer, 'reason' | 'files' | 'previews' | 'omittedPreviews' | 'partial' | 'after' | 'removed'>): {
-  readonly title: string;
-  readonly body: ReactNode;
-  readonly confirm: string;
-  /** Whether the question offers "Save as a new folder…" before its confirm. */
-  readonly newFolder: boolean;
-} {
-  if (reason === 'files') {
-    return {
-      title: t`Some documents in this folder changed since Caotang last saved them`,
-      body: (
-        <>
-          {partial ? (
-            <p>
-              <Trans>
-                Another program changed these files in the folder while Caotang was saving, so the save stopped part way. The files before
-                them were saved, and these were not:
-              </Trans>
-            </p>
-          ) : null}
-          {after ? (
-            <p>
-              <Trans>
-                Another program changed these files in the folder while Caotang was saving. The save was written, and the folder now holds
-                that program’s version of them:
-              </Trans>
-            </p>
-          ) : null}
-          {changedFilesList(files, previews, omittedPreviews)}
-          <p>
-            <Trans>
-              Saving writes this tab’s version over them. The folder’s version is kept first, in <code>.caotang-backup</code> in the folder,
-              so if you need anything from it, copy it from there.
-            </Trans>
-          </p>
-        </>
-      ),
-      confirm: t`Save over them`,
-      newFolder: true,
-    };
-  }
-  if (reason === 'locked') {
-    return {
-      title: t`Another program may be using this folder`,
-      body: after ? (
-        <p>
-          <Trans>
-            A lock file appeared in this folder while Caotang was saving, so another program, such as the Caotang MCP server, may have read
-            the folder part way through the save. The save was written. Saving again now can overwrite what that program writes. Save again
-            anyway?
-          </Trans>
-        </p>
-      ) : (
-        <p>
-          <Trans>
-            A lock file in this folder says that another program, such as the Caotang MCP server, may be using it, or that server could
-            not be paused for this save. Saving now can overwrite what that program has written. If no such program is running, the lock
-            was left behind when one closed. Save anyway?
-          </Trans>
-        </p>
-      ),
-      confirm: t`Save anyway`,
-      newFolder: false,
-    };
-  }
-  if (reason === 'changed' && removed) {
-    return {
-      title: t`This folder’s caotang.json was removed`,
-      body: (
-        <>
-          <p>
-            <Trans>
-              Another program removed <code>caotang.json</code> from this folder after Caotang last loaded or saved it, so nothing was
-              written.
-            </Trans>
-          </p>
-          <p>
-            <Trans>
-              Saving here writes <code>caotang.json</code> back into the folder from this tab, with the project as this tab holds it.
-            </Trans>
-          </p>
-          {changedFilesList(files, previews, omittedPreviews)}
-        </>
-      ),
-      confirm: t`Write it back`,
-      newFolder: false,
-    };
-  }
-  if (reason === 'changed') {
-    return {
-      title: t`This folder changed since Caotang last saved it`,
-      body: (
-        <>
-          <p>
-            {after ? (
-              <Trans>
-                <code>caotang.json</code> in this folder was changed by another program while Caotang was saving it, so the folder now holds
-                that program’s version.
-              </Trans>
-            ) : (
-              <Trans>
-                <code>caotang.json</code> in this folder was changed by another program after Caotang last loaded or saved it, so nothing
-                was written.
-              </Trans>
-            )}
-          </p>
-          <p>
-            <Trans>
-              To see the folder’s newer copy, go to Projects and open the folder again: it opens as a separate project. Saving here writes <code>caotang.json</code> from this tab, and an older one that is there is kept as a backup.
-            </Trans>
-          </p>
-          {changedFilesList(files, previews, omittedPreviews)}
-        </>
-      ),
-      confirm: t`Save over it`,
-      newFolder: false,
-    };
-  }
-  if (reason === 'earlier') {
-    return {
-      title: t`This folder holds an earlier save of this project`,
-      body: (
-        <p>
-          <Trans>
-            Caotang has no record of what this folder held when this project was last saved there, so it can’t tell which documents changed
-            since. Saving writes this tab’s version over the folder’s documents. The folder’s version of each one it replaces is kept in <code>.caotang-backup</code> in the folder, and an older <code>caotang.json</code> is kept as a backup of its own, so if you need anything from it, copy it from there.
-          </Trans>
-        </p>
-      ),
-      confirm: t`Save over it`,
-      newFolder: true,
-    };
-  }
-  return {
-    title: t`This folder already holds another project`,
-    body: (
-      <p>
-        <Trans>
-          Saving here replaces that project’s <code>caotang.json</code> and any of its documents that share an id with this one. Caotang
-          keeps a backup of that <code>caotang.json</code>, and copies each document it replaces to <code>.caotang-backup</code> in the
-          folder.
-        </Trans>
-      </p>
-    ),
-    confirm: t`Save over it`,
-    newFolder: true,
-  };
-}
-
-/**
- * The question "Save as a new folder…" asks when the folder the writer picked is not empty: a new folder for this project must hold
- * nothing yet, so no file of another project or program is written over.
- */
-function notEmptyQuestion(name: string): { readonly title: string; readonly body: ReactNode } {
-  // Isolated once, and named, so the catalogue holds `{folderName}` rather than a positional `{0}`.
-  const folderName = isolate(name);
-  return {
-    title: t`That folder is not empty`,
-    body: (
-      <p>
-        <Trans>
-          The folder “{folderName}” already has files in it, so nothing was saved there. A new folder for this project must be empty.
-          Choose another folder, or make an empty one in the folder picker.
-        </Trans>
-      </p>
-    ),
-  };
-}
-
-/** Focus an element once the next frame has rendered it. */
-function focusSoon(selector: string): void {
-  requestAnimationFrame(() => {
-    document.querySelector<HTMLElement>(selector)?.focus();
-  });
-}
-
-/** The surface a delete was asked from: the binder's rows, or the corkboard's cards. */
-type DeleteSurface = 'binder' | 'corkboard';
-
-/** Where focus goes after a delete: the surface, and the node that takes the removed node's place (null for none). */
-interface DeletePlace {
-  readonly surface: DeleteSurface;
-  readonly successor: string | null;
-}
-
-/** The sibling that takes a node's place when it is deleted: the next sibling, else the previous one, else the parent. */
-function successorOf(state: ProjectState, nodeId: string): string | null {
-  const node = nodeById(state, nodeId);
-  if (!node || node.parentId === null) return null;
-  const siblings = childrenOf(state, node.parentId);
-  const at = siblings.findIndex((sibling) => sibling.id === nodeId);
-  return siblings[at + 1]?.id ?? siblings[at - 1]?.id ?? node.parentId;
-}
-
-/**
- * Focus the row or card that took the removed node's place. It waits one turn, after the dialog has closed and returned focus to
- * the removed row (the deferred focus `keyboardMove` uses). On the corkboard, a parent that is not a card gives the first card.
- */
-function focusAfterDelete(place: DeletePlace): void {
-  setTimeout(() => {
-    const root = place.surface === 'binder' ? '.binder-tree' : '.corkboard';
-    const item = place.surface === 'binder' ? '[data-node-id]' : 'article.card[data-node-id]';
-    const successor = place.successor === null ? null : document.querySelector<HTMLElement>(`${root} [data-node-id="${CSS.escape(place.successor)}"]`);
-    (successor ?? document.querySelector<HTMLElement>(`${root} ${item}`))?.focus();
-  }, 0);
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** What the agent is doing: a turn working, a card waiting for the writer, or nothing. `idle` until the controller has loaded. */

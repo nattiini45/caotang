@@ -1,6 +1,6 @@
 /**
  * A refusal that names the files another program changed lists them as `name: kind` lines after the frame's colon, so no
- * per-file verb is spliced into the outer sentence (i18n.md §6.3; the L6-approved shape in Workspace.tsx `changedFilesList`).
+ * per-file verb is spliced into the outer sentence (i18n.md §6.3; the L6-approved shape in workspace-folder-questions.tsx `changedFilesList`).
  * The words are the dialog's own copy, so the test drives `refusalText` directly.
  */
 import { describe, expect, it } from 'vitest';

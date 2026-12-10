@@ -96,3 +96,6 @@ export function useFolderSave(session: ProjectSession, report: (message: StatusM
 
   return { state, pick, answer, cancel: () => { send({ type: 'cancel' }); } };
 }
+
+/** The folder save as the workspace holds it: its state and the answers its questions take. */
+export type FolderSave = ReturnType<typeof useFolderSave>;

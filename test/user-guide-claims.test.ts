@@ -218,7 +218,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('says a folder of a project another tab has open is refused, and a removed caotang.json is asked about', () => {
     expect(guide).toContain('A folder of a project another tab has open is refused, as opening that project from the projects list is.');
     expect(guide).toContain('If another program removed `caotang.json`, the question says so, and saving writes it back from this tab.');
-    expect(read('apps/desktop/src/components/Workspace.tsx')).toContain('This folder’s caotang.json was removed');
+    expect(read('apps/desktop/src/components/workspace-folder-questions.tsx')).toContain('This folder’s caotang.json was removed');
   });
 
   it('says a project file that names another app, or a newer format, is refused with nothing written and no rebuild', () => {
@@ -303,9 +303,8 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('says focus moves to the item that takes a deleted one’s place', () => {
     expect(guide).toContain("After a delete, focus goes to the item that takes the deleted one's place.");
     expect(guide).toContain('After a delete, focus goes to the card that takes its place.');
-    const workspace = read('apps/desktop/src/components/Workspace.tsx');
-    expect(workspace).toContain('return siblings[at + 1]?.id ?? siblings[at - 1]?.id ?? node.parentId;');
-    expect(workspace).toContain('if (place !== null) focusAfterDelete(place);');
+    expect(read('apps/desktop/src/components/workspace-delete.ts')).toContain('return siblings[at + 1]?.id ?? siblings[at - 1]?.id ?? node.parentId;');
+    expect(read('apps/desktop/src/components/Workspace.tsx')).toContain('if (place !== null) focusAfterDelete(place);');
   });
 
   it('says the screenplay PDF prints Arabic, Persian, Urdu and Hebrew in their own fonts, ordered by UAX #9, loaded only when needed, with the page not mirrored', () => {

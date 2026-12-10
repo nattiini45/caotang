@@ -1821,7 +1821,7 @@ msgid "{file}: {change, select, changed {changed} removed {removed} added {added
 msgstr "{file}: {change, select, changed {geändert} removed {entfernt} added {hinzugefügt} other {geändert}}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "{file}: {kind, select, changed {changed} removed {removed} added {added} other {changed}}"
 msgstr "{file}: {kind, select, changed {geändert} removed {entfernt} added {hinzugefügt} other {geändert}}"
 
@@ -1863,7 +1863,7 @@ msgid "{hidden, plural, one {# older run retained} other {# older runs retained}
 msgstr "{hidden, plural, one {# älterer Durchlauf aufbewahrt} other {# ältere Durchläufe aufbewahrt}}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "{hiddenLabels, plural, one {# more changed file label is not shown.} other {# more changed file labels are not shown.}}"
 msgstr "{hiddenLabels, plural, one {# weitere geänderte Datei wird nicht genannt.} other {# weitere geänderte Dateien werden nicht genannt.}}"
 
@@ -2268,7 +2268,7 @@ msgid "{omittedFolderLines} folder and {omittedTabLines} tab diff lines omitted;
 msgstr "{omittedFolderLines} Ordner- und {omittedTabLines} Tab-Vergleichszeilen weggelassen; wenn Sie die Datei ersetzen, bleibt die vollständige Ordnerversion in .caotang-backup."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "{omittedPreviews, plural, one {Detailed comparisons for # more file are not shown to keep the question manageable.} other {Detailed comparisons for # more files are not shown to keep the question manageable.}}"
 msgstr "{omittedPreviews, plural, one {Der genaue Vergleich für # weitere Datei wird nicht gezeigt, damit die Frage überschaubar bleibt.} other {Die genauen Vergleiche für # weitere Dateien werden nicht gezeigt, damit die Frage überschaubar bleibt.}}"
 
@@ -3355,12 +3355,12 @@ msgid "<0><1/></0> is paid off in <2/>: <3/>"
 msgstr "<0><1/></0> wird in <2/> eingelöst: <3/>"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "<0>caotang.json</0> in this folder was changed by another program after Caotang last loaded or saved it, so nothing was written."
 msgstr "<0>caotang.json</0> wurde in diesem Ordner von einem anderen Programm geändert, nachdem Caotang ihn zuletzt geladen oder gespeichert hat, daher wurde nichts geschrieben."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "<0>caotang.json</0> in this folder was changed by another program while Caotang was saving it, so the folder now holds that program’s version."
 msgstr "<0>caotang.json</0> wurde in diesem Ordner von einem anderen Programm geändert, während Caotang ihn speicherte, daher enthält der Ordner jetzt die Version dieses Programms."
 
@@ -3375,7 +3375,7 @@ msgid "| # | Time | Command | Summary | Issued by | Source | Undo group |"
 msgstr "| # | Zeit | Befehl | Zusammenfassung | Ausgelöst von | Quelle | Rückgängig-Gruppe |"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "− In the folder · + In this tab"
 msgstr "− Im Ordner · + In dieser Registerkarte"
 
@@ -3761,12 +3761,12 @@ msgid "A linked comment or footnote in “{title}” could not be read; its anch
 msgstr "Ein verknüpfter Kommentar oder eine verknüpfte Fußnote in „{title}“ konnte nicht gelesen werden; der Anker bleibt als Text erhalten."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "A lock file appeared in this folder while Caotang was saving, so another program, such as the Caotang MCP server, may have read the folder part way through the save. The save was written. Saving again now can overwrite what that program writes. Save again anyway?"
 msgstr "In diesem Ordner ist während des Speicherns durch Caotang eine Sperrdatei erschienen, daher hat möglicherweise ein anderes Programm, etwa der Caotang-MCP-Server, den Ordner mitten beim Speichern gelesen. Das Speichern wurde geschrieben. Wenn Sie jetzt erneut speichern, kann das überschreiben, was dieses Programm schreibt. Jetzt trotzdem erneut speichern?"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "A lock file in this folder says that another program, such as the Caotang MCP server, may be using it, or that server could not be paused for this save. Saving now can overwrite what that program has written. If no such program is running, the lock was left behind when one closed. Save anyway?"
 msgstr "Eine Sperrdatei in diesem Ordner sagt, dass ein anderes Programm – etwa der Caotang-MCP-Server – ihn womöglich nutzt, oder dieser Server ließ sich für dieses Speichern nicht anhalten. Wenn du jetzt speicherst, kannst du überschreiben, was dieses Programm geschrieben hat. Läuft kein solches Programm, blieb die Sperre von einem beendeten zurück. Trotzdem speichern?"
 
@@ -4911,12 +4911,12 @@ msgid "Another program changed a file in this folder after Caotang read the fold
 msgstr "Ein anderes Programm hat nach dem Lesen des Ordners durch Caotang eine Datei darin geändert, daher wurde nichts geschrieben. Schließen Sie dies und öffnen Sie den Ordner erneut, um seine aktuelle Kopie zu sehen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program changed these files in the folder while Caotang was saving, so the save stopped part way. The files before them were saved, and these were not:"
 msgstr "Ein anderes Programm hat diese Dateien im Ordner geändert, während Caotang speicherte, daher wurde das Speichern mitten drin abgebrochen. Die Dateien davor wurden gespeichert, diese nicht:"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program changed these files in the folder while Caotang was saving. The save was written, and the folder now holds that program’s version of them:"
 msgstr "Ein anderes Programm hat diese Dateien im Ordner geändert, während Caotang speicherte. Das Speichern wurde geschrieben, und der Ordner enthält jetzt die Version dieses Programms:"
 
@@ -4926,7 +4926,7 @@ msgid "Another program changed this folder after Caotang read it, so nothing was
 msgstr "Ein anderes Programm hat diesen Ordner geändert, nachdem Caotang ihn gelesen hat, daher wurde nichts geschrieben: {files}. Schließen Sie dies und öffnen Sie den Ordner erneut, um seine aktuelle Kopie zu sehen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program may be using this folder"
 msgstr "Ein anderes Programm verwendet diesen Ordner möglicherweise"
 
@@ -4936,7 +4936,7 @@ msgid "Another program may be using this folder: a lock file in it says so, and 
 msgstr "Ein anderes Programm verwendet diesen Ordner möglicherweise: Eine Sperrdatei darin weist darauf hin, und der Caotang-MCP-Server schreibt möglicherweise ebenfalls in dieses Projekt. Wenn Sie fortfahren, wird caotang.json ersetzt, und alles, was dieses Programm geschrieben hat, könnte verloren gehen. Trotzdem fortfahren?"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program removed <0>caotang.json</0> from this folder after Caotang last loaded or saved it, so nothing was written."
 msgstr "Ein anderes Programm hat <0>caotang.json</0> aus diesem Ordner entfernt, nachdem Caotang ihn zuletzt geladen oder gespeichert hat, daher wurde nichts geschrieben."
 
@@ -5965,7 +5965,7 @@ msgid "Caotang could not tell which encoding to read it with"
 msgstr "Caotang konnte nicht erkennen, mit welcher Kodierung es das lesen soll"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Caotang has no record of what this folder held when this project was last saved there, so it can’t tell which documents changed since. Saving writes this tab’s version over the folder’s documents. The folder’s version of each one it replaces is kept in <0>.caotang-backup</0> in the folder, and an older <1>caotang.json</1> is kept as a backup of its own, so if you need anything from it, copy it from there."
 msgstr "Caotang hat keine Aufzeichnung darüber, was dieser Ordner enthielt, als dieses Projekt zuletzt dort gespeichert wurde, daher kann es nicht sagen, welche Dokumente sich seitdem geändert haben. Beim Speichern wird die Version dieser Registerkarte über die Dokumente des Ordners geschrieben. Die Version des Ordners von jedem, den sie ersetzt, wird in <0>.caotang-backup</0> im Ordner aufbewahrt, und eine ältere <1>caotang.json</1> wird als eigene Sicherung aufbewahrt; wenn Sie also etwas davon brauchen, kopieren Sie es von dort."
 
@@ -6173,12 +6173,12 @@ msgid "changes"
 msgstr "ändert"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Changes for {file}"
 msgstr "Änderungen an {file}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Changes for {file}, file {position} of {count}"
 msgstr "Änderungen an {file}, Datei {position} von {count}"
 
@@ -6537,7 +6537,7 @@ msgid "Choose another file, or export the picture again from the program that ma
 msgstr "Eine andere Datei wählen oder das Bild erneut aus dem Programm exportieren, das es erstellt hat."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Choose another folder…"
 msgstr "Einen anderen Ordner wählen…"
 
@@ -8829,7 +8829,7 @@ msgstr "{name} als Bundle exportieren"
 #: apps/desktop/src/components/FolderChangeStatus.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/StaleTabNotice.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Export a backup"
 msgstr "Ein Backup exportieren"
 
@@ -9103,7 +9103,7 @@ msgid "File"
 msgstr "Datei"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "File {position} of {count} · − In the folder · + In this tab"
 msgstr "Datei {position} von {count} · − Im Ordner · + In dieser Registerkarte"
 
@@ -16375,7 +16375,7 @@ msgstr "Samstag"
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save"
 msgstr "Speichern"
 
@@ -16390,12 +16390,12 @@ msgid "harness.progress.memoryWrite.bare.content"
 msgstr "Eine Gedächtnisnotiz speichern"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save anyway"
 msgstr "Trotzdem speichern"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save as a new folder…"
 msgstr "Als neuen Ordner speichern…"
 
@@ -16458,12 +16458,12 @@ msgstr "Makro speichern"
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save over it"
 msgstr "Darüber speichern"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save over them"
 msgstr "Darüber hinweg speichern"
 
@@ -16533,7 +16533,7 @@ msgstr "In Ordner speichern"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save to the folder?"
 msgstr "In den Ordner speichern?"
 
@@ -16673,12 +16673,12 @@ msgid "harness.progress.memoryWrite.bare.active"
 msgstr "Eine Gedächtnisnotiz wird gespeichert"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Saving here replaces that project’s <0>caotang.json</0> and any of its documents that share an id with this one. Caotang keeps a backup of that <1>caotang.json</1>, and copies each document it replaces to <2>.caotang-backup</2> in the folder."
 msgstr "Beim Speichern hier wird die <0>caotang.json</0> jenes Projekts ersetzt sowie alle seine Dokumente mit derselben ID. Caotang legt eine Sicherung jener <1>caotang.json</1> an und kopiert jedes ersetzte Dokument nach <2>.caotang-backup</2> in den Ordner."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Saving here writes <0>caotang.json</0> back into the folder from this tab, with the project as this tab holds it."
 msgstr "Beim Speichern hier wird die <0>caotang.json</0> aus diesem Tab zurück in den Ordner geschrieben, mit dem Projekt, wie dieser Tab es hält."
 
@@ -16715,7 +16715,7 @@ msgid "Saving will re-style {count} {blocks, plural, one {block} other {blocks}}
 msgstr "Beim Speichern werden {count} {blocks, plural, one {Block} other {Blöcke}} in Caotangs Markdown-Schreibweise neu gestaltet. Die Wörter bleiben gleich."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Saving writes this tab’s version over them. The folder’s version is kept first, in <0>.caotang-backup</0> in the folder, so if you need anything from it, copy it from there."
 msgstr "Beim Speichern überschreibt die Version dieses Tabs sie. Die Version des Ordners wird zuvor in <0>.caotang-backup</0> im Ordner gesichert; kopieren Sie Benötigtes nötigenfalls von dort."
 
@@ -17734,7 +17734,7 @@ msgid "Some changes were taken back in this tab, but they could not be saved. Ke
 msgstr "Einige Änderungen wurden in diesem Tab zurückgenommen, konnten aber nicht gespeichert werden. Lassen Sie diesen Tab geöffnet und versuchen Sie erneut zu speichern, bevor Sie noch einmal wiederherstellen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Some documents in this folder changed since Caotang last saved them"
 msgstr "Einige Dokumente in diesem Ordner haben sich geändert, seit Caotang sie zuletzt gespeichert hat"
 
@@ -18701,7 +18701,7 @@ msgid "That folder does not hold a Caotang project, so nothing was opened."
 msgstr "Dieser Ordner enthält kein Caotang-Projekt, deshalb wurde nichts geöffnet."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "That folder is not empty"
 msgstr "Dieser Ordner ist nicht leer"
 
@@ -19604,7 +19604,7 @@ msgid "coherence.branch.looseEnd"
 msgstr "Der Ablauf in {where} endet in Zeile {line}: Ergänzen Sie ein divert, eine choice oder -> END."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "The folder “{folderName}” already has files in it, so nothing was saved there. A new folder for this project must be empty. Choose another folder, or make an empty one in the folder picker."
 msgstr "Der Ordner „{folderName}“ enthält bereits Dateien, daher wurde nichts darin gespeichert. Ein neuer Ordner für dieses Projekt muss leer sein. Wählen Sie einen anderen Ordner oder erstellen Sie im Ordner-Dialog einen leeren."
 
@@ -21493,17 +21493,17 @@ msgid "This finding quotes no passage, so there is no text to fix. Fix it in the
 msgstr "Diese Feststellung zitiert keine Passage, daher gibt es keinen Text zu korrigieren. Korrigieren Sie sie im Kodex oder in den Szenennotizen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder already holds another project"
 msgstr "Dieser Ordner enthält bereits ein anderes Projekt"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder changed since Caotang last saved it"
 msgstr "Dieser Ordner hat sich geändert, seit Caotang ihn zuletzt gespeichert hat"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder holds an earlier save of this project"
 msgstr "Dieser Ordner enthält eine frühere Speicherung dieses Projekts"
 
@@ -21520,7 +21520,7 @@ msgid "This folder or zip does not hold a Scrivener project. Choose the .scriv f
 msgstr "Dieser Ordner oder diese Zip enthält kein Scrivener-Projekt. Wählen Sie den .scriv-Ordner oder eine Zip davon."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder’s caotang.json was removed"
 msgstr "Die caotang.json dieses Ordners wurde entfernt"
 
@@ -21783,17 +21783,17 @@ msgid "This recording holds no model call kept whole, so there is no single requ
 msgstr "Diese Aufzeichnung enthält keinen vollständig aufbewahrten Modellaufruf, es gibt also keine einzelne Anfrage zum erneuten Senden."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This removes the item and its {words, plural, one {# word} other {# words}} from the project. You can undo it right after with Ctrl+Z."
 msgstr "Dies entfernt den Eintrag und seine {words, plural, one {# Wort} other {# Wörter}} aus dem Projekt. Sie können es direkt danach mit Strg+Z rückgängig machen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This removes the item, the {descendants, plural, one {# item} other {# items}} inside it, and {words, plural, one {# word} other {# words}} across {documents, plural, one {# document} other {# documents}}. You can undo it right after with Ctrl+Z."
 msgstr "Dies entfernt den Eintrag, {descendants, plural, one {das # Element} other {die # Elemente}} darin und {words, plural, one {# Wort} other {# Wörter}} über {documents, plural, one {# Dokument} other {# Dokumente}} hinweg. Sie können es direkt danach mit Strg+Z rückgängig machen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This removes the item, the {descendants, plural, one {# item} other {# items}} inside it. You can undo it right after with Ctrl+Z."
 msgstr "Dies entfernt den Eintrag und {descendants, plural, one {das # Element} other {die # Elemente}} darin. Sie können es direkt danach mit Strg+Z rückgängig machen."
 
@@ -22221,7 +22221,7 @@ msgid "To attach a picture to one paragraph, select the paragraph’s text in it
 msgstr "Um ein Bild an einen Absatz anzuhängen, markieren Sie den Text des Absatzes in seinem Dokument und wählen dann im Inspektor im Abschnitt Bilder die Aktion An diesen Absatz anhängen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "To see the folder’s newer copy, go to Projects and open the folder again: it opens as a separate project. Saving here writes <0>caotang.json</0> from this tab, and an older one that is there is kept as a backup."
 msgstr "Um die neuere Kopie des Ordners zu sehen, gehen Sie zu „Projekte“ und öffnen Sie den Ordner erneut: Er öffnet sich als separates Projekt. Das Speichern hier schreibt <0>caotang.json</0> aus diesem Tab, und eine ältere, die dort liegt, wird als Backup aufbewahrt."
 
@@ -23495,7 +23495,7 @@ msgid "harness.progress.codexWrite.none.content"
 msgstr "Kodexeinträge schreiben"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Write it back"
 msgstr "Zurückschreiben"
 
