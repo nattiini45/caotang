@@ -10,8 +10,9 @@
  * Halls (#430) reorder the list through {@link orderNewKinds}; nothing is removed.
  */
 
-import { t } from '@lingui/core/macro';
-import { defaultTitleOf } from '@caotang/i18n';
+import { i18n, type MessageDescriptor } from '@lingui/core';
+import { msg, t } from '@lingui/core/macro';
+import { defaultTitleOf, type DefaultTitleKind } from '@caotang/i18n';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
 import type { MediaCreateSpec } from '../media/create-menu.js';
@@ -41,38 +42,18 @@ export interface NewGroup {
   readonly entries: readonly NewEntry[];
 }
 
-export function newLabel(kind: NewKind): string {
-  switch (kind) {
-    case 'scene':
-      return t`Scene`;
-    case 'chapter':
-      return t`Chapter`;
-    case 'screenplay':
-      return t`Screenplay scene`;
-    case 'dialogue':
-      return t`Dialogue (Ink)`;
-    case 'storyboard':
-      return t`Storyboard`;
-    case 'comic':
-      return t`Comic`;
-  }
-}
+/** Each kind's label and the short line under it. */
+const NEW_WORDS: Readonly<Record<NewKind, { readonly label: MessageDescriptor; readonly detail: MessageDescriptor }>> = {
+  scene: { label: msg`Scene`, detail: msg`A prose scene` },
+  chapter: { label: msg`Chapter`, detail: msg`A folder for scenes` },
+  screenplay: { label: msg`Screenplay scene`, detail: msg`Fountain, with Pages` },
+  dialogue: { label: msg`Dialogue (Ink)`, detail: msg`Branching, with a graph` },
+  storyboard: { label: msg`Storyboard`, detail: msg`Shots and an animatic` },
+  comic: { label: msg`Comic`, detail: msg`A comic book with its first page` },
+};
 
-function newDetail(kind: NewKind): string {
-  switch (kind) {
-    case 'scene':
-      return t`A prose scene`;
-    case 'chapter':
-      return t`A folder for scenes`;
-    case 'screenplay':
-      return t`Fountain, with Pages`;
-    case 'dialogue':
-      return t`Branching, with a graph`;
-    case 'storyboard':
-      return t`Shots and an animatic`;
-    case 'comic':
-      return t`A comic book with its first page`;
-  }
+export function newLabel(kind: NewKind): string {
+  return i18n._(NEW_WORDS[kind].label);
 }
 
 /**
@@ -87,7 +68,7 @@ export function orderNewKinds(hint?: readonly string[]): NewKind[] {
 /** The menu's groups: Write (scene, chapter) and Script and story, each in the hall's order. */
 export function newGroups(hint?: readonly string[]): NewGroup[] {
   const order = orderNewKinds(hint);
-  const entry = (kind: NewKind): NewEntry => ({ kind, label: newLabel(kind), detail: newDetail(kind), testId: `new-${kind}` });
+  const entry = (kind: NewKind): NewEntry => ({ kind, label: newLabel(kind), detail: i18n._(NEW_WORDS[kind].detail), testId: `new-${kind}` });
   return [
     { id: 'write', head: t`Write`, entries: order.filter((kind) => PROSE.includes(kind)).map(entry) },
     { id: 'script', head: t`Script and story`, entries: order.filter((kind) => !PROSE.includes(kind)).map(entry) },
@@ -140,25 +121,18 @@ export function nextChapterTitle(state: ProjectState, language?: string): string
  * written `'$chapter'`). A chapter goes beside the target chapter, or into the manuscript.
  */
 export function newPlan(state: ProjectState, kind: NewKind, target: TreeNode | null, language?: string): NewStep[] {
-  if (kind === 'chapter') {
-    return [{ parentId: target?.parentId ?? 'manuscript', spec: { type: 'folder', title: nextChapterTitle(state, language) } }];
-  }
-  const steps: NewStep[] = [];
-  let parentId = target?.id;
-  if (parentId === undefined) {
-    steps.push({ parentId: 'manuscript', spec: { type: 'folder', title: nextChapterTitle(state, language) } });
-    parentId = '$chapter';
-  }
-  const spec: MediaCreateSpec =
-    kind === 'scene'
-      ? { type: 'document', title: defaultTitleOf('scene', language) }
-      : kind === 'screenplay'
-        ? { type: 'document', kind: 'screenplay', title: defaultTitleOf('scene', language) }
-        : kind === 'dialogue'
-          ? { type: 'dialogue', kind: 'branching', title: defaultTitleOf('dialogue', language) }
-          : kind === 'storyboard'
-            ? { type: 'folder', kind: 'storyboard', title: defaultTitleOf('storyboard', language) }
-            : { type: 'folder', kind: 'comic', title: defaultTitleOf('comic', language) };
-  steps.push({ parentId, spec });
-  return steps;
+  const chapter: MediaCreateSpec = { type: 'folder', title: nextChapterTitle(state, language) };
+  if (kind === 'chapter') return [{ parentId: target?.parentId ?? 'manuscript', spec: chapter }];
+  const { title, ...made } = ITEM_SPECS[kind];
+  const item: NewStep = { parentId: target?.id ?? '$chapter', spec: { ...made, title: defaultTitleOf(title, language) } };
+  return target === null ? [{ parentId: 'manuscript', spec: chapter }, item] : [item];
 }
+
+/** What each kind other than a chapter is made as, with the default title it takes. */
+const ITEM_SPECS: Readonly<Record<Exclude<NewKind, 'chapter'>, Omit<MediaCreateSpec, 'title'> & { readonly title: DefaultTitleKind }>> = {
+  scene: { type: 'document', title: 'scene' },
+  screenplay: { type: 'document', kind: 'screenplay', title: 'scene' },
+  dialogue: { type: 'dialogue', kind: 'branching', title: 'dialogue' },
+  storyboard: { type: 'folder', kind: 'storyboard', title: 'storyboard' },
+  comic: { type: 'folder', kind: 'comic', title: 'comic' },
+};
