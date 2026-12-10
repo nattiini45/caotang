@@ -64,62 +64,49 @@ function check(check: Extract<ProjectHook['handler'], { kind: 'check' }>['check'
 const input = (over: Partial<HookInput> = {}): HookInput => ({ event: 'tool.before', tool: 'notes.append', params: { doc: 'The Landing', text: 'plain' }, affected: [], ...over });
 
 describe('a pattern is a literal, whole word', () => {
-  it('matches a word at either edge and in the middle, in any case, and counts each occurrence', () => {
-    expect(countWholeWord('Suddenly, the lamp failed. SUDDENLY it was dark; suddenly.', 'suddenly')).toBe(3);
-    expect(countWholeWord('(suddenly)', 'suddenly')).toBe(1);
-    expect(countWholeWord('suddenly', 'Suddenly')).toBe(1);
+  const composed = 'café';
+  const decomposed = 'cafe\u0301';
+
+  it.each([
+    ['a word at either edge and in the middle, in any case, each occurrence counted', 'Suddenly, the lamp failed. SUDDENLY it was dark; suddenly.', 'suddenly', 3],
+    ['a word in brackets', '(suddenly)', 'suddenly', 1],
+    ['a pattern in another case', 'suddenly', 'Suddenly', 1],
+    ['not inside a longer word', 'suddenlyish', 'suddenly', 0],
+    ['not inside a longer word', 'unsuddenly', 'suddenly', 0],
+    ['not inside a longer word', 'suddenly_x', 'suddenly', 0],
+    ['not inside a longer word', 'x1suddenly', 'suddenly', 0],
+    ['not inside a longer word', 'suddenly2', 'suddenly', 0],
+    ['no pattern syntax: a regular expression is only its own characters', 'It was sudden. It was suddenly.', 'sudden(ly)?', 0],
+    ['no pattern syntax: a regular expression is only its own characters', 'The text sudden(ly)? appears.', 'sudden(ly)?', 1],
+    ['no pattern syntax: a regular expression is only its own characters', 'axb a.b', 'a.b', 1],
+    ['no pattern syntax: a regular expression is only its own characters', 'aab', 'a*b', 0],
+    ['no pattern syntax: a regular expression is only its own characters', 'x^y$z', '^y$', 1],
+    ['a phrase as a unit', 'He said, all of a sudden, nothing.', 'all of a sudden', 1],
+    ['a phrase as a unit', 'He said all of a suddenly.', 'all of a sudden', 0],
+    ['a phrase with punctuation at its edges', 'Wait... what?', '...', 1],
+    ['composed and decomposed forms as one', `Un ${decomposed} noir`, composed, 1],
+    ['composed and decomposed forms as one', `Un ${composed} noir`, decomposed, 1],
+    ['case folded on the NFC form', 'L’ÉCOLE', 'école', 1],
+    ['case folded on the NFC form', 'E\u0301COLE', 'école', 1],
+    ['by code point in a script written without spaces', '他突然说话了，突然。', '突然', 2],
+    ['by code point in a script written without spaces', '彼は突然来た', '突然', 1],
+    ['by code point in a script written without spaces', 'ฉันกินข้าว', 'กิน', 1],
+    ['Latin beside Han is two words', '用AI写', 'AI', 1],
+    ['Latin beside Han is two words', '用AIs写', 'AI', 0],
+    ['an astral Han character is one code point', '字\u{20000}字', '\u{20000}', 1],
+    ['half of an astral character is nothing', '\u{20000}', '\ude00', 0],
+    ['Greek as the words it is', 'Ξαφνικά έγινε σκοτάδι', 'ΞΑΦΝΙΚΆ', 1],
+    ['Cyrillic as the words it is', 'Вдруг стало темно', 'вдруг', 1],
+    ['Cyrillic as the words it is', 'Вдругой', 'вдруг', 0],
+    ['Arabic as the words it is', 'فجأة حدث', 'فجأة', 1],
+    ['nothing for an empty text', '', 'x', 0],
+    ['nothing for an empty pattern', 'x', '', 0],
+  ])('matches %s: %j holds %j %i times', (_why, text, needle, count) => {
+    expect(countWholeWord(text, needle)).toBe(count);
   });
 
-  it('does not match inside a longer word', () => {
-    for (const text of ['suddenlyish', 'unsuddenly', 'suddenly_x', 'x1suddenly', 'suddenly2']) expect(countWholeWord(text, 'suddenly'), text).toBe(0);
-  });
-
-  it('has no pattern syntax: a regular expression is only its own characters', () => {
-    expect(countWholeWord('It was sudden. It was suddenly.', 'sudden(ly)?')).toBe(0);
-    expect(countWholeWord('The text sudden(ly)? appears.', 'sudden(ly)?')).toBe(1);
-    expect(countWholeWord('axb a.b', 'a.b')).toBe(1);
-    expect(countWholeWord('aab', 'a*b')).toBe(0);
-    expect(countWholeWord('x^y$z', '^y$')).toBe(1);
-  });
-
-  it('reads a phrase as a unit, and a phrase with punctuation at its edges', () => {
-    expect(countWholeWord('He said, all of a sudden, nothing.', 'all of a sudden')).toBe(1);
-    expect(countWholeWord('He said all of a suddenly.', 'all of a sudden')).toBe(0);
-    expect(countWholeWord('Wait... what?', '...')).toBe(1);
-  });
-
-  it('treats composed and decomposed forms as one, and folds case on the NFC form', () => {
-    const composed = 'café';
-    const decomposed = 'café';
-    expect(countWholeWord(`Un ${decomposed} noir`, composed)).toBe(1);
-    expect(countWholeWord(`Un ${composed} noir`, decomposed)).toBe(1);
-    expect(countWholeWord('L’ÉCOLE', 'école')).toBe(1);
-    expect(countWholeWord('ÉCOLE', 'école')).toBe(1);
-    expect(foldText('É')).toBe('é');
-  });
-
-  it('matches by code point in scripts written without spaces, where there is no boundary to look for', () => {
-    expect(countWholeWord('他突然说话了，突然。', '突然')).toBe(2);
-    expect(countWholeWord('彼は突然来た', '突然')).toBe(1);
-    expect(countWholeWord('ฉันกินข้าว', 'กิน')).toBe(1);
-    // Latin beside Han is two words.
-    expect(countWholeWord('用AI写', 'AI')).toBe(1);
-    expect(countWholeWord('用AIs写', 'AI')).toBe(0);
-    // An astral Han character is one code point, and half of it is nothing.
-    expect(countWholeWord('字\u{20000}字', '\u{20000}')).toBe(1);
-    expect(countWholeWord('\u{20000}', '\ude00')).toBe(0);
-  });
-
-  it('reads Greek, Cyrillic and Arabic as the words they are', () => {
-    expect(countWholeWord('Ξαφνικά έγινε σκοτάδι', 'ΞΑΦΝΙΚΆ')).toBe(1);
-    expect(countWholeWord('Вдруг стало темно', 'вдруг')).toBe(1);
-    expect(countWholeWord('Вдругой', 'вдруг')).toBe(0);
-    expect(countWholeWord('فجأة حدث', 'فجأة')).toBe(1);
-  });
-
-  it('finds nothing for an empty text or an empty pattern', () => {
-    expect(countWholeWord('', 'x')).toBe(0);
-    expect(countWholeWord('x', '')).toBe(0);
+  it('folds case on the NFC form', () => {
+    expect(foldText('E\u0301')).toBe('é');
   });
 
   it('stays fast on the worst text for a scan: a long run of near matches', () => {
