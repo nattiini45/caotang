@@ -14,6 +14,8 @@
  * there is. `leap` rules count years without that gap, so a rule such as "every 4th year" has no seam at the turn of the era.
  */
 
+import { isRecord } from './util.js';
+
 export const CALENDAR_VERSION = 1 as const;
 
 /** Every bound a definition keeps, so a calendar can be stored, drawn and read back at a known cost. */
@@ -167,8 +169,6 @@ class Collector {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
 function closedKeys(value: Record<string, unknown>, allowed: readonly string[], field: string, out: Collector): void {
   for (const key of Object.keys(value)) {
     if (!allowed.includes(key)) {
@@ -215,6 +215,26 @@ function listOf(source: Record<string, unknown>, key: string, max: number, out: 
     return undefined;
   }
   return value;
+}
+
+/** Visits each entry of a list field that is an object, checked for its closed keys; any other entry is reported as `shape`. */
+function eachObject(
+  list: readonly unknown[] | undefined,
+  key: string,
+  shape: string,
+  keys: readonly string[],
+  out: Collector,
+  visit: (raw: Record<string, unknown>, field: string, index: number) => void,
+): void {
+  for (const [index, raw] of (list ?? []).entries()) {
+    const field = `${key}[${index}]`;
+    if (!isRecord(raw)) {
+      out.add(field, 'wrong-type', `must be an object with ${shape}.`, { expected: 'an object' });
+      continue;
+    }
+    closedKeys(raw, keys, field, out);
+    visit(raw, field, index);
+  }
 }
 
 /**
@@ -315,59 +335,42 @@ export function normalizeCalendarDefinition(input: unknown): CalendarValidation 
   } else if (monthList.length === 0) {
     out.add('months', 'wrong-type', 'must hold at least one month.', { expected: 'a list' });
   }
-  for (const [index, raw] of (monthList ?? []).entries()) {
-    const field = `months[${index}]`;
-    if (!isRecord(raw)) {
-      out.add(field, 'wrong-type', 'must be an object with a name and a number of days.', { expected: 'an object' });
-      continue;
-    }
-    closedKeys(raw, ['name', 'days', 'leapDays'], field, out);
+  eachObject(monthList, 'months', 'a name and a number of days', ['name', 'days', 'leapDays'], out, (raw, field) => {
     const monthName = readName(raw['name'], `${field}.name`, CALENDAR_LIMITS.nameChars, out);
     const days = wholeNumber(raw['days'], `${field}.days`, 1, CALENDAR_LIMITS.entryDays, out);
     const leapDays = optionalWholeNumber(raw, 'leapDays', field, 0, CALENDAR_LIMITS.entryDays, out);
-    if (monthName === undefined || days === undefined) continue;
+    if (monthName === undefined || days === undefined) return;
     claim(monthName, `${field}.name`);
     months.push({ name: monthName, days, ...(leapDays === undefined || leapDays === 0 ? {} : { leapDays }) });
-  }
+  });
 
   const interList = listOf(input, 'intercalary', CALENDAR_LIMITS.intercalary, out);
   const intercalary: CalendarIntercalary[] = [];
-  for (const [index, raw] of (interList ?? []).entries()) {
-    const field = `intercalary[${index}]`;
-    if (!isRecord(raw)) {
-      out.add(field, 'wrong-type', 'must be an object with a name, a number of days and a position.', { expected: 'an object' });
-      continue;
-    }
-    closedKeys(raw, ['name', 'days', 'after', 'leapOnly'], field, out);
+  eachObject(interList, 'intercalary', 'a name, a number of days and a position', ['name', 'days', 'after', 'leapOnly'], out, (raw, field) => {
     const entryName = readName(raw['name'], `${field}.name`, CALENDAR_LIMITS.nameChars, out);
     const days = wholeNumber(raw['days'], `${field}.days`, 1, CALENDAR_LIMITS.entryDays, out);
     const after = wholeNumber(raw['after'], `${field}.after`, 0, Math.max(months.length, monthList?.length ?? 0), out);
     const leapOnly = trueOrFalse(raw, 'leapOnly', field, out);
-    if (entryName === undefined || days === undefined || after === undefined) continue;
+    if (entryName === undefined || days === undefined || after === undefined) return;
     // A many-day entry is written "Name 2", so its labels must not collide with another entry's name.
     if (days === 1) claim(entryName, `${field}.name`);
     else for (let day = 1; day <= days; day += 1) claim(`${entryName} ${day}`, `${field}.name`);
     intercalary.push({ name: entryName, days, after, ...(leapOnly === true ? { leapOnly } : {}) });
-  }
+  });
 
   const leapList = listOf(input, 'leap', CALENDAR_LIMITS.leapRules, out);
   const leap: CalendarLeapRule[] = [];
-  for (const [index, raw] of (leapList ?? []).entries()) {
-    const field = `leap[${index}]`;
-    if (!isRecord(raw)) {
-      out.add(field, 'wrong-type', 'must be an object with an "every" and a "rule".', { expected: 'an object' });
-      continue;
-    }
-    closedKeys(raw, ['every', 'offset', 'rule'], field, out);
+  eachObject(leapList, 'leap', 'an "every" and a "rule"', ['every', 'offset', 'rule'], out, (raw, field) => {
     const every = wholeNumber(raw['every'], `${field}.every`, 1, CALENDAR_LIMITS.everyYears, out);
     const offset = every === undefined ? undefined : optionalWholeNumber(raw, 'offset', field, 0, every - 1, out);
-    if (raw['rule'] !== 'include' && raw['rule'] !== 'exclude') {
+    const rule = raw['rule'];
+    if (rule !== 'include' && rule !== 'exclude') {
       out.add(`${field}.rule`, 'wrong-type', 'must be "include" or "exclude".', { expected: '"include" or "exclude"' });
-      continue;
+      return;
     }
-    if (every === undefined) continue;
-    leap.push({ every, ...(offset === undefined || offset === 0 ? {} : { offset }), rule: raw['rule'] });
-  }
+    if (every === undefined) return;
+    leap.push({ every, ...(offset === undefined || offset === 0 ? {} : { offset }), rule });
+  });
   if (leap.length > 0 && leapCycleYears(leap) === undefined) {
     out.add('leap', 'cycle-too-long', `repeats only after more than ${grouped(CALENDAR_LIMITS.cycleYears)} years; use rules that repeat sooner.`, { max: CALENDAR_LIMITS.cycleYears });
   }
@@ -408,13 +411,7 @@ export function normalizeCalendarDefinition(input: unknown): CalendarValidation 
   const eras: CalendarEra[] = [];
   const eraNames = new Set<string>();
   let previousStart: number | undefined;
-  for (const [index, raw] of (eraList ?? []).entries()) {
-    const field = `eras[${index}]`;
-    if (!isRecord(raw)) {
-      out.add(field, 'wrong-type', 'must be an object with a name.', { expected: 'an object' });
-      continue;
-    }
-    closedKeys(raw, ['name', 'startYear', 'reversed'], field, out);
+  eachObject(eraList, 'eras', 'a name', ['name', 'startYear', 'reversed'], out, (raw, field, index) => {
     const eraName = readName(raw['name'], `${field}.name`, CALENDAR_LIMITS.nameChars, out);
     if (eraName !== undefined) {
       const key = foldName(eraName);
@@ -443,9 +440,9 @@ export function normalizeCalendarDefinition(input: unknown): CalendarValidation 
     }
     if (reversed === true && index !== 0) out.add(`${field}.reversed`, 'era-reversed', 'is only for the first era, whose years count down toward the second.');
     if (reversed === true && index === 0 && (eraList?.length ?? 0) < 2) out.add(`${field}.reversed`, 'era-reversed', 'needs a second era to count down toward.');
-    if (eraName === undefined) continue;
+    if (eraName === undefined) return;
     eras.push({ name: eraName, ...(startYear === undefined ? {} : { startYear }), ...(reversed === true && index === 0 ? { reversed } : {}) });
-  }
+  });
 
   if (out.problems.length > 0 || id === undefined || name === undefined || yearZero === undefined || epoch === undefined || months.length !== (monthList?.length ?? 0)) {
     return { ok: false, problems: out.problems };

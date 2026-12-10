@@ -30,3 +30,6 @@ export interface CalendarLens {
 
 /** The most ticks a lens returns for one range. */
 export const MAX_TICKS = 400;
+
+/** Labels closer than this many pixels are thinned to the next level. */
+export const MIN_TICK_PX = 40;

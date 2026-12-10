@@ -7,16 +7,13 @@
  */
 
 import { foldName } from './calendar-definition.js';
-import { MAX_TICKS, type CalendarLens, type Tick } from './calendar.js';
+import { MAX_TICKS, MIN_TICK_PX, type CalendarLens, type Tick } from './calendar.js';
 import { createIntegerCodec } from './integer-text.js';
+import { floorMod } from './util.js';
 
 export const WEEK_DAYS = 7;
 export const MONTH_DAYS = 30;
 export const YEAR_DAYS = 365;
-
-const MINUS = '\u2212';
-/** Labels closer than this many pixels are thinned to the next level. */
-const MIN_TICK_PX = 40;
 
 export interface DayLensMessages {
   day(n: string): string;
@@ -49,17 +46,11 @@ export interface DayLensOptions {
 
 const LEVEL_STEPS = [1, WEEK_DAYS, MONTH_DAYS, YEAR_DAYS] as const;
 
-function floorMod(value: number, step: number): number {
-  return ((value % step) + step) % step;
-}
-
 export function createDayLens(options: DayLensOptions = {}): CalendarLens {
   const messages = options.messages ?? ENGLISH_DAY_LENS_MESSAGES;
   const numbers = new Intl.NumberFormat(options.locale ?? 'en', { useGrouping: true, maximumFractionDigits: 0 });
-  const signed = (n: number, grouped: boolean): string => {
-    const text = grouped ? numbers.format(Math.abs(n)) : String(Math.abs(n));
-    return n < 0 ? `${MINUS}${text}` : text;
-  };
+  const codec = createIntegerCodec(options.locale ?? 'en');
+  const signed = codec.format;
 
   const label = (day: number, form: 'short' | 'long'): string => messages.day(signed(day, form === 'long'));
 
@@ -114,7 +105,6 @@ export function createDayLens(options: DayLensOptions = {}): CalendarLens {
   };
 
   // The words around a day number come from the messages, so "Tag 4.380" reads back in German as "Day 4,380" does in English.
-  const codec = createIntegerCodec(options.locale ?? 'en');
   const marker = messages.day('\u0000').split('\u0000');
   const [prefix, suffix] = marker.length === 2 ? [marker[0] ?? '', marker[1] ?? ''] : ['', ''];
   const parse = (text: string): number | null => {

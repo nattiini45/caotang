@@ -13,12 +13,9 @@
 
 import { foldName, normalizeCalendarDefinition, type CalendarDefinition, type CalendarProblem, type CalendarValidation } from './calendar-definition.js';
 import { createCalendarCycle, type CalendarCycle, type CalendarDate } from './calendar-cycle.js';
-import { MAX_TICKS, type CalendarLens, type Tick } from './calendar.js';
+import { MAX_TICKS, MIN_TICK_PX, type CalendarLens, type Tick } from './calendar.js';
 import { createDayLens, ENGLISH_DAY_LENS_MESSAGES, type DayLensOptions } from './day-lens.js';
 import { createIntegerCodec } from './integer-text.js';
-
-/** Labels closer than this many pixels are thinned to the next level, as the day lens does. */
-const MIN_TICK_PX = 40;
 
 /** Tick levels of a calendar lens: 0 a day, 1 a month or a day outside the months, 2 a year, 3 an era. */
 const LEVEL_DAY = 0;

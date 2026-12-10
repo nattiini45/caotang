@@ -18,9 +18,9 @@ import {
   shownYear,
   type CalendarDefinition,
 } from './calendar-definition.js';
+import { floorMod } from './util.js';
 
 const floorDiv = (a: number, b: number): number => Math.floor(a / b);
-const floorMod = (a: number, b: number): number => ((a % b) + b) % b;
 
 /** One stretch of a year: a month or a run of intercalary days, with where it starts. */
 export interface YearSlot {

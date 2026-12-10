@@ -22,6 +22,7 @@ import {
   type TimelineModel,
   type Zoom,
 } from './model.js';
+import { pushTo } from './util.js';
 
 /** Runs of empty days at least this long collapse into a break (the `timeline.gap` threshold). */
 export const GAP_COMPRESSION_DAYS = GAP_THRESHOLD_DAYS;
@@ -76,11 +77,7 @@ export interface StoryAxisParts {
 export function buildStoryAxis(input: StoryAxisInput): StoryAxisParts {
   const { lens, labels } = input;
   const byPart = new Map<StoryPart, AxisScene[]>();
-  for (const scene of input.scenes) {
-    const list = byPart.get(scene.part);
-    if (list === undefined) byPart.set(scene.part, [scene]);
-    else list.push(scene);
-  }
+  for (const scene of input.scenes) pushTo(byPart, scene.part, scene);
 
   const segments: AxisSegment[] = [];
   const breaks: AxisBreak[] = [];
