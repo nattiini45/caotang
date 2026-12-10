@@ -3,13 +3,8 @@
  * (§6.5): when each is due, what the writer's answer keeps and for how long, the words, and that a sweep that cannot be checked never
  * holds a backup back. The suite runs in Node, so the notices' rules are read as functions and the dialog from its markup.
  */
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AppDb } from '../src/app/app-db.js';
 import {
   BUNDLE_REMINDER_FIRST_BYTES,
   BUNDLE_REMINDER_PERIOD_MS,
@@ -29,8 +24,10 @@ import {
   writePictureNotices,
   type EvictionFacts,
 } from '../src/app/picture-notices.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { ExportSweepOffer, sweepBeforeExport, sweepOfferBeforeExport } from '../src/media/PictureStorage.js';
+import { renderMarkup as markup, words as visibleWords } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
+import { memoryDb } from './support/session.js';
 
 const MIB = 1024 * 1024;
 const DAY = 24 * 60 * 60 * 1000;
@@ -38,31 +35,13 @@ const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const IOS_CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.0.0 Mobile/15E148 Safari/604.1';
 
-beforeEach(() => {
-  activateEnglish();
-  resetHeldPictureNotices();
-});
+setupEnglish();
+beforeEach(() => resetHeldPictureNotices());
 
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
-
-const words = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const words = (html: string): string => visibleWords(html, { keepIsolates: true });
 
 function facts(extra: Partial<EvictionFacts> = {}): EvictionFacts {
   return { persisted: false, folderAttached: false, pictureCount: 3, pictureBytes: 20 * MIB, ...extra };
-}
-
-function memoryDb(): AppDb & { readonly rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    get: async <T,>(key: string) => rows.get(key) as T | undefined,
-    put: async (key, value) => void rows.set(key, value),
-    list: async () => [],
-    delete: async (key) => void rows.delete(key),
-    close: () => undefined,
-  };
 }
 
 describe('the picture-aware eviction banner', () => {

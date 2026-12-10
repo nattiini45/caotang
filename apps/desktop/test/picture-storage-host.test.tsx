@@ -4,10 +4,7 @@
  * reaches every place a picture is held. A root that cannot be read refuses the sweep; none counts as empty.
  */
 import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createUndoStore } from '@caotang/bus';
 import {
@@ -18,7 +15,6 @@ import {
   createEmptyManifest,
   createProjectState,
   idsRetentionRoot,
-  openRuntimeStore,
   pictureStorageReport,
   refusingRetentionRoot,
   writeBodySnapshot,
@@ -31,20 +27,19 @@ import { ProjectAssets } from '../src/app/project-assets.js';
 import { pendingKey } from '../src/app/pending-journal.js';
 import type { UnsentStorage } from '../src/app/unsent-copy.js';
 import { PictureStorageMeter } from '../src/components/PictureStorageMeter.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup, words as visibleWords } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
+import { memoryStore } from './support/session.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 const MIB = 1024 * 1024;
 const PROJECT = 'p_STORAGEHOST';
 const id = (word: string): string => `a_${word.padEnd(10, '0').slice(0, 10)}`;
 
-beforeEach(() => activateEnglish());
+setupEnglish();
 
 function words(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>)
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/[\u2066-\u2069]/g, '')
-    .replace(/\s+/g, ' ');
+  return visibleWords(renderMarkup(node));
 }
 
 function stateWithBytes(sizes: readonly number[]): ProjectState {
@@ -126,7 +121,7 @@ function historyDb(journals: Record<string, { docId: string; journal: unknown }>
 async function parts(overrides: Partial<HostRetentionParts> = {}): Promise<HostRetentionParts> {
   return {
     projectId: PROJECT,
-    store: await openRuntimeStore(new MemoryIndexedDb() as unknown as IDBFactory),
+    store: await memoryStore(),
     undo: () => createUndoStore(),
     ledger: new UndoRetentionLedger(),
     storage: memoryStorage({}),

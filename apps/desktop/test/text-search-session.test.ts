@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryIndexedDb, openRuntimeStore } from '@caotang/store';
-import { ProjectSession } from '../src/app/session.js';
 import { project } from '../../../e2e/unit/fixtures.js';
+import { openSession } from './support/session.js';
 
 class PendingWorker {
   static instances: PendingWorker[] = [];
@@ -22,9 +21,7 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('closes an active search worker and settles its pending call with the project', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const state = project();
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const { session, store } = await openSession(project());
   try {
     const harness = await session.harnessReady();
     const result = harness.callAsync({ callId: 'search', name: 'text.search', params: { query: 'ferry' } }, { turnId: 'search' });
@@ -36,9 +33,7 @@ it('closes an active search worker and settles its pending call with the project
 });
 
 it('disposes a harness that arrives after the project already closed', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const state = project();
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const { session, store } = await openSession(project());
   try {
     await session.close();
     const harness = await session.harnessReady();
