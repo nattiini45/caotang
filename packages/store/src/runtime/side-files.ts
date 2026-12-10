@@ -17,7 +17,7 @@ import {
   type SessionRow,
   type SnapshotRow,
 } from './schema.js';
-import { guarded, readProjectRow, transact, updateProjectRow } from './transact.js';
+import { addNew, getAllByIndex, readByIndex, readProjectRow, transact, updateProjectRow } from './transact.js';
 import { agentFilesRowOf, flattenFiles } from './project-state.js';
 
 /** The project row without `fields`, so a set written empty leaves no key behind. */
@@ -80,11 +80,9 @@ export async function appendSession(
   // `async` so a refused record rejects rather than throwing out of the call, like every other store failure.
   assertSessionRecord(request.record, 'appendSession');
   return transact<void>(store.db, [SESSION_STORE], 'readwrite', (tx, done, fail) => {
-    const sessions = tx.objectStore(SESSION_STORE);
-    const existing = sessions.index(SESSION_PROJECT_INDEX).getAll(request.projectId);
-    existing.onsuccess = guarded(fail, () => {
+    getAllByIndex<SessionRow>(tx, SESSION_STORE, SESSION_PROJECT_INDEX, request.projectId, fail, (rows, sessions) => {
       // Highest index plus one, not the row count: a log with a gap must not have its later lines overwritten.
-      const next = (existing.result as SessionRow[]).reduce((max, row) => (row.index > max ? row.index : max), -1) + 1;
+      const next = rows.reduce((max, row) => (row.index > max ? row.index : max), -1) + 1;
       sessions.add({ projectId: request.projectId, index: next, record: request.record } satisfies SessionRow);
       done();
     });
@@ -92,11 +90,8 @@ export async function appendSession(
 }
 
 /** Every session line of a project, in the order they were appended: the primary key is `[projectId, index]`. */
-export function readSessions(store: RuntimeStore, projectId: string): Promise<SessionRecord[]> {
-  return transact<SessionRecord[]>(store.db, [SESSION_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(SESSION_STORE).index(SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as SessionRow[]).map((row) => row.record)));
-  });
+export async function readSessions(store: RuntimeStore, projectId: string): Promise<SessionRecord[]> {
+  return (await readByIndex<SessionRow>(store, SESSION_STORE, SESSION_PROJECT_INDEX, projectId)).map((row) => row.record);
 }
 
 /**
@@ -108,24 +103,11 @@ export async function writeBodySnapshot(
   store: RuntimeStore,
   snapshot: Omit<SnapshotRow, 'projectId'> & { projectId: string },
 ): Promise<void> {
-  return transact<void>(store.db, [SNAPSHOT_STORE], 'readwrite', (tx, done, fail) => {
-    const snapshots = tx.objectStore(SNAPSHOT_STORE);
-    const existing = snapshots.get([snapshot.projectId, snapshot.docId, snapshot.revision]);
-    existing.onsuccess = guarded(fail, () => {
-      if (existing.result !== undefined) {
-        fail(new SnapshotExistsError(snapshot.projectId, snapshot.docId, snapshot.revision));
-        return;
-      }
-      snapshots.add(snapshot satisfies SnapshotRow);
-      done();
-    });
-  });
+  return addNew(store, SNAPSHOT_STORE, [snapshot.projectId, snapshot.docId, snapshot.revision], snapshot satisfies SnapshotRow,
+    () => new SnapshotExistsError(snapshot.projectId, snapshot.docId, snapshot.revision));
 }
 
 /** Every snapshot of one project, in primary-key order: grouped by document and ascending by revision within it. */
 export function readBodySnapshots(store: RuntimeStore, projectId: string): Promise<SnapshotRow[]> {
-  return transact<SnapshotRow[]>(store.db, [SNAPSHOT_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(SNAPSHOT_STORE).index(SNAPSHOT_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done(request.result as SnapshotRow[]));
-  });
+  return readByIndex<SnapshotRow>(store, SNAPSHOT_STORE, SNAPSHOT_PROJECT_INDEX, projectId);
 }

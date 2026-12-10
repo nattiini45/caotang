@@ -15,7 +15,7 @@
 import { canMove, type Machine, type MachineTable } from '@caotang/machine';
 import { isRecord } from '@caotang/ids';
 import { AGENT_SESSION_STORE, GOAL_RUN_PROJECT_INDEX, GOAL_RUN_STORE, RUN_STORE, type RuntimeStore } from './schema.js';
-import { deleteByIndex, getOrFail, guarded, transact } from './transact.js';
+import { addNew, deleteByIndex, getAllByIndex, getOrFail, readByIndex, readByKey, transact } from './transact.js';
 import { goalVerifierDataReadable, hasGoalVerifierData } from './goal-verifier-data.js';
 
 /** One goal's record. `schema` is the record's own version: a row this build does not know is not offered for recovery. */
@@ -131,17 +131,12 @@ export function goalRowReadable(row: unknown): row is GoalRunRow {
 
 /** Every goal of a project, oldest first. A row this build cannot read is still returned, so the writer can discard it. */
 export function readGoalRuns(store: RuntimeStore, projectId: string): Promise<GoalRunRow[]> {
-  return transact<GoalRunRow[]>(store.db, [GOAL_RUN_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(GOAL_RUN_STORE).index(GOAL_RUN_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as GoalRunRow[]).sort((a, b) => a.createdAt - b.createdAt || (a.goalId < b.goalId ? -1 : a.goalId > b.goalId ? 1 : 0))));
-  });
+  return readByIndex<GoalRunRow>(store, GOAL_RUN_STORE, GOAL_RUN_PROJECT_INDEX, projectId,
+    (a, b) => a.createdAt - b.createdAt || (a.goalId < b.goalId ? -1 : a.goalId > b.goalId ? 1 : 0));
 }
 
 export function readGoalRun(store: RuntimeStore, goalId: string): Promise<GoalRunRow | undefined> {
-  return transact<GoalRunRow | undefined>(store.db, [GOAL_RUN_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(GOAL_RUN_STORE).get(goalId);
-    request.onsuccess = guarded(fail, () => done(request.result as GoalRunRow | undefined));
-  });
+  return readByKey<GoalRunRow>(store, GOAL_RUN_STORE, goalId);
 }
 
 /** The goals of a project that have not settled, oldest first: what a reopen has to account for. */
@@ -166,18 +161,7 @@ export function createGoalRun(
     schema: hasGoalVerifierData(run.checkpoint) ? 2 : 1, goalId: run.goalId, projectId: run.projectId, sessionId: run.sessionId, status: 'running',
     createdAt: run.at, updatedAt: run.at, checkpoint: run.checkpoint, iterationRunIds: [],
   };
-  return transact<void>(store.db, [GOAL_RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const goals = tx.objectStore(GOAL_RUN_STORE);
-    const existing = goals.get(run.goalId);
-    existing.onsuccess = guarded(fail, () => {
-      if (existing.result !== undefined) {
-        fail(new Error(`goal "${run.goalId}" already has a record`));
-        return;
-      }
-      goals.add(row);
-      done();
-    });
-  });
+  return addNew(store, GOAL_RUN_STORE, run.goalId, row, () => new Error(`goal "${run.goalId}" already has a record`));
 }
 
 /**
@@ -225,10 +209,8 @@ export function recordGoalIteration(store: RuntimeStore, goalId: string, runId: 
 /** Marks a project's running goals interrupted: the tab that held them is gone. Answers how many changed. */
 export function markGoalsInterrupted(store: RuntimeStore, projectId: string, at: number = Date.now()): Promise<number> {
   return transact<number>(store.db, [GOAL_RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const goals = tx.objectStore(GOAL_RUN_STORE);
-    const request = goals.index(GOAL_RUN_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
-      const running = (request.result as GoalRunRow[]).filter((row) => goalMoves(row.status, 'interrupt'));
+    getAllByIndex<GoalRunRow>(tx, GOAL_RUN_STORE, GOAL_RUN_PROJECT_INDEX, projectId, fail, (rows, goals) => {
+      const running = rows.filter((row) => goalMoves(row.status, 'interrupt'));
       for (const row of running) goals.put({ ...row, status: 'interrupted', updatedAt: at } satisfies GoalRunRow);
       done(running.length);
     });
@@ -271,10 +253,8 @@ export const DEFAULT_GOAL_RETENTION: GoalRetention = Object.freeze({ days: 30, c
 export function pruneGoalRuns(store: RuntimeStore, projectId: string, now: number = Date.now(), keep: GoalRetention = DEFAULT_GOAL_RETENTION): Promise<number> {
   const cutoff = now - keep.days * 86_400_000;
   return transact<number>(store.db, [GOAL_RUN_STORE, AGENT_SESSION_STORE], 'readwrite', (tx, done, fail) => {
-    const goals = tx.objectStore(GOAL_RUN_STORE);
-    const request = goals.index(GOAL_RUN_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
-      const settled = (request.result as GoalRunRow[]).filter((row) => row.status === 'settled').sort((a, b) => b.updatedAt - a.updatedAt);
+    getAllByIndex<GoalRunRow>(tx, GOAL_RUN_STORE, GOAL_RUN_PROJECT_INDEX, projectId, fail, (rows, goals) => {
+      const settled = rows.filter((row) => row.status === 'settled').sort((a, b) => b.updatedAt - a.updatedAt);
       const evict = settled.filter((row, index) => index >= keep.count || row.updatedAt < cutoff);
       for (const row of evict) goals.delete(row.goalId);
       done(evict.length);

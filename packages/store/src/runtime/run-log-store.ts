@@ -20,7 +20,7 @@
 import { canMove, type Machine, type MachineTable } from '@caotang/machine';
 
 import { AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_PROJECT_INDEX, RUN_STORE, type RuntimeStore } from './schema.js';
-import { guarded, transact } from './transact.js';
+import { addNew, getAllByIndex, getOrFail, guarded, readByIndex, readByKey, transact } from './transact.js';
 import { deleteRunRecords, type AgentSessionRow } from './agent-sessions.js';
 
 /** Where a run stands. `interrupted` is a run a reload, a crash or a closed tab left unfinished; only the writer resumes or discards it. */
@@ -126,18 +126,7 @@ export class RunExistsError extends Error {
 
 /** Starts a run's record. One transaction; a run id already taken is refused by name. */
 export function createRun(store: RuntimeStore, run: RunRow): Promise<void> {
-  return transact<void>(store.db, [RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE);
-    const existing = runs.get(run.runId);
-    existing.onsuccess = guarded(fail, () => {
-      if (existing.result !== undefined) {
-        fail(new RunExistsError(run.runId));
-        return;
-      }
-      runs.add(run);
-      done();
-    });
-  });
+  return addNew(store, RUN_STORE, run.runId, run, () => new RunExistsError(run.runId));
 }
 
 /**
@@ -146,16 +135,9 @@ export function createRun(store: RuntimeStore, run: RunRow): Promise<void> {
  */
 export function appendRunEvents(store: RuntimeStore, runId: string, events: readonly RunEventInput[], patch: RunPatch = {}): Promise<void> {
   return transact<void>(store.db, [RUN_STORE, RUN_EVENT_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE);
-    const rows = tx.objectStore(RUN_EVENT_STORE);
-    const found = runs.get(runId);
-    found.onsuccess = guarded(fail, () => {
-      const run = found.result as RunRow | undefined;
-      if (run === undefined) {
-        fail(new RunNotFoundError(runId));
-        return;
-      }
+    getOrFail<RunRow>(tx, RUN_STORE, runId, fail, () => new RunNotFoundError(runId), (run, runs) => {
       if (patch.status !== undefined) assertRunStatusTransition(runId, run.status, patch.status);
+      const rows = tx.objectStore(RUN_EVENT_STORE);
       for (const event of events) rows.add({ ...event, runId } satisfies RunEventRow);
       if (events.length > 0 || Object.keys(patch).length > 0) runs.put({ ...run, ...patch } satisfies RunRow);
       done();
@@ -170,18 +152,12 @@ export function updateRun(store: RuntimeStore, runId: string, patch: RunPatch): 
 
 /** One run's record, or `undefined`. */
 export function readRun(store: RuntimeStore, runId: string): Promise<RunRow | undefined> {
-  return transact<RunRow | undefined>(store.db, [RUN_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(RUN_STORE).get(runId);
-    request.onsuccess = guarded(fail, () => done(request.result as RunRow | undefined));
-  });
+  return readByKey<RunRow>(store, RUN_STORE, runId);
 }
 
 /** Every run of a project, oldest first. */
 export function readRuns(store: RuntimeStore, projectId: string): Promise<RunRow[]> {
-  return transact<RunRow[]>(store.db, [RUN_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(RUN_STORE).index(RUN_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as RunRow[]).sort(byCreated)));
-  });
+  return readByIndex<RunRow>(store, RUN_STORE, RUN_PROJECT_INDEX, projectId, (a, b) => a.createdAt - b.createdAt);
 }
 
 /** The runs of a project that have not settled, oldest first. */
@@ -191,10 +167,7 @@ export async function readOpenRuns(store: RuntimeStore, projectId: string): Prom
 
 /** One run's events in the order they were appended. */
 export function readRunEvents(store: RuntimeStore, runId: string): Promise<RunEventRow[]> {
-  return transact<RunEventRow[]>(store.db, [RUN_EVENT_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(RUN_EVENT_STORE).index(RUN_EVENT_RUN_INDEX).getAll(runId);
-    request.onsuccess = guarded(fail, () => done((request.result as RunEventRow[]).sort((a, b) => a.seq - b.seq)));
-  });
+  return readByIndex<RunEventRow>(store, RUN_EVENT_STORE, RUN_EVENT_RUN_INDEX, runId, (a, b) => a.seq - b.seq);
 }
 
 /**
@@ -203,11 +176,9 @@ export function readRunEvents(store: RuntimeStore, runId: string): Promise<RunEv
  */
 export function markRunsInterrupted(store: RuntimeStore, projectId: string, now: number = Date.now()): Promise<number> {
   return transact<number>(store.db, [RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE);
-    const request = runs.index(RUN_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
+    getAllByIndex<RunRow>(tx, RUN_STORE, RUN_PROJECT_INDEX, projectId, fail, (rows, runs) => {
       let marked = 0;
-      for (const run of request.result as RunRow[]) {
+      for (const run of rows) {
         if (!LIVE_RUN_STATUSES.includes(run.status)) continue;
         runs.put({ ...run, status: 'interrupted', updatedAt: now } satisfies RunRow);
         marked += 1;
@@ -249,13 +220,11 @@ const DAY_MS = 86_400_000;
  */
 export function pruneRuns(store: RuntimeStore, projectId: string, now: number = Date.now(), keep: RunRetention = DEFAULT_RUN_RETENTION): Promise<number> {
   return transact<number>(store.db, [RUN_STORE, RUN_EVENT_STORE, AGENT_SESSION_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE).index(RUN_PROJECT_INDEX).getAll(projectId);
-    runs.onsuccess = guarded(fail, () => {
-      const sessions = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-      sessions.onsuccess = guarded(fail, () => {
-        const referenced = new Set((sessions.result as AgentSessionRow[]).flatMap((row) => row.turns.map((ref) => ref.runId)));
+    getAllByIndex<RunRow>(tx, RUN_STORE, RUN_PROJECT_INDEX, projectId, fail, (runs) => {
+      getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, fail, (sessions) => {
+        const referenced = new Set(sessions.flatMap((row) => row.turns.map((ref) => ref.runId)));
         const cutoff = now - keep.days * DAY_MS;
-        const settled = (runs.result as RunRow[]).filter((run) => !OPEN_RUN_STATUSES.includes(run.status) && !referenced.has(run.runId))
+        const settled = runs.filter((run) => !OPEN_RUN_STATUSES.includes(run.status) && !referenced.has(run.runId))
           .sort((a, b) => b.createdAt - a.createdAt);
         const evict = settled.filter((run, index) => index >= keep.count || run.updatedAt < cutoff);
         for (const run of evict) deleteRunRecords(tx, run.runId, fail);
@@ -263,10 +232,6 @@ export function pruneRuns(store: RuntimeStore, projectId: string, now: number = 
       });
     });
   });
-}
-
-function byCreated(a: RunRow, b: RunRow): number {
-  return a.createdAt - b.createdAt;
 }
 
 /** The run log as the harness's `RunLogPort` takes it: the functions above over one runtime store, with retention's clock. */

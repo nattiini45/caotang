@@ -227,6 +227,51 @@ export function deleteByIndex(
   });
 }
 
+/** Hands every row `indexName` holds for `value` to `found`, with its store, inside the caller's transaction. */
+export function getAllByIndex<R>(
+  tx: IDBTransaction,
+  storeName: string,
+  indexName: string,
+  value: IDBValidKey,
+  fail: (error: unknown) => void,
+  found: (rows: R[], store: IDBObjectStore) => void,
+): void {
+  const store = tx.objectStore(storeName);
+  const request = store.index(indexName).getAll(value);
+  request.onsuccess = guarded(fail, () => found(request.result as R[], store));
+}
+
+/** Every row `indexName` holds for `value`, sorted by `order` when given, in a readonly transaction of its own. */
+export function readByIndex<R>(store: RuntimeStore, storeName: string, indexName: string, value: IDBValidKey, order?: (a: R, b: R) => number): Promise<R[]> {
+  return transact<R[]>(store.db, [storeName], 'readonly', (tx, done, fail) => {
+    getAllByIndex<R>(tx, storeName, indexName, value, fail, (rows) => done(order === undefined ? rows : rows.sort(order)));
+  });
+}
+
+/** Adds `row` under `key` in one transaction; a key already taken is refused with `taken()`, not the bare `ConstraintError`. */
+export function addNew(store: RuntimeStore, storeName: string, key: IDBValidKey, row: unknown, taken: () => Error): Promise<void> {
+  return transact<void>(store.db, [storeName], 'readwrite', (tx, done, fail) => {
+    const rows = tx.objectStore(storeName);
+    const existing = rows.get(key);
+    existing.onsuccess = guarded(fail, () => {
+      if (existing.result !== undefined) {
+        fail(taken());
+        return;
+      }
+      rows.add(row);
+      done();
+    });
+  });
+}
+
+/** One row by key, or `undefined`, in a readonly transaction of its own. */
+export function readByKey<R>(store: RuntimeStore, storeName: string, key: IDBValidKey): Promise<R | undefined> {
+  return transact<R | undefined>(store.db, [storeName], 'readonly', (tx, done, fail) => {
+    const request = tx.objectStore(storeName).get(key);
+    request.onsuccess = guarded(fail, () => done(request.result as R | undefined));
+  });
+}
+
 /** One project row, read in its own transaction and handed to `pick`; a project not in the store is {@link ProjectNotFoundError}. */
 export function readProjectRow<T>(store: RuntimeStore, projectId: string, pick: (row: ProjectRow) => T): Promise<T> {
   return transact<T>(store.db, [PROJECT_STORE], 'readonly', (tx, done, fail) => {

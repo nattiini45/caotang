@@ -3,7 +3,7 @@ import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, PROJECT_STORE, ProjectNotFoundError,
   RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, type RuntimeStore,
 } from './schema.js';
-import { deleteByIndex, guarded, transact } from './transact.js';
+import { deleteByIndex, getAllByIndex, guarded, readByIndex, transact } from './transact.js';
 
 /** The reserved key of the no-project home conversation. It has no project row; its rows are history only. */
 export const HOME_AGENT_SESSION_PROJECT_ID = 'p_home';
@@ -70,10 +70,7 @@ function byUpdated(a: AgentSessionRow, b: AgentSessionRow): number {
 }
 
 export function readAgentSessions(store: RuntimeStore, projectId: string): Promise<AgentSessionRow[]> {
-  return transact<AgentSessionRow[]>(store.db, [AGENT_SESSION_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as AgentSessionRow[]).sort(byUpdated)));
-  });
+  return readByIndex<AgentSessionRow>(store, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, byUpdated);
 }
 
 function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runId: string; presentation: unknown }): Promise<void> {
@@ -89,11 +86,9 @@ function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runI
       const ids = [...new Set(row.turns.map((ref) => ref.runId))];
       let left = ids.length;
       const write = (): void => {
-        const sessions = tx.objectStore(AGENT_SESSION_STORE);
-        const request = sessions.index(AGENT_SESSION_PROJECT_INDEX).getAll(row.projectId);
-        request.onsuccess = guarded(fail, () => {
+        getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, row.projectId, fail, (rows, sessions) => {
           if (row.active) {
-            for (const prior of request.result as AgentSessionRow[]) {
+            for (const prior of rows) {
               if (prior.active && prior.sessionId !== row.sessionId) sessions.put({ ...prior, active: false } satisfies AgentSessionRow);
             }
           }
@@ -125,11 +120,9 @@ export function settleAgentSessionTurn(store: RuntimeStore, row: AgentSessionRow
   return persistSession(store, row, { runId, presentation });
 }
 
-export function agentSessionReferences(store: RuntimeStore, projectId: string, runId: string): Promise<number> {
-  return transact<number>(store.db, [AGENT_SESSION_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as AgentSessionRow[]).filter((row) => row.turns.some((ref) => ref.runId === runId)).length));
-  });
+export async function agentSessionReferences(store: RuntimeStore, projectId: string, runId: string): Promise<number> {
+  const rows = await readByIndex<AgentSessionRow>(store, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId);
+  return rows.filter((row) => row.turns.some((ref) => ref.runId === runId)).length;
 }
 
 export function deleteRunRecords(tx: IDBTransaction, runId: string, fail: (error: unknown) => void): void {
@@ -155,9 +148,7 @@ function removeSessions(tx: IDBTransaction, projectId: string, rows: readonly Ag
 
 export function removeAgentSession(store: RuntimeStore, projectId: string, sessionId: string): Promise<void> {
   return transact<void>(store.db, [AGENT_SESSION_STORE, RUN_STORE, RUN_EVENT_STORE], 'readwrite', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
-      const rows = request.result as AgentSessionRow[];
+    getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, fail, (rows) => {
       removeSessions(tx, projectId, rows, rows.filter((row) => row.sessionId === sessionId), fail);
       done();
     });
@@ -173,9 +164,7 @@ export function planAgentSessionEviction(rows: readonly AgentSessionRow[], now: 
 
 export function pruneAgentSessions(store: RuntimeStore, projectId: string, now: number, keep: AgentSessionRetention = DEFAULT_AGENT_SESSION_RETENTION): Promise<number> {
   return transact<number>(store.db, [AGENT_SESSION_STORE, RUN_STORE, RUN_EVENT_STORE], 'readwrite', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
-      const rows = request.result as AgentSessionRow[];
+    getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, fail, (rows) => {
       const removed = planAgentSessionEviction(rows, now, keep);
       removeSessions(tx, projectId, rows, removed, fail);
       done(removed.length);
