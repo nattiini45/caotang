@@ -77,6 +77,11 @@ function sessionOver(state: ProjectState): ProjectSession {
   } as unknown as ProjectSession;
 }
 
+/** The saved filter and goal an older build kept in the app database, before they moved into the manifest. */
+const STORED_AT = '2026-09-13T10:00:00.000Z';
+const STORED_FILTER = { id: 'q_ABCDEFGHJK', name: 'Lamp scenes', criteria: { text: 'lamp' }, createdAt: STORED_AT, updatedAt: STORED_AT };
+const STORED_GOAL = { id: 'g_ABCDEFGHJK', nodeId: IDS.chapterOne, metric: 'words', comparator: 'at-least', target: 1000, createdAt: STORED_AT, updatedAt: STORED_AT };
+
 test.describe('the filter bar draft (binder-filters §2, §5)', () => {
   test('an empty draft is the reset state and names no criterion', () => {
     expect(criteriaOf(EMPTY_DRAFT)).toEqual({});
@@ -174,22 +179,7 @@ test.describe('the furniture store (binder-filters §5, goals-progress §4)', ()
   test('the one-time move takes the app database copy into the manifest, marks it moved, and never copies it twice', async () => {
     const session = sessionOver(project());
     const db = memoryDb();
-    db.rows.set(furnitureKey(PROJECT_ID), {
-      filters: [
-        { id: 'q_ABCDEFGHJK', name: 'Lamp scenes', criteria: { text: 'lamp' }, createdAt: '2026-09-13T10:00:00.000Z', updatedAt: '2026-09-13T10:00:00.000Z' },
-      ],
-      goals: [
-        {
-          id: 'g_ABCDEFGHJK',
-          nodeId: IDS.chapterOne,
-          metric: 'words',
-          comparator: 'at-least',
-          target: 1000,
-          createdAt: '2026-09-13T10:00:00.000Z',
-          updatedAt: '2026-09-13T10:00:00.000Z',
-        },
-      ],
-    });
+    db.rows.set(furnitureKey(PROJECT_ID), { filters: [STORED_FILTER], goals: [STORED_GOAL] });
     const first = new FurnitureStore(session, db);
     await first.load();
     expect(session.state.manifest.filters?.map((filter) => filter.id)).toEqual(['q_ABCDEFGHJK']);
@@ -210,22 +200,7 @@ test.describe('the furniture store (binder-filters §5, goals-progress §4)', ()
   test('the one-time move leaves no undo group, so an undo of a later change takes back only that change and keeps the moved entries', async () => {
     const session = sessionOver(project());
     const db = memoryDb();
-    db.rows.set(furnitureKey(PROJECT_ID), {
-      filters: [
-        { id: 'q_ABCDEFGHJK', name: 'Lamp scenes', criteria: { text: 'lamp' }, createdAt: '2026-09-13T10:00:00.000Z', updatedAt: '2026-09-13T10:00:00.000Z' },
-      ],
-      goals: [
-        {
-          id: 'g_ABCDEFGHJK',
-          nodeId: IDS.chapterOne,
-          metric: 'words',
-          comparator: 'at-least',
-          target: 1000,
-          createdAt: '2026-09-13T10:00:00.000Z',
-          updatedAt: '2026-09-13T10:00:00.000Z',
-        },
-      ],
-    });
+    db.rows.set(furnitureKey(PROJECT_ID), { filters: [STORED_FILTER], goals: [STORED_GOAL] });
     await new FurnitureStore(session, db).load();
     expect(session.state.manifest.filters?.map((filter) => filter.id)).toEqual(['q_ABCDEFGHJK']);
     // The move's saves registered nothing an undo could reach: the undo stack is empty after the move.
@@ -244,11 +219,7 @@ test.describe('the furniture store (binder-filters §5, goals-progress §4)', ()
   test('a move the project has not saved is not marked, and the stored copy keeps its lists as they were', async () => {
     const session = sessionOver(project());
     const db = memoryDb();
-    const copy = {
-      filters: [
-        { id: 'q_ABCDEFGHJK', name: 'Lamp scenes', criteria: { text: 'lamp' }, createdAt: '2026-09-13T10:00:00.000Z', updatedAt: '2026-09-13T10:00:00.000Z' },
-      ],
-    };
+    const copy = { filters: [STORED_FILTER] };
     db.rows.set(furnitureKey(PROJECT_ID), copy);
     // The project's save fails after the entries are dispatched: they are in the manifest, but nothing says they are on disk.
     session.saveState = () => 'failed';
