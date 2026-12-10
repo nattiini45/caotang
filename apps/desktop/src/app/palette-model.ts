@@ -197,19 +197,15 @@ export function paletteResults(query: string, sources: PaletteSources): PaletteR
   const groups = trimmed === '' ? emptyGroups(sources) : matchedGroups(trimmed, sources);
   const nonEmpty = groups.filter((group) => group.items.length > 0);
   if (trimmed !== '' && nonEmpty.length === 0) {
-    const ask: PaletteGroup = {
-      id: 'ask',
-      label: paletteGroupLabel('ask'),
-      items: [
-        {
-          id: 'ask',
-          label: t`Ask the agent: “${{ text: trimmed }}”`,
-          detail: t`Opens the agent with this in the Intent box. Nothing is sent until you send it.`,
-          icon: 'agent',
-          target: { kind: 'ask', text: trimmed },
-        },
-      ],
-    };
+    const ask = group('ask', [
+      {
+        id: 'ask',
+        label: t`Ask the agent: “${{ text: trimmed }}”`,
+        detail: t`Opens the agent with this in the Intent box. Nothing is sent until you send it.`,
+        icon: 'agent',
+        target: { kind: 'ask', text: trimmed },
+      },
+    ]);
     return { query, groups: [ask], items: ask.items, noMatch: true };
   }
   return { query, groups: nonEmpty, items: nonEmpty.flatMap((group) => group.items), noMatch: false };
@@ -248,11 +244,15 @@ export function stepActive(results: PaletteResults, active: number, key: string)
 
 function emptyGroups(sources: PaletteSources): PaletteGroup[] {
   return [
-    { id: 'recent', label: paletteGroupLabel('recent'), items: recentScenes(sources).map((node) => nodeItem(sources.state, node)) },
-    { id: 'places', label: paletteGroupLabel('places'), items: viewItems().map(({ item }) => item) },
-    { id: 'new', label: paletteGroupLabel('new'), items: newItems(sources.newOrder).map(({ item }) => item) },
-    { id: 'commands', label: paletteGroupLabel('commands'), items: sources.actions.map(actionItem) },
+    group('recent', recentScenes(sources).map((node) => nodeItem(sources.state, node))),
+    group('places', viewItems().map(({ item }) => item)),
+    group('new', newItems(sources.newOrder).map(({ item }) => item)),
+    group('commands', sources.actions.map(actionItem)),
   ];
+}
+
+function group(id: PaletteGroupId, items: readonly PaletteItem[]): PaletteGroup {
+  return { id, label: paletteGroupLabel(id), items };
 }
 
 /**
@@ -277,13 +277,13 @@ export function recentScenes(sources: PaletteSources): TreeNode[] {
 
 function matchedGroups(query: string, sources: PaletteSources): PaletteGroup[] {
   return [
-    { id: 'scenes', label: paletteGroupLabel('scenes'), items: matchScenes(query, sources.state) },
-    { id: 'new', label: paletteGroupLabel('new'), items: rank(query, newItems(sources.newOrder)) },
-    { id: 'codex', label: paletteGroupLabel('codex'), items: matchCodex(query, sources.state) },
-    { id: 'commands', label: paletteGroupLabel('commands'), items: rank(query, commandItems(sources.actions)) },
-    { id: 'places', label: paletteGroupLabel('places'), items: rank(query, placeItems()) },
-    { id: 'windows', label: paletteGroupLabel('windows'), items: rank(query, windowItems(sources.windows ?? [])) },
-    { id: 'settings', label: paletteGroupLabel('settings'), items: rank(query, settingsItems()) },
+    group('scenes', matchScenes(query, sources.state)),
+    group('new', rank(query, newItems(sources.newOrder))),
+    group('codex', matchCodex(query, sources.state)),
+    group('commands', rank(query, commandItems(sources.actions))),
+    group('places', rank(query, placeItems())),
+    group('windows', rank(query, windowItems(sources.windows ?? []))),
+    group('settings', rank(query, settingsItems())),
   ];
 }
 
@@ -356,16 +356,17 @@ function untitled(title: string): string {
 export function collatorIncludes(collator: Intl.Collator, haystack: string, needle: string): boolean {
   const hay = [...haystack.normalize('NFC')];
   const want = needle.normalize('NFC');
-  const length = [...want].length;
-  if (length === 0) return true;
+  if (want === '') return true;
   if (foldText(haystack).includes(foldText(needle))) return true;
-  for (let start = 0; start < hay.length; start += 1) {
-    for (const size of [length, length + 1, length - 1]) {
-      if (size < 1 || start + size > hay.length) continue;
-      if (collator.compare(hay.slice(start, start + size).join(''), want) === 0) return true;
-    }
-  }
-  return false;
+  return hay.some((_char, start) => runMatchesAt(collator, hay, start, want));
+}
+
+/** Whether the run of `chars` at `start` the needle's length, or one character longer or shorter, compares equal to `want`. */
+function runMatchesAt(collator: Intl.Collator, chars: readonly string[], start: number, want: string): boolean {
+  const length = [...want].length;
+  return [length, length + 1, length - 1].some(
+    (size) => size >= 1 && start + size <= chars.length && collator.compare(chars.slice(start, start + size).join(''), want) === 0,
+  );
 }
 
 /**
@@ -377,8 +378,7 @@ export function matchCodex(query: string, state: ProjectState): PaletteItem[] {
   const collator = namesCollator(state.manifest.project.language);
   const ranked: { entry: CodexEntry; rank: number; alias?: string }[] = [];
   for (const entry of entries) {
-    const head = [...entry.name.normalize('NFC')].slice(0, [...query.normalize('NFC')].length + 1);
-    if (collatorStarts(collator, head, query)) ranked.push({ entry, rank: 0 });
+    if (runMatchesAt(collator, [...entry.name.normalize('NFC')], 0, query.normalize('NFC'))) ranked.push({ entry, rank: 0 });
     else if (collatorIncludes(collator, entry.name, query)) ranked.push({ entry, rank: 1 });
     else {
       const alias = entry.aliases.find((name) => collatorIncludes(collator, name, query));
@@ -398,17 +398,6 @@ export function matchCodex(query: string, state: ProjectState): PaletteItem[] {
       target: { kind: 'codex', entryId: entry.id },
     };
   });
-}
-
-/** Whether the first characters of a name (`head`, one longer than the query) begin with the query by the collator. */
-function collatorStarts(collator: Intl.Collator, head: readonly string[], query: string): boolean {
-  const want = query.normalize('NFC');
-  const length = [...want].length;
-  for (const size of [length, length + 1, length - 1]) {
-    if (size < 1 || size > head.length) continue;
-    if (collator.compare(head.slice(0, size).join(''), want) === 0) return true;
-  }
-  return false;
 }
 
 /**
