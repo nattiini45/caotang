@@ -20,17 +20,25 @@ import {
   verifyAnchor,
   type ReadingProjection,
   type SourceAnchor,
+  type SourceAnnotation,
 } from '@caotang/sources';
 
 import { readSourceFile, type RuntimeStore } from '@caotang/store';
 
 /** What the panel derives about one citation against the current projection. */
 export type CitationDisplay =
-  | { readonly state: 'verified' }
+  | { readonly state: 'verified'; readonly resolved?: ResolvedSpan }
   | { readonly state: 'missing' }
   | { readonly state: 'moved' }
   | { readonly state: 'ambiguous' }
   | { readonly state: 'drifted'; readonly nearest?: string };
+
+/** Where a citation the writer settled actually sits (§5.3): the passage the choice annotation verified at, in the citation's own 1-based page counting. */
+export interface ResolvedSpan {
+  readonly page: number;
+  readonly start: number;
+  readonly end: number;
+}
 
 interface CitationShape {
   readonly page: number;
@@ -56,11 +64,29 @@ function anchorOf(citation: CitationShape): SourceAnchor {
   };
 }
 
+/**
+ * The writer's settlement of a quote to a passage (§5.3): a citation-kind annotation of the same source whose
+ * stored text is exactly this citation's quote and whose anchor verifies exactly against the projection as it
+ * is now. The first one in shelf order answers; one that no longer verifies settles nothing.
+ */
+export function resolutionOf(quote: string, sourceId: string, annotations: readonly SourceAnnotation[], projection: ReadingProjection): ResolvedSpan | undefined {
+  for (const annotation of annotations) {
+    if (annotation.kind !== 'citation' || annotation.sourceId !== sourceId || annotation.anchor.exact !== quote) continue;
+    if (!('page' in annotation.anchor.address)) continue;
+    const check = verifyAnchor(annotation.anchor, projection);
+    if (check.status !== 'verified' || check.anchor === undefined || !('page' in check.anchor.address)) continue;
+    return { page: check.anchor.address.page + 1, start: check.anchor.from, end: check.anchor.to };
+  }
+  return undefined;
+}
+
 /** The citation's display state against the projection, or `missing` when there is none to check against. */
-export function citationDisplayOf(citation: CitationShape, projection: ReadingProjection | undefined): CitationDisplay {
+export function citationDisplayOf(citation: CitationShape & { readonly sourceId: string }, projection: ReadingProjection | undefined, annotations: readonly SourceAnnotation[] = []): CitationDisplay {
   if (projection === undefined) return { state: 'missing' };
   const result = verifyAnchor(anchorOf(citation), projection);
   if (result.status === 'verified') return { state: 'verified' };
+  const resolved = resolutionOf(citation.quote, citation.sourceId, annotations, projection);
+  if (resolved !== undefined) return { state: 'verified', resolved };
   if (result.status === 'missing') return { state: 'missing' };
   if (result.status === 'moved') return { state: 'moved' };
   if (result.status === 'ambiguous') return { state: 'ambiguous' };
@@ -97,23 +123,25 @@ export function useCitationStatuses<T extends CitationKey>(
   session: SessionLike,
   sources: readonly SourceLike[],
   citations: readonly T[],
+  annotations: readonly SourceAnnotation[] = [],
 ): WeakMap<T, CitationDisplay> {
   // The map cannot be copied (a WeakMap), so the state is the one object wrapping it: entries are added to
   // the map itself and the wrapper is replaced, which re-renders the panel with the answers that landed.
   const [snapshot, setSnapshot] = useState<{ readonly map: WeakMap<T, CitationDisplay> }>(() => ({ map: new WeakMap() }));
   const cache = useRef(new Map<string, Promise<ReadingProjection | undefined>>());
   const generation = useRef(0);
-  const seenRevisions = useRef<string | null>(null);
+  // The revisions each citation's display was derived under. Entries are never reset: a projection that moved
+  // or a settlement that landed leaves the old display in place but stale-tagged, so the next run re-derives it —
+  // a reset, by contrast, could be lost entirely when a re-render cancelled the one run carrying the fresh map.
+  const tags = useRef(new WeakMap<T, string>());
   // The revision key of every source's current projection: when one changes (a re-extraction), the
   // derivation re-runs for the citations of that source.
-  const revisions = sources.map((source) => `${source.id}:${source.text?.sha256 ?? ''}`).join('|');
+  // The revision covers the citation-kind annotations too: a settled choice (or its undo) re-derives the
+  // citations of its source exactly as a re-extraction does.
+  const revisions = `${sources.map((source) => `${source.id}:${source.text?.sha256 ?? ''}`).join('|')}#${annotations.filter((annotation) => annotation.kind === 'citation').map((annotation) => `${annotation.id}@${annotation.updatedAt}`).join(',')}`;
   useEffect(() => {
-    // A projection moved under the citations (a re-extraction): every derivation against the old one is
-    // stale, however many sources moved, so the map starts over. The byte cache needs no clearing — it is
-    // keyed by the artifact path, which the re-extraction itself changes.
-    const map = seenRevisions.current !== null && seenRevisions.current !== revisions ? new WeakMap<T, CitationDisplay>() : snapshot.map;
-    seenRevisions.current = revisions;
-    const pending = citations.filter((citation) => !map.has(citation));
+    const map = snapshot.map;
+    const pending = citations.filter((citation) => !map.has(citation) || tags.current.get(citation) !== revisions);
     if (pending.length === 0) return;
     const run = generation.current + 1;
     generation.current = run;
@@ -141,11 +169,14 @@ export function useCitationStatuses<T extends CitationKey>(
             cache.current.set(key, reading);
           }
           const projection = await reading;
-          return [citation, citationDisplayOf(citation, projection)] as const;
+          return [citation, citationDisplayOf(citation, projection, annotations)] as const;
         }),
       );
       if (cancelled || generation.current !== run) return;
-      for (const [citation, display] of entries) map.set(citation, display);
+      for (const [citation, display] of entries) {
+        map.set(citation, display);
+        tags.current.set(citation, revisions);
+      }
       setSnapshot({ map });
     })();
     return () => {
@@ -154,6 +185,6 @@ export function useCitationStatuses<T extends CitationKey>(
     // The citation objects are stable (immutable report rows); the revision string re-runs the derivation
     // when a projection moves. snapshot.map is a dependency only so the run that adds entries settles into
     // the render it triggered; the run it re-fires finds nothing pending and returns.
-  }, [session, sources, citations, revisions, snapshot.map]);
+  }, [session, sources, citations, annotations, revisions, snapshot.map]);
   return snapshot.map;
 }

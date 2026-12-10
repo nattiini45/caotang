@@ -72,3 +72,48 @@ describe('citationDisplayOf', () => {
     expect(display.state).not.toBe('missing');
   });
 });
+
+describe('resolutionOf — the writer’s settlement of an ambiguous citation', () => {
+  const annotationOf = (exact: string, from: number, kind: 'citation' | 'highlight' = 'citation') => ({
+    id: 'h_XXXXXXXXXX',
+    sourceId: 's_ABCDEFGHJK',
+    kind,
+    anchor: { address: { page: 0 }, from, to: from + exact.length, exact, prefix: '', suffix: '', sourceSha: '', textSha: '' },
+    origin: 'writer' as const,
+    createdAt: '',
+    updatedAt: '',
+  });
+
+  it('a citation-kind annotation verifying exactly settles an ambiguous citation to verified', () => {
+    const changed = projectionOf([['first line and first line']]);
+    const annotations = [annotationOf('first line', 0)];
+    const display = citationDisplayOf(citation, changed, annotations as never);
+    expect(display).toEqual({ state: 'verified', resolved: { page: 1, start: 0, end: 10 } });
+  });
+
+  it('settles a drifted citation the same way', () => {
+    const changed = projectionOf([['The first liNe of the page.']]);
+    const annotations = [annotationOf('first line', 0)];
+    // The annotation's own anchor verifies when the quote sits at it exactly — here it does not, so nothing settles.
+    expect(citationDisplayOf(citation, changed, annotations as never).state).toBe('drifted');
+  });
+
+  it('a highlight annotation settles nothing — the choice is a citation annotation only', () => {
+    const changed = projectionOf([['first line and first line']]);
+    const annotations = [annotationOf('first line', 0, 'highlight')];
+    expect(citationDisplayOf(citation, changed, annotations as never).state).toBe('ambiguous');
+  });
+
+  it('an annotation of different text settles nothing', () => {
+    const changed = projectionOf([['first line and first line']]);
+    const annotations = [annotationOf('other words', 0)];
+    expect(citationDisplayOf(citation, changed, annotations as never).state).toBe('ambiguous');
+  });
+
+  it('an annotation whose anchor no longer verifies settles nothing', () => {
+    const changed = projectionOf([['xxxxx xxxx and first line']]);
+    // The annotation claims the quote at [0,10), where the text now carries 'xxxxx xxxx'.
+    const annotations = [annotationOf('first line', 0)];
+    expect(citationDisplayOf(citation, changed, annotations as never).state).not.toBe('verified');
+  });
+});

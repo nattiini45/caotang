@@ -630,10 +630,21 @@ msgstr "Zitat {number}: {title}, Seite {page}"
 msgid "Citation {number}: {title}, page {page} — {state}"
 msgstr "Zitat {number}: {title}, Seite {page} — {state}"
 
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Citation evidence"
+msgstr "Belege zum Zitat"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Click again to send this text"
 msgstr "Erneut klicken, um diesen Text zu senden"
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Close"
+msgstr "Schließen"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -1337,6 +1348,11 @@ msgstr "Notizen, die Sie während dieses Zugs gesendet haben"
 msgid "Nothing in this plan changes a document."
 msgstr "Dieser Plan ändert kein Dokument."
 
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Occurrences of the quoted passage"
+msgstr "Vorkommen der zitierten Stelle"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Older tool results cleared to fit the model window"
@@ -1387,6 +1403,11 @@ msgstr "Nachtlauf abgeschlossen"
 #: apps/desktop/src/components/OvernightRuns.tsx
 msgid "Overnight runs"
 msgstr "Nachtläufe"
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Page {number}"
+msgstr "Seite {number}"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PlanCard.tsx
@@ -1904,6 +1925,11 @@ msgstr "Einen Ziellauf einrichten"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Shots this step creates"
 msgstr "Einstellungen, die dieser Schritt erstellt"
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Showing {shown} of {total} occurrences."
+msgstr "Es werden {shown} von {total} Vorkommen gezeigt."
 
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
@@ -2967,6 +2993,11 @@ msgstr "Was dieser Schritt in den Kodex schreibt"
 #: apps/desktop/src/components/PlanCard.tsx
 msgid "Where each item sits now, and where this step puts it"
 msgstr "Wo jeder Eintrag jetzt sitzt und wohin dieser Schritt ihn setzt"
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Which passage does the citation mean? Choosing one keeps it as the citation's anchor."
+msgstr "Welche Stelle meint das Zitat? Die Wahl wird als Anker des Zitats behalten."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
