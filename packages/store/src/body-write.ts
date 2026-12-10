@@ -1,25 +1,16 @@
 /**
- * The old/new body-write boundary — [pictures.md §2.3](docs/architecture/pictures.md)'s "one body-write
- * boundary, not the current `captureBody`".
+ * The old/new body-write boundary — [pictures.md §2.3](docs/architecture/pictures.md): every body mutation and recovery
+ * maps the document's paragraph links across the write, so one undo restores body and links together.
  *
- * `captureBody` in `commands.ts` is a snapshot sink: it sees the old body and its revision, and the new
- * body is not available there. This module is the boundary every body mutation and recovery goes
- * through: it carries `{docId, oldBody, newBody, revision, priorLinks}`, maps the document's paragraph
- * links across the write through the injected `AnchorPort`, and captures the prior links independently
- * of the snapshot sink so one undo restores body and links together.
- *
- * The store cannot import `@caotang/editor`, so the resolver is a port (`ProjectCommandOptions.anchors`,
- * the `ShotCommandPort` pattern): one operation taking the document id, the old body, the new body, the
- * revision and **that document's** links, returning the mapped links plus explicit `orphaned` and
- * `moved` outcomes — never a silently dropped link. The port never mutates state; the default is the
- * pure `@caotang/pictures` implementation, and the desktop and Node composition roots inject it
- * explicitly.
+ * The store cannot import `@caotang/editor`, so the resolver is a port (`ProjectCommandOptions.anchors`): it maps one
+ * document's links and reports `orphaned` and `moved` outcomes, never a silently dropped link. The default is the pure
+ * `@caotang/pictures` implementation.
  */
 
 import { paragraphAnchorPort, type AnchorPort, type AnchorResult, type ParagraphAnchor, type ParagraphLinkRef } from '@caotang/pictures';
 import type { AssetLink, ReadAssetLink } from '@caotang/pictures';
 
-import { linksOf, replaceList, type ListUndo } from './picture-registry.js';
+import { linksOf, replaceList } from './picture-registry.js';
 import { getRevision, type ProjectState } from './state.js';
 
 type AnyLink = AssetLink | ReadAssetLink;
@@ -32,12 +23,14 @@ export function anchorPortOf(options: { readonly anchors?: AnchorPort }): Anchor
   return options.anchors ?? paragraphAnchorPort();
 }
 
+function isParagraphLinkOf(link: AnyLink, docId: string): boolean {
+  const target = link.target as { kind: unknown; nodeId?: unknown };
+  return target.kind === 'paragraph' && target.nodeId === docId;
+}
+
 /** The paragraph links of one document, as the boundary captures them (the list is replaced, never edited in place, so a reference is exact). */
 export function paragraphLinksOfDoc(state: ProjectState, docId: string): readonly AnyLink[] {
-  return linksOf(state).filter((link) => {
-    const target = link.target as { kind: unknown; nodeId?: unknown };
-    return target.kind === 'paragraph' && target.nodeId === docId;
-  });
+  return linksOf(state).filter((link) => isParagraphLinkOf(link, docId));
 }
 
 function anchorOf(link: AnyLink): ParagraphAnchor | undefined {
@@ -62,17 +55,14 @@ function linkWithOutcome(link: AnyLink, outcome: AnchorResult['outcome']): AnyLi
   return { ...link, target: nextTarget as AnyLink['target'] };
 }
 
-export interface MappedLinks {
+interface MappedLinks {
   /** The whole `assetLinks` list with this document's paragraph links mapped. */
   readonly next: AnyLink[];
   /** The ids whose link actually changed (an unchanged outcome writes nothing). */
   readonly changed: string[];
 }
 
-/**
- * Maps one document's paragraph links across one body write, through the port. Returns the next list
- * and the changed ids; the caller turns that into the undo capture with `replaceList`.
- */
+/** Maps one document's paragraph links across one body write, through the port; the caller captures the undo with `replaceList`. */
 export function mapLinksThroughWrite(
   state: ProjectState,
   port: AnchorPort,
@@ -84,8 +74,7 @@ export function mapLinksThroughWrite(
   const links = linksOf(state);
   const refs: ParagraphLinkRef[] = [];
   for (const link of links) {
-    const target = link.target as { kind: unknown; nodeId?: unknown };
-    if (target.kind !== 'paragraph' || target.nodeId !== docId) continue;
+    if (!isParagraphLinkOf(link, docId)) continue;
     const anchor = anchorOf(link);
     if (anchor === undefined) continue;
     refs.push({ linkId: link.id, anchor });
@@ -109,17 +98,9 @@ export function mapLinksThroughWrite(
 }
 
 /**
- * The recovery half of the boundary: a caller that replaces a body **outside** a command (a
- * pending-journal put-back, an encoding conversion, a snapshot restore, an external-write adoption)
- * passes the same old/new pair here and the links are reconciled the same way — no undo capture, no
- * revision bump, because the caller owns the write. `oldBody` is `''` when there is no old body to
- * diff (a reload), which routes every link to the guarded resolver.
- *
- * **In this build the recovery paths adopt a whole state**, so a document's body and its links come
- * from one save and there is nothing to reconcile; every in-command write (including the comic
- * script derivation and the working-copy batch) goes through `mapLinksThroughWrite`. This is the API
- * a caller that replaces one body needs, and `test/body-write.test.ts` is its contract: mapping, the
- * no-old-body resolver, and the no-links/no-change cases.
+ * The recovery half of the boundary: a caller that replaces a body outside a command passes the old/new pair here and
+ * the links are reconciled the same way, with no undo capture and no revision bump. `oldBody` is `''` when there is none.
+ * Today's recovery paths adopt a whole state, so only `test/body-write.test.ts` calls it.
  */
 export function reconcileAdoptedBody(
   state: ProjectState,
@@ -132,9 +113,4 @@ export function reconcileAdoptedBody(
   if (prior.length === 0 || oldBody === newBody) return;
   const mapped = mapLinksThroughWrite(state, port, docId, oldBody, newBody, getRevision(state, docId));
   if (mapped.changed.length > 0) replaceList(state, 'assetLinks', mapped.next, mapped.changed);
-}
-
-/** What a body write captured for undo: the body capture plus the link undo, restored together. */
-export interface BodyWriteUndo {
-  readonly linkUndo: ListUndo | undefined;
 }
