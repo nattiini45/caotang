@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { NO_PIN } from './classic-pin.js';
-import { createProject } from './support.js';
+import { closeSettings, createProject, newScene, openSettings } from './support.js';
 
 /**
  * The interface (app/interface.ts; modern-interface.md §3, ui-modules.md §5.1): Classic or Modern, chosen in Settings › Appearance ›
@@ -72,9 +72,7 @@ test('a fresh profile is a new writer: Modern, stored at once, with its styleshe
 
 test('Settings › Appearance names Modern plainly, with no Preview, and says who starts where', { tag: '@modern' }, async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const settings = await openSettings(page, { tab: 'appearance' });
   const group = settings.getByRole('group', { name: 'Interface', exact: true });
   await expect(group.getByRole('radio', { name: 'Modern', exact: true })).toBeChecked();
   await expect(group).not.toContainText('Preview');
@@ -116,17 +114,12 @@ test('Settings › Appearance › Interface switches live: the unsaved text, the
     if (store.getItem('caotang.interface') === null) store.setItem('caotang.interface', 'classic');
   });
   await createProject(page, 'Switch Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Switching');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Switching');
   await openAgent(page);
   // Typed and not waited for: the save is still pending (its journal holds it) when the interface changes.
   await page.getByRole('textbox', { name: 'Document text' }).fill('Words typed just before the switch.');
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const settings = await openSettings(page, { tab: 'appearance' });
   const group = settings.getByRole('group', { name: 'Interface', exact: true });
   const modern = group.getByRole('radio', { name: 'Modern', exact: true });
   await modern.check();
@@ -142,7 +135,7 @@ test('Settings › Appearance › Interface switches live: the unsaved text, the
   expect(await stored(page)).toBe('classic');
   await expect.poll(() => radius(page)).toBe('8px');
 
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
   await expect(page.getByRole('textbox', { name: 'Document text' })).toHaveText('Words typed just before the switch.');
   await expect(page.locator('#agent-body')).toBeVisible();
   await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved');

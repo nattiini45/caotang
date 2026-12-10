@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, card, countOf, createProject, freezeClock, projectTrace, trace, loose } from './support.js';
+import { binderRow, binderTitle, card, countOf, createProject, freezeClock, loose, projectTrace, projectWithScene, trace } from './support.js';
 
 /**
  * ui-modules §4: the inspector edits the selected node. Synopsis and notes are debounced at
@@ -9,11 +9,7 @@ import { binderRow, binderTitle, card, countOf, createProject, freezeClock, proj
 
 /** A chapter with one scene in it, the scene selected: the inspector is showing a document. */
 async function selectedScene(page: Page): Promise<void> {
-  await createProject(page, 'Inspector Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await projectWithScene(page, 'Inspector Book');
   await expect(binderRow(page, 'The Landing')).toBeVisible();
   await binderTitle(page, 'The Landing').click();
 }
