@@ -10,8 +10,8 @@
  *
  * test/coverage.test.ts reads each font's cmap again and checks the table against it, so a font update without a rerun fails.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import fontkit from '@pdf-lib/fontkit';
+import { writeFileSync } from 'node:fs';
+import { fontRanges, literal } from './coverage-tables.mjs';
 
 const FONTS = [
   { vendor: 'noto-sans-arabic', file: 'NotoSansArabic-Regular.ttf', name: 'Noto Sans Arabic', constant: 'NOTO_ARABIC', output: 'noto-arabic-coverage.ts' },
@@ -29,23 +29,7 @@ const FONTS = [
 ];
 
 for (const { vendor, file, name, constant, output } of FONTS) {
-  const font = fontkit.create(readFileSync(new URL(`../../../vendor/${vendor}/${file}`, import.meta.url)));
-  const points = [...font.characterSet].sort((a, b) => a - b);
-  const tokens = [];
-  let previousEnd = -1;
-  for (let i = 0; i < points.length; ) {
-    let j = i;
-    while (j + 1 < points.length && points[j + 1] === points[j] + 1) j++;
-    // Each range is "gap.length" in base 36: the gap from the end of the range before it, and its own length.
-    tokens.push(`${(points[i] - previousEnd - 1).toString(36)}.${(j - i + 1).toString(36)}`);
-    previousEnd = points[j];
-    i = j + 1;
-  }
-  const lines = tokens
-    .join(' ')
-    .match(/.{1,116}(?: |$)/g)
-    .map((line) => `  '${line.trimEnd()} ' +`);
-  lines[lines.length - 1] = lines[lines.length - 1].replace(/ ' \+$/, "';");
+  const { tokens, count } = fontRanges(`../../../vendor/${vendor}/${file}`);
   writeFileSync(
     new URL(`../src/coverage/${output}`, import.meta.url),
     `/**
@@ -55,11 +39,11 @@ for (const { vendor, file, name, constant, output } of FONTS) {
  * Each range is "gap.length" in base 36: the gap after the previous range's last code point, and the range's length.
  */
 export const ${constant}_RANGES =
-${lines.join('\n')}
+${literal(tokens.join(' '))}
 
 /** How many code points the font maps. The test checks the table against the font with it. */
-export const ${constant}_CODE_POINTS = ${points.length};
+export const ${constant}_CODE_POINTS = ${count};
 `,
   );
-  console.log(`${name}: ${points.length} code points in ${tokens.length} ranges`);
+  console.log(`${name}: ${count} code points in ${tokens.length} ranges`);
 }

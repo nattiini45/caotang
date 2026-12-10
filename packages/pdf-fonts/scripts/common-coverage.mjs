@@ -11,34 +11,14 @@
  * `emojiCommonCovers`). test/common-fonts.test.ts reads the fonts again and checks the tables against them, and checks that the
  * common font draws each of its characters as the full one does.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import fontkit from '@pdf-lib/fontkit';
-
-/** The "gap.length" base-36 encoding of the code points of a font (scripts/cjk-coverage.mjs). */
-function rangesOf(file) {
-  const font = fontkit.create(readFileSync(new URL(file, import.meta.url)));
-  const points = [...font.characterSet].sort((a, b) => a - b);
-  const tokens = [];
-  let previousEnd = -1;
-  for (let i = 0; i < points.length; ) {
-    let j = i;
-    while (j + 1 < points.length && points[j + 1] === points[j] + 1) j++;
-    tokens.push(`${(points[i] - previousEnd - 1).toString(36)}.${(j - i + 1).toString(36)}`);
-    previousEnd = points[j];
-    i = j + 1;
-  }
-  return { tokens, count: points.length };
-}
+import { writeFileSync } from 'node:fs';
+import { fontRanges, literal } from './coverage-tables.mjs';
 
 /** A string constant wrapped to the width the other coverage files use. */
-function constant(name, tokens) {
-  const lines = tokens.join(' ').match(/.{1,116}(?: |$)/g).map((line) => `  '${line.trimEnd()} ' +`);
-  lines[lines.length - 1] = lines[lines.length - 1].replace(/ ' \+$/, "';");
-  return `export const ${name} =\n${lines.join('\n')}`;
-}
+const constant = (name, tokens) => `export const ${name} =\n${literal(tokens.join(' '))}`;
 
-const cjk = rangesOf('../../../vendor/noto-sans-cjk/NotoSansMonoCJKsc-Regular-common.woff');
-const emoji = rangesOf('../../../vendor/noto-emoji/NotoEmoji-Regular-common.woff');
+const cjk = fontRanges('../../../vendor/noto-sans-cjk/NotoSansMonoCJKsc-Regular-common.woff');
+const emoji = fontRanges('../../../vendor/noto-emoji/NotoEmoji-Regular-common.woff');
 writeFileSync(
   new URL('../src/coverage/noto-common-coverage.ts', import.meta.url),
   `/**
