@@ -34,13 +34,13 @@ import {
   readProjectState,
   writeProjectState,
   type Autosave,
-  type AutosaveClock,
   type AutosaveState,
   type DocumentWriteRequest,
   type RuntimeStore,
   type WriteDocumentResult,
 } from '../src/index.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
+import { ManualClock, settle } from '../src/testing.js';
 
 const OPENED = new Date('2026-09-30T03:00:00.000Z');
 const DB = 'caotang-autosave-test';
@@ -50,72 +50,6 @@ const DOC = 'n_7K2QX9M4A1';
 // ---------------------------------------------------------------------------
 // Test harness
 // ---------------------------------------------------------------------------
-
-/**
- * A clock the test moves by hand.
- *
- * `advance` fires every timer due in the interval, in deadline order, and waits
- * for the microtask and macrotask work each one starts before moving to the next
- * — so "advance 800 ms and assert" means "the debounce fired, and everything it
- * caused has finished", not "a timer callback ran".
- */
-class ManualClock implements AutosaveClock {
-  private now = 0;
-  private nextHandle = 1;
-  private readonly timers = new Map<number, { at: number; run: () => void }>();
-
-  setTimeout(callback: () => void, delayMs: number): unknown {
-    const handle = this.nextHandle;
-    this.nextHandle += 1;
-    this.timers.set(handle, { at: this.now + delayMs, run: callback });
-    return handle;
-  }
-
-  clearTimeout(handle: unknown): void {
-    this.timers.delete(handle as number);
-  }
-
-  /** Timers still armed — a pending save with nothing scheduled is a bug. */
-  get armed(): number {
-    return this.timers.size;
-  }
-
-  async advance(ms: number): Promise<void> {
-    const target = this.now + ms;
-    for (;;) {
-      let dueId: number | undefined;
-      let dueAt = Number.POSITIVE_INFINITY;
-      for (const [id, timer] of this.timers) {
-        if (timer.at <= target && timer.at < dueAt) {
-          dueId = id;
-          dueAt = timer.at;
-        }
-      }
-      if (dueId === undefined) break;
-      const timer = this.timers.get(dueId);
-      this.timers.delete(dueId);
-      this.now = timer!.at;
-      timer!.run();
-      await settle();
-    }
-    this.now = target;
-    await settle();
-  }
-}
-
-/**
- * Let the *real* timers run out — chiefly `MemoryIndexedDb`'s request delivery,
- * which is not on the seam. Twelve turns is comfortably more than the three a
- * write needs (open the window, deliver, commit); the surplus costs nothing and
- * a short chain would make these tests flaky rather than strict.
- */
-async function settle(turns = 12): Promise<void> {
-  for (let i = 0; i < turns; i += 1) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  }
-}
 
 type Step =
   | { kind: 'ok'; revision?: number; changed?: boolean }

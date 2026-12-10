@@ -5,11 +5,10 @@
  * is not valid is not offered to the model: the reasons are for the writer, who can fix the file.
  */
 
-import { canonicalJson } from '@caotang/ids';
+import { canonicalJson, sha256HexOfBytes, sha256HexOfText } from '@caotang/ids';
 
 import { FrontMatterError, readFrontMatter, type FieldValue } from './frontmatter.js';
 import { SKILL_FILE, SKILL_LIMITS, SKILL_SCRIPTS_DIR, isSkillName } from './limits.js';
-import { sha256HexOfBytes, sha256HexOfText } from './sha256.js';
 import type { Skill, SkillFile, SkillFrontMatter, SkillLoadIssue } from './types.js';
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set([

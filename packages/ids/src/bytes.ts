@@ -1,12 +1,70 @@
 /**
- * SHA-256, synchronous.
- *
- * A review pin has to be recomputed whenever the harness asks which skills may be offered, and `crypto.subtle` answers only
- * asynchronously, while the harness's tools answer synchronously (command-bus A2). So the pin is computed here, and `sha256.test.ts`
- * holds it to `crypto.subtle` on the published vectors and on random inputs.
+ * Byte helpers that many packages wrote out for themselves: joining, the PNG/ZIP CRC-32, hex, base64 and a synchronous
+ * SHA-256. Each behaves exactly like the most common of the copies it replaces.
  */
 
-const K = new Uint32Array([
+/** The parts, one after another, in a new array. */
+export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const part of parts) total += part.length;
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+let crcTable: Uint32Array | undefined;
+
+/** CRC-32 (IEEE 802.3, the polynomial PNG and ZIP use), as an unsigned 32-bit number. */
+export function crc32(bytes: Uint8Array): number {
+  if (crcTable === undefined) {
+    crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n += 1) {
+      let c = n;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      crcTable[n] = c >>> 0;
+    }
+  }
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** Lowercase hex, two digits a byte, with no separator. */
+export function toHex(bytes: Uint8Array): string {
+  let out = '';
+  for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
+  return out;
+}
+
+/** Standard base64 with padding. Built in chunks, so a large array never becomes one giant argument list. */
+export function encodeBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let at = 0; at < bytes.length; at += chunk) binary += String.fromCharCode(...bytes.subarray(at, at + chunk));
+  return btoa(binary);
+}
+
+/**
+ * The bytes of base64 text, or `undefined` when `atob` refuses it. As lenient as `atob`: white space is skipped and the
+ * padding may be left off. A reader that must refuse those (crypto, the MCP image check) keeps its own strict decoder.
+ */
+export function decodeBase64(text: string): Uint8Array | undefined {
+  try {
+    const binary = atob(text);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+  } catch {
+    return undefined;
+  }
+}
+
+// Marked pure so a bundle that imports only the ids from this package drops the table.
+const K = /* @__PURE__ */ new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
   0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
   0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
@@ -17,9 +75,13 @@ const K = new Uint32Array([
 
 const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
 
-/** SHA-256 of `bytes`, as lowercase hex. */
+/**
+ * SHA-256 (FIPS 180-4) of `bytes`, as lowercase hex, synchronously. `crypto.subtle` answers only asynchronously, and a skill's
+ * review pin and the Yarn strings file's `lock` column are computed inside synchronous calls (command-bus A2, `toYarnCsv`).
+ */
 export function sha256HexOfBytes(bytes: Uint8Array): string {
   const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  // Pad with 0x80, zeros to 56 mod 64, then the bit length as a 64-bit big-endian integer.
   const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
   padded.set(bytes);
   padded[bytes.length] = 0x80;

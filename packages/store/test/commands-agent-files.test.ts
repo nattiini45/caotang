@@ -5,76 +5,39 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandName,
-  type ExecutionOutcome,
-  type UndoStore,
-} from '@caotang/bus';
+import { type CommandName } from '@caotang/bus';
+import { okValue, type TestBus } from '@caotang/bus/testing';
 
 import {
   INSTRUCTIONS_FILE,
   MEMORY_INDEX,
   MemoryArtifactFs,
-  addDocument,
   agentFileTexts,
-  createEmptyManifest,
-  createProjectCommandRegistry,
-  createProjectState,
   parseMemoryFile,
   readProject,
   writeProject,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const NOW = new Date('2026-10-08T09:00:00.000Z');
 const clock = { now: () => Date.parse('2026-10-09T12:00:00.000Z') };
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  return state;
+  return projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 }
 
-interface Bus {
-  readonly state: ProjectState;
-  readonly undo: UndoStore;
-  readonly bus: BusContext<ProjectState>;
-  readonly registry: ReturnType<typeof createProjectCommandRegistry>;
-}
+type Bus = TestBus<ProjectState>;
 
 function bus(state: ProjectState = project()): Bus {
-  const registry = createProjectCommandRegistry({ clock });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
-  const handle: { bus: BusContext<ProjectState> } = {
-    bus: { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined },
-  };
-  return { state, undo, bus: handle.bus, registry };
+  return storeHarness({ state, clock, createdAt: 1_000 });
 }
 
 let ordinal = 0;
-function command(name: CommandName, params: Record<string, unknown>, issuedBy: 'user' | 'agent' = 'user', turnId = 'turn_1'): Command {
+const run = (b: Bus, name: CommandName, params: Record<string, unknown>, issuedBy: 'user' | 'agent' = 'user', context: { approvedPlan?: boolean; confirmed?: boolean } = {}) => {
   ordinal += 1;
-  return { id: `cmd_AGENT${String(ordinal).padStart(5, '0')}`, name, params, issuedBy, createdAt: 1_000, ...(issuedBy === 'agent' ? { turnId, callId: `call_${ordinal}` } : {}) };
-}
-const run = (b: Bus, name: CommandName, params: Record<string, unknown>, issuedBy: 'user' | 'agent' = 'user', context: { approvedPlan?: boolean; confirmed?: boolean } = {}) =>
-  execute(command(name, params, issuedBy), { ...b.bus, permission: context }, b.registry);
-function undoLast(b: Bus): void {
-  const last = b.undo.groups().at(-1);
-  if (last === undefined) throw new Error('nothing to undo');
-  const result = b.undo.undo(last.id);
-  if (!result.ok) throw new Error(`undo refused: ${result.error.message}`);
-}
-function okValue(result: ReturnType<typeof execute>): ExecutionOutcome {
-  if (!result.ok) throw new Error(`refused: ${result.error.code}: ${result.error.message}`);
-  return result.value;
-}
+  return b.send(name, params, { permission: context, ...(issuedBy === 'agent' ? { issuedBy, turnId: 'turn_1', callId: `call_${ordinal}` } : {}) });
+};
 
 const dialogue = { slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use "said" for tags.' };
 const endings = { slug: 'process-endings', type: 'process', title: 'Scene endings', body: 'End on a line of dialogue where possible.' };
@@ -85,9 +48,9 @@ describe('project.setInstructions', () => {
     okValue(run(b, 'project.setInstructions', { text: 'British spelling.\n' }));
     expect(b.state.agentFiles.instructions).toEqual({ path: INSTRUCTIONS_FILE, text: 'British spelling.\n' });
     okValue(run(b, 'project.setInstructions', { text: 'British spelling.\nPast tense.\n' }));
-    undoLast(b);
+    b.undoLast();
     expect(b.state.agentFiles.instructions?.text).toBe('British spelling.\n');
-    undoLast(b);
+    b.undoLast();
     expect(b.state.agentFiles.instructions).toBeUndefined();
     // The file the first step made is left for the next save to remove, and a save that finds none removes nothing.
     expect(b.state.removedAgentFiles.has(INSTRUCTIONS_FILE)).toBe(true);
@@ -164,10 +127,10 @@ describe('memory.write', () => {
     expect(await fs.exists('memory/style-dialogue.md')).toBe(true);
 
     okValue(run(b, 'memory.write', { ...dialogue, body: 'Changed.' }));
-    undoLast(b);
+    b.undoLast();
     expect(b.state.agentFiles.memory[0]?.body).toBe(dialogue.body);
 
-    undoLast(b);
+    b.undoLast();
     expect(b.state.agentFiles.memory).toEqual([]);
     expect(b.state.agentFiles.index).toBeUndefined();
     const report = await writeProject(fs, b.state, { now: NOW });
@@ -214,7 +177,7 @@ describe('memory.forget', () => {
     expect(b.state.agentFiles.index).not.toContain('style-dialogue');
     expect(b.state.removedAgentFiles.has('memory/style-dialogue.md')).toBe(true);
 
-    undoLast(b);
+    b.undoLast();
     expect(b.state.agentFiles.memory.map((note) => note.slug)).toEqual(['process-endings', 'style-dialogue']);
     expect(b.state.removedAgentFiles.has('memory/style-dialogue.md')).toBe(false);
     const kept = await writeProject(fs, b.state, { now: NOW });
