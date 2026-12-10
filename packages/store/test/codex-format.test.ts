@@ -21,27 +21,14 @@ import {
   serializeManifest,
   writeProject,
   writeProjectState,
-  type CodexEntry,
 } from '../src/index.js';
+import { codexEntry } from '../src/testing.js';
 
 const NOW = new Date('2026-11-19T10:00:00.000Z');
 const v1Reader = { current: 1, registry: [] };
 const v2Reader = { current: 2, registry: [] };
 const reference = { id: 'ref_00000001', title: 'Tide tables', url: 'https://example.org/tides', publisher: 'Harbour Office', date: '2026-03-04', quote: 'Spring tides run six hours.' };
-const entry: CodexEntry = {
-  id: 'c_0000000001',
-  name: 'Kestrel',
-  aliases: [],
-  type: 'character',
-  description: 'A keeper.',
-  includePolicy: 'detected',
-  caseSensitive: false,
-  exclude: [],
-  attachments: [],
-  keywords: [],
-  origin: 'manual',
-  sources: [],
-};
+const entry = codexEntry({ id: 'c_0000000001', name: 'Kestrel', description: 'A keeper.' });
 
 function openUnprotectedVersion(factory: IDBFactory, name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -154,36 +141,19 @@ describe('the codex artifact format boundary', () => {
     expect((await readProject(fs, { now: NOW })).state.manifest.codex?.[0]?.references).toEqual([reference]);
   });
 
-  it('commits external references at the browser version that refuses a typed-details build', async () => {
+  it.each<[string, Record<string, unknown>, number]>([
+    ['external references at the browser version that refuses a typed-details build', { references: [reference] }, 2],
+    ['entry relations at the browser version that refuses a references build', { relations: [{ id: 'rel_7K3M2Q8XZC', targetId: 'c_0000000002', label: 'ally' }] }, 3],
+  ])('commits %s', async (_, fields, versionsAhead) => {
     const factory = new MemoryIndexedDb();
     const store = await openRuntimeStore(factory);
     const manifest = createEmptyManifest('The Lantern', NOW);
     await writeProjectState(store, createProjectState(manifest));
-    manifest.codex = [{ ...entry, references: [reference] }];
+    manifest.codex = [{ ...entry, ...fields }];
     await commitProject(store, { projectId: manifest.project.id, manifest });
-    expect(store.db.version).toBe(RUNTIME_DB_VERSION + 2);
+    expect(store.db.version).toBe(RUNTIME_DB_VERSION + versionsAhead);
     await expect(openUnprotectedVersion(factory, store.name)).rejects.toMatchObject({ name: 'VersionError' });
-    expect((await readProjectState(store, manifest.project.id)).manifest).toMatchObject({
-      formatVersion: 3,
-      codex: [{ references: [reference] }],
-    });
-    store.close();
-  });
-
-  it('commits entry relations at the browser version that refuses a references build', async () => {
-    const factory = new MemoryIndexedDb();
-    const store = await openRuntimeStore(factory);
-    const manifest = createEmptyManifest('The Lantern', NOW);
-    await writeProjectState(store, createProjectState(manifest));
-    const relation = { id: 'rel_7K3M2Q8XZC', targetId: 'c_0000000002', label: 'ally' };
-    manifest.codex = [{ ...entry, relations: [relation] }];
-    await commitProject(store, { projectId: manifest.project.id, manifest });
-    expect(store.db.version).toBe(RUNTIME_DB_VERSION + 3);
-    await expect(openUnprotectedVersion(factory, store.name)).rejects.toMatchObject({ name: 'VersionError' });
-    expect((await readProjectState(store, manifest.project.id)).manifest).toMatchObject({
-      formatVersion: 4,
-      codex: [{ relations: [relation] }],
-    });
+    expect((await readProjectState(store, manifest.project.id)).manifest).toMatchObject({ formatVersion: versionsAhead + 1, codex: [fields] });
     store.close();
   });
 

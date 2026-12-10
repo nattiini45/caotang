@@ -16,6 +16,7 @@ import {
   writeProject,
   type CodexEntry,
 } from '../src/index.js';
+import { codexEntry } from '../src/testing.js';
 
 const NOW = new Date('2026-11-19T12:00:00.000Z');
 const v3Reader = { current: 3, registry: [] };
@@ -24,21 +25,7 @@ const FENN = 'c_0000000001';
 const MARA = 'c_0000000002';
 
 function entry(id: string, name: string, over: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `${name} keeps the harbour log.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...over,
-  };
+  return codexEntry({ id, name, description: `${name} keeps the harbour log.`, ...over });
 }
 
 function linked(): ReturnType<typeof createEmptyManifest> {

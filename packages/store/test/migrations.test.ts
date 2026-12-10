@@ -1,23 +1,15 @@
 /**
- * §6 migration registry — [project-format.md §6](docs/architecture/project-format.md).
- *
- * §6 requires two things this suite has to prove: the registry is a *fixed* one
- * of `v(n) → v(n+1)` steps, and "each" step comes with "a unit test fixture pair".
- *
- * The production registry is empty on purpose (§6's own first line: "v1 is the
- * first stable format" — and §2: "no wild artifacts exist before implementation",
- * so there has never been a v0). An empty registry means the requirement is
- * vacuous, so the fixtures below are attached to a *synthetic* two-step registry
- * and the machinery is exercised against that. The fixture-coverage test then
- * makes the requirement real rather than decorative: it walks the production
- * registry and fails if any registered migration lacks a fixture, so the day
- * someone adds the first genuine migration step, this file has to grow with it.
+ * §6 migration registry — [project-format.md §6](docs/architecture/project-format.md): a fixed registry of `v(n) → v(n+1)` steps,
+ * each with a fixture pair. The production registry is empty, so the machinery runs against a synthetic two-step registry, and
+ * the coverage test fails the day a real step arrives without its fixture.
  */
 
 import { describe, expect, it } from 'vitest';
-import { MemoryArtifactFs, MANIFEST_FILE, readProject } from '../src/index.js';
 import {
   FORMAT_VERSION,
+  MANIFEST_FILE,
+  MemoryArtifactFs,
+  readProject,
   MIGRATIONS,
   MigrationError,
   createEmptyManifest,
@@ -106,10 +98,6 @@ const at = (version: number): Record<string, unknown> => {
 
 describe('§6 registry shape', () => {
   it('ships an empty production registry, because v1 is the first format', () => {
-    // Asserted deliberately. It is not a placeholder to be filled in: §2 says no
-    // wild artifacts exist pre-implementation, so a `v0 → v1` step would be a
-    // migration for a version that never shipped. This test flips the day
-    // format v2 exists — and the fixture-coverage test below then bites.
     expect(MIGRATIONS).toEqual([]);
   });
 
@@ -159,9 +147,7 @@ describe('§6 chain', () => {
   });
 
   it('fails loudly on a gap rather than skipping the missing step', () => {
-    // The registry can reach v3 but not v2. A chain that quietly stopped at the
-    // first gap would return a manifest claiming to be v2 — the one outcome §2's
-    // "never guess-upgrade" exists to prevent.
+    // The registry can reach v3 but not v2; stopping quietly at the gap would return a manifest claiming a version it is not.
     const gapped: MigrationRegistry = [v2ToV3];
     expect(() => runMigrations(gapped, at(1), 3)).toThrow(MigrationError);
     expect(() => runMigrations(gapped, at(1), 3)).toThrow(/no migration registered from v1 to v2/);
@@ -188,10 +174,7 @@ describe('§6 chain', () => {
 
 describe('§6 "a migration failure aborts the open with the project untouched"', () => {
   it('throws, and leaves the caller holding its own object unchanged', () => {
-    // The nastiest real shape: the first step mutates its argument in place, the
-    // second throws. If the chain ran on the caller's object, the caller would be
-    // left holding a half-upgraded manifest — exactly the "untouched" guarantee
-    // this asserts.
+    // The first step mutates its argument in place and the second throws: the caller must not hold a half-upgraded manifest.
     const vandal: Migration = {
       from: 1,
       to: 2,
@@ -240,18 +223,15 @@ describe('§6 "a migration failure aborts the open with the project untouched"',
     }
   });
 
-  it('leaves a current manifest completely alone', () => {
-    const current = at(FORMAT_VERSION);
-    const result = migrateToCurrent(current);
+  // A newer manifest is not migrated either: refusing it is the version gate's job.
+  it.each([
+    ['current', FORMAT_VERSION],
+    ['newer than this build', FORMAT_VERSION + 1],
+  ])('leaves a %s manifest completely alone', (_, version) => {
+    const manifest = at(version);
+    const result = migrateToCurrent(manifest);
     expect(result.applied).toEqual([]);
-    expect(result.manifest).toBe(current);
-  });
-
-  it('does not migrate a manifest newer than this build — refusing is the gate’s job', () => {
-    const future = at(FORMAT_VERSION + 1);
-    const result = migrateToCurrent(future);
-    expect(result.applied).toEqual([]);
-    expect(result.manifest).toBe(future);
+    expect(result.manifest).toBe(manifest);
   });
 });
 
@@ -263,8 +243,6 @@ describe('§6 wired into the load path', () => {
   });
 
   it('refuses a version below v1 rather than inventing a migration for it', () => {
-    // §2's field table bounds `formatVersion` at "integer ≥ 1" and there has
-    // never been a v0, so 0 is input that never named a Caotang format.
     const report = validateManifest(at(0));
     expect(report.ok).toBe(false);
     expect(report.errors[0]?.path).toBe('formatVersion');
@@ -278,7 +256,6 @@ describe('§6 wired into the load path', () => {
     expect(report.migrations).toEqual([]);
   });
 
-  // Named for what it does; the note below says what it does not show.
   it('hands back the exact object it validated (at the current version, where that object is the input)', () => {
     const input = at(FORMAT_VERSION);
     const report = validateManifest(input);

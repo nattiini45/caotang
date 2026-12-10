@@ -1,10 +1,6 @@
 /**
- * Project export: the project block's identity and language (epub-metadata.md), its backfill on open, and the
- * validator's tolerance for the new fields.
- *
- * The rule under test is the one the EPUB persistence depends on: an identifier is minted once, at create or on the
- * first open of a project that predates it, and is never regenerated after that. A test that reopened a project and got
- * a different identifier would be a retailer's record split in two.
+ * The project block's identity and language (epub-metadata.md): an identifier is minted once, at create or on the first open of a
+ * project that predates it, and never again, or a retailer's record of the book splits in two.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -27,13 +23,22 @@ const NOW = new Date('2026-10-08T09:00:00.000Z');
 const FIRST = '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d';
 const LATER = 'ffffffff-0000-4000-8000-000000000000';
 
-/** A manifest as a project written before the identifier and language existed: no identifier, no language, no recipes. */
+/** A manifest written before the identifier, the language and the recipes existed. */
 function legacyManifest(): Manifest {
   const manifest = createEmptyManifest('Legacy', NOW, { uuid: () => FIRST, locale: 'de-DE' });
   delete (manifest.project as { identifier?: unknown }).identifier;
   delete (manifest.project as { language?: string }).language;
   delete manifest.recipes;
   return manifest;
+}
+
+/** The open of a written project whose identifier block a hand edit replaced; a fresh mint would take {@link LATER}. */
+function openWithIdentifier(identifier: unknown) {
+  const parsed = JSON.parse(serializeManifest(createEmptyManifest('Kept', NOW, { uuid: () => FIRST, locale: 'en' }))) as {
+    project: { identifier?: unknown };
+  };
+  parsed.project.identifier = identifier;
+  return readProject(new MemoryArtifactFs(), { manifestText: JSON.stringify(parsed), uuid: () => LATER, locale: 'en' });
 }
 
 describe('minting and the language default', () => {
@@ -164,15 +169,7 @@ describe('the validator tolerates the new fields, and drops only what it cannot 
   });
 
   it('drops a malformed ISBN and keeps the uuid, so a bad ISBN never changes the book\'s identity', async () => {
-    const parsed = JSON.parse(serializeManifest(createEmptyManifest('Kept', NOW, { uuid: () => FIRST, locale: 'en' }))) as {
-      project: { identifier?: unknown };
-    };
-    parsed.project.identifier = { uuid: `urn:uuid:${FIRST}`, isbn: 123 };
-    const opened = await readProject(new MemoryArtifactFs(), {
-      manifestText: JSON.stringify(parsed),
-      uuid: () => LATER,
-      locale: 'en',
-    });
+    const opened = await openWithIdentifier({ uuid: `urn:uuid:${FIRST}`, isbn: 123 });
     expect(opened.state.manifest.project.identifier).toEqual({ uuid: `urn:uuid:${FIRST}` });
     const paths = opened.notices.map((notice) => notice.path);
     expect(paths).toContain('project.identifier.isbn');
@@ -180,15 +177,7 @@ describe('the validator tolerates the new fields, and drops only what it cannot 
   });
 
   it('makes a new identifier only when the block holds no uuid string at all', async () => {
-    const parsed = JSON.parse(serializeManifest(createEmptyManifest('Kept', NOW, { uuid: () => FIRST, locale: 'en' }))) as {
-      project: { identifier?: unknown };
-    };
-    parsed.project.identifier = { uuid: 42 };
-    const opened = await readProject(new MemoryArtifactFs(), {
-      manifestText: JSON.stringify(parsed),
-      uuid: () => LATER,
-      locale: 'en',
-    });
+    const opened = await openWithIdentifier({ uuid: 42 });
     expect(opened.state.manifest.project.identifier).toEqual({ uuid: `urn:uuid:${LATER}` });
     expect(opened.notices.map((notice) => notice.path)).toContain('project.identifier.uuid');
   });

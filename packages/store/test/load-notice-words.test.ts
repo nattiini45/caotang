@@ -9,14 +9,11 @@ import { describe, expect, it } from 'vitest';
 import {
   MANIFEST_FILE,
   MemoryArtifactFs,
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
   readProject,
   writeProject,
   type LoadNotice,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const STAMP = new Date('2026-10-14T09:00:00.000Z');
 const CHAPTER = 'n_CHAPTR0001';
@@ -26,10 +23,15 @@ const LOST = 'n_MSSNG00001';
 /** A folder holding one chapter and two documents, written by the store's own writer. */
 async function folder(): Promise<MemoryArtifactFs> {
   const fs = new MemoryArtifactFs();
-  const state = createProjectState(createEmptyManifest('Words Book', STAMP));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: STAMP, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', now: STAMP, id: KEPT });
-  addDocument(state, { parentId: CHAPTER, title: 'Lost Scene', body: 'Nobody came.', now: STAMP, id: LOST });
+  const state = projectWith({
+    title: 'Words Book',
+    now: STAMP,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', id: KEPT },
+      { parentId: CHAPTER, title: 'Lost Scene', body: 'Nobody came.', id: LOST },
+    ],
+  });
   await writeProject(fs, state, { now: STAMP });
   return fs;
 }

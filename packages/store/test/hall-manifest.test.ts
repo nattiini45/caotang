@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createEmptyManifest, serializeManifest, validateManifest, type Manifest } from '../src/index.js';
+import { codexEntry } from '../src/testing.js';
 
 const T = new Date('2026-12-04T10:00:00.000Z');
 
@@ -51,7 +52,7 @@ describe('hall and codexTypeLabels', () => {
   it('never changes a stored codex type: a label is display only', () => {
     const m = createEmptyManifest('Labels', T);
     m.codexTypeLabels = { character: 'Party' };
-    m.codex = [{ id: 'c_5H8QK2M9RT', name: 'Lessor', aliases: [], type: 'character', description: '', includePolicy: 'detected', caseSensitive: false, exclude: [], attachments: [], keywords: [], origin: 'manual', sources: [], createdAt: T.toISOString(), updatedAt: T.toISOString() }] as Manifest['codex'];
+    m.codex = [codexEntry({ id: 'c_5H8QK2M9RT', name: 'Lessor', createdAt: T.toISOString(), updatedAt: T.toISOString() })];
     const { loaded } = roundTrip(m);
     expect((loaded.manifest as Manifest).codex?.[0]?.type).toBe('character');
     expect((loaded.manifest as Manifest).codexTypeLabels).toEqual({ character: 'Party' });

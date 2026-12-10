@@ -5,13 +5,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { CODEX_TYPES, createEmptyManifest, type Manifest } from '../src/index.js';
+import { codexEntry } from '../src/testing.js';
 import { requiredManifestVersion } from '../src/manifest.js';
 
 const T = new Date('2026-12-04T10:00:00.000Z');
 
 function withEntry(type: string): Manifest {
   const m = createEmptyManifest('Thesis', T);
-  m.codex = [{ id: 'c_5H8QK2M9RT', name: 'A source', aliases: [], type, description: '', includePolicy: 'detected', caseSensitive: false, exclude: [], attachments: [], keywords: [], origin: 'manual', sources: [], createdAt: T.toISOString(), updatedAt: T.toISOString() }] as Manifest['codex'];
+  m.codex = [codexEntry({ id: 'c_5H8QK2M9RT', name: 'A source', type, createdAt: T.toISOString(), updatedAt: T.toISOString() })];
   return m;
 }
 

@@ -1,17 +1,12 @@
 /**
- * `agent.rules` on load and save — agent-harness §4 (Rules), project-format §2.
- *
- * The convention is the one `filters[]` sets: a rule that cannot be read is dropped with a warning that names it, and the project
- * still opens. A project file carries only deny and ask rules, so an `allow` is dropped too, and a rule that names a node the
- * tree no longer holds is kept and flagged. The key is additive in v1, so no format version moves and a project with no rules
- * writes no key.
+ * `agent.rules` on load and save (agent-harness §4, project-format §2): an unreadable rule or an `allow` is dropped with a warning
+ * that names it, a rule for a node the tree no longer holds is kept and flagged, and a project with no rules writes no key.
  */
 
 import { describe, expect, it } from 'vitest';
 import {
   MANIFEST_FILE,
   MemoryArtifactFs,
-  addDocument,
   createEmptyManifest,
   createProjectState,
   readProject,
@@ -20,6 +15,7 @@ import {
   type Manifest,
   type PermissionRule,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const T = new Date('2026-10-22T08:00:00.000Z');
 
@@ -28,6 +24,22 @@ const ASK: PermissionRule = { effect: 'ask', tool: 'meta.set' };
 
 function base(): Manifest {
   return createEmptyManifest('The Lighthouse Keeper', T);
+}
+
+/** The load of a manifest whose `agent` key a hand edit set to `agent`. */
+function loadWithAgent(agent: unknown) {
+  const m = base();
+  (m as unknown as Record<string, unknown>)['agent'] = agent;
+  return validateManifest(m, { docFiles: [] });
+}
+
+/** A folder the store's own writer wrote from a project holding `rules`. */
+async function writtenWith(rules: PermissionRule[]): Promise<MemoryArtifactFs> {
+  const fs = new MemoryArtifactFs();
+  const state = createProjectState(base());
+  state.manifest.agent = { rules };
+  await writeProject(fs, state, { now: T });
+  return fs;
 }
 
 describe('agent.rules on load', () => {
@@ -41,18 +53,14 @@ describe('agent.rules on load', () => {
   });
 
   it('drops a malformed rule with a warning that names it, keeps the rest, and opens the project', () => {
-    const m = base();
-    (m as unknown as Record<string, unknown>)['agent'] = { rules: [LOCK, { effect: 'deny' }, 'nonsense', { effect: 'ask', tool: 'x', access: 'sideways' }, ASK] };
-    const r = validateManifest(m, { docFiles: [] });
+    const r = loadWithAgent({ rules: [LOCK, { effect: 'deny' }, 'nonsense', { effect: 'ask', tool: 'x', access: 'sideways' }, ASK] });
     expect(r.ok).toBe(true);
     expect(r.manifest?.agent?.rules).toEqual([LOCK, ASK]);
     expect(r.warnings.map((w) => w.path)).toEqual(['agent.rules[1]', 'agent.rules[2]', 'agent.rules[3]']);
   });
 
   it('drops an allow rule with a warning, since a project file may not grant the agent power', () => {
-    const m = base();
-    (m as unknown as Record<string, unknown>)['agent'] = { rules: [{ effect: 'allow', tool: 'scene.draft' }, LOCK] };
-    const r = validateManifest(m, { docFiles: [] });
+    const r = loadWithAgent({ rules: [{ effect: 'allow', tool: 'scene.draft' }, LOCK] });
     expect(r.ok).toBe(true);
     expect(r.manifest?.agent?.rules).toEqual([LOCK]);
     expect(r.warnings).toHaveLength(1);
@@ -71,16 +79,12 @@ describe('agent.rules on load', () => {
   });
 
   it('drops an agent or rules value of the wrong shape, with a warning', () => {
-    const wrongAgent = base();
-    (wrongAgent as unknown as Record<string, unknown>)['agent'] = [];
-    const a = validateManifest(wrongAgent, { docFiles: [] });
+    const a = loadWithAgent([]);
     expect(a.ok).toBe(true);
     expect(a.warnings.map((w) => w.path)).toContain('agent');
     expect(a.manifest).not.toHaveProperty('agent');
 
-    const wrongRules = base();
-    (wrongRules as unknown as Record<string, unknown>)['agent'] = { rules: {} };
-    const b = validateManifest(wrongRules, { docFiles: [] });
+    const b = loadWithAgent({ rules: {} });
     expect(b.ok).toBe(true);
     expect(b.warnings.map((w) => w.path)).toContain('agent.rules');
     expect(b.manifest?.agent?.rules).toEqual([]);
@@ -90,8 +94,7 @@ describe('agent.rules on load', () => {
 describe('agent.rules on save', () => {
   it('round-trips through save and load, with no format version bump and the key order the spec gives', async () => {
     const fs = new MemoryArtifactFs();
-    const state = createProjectState(base());
-    addDocument(state, { parentId: 'manuscript', title: 'Act 1', body: 'x', now: T, id: 'n_ACT0000001' });
+    const state = projectWith({ title: 'The Lighthouse Keeper', now: T, nodes: [{ title: 'Act 1', body: 'x', id: 'n_ACT0000001' }] });
     state.manifest.agent = { rules: [{ effect: 'deny', tool: '*', scope: { subtree: 'n_ACT0000001' }, access: 'read', note: 'Private' }, { effect: 'deny', tool: 'scene.*', scope: { path: 'Manuscript/Act 1/**' } }, ASK] };
     await writeProject(fs, state, { now: T });
 
@@ -106,20 +109,14 @@ describe('agent.rules on save', () => {
   });
 
   it('writes no agent key for a project with no rules, and a hand-edited file with none reads as none', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = createProjectState(base());
-    state.manifest.agent = { rules: [] };
-    await writeProject(fs, state, { now: T });
+    const fs = await writtenWith([]);
     expect(await fs.read(MANIFEST_FILE)).not.toContain('"agent"');
     const loaded = await readProject(fs);
     expect(loaded.state.manifest.agent).toBeUndefined();
   });
 
   it('does not report the key as unknown on load', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = createProjectState(base());
-    state.manifest.agent = { rules: [ASK] };
-    await writeProject(fs, state, { now: T });
+    const fs = await writtenWith([ASK]);
     const loaded = await readProject(fs);
     expect(JSON.stringify(loaded.notices)).not.toContain('unknown');
   });

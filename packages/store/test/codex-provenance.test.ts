@@ -1,45 +1,31 @@
 /**
- * Provenance in the codex redundancy file (codex.md §10 K4). The file is what a
- * recovery restores an entry from when its manifest entry is lost, so it must carry
- * the origin and the citations. Before K4 it did not, and an agent-inferred entry
- * recovered from its file came back as hand-authored canon.
+ * Provenance in the codex redundancy file (codex.md §10 K4): a recovery restores an entry from its file, so the file carries the
+ * origin and the citations, or an agent-inferred entry would come back as hand-authored canon.
  */
 import { describe, expect, it } from 'vitest';
 
-import {
-  addDocument,
-  createEmptyManifest,
-  createProjectState,
-  MemoryArtifactFs,
-  readProject,
-  writeProject,
-} from '../src/index.js';
+import { MemoryArtifactFs, readProject, writeProject } from '../src/index.js';
+import { codexEntry, projectWith } from '../src/testing.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENTRY_FILE = 'codex/c_5H8QK2M9RT.md';
 
 /** A project whose one codex entry is agent-inferred and cites the document's first sentence. */
 async function projectWithAgentEntry(): Promise<{ fs: MemoryArtifactFs; citation: Record<string, unknown> }> {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW), { now: NOW });
-  const node = addDocument(state, { parentId: 'manuscript', title: 'The Landing', body: 'The ferry was late, as always.', now: NOW });
-  const citation = { docId: node.id, quote: 'The ferry was late,', from: 0, to: 19, extractedAt: '2026-10-01T00:00:00.000Z' };
+  const state = projectWith({ now: NOW, nodes: [{ title: 'The Landing', body: 'The ferry was late, as always.' }] });
+  const docId = state.manifest.tree.at(-1)!.id;
+  const citation = { docId, quote: 'The ferry was late,', from: 0, to: 19, extractedAt: '2026-10-01T00:00:00.000Z' };
   state.manifest.codex = [
-    {
+    codexEntry({
       id: 'c_5H8QK2M9RT',
       name: 'Elena Voss',
       aliases: ['Lena'],
-      type: 'character',
       description: 'The lighthouse keeper’s daughter.',
-      includePolicy: 'detected',
-      caseSensitive: false,
-      exclude: [],
-      attachments: [],
-      keywords: [],
       origin: 'agent',
       sources: [citation],
       createdAt: NOW.toISOString(),
       updatedAt: NOW.toISOString(),
-    },
+    }),
   ];
   const fs = new MemoryArtifactFs();
   await writeProject(fs, state, { now: NOW });
