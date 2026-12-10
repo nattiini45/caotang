@@ -6,31 +6,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type CommandName,
-  type ExecutionOutcome,
-  type Result,
-  type UndoStore,
-} from '@caotang/bus';
+import { expectOk, type TestBus } from '@caotang/bus/testing';
 import { captureParagraphAnchor, paragraphAnchorPort, type AnchorPort, type ParagraphAnchor } from '@caotang/pictures';
-import {
-  addDocument,
-  createEmptyManifest,
-  createProjectCommandRegistry,
-  createProjectState,
-  getBody,
-  getRevision,
-  reconcileAdoptedBody,
-  type ProjectState,
-} from '../src/index.js';
+import { getBody, getRevision, reconcileAdoptedBody, type ProjectState } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 const clock = { now: () => Date.parse('2026-10-09T10:00:00.000Z') };
@@ -46,8 +25,12 @@ function record(id: string) {
 }
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Anchored', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en-US' }));
-  addDocument(state, { parentId: 'manuscript', title: 'The Landing', body: BODY, now: NOW, id: LANDING });
+  const state = projectWith({
+    title: 'Anchored',
+    now: NOW,
+    identity: { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en-US' },
+    nodes: [{ title: 'The Landing', body: BODY, id: LANDING }],
+  });
   state.manifest.assets = [record(ONE)];
   const anchor = captureParagraphAnchor(BODY, BODY.indexOf('Elena'), 0);
   if (anchor === undefined) throw new Error('no anchor');
@@ -55,45 +38,10 @@ function project(): ProjectState {
   return state;
 }
 
-interface Host {
-  readonly state: ProjectState;
-  readonly undo: UndoStore;
-  readonly bus: BusContext<ProjectState>;
-  readonly registry: ReturnType<typeof createProjectCommandRegistry>;
-}
+type Host = TestBus<ProjectState>;
 
 function host(state: ProjectState = project(), options: { anchors?: AnchorPort } = {}): Host {
-  const registry = createProjectCommandRegistry({ clock, ...options });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
-  return { state, undo, bus, registry };
-}
-
-let ordinal = 0;
-function run(h: Host, name: CommandName, params: Record<string, unknown>): Result<ExecutionOutcome, CommandError> {
-  ordinal += 1;
-  const command: Command = { id: `cmd_BODYWRITE${String(ordinal).padStart(3, '0')}`, name, params, issuedBy: 'user', createdAt: 1_000 };
-  return execute(command, h.bus, h.registry);
-}
-
-function value(result: Result<ExecutionOutcome, CommandError>): ExecutionOutcome {
-  if (!result.ok) throw new Error(`refused: ${result.error.code}: ${result.error.message}`);
-  return result.value;
-}
-
-function undoLast(h: Host): void {
-  const last = h.undo.groups().at(-1);
-  if (last === undefined) throw new Error('nothing to undo');
-  const result = h.undo.undo(last.id);
-  if (!result.ok) throw new Error(`undo refused: ${result.error.message}`);
+  return storeHarness({ state, clock, createdAt: 1_000, ...options });
 }
 
 type ParaTarget = { kind: 'paragraph'; nodeId: string; anchor: ParagraphAnchor; orphaned?: true; moved?: true };
@@ -108,7 +56,7 @@ describe('the body-write boundary maps paragraph links across every write', () =
     const h = host();
     const before = paraLink(h);
     const next = BODY.replace('counted the gulls twice', 'counted the gulls three times');
-    value(run(h, 'doc.write', { docId: LANDING, body: next }));
+    expectOk(h.send('doc.write', { docId: LANDING, body: next }));
     const after = paraLink(h);
     expect(after.orphaned).toBeUndefined();
     expect(after.moved).toBeUndefined();
@@ -121,7 +69,7 @@ describe('the body-write boundary maps paragraph links across every write', () =
   it('doc.write moving the paragraph maps the anchor to its new position', () => {
     const h = host();
     const next = `${P3}\n\n${P1}\n\n${P2}\n`;
-    value(run(h, 'doc.write', { docId: LANDING, body: next }));
+    expectOk(h.send('doc.write', { docId: LANDING, body: next }));
     const after = paraLink(h);
     expect(after.orphaned).toBeUndefined();
     expect(next.slice(after.anchor.from, after.anchor.to)).toBe(after.anchor.exact);
@@ -130,7 +78,7 @@ describe('the body-write boundary maps paragraph links across every write', () =
 
   it('doc.write deleting the anchored paragraph orphans the link and keeps the captured quote', () => {
     const h = host();
-    value(run(h, 'doc.write', { docId: LANDING, body: `${P1}\n\n${P3}\n` }));
+    expectOk(h.send('doc.write', { docId: LANDING, body: `${P1}\n\n${P3}\n` }));
     const after = paraLink(h);
     expect(after.orphaned).toBe(true);
     expect(after.anchor.exact).toBe(P2);
@@ -139,7 +87,7 @@ describe('the body-write boundary maps paragraph links across every write', () =
   it('editor.insert inside the anchored paragraph maps the anchor', () => {
     const h = host();
     const at = BODY.indexOf('did not trust');
-    value(run(h, 'editor.insert', { docId: LANDING, offset: at, text: 'really ' }));
+    expectOk(h.send('editor.insert', { docId: LANDING, offset: at, text: 'really ' }));
     const after = paraLink(h);
     expect(after.orphaned).toBeUndefined();
     const body = getBody(h.state, LANDING);
@@ -151,7 +99,7 @@ describe('the body-write boundary maps paragraph links across every write', () =
     const h = host();
     const from = BODY.indexOf('Elena');
     const to = BODY.indexOf('first count.') + 'first count.'.length;
-    value(run(h, 'editor.replaceRange', { docId: LANDING, range: { from, to }, text: 'Ansel counted the gulls once, and trusted it.' }));
+    expectOk(h.send('editor.replaceRange', { docId: LANDING, range: { from, to }, text: 'Ansel counted the gulls once, and trusted it.' }));
     const after = paraLink(h);
     expect(after.orphaned).toBeUndefined();
     const body = getBody(h.state, LANDING);
@@ -162,9 +110,9 @@ describe('the body-write boundary maps paragraph links across every write', () =
     const h = host();
     const before = JSON.parse(JSON.stringify(h.state.manifest.assetLinks)) as unknown;
     const revisionBefore = getRevision(h.state, LANDING);
-    value(run(h, 'doc.write', { docId: LANDING, body: `${P1}\n\n${P3}\n` }));
+    expectOk(h.send('doc.write', { docId: LANDING, body: `${P1}\n\n${P3}\n` }));
     expect(paraLink(h).orphaned).toBe(true);
-    undoLast(h);
+    h.undoLast();
     expect(getBody(h.state, LANDING)).toBe(BODY);
     expect(h.state.manifest.assetLinks).toEqual(before);
     expect(getRevision(h.state, LANDING)).toBe(revisionBefore + 2);
@@ -174,13 +122,13 @@ describe('the body-write boundary maps paragraph links across every write', () =
     const state = project();
     state.manifest.assetLinks = [];
     const h = host(state);
-    value(run(h, 'doc.write', { docId: LANDING, body: 'Rewritten.\n' }));
+    expectOk(h.send('doc.write', { docId: LANDING, body: 'Rewritten.\n' }));
     expect(h.state.manifest.assetLinks).toEqual([]);
   });
 
   it('the default port maps links when the host injects no AnchorPort', () => {
     const h = host(project(), {});
-    value(run(h, 'doc.write', { docId: LANDING, body: BODY.replace('all night', 'until midnight') }));
+    expectOk(h.send('doc.write', { docId: LANDING, body: BODY.replace('all night', 'until midnight') }));
     expect(paraLink(h).orphaned).toBeUndefined();
   });
 
@@ -197,7 +145,7 @@ describe('the body-write boundary maps paragraph links across every write', () =
       },
     };
     const h = host(project(), { anchors: counting });
-    value(run(h, 'doc.write', { docId: LANDING, body: BODY.replace('did not trust', 'did not really trust') }));
+    expectOk(h.send('doc.write', { docId: LANDING, body: BODY.replace('did not trust', 'did not really trust') }));
     expect(calls).toBe(1);
     expect(paraLink(h).anchor.exact).toContain('did not really trust');
   });
