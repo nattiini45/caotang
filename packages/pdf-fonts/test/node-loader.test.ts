@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ARABIC_FONT_FILE, CJK_BOLD_FONT_FILE, CJK_FONT_FILE, DEVANAGARI_FONT_FILE, EMOJI_FONT_FILE, HEBREW_FONT_FILE, SCRIPT_FONTS } from '../src/font-files.js';
+import { ARABIC_FONT_FILE, CJK_BOLD_FONT_FILE, CJK_FONT_FILE, DEVANAGARI_FONT_FILE, EMOJI_FONT_FILE, HEBREW_FONT_FILE, SHAPED_SCRIPT_FONTS } from '../src/font-files.js';
 import { sfntFromWoff } from '../src/font-bytes.js';
 import { openFont } from '../src/fontkit.js';
 import {
@@ -79,8 +79,8 @@ describe('the Arabic, Hebrew and Devanagari font files', () => {
 });
 
 describe('the script fonts table', () => {
-  it.each(Object.keys(SCRIPT_FONTS) as (keyof typeof SCRIPT_FONTS)[])('names the file, family and PostScript name of the %s font as its loader reads it', async (script) => {
-    const entry = SCRIPT_FONTS[script];
+  it.each(Object.keys(SHAPED_SCRIPT_FONTS) as (keyof typeof SHAPED_SCRIPT_FONTS)[])('names the file, family and PostScript name of the %s font as its loader reads it', async (script) => {
+    const entry = SHAPED_SCRIPT_FONTS[script];
     const font = (await openFont(await nodeLoaderFor(script)())) as unknown as { familyName: string; postscriptName: string };
     expect(font.familyName).toBe(entry.name);
     expect(font.postscriptName).toBe(entry.postscriptName);

@@ -4,7 +4,7 @@
  * package's index never imports it: the browser bundle never sees `node:fs`.
  *
  * Each loader is a {@link FontLoader}: Noto Sans Mono CJK SC (`@caotang/font-noto-cjk`), with its Bold for CJK text in a bold place,
- * Noto Emoji (`@caotang/font-noto-emoji`), the colour emoji file, a script font of {@link SCRIPT_FONTS} each, and the comic lettering
+ * Noto Emoji (`@caotang/font-noto-emoji`), the colour emoji file, a script font of {@link SHAPED_SCRIPT_FONTS} each, and the comic lettering
  * faces of `@caotang/font-comic-lettering` (Comic Neue and Bangers), one file each, behind a loader that takes the face.
  * The CJK (Regular and Bold) and emoji loaders are for the full font and carry the loader of the font's common file as `common` ({@link withCommon});
  * the PDF writers read that one when a document's characters are all in it (common.ts).
@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { ShapedScript } from './brahmic.js';
 import { withCommon, type CommonFontLoader, type ComicLetteringFontLoader, type FontLoader } from './font-bytes.js';
 import {
   CJK_BOLD_COMMON_FONT_FILE,
@@ -30,7 +31,7 @@ import {
   COMIC_LETTERING_FONT_FILES,
   EMOJI_COMMON_FONT_FILE,
   EMOJI_FONT_FILE,
-  SCRIPT_FONTS,
+  SHAPED_SCRIPT_FONTS,
 } from './font-files.js';
 
 const COMIC_LETTERING_PACKAGE = '@caotang/font-comic-lettering';
@@ -75,9 +76,12 @@ function fileLoader(file: string, pkg: string): FontLoader {
   return async () => readFirst(file, candidates());
 }
 
-/** The loader of a script's font ({@link SCRIPT_FONTS}). */
-export function nodeLoaderFor(script: keyof typeof SCRIPT_FONTS): FontLoader {
-  return fileLoader(SCRIPT_FONTS[script].file, SCRIPT_FONTS[script].pkg);
+/** The places a script's font ({@link SHAPED_SCRIPT_FONTS}) is read from. */
+const scriptCandidates = (script: ShapedScript) => candidatesOf(SHAPED_SCRIPT_FONTS[script].file, SHAPED_SCRIPT_FONTS[script].pkg);
+
+/** The loader of a script's font ({@link SHAPED_SCRIPT_FONTS}). */
+export function nodeLoaderFor(script: ShapedScript): FontLoader {
+  return fileLoader(SHAPED_SCRIPT_FONTS[script].file, SHAPED_SCRIPT_FONTS[script].pkg);
 }
 
 export const cjkFontCandidates = candidatesOf(CJK_FONT_FILE, CJK_PACKAGE);
@@ -86,9 +90,9 @@ export const cjkBoldFontCandidates = candidatesOf(CJK_BOLD_FONT_FILE, CJK_PACKAG
 export const cjkBoldCommonFontCandidates = candidatesOf(CJK_BOLD_COMMON_FONT_FILE, CJK_PACKAGE);
 export const emojiFontCandidates = candidatesOf(EMOJI_FONT_FILE, EMOJI_PACKAGE);
 export const emojiCommonFontCandidates = candidatesOf(EMOJI_COMMON_FONT_FILE, EMOJI_PACKAGE);
-export const arabicFontCandidates = candidatesOf(SCRIPT_FONTS.arabic.file, SCRIPT_FONTS.arabic.pkg);
-export const hebrewFontCandidates = candidatesOf(SCRIPT_FONTS.hebrew.file, SCRIPT_FONTS.hebrew.pkg);
-export const devanagariFontCandidates = candidatesOf(SCRIPT_FONTS.devanagari.file, SCRIPT_FONTS.devanagari.pkg);
+export const arabicFontCandidates = scriptCandidates('arabic');
+export const hebrewFontCandidates = scriptCandidates('hebrew');
+export const devanagariFontCandidates = scriptCandidates('devanagari');
 
 /** Reads Noto Sans Mono CJK SC, the fallback for text outside Latin script; its `common` reads the common file. */
 export const loadCjkFontInNode: CommonFontLoader = withCommon(

@@ -6,12 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   clustersOf,
-  devanagariFontPrints,
-  devanagariRuns,
   hasBrahmic,
-  hasDevanagari,
+  indicFontPrints,
   indicRuns,
-  isDevanagariUnit,
+  indicScriptOf,
+  indicUnitScript,
   joinConjuncts,
   startsWithBrahmicMark,
 } from '../src/brahmic.js';
@@ -21,13 +20,13 @@ describe('which text is Brahmic', () => {
   it('is any text with a character from Devanagari to Sinhala, Devanagari Extended or the Vedic block, and no other', () => {
     for (const text of ['हिन्दी', 'বাংলা', 'தமிழ்', 'සිංහල', 'a ꣠', 'x᳐']) expect(hasBrahmic(text), text).toBe(true);
     for (const text of ['Latin only', 'العربية', 'עברית', '日本語', '😀', 'ไทย', '']) expect(hasBrahmic(text), text).toBe(false);
-    expect(hasDevanagari('x हिन्दी')).toBe(true);
-    expect(hasDevanagari('বাংলা')).toBe(false);
+    expect(indicScriptOf('ह'.codePointAt(0) ?? 0)).toBe('devanagari');
+    expect(indicScriptOf('ব'.codePointAt(0) ?? 0)).toBe('bengali');
   });
 
   it('is printed by the Devanagari font for the characters of its blocks that the font maps, not for another Brahmic script', () => {
-    for (const ch of 'हिन्दी।॥०९ंःऽ़') expect(devanagariFontPrints(ch), ch).toBe(true);
-    for (const ch of ['ক', 'த', 'a', ' ', '‍']) expect(devanagariFontPrints(ch), ch).toBe(false);
+    for (const ch of 'हिन्दी।॥०९ंःऽ़') expect(indicFontPrints(ch), ch).toBe('devanagari');
+    for (const ch of ['ক', 'த', 'a', ' ', '‍']) expect(indicFontPrints(ch) === 'devanagari', ch).toBe(false);
   });
 });
 
@@ -67,13 +66,13 @@ describe('the units of Brahmic text', () => {
 
 describe('the runs', () => {
   it('are the letters the Devanagari font prints, and the text between them', () => {
-    expect(devanagariRuns(clustersOf('Hello हिन्दी world।'))).toEqual([
+    expect(indicRuns(clustersOf('Hello हिन्दी world।'))).toEqual([
       { kind: 'other', text: 'Hello ' },
       { kind: 'letters', script: 'devanagari', text: 'हिन्दी' },
       { kind: 'other', text: ' world' },
       { kind: 'letters', script: 'devanagari', text: '।' },
     ]);
-    expect(devanagariRuns(clustersOf('एक दो'))).toEqual([
+    expect(indicRuns(clustersOf('एक दो'))).toEqual([
       { kind: 'letters', script: 'devanagari', text: 'एक' },
       { kind: 'other', text: ' ' },
       { kind: 'letters', script: 'devanagari', text: 'दो' },
@@ -82,8 +81,8 @@ describe('the runs', () => {
 
   it('mark another Brahmic script as letters in its own script: it is shaped separately', () => {
     expect(indicRuns(clustersOf('হিন্দি'))).toEqual([{ kind: 'letters', script: 'bengali', text: 'হিন্দি' }]);
-    expect(isDevanagariUnit('कि')).toBe(true);
-    expect(isDevanagariUnit('ক')).toBe(false);
+    expect(indicUnitScript('कि')).toBe('devanagari');
+    expect(indicUnitScript('ক')).toBe('bengali');
   });
 });
 

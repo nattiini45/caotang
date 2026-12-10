@@ -19,7 +19,9 @@ import {
 } from '../src/coverage/noto-emoji-coverage.js';
 import { NOTO_DEVANAGARI_CODE_POINTS } from '../src/coverage/noto-devanagari-coverage.js';
 import { NOTO_HEBREW_CODE_POINTS } from '../src/coverage/noto-hebrew-coverage.js';
-import { arabicFontMaps, devanagariFontMaps, emojiFontLayoutGlyph, emojiFontMaps, fallbackCovers, hebrewFontMaps } from '../src/coverage.js';
+import { arabicFontMaps, emojiFontLayoutGlyph, emojiFontMaps, fallbackCovers, hebrewFontMaps, indicFontMaps } from '../src/coverage.js';
+
+const devanagariFontMaps = (ch: string): boolean => indicFontMaps('devanagari', ch);
 import { emojiKey } from '../src/emoji.js';
 import { ARABIC_FONT_FILE, CJK_FONT_FILE, DEVANAGARI_FONT_FILE, EMOJI_FONT_FILE, HEBREW_FONT_FILE } from '../src/font-files.js';
 import { loadFont } from '../src/fontkit.js';

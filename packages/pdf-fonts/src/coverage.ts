@@ -52,91 +52,75 @@ export function inRanges(code: number, ranges: Ranges): boolean {
   return false;
 }
 
-let cjk: Ranges | undefined;
-let arabic: Ranges | undefined;
-let hebrew: Ranges | undefined;
-let emoji: Ranges | undefined;
-let sequences: ReadonlySet<string> | undefined;
-let toned: ReadonlySet<string> | undefined;
-let layout: ReadonlyMap<string, number> | undefined;
+/** A value built on first use and kept: a table is decoded only by a document that needs its font. */
+function once<T>(build: () => T): () => T {
+  let value: T | undefined;
+  return () => (value ??= build());
+}
+
+/** Whether a range table, decoded on first use, holds a character (its first code point). */
+export function rangesMap(table: string): (ch: string) => boolean {
+  const ranges = once(() => decodeRanges(table));
+  return (ch) => inRanges(ch.codePointAt(0) ?? 0, ranges());
+}
 
 /** Whether the CJK fallback font (Noto Sans Mono CJK SC) has a glyph for a character. */
-export function fallbackCovers(ch: string): boolean {
-  cjk ??= decodeRanges(NOTO_CJK_RANGES);
-  return inRanges(ch.codePointAt(0) ?? 0, cjk);
-}
+export const fallbackCovers = rangesMap(NOTO_CJK_RANGES);
 
 /** Whether Noto Sans Arabic maps a character. */
-export function arabicFontMaps(ch: string): boolean {
-  arabic ??= decodeRanges(NOTO_ARABIC_RANGES);
-  return inRanges(ch.codePointAt(0) ?? 0, arabic);
-}
+export const arabicFontMaps = rangesMap(NOTO_ARABIC_RANGES);
 
 /** Whether Noto Sans Hebrew maps a character. */
-export function hebrewFontMaps(ch: string): boolean {
-  hebrew ??= decodeRanges(NOTO_HEBREW_RANGES);
-  return inRanges(ch.codePointAt(0) ?? 0, hebrew);
-}
+export const hebrewFontMaps = rangesMap(NOTO_HEBREW_RANGES);
 
-/** The Noto script-font tables, by Indic script. */
-const INDIC_TABLES = {
-  devanagari: NOTO_DEVANAGARI_RANGES,
-  bengali: NOTO_BENGALI_RANGES,
-  gurmukhi: NOTO_GURMUKHI_RANGES,
-  gujarati: NOTO_GUJARATI_RANGES,
-  oriya: NOTO_ORIYA_RANGES,
-  tamil: NOTO_TAMIL_RANGES,
-  telugu: NOTO_TELUGU_RANGES,
-  kannada: NOTO_KANNADA_RANGES,
-  malayalam: NOTO_MALAYALAM_RANGES,
-  sinhala: NOTO_SINHALA_RANGES,
+/** Whether each Noto script font maps a character, by Indic script. */
+const INDIC_MAPS = {
+  devanagari: rangesMap(NOTO_DEVANAGARI_RANGES),
+  bengali: rangesMap(NOTO_BENGALI_RANGES),
+  gurmukhi: rangesMap(NOTO_GURMUKHI_RANGES),
+  gujarati: rangesMap(NOTO_GUJARATI_RANGES),
+  oriya: rangesMap(NOTO_ORIYA_RANGES),
+  tamil: rangesMap(NOTO_TAMIL_RANGES),
+  telugu: rangesMap(NOTO_TELUGU_RANGES),
+  kannada: rangesMap(NOTO_KANNADA_RANGES),
+  malayalam: rangesMap(NOTO_MALAYALAM_RANGES),
+  sinhala: rangesMap(NOTO_SINHALA_RANGES),
 } as const;
 
 /** The Indic scripts a font covers. */
-export type IndicScriptName = keyof typeof INDIC_TABLES;
-
-const indicDecoded = new Map<string, Ranges>();
+export type IndicScriptName = keyof typeof INDIC_MAPS;
 
 /** Whether the font of an Indic script maps a character. */
 export function indicFontMaps(script: IndicScriptName, ch: string): boolean {
-  let ranges = indicDecoded.get(script);
-  if (ranges === undefined) {
-    ranges = decodeRanges(INDIC_TABLES[script]);
-    indicDecoded.set(script, ranges);
-  }
-  return inRanges(ch.codePointAt(0) ?? 0, ranges);
-}
-
-/** Whether Noto Sans Devanagari maps a character. */
-export function devanagariFontMaps(ch: string): boolean {
-  return indicFontMaps('devanagari', ch);
+  return INDIC_MAPS[script](ch);
 }
 
 /** Whether the emoji fallback font (Noto Emoji) maps a code point to a glyph of its own. */
-export function emojiFontMaps(ch: string): boolean {
-  emoji ??= decodeRanges(NOTO_EMOJI_RANGES);
-  return inRanges(ch.codePointAt(0) ?? 0, emoji);
-}
+export const emojiFontMaps = rangesMap(NOTO_EMOJI_RANGES);
+
+const sequences = once(() => decodeSequences(NOTO_EMOJI_SEQUENCES));
+const toned = once(() => decodeSequences(NOTO_EMOJI_TONED));
+const layout = once(
+  () =>
+    new Map(
+      NOTO_EMOJI_LAYOUT.split(' ').map((entry): [string, number] => {
+        const [seq = '', glyph = ''] = entry.split('=');
+        return [String.fromCodePoint(...seq.split('.').map((part) => parseInt(part, 36))), parseInt(glyph, 36)];
+      }),
+    ),
+);
 
 /** Whether the emoji font lays out a sequence key (emoji.ts `emojiKey`) as one glyph. */
 export function emojiFontHasSequence(key: string): boolean {
-  sequences ??= decodeSequences(NOTO_EMOJI_SEQUENCES);
-  return sequences.has(key);
+  return sequences().has(key);
 }
 
 /** Whether the emoji font lays out a key as one glyph only when its skin-tone modifiers are kept. */
 export function emojiFontHasTonedSequence(key: string): boolean {
-  toned ??= decodeSequences(NOTO_EMOJI_TONED);
-  return toned.has(key);
+  return toned().has(key);
 }
 
 /** The glyph the emoji font draws for a sequence key (emoji.ts `emojiKey`) that fontkit lays out as more than one glyph, or undefined. */
 export function emojiFontLayoutGlyph(key: string): number | undefined {
-  layout ??= new Map(
-    NOTO_EMOJI_LAYOUT.split(' ').map((entry): [string, number] => {
-      const [seq = '', glyph = ''] = entry.split('=');
-      return [String.fromCodePoint(...seq.split('.').map((part) => parseInt(part, 36))), parseInt(glyph, 36)];
-    }),
-  );
-  return layout.get(key);
+  return layout().get(key);
 }

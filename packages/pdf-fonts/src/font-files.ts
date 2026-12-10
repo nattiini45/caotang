@@ -42,7 +42,7 @@ export const COLOUR_EMOJI_FILE = 'NotoColorEmoji.bin';
 export const COLOUR_EMOJI_NAME = 'Noto Color Emoji';
 
 /** A script's font: one static TrueType file of a `@caotang/font-noto-*` package (vendor/noto-sans-*). */
-export interface ScriptFont {
+export interface ShapedScriptFont {
   /** The file name in its package. */
   readonly file: string;
   readonly pkg: string;
@@ -58,14 +58,14 @@ export interface ScriptFont {
 }
 
 /** Every script font is Noto Sans <Script>, named after its key: only the subset tag and the script's label differ. */
-function scriptFont(script: ShapedScript, tag: string, label: string): ScriptFont {
+function scriptFont(script: ShapedScript, tag: string, label: string): ShapedScriptFont {
   const title = `${script.charAt(0).toUpperCase()}${script.slice(1)}`;
   const postscriptName = `NotoSans${title}-Regular`;
   return { file: `${postscriptName}.ttf`, pkg: `@caotang/font-noto-${script}`, name: `Noto Sans ${title}`, postscriptName, resource: `Noto${title}`, tag, label };
 }
 
 /** The fonts of the shaped scripts: Arabic and Hebrew, and the Indic scripts in the order their fonts are embedded. */
-export const SCRIPT_FONTS: Readonly<Record<ShapedScript, ScriptFont>> = {
+export const SHAPED_SCRIPT_FONTS: Readonly<Record<ShapedScript, ShapedScriptFont>> = {
   arabic: scriptFont('arabic', 'CAOTAR', 'Arabic'),
   hebrew: scriptFont('hebrew', 'CAOTHE', 'Hebrew'),
   devanagari: scriptFont('devanagari', 'CAOTDV', 'Devanagari'),
@@ -80,12 +80,11 @@ export const SCRIPT_FONTS: Readonly<Record<ShapedScript, ScriptFont>> = {
   sinhala: scriptFont('sinhala', 'CAOTSN', 'Sinhala'),
 };
 
-export const ARABIC_FONT_FILE = SCRIPT_FONTS.arabic.file;
-export const ARABIC_FONT_NAME = SCRIPT_FONTS.arabic.name;
-export const HEBREW_FONT_FILE = SCRIPT_FONTS.hebrew.file;
-export const HEBREW_FONT_NAME = SCRIPT_FONTS.hebrew.name;
-export const DEVANAGARI_FONT_FILE = SCRIPT_FONTS.devanagari.file;
-export const DEVANAGARI_FONT_NAME = SCRIPT_FONTS.devanagari.name;
+export const ARABIC_FONT_FILE = SHAPED_SCRIPT_FONTS.arabic.file;
+export const ARABIC_FONT_NAME = SHAPED_SCRIPT_FONTS.arabic.name;
+export const HEBREW_FONT_FILE = SHAPED_SCRIPT_FONTS.hebrew.file;
+export const HEBREW_FONT_NAME = SHAPED_SCRIPT_FONTS.hebrew.name;
+export const DEVANAGARI_FONT_FILE = SHAPED_SCRIPT_FONTS.devanagari.file;
 
 /**
  * The comic lettering faces in `@caotang/font-comic-lettering` (vendor/comic-lettering): Comic Neue for balloon and caption text with
