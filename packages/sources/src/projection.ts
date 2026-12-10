@@ -49,7 +49,8 @@ function startsLower(line: string): boolean {
   return /^\p{Ll}/u.test(line);
 }
 
-function dehyphenatedLines(lines: readonly string[]): string {
+/** `dehyphenated(lines)`: the fallback comparison form of §3.1. */
+export function dehyphenated(lines: readonly string[]): string {
   const parts: string[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     let line = lines[index] ?? '';
@@ -65,11 +66,6 @@ function dehyphenatedLines(lines: readonly string[]): string {
   return collapse(parts.join(''));
 }
 
-/** `dehyphenated(lines)`: the fallback comparison form of §3.1. */
-export function dehyphenated(lines: readonly string[]): string {
-  return dehyphenatedLines(lines);
-}
-
 /**
  * The fallback form plus, for every character in it, that character's offset in
  * the joined form. The two forms differ only where a hyphenated line break was
@@ -78,7 +74,7 @@ export function dehyphenated(lines: readonly string[]): string {
  */
 export function dehyphenatedWithMap(lines: readonly string[]): { text: string; map: number[]; joinedText: string } {
   const joinedText = joined(lines);
-  const text = dehyphenatedLines(lines);
+  const text = dehyphenated(lines);
   const map: number[] = [];
   let at = 0;
   for (let index = 0; index < text.length; index += 1) {
