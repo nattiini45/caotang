@@ -1,15 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { addDocument, getRevision, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
+import { isDraftCall, type MockScript } from '../../packages/gateway/src/mock/index.js';
 
-import { addDocument, getRevision, MemoryIndexedDb, openRuntimeStore, type ProjectState } from '../../packages/store/src/index.js';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '../../packages/gateway/src/index.js';
-import { createMockProvider, isDraftCall, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
-
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { AgentController } from '../../apps/desktop/src/app/agent.js';
 import type { AppDb } from '../../apps/desktop/src/app/app-db.js';
-import type { ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { TaskStore } from '../../apps/desktop/src/app/task-store.js';
+
+import { expect, memoryDb, scriptedProviders, sessionOver, sleep, test, until } from './fixtures.js';
+import { planOf, plannerReply, standInDomEvents } from './agent-rig.js';
 
 /**
  * A big plan sent to the background through the agent controller (agent-harness §2, "Background runs"): the offer before any draft is
@@ -17,60 +15,11 @@ import { TaskStore } from '../../apps/desktop/src/app/task-store.js';
  * The loop, the queue and the project are the app's own; only the provider is scripted.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 const INTENT = 'Fill in the synopses of the whole act.';
 const TITLES = ['The Landing', 'The Storm', 'The Friend', 'Scene 4', 'Scene 5'];
 
-function memoryDb(): AppDb {
-  const rows = new Map<string, unknown>();
-  return {
-    async get<T>(key: string): Promise<T | undefined> {
-      return rows.has(key) ? (structuredClone(rows.get(key)) as T) : undefined;
-    },
-    async put(key: string, value: unknown): Promise<void> {
-      rows.set(key, structuredClone(value));
-    },
-    async list<T>(prefix: string) {
-      return [...rows.entries()].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key: string): Promise<void> {
-      rows.delete(key);
-    },
-    close(): void {},
-  };
-}
-
-async function providersFor(scripts: readonly MockScript[]): Promise<ProviderService> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Scripted', kind: 'mock', isActive: true });
-  const gateway = createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [...scripts] }) });
-  return { gateway, active: () => profile, demoProfile: async () => profile, persist: async () => undefined } as unknown as ProviderService;
-}
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function until(predicate: () => boolean, label: string, ms = 4000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-    await sleep(5);
-  }
-}
 
 /** The sample project with two more scenes, so a synopsis plan over the act needs five model calls. */
 function fiveScenes(): ProjectState {
@@ -82,12 +31,7 @@ function fiveScenes(): ProjectState {
 /** A planner that proposes the five-document synopsis, and drafts that count themselves. */
 function scripts(drafts: { count: number }): MockScript[] {
   return [
-    {
-      match: (req) => isPlannerCall(req) && userTextOf(req).includes(`Request: ${INTENT}`),
-      respond: () => ({
-        content: JSON.stringify({ steps: [{ tool: 'synopsis.fill', params: { docs: TITLES, source: 'text', max_words: 20 }, expect: 'Every scene has a synopsis' }] }),
-      }),
-    },
+    plannerReply(INTENT, planOf({ tool: 'synopsis.fill', params: { docs: TITLES, source: 'text', max_words: 20 }, expect: 'Every scene has a synopsis' })),
     {
       match: (req) => isDraftCall(req) && req.responseFormat === 'text',
       respond: () => {
@@ -98,26 +42,35 @@ function scripts(drafts: { count: number }): MockScript[] {
   ];
 }
 
-async function open(options: { locks?: boolean } = {}) {
-  const state = fiveScenes();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  const drafts = { count: 0 };
-  const db = memoryDb();
-  const controller = new AgentController(session, await providersFor(scripts(drafts)), () => ({}), () => false, {
+/** A controller over `state` in `store` with a task queue over `db`; closing it detaches the controller and closes the session. */
+async function controllerOn(state: ProjectState, store: RuntimeStore, drafts: { count: number }, db: AppDb, locks = true) {
+  const session = await sessionOver(state, store);
+  const controller = new AgentController(session, await scriptedProviders(scripts(drafts)), () => ({}), () => false, {
     store: new TaskStore(db),
-    locksAvailable: () => options.locks !== false,
+    locksAvailable: () => locks,
     sleep: async () => sleep(1),
   });
-  controller.attach();
+  const close = async (): Promise<void> => {
+    controller.detach();
+    await session.close();
+  };
+  return { session, controller, close };
+}
+
+async function open(store: RuntimeStore, options: { locks?: boolean } = {}) {
+  const state = fiveScenes();
+  const drafts = { count: 0 };
+  const db = memoryDb();
+  const opened = await controllerOn(state, store, drafts, db, options.locks !== false);
+  opened.controller.attach();
   await sleep(20);
-  return { state, session, controller, drafts, db };
+  return { ...opened, state, drafts, db };
 }
 
 const synopsisOf = (state: ProjectState, title: string): string => state.manifest.tree.find((node) => node.title === title)?.synopsis ?? '';
 
-test('a plan of five calls is offered before any draft is made, and Run now stages it as every plan is', async () => {
-  const { state, session, controller, drafts } = await open();
+test('a plan of five calls is offered before any draft is made, and Run now stages it as every plan is', async ({ store, track }) => {
+  const { state, controller, drafts } = track(await open(store));
 
   const running = controller.submit(INTENT);
   await until(() => controller.snapshot().offer !== null, 'the offer');
@@ -136,12 +89,10 @@ test('a plan of five calls is offered before any draft is made, and Run now stag
   expect(synopsisOf(state, 'The Storm')).toBe('A background synopsis.');
   await controller.tasksIdle();
   expect(controller.snapshot().tasks).toEqual([]);
-  controller.detach();
-  await session.close();
 });
 
-test('Cancel on the offer, and Stop while it waits, end the turn with nothing drafted', async () => {
-  const { state, session, controller, drafts } = await open();
+test('Cancel on the offer, and Stop while it waits, end the turn with nothing drafted', async ({ store, track }) => {
+  const { state, controller, drafts } = track(await open(store));
 
   const first = controller.submit(INTENT);
   await until(() => controller.snapshot().offer !== null, 'the offer');
@@ -157,12 +108,10 @@ test('Cancel on the offer, and Stop while it waits, end the turn with nothing dr
   expect(controller.snapshot().offer).toBeNull();
   expect(drafts.count).toBe(0);
   expect(synopsisOf(state, 'The Storm')).toBe('');
-  controller.detach();
-  await session.close();
 });
 
-test('Run in background frees the controller at once, drafts without touching the project, and the review applies it as one undo group', async () => {
-  const { state, session, controller, drafts, db } = await open();
+test('Run in background frees the controller at once, drafts without touching the project, and the review applies it as one undo group', async ({ store, track }) => {
+  const { state, session, controller, drafts, db } = track(await open(store));
   const logged = session.log.entries().length;
   const revisions = state.manifest.tree.map((node) => getRevision(state, node.id));
   const tree = JSON.stringify(state.manifest.tree);
@@ -206,12 +155,10 @@ test('Run in background frees the controller at once, drafts without touching th
   expect(checkpoint).not.toBeNull();
   expect((await controller.restore(report?.turnId ?? '')).ok).toBe(true);
   expect(synopsisOf(state, 'The Storm')).toBe('');
-  controller.detach();
-  await session.close();
 });
 
-test('a scene changed since it was drafted is out of date in the row and in the review, and cannot be approved', async () => {
-  const { state, session, controller } = await open();
+test('a scene changed since it was drafted is out of date in the row and in the review, and cannot be approved', async ({ store, track }) => {
+  const { state, session, controller } = track(await open(store));
   const running = controller.submit(INTENT);
   await until(() => controller.snapshot().offer !== null, 'the offer');
   await controller.answerOffer('background');
@@ -231,12 +178,10 @@ test('a scene changed since it was drafted is out of date in the row and in the 
   expect((await review)?.status).toBe('cancelled');
   expect(controller.snapshot().tasks[0]?.status).toBe('ready');
   expect(synopsisOf(state, 'The Landing')).toBe('Elena returns to the island.');
-  controller.detach();
-  await session.close();
 });
 
-test('Review while a turn runs says so and starts nothing', async () => {
-  const { session, controller } = await open();
+test('Review while a turn runs says so and starts nothing', async ({ store, track }) => {
+  const { controller } = track(await open(store));
   const running = controller.submit(INTENT);
   await until(() => controller.snapshot().offer !== null, 'the offer');
   await controller.answerOffer('background');
@@ -249,12 +194,10 @@ test('Review while a turn runs says so and starts nothing', async () => {
   expect(controller.snapshot().message).toBe('The agent is working on another turn. Open this task when it has finished.');
   await controller.answerOffer('cancel');
   await holding;
-  controller.detach();
-  await session.close();
 });
 
-test('where the browser cannot guarantee one runner the offer says so and has no background button to press', async () => {
-  const { session, controller, drafts } = await open({ locks: false });
+test('where the browser cannot guarantee one runner the offer says so and has no background button to press', async ({ store, track }) => {
+  const { controller, drafts } = track(await open(store, { locks: false }));
   const running = controller.submit(INTENT);
   await until(() => controller.snapshot().offer !== null, 'the offer');
   const offer = controller.snapshot().offer;
@@ -266,24 +209,13 @@ test('where the browser cannot guarantee one runner the offer says so and has no
   expect(drafts.count).toBe(0);
   await controller.answerOffer('cancel');
   await running;
-  controller.detach();
-  await session.close();
 });
 
-test('a task is read back when the project is opened again, ready to review with what it drafted', async () => {
+test('a task is read back when the project is opened again, ready to review with what it drafted', async ({ store, track }) => {
   const state = fiveScenes();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const drafts = { count: 0 };
   const db = memoryDb();
-  const make = async () => {
-    const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-    const controller = new AgentController(session, await providersFor(scripts(drafts)), () => ({}), () => false, {
-      store: new TaskStore(db),
-      locksAvailable: () => true,
-      sleep: async () => sleep(1),
-    });
-    return { session, controller };
-  };
+  const make = () => controllerOn(state, store, drafts, db);
 
   const first = await make();
   first.controller.attach();
@@ -293,10 +225,9 @@ test('a task is read back when the project is opened again, ready to review with
   await first.controller.answerOffer('background');
   await running;
   await first.controller.tasksIdle();
-  first.controller.detach();
-  await first.session.close();
+  await first.close();
 
-  const second = await make();
+  const second = track(await make());
   second.controller.attach();
   await until(() => second.controller.snapshot().tasks.length === 1, 'the task to be read back');
   expect(second.controller.snapshot().tasks[0]).toMatchObject({ status: 'ready', done: 5, used: 5 });
@@ -305,6 +236,4 @@ test('a task is read back when the project is opened again, ready to review with
   second.controller.answer({ action: 'approve' });
   expect((await review)?.status).toBe('applied');
   expect(drafts.count).toBe(5);
-  second.controller.detach();
-  await second.session.close();
 });

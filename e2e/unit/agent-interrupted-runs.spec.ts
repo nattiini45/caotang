@@ -1,14 +1,13 @@
-import { expect, test } from '@playwright/test';
-
-import { MemoryIndexedDb, openRuntimeStore, createRunLogPort, type ProjectState, type RunEventInput, type RunRow, type RunStatus, type RuntimeStore } from '../../packages/store/src/index.js';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type ChatChunk } from '../../packages/gateway/src/index.js';
-import { createMockProvider, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
+import { createRunLogPort, MemoryIndexedDb, openRuntimeStore, type RunEventInput, type RunRow, type RunStatus, type RuntimeStore } from '../../packages/store/src/index.js';
+import type { ChatChunk } from '../../packages/gateway/src/index.js';
+import type { MockScript } from '../../packages/gateway/src/mock/index.js';
 import { RUN_LOG_VERSION, structureDigest } from '../../packages/harness/src/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { AgentController } from '../../apps/desktop/src/app/agent.js';
-import type { ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
+
+import { expect, scriptedProviders, sessionOver, test, until } from './fixtures.js';
+import { gate, idOfTitle, planner, standInDomEvents } from './agent-rig.js';
 
 /**
  * The interrupted runs the agent controller offers back (agent-harness §5.1, "Durable runs and resume"). The runs are seeded into a real
@@ -16,52 +15,15 @@ import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
  * card says: only an interrupted run whose log was written whole, a log this build cannot read for discarding only.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
+standInDomEvents();
 
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function until(predicate: () => boolean, label: string, ms = 4000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${label}`);
-    await sleep(5);
-  }
-}
-
-async function scriptedProviders(scripts: readonly MockScript[]): Promise<ProviderService> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Scripted', kind: 'mock', isActive: true });
-  const gateway = createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [...scripts] }) });
-  return { gateway, active: () => profile, demoProfile: async () => profile, persist: async () => undefined } as unknown as ProviderService;
-}
-
-function idOfTitle(state: ProjectState, title: string): string {
-  const node = state.manifest.tree.find((entry) => entry.title === title);
-  if (node === undefined) throw new Error(`no node titled ${title}`);
-  return node.id;
-}
-
-async function open(scripts: readonly MockScript[] = []) {
+/** The sample project, its session over `store` and a controller on `scripts`; closing it closes the session. */
+async function open(store: RuntimeStore, scripts: readonly MockScript[] = []) {
   const state = sampleProjectState();
-  const store: RuntimeStore = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const session = await sessionOver(state, store);
   const controller = new AgentController(session, await scriptedProviders(scripts));
   const landing = idOfTitle(state, 'The Landing');
-  return { state, store, session, controller, port: createRunLogPort(store), projectId: state.manifest.project.id, landing, revision: state.documents.get(landing)?.revision ?? 0 };
+  return { state, controller, close: () => session.close(), port: createRunLogPort(store), projectId: state.manifest.project.id, landing, revision: state.documents.get(landing)?.revision ?? 0 };
 }
 
 let clock = 1_000;
@@ -94,6 +56,23 @@ async function seed(port: ReturnType<typeof createRunLogPort>, run: Seed): Promi
   await port.append(run.runId, run.events.map((event, seq) => ({ ...event, seq, at: clock + seq }) as unknown as RunEventInput));
 }
 
+/** A model that holds a turn open on `intent` until `release` is called, and says when it has been asked. */
+function holdingModel(intent: string): { readonly script: MockScript; readonly reached: { open: boolean }; readonly release: () => void } {
+  const reached = { open: false };
+  const held = gate();
+  const script: MockScript = {
+    match: planner(intent),
+    respond: () =>
+      (async function* (): AsyncGenerator<ChatChunk> {
+        reached.open = true;
+        await held.opened;
+        yield { delta: JSON.stringify({ reply: 'Done thinking.' }) };
+        yield { finishReason: 'stop' };
+      })(),
+  };
+  return { script, reached, release: held.open };
+}
+
 const STEPS = [
   { tool: 'meta.set', params: { targets: [] }, expect: 'one' },
   { tool: 'meta.set', params: { targets: [] }, expect: 'two' },
@@ -111,20 +90,17 @@ function appliedFirstStep(intent: string, structure: string, after: Record<strin
   ];
 }
 
-const planner = (intent: string) => (req: Parameters<MockScript['match']>[0]): boolean => isPlannerCall(req) && userTextOf(req).includes(`Request: ${intent}`);
-
-test('an interrupted run with a whole log is offered back with the steps it applied and the steps it planned', async () => {
-  const { state, port, projectId, controller, session, landing, revision } = await open();
+test('an interrupted run with a whole log is offered back with the steps it applied and the steps it planned', async ({ store, track }) => {
+  const { state, port, projectId, controller, landing, revision } = track(await open(store));
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the scenes.', events: appliedFirstStep('Label the scenes.', structureDigest(state.manifest), { [landing]: revision }) });
 
   await controller.loadInterrupted();
 
   expect(controller.snapshot().interrupted).toEqual([{ runId: 'run_GOOD', createdAt: expect.any(Number), status: 'interrupted', cannotResume: false, restorable: false, feedback: null, intent: 'Label the scenes.', applied: 1, total: 2, spend: null, resumable: true, note: null }]);
-  await session.close();
 });
 
-test('a run that is running or finished, one whose log failed to write, or one of another project is not offered', async () => {
-  const { state, port, projectId, controller, session, landing, revision } = await open();
+test('a run that is running or finished, one whose log failed to write, or one of another project is not offered', async ({ store, track }) => {
+  const { state, port, projectId, controller, landing, revision } = track(await open(store));
   const events = appliedFirstStep('Label the scenes.', structureDigest(state.manifest), { [landing]: revision });
   await seed(port, { runId: 'run_RUNNING', projectId, intent: 'Still running.', status: 'running', events });
   await seed(port, { runId: 'run_WAITING', projectId, intent: 'Waiting on a card.', status: 'awaiting-approval', events });
@@ -136,11 +112,10 @@ test('a run that is running or finished, one whose log failed to write, or one o
   await controller.loadInterrupted();
 
   expect(controller.snapshot().interrupted.map((view) => view.runId)).toEqual(['run_GOOD']);
-  await session.close();
 });
 
-test('a run whose log cannot be read just now stays listed, discard-only, and the runs after it are still listed', async () => {
-  const { state, port, projectId, controller, session, landing, revision } = await open();
+test('a run whose log cannot be read just now stays listed, discard-only, and the runs after it are still listed', async ({ store, track }) => {
+  const { state, port, projectId, controller, landing, revision } = track(await open(store));
   const broken = 'n_BROKEN0000';
   const documents = state.documents;
   const read = documents.get.bind(documents);
@@ -165,11 +140,10 @@ test('a run whose log cannot be read just now stays listed, discard-only, and th
   expect((await port.open(projectId)).map((run) => run.runId)).toEqual(['run_THROWS', 'run_AFTER']);
   expect(await controller.resumeRun('run_THROWS')).toBeNull();
   expect(controller.snapshot().message).toBe('That run can no longer be resumed.');
-  await session.close();
 });
 
-test('when the run log cannot be opened the writer is told once, and a message already showing is left alone', async () => {
-  const { controller, session } = await open();
+test('when the run log cannot be opened the writer is told once, and a message already showing is left alone', async ({ store, track }) => {
+  const { controller } = track(await open(store));
   const log = (controller as unknown as { runLog: { open: (projectId: string) => Promise<readonly unknown[]> } }).runLog;
   log.open = async () => {
     throw new Error('the store is not available');
@@ -184,10 +158,9 @@ test('when the run log cannot be opened the writer is told once, and a message a
   controller.refresh();
   await controller.loadInterrupted();
   expect(controller.snapshot().message).toBeNull();
-  await session.close();
 
   // And a message already showing, such as a turn's result, is not replaced.
-  const second = await open();
+  const second = track(await open(await openRuntimeStore(new MemoryIndexedDb())));
   const other = (second.controller as unknown as { runLog: { open: (projectId: string) => Promise<readonly unknown[]> }; message: string | null });
   other.runLog.open = async () => {
     throw new Error('the store is not available');
@@ -196,11 +169,10 @@ test('when the run log cannot be opened the writer is told once, and a message a
   second.controller.refresh();
   await second.controller.loadInterrupted();
   expect(second.controller.snapshot().message).toBe('The turn stopped unexpectedly: boom');
-  await second.session.close();
 });
 
-test('a log of another version or with a damaged event is offered for discarding only, with a note and no counts', async () => {
-  const { state, port, projectId, controller, session, landing, revision } = await open();
+test('a log of another version or with a damaged event is offered for discarding only, with a note and no counts', async ({ store, track }) => {
+  const { state, port, projectId, controller, landing, revision } = track(await open(store));
   const events = appliedFirstStep('Label the scenes.', structureDigest(state.manifest), { [landing]: revision });
   await seed(port, { runId: 'run_OLD', projectId, intent: 'From another version.', schema: RUN_LOG_VERSION + 1, events });
   await seed(port, { runId: 'run_DAMAGED', projectId, intent: 'Damaged.', events: [events[0] as Record<string, unknown>, { t: 'card.pending', turnId: 't1', kind: 'plan', steps: STEPS, proposals: [null] }] });
@@ -214,38 +186,22 @@ test('a log of another version or with a damaged event is offered for discarding
     expect(view.note).toContain('damaged or was written by another version');
   }
   expect(views.map((view) => view.intent)).toEqual(['From another version.', 'Damaged.']);
-  await session.close();
 });
 
-test('loadInterrupted leaves the list alone while a turn is running, and fills it once the turn has settled', async () => {
-  const reached = { open: false };
-  let release = (): void => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const hold: MockScript = {
-    match: planner('Think about it.'),
-    respond: () =>
-      (async function* (): AsyncGenerator<ChatChunk> {
-        reached.open = true;
-        await held;
-        yield { delta: JSON.stringify({ reply: 'Done thinking.' }) };
-        yield { finishReason: 'stop' };
-      })(),
-  };
-  const { state, port, projectId, controller, session, landing, revision } = await open([hold]);
+test('loadInterrupted leaves the list alone while a turn is running, and fills it once the turn has settled', async ({ store, track }) => {
+  const hold = holdingModel('Think about it.');
+  const { state, port, projectId, controller, landing, revision } = track(await open(store, [hold.script]));
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the scenes.', events: appliedFirstStep('Label the scenes.', structureDigest(state.manifest), { [landing]: revision }) });
 
   const running = controller.submit('Think about it.');
-  await until(() => controller.snapshot().busy && reached.open, 'the turn to ask the model');
+  await until(() => controller.snapshot().busy && hold.reached.open, 'the turn to ask the model');
   await controller.loadInterrupted();
   expect(controller.snapshot().interrupted).toEqual([]);
 
-  release();
+  hold.release();
   await running;
   await until(() => controller.snapshot().interrupted.length === 1, 'the interrupted run to be listed');
   expect(controller.snapshot().interrupted.map((view) => view.runId)).toEqual(['run_GOOD']);
-  await session.close();
 });
 
 /** The log of a run that stopped on its plan card, with the spend it had by then and a model call the stop lost. */
@@ -278,9 +234,9 @@ function countingModel(calls: { count: number }): MockScript {
   };
 }
 
-test('an unfinished skill-load intent is discard-only even after an earlier empty snapshot', async () => {
+test('an unfinished skill-load intent is discard-only even after an earlier empty snapshot', async ({ store, track }) => {
   const calls = { count: 0 };
-  const { port, projectId, controller, session, landing } = await open([countingModel(calls)]);
+  const { port, projectId, controller, landing } = track(await open(store, [countingModel(calls)]));
   const spend = { modelCalls: 1, promptTokens: 10, completionTokens: 5, estimatedTokens: 0, steps: 0, activeMs: 50 };
   const events = [...waitingOnCard('Load the style.', landing, spend), { t: 'skills.loading', turnId: 't1' }];
   await seed(port, { runId: 'run_SKILL', projectId, intent: 'Load the style.', events });
@@ -289,12 +245,11 @@ test('an unfinished skill-load intent is discard-only even after an earlier empt
   expect(await controller.resumeRun('run_SKILL')).toBeNull();
   expect(controller.snapshot().pending).toBeNull();
   expect(calls.count).toBe(0);
-  await session.close();
 });
 
-test('Resume does not start when the run log cannot be read a second time: it says so, makes no model call and keeps the log', async () => {
+test('Resume does not start when the run log cannot be read a second time: it says so, makes no model call and keeps the log', async ({ store, track }) => {
   const calls = { count: 0 };
-  const { port, projectId, controller, session, landing } = await open([countingModel(calls)]);
+  const { port, projectId, controller, landing } = track(await open(store, [countingModel(calls)]));
   const spend = { modelCalls: 3, promptTokens: 100, completionTokens: 40, estimatedTokens: 0, steps: 0, activeMs: 500 };
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the landing.', events: waitingOnCard('Label the landing.', landing, spend) });
   await controller.loadInterrupted();
@@ -328,12 +283,11 @@ test('Resume does not start when the run log cannot be read a second time: it sa
   expect(snapshot.turns).toHaveLength(0);
   expect(calls.count).toBe(0);
   expect((await port.open(projectId)).map((run) => run.runId)).toEqual(['run_GOOD']);
-  await session.close();
 });
 
-test('Resume refuses a legacy log without a skill snapshot before a card or provider call', async () => {
+test('Resume refuses a legacy log without a skill snapshot before a card or provider call', async ({ store, track }) => {
   const calls = { count: 0 };
-  const { port, projectId, controller, session, landing } = await open([countingModel(calls)]);
+  const { port, projectId, controller, landing } = track(await open(store, [countingModel(calls)]));
   const spend = { modelCalls: 3, promptTokens: 100, completionTokens: 40, estimatedTokens: 0, steps: 0, activeMs: 500 };
   const events = waitingOnCard('Label the landing.', landing, spend).filter((event) => event['t'] !== 'skills.loaded');
   await seed(port, { runId: 'run_LEGACY', projectId, intent: 'Label the landing.', events });
@@ -343,12 +297,11 @@ test('Resume refuses a legacy log without a skill snapshot before a card or prov
   expect(report?.askBack?.reason).toContain('skill snapshot');
   expect(controller.snapshot().pending).toBeNull();
   expect(calls.count).toBe(0);
-  await session.close();
 });
 
-test('Resume starts the run’s meter from the spend its log holds, with the model call the stop lost counted as spent', async () => {
+test('Resume starts the run’s meter from the spend its log holds, with the model call the stop lost counted as spent', async ({ store, track }) => {
   const calls = { count: 0 };
-  const { port, projectId, controller, session, landing } = await open([countingModel(calls)]);
+  const { port, projectId, controller, landing } = track(await open(store, [countingModel(calls)]));
   const spend = { modelCalls: 3, promptTokens: 100, completionTokens: 40, estimatedTokens: 0, steps: 0, activeMs: 500 };
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the landing.', events: waitingOnCard('Label the landing.', landing, spend) });
   await controller.loadInterrupted();
@@ -362,12 +315,11 @@ test('Resume starts the run’s meter from the spend its log holds, with the mod
   expect(report?.status).toBe('cancelled');
   expect(report?.modelCalls).toBe(4);
   expect(calls.count).toBe(0);
-  await session.close();
 });
 
-test('Resume does not start when the log was read but is damaged: it says the log is damaged, not to try again, and keeps the log', async () => {
+test('Resume does not start when the log was read but is damaged: it says the log is damaged, not to try again, and keeps the log', async ({ store, track }) => {
   const calls = { count: 0 };
-  const { port, projectId, controller, session, landing } = await open([countingModel(calls)]);
+  const { port, projectId, controller, landing } = track(await open(store, [countingModel(calls)]));
   const spend = { modelCalls: 3, promptTokens: 100, completionTokens: 40, estimatedTokens: 0, steps: 0, activeMs: 500 };
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the landing.', events: waitingOnCard('Label the landing.', landing, spend) });
   await controller.loadInterrupted();
@@ -385,32 +337,11 @@ test('Resume does not start when the log was read but is damaged: it says the lo
   expect(snapshot.turns).toHaveLength(0);
   expect(calls.count).toBe(0);
   expect((await port.open(projectId)).map((run) => run.runId)).toEqual(['run_GOOD']);
-  await session.close();
 });
 
-/** A model that holds a turn open on `intent` until `release` is called, and says when it has been asked. */
-function holdingModel(intent: string): { readonly script: MockScript; readonly reached: { open: boolean }; readonly release: () => void } {
-  const reached = { open: false };
-  let release = (): void => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const script: MockScript = {
-    match: planner(intent),
-    respond: () =>
-      (async function* (): AsyncGenerator<ChatChunk> {
-        reached.open = true;
-        await held;
-        yield { delta: JSON.stringify({ reply: 'Done thinking.' }) };
-        yield { finishReason: 'stop' };
-      })(),
-  };
-  return { script, reached, release: () => release() };
-}
-
-test('Resume is refused while another turn is running: no second turn starts and the run’s log is kept', async () => {
+test('Resume is refused while another turn is running: no second turn starts and the run’s log is kept', async ({ store, track }) => {
   const hold = holdingModel('Think about it.');
-  const { state, port, projectId, controller, session, landing, revision } = await open([hold.script]);
+  const { state, port, projectId, controller, landing, revision } = track(await open(store, [hold.script]));
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the scenes.', events: appliedFirstStep('Label the scenes.', structureDigest(state.manifest), { [landing]: revision }) });
   await controller.loadInterrupted();
   expect(controller.snapshot().interrupted.map((view) => [view.runId, view.resumable])).toEqual([['run_GOOD', true]]);
@@ -429,12 +360,11 @@ test('Resume is refused while another turn is running: no second turn starts and
   const rows = await port.open(projectId);
   expect(rows.find((run) => run.runId === 'run_GOOD')?.status).toBe('interrupted');
   await until(() => controller.snapshot().interrupted.length === 1, 'the interrupted run to be listed again');
-  await session.close();
 });
 
-test('Resume is refused for a run that is not listed and for one that is listed as discard-only: no turn starts, no model call is made, nothing is discarded', async () => {
+test('Resume is refused for a run that is not listed and for one that is listed as discard-only: no turn starts, no model call is made, nothing is discarded', async ({ store, track }) => {
   const calls = { count: 0 };
-  const { state, port, projectId, controller, session, landing, revision } = await open([countingModel(calls)]);
+  const { state, port, projectId, controller, landing, revision } = track(await open(store, [countingModel(calls)]));
   const events = appliedFirstStep('Label the scenes.', structureDigest(state.manifest), { [landing]: revision });
   await seed(port, { runId: 'run_OLD', projectId, intent: 'From another version.', schema: RUN_LOG_VERSION + 1, events });
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the scenes.', events });
@@ -453,25 +383,21 @@ test('Resume is refused for a run that is not listed and for one that is listed 
     expect(calls.count).toBe(0);
   }
   expect((await port.open(projectId)).map((run) => run.runId).sort()).toEqual(['run_GOOD', 'run_OLD']);
-  await session.close();
 });
 
 type OpenLog = { open: (projectId: string) => Promise<readonly RunRow[]> };
 
-test('a check of the interrupted runs that fails after a turn has begun says nothing over that turn', async () => {
+test('a check of the interrupted runs that fails after a turn has begun says nothing over that turn', async ({ store, track }) => {
   const hold = holdingModel('Think about it.');
-  const { controller, session } = await open([hold.script]);
+  const { controller } = track(await open(store, [hold.script]));
   const log = (controller as unknown as { runLog: OpenLog }).runLog;
   const real = log.open.bind(log);
-  let openGate = (): void => {};
-  const opening = new Promise<void>((resolve) => {
-    openGate = resolve;
-  });
+  const opening = gate();
   let first = true;
   log.open = async (projectId) => {
     if (!first) return real(projectId);
     first = false;
-    await opening;
+    await opening.opened;
     throw new Error('the store is not available');
   };
 
@@ -479,18 +405,17 @@ test('a check of the interrupted runs that fails after a turn has begun says not
   const loading = controller.loadInterrupted();
   const running = controller.submit('Think about it.');
   await until(() => controller.snapshot().busy && hold.reached.open, 'the turn to ask the model');
-  openGate();
+  opening.open();
   await loading;
   expect(controller.snapshot().message).toBeNull();
 
   hold.release();
   await running;
   expect(controller.snapshot().message).toBeNull();
-  await session.close();
 });
 
-test('the writer is told again when the run log stops being readable after it was read, and not before', async () => {
-  const { controller, session } = await open();
+test('the writer is told again when the run log stops being readable after it was read, and not before', async ({ store, track }) => {
+  const { controller } = track(await open(store));
   const log = (controller as unknown as { runLog: OpenLog }).runLog;
   const real = log.open.bind(log);
   let failing = true;
@@ -517,33 +442,28 @@ test('the writer is told again when the run log stops being readable after it wa
   failing = true;
   await controller.loadInterrupted();
   expect(controller.snapshot().message).toBe(told);
-  await session.close();
 });
 
-test('two checks that finish out of order leave the list the later check found', async () => {
-  const { state, port, projectId, controller, session, landing, revision } = await open();
+test('two checks that finish out of order leave the list the later check found', async ({ store, track }) => {
+  const { state, port, projectId, controller, landing, revision } = track(await open(store));
   await seed(port, { runId: 'run_GOOD', projectId, intent: 'Label the scenes.', events: appliedFirstStep('Label the scenes.', structureDigest(state.manifest), { [landing]: revision }) });
   const log = (controller as unknown as { runLog: OpenLog }).runLog;
   const real = log.open.bind(log);
-  let openGate = (): void => {};
-  const opening = new Promise<void>((resolve) => {
-    openGate = resolve;
-  });
+  const opening = gate();
   let calls = 0;
   log.open = async (id) => {
     calls += 1;
     if (calls > 1) return [];
     // The earlier check reads the store first and is slow to answer; the later one finds the run gone.
     const rows = await real(id);
-    await opening;
+    await opening.opened;
     return rows;
   };
 
   const earlier = controller.loadInterrupted();
   await controller.loadInterrupted();
   expect(controller.snapshot().interrupted).toEqual([]);
-  openGate();
+  opening.open();
   await earlier;
   expect(controller.snapshot().interrupted).toEqual([]);
-  await session.close();
 });

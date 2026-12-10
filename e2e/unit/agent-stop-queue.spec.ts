@@ -1,12 +1,12 @@
-import { getBody, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
+import { getBody, type RuntimeStore } from '../../packages/store/src/index.js';
 import type { ChatChunk } from '../../packages/gateway/src/index.js';
 import { isDraftCall, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
-import type { GhostPreview } from '../../packages/editor/src/tiptap/index.js';
 
 import { AgentController, queuePausedText, type AgentSnapshot } from '../../apps/desktop/src/app/agent.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 
 import { expect, scriptedProviders, sessionOver, sleep, test, until } from './fixtures.js';
+import { idOfTitle, planner, planOf, plannerReply, recordingGhost, standInDomEvents } from './agent-rig.js';
 
 /**
  * Stop, steer and the queue of the agent controller (agent-harness §2, "Stop and steer"; §8). The controller runs the real loop on a
@@ -14,20 +14,7 @@ import { expect, scriptedProviders, sessionOver, sleep, test, until } from './fi
  * runs is a future turn that starts once the turn before it has settled.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 /** Waits until the running turn has reached its planner request: `busy` is true earlier, while the harness loads. */
 async function untilPlanning(controller: AgentController): Promise<void> {
@@ -39,8 +26,6 @@ function door(): { readonly isOpen: () => boolean; readonly open: () => void } {
   let open = false;
   return { isOpen: () => open, open: () => void (open = true) };
 }
-
-const planner = (intent: string) => (req: Parameters<MockScript['match']>[0]): boolean => isPlannerCall(req) && userTextOf(req).includes(`Request: ${intent}`);
 
 /**
  * The planner's reply to `intent`, sent once `gate` opens. Until then the stream idles in small steps, so a stop can interrupt it.
@@ -64,17 +49,12 @@ function heldReply(intent: string, text: string, gate: ReturnType<typeof door>, 
 
 /** An answer with no wait. */
 function quickReply(intent: string, text: string): MockScript {
-  return { match: planner(intent), respond: () => ({ content: JSON.stringify({ reply: text }) }) };
+  return plannerReply(intent, JSON.stringify({ reply: text }));
 }
 
 /** A planner that proposes one scene draft of The Friend. */
 function plansADraft(intent: string): MockScript {
-  return {
-    match: planner(intent),
-    respond: () => ({
-      content: JSON.stringify({ steps: [{ tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open the friend.', mode: 'draft' }, expect: 'a draft' }] }),
-    }),
-  };
+  return plannerReply(intent, planOf({ tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open the friend.', mode: 'draft' }, expect: 'a draft' }));
 }
 
 /** A draft that writes itself a piece at a time until `limit` pieces are out, so a stop can land in the middle of it. */
@@ -91,26 +71,6 @@ function slowDraft(pieces: string[]): MockScript {
         yield { finishReason: 'stop' };
       })(),
   };
-}
-
-function recordingGhost(): GhostPreview & { written(): string } {
-  let text = '';
-  const region = {
-    clear(): void {
-      text = '';
-    },
-    append(delta: string): void {
-      text += delta;
-    },
-    written: (): string => text,
-  };
-  return region as unknown as GhostPreview & { written(): string };
-}
-
-function idOfTitle(state: ProjectState, title: string): string {
-  const node = state.manifest.tree.find((entry) => entry.title === title);
-  if (node === undefined) throw new Error(`no node titled ${title}`);
-  return node.id;
 }
 
 /** The sample project, its session over `store`, and a controller on a profile that answers from `scripts`; closing it closes the session. */
@@ -310,7 +270,7 @@ test('a note reaches the running turn’s next request, and a note sent while a 
 test('a note written while the turn’s harness is still loading is held, and the first request reads it', async ({ store, track }) => {
   const requests: string[] = [];
   const noted: MockScript = {
-    match: (req) => isPlannerCall(req) && userTextOf(req).includes('Request: Look at it.'),
+    match: planner('Look at it.'),
     respond: (req) => {
       requests.push(userTextOf(req));
       return { content: JSON.stringify({ reply: 'Looked.' }) };

@@ -1,15 +1,13 @@
-import { expect, test } from '@playwright/test';
-
-import { MemoryIndexedDb, openRuntimeStore, readProjectState, writeProjectState } from '../../packages/store/src/index.js';
+import { readProjectState, writeProjectState } from '../../packages/store/src/index.js';
 
 import { agentInstructionsView, tokensLabel } from '../../apps/desktop/src/app/agent-instructions-model.js';
 import { Persistence } from '../../apps/desktop/src/app/persistence.js';
 import { copyState, planPersistence, shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { stepPreviewOf } from '../../apps/desktop/src/app/plan-preview.js';
 import { normalizeSettings } from '../../apps/desktop/src/app/settings.js';
 
-import { project } from './fixtures.js';
+import { expect, project, sessionFor, sessionOver, test } from './fixtures.js';
+import { standInDomEvents } from './agent-rig.js';
 
 /**
  * The app's side of the agent's files (context-assembly.md §2, layer LI): what the panel says about CAOTANG.md and the notes against the
@@ -18,28 +16,11 @@ import { project } from './fixtures.js';
 
 const long = (lines: number): string => Array.from({ length: lines }, (_, i) => `Rule ${String(i + 1).padStart(3, '0')}: keep the voice dry, always.`).join('\n');
 
-// A session registers its flush signals on the page's document and window; a Node worker has neither.
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
-
-async function sessionFor(state = project()) {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return { store, session: new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null }) };
-}
+standInDomEvents();
 
 test.describe('the panel’s view', () => {
   test('says nothing for a project with no instructions, and sizes the file and each note when it has them', async () => {
-    const { session } = await sessionFor();
+    const session = await sessionFor();
     const empty = agentInstructionsView(session.state);
     expect(empty).toMatchObject({ file: null, text: '', instructionsTokens: 0, indexTokens: 0, sentTokens: 0, capLines: [], notes: [], unreadable: [] });
 
@@ -54,7 +35,7 @@ test.describe('the panel’s view', () => {
   });
 
   test('names the file the cap cut, with the sentence the layer records, under the writer’s own cap', async () => {
-    const { session } = await sessionFor();
+    const session = await sessionFor();
     session.setInstructions(long(120));
     const view = agentInstructionsView(session.state, 300);
     expect(view.budget).toBe(300);
@@ -80,7 +61,7 @@ test.describe('the panel’s view', () => {
 
 test.describe('what the store must be told about the agent’s files', () => {
   test('a change is an incremental write of the files alone, and no change is nothing', async () => {
-    const { session } = await sessionFor();
+    const session = await sessionFor();
     const shadow = shadowOf(session.state);
     expect(planPersistence(shadow, session.state)).toEqual({ kind: 'none' });
     session.setInstructions('One.\n');
@@ -94,7 +75,7 @@ test.describe('what the store must be told about the agent’s files', () => {
   });
 
   test('a copy of the state keeps the files and the removals owed, and shares nothing with it', async () => {
-    const { session } = await sessionFor();
+    const session = await sessionFor();
     session.writeMemoryNote({ slug: 'a-note', type: 'process', title: 'A note', body: 'Body.' });
     session.forgetMemoryNote('a-note');
     const copy = copyState(session.state);
@@ -104,12 +85,11 @@ test.describe('what the store must be told about the agent’s files', () => {
     expect(session.state.removedAgentFiles.size).toBe(2);
   });
 
-  test('reach the store through the persistence pass, and come back with the project', async () => {
+  test('reach the store through the persistence pass, and come back with the project', async ({ store }) => {
     const state = project();
-    const store = await openRuntimeStore(new MemoryIndexedDb());
     await writeProjectState(store, state);
     const persistence = new Persistence(store, state.manifest.project.id, () => state, shadowOf(state));
-    const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+    const session = await sessionOver(state, store);
     session.setInstructions('British spelling.\n');
     session.writeMemoryNote({ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.' });
     await persistence.settle();
@@ -127,7 +107,7 @@ test.describe('what the store must be told about the agent’s files', () => {
 
 test.describe('the session’s commands', () => {
   test('save the file and the notes as the writer, undo each, and refuse a stale digest with the bus’s words', async () => {
-    const { session } = await sessionFor();
+    const session = await sessionFor();
     expect(session.setInstructions('One.\n').ok).toBe(true);
     const stale = session.setInstructions('Two.\n', '00000000000000');
     expect(stale.ok).toBe(false);
@@ -143,7 +123,7 @@ test.describe('the session’s commands', () => {
   });
 
   test('forget a note, and one undo brings it back', async () => {
-    const { session } = await sessionFor();
+    const session = await sessionFor();
     session.writeMemoryNote({ slug: 'a-note', type: 'preference', title: 'A note', body: 'Body.' });
     expect(session.forgetMemoryNote('a-note').ok).toBe(true);
     expect(session.state.agentFiles.memory).toEqual([]);
