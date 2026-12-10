@@ -7,9 +7,9 @@
 import { addDocument, addNode, type ProjectState } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
-import { assembleInput, emptyCoherenceFile, runChecks, runDeterministic, type CoherenceFile } from '../src/index.js';
+import { emptyCoherenceFile, runDeterministic, type CoherenceFile } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect, entry } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts, detect, entry } from './fixtures.js';
 
 const CHECKS = ['av.untimed-segment', 'av.speaker-unknown', 'av.runtime-overrun'] as const;
 const SHOW = 'n_SHOW000001';
@@ -35,8 +35,7 @@ function avState(spec: EpisodeSpec): ProjectState {
 }
 
 function run(state: ProjectState, ids: readonly string[] = [...CHECKS]) {
-  const { input } = assembleInput(state, emptyCoherenceFile(), { detector: detect });
-  return runChecks(input, ids as never);
+  return checkDrafts(state, emptyCoherenceFile(), ids as never);
 }
 
 describe('av.untimed-segment (av-script.md §7)', () => {

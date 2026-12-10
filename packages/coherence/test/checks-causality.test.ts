@@ -8,16 +8,11 @@ import {
   runDeterministic,
   type CheckInput,
   type CoherenceFile,
-  type SceneMeta,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts, detect, withMeta } from './fixtures.js';
 
 const CHECK = ['plot.unresolved-thread'] as const;
-
-function withMeta(sceneMeta: Record<string, SceneMeta>): CoherenceFile {
-  return { ...emptyCoherenceFile(), sceneMeta };
-}
 
 /** Chapter 2 sets threads up; chapter 14 is written; the epilogue is in the binder with no text; the old draft is archived. */
 function book(setupBody = 'A lamp stood on the sill.'): ReturnType<typeof buildState> {
@@ -32,7 +27,7 @@ function book(setupBody = 'A lamp stood on the sill.'): ReturnType<typeof buildS
 }
 
 function scan(state: ReturnType<typeof buildState>, file: CoherenceFile): ReturnType<typeof runChecks> {
-  return runChecks(assembleInput(state, file, { detector: detect }).input, CHECK);
+  return checkDrafts(state, file, CHECK);
 }
 
 describe('plot.unresolved-thread (coherence.md §5.5)', () => {

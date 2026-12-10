@@ -18,9 +18,8 @@ import {
   type Finding,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect, entry } from './fixtures.js';
+import { ELENA, LATER, NOW, buildState, detect, entry } from './fixtures.js';
 
-const ELENA = 'c_5H8QK2M9RT';
 const ANSEL = 'c_ANSELANSEL';
 
 function scenario(): ReturnType<typeof buildState> {

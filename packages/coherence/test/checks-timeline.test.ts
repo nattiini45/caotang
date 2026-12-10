@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { GAP_THRESHOLD_DAYS, assembleInput, emptyCoherenceFile, runChecks, type CoherenceFile, type DraftFinding, type SceneMeta } from '../src/index.js';
+import { GAP_THRESHOLD_DAYS } from '../src/index.js';
 
-import { buildState, detect } from './fixtures.js';
-
-function withMeta(sceneMeta: Record<string, SceneMeta>): CoherenceFile {
-  return { ...emptyCoherenceFile(), sceneMeta };
-}
-
-function drafts(state: ReturnType<typeof buildState>, file: CoherenceFile, ids: Parameters<typeof runChecks>[1]): {
-  drafts: DraftFinding[];
-  notes: string[];
-} {
-  const { input } = assembleInput(state, file, { detector: detect });
-  return runChecks(input, ids);
-}
+import { buildState, checkDrafts as drafts, withMeta } from './fixtures.js';
 
 const ORDER = ['timeline.order-drift'] as const;
 

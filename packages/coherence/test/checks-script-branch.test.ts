@@ -18,7 +18,7 @@ import {
 import { compileCodex, countMentions, type DocumentTerm } from '@caotang/codex';
 import type { CodexEntry, ProjectState } from '@caotang/store';
 
-import { LATER, NOW, addShot, buildState, detect, entry, type Anchor } from './fixtures.js';
+import { LATER, NOW, addShot, buildState, checkDrafts as run, detect, entry, type Anchor } from './fixtures.js';
 
 const SCRIPT = 'sScript';
 const ALICE = 'c_ALICE00001';
@@ -53,11 +53,6 @@ function capturedOver(body: string, passage: string): Anchor {
   if (from < 0) throw new Error(`fixture: "${passage}" is not in the body`);
   const to = from + passage.length;
   return { from, to, exact: passage, prefix: body.slice(Math.max(0, from - 32), from), suffix: body.slice(to, to + 32), capturedRevision: 1 };
-}
-
-function run(state: ProjectState, file: CoherenceFile, ids: Parameters<typeof runChecks>[1]) {
-  const { input } = assembleInput(state, file, { detector: detect });
-  return runChecks(input, ids);
 }
 
 function scriptFindings(drafts: readonly DraftFinding[]): DraftFinding[] {

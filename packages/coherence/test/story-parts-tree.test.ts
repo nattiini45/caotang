@@ -2,27 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import {
   GAP_THRESHOLD_DAYS,
-  assembleInput,
   storyPartOf,
   effectiveStoryParts,
-  emptyCoherenceFile,
   parseCoherenceFile,
-  runChecks,
   snapshotManuscript,
   type CoherenceFile,
   type DeterministicCheckId,
   type SceneMeta,
 } from '../src/index.js';
 
-import { buildState, detect } from './fixtures.js';
-
-const withMeta = (sceneMeta: Record<string, SceneMeta>): CoherenceFile => ({ ...emptyCoherenceFile(), sceneMeta });
+import { buildState, checkDrafts, withMeta } from './fixtures.js';
 
 const TIMELINE_CHECKS: readonly DeterministicCheckId[] = ['timeline.order-drift', 'timeline.relation', 'timeline.window', 'timeline.overlap', 'timeline.gap'];
 
 function findings(state: ReturnType<typeof buildState>, file: CoherenceFile, ids: readonly DeterministicCheckId[] = TIMELINE_CHECKS) {
-  const { input } = assembleInput(state, file, { detector: detect });
-  return runChecks(input, ids).drafts;
+  return checkDrafts(state, file, ids).drafts;
 }
 
 const LONG_APART = 4000;

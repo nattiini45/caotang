@@ -20,14 +20,13 @@ import {
   emptyCoherenceFile,
   markFindingFixed,
   reopenFinding,
-  runChecks,
   runDeterministic,
   type CoherenceFile,
   type DraftFinding,
 } from '../src/index.js';
 import { addDocument, addNode, type ProjectState } from '@caotang/store';
 
-import { LATER, NOW, buildState, detect } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts as run, detect } from './fixtures.js';
 
 const COMIC_IDS = ['comic.balloon-density', 'comic.em-dash', 'comic.caps-policy'] as const;
 
@@ -66,11 +65,6 @@ function comicState(book: Parameters<typeof addBook>[1]): ProjectState {
   const state = buildState({ scenes: [{ id: 'scene', title: 'Scene', body: 'The harbour was quiet.' }] });
   addBook(state, book);
   return state;
-}
-
-function run(state: ProjectState, file: CoherenceFile, ids: readonly (typeof COMIC_IDS)[number][]) {
-  const { input } = assembleInput(state, file, { detector: detect });
-  return runChecks(input, ids);
 }
 
 function full(state: ProjectState, file: CoherenceFile, now: Date = NOW) {

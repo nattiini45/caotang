@@ -9,11 +9,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DAY_OFFSET_LIMIT,
   STORY_PARTS,
-  assembleInput,
   effectiveStoryPart,
-  emptyCoherenceFile,
   parseCoherenceFile,
-  runChecks,
   serializeCoherenceFile,
   type CoherenceFile,
   type DeterministicCheckId,
@@ -23,14 +20,10 @@ import {
 } from '../src/index.js';
 import { DAY_OFFSET_LIMIT as BUS_DAY_OFFSET_LIMIT, STORY_PARTS as BUS_STORY_PARTS } from '@caotang/bus';
 
-import { NOW, buildState, detect, entry } from './fixtures.js';
-
-function withMeta(sceneMeta: Record<string, SceneMeta>, knowledge: KnowledgeFact[] = []): CoherenceFile {
-  return { ...emptyCoherenceFile(), sceneMeta, knowledge };
-}
+import { NOW, buildState, checkDrafts, entry, withMeta } from './fixtures.js';
 
 function run(state: ReturnType<typeof buildState>, file: CoherenceFile, ids: readonly DeterministicCheckId[]): DraftFinding[] {
-  return runChecks(assembleInput(state, file, { detector: detect }).input, ids).drafts;
+  return checkDrafts(state, file, ids).drafts;
 }
 
 const GAP = ['timeline.gap'] as const;

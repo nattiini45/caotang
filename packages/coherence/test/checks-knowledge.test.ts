@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assembleInput,
   dismissFinding,
   emptyCoherenceFile,
   leakVerdict,
   lessonsOf,
-  runChecks,
   runDeterministic,
   storyOrder,
   type CoherenceFile,
@@ -16,7 +14,7 @@ import {
   type SceneMeta,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect, entry } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts, detect, entry } from './fixtures.js';
 
 const CHECK = ['knowledge.leak'] as const;
 const ANNA = 'c_ANNA000001';
@@ -48,8 +46,8 @@ function book(body = 'Anna crossed the yard.'): ReturnType<typeof buildState> {
   });
 }
 
-function scan(sceneMeta: Record<string, SceneMeta>, state = book()): ReturnType<typeof runChecks> {
-  return runChecks(assembleInput(state, fileWith(sceneMeta), { detector: detect }).input, CHECK);
+function scan(sceneMeta: Record<string, SceneMeta>, state = book()): ReturnType<typeof checkDrafts> {
+  return checkDrafts(state, fileWith(sceneMeta), CHECK);
 }
 
 describe('knowledge.leak (coherence.md §4.4)', () => {
@@ -138,7 +136,7 @@ describe('knowledge.leak (coherence.md §4.4)', () => {
 
   it('says how many scenes declare what a character knows, and says nothing in a project with no fact', () => {
     expect(scan({ s3: { knows: learns(ANNA, HEIR) } }).notes[0]).toBe('1 of 4 scene(s) declare what a character knows; the rest are not compared');
-    const bare = runChecks(assembleInput(book(), emptyCoherenceFile(), { detector: detect }).input, CHECK);
+    const bare = checkDrafts(book(), emptyCoherenceFile(), CHECK);
     expect(bare).toEqual({ drafts: [], notes: [] });
   });
 
