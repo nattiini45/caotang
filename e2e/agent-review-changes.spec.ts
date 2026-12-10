@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { projectTrace } from './support.js';
+import { agent } from './agent-page.js';
+import { openSample, projectTrace } from './support.js';
 
 /**
  * The review view (issue #75, agent-harness §8): a plan touching several documents shows **Review changes**, the dialog lists
@@ -9,25 +10,16 @@ import { projectTrace } from './support.js';
  * longer waits for each scene to be opened in the editor (the preview rule itself is covered in test/review-model.test.ts).
  */
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+/** The sample, with the demo asked to fill Chapter 1's synopses: a plan that touches several documents. */
+async function synopsesPlan(page: Page): Promise<void> {
+  await openSample(page, { report: true });
+  await agent(page).send('Fill in the synopses for Chapter 1.');
 }
 
 test('a multi-document plan reviews in one diff view, and leaving an item out keeps it unwritten', async ({ page }) => {
   // The demo fills several synopses in one batch on the built-in demo provider — a multi-document plan with no endpoint
   // setup at all.
-  await openSample(page);
-  await sendIntent(page, 'Fill in the synopses for Chapter 1.');
+  await synopsesPlan(page);
 
   const card = page.getByTestId('plan-card');
   await expect(card).toBeVisible();
@@ -77,8 +69,7 @@ test('a multi-document plan reviews in one diff view, and leaving an item out ke
 });
 
 test('leaving an item out and cancelling writes nothing', async ({ page }) => {
-  await openSample(page);
-  await sendIntent(page, 'Fill in the synopses for Chapter 1.');
+  await synopsesPlan(page);
 
   const card = page.getByTestId('plan-card');
   await expect(card).toBeVisible();
