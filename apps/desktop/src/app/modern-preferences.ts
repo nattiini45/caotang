@@ -53,11 +53,10 @@ export function preferenceAttributes(preferences: ModernPreferences): { transpar
 /** Puts the preferences on `<html>`: the stored ones, or the ones given. */
 export function applyModernPreferences(preferences: ModernPreferences = readModernPreferences()): void {
   const root = document.documentElement;
-  const attributes = preferenceAttributes(preferences);
-  if (attributes.transparency === null) delete root.dataset['transparency'];
-  else root.dataset['transparency'] = attributes.transparency;
-  if (attributes.motion === null) delete root.dataset['motion'];
-  else root.dataset['motion'] = attributes.motion;
+  for (const [name, value] of Object.entries(preferenceAttributes(preferences))) {
+    if (value === null) delete root.dataset[name];
+    else root.dataset[name] = value;
+  }
 }
 
 function remember(store: PreferenceStore | null, key: string, on: boolean): boolean {
