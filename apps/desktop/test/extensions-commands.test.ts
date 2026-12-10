@@ -5,19 +5,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  COMMAND_REGISTRY,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  executeAsync,
-  type BusContext,
-  type Command,
-  type CommandName,
-} from '@caotang/bus';
-
-import { addDocument, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import { COMMAND_REGISTRY, type CommandName, type CommandRegistry } from '@caotang/bus';
+import { createTestBus, expectOk, expectRefusal, type SendOptions } from '@caotang/bus/testing';
+import { projectWith } from '@caotang/store/testing';
 import type { SuggestedServer } from '@caotang/extensions';
 import { createExtensionCommandRegistry, createExtensionStaging, type ExtensionStorePort, type StoredExtension } from '../src/app/extensions-commands.js';
 
@@ -52,11 +42,7 @@ function bundleFiles(overrides: Record<string, string> = {}): Map<string, Uint8A
   return new Map(Object.entries(files).map(([path, text]) => [path, enc(text)]));
 }
 
-function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  return state;
-}
+const project = () => projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 
 function memoryPort(): ExtensionStorePort & { readonly rows: Map<string, StoredExtension>; readonly servers: { created: string[]; skipped: string[] } } {
   const rows = new Map<string, StoredExtension>();
@@ -85,28 +71,24 @@ function memoryPort(): ExtensionStorePort & { readonly rows: Map<string, StoredE
   return fixture as ExtensionStorePort & { readonly rows: Map<string, StoredExtension>; readonly servers: { created: string[]; skipped: string[] } };
 }
 
-function busFixture() {
-  const state = project();
-  const staging = createExtensionStaging();
-  const port = memoryPort();
-  const registry = createExtensionCommandRegistry({ clock, port, staging });
-  const undo = createUndoStore({ dispatch: () => { throw new Error('no undo here'); } });
-  const bus: BusContext<ProjectState> = { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined };
-  return { state, staging, port, registry, bus };
+const AS_AGENT: SendOptions = { issuedBy: 'agent', turnId: 'turn_1', callId: 'call_1' };
+
+function testBus(registry: CommandRegistry) {
+  const test = createTestBus(registry, project(), { createdAt: 1_000, dispatchInverses: false });
+  return { ...test, send: (name: CommandName, params: Record<string, unknown>, options?: SendOptions) => test.sendAsync(name, params, options) };
 }
 
-let ordinal = 0;
-function command(name: CommandName, params: Record<string, unknown>, issuedBy: 'user' | 'agent' = 'user'): Command {
-  ordinal += 1;
-  return { id: `cmd_EXT${String(ordinal).padStart(5, '0')}`, name, params, issuedBy, createdAt: 1_000, ...(issuedBy === 'agent' ? { turnId: 'turn_1', callId: `call_${ordinal}` } : {}) };
+function busFixture() {
+  const staging = createExtensionStaging();
+  const port = memoryPort();
+  return { staging, port, ...testBus(createExtensionCommandRegistry({ clock, port, staging })) };
 }
 
 describe('extension.install', () => {
   it('installs a staged bundle, on, with its pin, its skills and its suggested servers disabled', async () => {
-    const { bus, registry, staging, port } = busFixture();
+    const { send, staging, port } = busFixture();
     const stagingId = staging.stage(bundleFiles());
-    const outcome = await executeAsync(command('extension.install', { stagingId }), bus, registry);
-    if (!outcome.ok) throw new Error(`refused: ${outcome.error.message}`);
+    const outcome = expectOk(await send('extension.install', { stagingId }));
     const record = port.rows.get('screenplay-coverage');
     expect(record).toBeDefined();
     expect(record?.enabled).toBe(true);
@@ -117,44 +99,38 @@ describe('extension.install', () => {
     expect(record?.servers).toHaveLength(1);
     expect(record?.installedAt).toBe(1_000);
     expect(port.servers.created).toEqual(['coverage-api']);
-    const value = outcome.value.result as { update: boolean; serversCreated: readonly string[] };
+    const value = outcome.result as { update: boolean; serversCreated: readonly string[] };
     expect(value.update).toBe(false);
     expect(value.serversCreated).toEqual(['coverage-api']);
   });
 
   it('writes nothing when the bundle is refused, naming the reader’s reason', async () => {
-    const { bus, registry, staging, port } = busFixture();
+    const { send, staging, port } = busFixture();
     const stagingId = staging.stage(bundleFiles({ 'manifest.json': '{ not json' }));
-    const outcome = await executeAsync(command('extension.install', { stagingId }), bus, registry);
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toMatch(/manifest/u);
+    expect(expectRefusal(await send('extension.install', { stagingId })).message).toMatch(/manifest/u);
     expect(port.rows.size).toBe(0);
   });
 
   it('refuses a staging id that was never staged or already taken', async () => {
-    const { bus, registry } = busFixture();
-    const outcome = await executeAsync(command('extension.install', { stagingId: 'stx_gone' }), bus, registry);
-    expect(outcome.ok).toBe(false);
-    if (!outcome.ok) expect(outcome.error.code).toBe('not-found');
+    const { send } = busFixture();
+    expectRefusal(await send('extension.install', { stagingId: 'stx_gone' }), 'not-found');
   });
 
   it('an update keeps the toggle and the first install’s stamp, and changes the pin', async () => {
-    const { bus, registry, staging, port } = busFixture();
+    const { send, staging, port } = busFixture();
     const first = staging.stage(bundleFiles());
-    await executeAsync(command('extension.install', { stagingId: first }), bus, registry);
-    await executeAsync(command('extension.setEnabled', { name: 'screenplay-coverage', enabled: false }), bus, registry);
+    await send('extension.install', { stagingId: first });
+    await send('extension.setEnabled', { name: 'screenplay-coverage', enabled: false });
     const second = staging.stage(bundleFiles({ 'skills/coverage/SKILL.md': SKILL_MD + '\nMore.\n' }));
-    const outcome = await executeAsync(command('extension.install', { stagingId: second }), bus, registry);
-    if (!outcome.ok) throw new Error(`refused: ${outcome.error.message}`);
-    expect((outcome.value.result as { update: boolean }).update).toBe(true);
+    const outcome = expectOk(await send('extension.install', { stagingId: second }));
+    expect((outcome.result as { update: boolean }).update).toBe(true);
     const record = port.rows.get('screenplay-coverage');
     expect(record?.enabled).toBe(false);
     expect(record?.installedAt).toBe(1_000);
   });
 
   it('refuses the twenty-first extension', async () => {
-    const { bus, registry, staging, port } = busFixture();
+    const { send, staging, port } = busFixture();
     for (let index = 0; index < 20; index += 1) {
       const name = `ext-${String(index).padStart(2, '0')}`;
       port.rows.set(name, {
@@ -163,75 +139,57 @@ describe('extension.install', () => {
       });
     }
     const stagingId = staging.stage(bundleFiles());
-    const outcome = await executeAsync(command('extension.install', { stagingId }), bus, registry);
-    expect(outcome.ok).toBe(false);
-    if (!outcome.ok) {
-      expect(outcome.error.code).toBe('limit-exceeded');
-      expect(outcome.error.message).toMatch(/20/u);
-    }
+    expect(expectRefusal(await send('extension.install', { stagingId }), 'limit-exceeded').message).toMatch(/20/u);
     expect(port.rows.has('screenplay-coverage')).toBe(false);
   });
 
   it('is refused to an agent even though the writer can run it', async () => {
-    const { bus, registry, staging } = busFixture();
+    const { send, staging } = busFixture();
     const stagingId = staging.stage(bundleFiles());
-    const outcome = await executeAsync(command('extension.install', { stagingId }, 'agent'), bus, registry);
-    expect(outcome.ok).toBe(false);
-    if (!outcome.ok) expect(outcome.error.message).toMatch(/agent|never|writer|user/iu);
+    expect(expectRefusal(await send('extension.install', { stagingId }, AS_AGENT)).message).toMatch(/agent|never|writer|user/iu);
   });
 
   it('is not wired without the host’s staging', async () => {
-    const state = project();
     // Without the host's applies the names stay descriptor-only, exactly as the bus's own registry carries them.
-    const registry = COMMAND_REGISTRY;
-    const undo = createUndoStore({ dispatch: () => { throw new Error('no undo here'); } });
-    const bus: BusContext<ProjectState> = { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined };
-    const outcome = await executeAsync(command('extension.install', { stagingId: 'stx_1' }), bus, registry);
-    expect(outcome.ok).toBe(false);
+    expectRefusal(await testBus(COMMAND_REGISTRY).send('extension.install', { stagingId: 'stx_1' }));
   });
 });
 
 describe('extension.setEnabled', () => {
   it('toggles an installed extension, and refuses a name that is not installed or a toggle that changes nothing', async () => {
-    const { bus, registry, staging, port } = busFixture();
-    const outcome1 = await executeAsync(command('extension.setEnabled', { name: 'missing', enabled: false }), bus, registry);
-    expect(outcome1.ok).toBe(false);
+    const { send, staging, port } = busFixture();
+    expectRefusal(await send('extension.setEnabled', { name: 'missing', enabled: false }));
     const stagingId = staging.stage(bundleFiles());
-    await executeAsync(command('extension.install', { stagingId }), bus, registry);
-    const off = await executeAsync(command('extension.setEnabled', { name: 'screenplay-coverage', enabled: false }), bus, registry);
-    if (!off.ok) throw new Error(`refused: ${off.error.message}`);
+    await send('extension.install', { stagingId });
+    expectOk(await send('extension.setEnabled', { name: 'screenplay-coverage', enabled: false }));
     expect(port.rows.get('screenplay-coverage')?.enabled).toBe(false);
-    const again = await executeAsync(command('extension.setEnabled', { name: 'screenplay-coverage', enabled: false }), bus, registry);
-    expect(again.ok).toBe(false);
-    const on = await executeAsync(command('extension.setEnabled', { name: 'screenplay-coverage', enabled: true }), bus, registry);
-    expect(on.ok).toBe(true);
+    expectRefusal(await send('extension.setEnabled', { name: 'screenplay-coverage', enabled: false }));
+    expectOk(await send('extension.setEnabled', { name: 'screenplay-coverage', enabled: true }));
     expect(port.rows.get('screenplay-coverage')?.enabled).toBe(true);
   });
 });
 
 describe('extension.remove', () => {
   it('deletes the record and refuses a name that is not installed', async () => {
-    const { bus, registry, staging, port } = busFixture();
-    const missing = await executeAsync(command('extension.remove', { name: 'missing' }), bus, registry);
-    expect(missing.ok).toBe(false);
+    const { send, staging, port } = busFixture();
+    expectRefusal(await send('extension.remove', { name: 'missing' }));
     const stagingId = staging.stage(bundleFiles());
-    await executeAsync(command('extension.install', { stagingId }), bus, registry);
-    const outcome = await executeAsync(command('extension.remove', { name: 'screenplay-coverage' }), bus, registry);
-    expect(outcome.ok).toBe(true);
+    await send('extension.install', { stagingId });
+    expectOk(await send('extension.remove', { name: 'screenplay-coverage' }));
     expect(port.rows.has('screenplay-coverage')).toBe(false);
   });
 });
 
 describe('the three together', () => {
   it('touch no project state and register no undo', async () => {
-    const { state, bus, registry, staging } = busFixture();
+    const { state, send, staging, undo } = busFixture();
     const before = structuredClone({ manifest: state.manifest, documents: [...state.documents.keys()] });
     const stagingId = staging.stage(bundleFiles());
-    await executeAsync(command('extension.install', { stagingId }), bus, registry);
-    await executeAsync(command('extension.setEnabled', { name: 'screenplay-coverage', enabled: false }), bus, registry);
-    await executeAsync(command('extension.remove', { name: 'screenplay-coverage' }), bus, registry);
+    await send('extension.install', { stagingId });
+    await send('extension.setEnabled', { name: 'screenplay-coverage', enabled: false });
+    await send('extension.remove', { name: 'screenplay-coverage' });
     expect({ manifest: state.manifest, documents: [...state.documents.keys()] }).toEqual(before);
-    expect(bus.undo.groups()).toHaveLength(0);
+    expect(undo.groups()).toHaveLength(0);
   });
 });
 
