@@ -27,9 +27,9 @@
  * makes between `invalid-params` and `limit-exceeded` (command-bus §7).
  */
 
-import { ok, type CommandError, type Result } from '@caotang/bus';
+import { err, ok, type CommandError, type Result } from '@caotang/bus';
 
-import { failure, invalidParams, limitExceeded } from './errors.js';
+import { invalidParams, limitExceeded } from './errors.js';
 import type { ObjectSpec, ParamSpec } from './schema.js';
 import { canonicalJson, codePointLength, describe, isRecord, plural } from './util.js';
 
@@ -56,9 +56,9 @@ export function checkParams(
   input: unknown,
 ): Result<Record<string, unknown>, CommandError> {
   if (!isRecord(input)) {
-    return failure(
+    return err(
       invalidParams(`params must be an object, got ${describe(input)}`, `every ${tool} call takes one flat params object — see the tool's schema`),
-    ) as Result<Record<string, unknown>, CommandError>;
+    );
   }
   return checkObject(spec, input, tool, 'params');
 }
@@ -69,13 +69,13 @@ export function checkValue(spec: ParamSpec, value: unknown, path: string): Check
   switch (spec.kind) {
     case 'string': {
       if (typeof value !== 'string') {
-        return failure(invalidParams(`${path} must be a string, got ${describe(value)}`, `pass ${lastSegment(path)} as a string`, path));
+        return err(invalidParams(`${path} must be a string, got ${describe(value)}`, `pass ${lastSegment(path)} as a string`, path));
       }
       if (spec.nonBlank === true && value.trim().length === 0) {
-        return failure(invalidParams(`${path} must not be blank`, `pass a non-blank ${lastSegment(path)}`, path));
+        return err(invalidParams(`${path} must not be blank`, `pass a non-blank ${lastSegment(path)}`, path));
       }
       if (spec.maxLength !== undefined && codePointLength(value) > spec.maxLength) {
-        return failure(
+        return err(
           limitExceeded(
             `${path} is ${codePointLength(value)} characters, limit ${spec.maxLength}`,
             spec.overflowHint ?? `shorten ${lastSegment(path)} to ${spec.maxLength} characters`,
@@ -85,40 +85,31 @@ export function checkValue(spec: ParamSpec, value: unknown, path: string): Check
       }
       return ok(value);
     }
-    case 'integer': {
-      if (typeof value !== 'number' || !Number.isInteger(value)) {
-        return failure(invalidParams(`${path} must be an integer, got ${describe(value)}`, `pass ${lastSegment(path)} as an integer`, path));
-      }
-      if (spec.minimum !== undefined && value < spec.minimum) {
-        return failure(invalidParams(`${path} must be ≥ ${spec.minimum}, got ${value}`, undefined, path));
-      }
-      if (spec.maximum !== undefined && value > spec.maximum) {
-        return failure(invalidParams(`${path} must be ≤ ${spec.maximum}, got ${value}`, `pass ${lastSegment(path)} at or below ${spec.maximum}`, path));
-      }
-      return ok(value);
-    }
+    case 'integer':
     case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value)) {
-        return failure(invalidParams(`${path} must be a number, got ${describe(value)}`, `pass ${lastSegment(path)} as a number`, path));
+      const whole = spec.kind === 'integer';
+      if (typeof value !== 'number' || !(whole ? Number.isInteger(value) : Number.isFinite(value))) {
+        const kind = whole ? 'an integer' : 'a number';
+        return err(invalidParams(`${path} must be ${kind}, got ${describe(value)}`, `pass ${lastSegment(path)} as ${kind}`, path));
       }
       if (spec.minimum !== undefined && value < spec.minimum) {
-        return failure(invalidParams(`${path} must be ≥ ${spec.minimum}, got ${value}`, undefined, path));
+        return err(invalidParams(`${path} must be ≥ ${spec.minimum}, got ${value}`, undefined, path));
       }
       if (spec.maximum !== undefined && value > spec.maximum) {
-        return failure(invalidParams(`${path} must be ≤ ${spec.maximum}, got ${value}`, `pass ${lastSegment(path)} at or below ${spec.maximum}`, path));
+        return err(invalidParams(`${path} must be ≤ ${spec.maximum}, got ${value}`, `pass ${lastSegment(path)} at or below ${spec.maximum}`, path));
       }
       return ok(value);
     }
     case 'boolean': {
       if (typeof value !== 'boolean') {
-        return failure(invalidParams(`${path} must be a boolean, got ${describe(value)}`, `pass ${lastSegment(path)} as true or false`, path));
+        return err(invalidParams(`${path} must be a boolean, got ${describe(value)}`, `pass ${lastSegment(path)} as true or false`, path));
       }
       return ok(value);
     }
     case 'enum': {
       if (typeof value !== 'string' || !spec.values.includes(value)) {
         const got = value === undefined ? 'nothing' : JSON.stringify(value);
-        return failure(
+        return err(
           invalidParams(
             `${path} must be one of ${spec.values.join(', ')}, got ${got}`,
             `valid ${lastSegment(path)} values: ${spec.values.join(', ')}`,
@@ -136,7 +127,7 @@ export function checkValue(spec: ParamSpec, value: unknown, path: string): Check
       return checkObject(spec, value, path, path);
     case 'free-object':
       if (!isRecord(value)) {
-        return failure(invalidParams(`${path} must be an object, got ${describe(value)}`, `pass ${lastSegment(path)} as an object`, path));
+        return err(invalidParams(`${path} must be an object, got ${describe(value)}`, `pass ${lastSegment(path)} as an object`, path));
       }
       return ok({ ...value });
     case 'union': {
@@ -144,14 +135,14 @@ export function checkValue(spec: ParamSpec, value: unknown, path: string): Check
       const option = spec.options.find((candidate) => familiesOf(candidate).includes(family));
       if (option === undefined) {
         const accepted = spec.options.map((candidate) => describeSpec(candidate)).join(' or ');
-        return failure(invalidParams(`${path} must be ${accepted}, got ${describe(value)}`, `pass ${lastSegment(path)} as ${accepted}`, path));
+        return err(invalidParams(`${path} must be ${accepted}, got ${describe(value)}`, `pass ${lastSegment(path)} as ${accepted}`, path));
       }
       return checkValue(option, value, path);
     }
     case 'tagged': {
       const variantNames = Object.keys(spec.variants);
       if (!isRecord(value)) {
-        return failure(
+        return err(
           invalidParams(
             `${path} must be an object with a "${spec.tag}" key, got ${describe(value)}`,
             `pass ${path} as an object whose ${spec.tag} is one of: ${variantNames.join(', ')}`,
@@ -162,7 +153,7 @@ export function checkValue(spec: ParamSpec, value: unknown, path: string): Check
       const tagValue = value[spec.tag];
       if (typeof tagValue !== 'string' || !Object.hasOwn(spec.variants, tagValue)) {
         const got = tagValue === undefined ? 'nothing' : JSON.stringify(tagValue);
-        return failure(
+        return err(
           invalidParams(
             `${childPath(path, spec.tag)} must be one of ${variantNames.join(', ')}, got ${got}`,
             `valid ${spec.tag} values: ${variantNames.join(', ')}`,
@@ -171,7 +162,7 @@ export function checkValue(spec: ParamSpec, value: unknown, path: string): Check
         );
       }
       const variant = spec.variants[tagValue];
-      if (variant === undefined) return failure(invalidParams(`${path} has no variant "${tagValue}"`, undefined, path));
+      if (variant === undefined) return err(invalidParams(`${path} has no variant "${tagValue}"`, undefined, path));
       return checkObject(variant, value, path, path);
     }
   }
@@ -179,13 +170,13 @@ export function checkValue(spec: ParamSpec, value: unknown, path: string): Check
 
 function checkObject(spec: ObjectSpec, value: unknown, where: string, path: string): Result<Record<string, unknown>, CommandError> {
   if (!isRecord(value)) {
-    return failure(
+    return err(
       invalidParams(
         `${path} must be an object, got ${describe(value)}`,
         `pass ${path} as an object with: ${Object.keys(spec.properties).join(', ')}`,
         path,
       ),
-    ) as Result<Record<string, unknown>, CommandError>;
+    );
   }
   const accepted = Object.keys(spec.properties);
   // Unknown keys first, before any field is read: the misspelling is what the
@@ -193,20 +184,17 @@ function checkObject(spec: ObjectSpec, value: unknown, where: string, path: stri
   const unexpected = Object.keys(value).filter((key) => !accepted.includes(key));
   if (unexpected.length > 0) {
     const named = unexpected.map((key) => `"${key}"`).join(', ');
-    return failure(
+    return err(
       invalidParams(
         `${where} takes no ${unexpected.length === 1 ? 'param' : 'params'} ${named}`,
         `${where} accepts only: ${accepted.join(', ')} — drop ${unexpected.length === 1 ? 'that key' : 'those keys'} and resend`,
         childPath(path, unexpected[0] ?? ''),
       ),
-    ) as Result<Record<string, unknown>, CommandError>;
+    );
   }
   for (const key of spec.required) {
     if (value[key] === undefined) {
-      return failure(invalidParams(`${childPath(path, key)} is required`, `pass ${key}`, childPath(path, key))) as Result<
-        Record<string, unknown>,
-        CommandError
-      >;
+      return err(invalidParams(`${childPath(path, key)} is required`, `pass ${key}`, childPath(path, key)));
     }
   }
   const out: Record<string, unknown> = {};
@@ -214,7 +202,7 @@ function checkObject(spec: ObjectSpec, value: unknown, where: string, path: stri
     const child = value[key];
     if (child === undefined) continue;
     const checked = checkValue(spec.properties[key] as ParamSpec, child, childPath(path, key));
-    if (!checked.ok) return checked as Result<Record<string, unknown>, CommandError>;
+    if (!checked.ok) return checked;
     out[key] = checked.value;
   }
   return ok(out);
@@ -222,10 +210,10 @@ function checkObject(spec: ObjectSpec, value: unknown, where: string, path: stri
 
 function checkArray(spec: Extract<ParamSpec, { kind: 'array' }>, value: unknown, path: string): Checked {
   if (!Array.isArray(value)) {
-    return failure(invalidParams(`${path} must be an array, got ${describe(value)}`, `pass ${lastSegment(path)} as an array`, path));
+    return err(invalidParams(`${path} must be an array, got ${describe(value)}`, `pass ${lastSegment(path)} as an array`, path));
   }
   if (spec.maxItems !== undefined && value.length > spec.maxItems) {
-    return failure(
+    return err(
       limitExceeded(
         `${path} has ${plural(value.length, 'entry')}, at most ${spec.maxItems} allowed`,
         `send at most ${spec.maxItems} per call — split the rest into another call`,
@@ -234,7 +222,7 @@ function checkArray(spec: Extract<ParamSpec, { kind: 'array' }>, value: unknown,
     );
   }
   if (spec.minItems !== undefined && value.length < spec.minItems) {
-    return failure(
+    return err(
       invalidParams(
         `${path} must have at least ${plural(spec.minItems, 'entry')}, got ${value.length}`,
         `pass at least ${plural(spec.minItems, 'entry')} in ${lastSegment(path)}`,
@@ -251,7 +239,7 @@ function checkArray(spec: Extract<ParamSpec, { kind: 'array' }>, value: unknown,
     if (spec.unique === true) {
       const key = canonicalJson(checked.value);
       if (seen.has(key)) {
-        return failure(invalidParams(`${itemPath} repeats an entry already in ${lastSegment(path)}`, `remove the duplicate from ${lastSegment(path)}`, itemPath));
+        return err(invalidParams(`${itemPath} repeats an entry already in ${lastSegment(path)}`, `remove the duplicate from ${lastSegment(path)}`, itemPath));
       }
       seen.add(key);
     }
@@ -275,46 +263,26 @@ function familyOf(value: unknown): Family {
   return 'other';
 }
 
+type Leaf = Exclude<ParamSpec['kind'], 'union'>;
+
+/** Each spec kind but a union: the JSON type that selects it, and how a refusal names it (an enum is named by its values). */
+const LEAVES: Readonly<Record<Leaf, { readonly family: Family; readonly words: string }>> = {
+  string: { family: 'string', words: 'a string' },
+  enum: { family: 'string', words: '' },
+  integer: { family: 'number', words: 'an integer' },
+  number: { family: 'number', words: 'a number' },
+  boolean: { family: 'boolean', words: 'true or false' },
+  array: { family: 'array', words: 'an array' },
+  object: { family: 'object', words: 'an object' },
+  'free-object': { family: 'object', words: 'an object' },
+  tagged: { family: 'object', words: 'an object' },
+};
+
 function familiesOf(spec: ParamSpec): readonly Family[] {
-  switch (spec.kind) {
-    case 'string':
-    case 'enum':
-      return ['string'];
-    case 'integer':
-    case 'number':
-      return ['number'];
-    case 'boolean':
-      return ['boolean'];
-    case 'array':
-      return ['array'];
-    case 'object':
-    case 'free-object':
-    case 'tagged':
-      return ['object'];
-    case 'union':
-      return spec.options.flatMap((option) => [...familiesOf(option)]);
-  }
+  return spec.kind === 'union' ? spec.options.flatMap((option) => [...familiesOf(option)]) : [LEAVES[spec.kind].family];
 }
 
 function describeSpec(spec: ParamSpec): string {
-  switch (spec.kind) {
-    case 'string':
-      return 'a string';
-    case 'enum':
-      return `one of ${spec.values.join(', ')}`;
-    case 'integer':
-      return 'an integer';
-    case 'number':
-      return 'a number';
-    case 'boolean':
-      return 'true or false';
-    case 'array':
-      return 'an array';
-    case 'object':
-    case 'free-object':
-    case 'tagged':
-      return 'an object';
-    case 'union':
-      return spec.options.map((option) => describeSpec(option)).join(' or ');
-  }
+  if (spec.kind === 'union') return spec.options.map((option) => describeSpec(option)).join(' or ');
+  return spec.kind === 'enum' ? `one of ${spec.values.join(', ')}` : LEAVES[spec.kind].words;
 }
