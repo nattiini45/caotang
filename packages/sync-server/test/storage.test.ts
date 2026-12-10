@@ -1,79 +1,33 @@
 import { request as httpRequest } from 'node:http';
-import { Miniflare, Response } from 'miniflare';
-import type { Request as RuntimeRequest } from 'miniflare';
 import { afterEach, describe, expect, it } from 'vitest';
-import { accountOperatorSql } from '../account-policy.mjs';
 import { QuotaStore } from '../src/quota.js';
 import { payloadFingerprint } from '../src/fingerprint.js';
 import { BlobPreconditionFailedError } from '../../remote-store/src/blob-store.js';
 import { RemoteQuotaExceededError } from '../../remote-store/src/errors.js';
 import { createHttpBlobStore } from '../../remote-store/src/http-blob-store.js';
-import { applyMigrations } from './d1-fixture.js';
-import { workerModules } from './worker-modules.js';
+import { disposeWorkers, ORIGIN, startWorker } from './worker-fixture.js';
 
 const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
-const ORIGIN = 'https://studio.example.invalid';
-const SECRET = 'test-only-storage-secret-not-a-real-credential';
-const IDS: Record<string, number> = { 'reader-one': 101, 'reader-two': 202 };
 const PROJECT = 'p_0123456789';
-const open: Miniflare[] = [];
+const MIGRATIONS = ['0001_accounts.sql', '0002_quota.sql', '0003_quota_prune.sql', '0009_project_leases.sql'];
 
-async function runtime(bindings: Record<string, string> = {}, options: { store?: boolean; mode?: string } = {}) {
-  const instance = new Miniflare({
-    upstream: ORIGIN,
-    modules: workerModules(),
-    compatibilityDate: '2026-07-30',
-    unsafeTriggerHandlers: true,
-    bindings: {
-      PUBLIC_ORIGIN: ORIGIN, GITHUB_CLIENT_ID: 'mock-client', GITHUB_CLIENT_SECRET: 'mock-secret', SESSION_SECRET: SECRET,
-      AUTHENTICATION_MODE: options.mode ?? 'accounts', ...bindings,
-    },
-    d1Databases: { ACCOUNT_DB: `accounts-${crypto.randomUUID()}` },
-    ...(options.store === false ? {} : { r2Buckets: { PROJECT_STORE: `projects-${crypto.randomUUID()}` } }),
-    durableObjects: { ACCOUNT_HUBS: { className: 'AccountHub', useSQLite: true }, STORAGE_COORDINATOR: { className: 'StorageCoordinator', useSQLite: true } },
-    serviceBindings: { ASSETS: () => new Response('static shell') },
-    outboundService: async (request: RuntimeRequest) => {
-      const url = new URL(request.url);
-      if (url.href === 'https://github.com/login/oauth/access_token') return Response.json({ access_token: `mock-access-${new URLSearchParams(await request.text()).get('code')}` });
-      if (url.href === 'https://api.github.com/user') {
-        const login = request.headers.get('Authorization')!.replace('Bearer mock-access-', '');
-        return Response.json({ id: IDS[login], login });
-      }
-      throw new Error('Unexpected outbound request in the local test.');
-    },
-  });
-  open.push(instance);
-  const address = String(await instance.ready);
-  const db = await instance.getD1Database('ACCOUNT_DB');
-  await applyMigrations(db, ['0001_accounts.sql', '0002_quota.sql', '0003_quota_prune.sql', '0009_project_leases.sql']);
-  const bucket = options.store === false ? undefined : await instance.getR2Bucket('PROJECT_STORE');
-  const invite = (login: string, limitBytes = 1_000) => db.prepare(accountOperatorSql({ type: 'invite', identity: { id: `github:${IDS[login]}`, login }, limitBytes })).run();
-  const dispatch = (path: string, init: { method?: string; headers?: Record<string, string>; body?: Uint8Array | ReadableStream | string; duplex?: 'half' } = {}) =>
-    instance.dispatchFetch(`${ORIGIN}${path}`, { redirect: 'manual', ...init });
-  const signIn = async (login: string) => {
-    const start = await dispatch('/v1/auth/github');
-    const location = new URL(start.headers.get('Location')!);
-    const pending = start.headers.getSetCookie()[0]!.split(';')[0]!;
-    const finish = await dispatch(`/v1/auth/github/callback?${new URLSearchParams({ code: login, state: location.searchParams.get('state')! })}`, { headers: { Cookie: pending } });
-    const session = finish.headers.getSetCookie().find((value) => value.startsWith('__Host-caotang-session='))?.split(';')[0];
-    return session ?? '';
-  };
-  const call = (session: string, path: string, init: { method?: string; headers?: Record<string, string>; body?: Uint8Array | ReadableStream | string; duplex?: 'half' } = {}) =>
-    dispatch(path, { ...init, headers: { Cookie: session, Origin: ORIGIN, ...init.headers } });
+async function runtime(bindings: Record<string, string> = {}, options: { store?: boolean } = {}) {
+  const h = await startWorker({ bindings, storage: true, bucket: options.store, triggers: true }, MIGRATIONS);
+  const bucket = options.store === false ? undefined : await h.instance.getR2Bucket('PROJECT_STORE');
+  const signIn = async (login: string) => (await h.signIn(login)).session ?? '';
   const put = (session: string, name: string, bytes: Uint8Array, precondition: Record<string, string>, key?: string) =>
-    call(session, `/v1/projects/${PROJECT}/blobs/${name}`, {
+    h.call(session, `/v1/projects/${PROJECT}/blobs/${name}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(bytes.byteLength), ...precondition, ...(key ? { 'Idempotency-Key': key } : {}) },
       body: bytes,
     });
-  const usage = async (session: string) => (await (await dispatch('/v1/account', { headers: { Cookie: session } })).json() as { usage: { limitBytes: number; usedBytes: number; reservedBytes: number } }).usage;
-  const sweep = () => dispatch('/cdn-cgi/handler/scheduled');
-  const settleAll = async () => { await sweep(); };
-  const accountId = async (session: string) => (await (await dispatch('/v1/account', { headers: { Cookie: session } })).json() as { id: string }).id;
-  return { instance, address, db, bucket, invite, dispatch, signIn, call, put, usage, sweep, settleAll, accountId };
+  const usage = async (session: string) => (await h.account(session)).usage;
+  const sweep = () => h.dispatch('/cdn-cgi/handler/scheduled');
+  const accountId = async (session: string) => (await h.account(session)).id;
+  return { ...h, db: h.db!, bucket, signIn, put, usage, sweep, settleAll: sweep, accountId };
 }
 
-afterEach(async () => { await Promise.all(open.splice(0).map((instance) => instance.dispose())); });
+afterEach(disposeWorkers);
 
 describe('the Worker’s encrypted object storage', () => {
   it('creates, reads, replaces, lists and soft-deletes with ETag preconditions, retaining every version', async () => {
@@ -257,7 +211,7 @@ describe('the Worker’s encrypted object storage', () => {
     await noStore.invite('reader-one');
     const noStoreSession = await noStore.signIn('reader-one');
     expect((await noStore.put(noStoreSession, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(503);
-    const allowlist = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' }, { mode: 'allowlist' });
+    const allowlist = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' });
     const legacy = await allowlist.signIn('reader-one');
     expect((await allowlist.put(legacy, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(404);
     expect((await allowlist.call(legacy, `/v1/projects/${PROJECT}/blobs`)).status).toBe(404);

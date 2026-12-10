@@ -4,17 +4,8 @@
  * anything but canonical base64 of the sizes the protocol names.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHmac } from 'node:crypto';
-import { Miniflare, Response } from 'miniflare';
-import type { Request as RuntimeRequest } from 'miniflare';
-import { accountOperatorSql } from '../account-policy.mjs';
-import { applyMigrations } from './d1-fixture.js';
-import { workerModules } from './worker-modules.js';
+import { disposeWorkers, ORIGIN, signed, startWorker } from './worker-fixture.js';
 
-const ORIGIN = 'https://studio.example.invalid';
-const SECRET = 'test-only-account-secret-not-a-real-credential';
-const IDS: Record<string, number> = { 'reader-one': 101, 'reader-two': 202 };
-const open: Miniflare[] = [];
 let h: Awaited<ReturnType<typeof runtime>>;
 
 // The runtime boots in the hook, not inside the case: it starts a workerd instance, which on GitHub's Windows
@@ -33,43 +24,11 @@ const nonCanonical = (value: string): string => {
 };
 
 async function runtime(bindings: Record<string, string> = {}) {
-  const instance = new Miniflare({
-    upstream: ORIGIN,
-    modules: workerModules(),
-    compatibilityDate: '2026-07-30',
-    bindings: { PUBLIC_ORIGIN: ORIGIN, GITHUB_CLIENT_ID: 'mock-client', GITHUB_CLIENT_SECRET: 'mock-secret', SESSION_SECRET: SECRET, AUTHENTICATION_MODE: 'accounts', ...bindings },
-    d1Databases: { ACCOUNT_DB: `accounts-${crypto.randomUUID()}` },
-    durableObjects: { ACCOUNT_HUBS: { className: 'AccountHub', useSQLite: true } },
-    serviceBindings: { ASSETS: () => new Response('static shell') },
-    outboundService: async (request: RuntimeRequest) => {
-      const url = new URL(request.url);
-      if (url.href === 'https://github.com/login/oauth/access_token') return Response.json({ access_token: `mock-access-${new URLSearchParams(await request.text()).get('code')}` });
-      if (url.href === 'https://api.github.com/user') {
-        const login = request.headers.get('Authorization')!.replace('Bearer mock-access-', '');
-        return Response.json({ id: IDS[login], login });
-      }
-      throw new Error('Unexpected outbound request in the local test.');
-    },
-  });
-  open.push(instance);
-  await instance.ready;
-  const db = await instance.getD1Database('ACCOUNT_DB');
-  await applyMigrations(db, ['0001_accounts.sql', '0008_project_records.sql']);
-  const invite = (login: string) => db.prepare(accountOperatorSql({ type: 'invite', identity: { id: `github:${IDS[login]}`, login }, limitBytes: 1_000 })).run();
-  const dispatch = (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => instance.dispatchFetch(`${ORIGIN}${path}`, { redirect: 'manual', ...init });
-  const signIn = async (login: string) => {
-    const start = await dispatch('/v1/auth/github');
-    const location = new URL(start.headers.get('Location')!);
-    const pending = start.headers.getSetCookie()[0]!.split(';')[0]!;
-    const finish = await dispatch(`/v1/auth/github/callback?${new URLSearchParams({ code: login, state: location.searchParams.get('state')! })}`, { headers: { Cookie: pending } });
-    const session = finish.headers.getSetCookie().find((value) => value.startsWith('__Host-caotang-session='))!.split(';')[0]!;
-    const account = await (await dispatch('/v1/account', { headers: { Cookie: session } })).json() as { id: string };
-    return { session, accountId: account.id };
-  };
-  return { instance, db, invite, dispatch, signIn };
+  const worker = await startWorker({ bindings }, ['0001_accounts.sql', '0008_project_records.sql']);
+  return { ...worker, db: worker.db!, signIn: worker.signInAccount };
 }
 
-afterEach(async () => { await Promise.all(open.splice(0).map((instance) => instance.dispose())); });
+afterEach(disposeWorkers);
 
 const PROJECT = 'a1b2c3d4-0000-4000-8000-000000000001';
 
@@ -171,8 +130,7 @@ describe('project records', () => {
     expect((await h.dispatch('/v1/projects', { headers: {} })).status).toBe(401);
 
     const legacy = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' });
-    const payload = Buffer.from(JSON.stringify({ purpose: 'session', origin: ORIGIN, expires: Date.now() + 60_000, identity: { id: 'github:101', login: 'reader-one' } })).toString('base64url');
-    const cookie = `__Host-caotang-session=${payload}.${createHmac('sha256', SECRET).update(payload).digest('base64url')}`;
+    const cookie = signed({ purpose: 'session', origin: ORIGIN, expires: Date.now() + 60_000, identity: { id: 'github:101', login: 'reader-one' } });
     expect((await legacy.dispatch('/v1/projects', { headers: { Cookie: cookie } })).status).toBe(404);
   });
 });

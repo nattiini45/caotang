@@ -1,13 +1,10 @@
-import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { Miniflare, Response } from 'miniflare';
 import type { Request as RuntimeRequest, RequestInit as RuntimeRequestInit } from 'miniflare';
 import WebSocketClient from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { workerModules } from './worker-modules.js';
+import { ORIGIN, SESSION_COOKIE, signed, workerOptions } from './worker-fixture.js';
 
-const ORIGIN = 'https://studio.example.invalid';
-const TEST_SECRET = 'test-only-session-secret-not-a-real-credential';
 let runtime: Miniflare;
 const challenges = new Map<string, string>();
 const exchanges: URLSearchParams[] = [];
@@ -17,9 +14,8 @@ function dispatch(url: string, init: RuntimeRequestInit = {}) {
 }
 
 function signedTestCookie(purpose: 'session' | 'oauth', expires: number, origin = ORIGIN): string {
-  const payload = Buffer.from(JSON.stringify({ purpose, origin, expires, identity: { id: 'github:101', login: 'reader-one' }, state: 'mock-state', verifier: 'mock-verifier' })).toString('base64url');
-  const signed = `${payload}.${createHmac('sha256', TEST_SECRET).update(payload).digest('base64url')}`;
-  return `${purpose === 'session' ? '__Host-caotang-session' : '__Host-caotang-oauth'}=${signed}`;
+  const payload = { purpose, origin, expires, identity: { id: 'github:101', login: 'reader-one' }, state: 'mock-state', verifier: 'mock-verifier' };
+  return signed(payload, purpose === 'session' ? SESSION_COOKIE : '__Host-caotang-oauth');
 }
 
 async function login(code = 'reader-one'): Promise<string> {
@@ -46,14 +42,9 @@ async function login(code = 'reader-one'): Promise<string> {
 }
 
 function createRuntime(bindings: Record<string, string> = {}, upstream?: string) {
-  return new Miniflare({
-    ...(upstream ? { upstream } : {}),
-    modules: workerModules(),
-    compatibilityDate: '2026-07-30',
-    bindings: { PUBLIC_ORIGIN: ORIGIN, ALLOWED_GITHUB_LOGINS: 'reader-one,reader-two', GITHUB_CLIENT_ID: 'mock-client', GITHUB_CLIENT_SECRET: 'mock-secret', SESSION_SECRET: TEST_SECRET, ...bindings },
-    durableObjects: { ACCOUNT_HUBS: { className: 'AccountHub', useSQLite: true } },
-    serviceBindings: { ASSETS: () => new Response('static shell') },
-    outboundService: async (request: RuntimeRequest) => {
+  return new Miniflare(workerOptions({
+    allowlist: 'reader-one,reader-two', bindings, upstream: upstream ?? null,
+    outbound: async (request: RuntimeRequest) => {
       const url = new URL(request.url);
       if (url.href === 'https://github.com/login/oauth/access_token') {
         const body = new URLSearchParams(await request.text());
@@ -73,7 +64,7 @@ function createRuntime(bindings: Record<string, string> = {}, upstream?: string)
       }
       throw new Error('Unexpected outbound request in the local test.');
     },
-  });
+  }));
 }
 
 beforeAll(async () => {

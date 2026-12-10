@@ -1,22 +1,18 @@
-import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
-import { Miniflare, Response } from 'miniflare';
+import { Miniflare } from 'miniflare';
 import WebSocketClient from 'ws';
 import { expect, it } from 'vitest';
-import { workerModules } from './worker-modules.js';
+import { ORIGIN, signed, workerOptions } from './worker-fixture.js';
 
-const ORIGIN = 'https://studio.example.invalid';
-const SECRET = 'test-only-presence-secret-not-a-real-credential';
 const ONE = '00000000-0000-4000-8000-000000000001';
 const TWO = '00000000-0000-4000-8000-000000000002';
 const THREE = '00000000-0000-4000-8000-000000000003';
 
 function cookie(id = 'github:101', expires = Date.now() + 60_000): string {
-  const payload = Buffer.from(JSON.stringify({ purpose: 'session', origin: ORIGIN, expires, identity: { id, login: 'reader-one' } })).toString('base64url');
-  return `__Host-caotang-session=${payload}.${createHmac('sha256', SECRET).update(payload).digest('base64url')}`;
+  return signed({ purpose: 'session', origin: ORIGIN, expires, identity: { id, login: 'reader-one' } });
 }
 
-const modules = workerModules(`
+const testHub = `
 export class TestAccountHub extends AccountHub {
   async ageProfile(profile, sweep = true) {
     for (const socket of this.ctx.getWebSockets()) {
@@ -34,18 +30,13 @@ export class TestAccountHub extends AccountHub {
   }
   async nextAlarm() { return this.ctx.storage.getAlarm(); }
 }
-`);
+`;
 
 async function harness() {
-  const runtime = new Miniflare({
-    upstream: ORIGIN,
-    modules,
-    compatibilityDate: '2026-07-30',
-    bindings: { PUBLIC_ORIGIN: ORIGIN, ALLOWED_GITHUB_LOGINS: 'reader-one', GITHUB_CLIENT_ID: 'mock-client', GITHUB_CLIENT_SECRET: 'mock-secret', SESSION_SECRET: SECRET },
-    durableObjects: { ACCOUNT_HUBS: { className: 'TestAccountHub', useSQLite: true } },
-    serviceBindings: { ASSETS: () => new Response('static shell') },
-    outboundService: () => { throw new Error('Presence tests never contact a provider.'); },
-  });
+  const runtime = new Miniflare(workerOptions({
+    allowlist: 'reader-one', hub: testHub,
+    outbound: () => { throw new Error('Presence tests never contact a provider.'); },
+  }));
   const address = String(await runtime.ready);
   const clients: WebSocketClient[] = [];
   const connect = async (profile?: string, session = cookie()) => {
