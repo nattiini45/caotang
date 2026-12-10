@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { I18nProvider } from '@lingui/react';
-import { i18n } from '@lingui/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDocument, createEmptyManifest, createProjectState } from '@caotang/store';
 import { EditorPane, type EditorPaneProps } from '../src/components/EditorPane.js';
 import { focusEditorWhenReady } from '../src/app/editor-ready.js';
+import { deferred, type Deferred } from './support/async.js';
+import { setupView } from './support/dom.js';
 
 const seam = vi.hoisted(() => ({ mount: vi.fn(), report: vi.fn() }));
 vi.mock('@caotang/editor/tiptap', async (original) => ({ ...await original<object>(), createTiptapEditorApi: () => ({ mount: seam.mount }) }));
@@ -19,32 +18,20 @@ vi.mock('../src/app/history-store.js', () => ({ loadHistoryJournal: async () => 
 vi.mock('../src/app/review-notice.js', () => ({ takePending: async () => null }));
 vi.mock('../src/app/app-db.js', () => ({ activeAppDb: () => null }));
 
-function deferred() {
-  let resolve!: () => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
-  return { promise, resolve, reject };
-}
-
 const docId = 'n_REBASE0001';
-let root: Root;
-let host: HTMLDivElement;
+const view = setupView();
 let props: EditorPaneProps;
-let pending: ReturnType<typeof deferred>[];
+let pending: Deferred<void>[];
 let revision: ReturnType<typeof vi.fn>;
 let body: string;
 let own: { body: string; revision: number } | null;
 
 async function move(text: string, at: number) {
   props.session.state.documents.set(docId, { id: docId, body: text, revision: at });
-  await act(async () => { root.render(<I18nProvider i18n={i18n}><EditorPane {...props} /></I18nProvider>); });
+  await view.render(<EditorPane {...props} />);
 }
 
 beforeEach(async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  host = document.createElement('div');
-  document.body.append(host);
-  root = createRoot(host);
   pending = [];
   revision = vi.fn();
   own = null;
@@ -63,26 +50,21 @@ beforeEach(async () => {
     docId, visible: true, focusDocId: null, onFocusHandled: () => undefined,
     onNewDocument: () => undefined, agent: null, target: {} as EditorPaneProps['target'], onSetTarget: () => undefined,
   };
-  await act(async () => { root.render(<I18nProvider i18n={i18n}><EditorPane {...props} /></I18nProvider>); });
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  vi.unstubAllGlobals();
+  await view.render(<EditorPane {...props} />);
 });
 
 describe('the prose editor store landing', () => {
   it('finishes pending page focus after the editor mount fails', async () => {
-    await act(async () => root.render(null));
+    await view.render(null);
     const mount = deferred();
     seam.mount.mockReturnValueOnce(mount.promise);
+    const { host } = view;
     host.tabIndex = -1;
     const sidebar = document.createElement('nav');
     sidebar.innerHTML = '<button>Scene</button>';
     document.body.append(sidebar);
     sidebar.querySelector('button')!.focus();
-    await act(async () => { root.render(<I18nProvider i18n={i18n}><EditorPane {...props} /></I18nProvider>); });
+    await view.render(<EditorPane {...props} />);
     const stop = focusEditorWhenReady(host, sidebar);
     try {
       await act(async () => mount.reject(new Error('Mount refused')));
@@ -122,12 +104,13 @@ describe('the prose editor store landing', () => {
 
   it('ignores a replacement failure after teardown', async () => {
     await move('Undo.', 2);
-    await act(async () => root.render(null));
+    await view.render(null);
     await act(async () => pending[0]!.reject(new Error('Closed editor')));
     expect(seam.report).not.toHaveBeenCalled();
   });
 
   it('publishes readiness only after the current replacement succeeds', async () => {
+    const { host } = view;
     expect(host.querySelector('article')?.dataset.editorState).toBe('ready');
     await move('Undo.', 2);
     expect(host.querySelector('article')?.dataset.editorState).toBe('loading');
@@ -139,7 +122,7 @@ describe('the prose editor store landing', () => {
     await move('Undo.', 2);
     await act(async () => pending[0]!.reject(new Error('Current parse')));
     expect(seam.report).toHaveBeenCalledExactlyOnceWith({ text: 'The text could not be brought up to date: Current parse', tone: 'error' });
-    expect(host.querySelector('article')?.dataset.editorState).toBe('failed');
+    expect(view.host.querySelector('article')?.dataset.editorState).toBe('failed');
     expect(revision).not.toHaveBeenCalled();
   });
 });

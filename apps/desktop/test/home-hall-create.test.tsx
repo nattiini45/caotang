@@ -7,11 +7,7 @@
  */
 
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { I18nProvider } from '@lingui/react';
-import { i18n } from '@lingui/core';
-import { MemoryArtifactFs } from '@caotang/store';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Home } from '../src/components/Home.js';
 import { DEFAULT_SETTINGS } from '../src/app/settings.js';
@@ -19,6 +15,7 @@ import type { AppServices } from '../src/app/services.js';
 import { createNativeProject, createProject, listProjects, type Opened } from '../src/app/lifecycle.js';
 import { nativeFoldersAvailable, pickNativeFolder } from '../src/app/native-folders.js';
 import { applyChosenHall } from '../src/halls/hall-chooser-lazy.js';
+import { setupView } from './support/dom.js';
 
 const CHOSEN = { hallId: 'study', starterId: 'thesis' };
 
@@ -48,23 +45,18 @@ const services = {
   providers: { resolveForRole: () => undefined },
 } as unknown as AppServices;
 
-let root: Root;
-let host: HTMLDivElement;
+const view = setupView({ stubs: ['matchMedia'] });
 let onOpened: ReturnType<typeof vi.fn>;
 
-function render(): void {
-  root.render(<I18nProvider i18n={i18n}><Home store={{}} as never services={services} onOpened={onOpened} onRunDemo={vi.fn()} notices={[]} /></I18nProvider>);
-}
-
 function button(text: string): HTMLButtonElement {
-  const found = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text);
+  const found = [...view.host.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text);
   if (!found) throw new Error(`Missing button: ${text}`);
   return found;
 }
 
-async function pickAndCreate(name: string): Promise<void> {
-  await act(async () => button('Pick Study').click());
-  const field = host.querySelector<HTMLInputElement>('form.new-project input[type="text"]');
+/** Types the project's name into the new-project form and submits it. */
+async function create(name: string): Promise<void> {
+  const field = view.host.querySelector<HTMLInputElement>('form.new-project input[type="text"]');
   if (field === null) throw new Error('no name field');
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -72,14 +64,17 @@ async function pickAndCreate(name: string): Promise<void> {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await act(async () => {
-    host.querySelector('form.new-project')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    view.host.querySelector('form.new-project')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
+}
+
+async function pickAndCreate(name: string): Promise<void> {
+  await act(async () => button('Pick Study').click());
+  await create(name);
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.mocked(listProjects).mockResolvedValue([]);
   vi.mocked(createProject).mockResolvedValue(opened.session);
   vi.mocked(createNativeProject).mockResolvedValue({ kind: 'opened', opened });
@@ -87,16 +82,7 @@ beforeEach(() => {
   vi.mocked(pickNativeFolder).mockResolvedValue({ name: 'Thesis folder', kind: 'directory' } as never);
   vi.mocked(applyChosenHall).mockResolvedValue(['The hall was applied.']);
   onOpened = vi.fn();
-  host = document.createElement('div');
-  document.body.append(host);
-  root = createRoot(host);
-  return act(async () => render());
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  vi.unstubAllGlobals();
+  return view.render(<Home store={{}} as never services={services} onOpened={onOpened} onRunDemo={vi.fn()} notices={[]} />);
 });
 
 describe('the create applies the hall', () => {
@@ -115,19 +101,8 @@ describe('the create applies the hall', () => {
   });
 
   it('applies nothing when the writer left Blank selected', async () => {
-    const field = host.querySelector<HTMLInputElement>('form.new-project input[type="text"]');
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      setter?.call(field, 'Blank Folder');
-      field?.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => {
-      host.querySelector('form.new-project')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
+    await create('Blank Folder');
     expect(applyChosenHall).not.toHaveBeenCalled();
     expect((onOpened.mock.calls[0]?.[0] as { readonly notices: readonly string[] }).notices).toEqual(['from the open']);
   });
 });
-
-// The folder a native create picks is the bridge's own handle; nothing here reads the filesystem.
-void MemoryArtifactFs;

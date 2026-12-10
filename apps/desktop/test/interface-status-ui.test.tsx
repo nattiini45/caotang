@@ -1,61 +1,43 @@
 // @vitest-environment jsdom
 
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { I18nProvider } from '@lingui/react';
-import { i18n } from '@lingui/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { applyInterface, currentInterface, interfaceStatus, setModernShellLoader } from '../src/app/interface.js';
 import { DEFAULT_SETTINGS } from '../src/app/settings.js';
 import type { AppServices } from '../src/app/services.js';
 import { Settings } from '../src/components/Settings.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
-
-let root: Root;
-let host: HTMLDivElement;
+import { setupView } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
 const services = { settings: { current: () => DEFAULT_SETTINGS, subscribe: () => () => undefined } } as unknown as AppServices;
 
-function renderSettings(): void {
-  root.render(<I18nProvider i18n={i18n}><Settings services={services} session={null} store={null} initialSection="appearance" onClose={() => undefined} /></I18nProvider>);
-}
+setupEnglish();
 
 beforeEach(async () => {
-  activateEnglish();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-    configurable: true,
-    value(this: HTMLDialogElement) { this.open = true; },
-  });
-  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
-    configurable: true,
-    value(this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event('close')); },
-  });
   localStorage.clear();
   setModernShellLoader(() => Promise.resolve());
   await applyInterface('classic');
-  host = document.createElement('div');
-  host.id = 'root';
-  document.body.append(host);
-  root = createRoot(host);
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
   setModernShellLoader(() => Promise.resolve());
 });
+
+const view = setupView({ id: 'root', stubs: ['dialog'] });
+
+/** Settings open on its Appearance section; the page element it is drawn in. */
+async function renderSettings(): Promise<HTMLDivElement> {
+  await view.render(<Settings services={services} session={null} store={null} initialSection="appearance" onClose={() => undefined} />);
+  return view.host;
+}
 
 describe('Settings interface load feedback', () => {
   it('announces a failed Modern switch beside the choice and retries without losing radio focus', async () => {
     const load = vi.fn().mockRejectedValueOnce(new Error('Private loader detail')).mockResolvedValue(undefined);
     setModernShellLoader(load);
-    await act(async () => renderSettings());
+    const host = await renderSettings();
     const modern = host.querySelectorAll<HTMLInputElement>('input[name="shell"]')[1];
     if (!modern) throw new Error('Missing Modern radio');
     modern.focus();
@@ -80,7 +62,7 @@ describe('Settings interface load feedback', () => {
   });
 
   it('subscribes to external choices and shows a pending load without disabling Classic', async () => {
-    await act(async () => renderSettings());
+    const host = await renderSettings();
     let finish!: () => void;
     setModernShellLoader(() => new Promise<void>((resolve) => { finish = resolve; }));
     let load!: Promise<unknown>;
@@ -100,7 +82,7 @@ describe('Settings interface load feedback', () => {
   it('retains failure feedback after Settings is reopened', async () => {
     setModernShellLoader(() => Promise.reject(new Error('Offline')));
     await applyInterface('modern').catch(() => undefined);
-    await act(async () => renderSettings());
+    const host = await renderSettings();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Modern could not load.');
     expect(host.querySelectorAll<HTMLInputElement>('input[name="shell"]')[1]?.checked).toBe(true);
   });

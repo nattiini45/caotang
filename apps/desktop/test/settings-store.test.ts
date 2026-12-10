@@ -1,18 +1,12 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { type AppDb } from '../src/app/app-db.js';
 import { DEFAULT_SETTINGS, type AppSettings } from '../src/app/settings.js';
 import { SettingsStore } from '../src/app/services.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { deferred } from './support/async.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(activateEnglish);
-
-function deferred(): { promise: Promise<void>; resolve: () => void; reject: (error: Error) => void } {
-  let resolve!: () => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
-  return { promise, resolve, reject };
-}
+setupEnglish();
 
 function database(put: AppDb['put']): AppDb {
   return { put, get: async () => undefined, list: async () => [], delete: async () => {}, close: () => {} };

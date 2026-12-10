@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { I18nProvider } from '@lingui/react';
-import { i18n } from '@lingui/core';
 import { createEmptyManifest, createProjectState, MemoryArtifactFs, type RuntimeStore } from '@caotang/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +14,7 @@ import {
   answerFolderDiffers, completeEncodingReview, completeRecovery, createProject, importBundle, listProjects, openFolder, openProject,
   type FolderDiffers, type Opened, type OpenOutcome, type PendingEncoding, type PendingRecovery,
 } from '../src/app/lifecycle.js';
+import { setupView } from './support/dom.js';
 
 vi.mock('../src/app/lifecycle.js', () => ({
   answerFolderDiffers: vi.fn(), completeEncodingReview: vi.fn(), completeRecovery: vi.fn(), createProject: vi.fn(),
@@ -53,13 +51,12 @@ const services = {
   providers: { resolveForRole: () => undefined },
 } as unknown as AppServices;
 
-let root: Root;
 let host: HTMLDivElement;
 let onOpened: ReturnType<typeof vi.fn>;
 let onRunDemo: ReturnType<typeof vi.fn>;
 
-function render(demoOpening = false): void {
-  root.render(<I18nProvider i18n={i18n}><Home store={store} services={services} onOpened={onOpened} onRunDemo={onRunDemo} demoOpening={demoOpening} notices={[]} /></I18nProvider>);
+function render(demoOpening = false): Promise<void> {
+  return view.render(<Home store={store} services={services} onOpened={onOpened} onRunDemo={onRunDemo} demoOpening={demoOpening} notices={[]} />);
 }
 
 function button(text: string): HTMLButtonElement {
@@ -85,38 +82,29 @@ function submit(): void {
   host.querySelector('form.new-project')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const view = setupView({ id: 'root', stubs: ['dialog'] });
+
 beforeEach(async () => {
   vi.resetAllMocks();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
-  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event('close')); } });
   vi.mocked(listProjects).mockResolvedValue([{ id: state.manifest.project.id, name: 'Harbour', documents: 1, words: 3 }]);
   vi.mocked(pickDirectory).mockResolvedValue(folder);
   vi.mocked(rememberedFolder).mockResolvedValue(folder);
   onOpened = vi.fn();
   onRunDemo = vi.fn();
-  host = document.createElement('div');
-  host.id = 'root';
-  document.body.append(host);
-  root = createRoot(host);
-  await act(async () => render());
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
-  vi.unstubAllGlobals();
+  host = view.host;
+  await render();
 });
 
 describe('Home open ownership', () => {
   it('keeps the header first on a phone before and during project opening', async () => {
-    await act(async () => root.unmount());
+    await view.render(null);
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    root = createRoot(host);
-    await act(async () => render());
+    await render();
     const home = host.querySelector('.home')!;
     expect(home.firstElementChild?.classList.contains('home-head')).toBe(true);
     expect(home.children[1]?.getAttribute('aria-labelledby')).toBe('home-projects');
@@ -153,7 +141,7 @@ describe('Home open ownership', () => {
   });
 
   it('disables all entry points during demo opening and guards programmatic submit and file change', async () => {
-    await act(async () => render(true));
+    await render(true);
     expect(phase()).toBe('idle');
     expect(host.querySelector('.home')?.getAttribute('data-demo-state')).toBe('opening');
     for (const text of ['Create project', 'Open', 'Reopen folder', 'Open a folder…', 'Import bundle (.caotang)']) expect(button(text).disabled, text).toBe(true);
