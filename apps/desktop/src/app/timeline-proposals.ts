@@ -733,12 +733,6 @@ export function syncSuggestions(set: ProposalSet, state: ProjectState, enabled: 
  * What a row says: the facts a tray row names, without the words
  * ------------------------------------------------------------------ */
 
-/** The part a row leaves a scene in, and the part it was in. A row that does not change the part leaves it where it was. */
-export interface PartFacts {
-  readonly before: ProposalPart;
-  readonly after: ProposalPart;
-}
-
 /** Whether a scene's day sits on the wrong side of the main story for its part (timeline.md §3.4). */
 export function datedInsideMain(part: ProposalPart, day: number | null, main: { readonly start?: number; readonly end?: number } | undefined): boolean {
   if (day === null || main === undefined) return false;
