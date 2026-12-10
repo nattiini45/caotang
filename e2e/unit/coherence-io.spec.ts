@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile, serializeCoherenceFile, type CoherenceFile } from '../../packages/coherence/src/index.js';
 import { MemoryIndexedDb } from '../../packages/store/src/runtime/memory-idb.js';
 import { commitProject, openRuntimeStore, readCoherenceFiles, type RuntimeStore } from '../../packages/store/src/index.js';
@@ -7,7 +6,7 @@ import { setActiveAppDb, type AppDb } from '../../apps/desktop/src/app/app-db.js
 import { attachCoherence, legacyCoherenceKey } from '../../apps/desktop/src/app/coherence-io.js';
 import type { DirectoryHandleLike, FileHandleLike } from '../../apps/desktop/src/app/fs-access.js';
 import { CoherenceFolderError, type CoherencePort, type ProjectSession } from '../../apps/desktop/src/app/session.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test } from './fixtures.js';
 import { filesIn, memoryFolder, textOf, type Directory } from './memory-folder.js';
 
 /**

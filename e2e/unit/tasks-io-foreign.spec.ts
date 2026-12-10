@@ -1,6 +1,4 @@
-import { expect, test } from '@playwright/test';
-
-import { MemoryIndexedDb, openRuntimeStore } from '../../packages/store/src/index.js';
+import { expect, test } from './fixtures.js';
 
 import { openTasksHome } from '../../apps/desktop/src/app/tasks-io.js';
 import { filesIn, memoryFolder, textOf } from './memory-folder.js';
@@ -12,8 +10,7 @@ import { filesIn, memoryFolder, textOf } from './memory-folder.js';
 
 const FOREIGN = '{"tasks":[{"title":"buy milk"}]}';
 
-test('opening a folder with a tasks.json that is not ours leaves it byte for byte as it was, and says so', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+test('opening a folder with a tasks.json that is not ours leaves it byte for byte as it was, and says so', async ({ store }) => {
   const { handle, tree } = memoryFolder();
   const file = await handle.getFileHandle('tasks.json', { create: true });
   const writable = await file.createWritable();
