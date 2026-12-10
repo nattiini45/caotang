@@ -19,6 +19,7 @@ import { dropRecord } from './drops.js';
 import type { AgentTask, AppSnapshot, DropRecord, RecentTurn } from './types.js';
 import { ContextError } from './errors.js';
 import { MEMORY_WITHHELD_OUTCOME, memoryReadable } from './session-summary.js';
+import { definedOf, ROW_ID_FIELDS, TURN_FIELDS } from './fields.js';
 
 /** Whether a read-deny withholds a codex entry: it has attachments and every node it is attached to is withheld. */
 export function entryWithheld(entry: Pick<CodexEntry, 'attachments'>, withheld: ReadonlySet<string>): boolean {
@@ -64,13 +65,7 @@ export function scrubbedTurn(turn: RecentTurn): RecentTurn {
   return {
     turnId: turn.turnId,
     intent: turn.intent,
-    ...(turn.undoGroupId === undefined ? {} : { undoGroupId: turn.undoGroupId }),
-    ...(turn.restoredAt === undefined ? {} : { restoredAt: turn.restoredAt }),
-    ...(turn.restoredFromStep === undefined ? {} : { restoredFromStep: turn.restoredFromStep }),
-    ...(turn.rewound === undefined ? {} : { rewound: turn.rewound }),
-    ...(turn.hidden === undefined ? {} : { hidden: turn.hidden }),
-    ...(turn.external === undefined ? {} : { external: turn.external }),
-    ...(turn.readPolicy === undefined ? {} : { readPolicy: turn.readPolicy }),
+    ...definedOf(turn, TURN_FIELDS),
     outcome: MEMORY_WITHHELD_OUTCOME,
   };
 }
@@ -81,9 +76,7 @@ export function scrubbedRow(row: ActivityEntry): ActivityEntry {
     command: row.command,
     issuedBy: row.issuedBy,
     source: row.source,
-    ...(row.turnId === undefined ? {} : { turnId: row.turnId }),
-    ...(row.callId === undefined ? {} : { callId: row.callId }),
-    ...(row.undoGroupId === undefined ? {} : { undoGroupId: row.undoGroupId }),
+    ...definedOf(row, ROW_ID_FIELDS),
     affected: [],
     summary: MEMORY_WITHHELD_OUTCOME,
   };
