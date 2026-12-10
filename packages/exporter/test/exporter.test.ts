@@ -15,7 +15,7 @@ import { countBody, createProjectCommandRegistry } from '@caotang/store';
 import { strFromU8, unzipSync } from 'fflate/browser';
 import { NoPersistentIdentifierError, SCENE_STYLE_ROWS, type ExportMetadataInput, type SceneStyleRow } from '../src/index.js';
 import { BODIES, COMPILED_AT, IDS, PROJECT_NAME } from './fixture.js';
-import { exporterRig, holdRecipe, logRows, okValue, type ExporterRig, type ExporterRigOptions } from './rig.js';
+import { exporterRig, holdRecipe, logRows, okValue, refusalOf, type ExporterRig, type ExporterRigOptions } from './rig.js';
 import { solidPng } from './figure-fixtures.js';
 import { processPictureInNode } from '../src/picture-process-node.js';
 import { imageSizeOf } from '../src/image-size.js';
@@ -251,11 +251,9 @@ describe('export.compileSelection — a part', () => {
 
   it('refuses a selection that names a node the tree does not hold, as the recipe path does', () => {
     const r = rig();
-    const outcome = r.run('export.compileSelection', { includeRootIds: [IDS.morning, 'n_NOSUCHNODE'], format: 'txt' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.code).toBe('not-found');
-    expect(outcome.error.message).toContain('n_NOSUCHNODE');
+    const error = refusalOf(r.run('export.compileSelection', { includeRootIds: [IDS.morning, 'n_NOSUCHNODE'], format: 'txt' }));
+    expect(error.code).toBe('not-found');
+    expect(error.message).toContain('n_NOSUCHNODE');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
   });
@@ -309,11 +307,9 @@ describe('export.compile with a recipe', () => {
 
   it('refuses a recipe that does not exist, with nothing logged or grouped', () => {
     const r = rig();
-    const outcome = r.run('export.compile', { format: 'md', recipeName: 'Nope' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
+    const error = refusalOf(r.run('export.compile', { format: 'md', recipeName: 'Nope' }));
     // The bus checks the name at validate, before any apply, so the refusal is the bus's own sentence.
-    expect(outcome.error.message).toContain('there is no saved recipe named "Nope"');
+    expect(error.message).toContain('there is no saved recipe named "Nope"');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
   });
@@ -323,22 +319,18 @@ describe('export.compile with a recipe', () => {
   // for a caller that reaches the apply without the bus. It was a KNOWN GAP while the bus had no channel for an apply to refuse.
   it('an unknown recipe is not-found with a corrective hint, not internal', () => {
     const r = rig();
-    const outcome = r.run('export.compile', { format: 'md', recipeName: 'Nope' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.code).toBe('not-found');
-    expect(outcome.error.correctiveHint ?? '', 'the hint names the recipes that exist').toBeTruthy();
-    expect(outcome.error.correctiveHint ?? '').not.toContain('defect in the apply');
+    const error = refusalOf(r.run('export.compile', { format: 'md', recipeName: 'Nope' }));
+    expect(error.code).toBe('not-found');
+    expect(error.correctiveHint ?? '', 'the hint names the recipes that exist').toBeTruthy();
+    expect(error.correctiveHint ?? '').not.toContain('defect in the apply');
   });
 });
 
 describe('refusals — nothing is written, logged or grouped', () => {
   it('refuses DOCX through the bus when no byte binding is attached, and says why', () => {
     const r = rig();
-    const outcome = r.run('export.compile', { format: 'docx' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('has no byte binding');
+    const error = refusalOf(r.run('export.compile', { format: 'docx' }));
+    expect(error.message).toContain('has no byte binding');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
   });
@@ -346,26 +338,22 @@ describe('refusals — nothing is written, logged or grouped', () => {
   // The same channel as the recipe refusal above: an ApplyRefusal, so invalid-params with the hint, not `internal`.
   it('a binary format with no byte binding is invalid-params with a corrective hint, not internal', () => {
     const r = rig();
-    const outcome = r.run('export.compile', { format: 'docx' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.code).toBe('invalid-params');
-    expect(outcome.error.correctiveHint ?? '', 'the hint says what to do').toBeTruthy();
-    expect(outcome.error.correctiveHint ?? '').not.toContain('defect in the apply');
+    const error = refusalOf(r.run('export.compile', { format: 'docx' }));
+    expect(error.code).toBe('invalid-params');
+    expect(error.correctiveHint ?? '', 'the hint says what to do').toBeTruthy();
+    expect(error.correctiveHint ?? '').not.toContain('defect in the apply');
     // The hint names only formats the same gate accepts without a byte store. EPUB is a binary artifact
     // (BINARY_FORMATS), so pointing the writer at it would send them into the identical refusal.
-    expect(outcome.error.correctiveHint ?? '').toContain('compile as md or txt');
-    expect(outcome.error.correctiveHint ?? '').not.toContain('epub');
+    expect(error.correctiveHint ?? '').toContain('compile as md or txt');
+    expect(error.correctiveHint ?? '').not.toContain('epub');
   });
 
   it('refuses a format this build does not compile, and names the formats it does', () => {
     const r = rig();
-    const outcome = r.run('export.compile', { format: 'rtf' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('"rtf" is not an export format in this build');
+    const error = refusalOf(r.run('export.compile', { format: 'rtf' }));
+    expect(error.message).toContain('"rtf" is not an export format in this build');
     // `rtf` is the probe for a format nothing ships.
-    expect(outcome.error.message).toContain(
+    expect(error.message).toContain(
       'The formats are md, txt, docx, epub, fountain, fdx, ink-json, dialogue-csv, shot-list-csv, promptpack, coherence-md, coherence-json, dialogue-xlsx, shot-list-xlsx, pdf, contact-sheet-pdf, comic-pdf, timeline-csv, timeline-xlsx, timeline-svg, timeline-pdf, cbz, comic-epub, vo-script-csv, vo-script-xlsx, show-notes, transcript-md, teleprompter, vtt, chapters-json, html, rss, atom, podcast-rss, prose-pdf.',
     );
     expect(r.bus.log.length).toBe(0);
@@ -376,20 +364,16 @@ describe('refusals — nothing is written, logged or grouped', () => {
   // so an unknown format is refused before any apply, as invalid-params with a hint.
   it('an unknown format is invalid-params with a corrective hint, from the bus validator', () => {
     const r = rig();
-    const outcome = r.run('export.compile', { format: 'rtf' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.code).toBe('invalid-params');
-    expect(outcome.error.correctiveHint ?? '', 'the hint names the formats that exist').toBeTruthy();
-    expect(outcome.error.correctiveHint ?? '').not.toContain('defect in the apply');
+    const error = refusalOf(r.run('export.compile', { format: 'rtf' }));
+    expect(error.code).toBe('invalid-params');
+    expect(error.correctiveHint ?? '', 'the hint names the formats that exist').toBeTruthy();
+    expect(error.correctiveHint ?? '').not.toContain('defect in the apply');
   });
 
   it('refuses to compile before exports/ has been listed, rather than guessing a name', () => {
     const r = rig();
-    const outcome = r.run('export.compile', { format: 'md' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('has not listed exports/ yet');
+    const error = refusalOf(r.run('export.compile', { format: 'md' }));
+    expect(error.message).toContain('has not listed exports/ yet');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
     expect(r.fs.snapshot()).toEqual({});
@@ -469,14 +453,12 @@ describe('the EPUB identifier — stored with the project, never derived from it
     const r = rig({ bytes: true, metadata });
     await r.exporter.ready();
 
-    const outcome = r.run('export.compile', { format: 'epub' });
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('has no persistent identifier on record');
-    expect(outcome.error.message).toContain('Nothing was compiled or written');
+    const error = refusalOf(r.run('export.compile', { format: 'epub' }));
+    expect(error.message).toContain('has no persistent identifier on record');
+    expect(error.message).toContain('Nothing was compiled or written');
     // The hint names the routes a caller can take from where it stands: another format now, or the writer opening the project in Caotang.
-    expect(outcome.error.correctiveHint).toContain('compile as md, txt or docx now');
-    expect(outcome.error.correctiveHint).toContain('open the project in Caotang');
+    expect(error.correctiveHint).toContain('compile as md, txt or docx now');
+    expect(error.correctiveHint).toContain('open the project in Caotang');
     await r.exporter.idle();
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
@@ -572,25 +554,18 @@ describe('the contents heading follows the project language (i18n.md §7.1)', ()
     return strFromU8(files['OEBPS/nav.xhtml'] ?? new Uint8Array());
   };
 
-  it('writes the English word for an English project, whatever the interface language is', async () => {
-    expect(await navOf('en')).toContain('<h1>Contents</h1>');
-  });
-
-  it('writes the German word for a German project and the Japanese one for a Japanese project', async () => {
-    expect(await navOf('de')).toContain('<h1>Inhalt</h1>');
-    expect(await navOf('ja')).toContain('<h1>目次</h1>');
-  });
-
-  it('reads Traditional Chinese by script or by region, and an unknown language as English', async () => {
-    expect(await navOf('zh-Hant')).toContain('<h1>目錄</h1>');
-    expect(await navOf('zh-TW')).toContain('<h1>目錄</h1>');
-    expect(await navOf('zh-CN')).toContain('<h1>目录</h1>');
-    expect(await navOf('xx')).toContain('<h1>Contents</h1>');
-  });
-
-  it('lets a recipe’s own label win over the language’s word, escaped, and ignores a blank one', async () => {
-    expect(await navOf('ja', 'Chapters & parts')).toContain('<h1>Chapters &amp; parts</h1>');
-    expect(await navOf('ja', '   ')).toContain('<h1>目次</h1>');
+  it.each([
+    ['the English word for an English project, whatever the interface language is', 'en', undefined, 'Contents'],
+    ['the German word for a German project', 'de', undefined, 'Inhalt'],
+    ['the Japanese word for a Japanese project', 'ja', undefined, '目次'],
+    ['Traditional Chinese read by script', 'zh-Hant', undefined, '目錄'],
+    ['Traditional Chinese read by region', 'zh-TW', undefined, '目錄'],
+    ['Simplified Chinese', 'zh-CN', undefined, '目录'],
+    ['English for an unknown language', 'xx', undefined, 'Contents'],
+    ['the recipe’s own label over the language’s word, escaped', 'ja', 'Chapters & parts', 'Chapters &amp; parts'],
+    ['the language’s word when the recipe’s label is blank', 'ja', '   ', '目次'],
+  ] as const)('writes %s', async (_case, language, recipeLabel, heading) => {
+    expect(await navOf(language, recipeLabel)).toContain(`<h1>${heading}</h1>`);
   });
 });
 

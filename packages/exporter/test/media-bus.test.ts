@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@caotang/store';
 import { PROJECT_NAME } from './fixture.js';
-import { mediaRig, holdRecipe, logRows, okValue, type ExporterRig } from './rig.js';
+import { holdRecipe, logRows, mediaRig, okValue, refusalOf, type ExporterRig } from './rig.js';
 import { UNKEYED_INK, BROKEN_INK, makeMediaProject } from './media-fixture.js';
 
 /** The media rig (`rig.ts`) over one project. */
@@ -103,13 +103,11 @@ describe('a media refusal through the bus — nothing written, logged or grouped
   it('refuses a dialogue table with an unkeyed row, and writes, logs and groups nothing', async () => {
     const r = rig(makeMediaProject({ innkeeper: UNKEYED_INK }));
     await r.exporter.ready();
-    const outcome = r.run('export.compile', { format: 'dialogue-csv' });
+    const error = refusalOf(r.run('export.compile', { format: 'dialogue-csv' }));
     await r.exporter.idle();
 
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('has no line id');
-    expect(outcome.error.message).toContain('Nothing was compiled or written');
+    expect(error.message).toContain('has no line id');
+    expect(error.message).toContain('Nothing was compiled or written');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
     expect(r.fs.snapshot()).toEqual({});
@@ -118,12 +116,10 @@ describe('a media refusal through the bus — nothing written, logged or grouped
   it('refuses an Ink story that does not compile, and writes, logs and groups nothing', async () => {
     const r = rig(makeMediaProject({ innkeeper: BROKEN_INK }));
     await r.exporter.ready();
-    const outcome = r.run('export.compile', { format: 'ink-json' });
+    const error = refusalOf(r.run('export.compile', { format: 'ink-json' }));
     await r.exporter.idle();
 
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('"The innkeeper" does not compile');
+    expect(error.message).toContain('"The innkeeper" does not compile');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
     expect(r.fs.snapshot()).toEqual({});

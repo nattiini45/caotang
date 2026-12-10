@@ -4,7 +4,7 @@
  * The exporter is **not** awaited: a test that needs `exports/` listed says so.
  */
 
-import { okValue } from '@caotang/bus/testing';
+import { okValue, refusalOf } from '@caotang/bus/testing';
 import { MemoryArtifactFs, type ExportRecipe, type ProjectState } from '@caotang/store';
 import { storeHarness } from '@caotang/store/testing';
 
@@ -12,7 +12,7 @@ import { createExporter, type ByteArtifacts, type ExporterOptions, type MediaReq
 import { COMPILED_AT, makeProject } from './fixture.js';
 import { ASSETS, makeMediaProject } from './media-fixture.js';
 
-export { okValue };
+export { okValue, refusalOf };
 
 export interface ExporterRigOptions extends Partial<Omit<ExporterOptions, 'readState' | 'artifacts' | 'clock' | 'bytes'>> {
   /** The project. Absent is the prose fixture. */
