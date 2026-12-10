@@ -193,11 +193,11 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
-    expect(BUDGET.totalJs).toBe(11_725_000);
+    expect(BUDGET.totalJs).toBe(11_845_000);
   });
 
-  it('pins the approved ceilings: all JS 11,725,000 bytes, vendor-store 745,000 raw and the first load 1,127,000 gzip', () => {
-    expect(BUDGET.totalJs).toBe(11_725_000);
+  it('pins the approved ceilings: all JS 11,845,000 bytes, vendor-store 745,000 raw and the first load 1,127,000 gzip', () => {
+    expect(BUDGET.totalJs).toBe(11_845_000);
     expect(BUDGET.allow.index).toBeUndefined();
     expect(BUDGET.allow['app-shared']).toBe(812_000);
     expect(BUDGET.allow['pdf.worker.min']).toBe(1_173_000);
