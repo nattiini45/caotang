@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { RED } from './pictures-support.js';
+import { clearBrowserPictures, RED } from './pictures-support.js';
 import { bodyOf, binderTitle, createProject, idOf, waitForSaved } from './support.js';
 
 /**
@@ -139,23 +139,7 @@ test('a picture whose file is gone from the project says so, and its Markdown is
   expect(written).toMatch(/^!\[red\]\(\.\.\/assets\/a_[A-Za-z0-9]+\.png\)\n$/);
 
   await page.reload();
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('caotang-assets');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction('assets', 'readwrite');
-          tx.objectStore('assets').clear();
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-  );
+  await clearBrowserPictures(page);
   await page.getByRole('listitem').filter({ hasText: 'Gone Book' }).getByRole('button', { name: 'Open' }).click();
   await binderTitle(page, 'Gone').click();
 

@@ -113,3 +113,21 @@ export async function storageKept(page: Page, answer: boolean, askable = true): 
     if (askable) proto['persist'] = async () => answer;
   }, { answer, askable });
 }
+
+/** Empties the browser's copy of the pictures, as a cleared site-data store would. */
+export async function clearBrowserPictures(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('caotang-assets');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction('assets', 'readwrite');
+      tx.objectStore('assets').clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    database.close();
+  });
+}

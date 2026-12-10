@@ -6,8 +6,19 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { asSent, BLUE, RED, registry, send, undoLatest } from './pictures-support.js';
-import { binderTitle, card, countOf, createProject, firstChapter, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { asSent, BLUE, choosePictures, clearBrowserPictures, RED, registry, send, undoLatest } from './pictures-support.js';
+import {
+  binderTitle,
+  card,
+  chooseInterfaceLanguage,
+  closeSettings,
+  countOf,
+  createProject,
+  firstChapter,
+  openSettings,
+  reopenProject,
+  waitForSaved,
+} from './support.js';
 
 const PICTURE_TYPE = 'application/x-caotang-picture';
 
@@ -53,11 +64,12 @@ async function dropPicture(target: Locator, assetId: string): Promise<{ cancelle
   );
 }
 
-async function reopen(page: Page, project: string): Promise<void> {
-  await waitForSaved(page);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: project }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+/** The card's menu, opened from the keyboard, and its Card picture… item: the dialog it opens. */
+async function cardPictureDialog(page: Page, chapter: Locator): Promise<Locator> {
+  await chapter.focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menu', { name: 'Actions for Scene A' }).getByRole('menuitem', { name: 'Card picture…' }).click();
+  return page.getByRole('dialog', { name: 'Card picture for Scene A' });
 }
 
 test('files dropped on a card are imported and the first is its picture, shown on medium and large cards and not on small ones, and the tab does not open the file', async ({ page }) => {
@@ -80,7 +92,8 @@ test('files dropped on a card are imported and the first is its picture, shown o
   await page.getByRole('radio', { name: /^M:/ }).click();
   await expect(chapter.locator('img.card-picture')).toBeVisible();
 
-  await reopen(page, 'Cork Book');
+  await waitForSaved(page);
+  await reopenProject(page, 'Cork Book');
   await expect(await backToChapter(page)).toBeVisible();
   await expect(card(page, 'Scene A').locator('img.card-picture')).toBeVisible();
 });
@@ -92,8 +105,7 @@ test('a picture from the board dropped on a card is its card picture, the earlie
   await expect(chapter.locator('img.card-picture')).toBeVisible();
 
   const first = (await registry(page)).links[0]?.assetId;
-  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-  await page.getByTestId('pictures-file-input').setInputFiles([BLUE]);
+  await choosePictures(page, [BLUE]);
   await expect(page.locator('.pb-tile')).toHaveCount(2);
   const blue = (await registry(page)).records.find((record) => record.id !== first);
   expect(blue).toBeDefined();
@@ -117,15 +129,11 @@ test('a picture from the board dropped on a card is its card picture, the earlie
 test('the card menu gives the keyboard the same: it opens a dialog to choose a picture the project holds or a file, and Undo takes the card picture back', async ({ page }) => {
   await createProject(page, 'Keys Book');
   await firstChapter(page);
-  await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-  await page.getByTestId('pictures-file-input').setInputFiles([RED]);
+  await choosePictures(page, [RED]);
   await expect(page.locator('.pb-tile')).toHaveCount(1);
   await openCorkboard(page);
   const chapter = await addCard(page, 'Scene A');
-  await chapter.focus();
-  await page.keyboard.press('Shift+F10');
-  await page.getByRole('menu', { name: 'Actions for Scene A' }).getByRole('menuitem', { name: 'Card picture…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Card picture for Scene A' });
+  const dialog = await cardPictureDialog(page, chapter);
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('A picture the project holds').selectOption({ index: 1 });
   await dialog.getByRole('button', { name: 'Use as card picture' }).click();
@@ -138,17 +146,11 @@ test('the card menu gives the keyboard the same: it opens a dialog to choose a p
   await expect(chapter.locator('img.card-picture')).toHaveCount(0);
   expect((await registry(page)).links.map((link) => link.role)).toEqual([]);
 
-  await chapter.focus();
-  await page.keyboard.press('Shift+F10');
-  await page.getByRole('menu', { name: 'Actions for Scene A' }).getByRole('menuitem', { name: 'Card picture…' }).click();
-  await page.getByRole('dialog', { name: 'Card picture for Scene A' }).getByTestId('card-picture-input').setInputFiles([BLUE]);
+  await (await cardPictureDialog(page, chapter)).getByTestId('card-picture-input').setInputFiles([BLUE]);
   await expect(chapter.locator('img.card-picture')).toBeVisible();
   await expect.poll(async () => (await registry(page)).links.filter((link) => link.role === 'card').length).toBe(1);
 
-  await chapter.focus();
-  await page.keyboard.press('Shift+F10');
-  await page.getByRole('menu', { name: 'Actions for Scene A' }).getByRole('menuitem', { name: 'Card picture…' }).click();
-  await page.getByRole('dialog', { name: 'Card picture for Scene A' }).getByRole('button', { name: 'Take the card picture off' }).click();
+  await (await cardPictureDialog(page, chapter)).getByRole('button', { name: 'Take the card picture off' }).click();
   await expect(chapter.locator('img.card-picture')).toHaveCount(0);
   expect(await countOf(page, 'asset.unlink')).toBe(1);
 });
@@ -161,23 +163,7 @@ test('a card whose picture file is gone shows it as missing, and the placement i
   await waitForSaved(page);
 
   await page.reload();
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('caotang-assets');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction('assets', 'readwrite');
-          tx.objectStore('assets').clear();
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-  );
+  await clearBrowserPictures(page);
   await page.getByRole('listitem').filter({ hasText: 'Gone Book' }).getByRole('button', { name: 'Open' }).click();
   await backToChapter(page);
   await expect(card(page, 'Scene A').locator('.card-picture-missing')).toBeVisible();
@@ -189,13 +175,10 @@ test('in a right-to-left interface the card still shows its dropped picture', as
   await page.addInitScript(() => window.localStorage.setItem('caotang.pseudo', '1'));
   await createProject(page, 'RTL Cork');
   await sceneCard(page);
-  await page.getByTestId('open-settings').focus();
-  await page.keyboard.press('Enter');
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
+  const settings = await openSettings(page, { via: 'keyboard', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'ar-XB');
   await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
-  await settings.locator('.settings-head button').click();
+  await closeSettings(settings);
 
   const chapter = page.locator('article.card').first();
   await expect(chapter).toBeVisible();

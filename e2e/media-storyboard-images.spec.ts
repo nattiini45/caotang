@@ -11,6 +11,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { clearBrowserPictures } from './pictures-support.js';
 import { binderTitle, createProject, dragShotCard, firstChapter, trace, waitForSaved, loose } from './support.js';
 
 const PROJECT = 'Picture Book';
@@ -210,20 +211,7 @@ test('an image whose file is no longer in the project is dropped when the projec
   await waitForSaved(page);
 
   // Remove the files from the browser's copy, as a cleared site-data store would.
-  await page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('caotang-assets');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction('assets', 'readwrite');
-      tx.objectStore('assets').clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    database.close();
-  });
+  await clearBrowserPictures(page);
 
   // The check ran as the project opened from the list: the open says so before the storyboard is ever opened.
   await reopen(page);

@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { clearBrowserPictures } from './pictures-support.js';
 import { binderTitle, createProject, firstChapter, FOLDER_ACCESS_ONLY, waitForSaved } from './support.js';
 import { zipEntries } from './zip-entries.js';
 
@@ -86,24 +87,6 @@ async function filesInFolder(page: Page): Promise<string[]> {
     const root = await navigator.storage.getDirectory();
     return list((await root.getDirectoryHandle(name)) as unknown as Dir, '');
   }, FOLDER);
-}
-
-/** Empties the browser's copy of the pictures, as a cleared site-data store would, so only a folder holds them. */
-async function clearBrowserPictures(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('caotang-assets');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const tx = database.transaction('assets', 'readwrite');
-      tx.objectStore('assets').clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    database.close();
-  });
 }
 
 test('a bundle made from the projects list after a reload carries the project’s pictures and its cover', async ({ page }) => {

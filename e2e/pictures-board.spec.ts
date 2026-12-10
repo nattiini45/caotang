@@ -14,8 +14,21 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ReadAssetRecord } from '../packages/pictures/src/index.js';
 import { createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
 
-import { asSent, bigPhoto, BLUE, GREEN, RED, registry, send, solidPng, undoLatest } from './pictures-support.js';
-import { binderTitle, countOf, createProject, firstChapter, idOf, rejected, trace, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { asSent, bigPhoto, BLUE, clearBrowserPictures, GREEN, RED, registry, send, solidPng, undoLatest } from './pictures-support.js';
+import {
+  binderTitle,
+  chooseInterfaceLanguage,
+  closeSettings,
+  countOf,
+  createProject,
+  firstChapter,
+  idOf,
+  openSettings,
+  rejected,
+  reopenProject,
+  traceNames,
+  waitForSaved,
+} from './support.js';
 
 const board = (page: Page): Locator => page.locator('section.pb-board');
 const tiles = (page: Page): Locator => board(page).locator('.pb-tile');
@@ -135,8 +148,7 @@ test('a caption, alt text and tags are edited in the details, each one undoable,
   await expect(tiles(page).first().locator('img')).toHaveAttribute('alt', 'A red lamp');
 
   await waitForSaved(page);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Caption Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Caption Book');
   await openBoard(page);
   await expect(tiles(page).first().locator('.pb-caption')).toHaveText('The signal lamp at dusk');
   await expect(tiles(page).first().locator('img')).toBeVisible();
@@ -292,23 +304,7 @@ test('a picture the project cannot read shows as missing with its caption and pl
   await waitForSaved(page);
 
   await page.reload();
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('caotang-assets');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction('assets', 'readwrite');
-          tx.objectStore('assets').clear();
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-  );
+  await clearBrowserPictures(page);
   await page.getByRole('listitem').filter({ hasText: 'Missing Book' }).getByRole('button', { name: 'Open' }).click();
   await openBoard(page);
   await expect(tiles(page)).toHaveCount(1);
@@ -353,26 +349,22 @@ test('the Inspector strip links a picture to the selected item, makes it the car
   await page.locator('.inspector').getByRole('button', { name: 'Take red.png off this item' }).click();
   await expect(page.locator('.inspector').locator('.pi-item')).toHaveCount(0);
   expect((await registry(page)).links).toHaveLength(0);
-  const names = (await trace(page)).map((row) => row.command);
-  expect(names).toContain('asset.unlink');
+  expect(await traceNames(page)).toContain('asset.unlink');
 });
 
 test('the board is read in the same order in a right-to-left interface, and adds no sideways scrolling', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('caotang.pseudo', '1'));
   await createProject(page, 'RTL Book');
-  await page.getByTestId('open-settings').focus();
-  await page.keyboard.press('Enter');
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
+  const settings = await openSettings(page, { via: 'keyboard', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'ar-XB');
   await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
-  await settings.locator('.settings-head button').click();
+  await closeSettings(settings);
 
   // The pseudo shell already scrolls sideways at this width, with no picture view open; the board must not add to it.
   const shellWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   await page.locator('#center-pictures').click();
   await expect(board(page)).toBeVisible();
-  await page.getByTestId('pictures-file-input').setInputFiles([RED, BLUE]);
+  await importFiles(page, [RED, BLUE]);
   await expect(tiles(page)).toHaveCount(2);
   await expect(tiles(page).first().locator('img')).toBeVisible();
 
