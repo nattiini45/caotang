@@ -1,45 +1,18 @@
-import { chooseInterfaceLanguage } from './support.js';
-import { readFileSync, writeFileSync } from 'node:fs';
-
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
-import { emptyCoherenceFile, serializeCoherenceFile, type CoherenceFile, type Finding, type SceneMeta } from '../packages/coherence/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
+import type { Finding } from '../packages/coherence/src/index.js';
+
+import { chooseInterfaceLanguage, downloadOf, openSettings } from './support.js';
+import { cellOf, NOW, nodeIds, openBook as openBundle, type BookScene, type BookSpec } from './timeline-book.js';
 
 /**
- * The timeline in the desktop app (timeline.md §3.3, §4.6, §5.2, §6, §7), through the page. The projects are made in Node with
- * the store's own primitives, packed as a bundle and opened the way a writer opens one, so the view reads exactly what a saved
- * project holds. Nothing here needs a provider.
+ * The timeline in the desktop app (timeline.md §3.3, §4.6, §5.2, §6, §7), through the page. The projects are opened as bundles
+ * (timeline-book.ts), so the view reads exactly what a saved project holds. Nothing here needs a provider.
  */
 
-const NOW = new Date('2026-10-01T09:00:00.000Z');
+const nodeId = nodeIds('K');
 
-const assigned = new Map<string, string>();
-
-/** A node id the store accepts (`n_` and ten base32 characters) for a name the test can read. */
-function nodeId(key: string): string {
-  let id = assigned.get(key);
-  if (id === undefined) {
-    id = `n_K${String(assigned.size + 1).padStart(9, '0')}`;
-    assigned.set(key, id);
-  }
-  return id;
-}
-
-interface SceneSpec {
-  readonly id: string;
-  readonly title: string;
-  readonly parent?: string;
-  readonly meta?: SceneMeta;
-}
-
-interface BookSpec {
-  readonly name: string;
-  readonly language?: string;
-  readonly folders?: readonly { readonly id: string; readonly title: string }[];
-  readonly scenes: readonly SceneSpec[];
-  readonly findings?: readonly Finding[];
-}
+const openBook = (page: Page, testInfo: TestInfo, spec: BookSpec): Promise<void> => openBundle(page, testInfo, spec, nodeId);
 
 /** A finding id the coherence file accepts (`f_` and ten base32 characters), from a short name. */
 function findingId(key: string): string {
@@ -63,25 +36,9 @@ function finding(id: string, checkId: string, docIds: readonly string[], severit
   } as Finding;
 }
 
-/** Packs the book as a `.caotang` bundle and opens it from the projects screen. */
-async function openBook(page: Page, testInfo: TestInfo, spec: BookSpec): Promise<void> {
-  const manifest = createEmptyManifest(spec.name, NOW, { locale: 'en-US' });
-  if (spec.language !== undefined) manifest.project.language = spec.language;
-  const state = createProjectState(manifest, { now: NOW });
-  for (const folder of spec.folders ?? []) addFolder(state, { id: nodeId(folder.id), parentId: 'manuscript', title: folder.title, now: NOW });
-  const sceneMeta: Record<string, SceneMeta> = {};
-  for (const scene of spec.scenes) {
-    addDocument(state, { id: nodeId(scene.id), parentId: scene.parent === undefined ? 'manuscript' : nodeId(scene.parent), title: scene.title, body: `${scene.title} is written here.`, now: NOW });
-    if (scene.meta !== undefined) sceneMeta[nodeId(scene.id)] = scene.meta;
-  }
-  const file: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta, findings: [...(spec.findings ?? [])] };
-  const bundle = await exportProjectZip(state, { now: NOW, coherence: serializeCoherenceFile(file) });
-  const path = testInfo.outputPath(`${spec.name.replace(/\W+/g, '-')}.caotang`);
-  writeFileSync(path, bundle.bytes);
-  await page.goto('/');
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name: spec.name, level: 1 })).toBeVisible();
-}
+/** A gap between The quarrel and Departure, and the Findings group it opens. */
+const gap = (): Finding => finding('gap', 'timeline.gap', ['m3', 'm4'], 'warning', 'Four quiet days pass between The quarrel and Departure.');
+const gapGroup = (page: Page): Locator => page.locator(`.finding-group[data-group="timeline.gap|${findingId('gap')}"]`);
 
 async function openTimeline(page: Page): Promise<Locator> {
   await page.locator('#center-timeline').click();
@@ -92,7 +49,7 @@ async function openTimeline(page: Page): Promise<Locator> {
 }
 
 function cell(page: Page, key: string): Locator {
-  return page.locator(`[role="gridcell"][data-node="${nodeId(key)}"]`).first();
+  return cellOf(page, nodeId(key));
 }
 
 const STORY: BookSpec = {
@@ -206,7 +163,7 @@ test('findings show as badges with a glyph and a count, a gap as a band, and a b
     ...STORY,
     name: 'Findings Book',
     findings: [
-      finding('gap', 'timeline.gap', ['m3', 'm4'], 'warning', 'Four quiet days pass between The quarrel and Departure.'),
+      gap(),
       finding('drft', 'timeline.order-drift', ['m2', 'm1'], 'error', 'The letter comes after Arrival in the text but before it in time.'),
     ],
   });
@@ -222,7 +179,7 @@ test('findings show as badges with a glyph and a count, a gap as a band, and a b
 
   await departure.focus();
   await page.keyboard.press('f');
-  const group = page.locator(`.finding-group[data-group="timeline.gap|${findingId('gap')}"]`);
+  const group = gapGroup(page);
   await expect(page.getByRole('tab', { name: /Findings/ })).toHaveAttribute('aria-selected', 'true');
   await expect(group).toBeVisible();
   await expect(group).toBeFocused();
@@ -232,11 +189,11 @@ test('F reads the letter the layout prints, follows a physical F on another scri
   await openBook(page, testInfo, {
     ...STORY,
     name: 'Layout Book',
-    findings: [finding('gap', 'timeline.gap', ['m3', 'm4'], 'warning', 'Four quiet days pass between The quarrel and Departure.')],
+    findings: [gap()],
   });
   await openTimeline(page);
   const departure = cell(page, 'm4');
-  const group = page.locator(`.finding-group[data-group="timeline.gap|${findingId('gap')}"]`);
+  const group = gapGroup(page);
   await departure.focus();
   // A key an input method is composing is its own, and a key typed with AltGraph is a character, not a shortcut.
   await departure.dispatchEvent('keydown', { key: 'f', code: 'KeyF', isComposing: true });
@@ -252,10 +209,10 @@ test('"Show on timeline" in the Findings tab brings the timeline forward on the 
   await openBook(page, testInfo, {
     ...STORY,
     name: 'Round Trip',
-    findings: [finding('gap', 'timeline.gap', ['m3', 'm4'], 'warning', 'Four quiet days pass between The quarrel and Departure.')],
+    findings: [gap()],
   });
   await page.getByRole('tab', { name: /Findings/ }).click();
-  const group = page.locator(`.finding-group[data-group="timeline.gap|${findingId('gap')}"]`);
+  const group = gapGroup(page);
   await expect(group).toBeVisible();
   await group.getByRole('button', { name: 'Show on timeline' }).click();
   await expect(page.locator('#center-timeline')).toHaveAttribute('aria-checked', 'true');
@@ -327,9 +284,7 @@ test('a left-to-right book under a right-to-left interface keeps its canvas and 
       { id: 'c', title: 'Three', meta: { dayOffset: 2 } },
     ],
   });
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
+  const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'ar-XB');
   await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
   await settings.locator('.settings-head button').click();
@@ -347,7 +302,7 @@ test('a left-to-right book under a right-to-left interface keeps its canvas and 
 test('2,000 scenes stay inside the DOM budget at day zoom and at fit zoom', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const folders = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, title: `Chapter ${i + 1}` }));
-  const scenes: SceneSpec[] = Array.from({ length: 2000 }, (_, i) => ({
+  const scenes: BookScene[] = Array.from({ length: 2000 }, (_, i) => ({
     id: `s${i}`,
     title: `Scene ${i + 1}`,
     parent: `c${Math.floor(i / 50)}`,
@@ -388,10 +343,8 @@ test('Save image downloads the timeline as a PNG, drawn from the whole selection
   await save.focus();
   await expect(save).toBeFocused();
 
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
-  expect(download.suggestedFilename()).toBe('Story Book (timeline).png');
-  const path = await download.path();
-  const bytes = readFileSync(path);
+  const { name, bytes } = await downloadOf(page, () => page.keyboard.press('Enter'));
+  expect(name).toBe('Story Book (timeline).png');
   expect(bytes.byteLength).toBeGreaterThan(0);
   // The PNG signature: the file is a real image, not the SVG text under another name.
   expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

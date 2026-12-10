@@ -1,63 +1,16 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
-import { emptyCoherenceFile, serializeCoherenceFile, type CoherenceFile, type SceneMeta } from '../packages/coherence/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
-
 import { binderTitle } from './support.js';
+import { cellOf, dayIn, MINUS, nodeIds, openBook as openBundle, setDayOffset, type BookScene, type BookSpec } from './timeline-book.js';
 
 /**
  * Editing on the timeline (timeline.md §4), through the page: every gesture and its keyboard alternative proposes, the tray holds the
- * proposals, and nothing reaches the project until Apply, which is one step to undo. The projects are made in Node with the store's own
- * primitives and opened as a bundle, as `timeline-view.spec.ts` does.
+ * proposals, and nothing reaches the project until Apply, which is one step to undo. The projects are opened as bundles (timeline-book.ts).
  */
 
-const NOW = new Date('2026-10-01T09:00:00.000Z');
+const nodeId = nodeIds('K');
 
-const assigned = new Map<string, string>();
-
-function nodeId(key: string): string {
-  let id = assigned.get(key);
-  if (id === undefined) {
-    id = `n_K${String(assigned.size + 1).padStart(9, '0')}`;
-    assigned.set(key, id);
-  }
-  return id;
-}
-
-interface SceneSpec {
-  readonly id: string;
-  readonly title: string;
-  readonly parent?: string;
-  readonly meta?: SceneMeta;
-}
-
-interface BookSpec {
-  readonly name: string;
-  readonly folders?: readonly { readonly id: string; readonly title: string }[];
-  readonly scenes: readonly SceneSpec[];
-}
-
-async function openBook(page: Page, testInfo: TestInfo, spec: BookSpec): Promise<void> {
-  const manifest = createEmptyManifest(spec.name, NOW, { locale: 'en-US' });
-  const state = createProjectState(manifest, { now: NOW });
-  for (const folder of spec.folders ?? []) addFolder(state, { id: nodeId(folder.id), parentId: 'manuscript', title: folder.title, now: NOW });
-  const sceneMeta: Record<string, SceneMeta> = {};
-  for (const scene of spec.scenes) {
-    addDocument(state, { id: nodeId(scene.id), parentId: scene.parent === undefined ? 'manuscript' : nodeId(scene.parent), title: scene.title, body: `${scene.title} is written here.`, now: NOW });
-    if (scene.meta !== undefined) sceneMeta[nodeId(scene.id)] = scene.meta;
-  }
-  const file: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta, findings: [] };
-  const bundle = await exportProjectZip(state, { now: NOW, coherence: serializeCoherenceFile(file) });
-  const path = testInfo.outputPath(`${spec.name.replace(/\W+/g, '-')}.caotang`);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, bundle.bytes);
-  await page.goto('/');
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name: spec.name, level: 1 })).toBeVisible();
-}
+const openBook = (page: Page, testInfo: TestInfo, spec: BookSpec): Promise<void> => openBundle(page, testInfo, spec, nodeId);
 
 async function openTimeline(page: Page): Promise<Locator> {
   // The agent drawer under the centre arrives when its controller and panel are both loaded; a gesture measured before that
@@ -69,13 +22,11 @@ async function openTimeline(page: Page): Promise<Locator> {
   return view;
 }
 
-const cell = (page: Page, key: string): Locator => page.locator(`[role="gridcell"][data-node="${nodeId(key)}"]`).first();
+const cell = (page: Page, key: string): Locator => cellOf(page, nodeId(key));
 const tray = (page: Page): Locator => page.getByTestId('timeline-tray');
 const live = (page: Page): Locator => page.getByTestId('timeline-live');
 const applyAll = (page: Page): Locator => tray(page).getByRole('button', { name: /^Apply \d+ changes?$/ });
 const applySelected = (page: Page): Locator => tray(page).getByRole('button', { name: /^Apply selected/ });
-
-const MINUS = '\u2212';
 
 const STORY: BookSpec = {
   name: 'Edit Book',
@@ -91,8 +42,15 @@ const STORY: BookSpec = {
 
 /** The project's own words for a scene, from the grid: they come from the model, so a proposal never changes them. */
 async function dayOf(page: Page, key: string): Promise<string> {
-  const label = (await cell(page, key).getAttribute('aria-label')) ?? '';
-  return /Day [\u2212-]?\d+(?:,\d{3})*/.exec(label)?.[0] ?? label;
+  return dayIn((await cell(page, key).getAttribute('aria-label')) ?? '');
+}
+
+/** Types a day into a field by the keyboard, replacing what it holds, and confirms it. */
+async function typeDay(page: Page, field: Locator, day: string): Promise<void> {
+  await field.focus();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(day);
+  await page.keyboard.press('Enter');
 }
 
 async function undo(page: Page): Promise<void> {
@@ -266,7 +224,7 @@ test.describe('the pointer', () => {
 
   test('a drag on the background or with the middle button pans, and proposes nothing', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1100, height: 800 });
-    const scenes: SceneSpec[] = Array.from({ length: 28 }, (_, at) => ({ id: `p${at}`, title: `Scene ${at}`, meta: { dayOffset: at } }));
+    const scenes: BookScene[] = Array.from({ length: 28 }, (_, at) => ({ id: `p${at}`, title: `Scene ${at}`, meta: { dayOffset: at } }));
     await openBook(page, testInfo, { name: 'Wide Book', scenes });
     await openTimeline(page);
     const scroll = page.getByTestId('timeline-scroll');
@@ -384,9 +342,7 @@ test.describe('the tray', () => {
     await page.keyboard.press('Alt+ArrowRight');
     await expect(tray(page)).toContainText('Day 2 \u2192 Day 3');
 
-    await page.getByTestId('scene-meta').locator('summary').click();
-    await page.getByRole('spinbutton', { name: 'Day offset' }).fill('9');
-    await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
+    await setDayOffset(page, '9');
 
     await expect(tray(page)).toContainText('changed since it was proposed');
     await expect(applyAll(page)).toBeDisabled();
@@ -406,10 +362,8 @@ test.describe('the Agenda', () => {
     await expect(agenda).toBeVisible();
     return agenda;
   }
-  const agendaDay = async (agenda: Locator, title: string): Promise<string> => {
-    const label = (await agenda.getByRole('button', { name: new RegExp(title) }).first().getAttribute('aria-label')) ?? '';
-    return /Day [\u2212-]?\d+(?:,\d{3})*/.exec(label)?.[0] ?? label;
-  };
+  const agendaDay = async (agenda: Locator, title: string): Promise<string> =>
+    dayIn((await agenda.getByRole('button', { name: new RegExp(title) }).first().getAttribute('aria-label')) ?? '');
 
   test('witness: sort, edit a signed day and a part by keyboard, see the delta, apply selected and undo, with no mutation before Apply', async ({ page }, testInfo) => {
     await openBook(page, testInfo, STORY);
@@ -427,11 +381,7 @@ test.describe('the Agenda', () => {
     await expect(agenda.getByRole('textbox', { name: /^Ends/ })).toHaveCount(0);
 
     // A signed day, typed with the real minus sign.
-    const day = agenda.getByRole('textbox', { name: 'Day for Arrival' });
-    await day.focus();
-    await page.keyboard.press('Control+a');
-    await page.keyboard.type(`${MINUS}14`);
-    await page.keyboard.press('Enter');
+    await typeDay(page, agenda.getByRole('textbox', { name: 'Day for Arrival' }), `${MINUS}14`);
     // A part, by the arrow keys on the select.
     const part = agenda.getByRole('combobox', { name: 'Story part for Departure' });
     await part.focus();
@@ -462,17 +412,11 @@ test.describe('the Agenda', () => {
     await openBook(page, testInfo, STORY);
     await binderTitle(page, 'The quarrel').click();
     const agenda = await openAgenda(page);
-    const day = agenda.getByRole('textbox', { name: 'Day for The quarrel' });
-    await day.focus();
-    await page.keyboard.press('Control+a');
-    await page.keyboard.type(`${MINUS}2`);
-    await page.keyboard.press('Enter');
+    await typeDay(page, agenda.getByRole('textbox', { name: 'Day for The quarrel' }), `${MINUS}2`);
     const tray = page.getByTestId('timeline-tray');
     await expect(tray).toContainText(`Day 2 \u2192 Day ${MINUS}2`);
 
-    await page.getByTestId('scene-meta').locator('summary').click();
-    await page.getByRole('spinbutton', { name: 'Day offset' }).fill('8');
-    await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
+    await setDayOffset(page, '8');
 
     await expect(tray).toContainText('changed since it was proposed');
     await expect(applySelected(page)).toBeDisabled();
@@ -512,10 +456,7 @@ test.describe('the Inspector controls the timeline reads', () => {
       scenes: [{ id: 'sc', title: 'The opening', parent: 'ch', meta: { dayOffset: 3 } }],
     });
     await binderTitle(page, 'The opening').click();
-    await page.getByTestId('scene-meta').locator('summary').click();
-    const day = page.getByRole('spinbutton', { name: 'Day offset' });
-    await day.fill('-14');
-    await day.press('Enter');
+    await setDayOffset(page, '-14');
     await expect(page.getByTestId('day-offset-note')).toContainText(new RegExp(`Day .?${MINUS}14`));
     const sceneSelect = page.getByTestId('story-part');
     await expect(sceneSelect).toBeVisible();
