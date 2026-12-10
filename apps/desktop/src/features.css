@@ -225,7 +225,8 @@
   gap: 0.35rem;
 }
 
-.mention-chip {
+.mention-chip,
+.scene-meta > summary {
   cursor: pointer;
 }
 
@@ -237,10 +238,6 @@
   color: var(--accent);
   font-size: 0.8em;
   font-variant-numeric: tabular-nums;
-}
-
-.scene-meta > summary {
-  cursor: pointer;
 }
 
 .scene-meta[open] > summary {

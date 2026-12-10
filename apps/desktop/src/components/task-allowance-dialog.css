@@ -20,7 +20,8 @@
   box-sizing: border-box;
 }
 
-.recurring-allowance .confirm-body > :not(.recurring-allowance-details) {
+.recurring-allowance .confirm-body > :not(.recurring-allowance-details),
+.recurring-allowance-details > * {
   flex-shrink: 0;
 }
 
@@ -35,10 +36,6 @@
   gap: var(--space-4);
   min-block-size: 0;
   overflow-y: auto;
-}
-
-.recurring-allowance-details > * {
-  flex-shrink: 0;
 }
 
 .recurring-allowance::backdrop {

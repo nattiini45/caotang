@@ -43,7 +43,8 @@
   gap: 0.75rem;
 }
 
-.mcp-server-name {
+.mcp-server-name,
+.mcp-project h4 {
   margin: 0;
   font-size: 1rem;
 }
@@ -116,7 +117,8 @@
 .mcp-token,
 .mcp-add,
 .mcp-io,
-.mcp-review {
+.mcp-review,
+.mcp-connection {
   display: grid;
   gap: 0.5rem;
 }
@@ -200,16 +202,6 @@
   border-radius: var(--radius);
   background: var(--raised);
   padding: 0.75rem 0.9rem;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.mcp-project h4 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.mcp-connection {
   display: grid;
   gap: 0.5rem;
 }

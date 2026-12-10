@@ -9,7 +9,8 @@
 }
 
 .goal-composer-heading,
-.goal-composer-footer {
+.goal-composer-footer,
+.goal-composer-fields > * {
   flex-shrink: 0;
 }
 
@@ -46,10 +47,6 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: 3px;
-}
-
-.goal-composer-fields > * {
-  flex-shrink: 0;
 }
 
 .goal-composer fieldset {

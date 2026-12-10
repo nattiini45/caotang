@@ -29,7 +29,9 @@
 .source-shelf-head h2,
 .source-reader-head h3,
 .source-shelf-head p,
-.source-reader-head p {
+.source-reader-head p,
+.source-inspector header h3,
+.source-inspector header p {
   margin: 0;
 }
 
@@ -231,11 +233,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius, 8px);
   background: var(--panel);
-}
-
-.source-inspector header h3,
-.source-inspector header p {
-  margin: 0;
 }
 
 .source-inspector header p,

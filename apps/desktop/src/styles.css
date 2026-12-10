@@ -759,10 +759,7 @@ button.chip {
   min-height: 0;
 }
 
-.editor-host:has(.caotang-editor-ghost:not([hidden])) {
-  min-height: 0;
-}
-
+.editor-host:has(.caotang-editor-ghost:not([hidden])),
 .editor-host:has(.caotang-editor-ghost:not([hidden])) .caotang-editor-focus .ProseMirror {
   min-height: 0;
 }
@@ -1361,7 +1358,8 @@ figure.caotang-picture[data-size='half'] .caotang-picture-media img {
   cursor: pointer;
 }
 
-.policy-option.is-chosen {
+.policy-option.is-chosen,
+.export-option.is-chosen {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
@@ -1397,7 +1395,8 @@ dialog.transcription-review-dialog {
 }
 
 dialog.export-dialog::backdrop,
-dialog.transcription-review-dialog::backdrop {
+dialog.transcription-review-dialog::backdrop,
+dialog.confirm::backdrop {
   background: rgba(20, 19, 17, 0.35);
 }
 
@@ -1435,11 +1434,6 @@ dialog.transcription-review-dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   cursor: pointer;
-}
-
-.export-option.is-chosen {
-  border-color: var(--accent);
-  background: var(--accent-soft);
 }
 
 .export-option.is-disabled {
@@ -2236,10 +2230,6 @@ dialog.confirm {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
 }
 
-dialog.confirm::backdrop {
-  background: rgba(20, 19, 17, 0.35);
-}
-
 dialog.confirm:has(.folder-file-preview) {
   width: min(760px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
@@ -2669,28 +2659,18 @@ dialog.confirm:has(.folder-file-preview) {
   color: var(--ink-soft);
 }
 
+.profile-form-actions {
+  display: flex;
+  gap: var(--space-4);
+}
+
 .profile-form input,
 .settings-form input,
 .agent-intent input,
 .plan-param input,
 .plan-param textarea,
 .plan-expect input,
-.plan-step textarea {
-  font: inherit;
-  font-size: var(--text-lg);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.profile-form-actions {
-  display: flex;
-  gap: var(--space-4);
-}
-
-/* The provider form's selects and preset fields style like its inputs. */
+.plan-step textarea,
 .profile-form select,
 .role-row select,
 .role-row input {
@@ -2775,7 +2755,9 @@ dialog.confirm:has(.folder-file-preview) {
   min-width: 120px;
 }
 
-.role-fallbacks select {
+.role-fallbacks select,
+.role-step-row select,
+.role-step-row input {
   font: inherit;
   font-size: var(--text-md);
   padding: var(--space-2) var(--space-3);
@@ -2814,17 +2796,6 @@ dialog.confirm:has(.folder-file-preview) {
 .role-step-row > span {
   min-width: 120px;
   font-weight: 600;
-}
-
-.role-step-row select,
-.role-step-row input {
-  font: inherit;
-  font-size: var(--text-md);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  color: var(--ink);
 }
 
 .form-message {
@@ -3320,7 +3291,8 @@ label.settings-check {
   margin: 0 0 var(--space-5);
 }
 
-.agent-queue h4 {
+.agent-queue h4,
+.agent-tasks h4 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-md);
   color: var(--muted);
@@ -3372,13 +3344,6 @@ label.settings-check {
 /* Background tasks and the offer before a big plan is staged (agent-harness §8). */
 .agent-tasks {
   margin: 0 0 var(--space-5);
-}
-
-.agent-tasks h4 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-md);
-  color: var(--muted);
-  font-weight: 600;
 }
 
 .agent-tasks-note {
@@ -3842,12 +3807,6 @@ label.settings-check {
   color: var(--warn);
 }
 
-.plan-step-note {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-
 .plan-draft {
   margin: 0;
   padding: var(--space-4) 10px;
@@ -3962,7 +3921,8 @@ label.settings-check {
   font-size: var(--text-md);
 }
 
-.askback h4 {
+.askback h4,
+.findings h4 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-lg);
 }
@@ -3979,11 +3939,6 @@ label.settings-check {
 .findings {
   margin: var(--space-4) 0;
   font-size: var(--text-md);
-}
-
-.findings h4 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
 }
 
 .findings ul {
