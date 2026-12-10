@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 import { UsageLedger } from '../../packages/gateway/src/index.js';
 
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
@@ -18,23 +18,11 @@ if (first === undefined) throw new Error('the sample project has no node to name
 
 test.describe('the view model of a synopsis batch carries each row’s document, action, text and words', () => {
   test('each row names its document, says whether it is new or replaces one, and carries its text and words', () => {
-    const view = stepPreviewOf(
-      'synopsis.fill',
-      {
-        rows: [
-          { doc: 'The Friend', action: 'create', synopsis: 'A keeper meets a stranger.', words: 5 },
-          { doc: 'The Storm', action: 'replace', synopsis: 'The lamp fails.', words: 3 },
-        ],
-      },
-      state,
-    );
-    expect(view).toEqual({
-      kind: 'synopses',
-      rows: [
-        { doc: 'The Friend', action: 'create', synopsis: 'A keeper meets a stranger.', words: 5 },
-        { doc: 'The Storm', action: 'replace', synopsis: 'The lamp fails.', words: 3 },
-      ],
-    });
+    const rows = [
+      { doc: 'The Friend', action: 'create', synopsis: 'A keeper meets a stranger.', words: 5 },
+      { doc: 'The Storm', action: 'replace', synopsis: 'The lamp fails.', words: 3 },
+    ];
+    expect(stepPreviewOf('synopsis.fill', { rows }, state)).toEqual({ kind: 'synopses', rows });
   });
 });
 
@@ -291,21 +279,7 @@ test.describe('the view model of a restructure carries where each item sits now 
 
 test.describe('the view model of a derive carries its shot list, the folder it creates and the tree diff (storyboard.md §4)', () => {
   test('each shot names its number, title and spec row, and the tree diff lines and notes are carried as written', () => {
-    const view = stepPreviewOf(
-      'shots.derive',
-      {
-        folder: 'The Lamp Scene — Shots',
-        shots: [
-          { number: 1, title: 'The lamp fails.', spec: 'WS · 4 s' },
-          { number: 2, title: 'The keeper climbs the stair.', spec: '' },
-        ],
-        lines: ['+ folder "The Lamp Scene — Shots" (storyboard) under "Chapter 1"', '  + shot 1 "The lamp fails." · WS · 4 s', '  + shot 2 "The keeper climbs the stair."'],
-        notes: ['shot 1: the quote "Nobody said this" is not in the scene verbatim, so no coverage was kept for it'],
-      },
-      state,
-    );
-    expect(view).toEqual({
-      kind: 'shots',
+    const derive = {
       folder: 'The Lamp Scene — Shots',
       shots: [
         { number: 1, title: 'The lamp fails.', spec: 'WS · 4 s' },
@@ -313,7 +287,8 @@ test.describe('the view model of a derive carries its shot list, the folder it c
       ],
       lines: ['+ folder "The Lamp Scene — Shots" (storyboard) under "Chapter 1"', '  + shot 1 "The lamp fails." · WS · 4 s', '  + shot 2 "The keeper climbs the stair."'],
       notes: ['shot 1: the quote "Nobody said this" is not in the scene verbatim, so no coverage was kept for it'],
-    });
+    };
+    expect(stepPreviewOf('shots.derive', derive, state)).toEqual({ kind: 'shots', ...derive });
   });
 
   test('a derive preview with no folder is not drawn, so the card shows the step’s params as it always has', () => {
