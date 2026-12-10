@@ -44,5 +44,20 @@ export * from './llm/prompts.js';
 export * from './llm/parse.js';
 export * from './llm/pairs.js';
 export * from './llm/assemble.js';
+export {
+  REVIEW_BUDGETS,
+  estimateTokens,
+  planReview,
+  reviewExecutionPlanOf,
+  reviewExtractionPrompt,
+  type ContextBlock,
+  type ExtractionPromptPlan,
+  type PlannedDocument,
+  type ReviewContext,
+  type ReviewExecutionPlan,
+  type ReviewPlan,
+  type ReviewRequest,
+} from './llm/plan.js';
+export { REVIEW_YIELD_EVERY, emptyReviewCheckpoint, reviewCheckpointEvidenceOk, type ReviewCheckpoint } from './llm/checkpoint.js';
 export * from './llm/review.js';
 export * from './tools.js';
