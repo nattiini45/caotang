@@ -129,62 +129,48 @@ test.describe('parts: a folder that holds folders', () => {
 });
 
 test.describe('the pre-dispatch drop check', () => {
+  /** The drop plan for moving `nodeId` onto `target` in the fixture project. */
+  const drop = (nodeId: string, target: Parameters<typeof planDrop>[2]) => planDrop(project(), nodeId, target);
+  const refused = (reason: string) => ({ ok: false, reason });
+
   test('dropping after a sibling lands at the index that leaves the moved node after it', () => {
     // Children of Chapter 1 are A, B, C, Deep. Moving A after B: the siblings without A are
     // [B, C, Deep], B is at 0, "after" is 1 — so `binder.move` gets index 1, and the order is B, A, C, Deep.
-    const plan = planDrop(project(), IDS.sceneA, { nodeId: IDS.sceneB, zone: 'after' });
+    const plan = drop(IDS.sceneA, { nodeId: IDS.sceneB, zone: 'after' });
     expect(plan).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 1 });
   });
 
   test('dropping before a sibling lands at its position among the others', () => {
     // Moving C before A: the others are [A, B, Deep]; A is at 0.
-    const plan = planDrop(project(), IDS.sceneC, { nodeId: IDS.sceneA, zone: 'before' });
+    const plan = drop(IDS.sceneC, { nodeId: IDS.sceneA, zone: 'before' });
     expect(plan).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 0 });
   });
 
   test('dropping into a folder appends to it, not counting the node being moved', () => {
     // Chapter 2 holds D; moving A into it appends: index 1.
-    const plan = planDrop(project(), IDS.sceneA, { nodeId: IDS.chapterTwo, zone: 'into' });
+    const plan = drop(IDS.sceneA, { nodeId: IDS.chapterTwo, zone: 'into' });
     expect(plan).toEqual({ ok: true, newParentId: IDS.chapterTwo, index: 1 });
   });
 
   test('a drop that leaves the node exactly where it is is refused, and is not an error', () => {
-    expect(planDrop(project(), IDS.sceneA, { nodeId: IDS.sceneB, zone: 'before' })).toEqual({
-      ok: false,
-      reason: 'same-place',
-    });
-    expect(planDrop(project(), IDS.sceneA, { nodeId: IDS.sceneA, zone: 'before' })).toEqual({
-      ok: false,
-      reason: 'same-place',
-    });
+    expect(drop(IDS.sceneA, { nodeId: IDS.sceneB, zone: 'before' })).toEqual(refused('same-place'));
+    expect(drop(IDS.sceneA, { nodeId: IDS.sceneA, zone: 'before' })).toEqual(refused('same-place'));
   });
 
   test('a folder cannot be dropped into itself or into anything under it', () => {
-    expect(planDrop(project(), IDS.chapterOne, { nodeId: IDS.chapterOne, zone: 'into' })).toEqual({
-      ok: false,
-      reason: 'cycle',
-    });
-    expect(planDrop(project(), IDS.chapterOne, { nodeId: IDS.deep, zone: 'into' })).toEqual({
-      ok: false,
-      reason: 'cycle',
-    });
-    expect(planDrop(project(), IDS.chapterOne, { nodeId: IDS.deepScene, zone: 'after' })).toEqual({
-      ok: false,
-      reason: 'cycle',
-    });
+    expect(drop(IDS.chapterOne, { nodeId: IDS.chapterOne, zone: 'into' })).toEqual(refused('cycle'));
+    expect(drop(IDS.chapterOne, { nodeId: IDS.deep, zone: 'into' })).toEqual(refused('cycle'));
+    expect(drop(IDS.chapterOne, { nodeId: IDS.deepScene, zone: 'after' })).toEqual(refused('cycle'));
   });
 
   test('a document is never a parent', () => {
-    expect(planDrop(project(), IDS.sceneA, { nodeId: IDS.sceneB, zone: 'into' })).toEqual({
-      ok: false,
-      reason: 'not-a-container',
-    });
+    expect(drop(IDS.sceneA, { nodeId: IDS.sceneB, zone: 'into' })).toEqual(refused('not-a-container'));
   });
 
   test('a scene never lands directly under the manuscript, and a folder may land inside a folder', () => {
     // A scene beside Chapter 2, or into the manuscript, would have no chapter (ui-modules §2.4).
-    expect(planDrop(project(), IDS.sceneA, { nodeId: IDS.chapterTwo, zone: 'before' })).toEqual({ ok: false, reason: 'chapterless' });
-    expect(planDrop(project(), IDS.sceneA, { nodeId: 'manuscript', zone: 'into' })).toEqual({ ok: false, reason: 'chapterless' });
+    expect(drop(IDS.sceneA, { nodeId: IDS.chapterTwo, zone: 'before' })).toEqual(refused('chapterless'));
+    expect(drop(IDS.sceneA, { nodeId: 'manuscript', zone: 'into' })).toEqual(refused('chapterless'));
     // New document with nothing selected asks for the manuscript as its parent (newItemParent). The button refuses that
     // parent in the same words the drop gives, and a chapter or a research parent is not refused.
     expect(newItemParent(project(), null)).toBe('manuscript');
@@ -195,38 +181,25 @@ test.describe('the pre-dispatch drop check', () => {
     expect(newDocumentRefusalText('research')).toBeUndefined();
     // Folders nest (Part → Chapter → Scene): the Deep folder may go beside a scene in Chapter 1, or into Chapter 2, which then
     // becomes a part, and a chapter may go into another chapter.
-    expect(planDrop(project(), IDS.deep, { nodeId: IDS.sceneB, zone: 'before' })).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 1 });
-    expect(planDrop(project(), IDS.deep, { nodeId: IDS.chapterTwo, zone: 'into' })).toEqual({ ok: true, newParentId: IDS.chapterTwo, index: 1 });
-    expect(planDrop(project(), IDS.chapterTwo, { nodeId: IDS.chapterOne, zone: 'into' })).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 4 });
+    expect(drop(IDS.deep, { nodeId: IDS.sceneB, zone: 'before' })).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 1 });
+    expect(drop(IDS.deep, { nodeId: IDS.chapterTwo, zone: 'into' })).toEqual({ ok: true, newParentId: IDS.chapterTwo, index: 1 });
+    expect(drop(IDS.chapterTwo, { nodeId: IDS.chapterOne, zone: 'into' })).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 4 });
     // A chapter beside another chapter is a chapter, and still allowed.
-    expect(planDrop(project(), IDS.chapterTwo, { nodeId: IDS.chapterOne, zone: 'before' }).ok).toBe(true);
+    expect(drop(IDS.chapterTwo, { nodeId: IDS.chapterOne, zone: 'before' }).ok).toBe(true);
     // Research takes its documents directly, so a scene may sit beside its note.
-    expect(planDrop(project(), IDS.sceneA, { nodeId: IDS.note, zone: 'before' }).ok).toBe(true);
+    expect(drop(IDS.sceneA, { nodeId: IDS.note, zone: 'before' }).ok).toBe(true);
   });
 
   test('a section cannot be moved, and nothing is placed beside one', () => {
-    expect(planDrop(project(), 'manuscript', { nodeId: IDS.chapterTwo, zone: 'into' })).toEqual({
-      ok: false,
-      reason: 'fixed-root',
-    });
-    expect(planDrop(project(), IDS.sceneA, { nodeId: 'research', zone: 'before' })).toEqual({
-      ok: false,
-      reason: 'section-edge',
-    });
+    expect(drop('manuscript', { nodeId: IDS.chapterTwo, zone: 'into' })).toEqual(refused('fixed-root'));
+    expect(drop(IDS.sceneA, { nodeId: 'research', zone: 'before' })).toEqual(refused('section-edge'));
     // Research already holds the note, so a drop into it appends after that one.
-    expect(planDrop(project(), IDS.sceneA, { nodeId: 'research', zone: 'into' })).toEqual({
-      ok: true,
-      newParentId: 'research',
-      index: 1,
-    });
+    expect(drop(IDS.sceneA, { nodeId: 'research', zone: 'into' })).toEqual({ ok: true, newParentId: 'research', index: 1 });
   });
 
   test('a drop with no target, or onto a node that is gone, names the missing target', () => {
-    expect(planDrop(project(), IDS.sceneA, null)).toEqual({ ok: false, reason: 'no-target' });
-    expect(planDrop(project(), IDS.sceneA, { nodeId: 'n_GONE000000', zone: 'into' })).toEqual({
-      ok: false,
-      reason: 'no-target',
-    });
+    expect(drop(IDS.sceneA, null)).toEqual(refused('no-target'));
+    expect(drop(IDS.sceneA, { nodeId: 'n_GONE000000', zone: 'into' })).toEqual(refused('no-target'));
   });
 
   test('the refusals each have words for the status line', () => {
