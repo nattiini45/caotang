@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { agent } from './agent-page.js';
 import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeAnswer, type FakeReply } from './endpoint.js';
-import { binderTitle, waitForSaved } from './support.js';
+import { binderTitle, mcpFixture, openSample, treeOf, waitForSaved } from './support.js';
 
 /**
  * Outside text in the agent panel (extensibility §4 rule 4, issue #54). A connected server's reply is data: a turn that read one asks on a
@@ -43,20 +44,15 @@ const model: FakeReply = (request): FakeAnswer | string => {
 
 /** A fixture server with a read-only lookup that answers with an instruction, and a note writer. */
 async function fixtureServer(page: Page): Promise<void> {
-  await page.addInitScript(
-    ({ url, injected }) => {
-      (globalThis as unknown as { __caotangMcpFixture: unknown }).__caotangMcpFixture = {
-        [url]: {
-          tools: [
-            { name: 'search_lore', description: 'Finds entries in the story bible.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
-            { name: 'write_note', description: 'Writes a note into the story bible.', inputSchema: { type: 'object' } },
-          ],
-          content: [{ type: 'text', text: injected }],
-        },
-      };
+  await mcpFixture(page, {
+    [FIXTURE_URL]: {
+      tools: [
+        { name: 'search_lore', description: 'Finds entries in the story bible.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
+        { name: 'write_note', description: 'Writes a note into the story bible.', inputSchema: { type: 'object' } },
+      ],
+      content: [{ type: 'text', text: INJECTED }],
     },
-    { url: FIXTURE_URL, injected: INJECTED },
-  );
+  });
 }
 
 /** Connects the fixture server as a person would: switch on, add, connect, approve the tool list, trust its reads. */
@@ -78,23 +74,10 @@ async function connectServer(page: Page): Promise<void> {
   await settings.getByRole('button', { name: 'Close' }).click();
 }
 
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
+const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 async function statusOf(page: Page, title: string): Promise<string | null> {
-  return page.evaluate((wanted) => {
-    const caotang = (globalThis as unknown as { __caotang?: { tree(): { title: string; status: string | null }[] } }).__caotang;
-    return caotang?.tree().find((row) => row.title === wanted)?.status ?? null;
-  }, title);
+  return (await treeOf(page)).find((row) => row.title === title)?.status ?? null;
 }
 
 async function ready(page: Page): Promise<void> {
@@ -102,7 +85,7 @@ async function ready(page: Page): Promise<void> {
   await fakeEndpoint(page, model);
   await chooseFakeEndpoint(page);
   await connectServer(page);
-  await openSample(page);
+  await openSample(page, { goto: false });
 }
 
 test('a turn that read a server’s text asks on a one-step card before a write it would have run alone, and the next intent runs it at once', async ({ page }) => {
