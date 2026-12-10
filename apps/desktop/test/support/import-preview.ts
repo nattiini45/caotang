@@ -15,11 +15,14 @@ import { projectFixture } from './project.js';
 
 /** An in-process stand-in for the preview's `'self'` Worker, running the same reader session the real Worker runs. */
 export class InProcessWorker {
+  /** How many `read` messages every instance has been sent since `setupImportPreview()` last zeroed it. */
+  static reads = 0;
   private readonly handle = createReaderSession();
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror: ((event: { message: string }) => void) | null = null;
   constructor(_url?: unknown, _options?: unknown) {}
   postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
+    if (message.kind === 'read') InProcessWorker.reads += 1;
     void this.handle(message).then(
       (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
       (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
@@ -28,11 +31,15 @@ export class InProcessWorker {
   terminate(): void {}
 }
 
-/** Before each case: English, the `en-US` formatter locale and the in-process Worker. After it: English again, no pin, no stubs. */
+/**
+ * Before each case: English, the `en-US` formatter locale, a zeroed read count and the in-process Worker. After it: English again,
+ * no pin, no stubs.
+ */
 export function setupImportPreview(): void {
   beforeEach(() => {
     activateEnglish();
     pinFormatLocale('en-US');
+    InProcessWorker.reads = 0;
     vi.stubGlobal('Worker', InProcessWorker);
   });
   afterEach(() => {

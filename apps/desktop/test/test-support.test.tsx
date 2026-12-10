@@ -2,8 +2,8 @@
 
 /**
  * The shared test support in `test/support/` does what the hand-written copies it replaces did: a mount stubs only for its own
- * lifetime, the markup helpers read the same words, the narrowing assertions fail with the refused value, and the PNG builder
- * makes the headers the app's picture tests sniff.
+ * lifetime, the markup helpers read the same words, the narrowing assertions fail with the refused value, the reader Worker
+ * answers in its protocol and counts reads, and the PNG builder makes the headers the app's picture tests sniff.
  */
 import { useEffect } from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -15,6 +15,7 @@ import { deferred } from './support/async.js';
 import { mount, renderMarkup, setupView, words } from './support/dom.js';
 import { memoryStorage } from './support/env.js';
 import { setupEnglish, setupFormatLocale } from './support/i18n.js';
+import { InProcessWorker, setupImportPreview } from './support/import-preview.js';
 import { expectKind, expectOk } from './support/narrow.js';
 import { memoryDb } from './support/session.js';
 
@@ -36,6 +37,18 @@ describe('mount', () => {
     expect(Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')).toEqual(before);
     expect('IS_REACT_ACT_ENVIRONMENT' in globalThis).toBe(false);
     expect('ResizeObserver' in globalThis).toBe(false);
+  });
+
+  it('runs a stubbed frame after the frame length it was given, and unmounts once however often it is asked', async () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+    const view = mount({ stubs: ['raf'], frame: 16 });
+    const at = performance.now();
+    const ran = await new Promise<number>((resolve) => requestAnimationFrame(() => resolve(performance.now())));
+    expect(ran - at).toBeGreaterThanOrEqual(15);
+    await view.unmount();
+    await view.unmount();
+    expect(Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame')).toEqual(before);
+    expect('IS_REACT_ACT_ENVIRONMENT' in globalThis).toBe(false);
   });
 
   it('renders inside the catalogue unless told not to', async () => {
@@ -84,16 +97,18 @@ describe('setupFormatLocale', () => {
 
 describe('the narrowing assertions', () => {
   it('narrow a result and fail with the value that was refused', () => {
-    const passed = { ok: true, value: 3 } as { ok: true; value: number } | { ok: false; reason: string };
+    type Result = { ok: true; value: number } | { ok: false; reason: string };
+    const passed = { ok: true, value: 3 } as Result;
     expectOk(passed);
     expect(passed.value).toBe(3);
-    const refused = { ok: false, reason: 'busy' } as typeof passed;
+    const refused = { ok: false, reason: 'busy' } as Result;
     expect(() => expectOk(refused)).toThrow('Expected ok, got {"ok":false,"reason":"busy"}');
     expect(() => expectOk(refused, 'The fixture must open.')).toThrow('The fixture must open.');
-    const read = { kind: 'twine', count: 2 } as { kind: 'twine'; count: number } | { kind: 'ink' };
+    type Read = { kind: 'twine'; count: number } | { kind: 'ink' };
+    const read = { kind: 'twine', count: 2 } as Read;
+    expect(() => expectKind(read, 'ink')).toThrow('Expected kind ink, got {"kind":"twine","count":2}');
     expectKind(read, 'twine');
     expect(read.count).toBe(2);
-    expect(() => expectKind(read, 'ink')).toThrow('Expected kind ink, got {"kind":"twine","count":2}');
   });
 });
 
@@ -138,5 +153,25 @@ describe('the PNG builder', () => {
     expect(header.length).toBe(64);
     expect([headerView.getUint32(8), headerView.getUint32(16), headerView.getUint32(20), header[25]]).toEqual([13, 6001, 5000, 6]);
     expect(pngHeader().length).toBe(29);
+  });
+});
+
+describe('the in-process reader Worker', () => {
+  setupImportPreview();
+
+  it('answers in the Worker protocol and counts the reads it is sent', async () => {
+    const worker = new Worker('reader.js') as unknown as InProcessWorker;
+    const replies: unknown[] = [];
+    const answered = new Promise<void>((resolve) => {
+      worker.onmessage = (event) => {
+        replies.push(event.data);
+        if (replies.length === 2) resolve();
+      };
+    });
+    worker.postMessage({ id: 1, kind: 'open', reader: 'text', bytes: new TextEncoder().encode('One.') });
+    worker.postMessage({ id: 2, kind: 'read', reader: 'text' });
+    await answered;
+    expect(InProcessWorker.reads).toBe(1);
+    expect(replies).toMatchObject([{ id: 1, ok: true }, { id: 2, ok: true }]);
   });
 });

@@ -17,22 +17,22 @@ export type DomStub =
   | 'matchMedia'
   /** `ResizeObserver`, observing nothing. */
   | 'resizeObserver'
-  /** `requestAnimationFrame` on a zero-delay timer, and `cancelAnimationFrame`. */
+  /** `requestAnimationFrame` on a timer of `MountOptions.frame` milliseconds (default 0), and `cancelAnimationFrame`. */
   | 'raf'
   /** `getAnimations` (none), `scrollIntoView`, `checkVisibility` (visible), and `showPopover`/`hidePopover`. */
   | 'layout';
 
 const noop = (): undefined => undefined;
 
-const STUBS: Record<DomStub, () => [object, string, unknown][]> = {
+const STUBS: Record<DomStub, (options: MountOptions) => [object, string, unknown][]> = {
   dialog: () => [
     [HTMLDialogElement.prototype, 'showModal', function (this: HTMLDialogElement) { this.open = true; }],
     [HTMLDialogElement.prototype, 'close', function (this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event('close')); }],
   ],
   matchMedia: () => [[globalThis, 'matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} })]],
   resizeObserver: () => [[globalThis, 'ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }]],
-  raf: () => [
-    [globalThis, 'requestAnimationFrame', (callback: FrameRequestCallback) => Number(setTimeout(() => callback(performance.now()), 0))],
+  raf: (options) => [
+    [globalThis, 'requestAnimationFrame', (callback: FrameRequestCallback) => Number(setTimeout(() => callback(performance.now()), options.frame ?? 0))],
     [globalThis, 'cancelAnimationFrame', clearTimeout],
   ],
   layout: () => [
@@ -60,6 +60,8 @@ export interface MountOptions {
   /** The host element's id. */
   readonly id?: string;
   readonly stubs?: readonly DomStub[];
+  /** The `raf` stub's frame length in milliseconds, for a case that steps fake timers frame by frame. Default 0. */
+  readonly frame?: number;
 }
 
 export interface View {
@@ -74,7 +76,7 @@ export interface View {
 /** A React root on a fresh host element, with React's act environment on (and `options.stubs` stubbed) until it unmounts. */
 export function mount(options: MountOptions = {}): View {
   const restores = [patch(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)];
-  for (const stub of options.stubs ?? []) for (const [target, key, value] of STUBS[stub]()) restores.push(patch(target, key, value));
+  for (const stub of options.stubs ?? []) for (const [target, key, value] of STUBS[stub](options)) restores.push(patch(target, key, value));
   const host = document.createElement('div');
   if (options.id !== undefined) host.id = options.id;
   document.body.append(host);
@@ -84,9 +86,12 @@ export function mount(options: MountOptions = {}): View {
     host,
     render: (node) => act(async () => root.render(wrap(node))),
     async unmount() {
+      // A case may unmount early; the second call, from `setupView`'s teardown, then finds nothing left to undo.
+      const undo = restores.splice(0).reverse();
+      if (undo.length === 0) return;
       await act(async () => root.unmount());
       host.remove();
-      for (const restore of restores.reverse()) restore();
+      for (const restore of undo) restore();
     },
   };
 }
@@ -132,7 +137,7 @@ export interface WordsOptions {
 /** The visible words of markup: tags become spaces and runs of white space one space. */
 export function words(html: string, options: WordsOptions = {}): string {
   let text = html.replace(/<[^>]+>/g, ' ');
-  if (options.keepIsolates !== true) text = text.replace(/[⁦-⁩]/g, '');
+  if (options.keepIsolates !== true) text = text.replace(/[\u2066-\u2069]/g, '');
   if (options.decodeGt === true) text = text.replace(/&gt;/g, '>');
   return text.replace(/\s+/g, ' ');
 }
