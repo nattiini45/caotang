@@ -7,7 +7,7 @@ export type {
   SuggestedServer,
 } from './types.js';
 export { loadErrorText } from './types.js';
-export { BUNDLE_BYTES_MAX, BUNDLE_SKILLS_MAX, EXTENSIONS_INSTALLED_MAX, REFUSED_PERMISSIONS, SUPPORTED_PERMISSIONS } from './types.js';
+export { BUNDLE_BYTES_MAX, BUNDLE_SKILLS_MAX, EXTENSIONS_INSTALLED_MAX, REFUSED_PERMISSIONS } from './types.js';
 export { compareSemver, readManifest } from './manifest.js';
 export { NAME_PATTERN } from './name-pattern.js';
 export { bundlePin, readBundle, type ReadBundleOptions } from './bundle.js';

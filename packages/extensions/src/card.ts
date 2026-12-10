@@ -40,10 +40,13 @@ export function installCard(bundle: ExtensionBundle, texts: ReadonlyMap<string, 
   const skillCount = bundle.skills.length;
   const commandCount = bundle.skills.filter((skill) => skill.frontMatter['user-invocable'] === true).length;
   const serverCount = bundle.servers.length;
-  const nouns: string[] = [];
-  if (skillCount > 0) nouns.push(`${skillCount} skill${skillCount === 1 ? '' : 's'}`);
-  if (commandCount > 0) nouns.push(`${commandCount} command${commandCount === 1 ? '' : 's'}`);
-  if (serverCount > 0) nouns.push(`${serverCount} suggested MCP server${serverCount === 1 ? '' : 's'}`);
+  // Each kind of part: how many the bundle has, its noun, and the permission it uses.
+  const counted: readonly [number, string, string][] = [
+    [skillCount, 'skill', 'skills'],
+    [commandCount, 'command', 'commands'],
+    [serverCount, 'suggested MCP server', 'mcp'],
+  ];
+  const nouns = counted.filter(([count]) => count > 0).map(([count, noun]) => `${count} ${noun}${count === 1 ? '' : 's'}`);
   const summary = `${nouns.length === 0 ? 'no parts' : nouns.join(', ')}; asks for: ${bundle.manifest.permissions.length === 0 ? 'nothing' : bundle.manifest.permissions.join(', ')}`;
 
   const parts: CardPart[] = [{ title: 'manifest.json', text: texts.get('manifest.json') ?? '' }];
@@ -56,10 +59,7 @@ export function installCard(bundle: ExtensionBundle, texts: ReadonlyMap<string, 
   }
   if (texts.has('mcp.json')) parts.push({ title: 'mcp.json', text: texts.get('mcp.json') ?? '' });
 
-  const used = new Set<string>();
-  if (skillCount > 0) used.add('skills');
-  if (commandCount > 0) used.add('commands');
-  if (serverCount > 0) used.add('mcp');
+  const used = new Set(counted.filter(([count]) => count > 0).map(([, , permission]) => permission));
   const unusedPermissions = bundle.manifest.permissions.filter((permission) => !used.has(permission));
 
   return {
