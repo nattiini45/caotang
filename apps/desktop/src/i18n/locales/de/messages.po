@@ -3316,17 +3316,11 @@ msgstr "### {intent}"
 msgid "← All entries"
 msgstr "← Alle Einträge"
 
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 msgid "+ Add label…"
 msgstr "+ Label hinzufügen…"
 
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 msgid "+ Add status…"
 msgstr "+ Status hinzufügen…"
 
@@ -7993,7 +7987,6 @@ msgstr "Nicht erneut als direkter Aufruf versuchen – rufen Sie entweder das zu
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Document"
@@ -9366,7 +9359,6 @@ msgstr "Fokusmodus ({shortcut})"
 msgid "Focus mode is on. The binder and inspector stay open, as set in "
 msgstr "Der Fokusmodus ist aktiv. Der Binder und der Inspektor bleiben geöffnet, wie eingestellt in "
 
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Folder"
@@ -10800,7 +10792,6 @@ msgstr "Es nutzt das Modell."
 msgid "It was on iteration {iteration} when the tab closed, and it has not continued on its own."
 msgstr "Beim Schließen des Tabs war er bei Durchlauf {iteration}. Er wurde nicht von selbst fortgesetzt."
 
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Item"
@@ -12679,11 +12670,9 @@ msgstr "Noch kein Bild."
 msgid "No interface catalogue is shipped for \"{tag}\"."
 msgstr "Für \"{tag}\" wird kein Schnittstellenkatalog mitgeliefert."
 
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 msgid "No label"
 msgstr "Kein Label"
 
@@ -12983,14 +12972,13 @@ msgid "No spoken line in this node."
 msgstr "Keine gesprochene Zeile in diesem Knoten."
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "No status"
 msgstr "Kein Status"
@@ -18039,7 +18027,6 @@ msgid "Status “{value}”"
 msgstr "Status „{value}“"
 
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Status and label"
 msgstr "Status und Label"
@@ -18391,7 +18378,6 @@ msgid "synopsis"
 msgstr "Zusammenfassung"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/SynopsisField.tsx

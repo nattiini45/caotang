@@ -13,7 +13,7 @@ import { t } from '@lingui/core/macro';
 import { nodeById } from '../app/binder-model.js';
 import { SYNOPSIS_MAX_CHARS } from '../app/corkboard-model.js';
 import type { ProjectSession } from '../app/session.js';
-import { explain, setSynopsis } from './actions.js';
+import { setSynopsis, succeeded } from './actions.js';
 import { formatCount, useDebouncedText, useReport, useSession } from './shared.js';
 
 export function SynopsisField({
@@ -30,14 +30,7 @@ export function SynopsisField({
   useSession(session);
   const report = useReport();
   const stored = nodeById(session.state, nodeId)?.synopsis ?? '';
-  const field = useDebouncedText(stored, (text) => {
-    const outcome = setSynopsis(session, nodeId, text);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return false;
-    }
-    return true;
-  });
+  const field = useDebouncedText(stored, (text) => succeeded(setSynopsis(session, nodeId, text), report));
   const count = [...field.value].length;
 
   return (

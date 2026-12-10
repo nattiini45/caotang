@@ -18,7 +18,6 @@ import {
   dropRefusalText,
   isMovable,
   isPart,
-  planKeyboardMove,
   wordCountOf,
   type DropRefusal,
   type DropZone,
@@ -42,7 +41,8 @@ import '../media/pictures.css';
 import { LazyBoundary, lazyView } from './lazy-view.js';
 import { SynopsisField } from './SynopsisField.js';
 import { ZoomControl } from './ZoomControl.js';
-import { createNode, createdNodeId, explain, moveNode, renameNode, selectNode } from './actions.js';
+import { commitTitle, createNode, createdNodeId, dropMove, keyboardMove, selectNode, succeeded } from './actions.js';
+import { useDropHover } from './use-drop-hover.js';
 import {
   EmptyState,
   InlineText,
@@ -88,8 +88,8 @@ export function Corkboard(props: CorkboardProps): ReactNode {
   const { state, view } = session;
   const scope = resolveScope(state, folderId ?? view.corkboardScope);
   const cards = cardsOf(state, scope);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [hover, setHover] = useState<Hover | null>(null);
+  const drag = useDropHover<Hover>();
+  const { dragging, hover } = drag;
   const [menuAt, setMenuAt] = useState<MenuAnchor | null>(null);
   /** The menu Shift+F10 opened on a card: its name, where it sits, and its items as they were when it opened (ui-modules §2.5). */
   const [cardMenu, setCardMenu] = useState<{
@@ -112,21 +112,14 @@ export function Corkboard(props: CorkboardProps): ReactNode {
   const create = (): void => {
     const outcome = createNode(session, scope.id, scope.id === 'manuscript' || isPart(state, scope.id) ? 'folder' : 'document');
     const id = createdNodeId(outcome);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    if (id !== undefined) {
-      selectNode(session, id);
-      onRename(id);
-    }
+    if (!succeeded(outcome, report) || id === undefined) return;
+    selectNode(session, id);
+    onRename(id);
   };
 
   const commitRename = (node: TreeNode, text: string): void => {
     onRename(null);
-    if (text.length === 0 || text === node.title) return;
-    const outcome = renameNode(session, node.id, text);
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
+    commitTitle(session, report, node.id, text);
   };
 
   /**
@@ -134,17 +127,7 @@ export function Corkboard(props: CorkboardProps): ReactNode {
    * focus, so a second press moves it again.
    */
   const keyboardReorder = (nodeId: string, step: KeyboardStep): void => {
-    const plan = planKeyboardMove(state, nodeId, step);
-    if (!plan.ok) {
-      report({ text: dropRefusalText(plan.reason), tone: 'info' });
-      return;
-    }
-    const outcome = session.dispatch('binder.move', { nodeId, newParentId: plan.newParentId, index: plan.index });
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    setTimeout(() => focusCard(nodeId), 0);
+    if (keyboardMove(session, report, nodeId, step)) setTimeout(() => focusCard(nodeId), 0);
   };
 
   /** Makes a picture the card picture of a binder item: one `asset.link`, which also demotes the earlier card picture. */
@@ -202,34 +185,23 @@ export function Corkboard(props: CorkboardProps): ReactNode {
       { ...keyFacts(event), composing: isImeEnter(event) },
       { inTextField: false, inBinder: false, inCorkboard: true, rtl: uiIsRtl() },
     );
-    if (action === 'reorder-up' || action === 'reorder-down') {
-      event.preventDefault();
-      keyboardReorder(nodeId, action === 'reorder-up' ? 'up' : 'down');
-      return;
-    }
     const node = cards.find((card) => card.id === nodeId);
-    if (action === 'select-card') {
+    const keys: Partial<Record<string, () => void>> = {
+      'reorder-up': () => keyboardReorder(nodeId, 'up'),
+      'reorder-down': () => keyboardReorder(nodeId, 'down'),
+      'select-card': () => selectNode(session, nodeId),
+      ...(node !== undefined && isMovable(node) ? { rename: () => onRename(nodeId), delete: () => onAskDelete(nodeId) } : {}),
+      'open-menu': () => {
+        const items = node === undefined ? [] : cardMenuItems(node);
+        if (node === undefined || items.length === 0) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        setCardMenu({ label: t`Actions for ${{ title: accessibleText(node.title) }}`, anchor: { x: rect.left + 24, y: rect.top + 24 }, items });
+      },
+    };
+    const handler = action === null ? undefined : keys[action];
+    if (handler !== undefined) {
       event.preventDefault();
-      selectNode(session, nodeId);
-      return;
-    }
-    if (action === 'rename' && node !== undefined && isMovable(node)) {
-      event.preventDefault();
-      onRename(nodeId);
-      return;
-    }
-    if (action === 'delete' && node !== undefined && isMovable(node)) {
-      event.preventDefault();
-      onAskDelete(nodeId);
-      return;
-    }
-    if (action === 'open-menu') {
-      event.preventDefault();
-      if (node === undefined) return;
-      const items = cardMenuItems(node);
-      if (items.length === 0) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      setCardMenu({ label: t`Actions for ${{ title: accessibleText(node.title) }}`, anchor: { x: rect.left + 24, y: rect.top + 24 }, items });
+      handler();
       return;
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -274,8 +246,7 @@ export function Corkboard(props: CorkboardProps): ReactNode {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
     }
-    const next: Hover = { cardId, zone: hit.zone, refusal: hit.plan.ok ? null : hit.plan.reason };
-    setHover((previous) => (sameHover(previous, next) ? previous : next));
+    drag.offer({ cardId, zone: hit.zone, refusal: hit.plan.ok ? null : hit.plan.reason });
   };
 
   const onDropPlan = (event: DragEvent<HTMLElement>, target: { cardId: string } | 'board'): void => {
@@ -287,16 +258,10 @@ export function Corkboard(props: CorkboardProps): ReactNode {
     }
     const hit = planFor(event, target);
     const moving = dragging;
-    setHover(null);
-    setDragging(null);
+    drag.end();
     if (!hit || moving === null || !hit.plan.ok) return;
     event.preventDefault();
-    const outcome = moveNode(session, moving, hit.plan);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    session.dispatch('view.setSelection', { nodeIds: [moving] });
+    dropMove(session, report, moving, hit.plan);
   };
 
   const path = scopePath(state, scope);
@@ -386,12 +351,9 @@ export function Corkboard(props: CorkboardProps): ReactNode {
                     event.dataTransfer.setData('text/plain', node.id);
                     const card = event.currentTarget.closest('.card');
                     if (card instanceof HTMLElement) event.dataTransfer.setDragImage(card, 16, 16);
-                    setDragging(node.id);
+                    drag.start(node.id);
                   }}
-                  onGripEnd={() => {
-                    setDragging(null);
-                    setHover(null);
-                  }}
+                  onGripEnd={drag.end}
                   onDragOver={(event) => onCardDragOver(event, node.id)}
                   onDrop={(event) => onDropPlan(event, { cardId: node.id })}
                 />
@@ -465,10 +427,6 @@ function CardPicture({ session, nodeId }: { readonly session: ProjectSession; re
     );
   }
   return <div className="card-picture" aria-hidden="true" />;
-}
-
-function sameHover(a: Hover | null, b: Hover): boolean {
-  return a !== null && a.cardId === b.cardId && a.zone === b.zone && a.refusal === b.refusal;
 }
 
 interface CardProps {
