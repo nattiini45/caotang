@@ -40,9 +40,9 @@ export {
   buildProjectionMap,
   pmFromBodyOffset,
   textPositionFor,
-  groupLossWarnings,
-} from './seam.js';
-export type { PmAssoc, ProjectionBlock, ProjectionMap, ProjectionRun, RunMatch } from './seam.js';
+} from './projection.js';
+export type { PmAssoc, ProjectionBlock, ProjectionMap, ProjectionRun, RunMatch } from './projection.js';
+export { groupLossWarnings } from './seam.js';
 export type {
   AgentEditInfo,
   AgentEditOutcome,
