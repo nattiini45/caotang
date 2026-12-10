@@ -2,72 +2,71 @@ import { describe, expect, it } from 'vitest';
 
 import { DRAFT_BROKEN, DRAFT_OK, DRAFT_WARNS, LOOSE_AND_DEAD, TAVERN } from './fixtures.js';
 import { printedOnAnyPath } from './play.js';
-import { beatIds, checkDraft, compileInk, findNode, layoutGraph, parseInk, planDraft, LAYOUT_COLUMN_WIDTH, LAYOUT_ROW_HEIGHT } from '../src/index.js';
+import { beatIds, checkDraft, compileInk, findNode, layoutGraph, parseInk, planDraft, LAYOUT_COLUMN_WIDTH, LAYOUT_ROW_HEIGHT, type DraftPlan, type PlanResult } from '../src/index.js';
+
+/** The plan of a placement that must succeed. */
+function placed(...args: Parameters<typeof planDraft>): DraftPlan {
+  const result = planDraft(...args);
+  if (!result.ok) throw new Error(`the placement should succeed: ${result.message}`);
+  return result.plan;
+}
+
+/** The refusal of a placement that must fail. */
+function refused(...args: Parameters<typeof planDraft>): Extract<PlanResult, { ok: false }> {
+  const result = planDraft(...args);
+  if (result.ok) throw new Error('the placement should be refused');
+  return result;
+}
 
 describe('placing a draft', () => {
   it('writes into an empty container as the whole body', () => {
-    const result = planDraft('', DRAFT_OK);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.plan.mode).toBe('empty');
-    expect(result.plan.body).toBe(`${DRAFT_OK}\n`);
-    expect(result.plan.newBeats).toEqual(['reply']);
+    const result = placed('', DRAFT_OK);
+    expect(result.mode).toBe('empty');
+    expect(result.body).toBe(`${DRAFT_OK}\n`);
+    expect(result.newBeats).toEqual(['reply']);
   });
 
   it('places a draft after the named stitch, before the next knot, with a blank line either side', () => {
-    const result = planDraft(TAVERN, DRAFT_OK, ['tavern.ale']);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.plan.mode).toBe('after-beat');
-    expect(result.plan.anchor).toBe('tavern.ale');
-    expect(result.plan.body).toContain(`-> tavern\n\n=== reply ===\nThanks for the drink.\n-> END\n\n=== leave ===`);
-    expect(compileInk(result.plan.body).ok).toBe(true);
+    const result = placed(TAVERN, DRAFT_OK, ['tavern.ale']);
+    expect(result.mode).toBe('after-beat');
+    expect(result.anchor).toBe('tavern.ale');
+    expect(result.body).toContain(`-> tavern\n\n=== reply ===\nThanks for the drink.\n-> END\n\n=== leave ===`);
+    expect(compileInk(result.body).ok).toBe(true);
   });
 
   it('lands a drafted knot after its anchor knot section, so no stitch of that knot moves under the new knot', () => {
-    const result = planDraft(TAVERN, DRAFT_OK, ['tavern']);
-    if (!result.ok) throw new Error('the placement should succeed');
-    const after = parseInk(result.plan.body).graph;
+    const result = placed(TAVERN, DRAFT_OK, ['tavern']);
+    const after = parseInk(result.body).graph;
     expect(beatIds(after)).toEqual(['tavern', 'tavern.ale', 'reply', 'leave']);
     expect(findNode(after, 'tavern.ale')?.knot).toBe('tavern');
-    expect(compileInk(result.plan.body).ok).toBe(true);
+    expect(compileInk(result.body).ok).toBe(true);
   });
 
   it('refuses content-only text after a beat, since it would sit in that beat\'s flow and not play', () => {
-    const result = planDraft(TAVERN, 'A new line of talk.', ['tavern']);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
+    const result = refused(TAVERN, 'A new line of talk.', ['tavern']);
     expect(result.code).toBe('no-beat');
     expect(result.message).toMatch(/"tavern"/);
     expect(result.correctiveHint).toMatch(/=== name ===/);
   });
 
   it('refuses content-only text appended to a container that already has beats', () => {
-    const result = planDraft(TAVERN, 'A new line of talk.');
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
+    const result = refused(TAVERN, 'A new line of talk.');
     expect(result.code).toBe('no-beat');
   });
 
   it('accepts content-only text in an empty container, where it is the opening flow', () => {
-    const result = planDraft('', 'A new line of talk.\n-> END');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.plan.mode).toBe('empty');
+    const result = placed('', 'A new line of talk.\n-> END');
+    expect(result.mode).toBe('empty');
   });
 
   it('appends at the end of the body when no beat is named', () => {
-    const result = planDraft(TAVERN, DRAFT_OK);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.plan.mode).toBe('append');
-    expect(result.plan.body.endsWith(`${DRAFT_OK}\n`)).toBe(true);
+    const result = placed(TAVERN, DRAFT_OK);
+    expect(result.mode).toBe('append');
+    expect(result.body.endsWith(`${DRAFT_OK}\n`)).toBe(true);
   });
 
   it('refuses an unknown beat and lists the knots and stitches that exist', () => {
-    const result = planDraft(TAVERN, DRAFT_OK, ['missing']);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
+    const result = refused(TAVERN, DRAFT_OK, ['missing']);
     expect(result.code).toBe('unknown-beats');
     expect(result.message).toMatch(/"missing"/);
     expect(result.correctiveHint).toMatch(/tavern, tavern\.ale, leave/);
@@ -75,19 +74,17 @@ describe('placing a draft', () => {
   });
 
   it('plays a drafted knot that the text before it names, and prints its line', () => {
-    const result = planDraft('', '-> reply\n=== reply ===\nThanks for the drink.\n-> END');
-    if (!result.ok) throw new Error('the placement should succeed');
-    expect(printedOnAnyPath(result.plan.body).has('Thanks for the drink.')).toBe(true);
+    const result = placed('', '-> reply\n=== reply ===\nThanks for the drink.\n-> END');
+    expect(printedOnAnyPath(result.body).has('Thanks for the drink.')).toBe(true);
   });
 
   it('appends after the last non-space character, whatever whitespace trails the body', () => {
     for (const tail of ['', '\n', '\r\n\r\n', ' \t \n ', '  ﻿ ', '   ']) {
       const body = `Hello there.${tail}`;
-      const result = planDraft(body, DRAFT_OK);
-      if (!result.ok) throw new Error('the placement should succeed');
-      expect(result.plan.mode).toBe('append');
-      expect(result.plan.insertedAt).toBe('Hello there.'.length);
-      expect(result.plan.body.startsWith(`Hello there.\n\n${DRAFT_OK}`)).toBe(true);
+      const result = placed(body, DRAFT_OK);
+      expect(result.mode).toBe('append');
+      expect(result.insertedAt).toBe('Hello there.'.length);
+      expect(result.body.startsWith(`Hello there.\n\n${DRAFT_OK}`)).toBe(true);
     }
   });
 
@@ -104,17 +101,15 @@ describe('placing a draft', () => {
 
 describe('checking a draft before the card', () => {
   it('blocks a candidate with a compile error, and carries the error verbatim', () => {
-    const planned = planDraft(TAVERN, DRAFT_BROKEN, []);
-    if (!planned.ok) throw new Error('the placement should succeed');
-    const check = checkDraft(TAVERN, planned.plan.body);
+    const planned = placed(TAVERN, DRAFT_BROKEN, []);
+    const check = checkDraft(TAVERN, planned.body);
     expect(check.ok).toBe(false);
     expect(check.errors[0]?.text).toMatch(/^ERROR: line \d+:/);
   });
 
   it('shows a warning the draft adds as a new warning, which needs approval, and lets the candidate through', () => {
-    const planned = planDraft(TAVERN, DRAFT_WARNS, []);
-    if (!planned.ok) throw new Error('the placement should succeed');
-    const check = checkDraft(TAVERN, planned.plan.body);
+    const planned = placed(TAVERN, DRAFT_WARNS, []);
+    const check = checkDraft(TAVERN, planned.body);
     expect(check.ok).toBe(true);
     expect(check.newWarnings).toHaveLength(1);
     expect(check.newWarnings[0]).toMatch(/Apparent loose end/);
@@ -122,9 +117,8 @@ describe('checking a draft before the card', () => {
   });
 
   it('does not charge a draft for a warning the base already had', () => {
-    const planned = planDraft(LOOSE_AND_DEAD, DRAFT_OK, []);
-    if (!planned.ok) throw new Error('the placement should succeed');
-    const check = checkDraft(LOOSE_AND_DEAD, planned.plan.body);
+    const planned = placed(LOOSE_AND_DEAD, DRAFT_OK, []);
+    const check = checkDraft(LOOSE_AND_DEAD, planned.body);
     expect(check.ok).toBe(true);
     expect(check.newWarnings).toEqual([]);
     expect(check.existingWarnings).toHaveLength(1);
