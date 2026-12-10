@@ -44,5 +44,7 @@ export type {
 } from './split.js';
 export { splitImport } from './split.js';
 export { escapeInline, escapeLineStarts } from './markdown.js';
+export type { ReadResult } from './paths.js';
+export { baseOf, dirOf, isSafeLinkTarget } from './paths.js';
 export type { PatternMatch, SpecialKind } from './text.js';
 export { breakMarkerOf, countWords, isShortLine, matchFamily, numberValue, specialOf, stripChapterNumber } from './text.js';
