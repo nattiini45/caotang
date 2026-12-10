@@ -33,23 +33,14 @@ import {
   type ValidationSnapshot,
   type ViewState,
 } from '../src/index.js';
-import { expectRefusal, okValue } from '../src/testing.js';
+import { command, expectRefusal, okValue } from '../src/testing.js';
 import { makeSnapshot, THE_LANDING, UNKNOWN_ID } from './fixtures.js';
 
 // ---------------------------------------------------------------- fixtures
 
-/** A command with everything the envelope carries, so no test has to remember `createdAt`. */
-function cmd(partial: Partial<Command> & Pick<Command, 'name'>): Command {
-  return {
-    id: 'cmd_0000000001',
-    name: partial.name,
-    params: partial.params ?? {},
-    issuedBy: partial.issuedBy ?? 'user',
-    turnId: partial.turnId,
-    callId: partial.callId,
-    createdAt: partial.createdAt ?? 1_760_000_000_000,
-  };
-}
+/** A command with everything the envelope carries, under one fixed id, so no test has to remember `createdAt`. */
+const cmd = ({ name, params = {}, ...options }: Partial<Command> & Pick<Command, 'name'>): Command =>
+  command(name, params, { createdAt: 1_760_000_000_000, ...options, id: 'cmd_0000000001' });
 
 interface Harness {
   bus: BusContext;

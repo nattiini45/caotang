@@ -28,7 +28,7 @@ import {
   type UndoStore,
   type ValidationSnapshot,
 } from '../src/index.js';
-import { expectRefusal, okValue } from '../src/testing.js';
+import { command, type CommandOptions, expectRefusal, okValue } from '../src/testing.js';
 import { BODY, REVISION, THE_LANDING, makeSnapshot } from './fixtures.js';
 import { canMove } from '@caotang/machine';
 import { callIdTable } from '../src/idempotency.js';
@@ -140,18 +140,8 @@ function harness(
   };
 }
 
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_C6${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'agent',
-    turnId: TURN,
-    callId: CALL,
-    createdAt: TICK,
-    ...partial,
-  };
-}
+const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
+  command(name, params, { issuedBy: 'agent', turnId: TURN, callId: CALL, createdAt: TICK, ...options });
 
 /** §6's own sentence, with the numbers filled in. */
 const conflictMessage = (expected: number, actual: number) => `doc was modified since plan (rev ${expected} → ${actual})`;
