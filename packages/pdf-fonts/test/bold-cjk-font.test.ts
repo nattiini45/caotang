@@ -5,34 +5,21 @@
  * full one does, and that the Node loader finds both.
  */
 
-import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Font } from '@pdf-lib/fontkit';
 import { cjkCommonCovers, cjkLoaderFor } from '../src/common.js';
 import { CJK_BOLD_COMMON_FONT_FILE, CJK_BOLD_FONT_FILE, CJK_COMMON_FONT_FILE, CJK_FONT_FILE } from '../src/font-files.js';
 import { loadFont } from '../src/fontkit.js';
-import { hanGlyph, type HanLanguageTag } from '../src/han-locale.js';
 import { cjkBoldCommonFontCandidates, cjkBoldFontCandidates, loadCjkBoldFontInNode, loadCjkFontInNode } from '../src/node-loader.js';
-
-const VENDOR = new URL('../../../vendor/noto-sans-cjk/', import.meta.url);
+import { HAN_FORMS, differingHanGlyphs, pinnedSha256, same, sha256, vendorFile, vendorSize } from './vendor.js';
 
 /** The budgets build.py enforces: 2 MB for a common file and 11 MB for a full one, of 1,024 bytes. */
 const COMMON_BUDGET = 2 * 1024 * 1024;
 const FULL_BUDGET = 11 * 1024 * 1024;
 
-const read = (file: string): Buffer => readFileSync(new URL(file, VENDOR));
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
-const sizeOf = (file: string): number => statSync(new URL(file, VENDOR)).size;
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-function pinned(file: string): string | undefined {
-  return read('SHA256SUMS')
-    .toString('utf8')
-    .split(/\r?\n/)
-    .map((line) => line.split(/\s+/))
-    .find((parts) => parts[1] === file)?.[0];
-}
+const read = (file: string): Buffer => vendorFile(`noto-sans-cjk/${file}`);
+const sizeOf = (file: string): number => vendorSize(`noto-sans-cjk/${file}`);
+const pinned = (file: string): string | undefined => pinnedSha256('noto-sans-cjk', file);
 
 describe('the Bold CJK font files', () => {
   it.each([CJK_BOLD_FONT_FILE, CJK_BOLD_COMMON_FONT_FILE])('%s is the file SHA256SUMS pins', (file) => {
@@ -95,20 +82,9 @@ describe('the Bold CJK font', () => {
   });
 
   it('draws the characters of the common file as its full file does, in the forms of every language', () => {
-    const tags: (HanLanguageTag | undefined)[] = [undefined, 'JAN ', 'KOR ', 'ZHT ', 'ZHH '];
-    let differing = 0;
     // Every 7th character of the common set, and the ones the issue names, in every regional form.
     const sample = [...boldCommon.characterSet.filter((_, index) => index % 7 === 0), ...[...'草堂鬱國語體學骨直'].map((ch) => ch.codePointAt(0) ?? 0)];
-    for (const code of sample) {
-      const ch = String.fromCodePoint(code);
-      if (!boldCommon.hasGlyphForCodePoint(code)) continue;
-      for (const tag of tags) {
-        const a = hanGlyph(boldCommon, ch, tag);
-        const b = hanGlyph(bold, ch, tag);
-        if (a.advanceWidth !== b.advanceWidth || !same(a.path.toSVG(), b.path.toSVG())) differing += 1;
-      }
-    }
-    expect(differing).toBe(0);
+    expect(differingHanGlyphs(boldCommon, bold, sample, (code) => (boldCommon.hasGlyphForCodePoint(code) ? HAN_FORMS : []))).toBe(0);
   }, 120_000);
 
   it('draws designed bold glyphs, not the Regular’s, and says it is weight 700', () => {
