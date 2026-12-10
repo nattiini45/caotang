@@ -22,6 +22,7 @@
 
 import { t } from '@lingui/core/macro';
 import { isolate } from '@caotang/i18n';
+import { messageOf } from '@caotang/ids';
 import {
   PROFILE_ID_PATTERN,
   originOf,
@@ -61,7 +62,7 @@ import { DEMO_FALLBACK_REPLY, appMockProvider, type MockProvider } from '@caotan
 
 import { APP_KEYS, type AppDb } from './app-db.js';
 import { scopedStoreName } from './storage-scope.js';
-import { normalizeSettings, type RoleRef, type RoleSettings } from './settings.js';
+import { normalizeSettings, type RoleRef, type RoleSettings, type RoleTargetRef } from './settings.js';
 import { TabTrace } from './trace-store.js';
 import { SaveChannel } from './save-channel.js';
 import type { StudioHost } from './studio-host.js';
@@ -101,6 +102,13 @@ function bytesForId(id: string): Uint8Array<ArrayBuffer> | null {
   return Uint8Array.from([...id.slice(4)].map((char) => CROCKFORD.indexOf(char)));
 }
 
+/** What a list-models probe found: the models, or why it did not answer. */
+interface ModelsProbe {
+  readonly models?: ModelInfo[];
+  readonly error?: string;
+  readonly failure?: ProbeFailure;
+}
+
 export interface SaveOutcome {
   readonly view: ProfileView;
   /** The models the endpoint listed, when a list-models probe ran and answered. */
@@ -128,7 +136,7 @@ export interface RoleResolution {
  * failing — the settings tolerate the stale id. Undefined only when no profile exists at all.
  */
 function resolveRole(profiles: ProfileStore, roles: RoleSettings | undefined, role: TaskRole, step?: StepClass): RoleResolution | undefined {
-  const ref = roles?.[role] === 'follow' ? undefined : roles?.[role];
+  const ref = ownRef(roles, role);
   if (ref !== undefined) {
     const profile = profiles.get(ref.profileId);
     if (profile !== undefined) {
@@ -136,21 +144,9 @@ function resolveRole(profiles: ProfileStore, roles: RoleSettings | undefined, ro
       // would, with the role's fallbacks behind it. A step that follows, or names a profile that is gone, keeps the role's choice.
       const own = step === undefined ? undefined : ref.steps?.[step];
       const stepTarget = own === undefined ? undefined : profiles.get(own.profileId);
-      if (own !== undefined && stepTarget !== undefined) {
-        return {
-          profile: stepTarget,
-          model: own.model ?? stepTarget.defaultModel,
-          ...(own.thinking === undefined ? {} : { thinking: own.thinking }),
-          ...(roleFallbacks(profiles, ref, stepTarget).length === 0 ? {} : { fallbacks: roleFallbacks(profiles, ref, stepTarget) }),
-        };
-      }
-      const fallbacks = roleFallbacks(profiles, ref, profile);
-      return {
-        profile,
-        model: ref.model ?? profile.defaultModel,
-        ...(ref.thinking === undefined ? {} : { thinking: ref.thinking }),
-        ...(fallbacks.length === 0 ? {} : { fallbacks }),
-      };
+      const [chosen, target] = own !== undefined && stepTarget !== undefined ? [own, stepTarget] : [ref, profile];
+      const fallbacks = roleFallbacks(profiles, ref, target);
+      return { ...targetOn(target, chosen), ...(fallbacks.length === 0 ? {} : { fallbacks }) };
     }
   }
   if (role !== 'chat') {
@@ -173,13 +169,33 @@ function resolveRole(profiles: ProfileStore, roles: RoleSettings | undefined, ro
 function roleFallbacks(profiles: ProfileStore, ref: RoleRef, primary: ProfileView): NonNullable<RoleResolution['fallbacks']> {
   return (ref.fallbacks ?? []).flatMap((target) => {
     const fallback = profiles.get(target.profileId);
-    if (fallback === undefined || fallback.id === primary.id) return [];
-    return [{
-      profile: fallback,
-      model: target.model ?? fallback.defaultModel,
-      ...(target.thinking === undefined ? {} : { thinking: target.thinking }),
-    }];
+    return fallback === undefined || fallback.id === primary.id ? [] : [targetOn(fallback, target)];
   });
+}
+
+type Destination = NonNullable<RoleResolution['fallbacks']>[number];
+
+/** A destination on `profile`: the model and level `ref` names, else the profile's default model and no level. */
+function targetOn(profile: ProfileView, ref: RoleTargetRef): Destination {
+  return { profile, model: ref.model ?? profile.defaultModel, ...(ref.thinking === undefined ? {} : { thinking: ref.thinking }) };
+}
+
+/** A destination in the gateway's shape: the profile by id, its model and any level. */
+function routeOf(target: Destination): { profileId: string; model: string; thinking?: ThinkingLevel } {
+  return { profileId: target.profile.id, model: target.model, ...(target.thinking === undefined ? {} : { thinking: target.thinking }) };
+}
+
+/** The role's own assignment, or `undefined` when it follows (absent or `'follow'`). */
+function ownRef(roles: RoleSettings | undefined, role: TaskRole): RoleRef | undefined {
+  const ref = roles?.[role];
+  return ref === 'follow' ? undefined : ref;
+}
+
+/** Every profile a role names for itself: its own target, its own fallbacks and its steps' targets — never another role's. */
+function namedBy(ref: RoleRef | undefined): string[] {
+  if (ref === undefined) return [];
+  const steps = Object.values(ref.steps ?? {}).flatMap((entry) => (entry === undefined ? [] : [entry.profileId]));
+  return [ref.profileId, ...(ref.fallbacks ?? []).map((entry) => entry.profileId), ...steps];
 }
 
 export interface ProviderOpenOptions {
@@ -274,7 +290,7 @@ export class ProviderService {
     return this.roleState.current;
   }
   set roleSettings(roles: RoleSettings | undefined) {
-    this.roleState.current = roles;
+    this.applyRoleSettings(roles);
   }
   applyRoleSettings(roles: RoleSettings | undefined): void {
     this.roleState.current = roles;
@@ -308,8 +324,7 @@ export class ProviderService {
     const resolved = resolveRole(this.profiles, this.roleState.current, role);
     if (resolved?.profile.id === profileId || resolved?.fallbacks?.some((entry) => entry.profile.id === profileId) === true) return true;
     // A step's own destination is one the writer named for this role too (provider-gateway §6).
-    const ref = this.roleState.current?.[role] === 'follow' ? undefined : this.roleState.current?.[role];
-    return ref === undefined ? false : Object.values(ref.steps ?? {}).some((entry) => entry?.profileId === profileId);
+    return Object.values(ownRef(this.roleState.current, role)?.steps ?? {}).some((entry) => entry?.profileId === profileId);
   }
 
   /**
@@ -388,29 +403,14 @@ export class ProviderService {
           const resolved = resolveRole(profiles, roleState.current, role, step);
           return resolved === undefined
             ? undefined
-            : {
-                profileId: resolved.profile.id,
-                model: resolved.model,
-                ...(resolved.thinking === undefined ? {} : { thinking: resolved.thinking }),
-                ...(resolved.fallbacks === undefined
-                  ? {}
-                  : {
-                      fallbacks: resolved.fallbacks.map((entry) => ({
-                        profileId: entry.profile.id,
-                        model: entry.model,
-                        ...(entry.thinking === undefined ? {} : { thinking: entry.thinking }),
-                      })),
-                    }),
-              };
+            : { ...routeOf(resolved), ...(resolved.fallbacks === undefined ? {} : { fallbacks: resolved.fallbacks.map(routeOf) }) };
         },
         allowed: (role, step) => {
           // The egress set a routed request is checked against: the destination this role and step resolve to, and every profile
-          // the role names for itself — its own target, its own fallbacks and its steps' targets — never another role's.
-          const ref = roleState.current?.[role] === 'follow' ? undefined : roleState.current?.[role];
-          const named = ref === undefined ? [] : [ref.profileId, ...(ref.fallbacks ?? []).map((entry) => entry.profileId),
-            ...Object.values(ref.steps ?? {}).flatMap((entry) => (entry === undefined ? [] : [entry.profileId]))];
+          // the role names for itself.
           const resolved = resolveRole(profiles, roleState.current, role, step);
           if (resolved === undefined) return [];
+          const named = namedBy(ownRef(roleState.current, role));
           return [...new Set([resolved.profile.id, ...(resolved.fallbacks ?? []).map((entry) => entry.profile.id), ...named])];
         },
       },
@@ -431,7 +431,7 @@ export class ProviderService {
     }
     installing = false;
     if (profiles.list().length === 0) {
-      await profiles.create({ name: DEMO_PROFILE_NAME, kind: 'mock', isActive: true });
+      await service.createDemo(true);
       // A demo profile this session could not know is new is not written over the records that could not be read.
       if (!service.profilesUnreadable) await service.persist();
     }
@@ -479,7 +479,7 @@ export class ProviderService {
           if (record.isActive) activeId = view.id;
         } catch (error) {
           const reason = displayText(error);
-            notices.push(t`“${{ name: isolate(record.name) }}” could not be restored: ${{ error: reason }}`);
+          notices.push(t`“${{ name: isolate(record.name) }}” could not be restored: ${{ error: reason }}`);
         } finally {
           pin(null);
         }
@@ -546,9 +546,13 @@ export class ProviderService {
   async demoProfile(): Promise<ProfileView> {
     const existing = this.profiles.list().find((profile) => profile.kind === 'mock');
     if (existing !== undefined) return existing;
-    const made = await this.profiles.create({ name: DEMO_PROFILE_NAME, kind: 'mock' });
+    const made = await this.createDemo(false);
     await this.persist();
     return made;
+  }
+
+  private createDemo(isActive: boolean): Promise<ProfileView> {
+    return this.profiles.create({ name: DEMO_PROFILE_NAME, kind: 'mock', ...(isActive ? { isActive: true } : {}) });
   }
 
   get(id: string): ProfileView | undefined {
@@ -586,14 +590,7 @@ export class ProviderService {
   async addProfile(input: NewProfile): Promise<SaveOutcome> {
     this.refuseWhileUnreadable();
     const view = await this.profiles.create(input);
-    const probe = view.kind === 'endpoint' ? await this.probeModels(view.id, true) : { models: undefined, error: undefined, failure: undefined };
-    await this.persist();
-    return {
-      view: this.profiles.get(view.id) ?? view,
-      ...(probe.models === undefined ? {} : { models: probe.models }),
-      ...(probe.error === undefined ? {} : { probeError: probe.error }),
-      ...(probe.failure === undefined ? {} : { probeFailure: probe.failure }),
-    };
+    return this.saved(view, view.kind === 'endpoint' ? await this.probeModels(view.id, true) : {});
   }
 
   /** Edits a profile. Changing its endpoint, key or model runs the list-models probe again, as adding one does. */
@@ -601,13 +598,16 @@ export class ProviderService {
     this.refuseWhileUnreadable();
     const before = this.profiles.get(id);
     const view = await this.profiles.update(id, patch);
-    const probe =
-      view.kind === 'endpoint' && before !== undefined && (before.verification?.kind !== 'verified' || before.baseUrl !== view.baseUrl || patch.apiKey !== undefined || patch.customHeaders !== undefined || before.defaultModel !== view.defaultModel)
-        ? await this.probeModels(id, true)
-        : { models: undefined, error: undefined, failure: undefined };
+    const recheck =
+      view.kind === 'endpoint' && before !== undefined && (before.verification?.kind !== 'verified' || before.baseUrl !== view.baseUrl || patch.apiKey !== undefined || patch.customHeaders !== undefined || before.defaultModel !== view.defaultModel);
+    return this.saved(view, recheck ? await this.probeModels(id, true) : {});
+  }
+
+  /** Persists a saved profile and says what its probe found: the profile as the store now holds it, and the models or the failure. */
+  private async saved(view: ProfileView, probe: ModelsProbe): Promise<SaveOutcome> {
     await this.persist();
     return {
-      view: this.profiles.get(id) ?? view,
+      view: this.profiles.get(view.id) ?? view,
       ...(probe.models === undefined ? {} : { models: probe.models }),
       ...(probe.error === undefined ? {} : { probeError: probe.error }),
       ...(probe.failure === undefined ? {} : { probeFailure: probe.failure }),
@@ -735,9 +735,7 @@ export class ProviderService {
   async remove(id: string): Promise<void> {
     this.refuseWhileUnreadable();
     await this.profiles.remove(id);
-    if (this.list().length === 0) {
-      await this.profiles.create({ name: DEMO_PROFILE_NAME, kind: 'mock', isActive: true });
-    }
+    if (this.list().length === 0) await this.createDemo(true);
     await this.persist();
   }
 
@@ -750,29 +748,17 @@ export class ProviderService {
   }
 
   /**
-   * The response-format probe, run at save time as the list-models probe is (provider-gateway §5): the gateway caches its answer
-   * on the profile, so the first request after a save already knows whether the endpoint takes `response_format`.
-   * A failure keeps the fallback, the schema in the prompt, which the activation note
-   * already names, so nothing is reported here.
-   */
-  private async probeFormat(id: string): Promise<void> {
-    try {
-      await this.gateway.probeResponseFormat(id);
-    } catch {
-      return;
-    }
-  }
-
-  /**
    * Checks the named profile without selecting it. Only the current attempt can settle its verification state.
    */
-  private async probeModels(id: string, checkFormat = false): Promise<{ models?: ModelInfo[]; error?: string; failure?: ProbeFailure }> {
+  private async probeModels(id: string, checkFormat = false): Promise<ModelsProbe> {
     const attempt = ++this.verificationAttempt;
     this.verification(id, { type: 'check', attempt });
     try {
       const models = await this.gateway.listModels(id);
       const current = this.profiles.get(id)?.verification;
-      if (checkFormat && current?.kind === 'checking' && current.attempt === attempt) await this.probeFormat(id);
+      // The response-format probe runs at save time too, so the gateway caches its answer on the profile (provider-gateway §5). A
+      // failure keeps the fallback, the schema in the prompt, which the activation note already names.
+      if (checkFormat && current?.kind === 'checking' && current.attempt === attempt) await this.gateway.probeResponseFormat(id).catch(() => undefined);
       this.verification(id, { type: 'passed', attempt, checkedAt: this.clock.now() });
       return { models };
     } catch (error) {
@@ -781,10 +767,6 @@ export class ProviderService {
       return { error: t`The endpoint did not list its models, so the profile was saved but is not verified: ${{ error: reason }}`, failure: probeFailureOf(error) };
     }
   }
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** The display text of a thrown failure: the gateway's fixed text through the catalogue, everything else as thrown. */
