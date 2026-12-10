@@ -382,9 +382,21 @@ test('the Modern transcript keeps an ambiguous chip still while its card opens, 
 
   // The defect's geometry: the transcript at its bottom edge, the chip inside the scrollport, the layout settled.
   const body = panel.locator('.agent-body');
-  await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
-  await page.waitForTimeout(800);
-  await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  // The reopened transcript's content resolves in stages, so the wait watches the scroller itself: both the
+  // growth across a settling window and the distance from the bottom edge must reach zero — deterministic,
+  // where a fixed wait either flakes or overshoots.
+  await expect.poll(
+    () => body.evaluate(async (node) => {
+      node.scrollTop = node.scrollHeight;
+      const height = node.scrollHeight;
+      await new Promise((resolve) => { setTimeout(resolve, 400); });
+      node.scrollTop = node.scrollHeight;
+      const growth = node.scrollHeight - height;
+      const gap = node.scrollHeight - node.scrollTop - node.clientHeight;
+      return growth + gap;
+    }),
+    { timeout: 15000 },
+  ).toBeLessThan(1);
   const before = await chip.boundingBox();
   expect(before).not.toBeNull();
   const bodyBox = await body.boundingBox();
