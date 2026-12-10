@@ -23,6 +23,30 @@ export interface ParagraphBlock {
   ordinal: number;
 }
 
+export interface BodyLine {
+  /** Start and end offset of the line's text, terminator excluded. */
+  readonly start: number;
+  readonly end: number;
+  /** Length of the line's terminator (`\n`, `\r\n`, `\r`, or 0 at the end of the body). */
+  readonly term: number;
+  readonly text: string;
+}
+
+/** The body's lines, split at `\n`, `\r\n` and `\r`. */
+export function splitBodyLines(body: string): BodyLine[] {
+  const lines: BodyLine[] = [];
+  let i = 0;
+  while (i <= body.length) {
+    let lineEnd = i;
+    while (lineEnd < body.length && body[lineEnd] !== '\n' && body[lineEnd] !== '\r') lineEnd += 1;
+    const term = lineEnd >= body.length ? 0 : body[lineEnd] === '\r' && body[lineEnd + 1] === '\n' ? 2 : 1;
+    lines.push({ start: i, end: lineEnd, term, text: body.slice(i, lineEnd) });
+    if (lineEnd >= body.length) break;
+    i = lineEnd + term;
+  }
+  return lines;
+}
+
 /** Blocks are the blank-line-separated top-level runs of the body, the same split the editor's projection makes. */
 export function paragraphBlocks(body: string): ParagraphBlock[] {
   const blocks: ParagraphBlock[] = [];
@@ -32,12 +56,9 @@ export function paragraphBlocks(body: string): ParagraphBlock[] {
     if (first >= 0) blocks.push({ start: first, end: last, text: body.slice(first, last), ordinal: blocks.length });
     first = -1;
   };
-  let i = 0;
-  while (i <= body.length) {
-    let lineEnd = i;
-    while (lineEnd < body.length && body[lineEnd] !== '\n' && body[lineEnd] !== '\r') lineEnd += 1;
-    let s = i;
-    let e = lineEnd;
+  for (const line of splitBodyLines(body)) {
+    let s = line.start;
+    let e = line.end;
     while (s < e && /\s/.test(body[s] ?? '')) s += 1;
     while (e > s && /\s/.test(body[e - 1] ?? '')) e -= 1;
     if (s === e) close();
@@ -45,8 +66,6 @@ export function paragraphBlocks(body: string): ParagraphBlock[] {
       if (first < 0) first = s;
       last = e;
     }
-    if (lineEnd >= body.length) break;
-    i = lineEnd + (body[lineEnd] === '\r' && body[lineEnd + 1] === '\n' ? 2 : 1);
   }
   close();
   return blocks;
@@ -78,7 +97,8 @@ export function blockHashOf(text: string): string {
 const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
 
-function blockAt(blocks: readonly ParagraphBlock[], offset: number): ParagraphBlock | undefined {
+/** The block holding `offset`, else the next one, else the last. */
+export function blockAt(blocks: readonly ParagraphBlock[], offset: number): ParagraphBlock | undefined {
   return blocks.find((b) => offset >= b.start && offset <= b.end) ?? blocks.find((b) => b.start > offset) ?? blocks[blocks.length - 1];
 }
 
