@@ -17,7 +17,7 @@
 
 import { select, t } from '@lingui/core/macro';
 import { isolate } from '@caotang/i18n';
-import { newId } from '@caotang/ids';
+import { messageOf, newId } from '@caotang/ids';
 import {
   decodeStrict,
   detectEncoding,
@@ -59,10 +59,6 @@ export interface EncodingConversionResult {
   readonly failed: readonly { readonly path: string; readonly reason: string }[];
 }
 
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * The encoding a convert decodes the file with: the writer's pick when there is one, else the
  * detection's best reading — the issue's own guess, or the scorer's top candidate for a file the
@@ -93,46 +89,50 @@ export async function applyEncodingDecisions(
   for (const issue of issues) {
     const decision = byPath.get(issue.path);
     if (decision?.action !== 'convert') continue;
-    let bytes: Uint8Array;
-    try {
-      bytes = await fs.readBytes(issue.path);
-    } catch (error) {
-      const why = reasonOf(error);
-      failed.push({ path: issue.path, reason: t`its file could not be read — ${why}` });
-      continue;
-    }
-    const encoding = encodingForConversion(issue, decision, bytes);
-    if (encoding === undefined) {
-      failed.push({ path: issue.path, reason: t`Caotang could not tell which encoding to read it with` });
-      continue;
-    }
-    let text: string;
-    try {
-      text = decodeStrict(bytes, encoding);
-    } catch {
-      const named = encoding === 'utf-8' ? 'UTF-8' : encodingName(encoding);
-      failed.push({ path: issue.path, reason: t`its bytes do not decode as ${named}` });
-      continue;
-    }
-    const backup = encodingBackupPath(issue.path);
-    try {
-      await fs.ensureDir(ENCODING_BACKUP_DIR);
-      await fs.writeBytesAtomic(backup, bytes);
-    } catch (error) {
-      const why = reasonOf(error);
-      failed.push({ path: issue.path, reason: t`its backup copy could not be written — ${why}` });
-      continue;
-    }
-    try {
-      await fs.writeAtomic(issue.path, text);
-    } catch (error) {
-      const why = reasonOf(error);
-      failed.push({ path: issue.path, reason: t`its converted text could not be written — ${why}. Its original bytes are kept at ${backup}` });
-      continue;
-    }
-    converted.push({ path: issue.path, encoding });
+    const outcome = await convertFile(fs, issue, decision);
+    if (typeof outcome === 'string') failed.push({ path: issue.path, reason: outcome });
+    else converted.push({ path: issue.path, encoding: outcome.encoding });
   }
   return { converted, failed };
+}
+
+/** Converts one file the writer asked to convert, backup first, or says in plain words why it could not. */
+async function convertFile(
+  fs: ArtifactFs,
+  issue: EncodingIssue,
+  decision: EncodingDecision,
+): Promise<{ readonly encoding: DecodableEncoding } | string> {
+  let bytes: Uint8Array;
+  try {
+    bytes = await fs.readBytes(issue.path);
+  } catch (error) {
+    const why = messageOf(error);
+    return t`its file could not be read — ${why}`;
+  }
+  const encoding = encodingForConversion(issue, decision, bytes);
+  if (encoding === undefined) return t`Caotang could not tell which encoding to read it with`;
+  let text: string;
+  try {
+    text = decodeStrict(bytes, encoding);
+  } catch {
+    const named = encoding === 'utf-8' ? 'UTF-8' : encodingName(encoding);
+    return t`its bytes do not decode as ${named}`;
+  }
+  const backup = encodingBackupPath(issue.path);
+  try {
+    await fs.ensureDir(ENCODING_BACKUP_DIR);
+    await fs.writeBytesAtomic(backup, bytes);
+  } catch (error) {
+    const why = messageOf(error);
+    return t`its backup copy could not be written — ${why}`;
+  }
+  try {
+    await fs.writeAtomic(issue.path, text);
+  } catch (error) {
+    const why = messageOf(error);
+    return t`its converted text could not be written — ${why}. Its original bytes are kept at ${backup}`;
+  }
+  return { encoding };
 }
 
 /**

@@ -18,10 +18,12 @@ import {
   PROVIDER_KEY_DB_NAME,
 } from '@caotang/gateway';
 import type { KeyStore, NativeKeyVault } from '@caotang/gateway';
+import { messageOf } from '@caotang/ids';
 
 import { t } from '@lingui/core/macro';
 
 import type { VaultPayload, VaultReply } from '../../../desktop-shell/src/vault-contract.cjs';
+import { desktopAt } from './desktop-bridge.js';
 import { scopedStoreName } from './storage-scope.js';
 
 /**
@@ -30,9 +32,7 @@ import { scopedStoreName } from './storage-scope.js';
  * than a handle (#864, #868); an older shell records neither and keeps the browser's vault instead.
  */
 function bridge(): NonNullable<Window['caotangDesktop']>['vault'] | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const desktop = window.caotangDesktop;
-  return desktop !== undefined && desktop.version >= 6 ? desktop.vault : undefined;
+  return desktopAt(6)?.vault;
 }
 
 /** What the desktop app has for keys. `none` is a browser, where the WebCrypto vault is the whole answer. */
@@ -51,10 +51,6 @@ export interface TokenCopy {
   readonly from: string;
   readonly origin: string;
   readonly servers: readonly string[];
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** A key this computer holds for another address: the one refusal the writer can act on, and not a keychain that failed. */
@@ -140,7 +136,7 @@ async function migrate(
     } catch (error) {
       failed = true;
       held.add(copy.from);
-      console.warn(`Caotang could not copy the token for ${copy.from} into this computer's keychain.`, errorText(error));
+      console.warn(`Caotang could not copy the token for ${copy.from} into this computer's keychain.`, messageOf(error));
     }
   }
   for (const id of ids) {
@@ -162,7 +158,7 @@ async function migrate(
       moved += 1;
     } catch (error) {
       failed = true;
-      console.warn(`Caotang could not move the key for ${id} into this computer's keychain.`, errorText(error));
+      console.warn(`Caotang could not move the key for ${id} into this computer's keychain.`, messageOf(error));
     }
   }
   return { moved, failed, copied };
@@ -183,7 +179,7 @@ export async function openDesktopKeys(
   try {
     available = unwrap(await api.available());
   } catch (error) {
-    console.warn('Caotang could not ask the operating system for a keychain.', errorText(error));
+    console.warn('Caotang could not ask the operating system for a keychain.', messageOf(error));
   }
   if (!available) return { kind: 'unavailable' };
   const store = nativeKeyStore(vaultPort(api));

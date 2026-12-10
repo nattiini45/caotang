@@ -6,6 +6,7 @@
 
 import { t } from '@lingui/core/macro';
 import { originOf } from '@caotang/gateway';
+import { messageOf } from '@caotang/ids';
 import type { McpSettings, WireFactory } from '@caotang/mcp-client';
 
 /* lingui-set comment="Interpolated values: error" */
@@ -71,8 +72,7 @@ export class SettingsStore {
       await this.db.put(APP_KEYS.settings, value);
       return null;
     } catch (error) {
-      const errorText = error instanceof Error ? error.message : String(error);
-      return t`The settings could not be saved in this browser: ${{ error: errorText }}`;
+      return t`The settings could not be saved in this browser: ${{ error: messageOf(error) }}`;
     }
   }
 }
@@ -117,7 +117,7 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
     try {
       db = await openAppDb(factory);
     } catch (error) {
-      const message = errorText(error);
+      const message = messageOf(error);
       notices.push(t`The app settings could not be opened here, so they will not be kept: ${{ error: message }}`);
     }
   } else {
@@ -131,7 +131,7 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
       settingsKeptAtStart ??= stored !== undefined;
       initial = normalizeSettings(stored);
     } catch (error) {
-      const message = errorText(error);
+      const message = messageOf(error);
       notices.push(t`The settings could not be read, so the defaults are in use: ${{ error: message }}`);
     }
   }
@@ -271,8 +271,4 @@ export async function sharedTokenCopies(mcp: McpSettings): Promise<TokenCopy[]> 
     const hex = [...digest.slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     return { id: `${entry.from}:${hex}`, ...entry };
   }));
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
