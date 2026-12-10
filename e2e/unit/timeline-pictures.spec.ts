@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test';
-
 import { emptyCoherenceFile, type CoherenceFile } from '../../packages/coherence/src/index.js';
 import { projectTimelineBatch, type SceneMetaRecord } from '../../packages/bus/src/index.js';
 import type { AssetLink, AssetRecord, ReadAssetLink, ReadAssetRecord } from '../../packages/pictures/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, emptyCoherenceState, type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, addFolder, emptyCoherenceState, type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
 import { buildTimeline } from '../../packages/timeline/src/index.js';
 
 import { dayFrames } from '../../apps/desktop/src/app/timeline-edit-model.js';
@@ -24,6 +22,8 @@ import {
   thumbsFit,
 } from '../../apps/desktop/src/app/timeline-pictures.js';
 import { EMPTY_PROPOSALS, buildBatch, proposePin, pinWithDay, rebaseRow, staleFields, type PinRow } from '../../apps/desktop/src/app/timeline-proposals.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 /**
  * The pictures on the timeline (timeline.md §9.1): the thumbnails a bar carries, the day pins above the axis and the zone each stands
@@ -49,7 +49,7 @@ interface Scene {
 }
 
 function book(scenes: readonly Scene[], records: readonly ReadAssetRecord[] = [], links: readonly ReadAssetLink[] = []): ProjectState {
-  const state = createProjectState(createEmptyManifest('Pictures', NOW, { locale: 'en-US' }), { now: NOW });
+  const state = emptyProject('Pictures', NOW, { now: NOW });
   state.coherence = emptyCoherenceState();
   addFolder(state, { id: 'ch1', parentId: 'manuscript', title: 'ch1', now: NOW });
   for (const scene of scenes) {

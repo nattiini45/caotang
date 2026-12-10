@@ -1,10 +1,6 @@
-import { expect, test } from '@playwright/test';
-
 import {
   MemoryIndexedDb,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
   openRuntimeStore,
   readSourceFiles,
   writeProject,
@@ -17,6 +13,8 @@ import { folderArtifactFs } from '../../apps/desktop/src/app/fs-access.js';
 
 import { memoryFolder } from './memory-folder.js';
 import { standInPageEvents } from './page-events.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 standInPageEvents();
 
@@ -32,7 +30,7 @@ const BACKUP = new TextEncoder().encode('{"version":1,"sources":[],"annotations"
 const CORRUPT = Uint8Array.from([1, 2, 3]);
 
 function project(title: string): ProjectState {
-  const state = createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
+  const state = emptyProject(title, NOW);
   addDocument(state, { parentId: 'manuscript', title: 'Notes', body: 'A scene.', now: NOW });
   return state;
 }

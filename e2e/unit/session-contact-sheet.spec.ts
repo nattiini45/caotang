@@ -1,16 +1,14 @@
-import { expect, test } from '@playwright/test';
-
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
 import {
   MemoryIndexedDb,
-  createEmptyManifest,
-  createProjectState,
   openRuntimeStore,
   type ExportCommandDigest,
   type ProjectState,
 } from '../../packages/store/src/index.js';
 import { standInPageEvents } from './page-events.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 /**
  * The storyboard contact sheet a desktop compile writes (storyboard.md §6): a PDF in the session's export store, with the picture
@@ -31,7 +29,7 @@ const PNG = Uint8Array.from(
 );
 
 function board(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   addShotNode(state, { parentId: FOLDER, id: SHOT, title: 'Wide', stored: { shotSize: 'WS', durationSec: 4, image: ASSET }, now: NOW });
   return state;

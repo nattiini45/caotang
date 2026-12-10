@@ -1,7 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { emptyCoherenceFile, type CoherenceFile, type Finding, type SceneMeta } from '../../packages/coherence/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, type ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, addFolder, type ProjectState } from '../../packages/store/src/index.js';
 import { buildTimeline, projectTimeline, type TimelineItem } from '../../packages/timeline/src/index.js';
 
 import {
@@ -35,6 +33,8 @@ import {
   type Placed,
 } from '../../apps/desktop/src/app/timeline-model.js';
 
+import { emptyProject, expect, test } from './fixtures.js';
+
 /**
  * The view model of the timeline in the desktop app (timeline.md §3.3, §6, §7): the adaptive default axis, the remembered view,
  * the draw window and its DOM budget, the keyboard grid, the findings overlays and the Agenda's data. Nothing here touches a DOM.
@@ -49,7 +49,7 @@ interface Scene {
 }
 
 function book(scenes: readonly Scene[], folders: readonly string[] = []): ProjectState {
-  const state = createProjectState(createEmptyManifest('View model', NOW, { locale: 'en-US' }), { now: NOW });
+  const state = emptyProject('View model', NOW, { now: NOW });
   for (const id of folders) addFolder(state, { id, parentId: 'manuscript', title: id, now: NOW });
   for (const scene of scenes) addDocument(state, { id: scene.id, parentId: scene.parent ?? 'manuscript', title: scene.id, body: '', now: NOW });
   return state;

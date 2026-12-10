@@ -1,11 +1,7 @@
-import { expect, test } from '@playwright/test';
-
 import {
   MemoryIndexedDb,
   addDocument,
   addFolder,
-  createEmptyManifest,
-  createProjectState,
   openRuntimeStore,
   writeProject,
   type ProjectState,
@@ -26,6 +22,8 @@ import { folderArtifactFs, folderBytes, type DirectoryHandleLike } from '../../a
 
 import { zipEntries, textEntry } from '../zip-entries.js';
 import { memoryFolder } from './memory-folder.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 /** The opened project from an open or import that loaded cleanly. A recovery offer here would be a broken fixture. */
 async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
@@ -93,7 +91,7 @@ const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAA
 
 /** A project with one chapter and one scene that has words in it, so the EPUB has a section to carry the cover beside. */
 function manuscript(title: string): ProjectState {
-  const state = createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
+  const state = emptyProject(title, NOW);
   // These are asset-store tests, not browser-transcoder tests: retain the fixture's bytes so no canvas is needed below the browser.
   const recipe = state.manifest.recipes?.[0];
   if (recipe !== undefined) recipe.options = { ...recipe.options, keepPictureMetadata: true };

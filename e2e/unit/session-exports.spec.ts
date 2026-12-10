@@ -1,12 +1,8 @@
-import { expect, test } from '@playwright/test';
-
 import {
   EXPORTS_DIR,
   MemoryIndexedDb,
   addDocument,
   addFolder,
-  createEmptyManifest,
-  createProjectState,
   openRuntimeStore,
   type ProjectState,
 } from '../../packages/store/src/index.js';
@@ -15,6 +11,8 @@ import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 
 import { filesIn, memoryFolder, textOf, type Entry } from './memory-folder.js';
 import { standInPageEvents } from './page-events.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 /**
  * The export path below the browser: a compile dispatched on a real session goes through the bus, the exporter's
@@ -26,7 +24,7 @@ standInPageEvents();
 /** A project with one chapter and one scene that has words in it, so every renderer has something to write. */
 function manuscript(): ProjectState {
   const now = new Date('2026-10-08T09:00:00Z');
-  const state = createProjectState(createEmptyManifest('The Harbour', now, { locale: 'en-US' }));
+  const state = emptyProject('The Harbour', now);
   addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', id: 'n_CH100000AA', now });
   addDocument(state, {
     parentId: 'n_CH100000AA',

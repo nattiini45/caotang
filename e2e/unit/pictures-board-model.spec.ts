@@ -1,5 +1,3 @@
-import { expect, test } from '@playwright/test';
-
 import {
   NO_FILTERS,
   PICTURE_DRAG_TYPE,
@@ -27,8 +25,10 @@ import {
   type ImportReport,
 } from '../../apps/desktop/src/media/picture-board-model.js';
 import { foldText } from '../../packages/furniture/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, type ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, addFolder, type ProjectState } from '../../packages/store/src/index.js';
 import type { AssetLink, ReadAssetLink, ReadAssetRecord, AssetRecord } from '../../packages/pictures/src/index.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 /**
  * What the picture board, the Inspector's strip and the corkboard read of a project (pictures.md §5): the filters, the batch selection,
@@ -48,7 +48,7 @@ function link(id: string, assetId: string, target: AssetLink['target'], role: As
 }
 
 function project(records: ReadAssetRecord[], links: ReadAssetLink[] = []): ProjectState {
-  const state = createProjectState(createEmptyManifest('Board', NOW, { locale: 'en-US' }), { now: NOW });
+  const state = emptyProject('Board', NOW, { now: NOW });
   addFolder(state, { id: 'ch1', parentId: 'manuscript', title: 'Chapter 1', now: NOW });
   addDocument(state, { id: 'sc1', parentId: 'ch1', title: 'The Lamp', body: 'One.\n\nTwo.', now: NOW });
   state.manifest.assets = records;

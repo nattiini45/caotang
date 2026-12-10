@@ -1,13 +1,9 @@
-import { expect, test } from '@playwright/test';
-
 import {
   MANIFEST_FILE,
   MemoryArtifactFs,
   MemoryIndexedDb,
   ZIP_ENGINE,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
   openRuntimeStore,
   readSourceFiles,
   writeProject,
@@ -23,6 +19,8 @@ import { zipEntries } from '../zip-entries.js';
 import { memoryFolder } from './memory-folder.js';
 import { standInPageEvents } from './page-events.js';
 
+import { emptyProject, expect, test } from './fixtures.js';
+
 standInPageEvents();
 
 const NOW = new Date('2026-10-08T09:00:00Z');
@@ -34,7 +32,7 @@ const PROJECTION = new TextEncoder().encode('{"version":1,"pages":[]}');
 const SHELF_BYTES = Uint8Array.from([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(SHELF)]);
 
 function project(title: string): ProjectState {
-  return createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
+  return emptyProject(title, NOW);
 }
 
 function sourceFiles(): Record<string, Uint8Array> {
