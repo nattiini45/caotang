@@ -40,13 +40,16 @@ export function hasScripts(files: readonly SkillFile[]): boolean {
   return files.some((file) => file.path.startsWith(`${SKILL_SCRIPTS_DIR}/`));
 }
 
+/** Files in path order, by code unit, so the order is the same on every host. */
+const byPath = (a: SkillFile, b: SkillFile): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
 /**
  * The review pin of a skill: SHA-256 over the canonical JSON of its name, its front matter text, its body and the hash of every file
  * in the folder. A change to any byte of any file is a different pin, so the writer reviews again (extensibility §10, D13).
  */
 export function skillPin(parts: { readonly name: string; readonly frontMatterText: string; readonly body: string; readonly files: readonly SkillFile[] }): string {
   const files = [...parts.files]
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .sort(byPath)
     .map((file) => ({ path: file.path, sha256: sha256HexOfBytes(file.bytes) }));
   return sha256HexOfText(canonicalJson({ name: parts.name, frontMatter: parts.frontMatterText, body: parts.body, files }));
 }
@@ -157,7 +160,7 @@ export function parseSkillFolder(folder: string, files: readonly SkillFile[]): {
   if (checked.issue !== undefined) return { issues: [checked.issue] };
   const { frontMatter } = checked;
   if (frontMatter.name !== folder) return { issues: [{ code: 'name_mismatch', folder, name: frontMatter.name }] };
-  const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const sorted = [...files].sort(byPath);
   const skill: Skill = {
     folder,
     frontMatter,
