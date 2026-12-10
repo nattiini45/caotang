@@ -12,7 +12,7 @@ import { t } from '@lingui/core/macro';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { DESKTOP_VIEW_KINDS, newGroups, type NewKind } from '../../../app/new-menu.js';
-import { isImeEnter, keyFacts, resolveKey, shortcutLabel } from '../../../app/keymap.js';
+import { isImeEnter, isTextFieldTarget, keyFacts, resolveKey, shortcutLabel } from '../../../app/keymap.js';
 import type { ShellCreate } from '../regions.js';
 import { GlassPopover, menuItems, onMenuKey } from './glass-popover.js';
 import { Icon } from './icons.js';
@@ -30,7 +30,7 @@ export function useNewMenu({ create, narrow }: { create: ShellCreate; narrow: bo
   const { open, close } = menu;
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      const inTextField = event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(event.target.tagName));
+      const inTextField = isTextFieldTarget(event.target);
       if (resolveKey({ ...keyFacts(event), composing: isImeEnter(event) }, { inTextField, inBinder: false, shell: 'modern' }) !== 'new-menu') return;
       // Every dialog is opened with showModal(), so an open one is modal: leave its focus and its view alone (as the palette does).
       if (Array.from(document.getElementsByTagName('dialog')).some((dialog) => dialog.open)) return;

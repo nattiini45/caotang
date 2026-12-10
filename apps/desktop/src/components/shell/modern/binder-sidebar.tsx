@@ -3,7 +3,7 @@
  *
  * A slim glass **tab bar** at the inline-start edge holds **Binder**, **Findings** (its open count always visible) and **Agent**
  * (the agent's Activity and Trace logs; #479), and a decorative minimap of the scenes' status dots. It grows into the **sidebar** beside it, the page's height, with its own tabs **Binder**, **Findings** (with the open count),
- * **Activity** and **Trace**: a tablist with Classic's keys and ids (`railTabId`, `keyStep`), over the same panels Classic's rail shows.
+ * **Activity** and **Trace**: Classic's tab list (`RailTabList`), over the same panels Classic's rail shows.
  * The Binder tab is the same `Binder` (toolbar, script import actions, filter bar, tree), and under it the same `BinderFooter` in one
  * disclosure, **Goals and sprint**.
  *
@@ -61,11 +61,11 @@ import type { ModernSlotProps } from './slots.js';
 import { sidebarChannel } from './requests.js';
 
 /** The sidebar's id, which the tab bar's buttons control. */
-export const SIDEBAR_ID = 'modern-sidebar';
+const SIDEBAR_ID = 'modern-sidebar';
 /** The tab bar's openers (#479). Binder keeps the id Manuscript had, so a link or a test that found it still does. */
 export const MANUSCRIPT_ID = 'modern-binder-manuscript';
-export const FINDINGS_OPENER_ID = 'modern-binder-findings';
-export const AGENT_OPENER_ID = 'modern-binder-agent';
+const FINDINGS_OPENER_ID = 'modern-binder-findings';
+const AGENT_OPENER_ID = 'modern-binder-agent';
 const GOALS_ID = 'modern-binder-goals';
 
 type Opener = typeof MANUSCRIPT_ID | typeof FINDINGS_OPENER_ID | typeof AGENT_OPENER_ID;
@@ -193,11 +193,6 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
     requestFocus('opener', opener);
   };
 
-  const togglePin = (): void => {
-    setBinderPinned(!pinned);
-    // Unpinned with focus on the button, the sidebar stays until focus or the pointer leaves it.
-  };
-
   // A hover held over the tab bar opens the sidebar, focus stays where it was. Touch has no hover: a tap is a click.
   const onBarPointerEnter = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.pointerType === 'touch' || shown) return;
@@ -224,7 +219,6 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
     event.preventDefault();
     close();
   };
-
 
   // Focus moves after the render that made its target reachable.
   useEffect(() => {
@@ -329,7 +323,8 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
             aria-label={t`Keep open`}
             title={t`Keep open`}
             data-testid="modern-binder-pin"
-            onClick={togglePin}
+            // Unpinned with focus on the button, the sidebar stays until focus or the pointer leaves it.
+            onClick={() => setBinderPinned(!pinned)}
           >
             <Icon name="pin" />
           </button>
