@@ -77,18 +77,33 @@ function pngChunk(type: string, data: readonly number[]): number[] {
   return [(len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff, ...body, (crc >>> 24) & 0xff, (crc >>> 16) & 0xff, (crc >>> 8) & 0xff, crc & 0xff];
 }
 
-/** A PNG of `width`×`height` with an optional `eXIf` chunk. The IDAT is a token; the chunk CRCs are real. */
-export function png(options: { exif?: Uint8Array; width?: number; height?: number } = {}): Uint8Array {
-  const w = options.width ?? 2;
-  const h = options.height ?? 2;
-  const ihdr = [(w >>> 24) & 0xff, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff, (h >>> 24) & 0xff, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff, 8, 6, 0, 0, 0];
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+const be32 = (v: number): number[] => [(v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff];
+
+/**
+ * A PNG of `width`×`height` (colour type `colorType`, default 6: RGBA) with an optional `eXIf` chunk. The IDAT is a token unless
+ * `idat` gives its bytes; the chunk CRCs are real.
+ */
+export function png(options: { exif?: Uint8Array; width?: number; height?: number; colorType?: number; idat?: Uint8Array } = {}): Uint8Array {
+  const ihdr = [...be32(options.width ?? 2), ...be32(options.height ?? 2), 8, options.colorType ?? 6, 0, 0, 0];
   return Uint8Array.from([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ...PNG_SIGNATURE,
     ...pngChunk('IHDR', ihdr),
     ...(options.exif === undefined ? [] : pngChunk('eXIf', [...options.exif])),
-    ...pngChunk('IDAT', [0x78, 0x9c, 0x01, 0x02, 0x03]),
+    ...pngChunk('IDAT', options.idat === undefined ? [0x78, 0x9c, 0x01, 0x02, 0x03] : [...options.idat]),
     ...pngChunk('IEND', []),
   ]);
+}
+
+/**
+ * Only a PNG's signature and IHDR body naming `width`×`height` (RGBA), with no CRC and no other chunk, zero-padded to `length`
+ * bytes: what a header sniff reads, and nothing a decoder accepts.
+ */
+export function pngHeader(width = 1, height = 1, length = 29): Uint8Array {
+  const bytes = new Uint8Array(Math.max(length, 29));
+  bytes.set([...PNG_SIGNATURE, ...be32(13), 0x49, 0x48, 0x44, 0x52, ...be32(width), ...be32(height), 8, 6, 0, 0, 0]);
+  return bytes;
 }
 
 /** Whether a PNG's chunk CRCs all match their contents. */
