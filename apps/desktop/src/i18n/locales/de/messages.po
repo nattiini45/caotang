@@ -346,12 +346,12 @@ msgid "gateway.invalid.presetUnknown"
 msgstr "„{preset}“ ist keine der Anbieter-Voreinstellungen."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "“{rowName}” has no text of its own, so it was not imported as a page."
 msgstr "„{rowName}“ hat keinen eigenen Text und wurde daher nicht als Seite importiert."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "“{rowName}” is not named in the imported text, so its codex entry was not made."
 msgstr "„{rowName}“ wird im importierten Text nicht genannt, daher wurde der Kodex-Eintrag nicht angelegt."
 
@@ -538,7 +538,7 @@ msgid "store.load.recoveredUnreadable"
 msgstr "„{title}“ war im Ordner des Projekts, aber nicht im Projekt, daher wird es unter {folder} hinzugefügt. Caotang kann seinen Text nicht lesen, daher öffnet er leer, und Speichern überschreibt seine Datei nicht."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "“{title}” was left out, as chosen in the preview."
 msgstr "„{title}“ wurde wie in der Vorschau gewählt weggelassen."
 
@@ -1295,12 +1295,12 @@ msgid "{count} entries link to nothing."
 msgstr "{count} Einträge verweisen ins Leere."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "{count} in left-out text was not imported."
 msgstr "{count} im weggelassenen Text wurde nicht importiert."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "{count} in left-out text were not imported."
 msgstr "{count} im weggelassenen Text wurden nicht importiert."
 
@@ -1497,17 +1497,17 @@ msgid "{done} / {total} drafted · Call allowance: {used} of {cap} reserved or u
 msgstr "{done} / {total} erstellt · Aufrufkontingent: {used} von {cap} reserviert oder verwendet."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "{dropped, plural, one {# picture} other {# pictures}}"
 msgstr "{dropped, plural, one {# Bild} other {# Bilder}}"
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "{dropped, plural, one {# relation left out.} other {# relations left out.}}"
 msgstr "{dropped, plural, one {# Beziehung wurde ausgelassen.} other {# Beziehungen wurden ausgelassen.}}"
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "{droppedKeywords, plural, one {# keyword left out.} other {# keywords left out.}}"
 msgstr "{droppedKeywords, plural, one {# Stichwort wurde ausgelassen.} other {# Stichwörter wurden ausgelassen.}}"
 
@@ -7374,12 +7374,12 @@ msgid "Day"
 msgstr "Tag"
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "Day “{value}” is not a whole number of days, so it stays out of the import."
 msgstr "Der Erzähltag „{value}“ ist keine ganze Zahl und bleibt daher beim Import aus."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "Day “{value}” stays out because a scene keeps one day."
 msgstr "Der Erzähltag „{value}“ bleibt aus, weil eine Szene einen Tag behält."
 
@@ -10124,7 +10124,7 @@ msgid "Imported {count, plural, one {# skill} other {# skills}}. Read each one a
 msgstr "{count, plural, one {# Skill} other {# Skills}} importiert. Lesen Sie jeden einzelnen und genehmigen Sie ihn, bevor der Agent ihn verwenden kann."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "Imported {documents, plural, one {# document} other {# documents}} in {folders, plural, one {# folder} other {# folders}} from {fileName}."
 msgstr "{documents, plural, one {# Dokument} other {# Dokumente}} in {folders, plural, one {# Ordner} other {# Ordnern}} aus {fileName} importiert."
 
@@ -14390,12 +14390,12 @@ msgstr "POV \"{pov}\" ist kein Kodex-Eintrag, daher kann seine Abdeckung nicht g
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "POV “{value}” is not in the codex, so it stays out of the import."
 msgstr "Die Perspektive „{value}“ ist nicht im Kodex und bleibt daher beim Import aus."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "POV “{value}” stays out because a scene keeps one point of view."
 msgstr "Die Perspektive „{value}“ bleibt aus, weil eine Szene eine Perspektive behält."
 
@@ -19029,17 +19029,17 @@ msgid "The checks list says which."
 msgstr "Die Prüfliste sagt, welche."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
 msgstr "Die gewählten Kodex-Seiten enthalten {count} Zeichen, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
 msgstr "Die gewählten Kodex-Zeilen erzeugen {count} Kodex-Einträge, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/commit.ts
 msgid "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
 msgstr "Die gewählten Kodex-Zeilen erzeugen {count} Recherche-Seiten, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
 
