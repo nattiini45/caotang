@@ -29,9 +29,9 @@ import {
   SNAPSHOT_COUNT,
   bodyFile,
   bodyNamesOf,
-  bodyStemOf,
-  isBodyFileName,
   isBodyType,
+  isCodexFileName,
+  isDocumentFileName,
   legacyBodyNamesOf,
   snapshotFile,
 } from './paths.js';
@@ -351,9 +351,7 @@ async function pruneCodexFiles(
 ): Promise<void> {
   const owned = new Set(codex.map((entry) => `${entry.id}.md`));
   for (const name of await fs.listFiles(CODEX_DIR)) {
-    if (!name.endsWith('.md')) continue;
-    if (!isIdWithPrefix('c', name.slice(0, -3))) continue;
-    if (owned.has(name) || declined.has(name)) continue;
+    if (!isCodexFileName(name) || owned.has(name) || declined.has(name)) continue;
     await prune(`${CODEX_DIR}/${name}`);
   }
 }
@@ -376,7 +374,7 @@ async function pruneDocFiles(
   );
   const candidates =
     only === undefined
-      ? (await fs.listFiles(DOCS_DIR)).filter((name) => isBodyFileName(name) && isIdWithPrefix('n', bodyStemOf(name)))
+      ? (await fs.listFiles(DOCS_DIR)).filter(isDocumentFileName)
       : only.filter((id) => isIdWithPrefix('n', id)).flatMap((id) => BODY_EXTENSIONS.map((ext) => `${id}.${ext}`));
   for (const name of candidates) {
     if (owned.has(name) || state.declinedDocFiles.has(name)) continue;
