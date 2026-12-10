@@ -80,7 +80,20 @@ function relationFinding(state: ProjectState, file: CoherenceFile, fields: Pick<
   if (draft === undefined) throw new Error('the project should have a relation problem');
   const { checkId, type, severity, factGroup, message, evidence } = draft;
   const at = NOW.toISOString();
-  return { id: 'f_AAAAAAAAAA', class: 'deterministic', checkId, type, severity, status: 'open', factGroup, evidence, createdAt: at, updatedAt: at, message, ...fields } as Finding;
+  return {
+    id: 'f_AAAAAAAAAA',
+    class: 'deterministic',
+    checkId,
+    type,
+    severity,
+    status: 'open',
+    factGroup,
+    evidence,
+    createdAt: at,
+    updatedAt: at,
+    message,
+    ...fields,
+  } as Finding;
 }
 
 const fileOf = (state: ProjectState): CoherenceFile => ({ ...emptyCoherenceFile(), sceneMeta: (state.coherence?.sceneMeta ?? {}) as CoherenceFile['sceneMeta'] });

@@ -80,7 +80,15 @@ function sessionOver(state: ProjectState): ProjectSession {
 /** The saved filter and goal an older build kept in the app database, before they moved into the manifest. */
 const STORED_AT = '2026-09-13T10:00:00.000Z';
 const STORED_FILTER = { id: 'q_ABCDEFGHJK', name: 'Lamp scenes', criteria: { text: 'lamp' }, createdAt: STORED_AT, updatedAt: STORED_AT };
-const STORED_GOAL = { id: 'g_ABCDEFGHJK', nodeId: IDS.chapterOne, metric: 'words', comparator: 'at-least', target: 1000, createdAt: STORED_AT, updatedAt: STORED_AT };
+const STORED_GOAL = {
+  id: 'g_ABCDEFGHJK',
+  nodeId: IDS.chapterOne,
+  metric: 'words',
+  comparator: 'at-least',
+  target: 1000,
+  createdAt: STORED_AT,
+  updatedAt: STORED_AT,
+};
 
 test.describe('the filter bar draft (binder-filters §2, §5)', () => {
   test('an empty draft is the reset state and names no criterion', () => {
