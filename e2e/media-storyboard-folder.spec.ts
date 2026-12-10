@@ -7,12 +7,10 @@
  * where a test needs the folder to be the only place they are.
  */
 
-import { readFile } from 'node:fs/promises';
-
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clearBrowserPictures } from './pictures-support.js';
-import { binderTitle, createProject, firstChapter, FOLDER_ACCESS_ONLY, waitForSaved } from './support.js';
+import { binderTitle, createProject, downloadOf, FOLDER_ACCESS_ONLY, makeUnder, reopenProject, waitForSaved } from './support.js';
 import { zipEntries } from './zip-entries.js';
 
 const PROJECT = 'Picture Book';
@@ -29,15 +27,6 @@ const PNG = Buffer.from(
  */
 const FRAME = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 
-/** Makes a node from the context menu of the row it goes under, and keeps its default title. */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
 /** A storyboard with one shot, whose fields are open in the editor. */
 async function storyboardWithShot(page: Page): Promise<Locator> {
   await makeUnder(page, 'Manuscript', 'New storyboard here');
@@ -46,11 +35,10 @@ async function storyboardWithShot(page: Page): Promise<Locator> {
   return page.getByRole('article', { name: 'Shot 1: New shot' });
 }
 
-/** Reloads the page and opens the project from the projects list, as a writer does after a restart. */
-async function reopen(page: Page): Promise<void> {
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: PROJECT }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+/** Saves the project to the folder the stand-in picker hands out, and waits for the app to say so. */
+async function saveToFolder(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Save to folder' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved the project to the folder' })).toBeVisible();
 }
 
 /** Chooses a picture for shot 1 from the desktop, as the image slot takes it. */
@@ -103,16 +91,11 @@ test('a bundle made from the projects list after a reload carries the project’
   // The projects list makes the bundle without opening the project, so the pictures must come from the browser's copy.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: `Export ${PROJECT} as a bundle` }).click(),
-  ]);
+  const { bytes } = await downloadOf(page, () => page.getByRole('button', { name: `Export ${PROJECT} as a bundle` }).click());
   await expect(page.getByRole('status').filter({ hasText: `Exported “\u2068${PROJECT}\u2069”` })).toBeVisible();
   await expect(page.getByText('is not available in this browser')).toHaveCount(0);
 
-  const path = await download.path();
-  if (path === null) throw new Error('the bundle was not downloaded');
-  const entries = zipEntries(new Uint8Array(await readFile(path)));
+  const entries = zipEntries(new Uint8Array(bytes));
   // The cover and the shot are different bytes (FRAME), so they are two asset records, and both references survive the bundle.
   expect([...entries.keys()].filter((name) => name.startsWith('assets/'))).toHaveLength(2);
   const manifest = JSON.parse(new TextDecoder().decode(entries.get('caotang.json'))) as {
@@ -133,9 +116,8 @@ test('a folder saved after a reload holds every picture of the project, not only
   await choosePicture(page, card);
 
   // After a reload the picture is in the browser's copy only, so the folder save is what has to put it in the folder.
-  await reopen(page);
-  await page.getByRole('button', { name: 'Save to folder' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the project to the folder' })).toBeVisible();
+  await reopenProject(page, PROJECT);
+  await saveToFolder(page);
 
   const files = await filesInFolder(page);
   expect(files).toContain('caotang.json');
@@ -148,8 +130,7 @@ test('a project opened from a folder keeps its pictures when it is opened again 
   await createProject(page, PROJECT);
   const card = await storyboardWithShot(page);
   await choosePicture(page, card);
-  await page.getByRole('button', { name: 'Save to folder' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the project to the folder' })).toBeVisible();
+  await saveToFolder(page);
 
   // The project leaves this browser with its copy of the pictures, so the folder is the only place they are.
   await page.getByRole('button', { name: 'Projects' }).click();
@@ -164,7 +145,7 @@ test('a project opened from a folder keeps its pictures when it is opened again 
   await expect(page.getByRole('article', { name: 'Shot 1: New shot' }).locator('img')).toBeVisible();
 
   // Opened again from the list with no folder attached, the board still has the picture: the browser's copy holds it.
-  await reopen(page);
+  await reopenProject(page, PROJECT);
   await binderTitle(page, 'Storyboard').click();
   await expect(page.getByRole('article', { name: 'Shot 1: New shot' }).locator('img')).toBeVisible();
   await expect(page.getByText('was dropped when the project opened')).toHaveCount(0);
@@ -194,8 +175,7 @@ test('a folder whose attach is refused still lends its pictures: the browser’s
   await createProject(page, PROJECT);
   const card = await storyboardWithShot(page);
   await choosePicture(page, card);
-  await page.getByRole('button', { name: 'Save to folder' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the project to the folder' })).toBeVisible();
+  await saveToFolder(page);
 
   // The browser's version moves on, so it differs from the folder's; the picture is then in the folder only, and the folder's
   // compile log cannot be read, so attaching the folder is refused.

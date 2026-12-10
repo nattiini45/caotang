@@ -67,26 +67,58 @@ export async function undoLatest(page: Page): Promise<void> {
   await page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first().getByRole('button', { name: 'Undo' }).click();
 }
 
+/** A file as a drop or a paste hands it to a handler: its name, its type and its bytes. */
 export interface Sent {
   readonly name: string;
   readonly type: string;
   readonly bytes: Buffer;
 }
 
-export async function send(target: Locator, gesture: 'drop' | 'paste', files: readonly Sent[]): Promise<{ cancelled: boolean }> {
+export interface ReceivedTransfer {
+  readonly types: readonly string[];
+  readonly files: readonly { readonly name: string; readonly type: string }[];
+  readonly items: readonly { readonly kind: string; readonly type: string; readonly file: string | null }[];
+}
+
+/**
+ * Builds a `DataTransfer` of the given files, checks that it holds and delivers exactly those files, then dispatches a `drop` (after its
+ * `dragover`) or a `paste` on the element. Resolves with whether the handler cancelled the event; for a drop that keeps the tab from opening it.
+ */
+export async function send(
+  target: Locator,
+  gesture: 'drop' | 'paste',
+  files: readonly Sent[],
+): Promise<{ cancelled: boolean; received: ReceivedTransfer | null }> {
   return target.evaluate(
     (element, input) => {
       const data = new DataTransfer();
       for (const file of input.files) data.items.add(new File([Uint8Array.from(file.bytes)], file.name, { type: file.type }));
-      if (data.files.length !== input.files.length) throw new Error('the DataTransfer lost a file');
+      const held = Array.from(data.files, (file) => file.name);
+      if (held.length !== input.files.length || held.join('|') !== input.files.map((file) => file.name).join('|')) {
+        throw new Error(`the DataTransfer holds ${held.length} file(s) (${held.join(', ')}), not the ${input.files.length} sent`);
+      }
+      const inspect = (event: Event): ReceivedTransfer | null => {
+        const transfer = input.gesture === 'paste' ? (event as ClipboardEvent).clipboardData : (event as DragEvent).dataTransfer;
+        return transfer === null ? null : {
+          types: Array.from(transfer.types),
+          files: Array.from(transfer.files, (file) => ({ name: file.name, type: file.type })),
+          items: Array.from(transfer.items, (item) => ({ kind: item.kind, type: item.type, file: item.getAsFile()?.name ?? null })),
+        };
+      };
       if (input.gesture === 'paste') {
         const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
         // Firefox ignores ClipboardEventInit.clipboardData; put the prepared payload on the dispatched event explicitly.
         Object.defineProperty(event, 'clipboardData', { configurable: true, value: data });
-        return { cancelled: !element.dispatchEvent(event) };
+        let received: ReceivedTransfer | null = null;
+        element.addEventListener('paste', (receivedEvent) => { received = inspect(receivedEvent); }, { capture: true, once: true });
+        const cancelled = !element.dispatchEvent(event);
+        return { cancelled, received };
       }
       element.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data }));
-      return { cancelled: !element.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })) };
+      let received: ReceivedTransfer | null = null;
+      element.addEventListener('drop', (receivedEvent) => { received = inspect(receivedEvent); }, { capture: true, once: true });
+      const cancelled = !element.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+      return { cancelled, received };
     },
     { gesture, files: files.map((file) => ({ name: file.name, type: file.type, bytes: [...file.bytes] })) },
   );
