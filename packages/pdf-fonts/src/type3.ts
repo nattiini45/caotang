@@ -63,43 +63,20 @@ export function type3Place(index: number): { readonly font: number; readonly cod
 /** The box a form XObject of the pool is clipped to: wide enough for any glyph. */
 const FORM_BOX: PdfValue = [-1000, -1000, 3000, 3000];
 
-/** The name a pool entry has in a font's resources: its id. */
-const RESOURCE_KINDS = { p: 'XObject', s: 'Shading', g: 'ExtGState', m: 'ExtGState' } as const;
-
 /**
- * The objects of the Type 3 fonts for a list of glyphs: the font dictionaries first (object 0 is the first font), then each
- * font's glyph procedures and ToUnicode map, then the pool entries the glyphs use, once each.
+ * Each kind of pool entry, by the first letter of its id: the resources it is named under in a font, and how it is written: the
+ * value a font names it by, adding the objects it needs through `add` (which answers a reference to the object it added).
  */
-export function type3Objects(glyphs: readonly Type3Glyph[], pool: Type3Pool): Type3Fonts {
-  const fontCount = Math.ceil(glyphs.length / TYPE3_CODES);
-  const fontObjects: PdfObject[] = [];
-  const poolObject = new Map<string, { readonly resource: PdfValue }>();
-  const poolObjects: PdfObject[] = [];
-  const fonts: Type3Font[] = [];
-
-  // The pool objects follow every font's own objects, so their indexes are known once those are counted.
-  const ownObjects = fontCount + glyphs.length + fontCount;
-  const poolIndex = (): number => ownObjects + poolObjects.length;
-
-  const resourceOf = (id: string): PdfValue => {
-    const known = poolObject.get(id);
-    if (known !== undefined) return known.resource;
-    const kind = id.charAt(0);
-    const text = pool(id);
-    let resource: PdfValue;
-    if (kind === 'g') {
-      resource = raw(text);
-    } else if (kind === 'p') {
-      resource = ref(poolIndex());
-      poolObjects.push({ dict: { Type: name('XObject'), Subtype: name('Form'), BBox: FORM_BOX }, stream: text });
-    } else if (kind === 's') {
-      resource = ref(poolIndex());
-      poolObjects.push({ dict: {}, raw: text });
-    } else if (kind === 'm') {
-      // A soft mask: a form that draws the gray shading of the opacities, and the graphics state that uses it.
+const POOL_KINDS: Readonly<Record<string, { readonly resource: string; write(text: string, add: (object: PdfObject) => PdfValue): PdfValue }>> = {
+  g: { resource: 'ExtGState', write: (text) => raw(text) },
+  p: { resource: 'XObject', write: (text, add) => add({ dict: { Type: name('XObject'), Subtype: name('Form'), BBox: FORM_BOX }, stream: text }) },
+  s: { resource: 'Shading', write: (text, add) => add({ dict: {}, raw: text }) },
+  m: {
+    resource: 'ExtGState',
+    // A soft mask: a form that draws the gray shading of the opacities, and the graphics state that uses it.
+    write: (text, add) => {
       const [extras = '', shading = ''] = text.split('|');
-      const form = poolIndex();
-      poolObjects.push({
+      const form = add({
         dict: {
           Type: name('XObject'),
           Subtype: name('Form'),
@@ -109,20 +86,42 @@ export function type3Objects(glyphs: readonly Type3Glyph[], pool: Type3Pool): Ty
         },
         stream: '/M sh',
       });
-      resource = ref(poolIndex());
       const blend = /\/BM\s+\/([A-Za-z]+)/.exec(extras)?.[1];
-      poolObjects.push({
+      return add({
         dict: {
           Type: name('ExtGState'),
-          SMask: { dict: { Type: name('Mask'), S: name('Luminosity'), G: ref(form) } },
+          SMask: { dict: { Type: name('Mask'), S: name('Luminosity'), G: form } },
           ...(blend === undefined ? {} : { BM: name(blend) }),
         },
       });
-    } else {
-      throw new Error(`the colour emoji asset names a pool entry of an unknown kind (${id})`);
-    }
-    poolObject.set(id, { resource });
-    return resource;
+    },
+  },
+};
+
+/**
+ * The objects of the Type 3 fonts for a list of glyphs: the font dictionaries first (object 0 is the first font), then each
+ * font's glyph procedures and ToUnicode map, then the pool entries the glyphs use, once each.
+ */
+export function type3Objects(glyphs: readonly Type3Glyph[], pool: Type3Pool): Type3Fonts {
+  const fontCount = Math.ceil(glyphs.length / TYPE3_CODES);
+  const fontObjects: PdfObject[] = [];
+  const poolEntries = new Map<string, { readonly resource: string; readonly value: PdfValue }>();
+  const poolObjects: PdfObject[] = [];
+  const fonts: Type3Font[] = [];
+
+  // The pool objects follow every font's own objects, so their indexes are known once those are counted.
+  const ownObjects = fontCount + glyphs.length + fontCount;
+  const add = (object: PdfObject): PdfValue => ref(ownObjects + poolObjects.push(object) - 1);
+
+  const entryOf = (id: string): { readonly resource: string; readonly value: PdfValue } => {
+    const known = poolEntries.get(id);
+    if (known !== undefined) return known;
+    const text = pool(id);
+    const kind = Object.hasOwn(POOL_KINDS, id.charAt(0)) ? POOL_KINDS[id.charAt(0)] : undefined;
+    if (kind === undefined) throw new Error(`the colour emoji asset names a pool entry of an unknown kind (${id})`);
+    const entry = { resource: kind.resource, value: kind.write(text, add) };
+    poolEntries.set(id, entry);
+    return entry;
   };
 
   const charProcs: PdfObject[] = [];
@@ -136,8 +135,8 @@ export function type3Objects(glyphs: readonly Type3Glyph[], pool: Type3Pool): Ty
       procs[`c${i + 1}`] = ref(procBase + i);
       charProcs.push({ dict: {}, stream: `${glyph.width} 0 d0\n${glyph.content}` });
       for (const id of glyph.ids) {
-        const kind = RESOURCE_KINDS[id.charAt(0) as keyof typeof RESOURCE_KINDS];
-        (resources[kind] ??= {})[id] = resourceOf(id);
+        const { resource, value } = entryOf(id);
+        (resources[resource] ??= {})[id] = value;
       }
     });
     const map = fontCount + glyphs.length + f;
