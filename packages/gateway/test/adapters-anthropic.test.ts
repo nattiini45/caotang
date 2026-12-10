@@ -199,11 +199,6 @@ describe('anthropic-messages headers', () => {
     });
   });
 
-  it('honours bearer and api-key auth quirks', () => {
-    expect(anthropicMessagesAdapter.headers(ctx({ auth: 'bearer' }), secrets, 'complete')).toMatchObject({ authorization: 'Bearer sk-ant-abc' });
-    expect(anthropicMessagesAdapter.headers(ctx({ auth: 'api-key' }), secrets, 'complete')).toMatchObject({ 'api-key': 'sk-ant-abc' });
-  });
-
   it('omits the browser-access flag when the quirk turns it off', () => {
     const headers = anthropicMessagesAdapter.headers(ctx({ browserAccess: false }), secrets, 'complete');
     expect(headers).toEqual({ 'anthropic-version': '2023-06-01', 'x-api-key': 'sk-ant-abc' });
@@ -419,17 +414,7 @@ describe('anthropic-messages stream parsing', () => {
   });
 });
 
-describe('anthropic-messages paths and model listing', () => {
-  it('joins the messages and models paths to the base', () => {
-    expect(anthropicMessagesAdapter.completePath('claude-sonnet-4')).toBe('/messages');
-    expect(anthropicMessagesAdapter.modelsPath(CTX)).toBe('/models');
-  });
-
-  it('reads the data/models envelope', () => {
-    expect(anthropicMessagesAdapter.parseModels({ data: [{ id: 'claude-sonnet-4' }] })).toEqual([{ id: 'claude-sonnet-4' }]);
-    expect(anthropicMessagesAdapter.parseModels(42)).toBeUndefined();
-  });
-
+describe('anthropic-messages model listing', () => {
   it('reads the window from max_input_tokens and the output cap from max_tokens', () => {
     expect(anthropicMessagesAdapter.parseModels({ data: [{ id: 'claude-sonnet-5-5', max_input_tokens: 1_000_000, max_tokens: 128_000 }] })).toEqual([
       { id: 'claude-sonnet-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000 },

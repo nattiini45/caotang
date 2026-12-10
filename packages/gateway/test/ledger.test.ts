@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { costOf, estimateTokens, localDayKey, UsageLedger, RequestLog, REQUEST_LOG_CAP } from '../src/index.js';
-import { addEndpoint, collect, delta, finish, flush, harness, openSse, ScriptedFetch, sseResponse, START, userMessage } from './helpers.js';
+import { addEndpoint, collect, delta, finish, flush, harness, openSse, ScriptedFetch, sseResponse, START, userMessage, jsonResponse } from './helpers.js';
 
 it('publishes a stable revision for records and atomic restores, without keeping detached readers', () => {
   const ledger = new UsageLedger();
@@ -25,13 +25,6 @@ it('publishes a stable revision for records and atomic restores, without keeping
   ledger.record({ profileId: 'p', model: 'm' }, { promptTokens: 1, completionTokens: 2 });
   expect(revisions).toEqual([1, 2]);
 });
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}
 
 const DETAIL = { cachedPromptTokens: 0, cacheWritePromptTokens: 0, reasoningTokens: 0, estimatedRequests: 0, unpricedRequests: 1, providerCostRequests: 0 };
 

@@ -10,7 +10,7 @@ import { estimateTokens as codexEstimate } from '@caotang/codex';
 
 import { DEFAULT_MAX_OUTPUT_TOKENS, estimateTokens } from '../src/index.js';
 import { parseModels } from '../src/adapters/models.js';
-import { addEndpoint, harness, ScriptedFetch } from './helpers.js';
+import { addEndpoint, harness, ScriptedFetch, jsonResponse } from './helpers.js';
 
 describe('one token estimator for the app (context-assembly §3)', () => {
   it('the gateway’s estimate is the codex estimate itself, not a copy of it', () => {
@@ -19,10 +19,6 @@ describe('one token estimator for the app (context-assembly §3)', () => {
     expect(estimateTokens('abcde')).toBe(2);
   });
 });
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}
 
 describe('the wire reads what a provider states about a model (§3)', () => {
   it('reads the output cap, and a per-token price scaled to the profile’s unit of USD per 1,000 tokens', () => {

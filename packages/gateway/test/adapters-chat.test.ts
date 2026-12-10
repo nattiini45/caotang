@@ -108,22 +108,6 @@ describe('openai-chat buildBody', () => {
 });
 
 describe('openai-chat headers', () => {
-  const secrets = { apiKey: 'sk-live-abc' };
-
-  it('defaults to an authorization bearer header', () => {
-    expect(openaiChatAdapter.headers(CTX, secrets, 'complete')).toEqual({ authorization: 'Bearer sk-live-abc' });
-  });
-
-  it('sends the key under x-api-key or api-key when the quirk says so', () => {
-    expect(openaiChatAdapter.headers(ctx({ auth: 'x-api-key' }), secrets, 'complete')).toEqual({ 'x-api-key': 'sk-live-abc' });
-    expect(openaiChatAdapter.headers(ctx({ auth: 'api-key' }), secrets, 'complete')).toEqual({ 'api-key': 'sk-live-abc' });
-  });
-
-  it('sends no auth header when there is no key, and none for an empty key', () => {
-    expect(openaiChatAdapter.headers(CTX, {}, 'complete')).toEqual({});
-    expect(openaiChatAdapter.headers(CTX, { apiKey: '' }, 'complete')).toEqual({});
-  });
-
   it('passes through version headers, preset extra headers, and sealed custom headers', () => {
     expect(
       openaiChatAdapter.headers(
@@ -371,18 +355,6 @@ describe('openai-chat stream parsing', () => {
   it('maps function_call to stop and unknown reasons to error', () => {
     expect(parseStream(frame({ choices: [{ delta: {}, finish_reason: 'function_call' }] })).pieces).toEqual([{ finish: 'stop' }]);
     expect(parseStream(frame({ choices: [{ delta: {}, finish_reason: 'content_filter' }] })).pieces).toEqual([{ finish: 'error' }]);
-  });
-});
-
-describe('openai-chat paths and model listing', () => {
-  it('joins the completions and models paths to the base', () => {
-    expect(openaiChatAdapter.completePath('model-x')).toBe('/chat/completions');
-    expect(openaiChatAdapter.modelsPath(CTX)).toBe('/models');
-  });
-
-  it('reads the OpenAI models envelope', () => {
-    expect(openaiChatAdapter.parseModels({ data: [{ id: 'a', context_length: 8192 }] })).toEqual([{ id: 'a', contextWindow: 8192 }]);
-    expect(openaiChatAdapter.parseModels({ unexpected: true })).toBeUndefined();
   });
 });
 

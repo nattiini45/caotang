@@ -119,6 +119,12 @@ export function sseResponse(payloads: readonly unknown[], init: { status?: numbe
   });
 }
 
+/** A JSON answer: a string body is sent as written (a provider's plain-text error), anything else as its JSON. */
+export function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  return new Response(text, { status, headers: { 'content-type': 'application/json', ...headers } });
+}
+
 /** An SSE body the test writes into and closes by hand, for timing and abort tests. */
 export interface OpenSse {
   readonly response: Response;

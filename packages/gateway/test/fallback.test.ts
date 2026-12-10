@@ -30,6 +30,7 @@ import {
   START,
   userMessage,
   KEY,
+  jsonResponse,
 } from './helpers.js';
 
 interface FallbackHarness {
@@ -70,9 +71,6 @@ function fallbackHarness(
   return { clock, profiles, keys, net, gateway };
 }
 
-const json = (status: number, body: unknown): Response =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
 /** The two profiles a routed request can reach: the role's primary, then the one the writer listed. */
 async function pair(h: FallbackHarness): Promise<{ primary: string; fallback: string }> {
   const primary = await addEndpoint(h);
@@ -85,7 +83,7 @@ const hostsOf = (net: ScriptedFetch): string[] => net.calls.map((call) => new UR
 describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
   it('sends the same request to the next authorised profile after the primary is rate-limited', async () => {
     const net = new ScriptedFetch()
-      .push(() => json(429, { error: { message: 'slow down' } }))
+      .push(() => jsonResponse(429, { error: { message: 'slow down' } }))
       .push(() => sseResponse([delta('from the fallback'), finish('stop'), '[DONE]']));
     const events: GatewayTraceEvent[] = [];
     let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
@@ -114,7 +112,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
 
   it('falls back on an overloaded provider, and the request log names who was tried', async () => {
     const net = new ScriptedFetch()
-      .push(() => json(529, { error: { message: 'overloaded' } }))
+      .push(() => jsonResponse(529, { error: { message: 'overloaded' } }))
       .push(() => sseResponse([delta('ok'), finish('stop'), '[DONE]']));
     let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
     const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
@@ -127,7 +125,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
   });
 
   it('does not fall back when the primary refuses the credentials', async () => {
-    const net = new ScriptedFetch().push(() => json(401, { error: { message: 'bad key' } }));
+    const net = new ScriptedFetch().push(() => jsonResponse(401, { error: { message: 'bad key' } }));
     let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
     const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
     ids = await pair(h);
@@ -158,7 +156,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
   it('refuses a fallback the role no longer allows, before its key is revealed', async () => {
     let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
     const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), {
-      net: new ScriptedFetch().push(() => json(429, { error: { message: 'slow down' } })),
+      net: new ScriptedFetch().push(() => jsonResponse(429, { error: { message: 'slow down' } })),
       allowed: () => (ids.primary === '' ? [] : [ids.primary]),
     });
     ids = await pair(h);
@@ -226,7 +224,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
   it('keeps a request that carries an approval stamp on its own destination', async () => {
     // A model hook names its route with `expectedRoute`: it is pinned to that profile, so the role's list never applies, and the
     // provider's own fault reaches the caller instead of an admission refusal for a destination it never asked for.
-    const net = new ScriptedFetch().push(() => json(429, { error: { message: 'slow down' } }));
+    const net = new ScriptedFetch().push(() => jsonResponse(429, { error: { message: 'slow down' } }));
     let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
     const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
     ids = await pair(h);
@@ -276,7 +274,7 @@ describe('complete() — a fallback that answered starts the turn’s next reque
   it('keeps the rest of the route behind a remembered target that fails again', async () => {
     // The remembered target is first, not exempt: it is admitted like any other fallback, and its own fault moves on to the primary.
     const net = new ScriptedFetch()
-      .push(() => json(429, { error: { message: 'slow down' } }))
+      .push(() => jsonResponse(429, { error: { message: 'slow down' } }))
       .push(() => sseResponse([delta('the primary answers'), finish('stop'), '[DONE]']));
     let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
     const h = fallbackHarness(routes(() => ids), { net });
@@ -390,7 +388,7 @@ describe('complete() — a window refusal moves only to a window that holds the 
     return { h, net, primary: primary.id, fallbacks: created };
   }
 
-  const overflow = (): Response => json(400, { error: { message: "This model's maximum context length is 4096 tokens. Your messages resulted in 9000 tokens." } });
+  const overflow = (): Response => jsonResponse(400, { error: { message: "This model's maximum context length is 4096 tokens. Your messages resulted in 9000 tokens." } });
 
   it('moves to a later target whose known window is larger than the request needs', async () => {
     const wide: NewProfile = { name: 'Wide', kind: 'endpoint', preset: 'deepseek', baseUrl: 'https://b.example/v1', apiKey: `${KEY}b`, defaultModel: 'deepseek-flash' };

@@ -6,11 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderError} from '../src/index.js';
 import { createGateway, type GatewayTraceEvent } from '../src/index.js';
-import { addEndpoint, collect, delta, deltasOf, finish, flush, harness, KEY, ScriptedFetch, sseResponse, userMessage, type Harness } from './helpers.js';
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}
+import { addEndpoint, collect, delta, deltasOf, finish, flush, harness, KEY, ScriptedFetch, sseResponse, userMessage, type Harness, jsonResponse } from './helpers.js';
 
 const typesOf = (events: readonly GatewayTraceEvent[]): string[] => events.map((e) => e.type);
 

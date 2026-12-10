@@ -20,12 +20,8 @@ import {
   START,
   userMessage,
   type Harness,
+  jsonResponse,
 } from './helpers.js';
-
-function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
-  const text = typeof body === 'string' ? body : JSON.stringify(body);
-  return new Response(text, { status, headers: { 'content-type': 'application/json', ...headers } });
-}
 
 /** The OpenAI chunk shape for one tool-call fragment. */
 const toolCall = (name: string, args: string): unknown => ({
@@ -56,15 +52,48 @@ function track<T>(promise: Promise<T>): { done: () => boolean; result: Promise<T
 }
 
 describe('the §4 error table, without retry', () => {
-  it('raises auth on 401, once, with the spec message and no retry', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(401, { error: 'bad key' }));
+  const overflow =
+    "This model's maximum context length is 128000 tokens. However, your messages resulted in 130500 tokens. Please reduce the length of the messages.";
+  it.each([
+    [
+      'auth on 401, once, with the spec message and no retry',
+      () => jsonResponse(401, { error: 'bad key' }),
+      'auth',
+      'Key rejected by a.example. Check the profile in Settings.',
+    ],
+    [
+      'endpoint on 404, naming the path and the base, with no retry',
+      () => jsonResponse(404, 'not found'),
+      'endpoint',
+      'No /chat/completions at https://a.example/v1. Most OpenAI-compatible bases end in /v1.',
+    ],
+    [
+      'context_length on a 400 that names the window, with the prompt size the provider reported',
+      () => jsonResponse(400, { error: { message: overflow, code: 'context_length_exceeded' } }),
+      'context_length',
+      'Prompt ≈ 130500 tokens exceeds model window (128000). Reduce context: see activity log token budget.',
+    ],
+    [
+      'protocol on a 200 whose stream is not SSE JSON, with the raw excerpt, once',
+      () => sseResponse(['{not json']),
+      'protocol',
+      'a.example sent a response Caotang could not read: {not json',
+    ],
+    [
+      'provider when a 200 stream carries an in-stream error object, and does not retry it',
+      () => sseResponse([{ error: { message: 'upstream timed out' } }]),
+      'provider',
+      'a.example reported an error: upstream timed out',
+    ],
+  ] as const)('raises %s', async (_label, respond, kind, message) => {
+    const net = new ScriptedFetch().push(respond);
     const h = harness({ net });
     await addEndpoint(h);
 
     const { error } = await collect(h.gateway.complete(userMessage('x')));
     expect(error).toBeInstanceOf(ProviderError);
-    expect((error as ProviderError).kind).toBe('auth');
-    expect((error as ProviderError).message).toBe('Key rejected by a.example. Check the profile in Settings.');
+    expect((error as ProviderError).kind).toBe(kind);
+    expect((error as ProviderError).message).toBe(message);
     expect(net.calls).toHaveLength(1);
   });
 
@@ -72,34 +101,6 @@ describe('the §4 error table, without retry', () => {
     const h = harness({ net: new ScriptedFetch().push(() => jsonResponse(403, 'forbidden')) });
     await addEndpoint(h);
     expect(((await collect(h.gateway.complete(userMessage('x')))).error as ProviderError).kind).toBe('auth');
-  });
-
-  it('raises endpoint on 404, naming the path and the base, with no retry', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(404, 'not found'));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
-    expect((error as ProviderError).kind).toBe('endpoint');
-    expect((error as ProviderError).message).toBe(
-      'No /chat/completions at https://a.example/v1. Most OpenAI-compatible bases end in /v1.',
-    );
-    expect(net.calls).toHaveLength(1);
-  });
-
-  it('raises context_length on a 400 that names the window, with the prompt size the provider reported', async () => {
-    const message =
-      "This model's maximum context length is 128000 tokens. However, your messages resulted in 130500 tokens. Please reduce the length of the messages.";
-    const net = new ScriptedFetch().push(() => jsonResponse(400, { error: { message, code: 'context_length_exceeded' } }));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
-    expect((error as ProviderError).kind).toBe('context_length');
-    expect((error as ProviderError).message).toBe(
-      'Prompt ≈ 130500 tokens exceeds model window (128000). Reduce context: see activity log token budget.',
-    );
-    expect(net.calls).toHaveLength(1);
   });
 
   it('falls back to the local estimate when a context error does not state the sizes', async () => {
@@ -121,17 +122,6 @@ describe('the §4 error table, without retry', () => {
     expect(err.status).toBe(422);
     expect(err.message.startsWith('a.example returned HTTP 422: ')).toBe(true);
     expect(err.detail!.length).toBeLessThanOrEqual(300);
-    expect(net.calls).toHaveLength(1);
-  });
-
-  it('raises protocol on a 200 whose stream is not SSE JSON, with the raw excerpt, once', async () => {
-    const net = new ScriptedFetch().push(() => sseResponse(['{not json']));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
-    expect((error as ProviderError).kind).toBe('protocol');
-    expect((error as ProviderError).message).toBe('a.example sent a response Caotang could not read: {not json');
     expect(net.calls).toHaveLength(1);
   });
 
@@ -178,17 +168,6 @@ describe('the §4 error table, without retry', () => {
     const { error } = await run.result;
     expect((error as ProviderError).kind).toBe('protocol');
     expect((error as ProviderError).message).toBe('a.example sent a response Caotang could not read: the response was empty');
-    expect(net.calls).toHaveLength(1);
-  });
-
-  it('raises provider when a 200 stream carries an in-stream error object, and does not retry it', async () => {
-    const net = new ScriptedFetch().push(() => sseResponse([{ error: { message: 'upstream timed out' } }]));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
-    expect((error as ProviderError).kind).toBe('provider');
-    expect((error as ProviderError).message).toBe('a.example reported an error: upstream timed out');
     expect(net.calls).toHaveLength(1);
   });
 

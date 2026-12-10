@@ -7,15 +7,10 @@
 import { describe, expect, it } from 'vitest';
 import { localDayKey, ProviderError, providerMessages } from '../src/index.js';
 import { createMockProvider, MOCK_MODELS } from '../src/mock/index.js';
-import { addEndpoint, collect, delta, finish, flush, harness, KEY, ScriptedFetch, sseResponse, userMessage, type Harness } from './helpers.js';
+import { addEndpoint, collect, delta, finish, flush, harness, KEY, ScriptedFetch, sseResponse, userMessage, type Harness, jsonResponse } from './helpers.js';
 
 const schema = { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] };
 const structured = { messages: [{ role: 'user' as const, content: 'draft a title' }], responseFormat: { jsonSchemaHint: schema } };
-
-function jsonResponse(status: number, body: unknown): Response {
-  const text = typeof body === 'string' ? body : JSON.stringify(body);
-  return new Response(text, { status, headers: { 'content-type': 'application/json' } });
-}
 
 describe('structured output — the schema hint (§5)', () => {
   it('appends the schema as the last system message, and sends no response_format before a probe', async () => {
