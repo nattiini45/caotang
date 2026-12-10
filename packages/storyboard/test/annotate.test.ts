@@ -84,6 +84,21 @@ function inverseOf(commands: readonly ShotCommand[]): ShotCommand[] {
 }
 
 describe('planning: every named shot and value is checked before a change', () => {
+  const fake = (count: number): string[] => Array.from({ length: count }, (_, i) => `n_FAKE${String(i).padStart(4, '0')}`);
+
+  it.each<[string, AnnotateRequest, string]>([
+    ['a batch over 50', { shots: fake(51), action: 'x' }, 'batch-too-large'],
+    ['an empty batch', { shots: [], action: 'x' }, 'batch-empty'],
+    ['a batch that names a shot twice', { shots: ['n_SHOTONE001', 'n_SHOTONE001'], action: 'x' }, 'batch-duplicate'],
+    ['a call that sets nothing', { shots: ['n_SHOTONE001'] }, 'nothing-to-set'],
+    ['an image reference that is a path, not an asset id', { shots: ['n_SHOTONE001'], image: { assetId: '../x.png' } }, 'image-id-invalid'],
+    ['a spec field the schema does not have', { shots: ['n_SHOTONE001'], spec: { colour: 'red' } as unknown as AnnotateRequest['spec'] }, 'spec-field-unknown'],
+    ['an action over 1000 code points', { shots: ['n_SHOTONE001'], action: 'a'.repeat(1001) }, 'action-too-long'],
+  ])('refuses %s', async (_, request, code) => {
+    const { fixture, present } = await setup();
+    expect(refusalOf(fixture.state, request, present).code).toBe(code);
+  });
+
   it('refuses an id that names no node, and names the storyboards whose shots are the ones meant', async () => {
     const { fixture, present } = await setup();
     const refusal = refusalOf(fixture.state, { shots: ['n_NOPE00001'], action: 'x' }, present);
@@ -107,22 +122,9 @@ describe('planning: every named shot and value is checked before a change', () =
     expect(refusal.message).toContain('storyboard "Board" (board1)');
   });
 
-  it('refuses a batch over 50 and says to split it, and an empty or repeated batch', async () => {
-    const { fixture, present } = await setup();
-    expect(refusalOf(fixture.state, { shots: Array.from({ length: 51 }, (_, i) => `n_FAKE${String(i).padStart(4, '0')}`), action: 'x' }, present).code).toBe('batch-too-large');
-    expect(refusalOf(fixture.state, { shots: [], action: 'x' }, present).code).toBe('batch-empty');
-    expect(refusalOf(fixture.state, { shots: ['n_SHOTONE001', 'n_SHOTONE001'], action: 'x' }, present).code).toBe('batch-duplicate');
-  });
-
   it('accepts exactly 50 shots, so the bound is the spec’s and not one short', async () => {
     const { fixture, present } = await setup();
-    const fifty = Array.from({ length: 50 }, (_, i) => `n_FAKE${String(i).padStart(4, '0')}`);
-    expect(refusalOf(fixture.state, { shots: fifty, action: 'x' }, present).code).toBe('shot-unknown');
-  });
-
-  it('refuses a call that sets nothing', async () => {
-    const { fixture, present } = await setup();
-    expect(refusalOf(fixture.state, { shots: ['n_SHOTONE001'] }, present).code).toBe('nothing-to-set');
+    expect(refusalOf(fixture.state, { shots: fake(50), action: 'x' }, present).code).toBe('shot-unknown');
   });
 
   it('refuses an image that is not in assets/, and says to import it first', async () => {
@@ -132,22 +134,11 @@ describe('planning: every named shot and value is checked before a change', () =
     expect(refusal.message).toContain('Import the image first');
   });
 
-  it('refuses an image reference that is a path, not an asset id', async () => {
+  it('refuses a spec value outside its list, naming the list', async () => {
     const { fixture, present } = await setup();
-    expect(refusalOf(fixture.state, { shots: ['n_SHOTONE001'], image: { assetId: '../x.png' } }, present).code).toBe('image-id-invalid');
-  });
-
-  it('refuses a spec field the schema does not have, and a spec value outside its list, naming the list', async () => {
-    const { fixture, present } = await setup();
-    expect(refusalOf(fixture.state, { shots: ['n_SHOTONE001'], spec: { colour: 'red' } as unknown as AnnotateRequest['spec'] }, present).code).toBe('spec-field-unknown');
     const enumRefusal = refusalOf(fixture.state, { shots: ['n_SHOTONE001'], spec: { shotSize: 'XXL' } }, present);
     expect(enumRefusal.code).toBe('enum-invalid');
     expect(enumRefusal.message).toContain('WS, FS, MFS');
-  });
-
-  it('refuses an action over 1000 code points', async () => {
-    const { fixture, present } = await setup();
-    expect(refusalOf(fixture.state, { shots: ['n_SHOTONE001'], action: 'a'.repeat(1001) }, present).code).toBe('action-too-long');
   });
 
   it('refuses a shot whose metadata is not an object, rather than overwrite what it holds', async () => {
