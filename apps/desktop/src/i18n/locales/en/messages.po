@@ -527,13 +527,13 @@ msgstr "“{title}” references “{value}”, which no note tag defines."
 
 #. Interpolated values: title, folder
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recovered"
 msgstr "“{title}” was in the project’s folder but not in the project, so it is added under {folder}."
 
 #. Interpolated values: title, folder
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recoveredUnreadable"
 msgstr "“{title}” was in the project’s folder but not in the project, so it is added under {folder}. Caotang cannot read its text, so it opens empty, and saving will not overwrite its file."
 
@@ -19213,7 +19213,7 @@ msgstr "the codex"
 
 #. Interpolated values: name
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recoveredCodexEntry"
 msgstr "The codex entry “{name}” was in the project’s folder but not in the project, so it is added to the codex."
 
