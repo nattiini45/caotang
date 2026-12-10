@@ -13,24 +13,11 @@
  */
 
 import type { CodexEntry } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
 /** A codex entry with the manifest's shape and benign defaults. Its id is derived from its name. */
 export function entry(name: string, overrides: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id: `c_${name}`,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `About ${name}.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
+  return codexEntry({ id: `c_${name}`, name, description: `About ${name}.`, ...overrides });
 }
 
 export type DetectionSection =

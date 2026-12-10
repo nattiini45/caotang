@@ -5,6 +5,7 @@
  */
 
 import type { TreeNode } from '@caotang/store';
+import { codexEntry as storeEntry } from '@caotang/store/testing';
 
 import type {
   AssetRecord,
@@ -17,22 +18,9 @@ import type {
   VideoShotRef,
 } from '../src/index.js';
 
+/** The store kit's manual character, with an id from its name and a one-line description. */
 export function codexEntry(name: string, overrides: Partial<CodexEntryWithRefs> = {}): CodexEntryWithRefs {
-  return {
-    id: `c_${name.toLowerCase().replace(/\W+/g, '_')}`,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `About ${name}.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
+  return storeEntry({ id: `c_${name.toLowerCase().replace(/\W+/g, '_')}`, name, description: `About ${name}.`, ...overrides });
 }
 
 export function treeNode(id: string, parentId: string | null, type: string, title: string, order: number, synopsis = ''): TreeNode {

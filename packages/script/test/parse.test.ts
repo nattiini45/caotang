@@ -4,6 +4,7 @@
  */
 
 import type { CodexEntry } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { describe, expect, it } from 'vitest';
 
 import { parseEpisode } from '../src/index.js';
@@ -31,20 +32,7 @@ const EXAMPLE = [
 ].join('\n');
 
 function character(id: string, name: string, aliases: string[] = []): CodexEntry {
-  return {
-    id,
-    name,
-    aliases,
-    type: 'character',
-    description: '',
-    includePolicy: 'auto',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'user',
-    sources: [],
-  } as unknown as CodexEntry;
+  return codexEntry({ id, name, aliases });
 }
 
 describe('an episode parses to segments, lines and cues', () => {
