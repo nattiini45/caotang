@@ -58,9 +58,9 @@ interface Outcome {
   readonly height: number;
 }
 
-async function openPage(page: Page): Promise<void> {
+test.beforeEach(async ({ page }) => {
   await page.goto('/');
-}
+});
 
 interface Run {
   readonly source: { readonly kind: 'corners'; readonly columns: number; readonly rows: number; readonly cell: number; readonly type: 'image/png' | 'image/jpeg'; readonly orientation?: number };
@@ -85,10 +85,6 @@ async function transcode(page: Page, run: Run): Promise<{ outcome: Outcome; samp
 }
 
 test.describe('processPictureInBrowser', () => {
-  test.beforeEach(async ({ page }) => {
-    await openPage(page);
-  });
-
   for (const orientation of [1, 2, 3, 4, 5, 6, 7, 8]) {
     test(`turns a JPEG with orientation ${orientation} the right way up, at the display size`, async ({ page }) => {
       const home = CORNER_HOMES[orientation]!;
@@ -218,10 +214,6 @@ test.describe('processPictureInBrowser', () => {
 });
 
 test.describe('processPictureInBrowser refusals', () => {
-  test.beforeEach(async ({ page }) => {
-    await openPage(page);
-  });
-
   /** Runs the transcoder on bytes the page builds, and reports what it threw. */
   async function refusalFor(page: Page, build: 'garbage' | 'svg' | 'heic' | 'huge' | 'corrupt' | 'dead-canvas' | 'no-jpeg'): Promise<PagePictures.Caught | undefined> {
     return page.evaluate(
@@ -309,10 +301,6 @@ test.describe('processPictureInBrowser refusals', () => {
 });
 
 test.describe('convertHeicInBrowser', () => {
-  test.beforeEach(async ({ page }) => {
-    await openPage(page);
-  });
-
   const heicOf = (width: number, height: number): number[] => {
     const text = (s: string): number[] => [...new TextEncoder().encode(s)];
     const u32 = (n: number): number[] => [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];
