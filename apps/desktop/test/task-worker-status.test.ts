@@ -1,10 +1,9 @@
-import { beforeEach, expect, it } from 'vitest';
-import { i18n } from '@lingui/core';
+import { expect, it } from 'vitest';
 import { createEmptyManifest, createProjectState } from '@caotang/store';
 
 import { announcementFor, viewOf } from '../src/app/task-model.js';
 import type { TaskRecord } from '../src/app/task-store.js';
-import { messages } from '../src/i18n/locales/en/messages.po';
+import { setupEnglish } from './support/i18n.js';
 
 const state = createProjectState(createEmptyManifest('A fictional task project'));
 const task: TaskRecord = {
@@ -14,10 +13,7 @@ const task: TaskRecord = {
   cap: 1, used: 0, promptTokens: 0, completionTokens: 0, runs: 1, createdAt: 0, updatedAt: 0,
 };
 
-beforeEach(() => {
-  i18n.load('en', messages);
-  i18n.activate('en');
-});
+setupEnglish();
 
 it('describes preparation before the task has recorded a model call', () => {
   expect(viewOf(task, state).statusText).toBe('Preparing the next draft.');

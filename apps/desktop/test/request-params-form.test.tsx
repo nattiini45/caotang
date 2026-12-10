@@ -3,30 +3,19 @@
  * profile, the params and temperature a save sends, what "follow the model" shows for the OpenAI and Anthropic rows, and the
  * form's markup. No DOM: the markup is read from a static render.
  */
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { resolveRoute } from '@caotang/gateway';
 
 import { RequestParamsFields } from '../src/components/RequestParamsFields.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { BLANK_PARAMS, editTemperature, effortSeed, paramsDraftOf, paramsFromDraft, pickTemperatureMode, rowCaps, wireOf, type ParamsDraft } from '../src/app/request-params-form.js';
+import { renderMarkup, words } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(() => activateEnglish());
-
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
-
-function words(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/[\u2066-\u2069]/g, '').replace(/&gt;/g, '>').replace(/\s+/g, ' ');
-}
+setupEnglish();
 
 const form = (draft: ParamsDraft, preset: string, model: string, baseUrl = ''): string =>
-  words(markup(<RequestParamsFields draft={draft} preset={preset} baseUrl={baseUrl} model={model} providerName={preset === 'openai' ? 'OpenAI' : 'Anthropic (Claude)'} onChange={() => undefined} />));
+  words(renderMarkup(<RequestParamsFields draft={draft} preset={preset} baseUrl={baseUrl} model={model} providerName={preset === 'openai' ? 'OpenAI' : 'Anthropic (Claude)'} onChange={() => undefined} />), { decodeGt: true });
 
 describe('the request parameters draft', () => {
   it('follows the model on every field when nothing is set, and a save sends nothing', () => {

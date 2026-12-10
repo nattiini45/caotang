@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
 import { WireError, WireLoadError, type HealthFailureReason, type McpServerConfig } from '@caotang/mcp-client';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { McpApp } from '../src/app/mcp.js';
 import { McpSection } from '../src/components/McpSection.js';
-import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { activateCatalogue } from '../src/i18n/runtime.js';
 // McpSection runs inside the lazy Settings chunk, which registers its own catalogue first (i18n.md §3.3).
 import '../src/components/settings-catalogue.js';
+import { renderMarkup } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
 const GERMAN: Record<HealthFailureReason, string> = {
   network: 'Der Server hat nicht geantwortet. Prüfen Sie die Adresse oben und wählen Sie dann Verbinden, um es erneut zu versuchen.',
@@ -35,13 +34,13 @@ const SERVER: McpServerConfig = {
 
 function renderCard(mcp: McpApp): HTMLElement {
   const host = document.createElement('div');
-  host.innerHTML = renderToStaticMarkup(<I18nProvider i18n={i18n}><McpSection mcp={mcp} session={null} /></I18nProvider>);
+  host.innerHTML = renderMarkup(<McpSection mcp={mcp} session={null} />);
   const card = host.querySelector<HTMLElement>('[data-server="Story Bible"]');
   if (card === null) throw new Error('The server card was not rendered.');
   return card;
 }
 
-afterEach(() => activateEnglish());
+setupEnglish({ before: false, after: true });
 
 describe('catalog-backed MCP failure cards', () => {
   it.each(Object.entries(GERMAN) as [HealthFailureReason, string][])('shows one German alert, not an English reason, for %s', async (reason, expected) => {

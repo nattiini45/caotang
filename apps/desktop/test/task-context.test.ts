@@ -5,23 +5,16 @@ import { setBody } from '@caotang/store';
 import { ENTRY, ENTRY_TWO, FRIEND, LANDING, STORM, makeState } from '../../../packages/harness/test/fixtures.js';
 import { mockGateway } from '../../../packages/harness/test/agent/gateway.js';
 import { prose, steps, transcript } from '../../../packages/harness/test/agent/scripts.js';
-import type { AppDb } from '../src/app/app-db.js';
 import { TaskQueue, type TaskAgent } from '../src/app/task-queue.js';
 import { TaskStore, asTaskRecord, reviewOf, taskKey, type TaskRecord } from '../src/app/task-store.js';
+import { memoryDb } from './support/session.js';
 
 const PROJECT = 'p_TASKPROJ01';
 const step: PlanStep = { tool: 'scene.draft', params: { doc: 'Scene', instruction: 'Open.', mode: 'draft' }, expect: 'A draft' };
 const choices = () => ({ include: [{ kind: 'codex' as const, id: 'c_KEEPER0001' }], exclude: [{ kind: 'doc' as const, id: 'n_PRIVATE001' }] });
 
 function setup() {
-  const rows = new Map<string, unknown>();
-  const db: AppDb = {
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) { return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-    async delete(key) { rows.delete(key); },
-    close() {},
-  };
+  const db = memoryDb();
   const seen: (ContextOverrides | undefined)[] = [];
   const agent: TaskAgent = { stageOnly: async (_steps, options) => {
     seen.push(structuredClone(options?.contextOverrides));

@@ -1,12 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { i18n } from '@lingui/core';
 import { emptyTaskList, headerRefOf, phraseFor, TASK_PHRASES, type PlanCardView, type PlanStepView, type StatusCard, type TaskList } from '@caotang/harness';
 import { delegationViewOf, draftCheckOf, formatElapsed, MODE_HINTS, newTurnView, phaseLabel, proposedByWords, reduceTurn, spendLine } from '../src/app/agent-model.js';
 import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
 import { renderRef, WRITER_VALUE_KEYS } from '../src/i18n/render-ref.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(activateEnglish);
-afterEach(activateEnglish);
+setupEnglish({ after: true });
 
 function step(index = 0): PlanStepView {
   return { index, origin: index, tool: 'scene.draft', expect: 'Keep this instruction.', risk: 'write-confirm', params: { doc: 'الفصل' }, status: 'ready', badges: [], stale: false, cut: false };

@@ -5,9 +5,10 @@ import { groupUsage } from '../src/app/usage-model.js';
 import { usageCsv } from '../src/app/usage-export.js';
 import { activityMarkdown } from '../src/app/activity-model.js';
 import { newTurnView } from '../src/app/agent-model.js';
-import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { activateCatalogue } from '../src/i18n/runtime.js';
 import type { TurnReport } from '@caotang/harness';
 import { formatUsd } from '../src/app/plan-preview.js';
+import { setupEnglish } from './support/i18n.js';
 
 const row: DayUsageRow = {
   ...sumUsage([]), version: 1, date: '2026-11-10', profileId: 'profile', model: 'model', role: 'chat',
@@ -15,8 +16,9 @@ const row: DayUsageRow = {
 };
 
 describe('the usage readers', () => {
+  setupEnglish({ after: true });
+
   it('formats USD with the interface locale while keeping four/two decimal places and the small-cost floor', () => {
-    activateEnglish();
     expect(formatUsd(0.067, 'en-US')).toBe('$0.0670');
     expect(formatUsd(1.5, 'en-US')).toBe('$1.50');
     expect(formatUsd(0.00001, 'en-US')).toBe('under $0.0001');
@@ -26,14 +28,9 @@ describe('the usage readers', () => {
   });
   it('translates the small-cost floor without pinning the USD amount to English punctuation', async () => {
     await activateCatalogue('de');
-    try {
-      expect(formatUsd(0.00001, 'de-DE')).toBe('unter 0,0001\u00a0$');
-    } finally {
-      activateEnglish();
-    }
+    expect(formatUsd(0.00001, 'de-DE')).toBe('unter 0,0001\u00a0$');
   });
   it('keeps recorded cost and incomplete/estimated coverage in the Activity Markdown export', () => {
-    activateEnglish();
     const report: TurnReport = {
       turnId: 'turn', status: 'replied', summary: 'Done.', steps: [], cards: [], trace: [], dropped: [], modelCalls: 1, mode: 'ask',
       tokens: { promptTokens: 100, completionTokens: 20, requests: 2 }, costUsd: 0.125,
@@ -47,30 +44,26 @@ describe('the usage readers', () => {
   });
   it('renders a stored activity summary ref in the interface language in the Markdown export (#951)', async () => {
     await activateCatalogue('de');
-    try {
-      const markdown = activityMarkdown({
-        title: 'Usage',
-        entries: [{
-          at: 0,
-          command: 'binder.importTree',
-          issuedBy: 'user',
-          source: 'native',
-          affected: [],
-          summary: 'imported 3 documents, 2 folders',
-          summaryRef: {
-            id: 'store.binder.importSummary',
-            message: 'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}',
-            values: { documents: 3, folders: 2 },
-          },
-        }],
-        turns: [],
-        now: 0,
-      });
-      expect(markdown).toContain('3 Dokumente, 2 Ordner importiert');
-      expect(markdown).not.toContain('imported 3 documents, 2 folders');
-    } finally {
-      activateEnglish();
-    }
+    const markdown = activityMarkdown({
+      title: 'Usage',
+      entries: [{
+        at: 0,
+        command: 'binder.importTree',
+        issuedBy: 'user',
+        source: 'native',
+        affected: [],
+        summary: 'imported 3 documents, 2 folders',
+        summaryRef: {
+          id: 'store.binder.importSummary',
+          message: 'imported {documents, plural, one {# document} other {# documents}}, {folders, plural, one {# folder} other {# folders}}',
+          values: { documents: 3, folders: 2 },
+        },
+      }],
+      turns: [],
+      now: 0,
+    });
+    expect(markdown).toContain('3 Dokumente, 2 Ordner importiert');
+    expect(markdown).not.toContain('imported 3 documents, 2 folders');
   });
   it('keeps the old whole-turn Chat-profile price path out of the display readers', () => {
     for (const file of ['../src/app/agent.ts', '../src/app/agent-model.ts', '../src/app/plan-preview.ts', '../src/components/AgentPanel.tsx']) {
@@ -102,13 +95,11 @@ describe('the usage readers', () => {
     expect(csv).not.toContain('$');
   });
 
-  for (const prefix of ['=', '+', '-', '@', '\t', '\r']) {
-    it(`guards spreadsheet formulas in names and model ids beginning with ${JSON.stringify(prefix)}`, () => {
-      const csv = usageCsv([{ ...row, model: `${prefix}MODEL` }], new Map([['profile', `${prefix}PROFILE`]]));
-      expect(csv).toContain(`'${prefix}MODEL`);
-      expect(csv).toContain(`'${prefix}PROFILE`);
-    });
-  }
+  it.each(['=', '+', '-', '@', '\t', '\r'])('guards spreadsheet formulas in names and model ids beginning with %j', (prefix) => {
+    const csv = usageCsv([{ ...row, model: `${prefix}MODEL` }], new Map([['profile', `${prefix}PROFILE`]]));
+    expect(csv).toContain(`'${prefix}MODEL`);
+    expect(csv).toContain(`'${prefix}PROFILE`);
+  });
 
   it('quotes commas, quotes and line breaks in supplied names', () => {
     const csv = usageCsv([row], new Map([['profile', 'Name, "quoted"\ncontinued']]));
