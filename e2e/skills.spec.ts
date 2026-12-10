@@ -2,10 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeRequest } from './endpoint.js';
 import { createProject, waitForSaved, loose } from './support.js';
+import { storedZip } from './zip-entries.js';
 
 /**
  * Skills (extensibility.md §10): a project's reusable writing instructions for the agent. A folder is imported, read in full and approved
@@ -35,17 +37,24 @@ async function openSkills(page: Page) {
   return panel;
 }
 
-/** The agent drawer, open, with the Intent box ready. */
-async function agentReady(page: Page): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  if (!(await field.isVisible())) await page.getByRole('button', { name: 'Agent', exact: true }).click();
-  await expect(field).toBeEnabled();
+/** Opens the agent drawer if it is closed and sends `intent`. */
+async function sendIntent(page: Page, intent: string): Promise<void> {
+  await agent(page).open();
+  await agent(page).send(intent);
 }
 
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  await agentReady(page);
-  await page.getByRole('combobox', { name: 'Intent' }).fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+/** Imports the skill folder at `folder` into the open Skills panel and approves it; `onRead` runs while it is shown for reading. */
+async function importAndApprove(panel: Locator, folder: string, onRead?: () => Promise<void>): Promise<void> {
+  await panel.locator('input[aria-label="Skill folder"]').setInputFiles(folder);
+  await panel.getByRole('button', { name: /Read and approve/ }).click();
+  await onRead?.();
+  await panel.getByRole('button', { name: 'Approve this skill' }).click();
+  await panel.getByRole('button', { name: 'Done' }).click();
+}
+
+/** Every request's user text and tool result, joined. */
+function exchanged(seen: readonly FakeRequest[]): string {
+  return seen.map((request) => `${request.user}\n${request.tool}`).join('\n');
 }
 
 /** Every request the fake endpoint has been sent, in order. */
@@ -86,7 +95,7 @@ test('a skill is imported, read, approved and listed, and the agent is told of i
     await waitForSaved(page);
 
     // Not approved: the agent panel says so, and a model that asks for the skill is refused and sent none of it.
-    await agentReady(page);
+    await agent(page).open();
     await expect(page.getByTestId('agent-skills-note')).toContainText('1 skill is waiting');
     await sendIntent(page, 'Use my house style.');
     await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
@@ -119,7 +128,7 @@ test('a skill is imported, read, approved and listed, and the agent is told of i
     expect(after[0]?.system).not.toContain('close-third');
     // The endpoint sees wire-safe tool names (#486): skill.load goes out as skill__load.
     expect(after[0]?.tools).toContain('skill__load');
-    expect(after.slice(1).map((request) => `${request.user}\n${request.tool}`).join('\n')).toContain(STYLE);
+    expect(exchanged(after.slice(1))).toContain(STYLE);
     await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
 
     // A change to any file of the skill is read and approved again, and the agent is told of none until then.
@@ -157,15 +166,11 @@ test('a loaded skill reads its reference files and refuses a tool outside its al
     await useFakeEndpoint(page);
     await createProject(page, 'Bounded Skill');
     const panel = await openSkills(page);
-    await panel.locator('input[aria-label="Skill folder"]').setInputFiles(folder);
-    await panel.getByRole('button', { name: /Read and approve/ }).click();
-    await expect(panel.getByRole('note').filter({ hasText: 'limits the turn to these tools' })).toBeVisible();
-    await panel.getByRole('button', { name: 'Approve this skill' }).click();
-    await panel.getByRole('button', { name: 'Done' }).click();
+    await importAndApprove(panel, folder, () => expect(panel.getByRole('note').filter({ hasText: 'limits the turn to these tools' })).toBeVisible());
     await sendIntent(page, 'Load my style and read its reference, then try the overview.');
     await expect.poll(() => endpoint.seen.length).toBeGreaterThanOrEqual(2);
-    await expect.poll(() => endpoint.seen.map((request) => `${request.user}\n${request.tool}`).join('\n')).toContain('Never leave the room.');
-    const results = endpoint.seen.map((request) => `${request.user}\n${request.tool}`).join('\n');
+    await expect.poll(() => exchanged(endpoint.seen)).toContain('Never leave the room.');
+    const results = exchanged(endpoint.seen);
     expect(results).toContain('"allowedTools"');
     expect(results).toContain('limits this turn to: skill.read, doc.read');
     expect(endpoint.seen[0]?.tools).not.toContain('skill__read');
@@ -187,11 +192,7 @@ test('reloading after skill reads retains their instructions and reference in th
     await fakeEndpoint(page, endpoint.reply);
     await useFakeEndpoint(page);
     await createProject(page, 'Skill exchange resume');
-    const panel = await openSkills(page);
-    await panel.locator('input[aria-label="Skill folder"]').setInputFiles(folder);
-    await panel.getByRole('button', { name: /Read and approve/ }).click();
-    await panel.getByRole('button', { name: 'Approve this skill' }).click();
-    await panel.getByRole('button', { name: 'Done' }).click();
+    await importAndApprove(await openSkills(page), folder);
     await waitForSaved(page);
     let hold = true;
     let heldRequest = false;
@@ -244,18 +245,14 @@ test('a large plan with a pending skill load stays out of the background and dra
       await page.getByRole('textbox', { name: 'Document text' }).fill(`${title} has some text.`);
       await waitForSaved(page);
     }
-    const panel = await openSkills(page);
-    await panel.locator('input[aria-label="Skill folder"]').setInputFiles(folder);
-    await panel.getByRole('button', { name: /Read and approve/ }).click();
-    await panel.getByRole('button', { name: 'Approve this skill' }).click();
-    await panel.getByRole('button', { name: 'Done' }).click();
+    await importAndApprove(await openSkills(page), folder);
     await sendIntent(page, 'Load my house style and fill all five synopses.');
     await expect.poll(() => endpoint.seen.length).toBeGreaterThanOrEqual(2);
     await expect(page.getByRole('combobox', { name: 'Intent' })).toBeEnabled();
     await expect(page.getByTestId('plan-offer')).toHaveCount(0);
     await expect(page.getByTestId('plan-card')).toHaveCount(0);
     expect(endpoint.seen).toHaveLength(2);
-    expect(endpoint.seen.map((request) => `${request.user}\n${request.tool}`).join('\n')).toContain('skill.load and skill.read must finish');
+    expect(exchanged(endpoint.seen)).toContain('skill.load and skill.read must finish');
   } finally {
     rmSync(join(folder, '..'), { recursive: true, force: true });
   }
@@ -318,55 +315,6 @@ test('a folder that is not a usable skill is named with what to change, and a sk
     rmSync(root, { recursive: true, force: true });
   }
 });
-
-/** A zip whose entries are stored, not compressed: enough to hand the app a bundle without a zip tool. */
-function storedZip(entries: Record<string, string>): Buffer {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc32 = (data: Buffer): number => {
-    let c = 0xffffffff;
-    for (const byte of data) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(entries)) {
-    const data = Buffer.from(text);
-    const path = Buffer.from(name);
-    const crc = crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(path.length, 26);
-    locals.push(local, path, data);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(path.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, path);
-    offset += 30 + path.length + data.length;
-  }
-  const directory = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(entries).length, 8);
-  end.writeUInt16LE(Object.keys(entries).length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
 
 test('a zip with a skill in it is imported, and a zip with a path that leaves its folder is refused whole', async ({ page }) => {
   await createProject(page, 'Zip Skills');
