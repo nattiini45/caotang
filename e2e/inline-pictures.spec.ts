@@ -1,20 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clearBrowserPictures, RED } from './pictures-support.js';
-import { bodyOf, binderTitle, createProject, idOf, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, idOf, projectWithScene, reopenProject, waitForSaved } from './support.js';
 
 /**
  * Pictures inside a scene (pictures.md §2.2, editor-engine §3.4): the toolbar and the slash menu bring a file into the project and
  * write `![alt](../assets/…)` into the text, the picture shows from the project's own store, one undo takes an inserted picture
  * back, and a picture whose file is gone says so instead of failing.
  */
-
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-}
 
 /** ProseMirror keeps empty img.ProseMirror-separator hacks beside an inline picture; they are not pictures. */
 const PICTURE_IMG = 'img:not(.ProseMirror-separator)';
@@ -39,6 +32,14 @@ async function stubNativePictureChooser(page: Page): Promise<void> {
   });
 }
 
+/** The slash menu, open with Insert picture chosen. */
+async function slashMenu(page: Page): Promise<Locator> {
+  const menu = page.getByRole('listbox', { name: 'Insert' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('option', { name: /Insert picture/ })).toHaveAttribute('aria-selected', 'true');
+  return menu;
+}
+
 async function answerSlashChooser(page: Page, files: readonly (typeof RED)[]): Promise<void> {
   await page.keyboard.press('Enter');
   const input = page.locator('input[data-caotang-picture-input]');
@@ -51,8 +52,7 @@ test('Insert picture stores the file, writes it into the scene as Markdown, and 
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
 
-  await createProject(page, 'Pictured Book');
-  await chapterWithScene(page, 'Pictured');
+  await projectWithScene(page, 'Pictured Book', 'Pictured');
   const docId = await idOf(page, 'Pictured');
   const surface = surfaceOf(page);
   await surface.click();
@@ -65,8 +65,7 @@ test('Insert picture stores the file, writes it into the scene as Markdown, and 
   await waitForSaved(page);
   expect(await bodyOf(page, docId)).toMatch(/^!\[red\]\(\.\.\/assets\/a_[A-Za-z0-9]+\.png\)\n$/);
 
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Pictured Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Pictured Book');
   await binderTitle(page, 'Pictured').click();
   await expect(surfaceOf(page).locator(PICTURE_IMG)).toBeVisible();
   await expect.poll(() => surfaceOf(page).locator(PICTURE_IMG).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -76,15 +75,11 @@ test('Insert picture stores the file, writes it into the scene as Markdown, and 
 
 test('typing a slash opens the menu, the keyboard chooses, and a cancelled chooser leaves what was typed', async ({ page }) => {
   await stubNativePictureChooser(page);
-  await createProject(page, 'Slash Book');
-  await chapterWithScene(page, 'Slashed');
+  await projectWithScene(page, 'Slash Book', 'Slashed');
   const surface = surfaceOf(page);
   await surface.click();
   await page.keyboard.type('Intro /pic');
-
-  const menu = page.getByRole('listbox', { name: 'Insert' });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('option', { name: /Insert picture/ })).toHaveAttribute('aria-selected', 'true');
+  const menu = await slashMenu(page);
 
   // Escape dismisses it and the text stays.
   await page.keyboard.press('Escape');
@@ -93,8 +88,7 @@ test('typing a slash opens the menu, the keyboard chooses, and a cancelled choos
 
   // A new slash opens it again; Enter chooses; a chooser answered with nothing changes nothing.
   await page.keyboard.type(' /pic');
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('option', { name: /Insert picture/ })).toHaveAttribute('aria-selected', 'true');
+  await slashMenu(page);
   await answerSlashChooser(page, []);
   await expect(menu).toHaveCount(0);
   await expect(surface.locator(PICTURE_IMG)).toHaveCount(0);
@@ -103,15 +97,12 @@ test('typing a slash opens the menu, the keyboard chooses, and a cancelled choos
 
 test('a picture chosen from the slash menu replaces the slash, and one undo takes it back', async ({ page }) => {
   await stubNativePictureChooser(page);
-  await createProject(page, 'Undo Book');
-  await chapterWithScene(page, 'Undone');
+  await projectWithScene(page, 'Undo Book', 'Undone');
   const docId = await idOf(page, 'Undone');
   const surface = surfaceOf(page);
   await surface.click();
   await page.keyboard.type('Intro /pic');
-  const menu = page.getByRole('listbox', { name: 'Insert' });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('option', { name: /Insert picture/ })).toHaveAttribute('aria-selected', 'true');
+  await slashMenu(page);
 
   await answerSlashChooser(page, [RED]);
   await expect(surface.locator(PICTURE_IMG)).toBeVisible();
@@ -128,8 +119,7 @@ test('a picture chosen from the slash menu replaces the slash, and one undo take
 });
 
 test('a picture whose file is gone from the project says so, and its Markdown is kept', async ({ page }) => {
-  await createProject(page, 'Gone Book');
-  await chapterWithScene(page, 'Gone');
+  await projectWithScene(page, 'Gone Book', 'Gone');
   const docId = await idOf(page, 'Gone');
   await surfaceOf(page).click();
   await answerChooser(page, () => page.getByRole('button', { name: 'Insert picture' }).click(), [RED]);
