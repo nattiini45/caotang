@@ -6,6 +6,8 @@
  * anything with a round shape takes an `aspect` (live width over live height) and returns its circles as `rx`/`ry`.
  */
 
+import { clamp } from '@caotang/ids';
+
 import { drawnKind, type Balloon, type BalloonKind, type Panel, type PageSize, type Point, type ReadingDirection, type Rect } from './model.js';
 
 const MM_PER_INCH = 25.4;
@@ -193,8 +195,6 @@ export interface SnapOptions {
   /** Smallest size a resize may produce. Default 0.02. */
   minSize?: number;
 }
-
-const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 
 const at = (rect: Rect, i: number): number => rect[i] ?? 0;
 

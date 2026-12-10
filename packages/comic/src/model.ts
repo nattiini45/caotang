@@ -9,6 +9,8 @@
  * write boundary (`validateComicPage`) refuses it, unless the value is the one already stored.
  */
 
+export { isRecord } from '@caotang/ids';
+
 /** A closed string list that still admits a value an unknown build wrote. */
 export type Open<T extends string> = T | (string & Record<never, never>);
 
@@ -111,13 +113,8 @@ export function isOneOf<T extends string>(list: readonly T[], value: unknown): v
 
 export const isBalloonKind = (value: unknown): value is BalloonKind => isOneOf(BALLOON_KINDS, value);
 export const isPageSize = (value: unknown): value is PageSize => isOneOf(PAGE_SIZES, value);
-export const isReadingDirection = (value: unknown): value is ReadingDirection => isOneOf(READING_DIRECTIONS, value);
 
 /** What a renderer draws for a balloon kind it does not know. */
 export function drawnKind(kind: string): BalloonKind {
   return isBalloonKind(kind) ? kind : 'speech';
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -6,7 +6,8 @@
  * depend on the store. If that rule changes, change this one with it.
  */
 
-const UNSPACED =
+/** A character of a script written without spaces between words; lettering may break a line beside one. */
+export const UNSPACED =
   /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 
 let segmenterCache: Intl.Segmenter | undefined | null = null;

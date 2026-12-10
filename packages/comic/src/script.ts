@@ -15,7 +15,7 @@
  *   that maps to nothing, and a second kind modifier, stay in the balloon text as written.
  */
 
-import { BALLOON_KINDS, type BalloonKind, type ComicPage } from './model.js';
+import { drawnKind, type BalloonKind, type ComicPage } from './model.js';
 import { msg, type MessageRef } from './message.js';
 
 /** The modifier words and what each sets. Matching is case-insensitive. */
@@ -427,7 +427,7 @@ export function scriptFromPages(
       emit(`PANEL ${panelIndex + 1}`);
       if (panel.balloons.length > 0) emit('');
       for (const balloon of panel.balloons) {
-        const kind = (BALLOON_KINDS as readonly string[]).includes(balloon.kind) ? (balloon.kind as BalloonKind) : 'speech';
+        const kind = drawnKind(balloon.kind);
         lettering += 1;
         let name: string;
         if (kind === 'caption') name = 'CAPTION';

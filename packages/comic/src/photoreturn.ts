@@ -13,6 +13,8 @@
  * adjusts it, and the stored crop is what the writer left.
  */
 
+import { clamp } from '@caotang/ids';
+
 import { pageGeometry } from './layout.js';
 import type { Rect } from './model.js';
 
@@ -80,9 +82,8 @@ const MIN_CROP = 0.02;
 
 /** Clamps a rect into 0..1 of its own space, keeping a minimum size, so a stored crop always validates. */
 export function clampUnitRect(rect: readonly number[]): Rect {
-  const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
-  const x = clamp01(rect[0] ?? 0);
-  const y = clamp01(rect[1] ?? 0);
+  const x = clamp(rect[0] ?? 0, 0, 1);
+  const y = clamp(rect[1] ?? 0, 0, 1);
   const w = Math.min(Math.max(rect[2] ?? 0, MIN_CROP), 1 - x);
   const h = Math.min(Math.max(rect[3] ?? 0, MIN_CROP), 1 - y);
   return [x, y, Math.max(w, MIN_CROP), Math.max(h, MIN_CROP)];
