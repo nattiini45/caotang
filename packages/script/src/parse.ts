@@ -29,13 +29,18 @@ import { roundSeconds, scriptTotals, segmentTiming } from './totals.js';
 /** True for a space or a tab. */
 const isBlank = (ch: string | undefined): boolean => ch === ' ' || ch === '\t';
 
-/** The text without the spaces and tabs at either end. Loops rather than regular expressions, so no input can make them slow. */
+/** The text without the spaces and tabs at its end. Loops rather than regular expressions, so no input can make these slow. */
+export function trimSpacesEnd(text: string): string {
+  let end = text.length;
+  while (end > 0 && isBlank(text[end - 1])) end -= 1;
+  return text.slice(0, end);
+}
+
+/** The text without the spaces and tabs at either end. */
 function trimSpaces(text: string): string {
   let start = 0;
-  let end = text.length;
-  while (start < end && isBlank(text[start])) start += 1;
-  while (end > start && isBlank(text[end - 1])) end -= 1;
-  return text.slice(start, end);
+  while (start < text.length && isBlank(text[start])) start += 1;
+  return trimSpacesEnd(text.slice(start));
 }
 
 /** True for any whitespace character, the set `\s` matches. */
@@ -277,6 +282,33 @@ function isBed(text: string, modifiers: readonly string[]): boolean {
   return modifiers.some((m) => caseFold(m) === 'under') || /(?:^|[^\p{L}\p{N}])under[.!]?$/iu.test(text);
 }
 
+/**
+ * Who speaks a line: the show's default speaker for narration, else the codex character the label resolves to, else
+ * the label as typed, with a notice when the codex knows no one or more than one by that name.
+ */
+function speakerOf(entry: ClassifiedLine, options: ParseOptions, notices: ScriptNotice[]): string | undefined {
+  if (entry.role === 'narration') return options.show?.defaultSpeaker;
+  const label = entry.label ?? '';
+  if (options.codex === undefined) return label;
+  const resolution = resolveScriptSpeaker(options.codex, label);
+  if (resolution.kind === 'resolved') return resolution.entry.id;
+  if (resolution.kind === 'unknown') {
+    notices.push({
+      kind: 'speaker-unknown',
+      line: entry.line,
+      message: `${label} is not a character in the codex, so the line is kept under the typed name; add ${label} to the codex, or add it to the show's cue vocabulary if it was meant as a cue`,
+    });
+  } else {
+    const names = resolution.entries.map((e) => e.name).join(' and ');
+    notices.push({
+      kind: 'speaker-ambiguous',
+      line: entry.line,
+      message: `${label} names more than one character in the codex (${names}), so the line is kept under the typed name; give one of them a different name or alias`,
+    });
+  }
+  return label;
+}
+
 export interface ParseOptions {
   /** The show's settings: its cue vocabulary, speech rate and default speaker. Absent = the defaults. */
   readonly show?: ShowMeta;
@@ -395,32 +427,7 @@ export function parseEpisode(body: string, options: ParseOptions = {}): ParsedEp
     const words = countBody(text).words;
     const durationSec = timing.durationSec ?? (words > 0 ? roundSeconds((words * 60) / rate) : undefined);
     if (durationSec !== undefined) segment.speechSoFar += durationSec;
-    let speaker: string | undefined;
-    if (entry.role === 'narration') {
-      speaker = show.defaultSpeaker;
-    } else {
-      const label = entry.label ?? '';
-      speaker = label;
-      if (options.codex !== undefined) {
-        const resolution = resolveScriptSpeaker(options.codex, label);
-        if (resolution.kind === 'resolved') {
-          speaker = resolution.entry.id;
-        } else if (resolution.kind === 'unknown') {
-          notices.push({
-            kind: 'speaker-unknown',
-            line: entry.line,
-            message: `${label} is not a character in the codex, so the line is kept under the typed name; add ${label} to the codex, or add it to the show's cue vocabulary if it was meant as a cue`,
-          });
-        } else {
-          const names = resolution.entries.map((e) => e.name).join(' and ');
-          notices.push({
-            kind: 'speaker-ambiguous',
-            line: entry.line,
-            message: `${label} names more than one character in the codex (${names}), so the line is kept under the typed name; give one of them a different name or alias`,
-          });
-        }
-      }
-    }
+    const speaker = speakerOf(entry, options, notices);
     segment.lines.push({
       id,
       minted,

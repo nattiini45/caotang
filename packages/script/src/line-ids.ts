@@ -11,7 +11,7 @@
 
 import { CROCKFORD_ALPHABET, CROCKFORD_ALPHABET_ESCAPED, ID_LENGTH, type RandomBytes } from '@caotang/ids';
 
-import { classifyBodyLines } from './parse.js';
+import { classifyBodyLines, trimSpacesEnd } from './parse.js';
 
 /** A minted line id: `sl_` plus ten Crockford characters. */
 export const SCRIPT_LINE_ID = new RegExp(`^sl_[${CROCKFORD_ALPHABET_ESCAPED}]{${ID_LENGTH}}$`);
@@ -53,13 +53,6 @@ function defaultRandomBytes(n: number): Uint8Array {
   }
   for (let i = 0; i < n; i += 1) out[i] = Math.floor(Math.random() * 256);
   return out;
-}
-
-/** The text without the spaces and tabs at its end. A loop, not a regular expression, so a long run of tabs costs one pass. */
-function trimSpacesEnd(text: string): string {
-  let end = text.length;
-  while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end -= 1;
-  return text.slice(0, end);
 }
 
 /** One id: `sl_` for a line, `sc_` for a cue. `byte & 31` is an unbiased draw from the 32-symbol alphabet. */

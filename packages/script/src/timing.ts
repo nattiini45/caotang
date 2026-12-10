@@ -98,6 +98,40 @@ function bracketsIn(text: string): { readonly bracket: string; readonly reading:
   return found;
 }
 
+/** Why reading stops at a bracket. */
+interface Stop {
+  readonly words: string;
+  readonly notice?: TimingNotice;
+}
+
+function misplaced(words: string, message: string): Stop {
+  return { words, notice: { kind: 'bracket-misplaced', message } };
+}
+
+/** Why reading stops at `bracket`, or undefined when it applies: words, a bad timing, or a timing this line cannot take. */
+function stopAt(bracket: string, reading: BracketReading, role: 'line' | 'cue', durationSec?: number, offsetSec?: number): Stop | undefined {
+  switch (reading.kind) {
+    case 'words':
+      return { words: `the bracket ${bracket}` };
+    case 'invalid':
+      return {
+        words: `the bracket ${bracket}, which is not a timing`,
+        notice: { kind: 'bracket-unparsed', message: `the bracket ${bracket} is not a timing (${reading.reason}), so it stays in the text` },
+      };
+    case 'offset':
+      if (role === 'line') {
+        return misplaced(`the offset ${bracket} on a speech line`, `the offset ${bracket} is on a speech line, and only a cue takes an offset, so it stays in the text`);
+      }
+      return offsetSec === undefined
+        ? undefined
+        : misplaced(`the second offset ${bracket}`, `the offset ${bracket} is a second offset on this cue, so it stays in the text`);
+    case 'duration':
+      return durationSec === undefined
+        ? undefined
+        : misplaced(`the second duration ${bracket}`, `the duration ${bracket} is a second duration on this line, so it stays in the text`);
+  }
+}
+
 /**
  * The timing brackets at the end of a line's words, read right to left (§3). `role` is `cue` for a cue, which takes one
  * offset and one duration, and `line` for a speech or narration line, which takes one duration and no offset.
@@ -148,30 +182,7 @@ export function readTiming(words: string, role: 'line' | 'cue'): TimingRead {
       break;
     }
     const reading = readBracket(inner);
-    let stop: { readonly words: string; readonly notice?: TimingNotice } | undefined;
-    if (reading.kind === 'words') {
-      stop = { words: `the bracket ${bracket}` };
-    } else if (reading.kind === 'invalid') {
-      stop = {
-        words: `the bracket ${bracket}, which is not a timing`,
-        notice: { kind: 'bracket-unparsed', message: `the bracket ${bracket} is not a timing (${reading.reason}), so it stays in the text` },
-      };
-    } else if (reading.kind === 'offset' && role === 'line') {
-      stop = {
-        words: `the offset ${bracket} on a speech line`,
-        notice: { kind: 'bracket-misplaced', message: `the offset ${bracket} is on a speech line, and only a cue takes an offset, so it stays in the text` },
-      };
-    } else if (reading.kind === 'duration' && durationSec !== undefined) {
-      stop = {
-        words: `the second duration ${bracket}`,
-        notice: { kind: 'bracket-misplaced', message: `the duration ${bracket} is a second duration on this line, so it stays in the text` },
-      };
-    } else if (reading.kind === 'offset' && offsetSec !== undefined) {
-      stop = {
-        words: `the second offset ${bracket}`,
-        notice: { kind: 'bracket-misplaced', message: `the offset ${bracket} is a second offset on this cue, so it stays in the text` },
-      };
-    }
+    const stop = stopAt(bracket, reading, role, durationSec, offsetSec);
     if (stop !== undefined) {
       const unapplied = notApplied(rest.slice(0, open), stop.words);
       // A plain bracket of words ends the reading without a notice of its own, unless it kept a timing from being applied.

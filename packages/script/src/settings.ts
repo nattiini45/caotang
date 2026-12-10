@@ -15,6 +15,7 @@ import {
   SPEECH_RATE_PRESET_NAMES,
   SPEECH_RATE_WPM_MAX,
 } from '@caotang/bus';
+import { isRecord } from '@caotang/ids';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
 /** The speech-rate presets, in words per minute (§4, SD5): narration at 150, broadcast at 170. */
@@ -68,9 +69,6 @@ export interface SettingsRead<T> {
 }
 
 type Reader = (value: unknown) => unknown;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const nonBlank: Reader = (v) => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
 const positive: Reader = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
