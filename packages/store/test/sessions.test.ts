@@ -15,7 +15,6 @@ import {
   createSessionTracker,
   deleteProject,
   isSessionRecord,
-  openRuntimeStore,
   parseSessionsLog,
   readSessions,
   serializeSessionRecord,
@@ -27,6 +26,7 @@ import {
   type RuntimeStore,
   type SessionRecord,
 } from '../src/index.js';
+import { closeOpenedStores, openTestStore } from '../src/testing.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
 import { SESSION_STORE } from '../src/runtime/store.js';
 
@@ -58,16 +58,11 @@ function record(overrides: Partial<SessionRecord> = {}): SessionRecord {
   };
 }
 
-const opened: RuntimeStore[] = [];
-
-afterEach(() => {
-  for (const store of opened.splice(0)) store.close();
-});
+afterEach(closeOpenedStores);
 
 async function freshStore(): Promise<{ factory: MemoryIndexedDb; store: RuntimeStore }> {
   const factory = new MemoryIndexedDb();
-  const store = await openRuntimeStore(factory, DB);
-  opened.push(store);
+  const store = await openTestStore(factory, DB);
   return { factory, store };
 }
 
@@ -327,8 +322,7 @@ describe('§4 — append-only, never rewritten', () => {
     // 0" and one session would overwrite the other — in a log whose entire value
     // is that it cannot be.
     const { store, factory } = await freshStore();
-    const second = await openRuntimeStore(factory, DB);
-    opened.push(second);
+    const second = await openTestStore(factory, DB);
 
     const a = trackerFor(store, new ManualClock(SESSION_START).now);
     const b = trackerFor(second, new ManualClock(SESSION_START).now);

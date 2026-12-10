@@ -22,6 +22,7 @@ import {
   type ProjectState,
 } from '../src/index.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
+import { closeOpenedStores, openTestStore } from '../src/testing.js';
 import {
   DOCUMENT_STORE,
   PROJECT_STORE,
@@ -33,7 +34,6 @@ import {
   guarded,
   isAbortEcho,
   listProjectIds,
-  openRuntimeStore,
   readProjectState,
   writeDocumentBody,
   writeProjectState,
@@ -69,26 +69,12 @@ function fixtureProject(): ProjectState {
   return state;
 }
 
+afterEach(closeOpenedStores);
+
 /** An open store over a private in-memory database, torn down after the test. */
-async function openStore(): Promise<{ factory: MemoryIndexedDb; store: RuntimeStore }> {
+async function freshStore(): Promise<{ factory: MemoryIndexedDb; store: RuntimeStore }> {
   const factory = new MemoryIndexedDb();
-  const store = await openRuntimeStore(factory, DB);
-  return { factory, store };
-}
-
-const opened: RuntimeStore[] = [];
-
-afterEach(() => {
-  for (const store of opened.splice(0)) store.close();
-});
-
-async function freshStore(): Promise<{
-  factory: MemoryIndexedDb;
-  store: RuntimeStore;
-}> {
-  const pair = await openStore();
-  opened.push(pair.store);
-  return pair;
+  return { factory, store: await openTestStore(factory, DB) };
 }
 
 describe('§4 — every mutation is one IndexedDB transaction', () => {
@@ -270,8 +256,7 @@ describe('§4 — every mutation bumps a per-document revision', () => {
     });
     store.close();
 
-    const reopened = await openRuntimeStore(factory, DB);
-    opened.push(reopened);
+    const reopened = await openTestStore(factory, DB);
     const reloaded = await readProjectState(reopened, state.manifest.project.id);
     expect(getRevision(reloaded, 'n_3W8RN2TQ6C')).toBe(2);
     expect(getBody(reloaded, 'n_3W8RN2TQ6C')).toBe('Three times.');
@@ -334,9 +319,8 @@ describe('§4/command-bus §6 — the revision guard is inside the write transac
     // interleave. The guard's own location is the next test, which is the one
     // that fails if the read moves out of the write transaction.
     const factory = new MemoryIndexedDb();
-    const first = await openRuntimeStore(factory, DB);
-    const second = await openRuntimeStore(factory, DB);
-    opened.push(first, second);
+    const first = await openTestStore(factory, DB);
+    const second = await openTestStore(factory, DB);
 
     const state = fixtureProject();
     await writeProjectState(first, state, { now: OPENED });
@@ -365,9 +349,8 @@ describe('§4/command-bus §6 — the revision guard is inside the write transac
     // Says where the guard lives: only a check inside the write transaction refuses the second of two writers that both captured
     // revision 0. Mutation-checked: a pre-read guard leaves the test above green and fails this one.
     const factory = new MemoryIndexedDb();
-    const first = await openRuntimeStore(factory, DB);
-    const second = await openRuntimeStore(factory, DB);
-    opened.push(first, second);
+    const first = await openTestStore(factory, DB);
+    const second = await openTestStore(factory, DB);
 
     const state = fixtureProject();
     await writeProjectState(first, state, { now: OPENED });

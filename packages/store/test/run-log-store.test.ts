@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { checkMachine } from '@caotang/machine/testing';
 
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
+import { closeOpenedStores, openTestStore } from '../src/testing.js';
 import {
   DOCUMENT_STORE,
   PROJECT_STORE,
@@ -14,7 +15,6 @@ import {
   SESSION_STORE,
   SNAPSHOT_STORE,
   deleteProject,
-  openRuntimeStore,
   readProjectState,
   writeProjectState,
   type RuntimeStore,
@@ -55,15 +55,11 @@ const TRANSITIONS: Record<RunStatus, readonly RunStatus[]> = {
   failed: ['failed'],
 };
 
-const opened: RuntimeStore[] = [];
-afterEach(() => {
-  for (const store of opened.splice(0)) store.close();
-});
+afterEach(closeOpenedStores);
 
 async function freshStore(): Promise<{ factory: MemoryIndexedDb; store: RuntimeStore }> {
   const factory = new MemoryIndexedDb();
-  const store = await openRuntimeStore(factory, DB);
-  opened.push(store);
+  const store = await openTestStore(factory, DB);
   return { factory, store };
 }
 
@@ -108,8 +104,7 @@ describe('the v3 upgrade', () => {
       request.onerror = () => reject(request.error);
     });
 
-    const store = await openRuntimeStore(factory, DB);
-    opened.push(store);
+    const store = await openTestStore(factory, DB);
     expect(store.db.version).toBe(6);
     for (const name of ['documents', 'goalRuns', 'projects', 'runEvents', 'runs', 'sessions', 'snapshots']) expect(store.db.objectStoreNames.contains(name)).toBe(true);
     const state = await readProjectState(store, PROJECT);
