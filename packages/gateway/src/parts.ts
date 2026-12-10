@@ -290,19 +290,14 @@ export function dataUrlOf(part: ImagePart): string {
  */
 export function imageTokens(part: ImagePart, route?: ContentRoute): number {
   const dims = imageDimensions(part.bytes, part.mime);
-  if (dims !== undefined) {
-    if (route === 'anthropic-messages') return Math.ceil((dims.width * dims.height) / 750);
-    if (route === 'openai-chat' || route === 'openai-responses') {
-      return 85 + 170 * Math.ceil(dims.width / 512) * Math.ceil(dims.height / 512);
-    }
-    // Unknown route, known pixels: the larger of the two rules, so the estimate never undercounts on either route.
-    // A small image is cheaper per pixel than a tile, so the pixel rule alone would undercount it on the OpenAI routes.
-    return Math.max(
-      Math.ceil((dims.width * dims.height) / 750),
-      85 + 170 * Math.ceil(dims.width / 512) * Math.ceil(dims.height / 512),
-    );
-  }
-  return Math.ceil(part.size / 64);
+  if (dims === undefined) return Math.ceil(part.size / 64);
+  const pixels = Math.ceil((dims.width * dims.height) / 750);
+  const tiles = 85 + 170 * Math.ceil(dims.width / 512) * Math.ceil(dims.height / 512);
+  if (route === 'anthropic-messages') return pixels;
+  if (route === 'openai-chat' || route === 'openai-responses') return tiles;
+  // Unknown route, known pixels: the larger of the two rules, so the estimate never undercounts on either route.
+  // A small image is cheaper per pixel than a tile, so the pixel rule alone would undercount it on the OpenAI routes.
+  return Math.max(pixels, tiles);
 }
 
 /** One content's estimated tokens on a route: text parts as text, images by {@link imageTokens}. */

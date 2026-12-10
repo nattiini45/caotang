@@ -11,6 +11,7 @@
  */
 
 import type { ModelInfo } from '../types.js';
+import { recordOf } from './common.js';
 
 /** Extra listing field names for a route's own provider: the context window, then the output cap. */
 export interface ListingFields {
@@ -19,16 +20,14 @@ export interface ListingFields {
 }
 
 export function parseModels(json: unknown, extra: ListingFields = {}): ModelInfo[] | undefined {
-  if (typeof json !== 'object' || json === null) return undefined;
-  const envelope = json as Record<string, unknown>;
-  const list = envelope.data ?? envelope.models;
+  const envelope = recordOf(json);
+  const list = envelope?.data ?? envelope?.models;
   if (!Array.isArray(list)) return undefined;
 
   const models: ModelInfo[] = [];
   for (const item of list) {
-    if (typeof item !== 'object' || item === null) continue;
-    const record = item as Record<string, unknown>;
-    if (typeof record.id !== 'string' || record.id === '') continue;
+    const record = recordOf(item);
+    if (typeof record?.id !== 'string' || record.id === '') continue;
     const window = [
       record.context_length, record.context_window, record.max_context_length, record.max_model_len,
       ...(extra.window ?? []).map((name) => record[name]),
@@ -54,8 +53,8 @@ export function parseModels(json: unknown, extra: ListingFields = {}): ModelInfo
 
 /** OpenRouter's `architecture.output_modalities` (or `modality: "text->text"`): whether the model's output includes text. Absent when the listing does not say. */
 function writesText(value: unknown): boolean | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const record = value as Record<string, unknown>;
+  const record = recordOf(value);
+  if (record === undefined) return undefined;
   const outputs = record.output_modalities;
   if (Array.isArray(outputs) && outputs.every((item) => typeof item === 'string')) return outputs.includes('text');
   if (typeof record.modality === 'string' && record.modality.includes('->')) return (record.modality.split('->')[1] ?? '').includes('text');
@@ -77,8 +76,7 @@ function positive(value: unknown): value is number {
 
 /** OpenRouter's `top_provider.max_completion_tokens`: the same output cap, under the provider's own envelope. */
 function topProviderCap(value: unknown): number | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const cap = (value as Record<string, unknown>).max_completion_tokens;
+  const cap = recordOf(value)?.max_completion_tokens;
   return positive(cap) ? cap : undefined;
 }
 
@@ -87,10 +85,9 @@ function topProviderCap(value: unknown): number | undefined {
  * completion. Returned per 1,000 tokens, the unit a profile's price is in. Both are needed, or there is no price.
  */
 function priceOf(value: unknown): { prompt: number; completion: number } | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const record = value as Record<string, unknown>;
-  const prompt = perToken(record.prompt);
-  const completion = perToken(record.completion);
+  const record = recordOf(value);
+  const prompt = perToken(record?.prompt);
+  const completion = perToken(record?.completion);
   if (prompt === undefined || completion === undefined) return undefined;
   return { prompt: prompt * 1_000, completion: completion * 1_000 };
 }

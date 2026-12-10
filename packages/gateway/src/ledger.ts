@@ -105,21 +105,17 @@ export class UsageLedger {
       ...(costUsd === undefined ? {} : { costUsd }),
     };
     const dayKey = JSON.stringify([date, by.profileId, by.model, role]);
-    const day: DayUsageRow = this.days.get(dayKey) ?? { version: USAGE_LEDGER_VERSION, date, profileId: by.profileId, model: by.model, role, ...ZERO };
-    add(day, totals);
-    this.days.set(dayKey, day);
+    mergeInto(this.days, dayKey, { version: USAGE_LEDGER_VERSION, date, profileId: by.profileId, model: by.model, role, ...totals });
 
     if (by.turnId !== undefined) {
       const turnKey = JSON.stringify([by.turnId, by.sessionId, by.agentPath, by.profileId, by.model, role, by.step]);
-      const turn: TurnUsageRow = this.turns.get(turnKey) ?? {
+      mergeInto(this.turns, turnKey, {
         version: USAGE_LEDGER_VERSION, turnId: by.turnId,
         ...(by.sessionId === undefined ? {} : { sessionId: by.sessionId }),
         ...(by.agentPath === undefined ? {} : { agentPath: by.agentPath }),
         ...(by.step === undefined ? {} : { step: by.step }),
-        profileId: by.profileId, model: by.model, role, ...ZERO,
-      };
-      add(turn, totals);
-      this.turns.set(turnKey, turn);
+        profileId: by.profileId, model: by.model, role, ...totals,
+      });
     }
     this.change += 1;
     for (const listener of this.listeners) listener();
@@ -160,27 +156,27 @@ export class UsageLedger {
     const snapshot = readSnapshot(input);
     this.days.clear();
     this.turns.clear();
-    for (const row of snapshot.days) {
-      const key = JSON.stringify([row.date, row.profileId, row.model, row.role]);
-      const prior = this.days.get(key);
-      if (prior === undefined) this.days.set(key, row);
-      else add(prior, row);
-    }
+    for (const row of snapshot.days) mergeInto(this.days, JSON.stringify([row.date, row.profileId, row.model, row.role]), row);
     for (const row of snapshot.turns) {
-      const key = JSON.stringify([row.turnId, row.sessionId, row.agentPath, row.profileId, row.model, row.role]);
-      const prior = this.turns.get(key);
-      if (prior === undefined) this.turns.set(key, row);
-      else add(prior, row);
+      mergeInto(this.turns, JSON.stringify([row.turnId, row.sessionId, row.agentPath, row.profileId, row.model, row.role]), row);
     }
     this.change += 1;
     for (const listener of this.listeners) listener();
   }
 }
 
+/** The counted fields of a row: every total but the cost, which is summed only where one is known. */
+const COUNTS = Object.keys(ZERO) as Exclude<keyof UsageTotals, 'costUsd'>[];
+
+/** Keeps `row` under `key`, or adds it into the row already there. */
+function mergeInto<R extends UsageTotals>(rows: Map<string, R>, key: string, row: R): void {
+  const prior = rows.get(key);
+  if (prior === undefined) rows.set(key, row);
+  else add(prior, row);
+}
+
 function add(target: UsageTotals, row: UsageTotals): void {
-  for (const key of ['promptTokens', 'completionTokens', 'requests', 'cachedPromptTokens', 'cacheWritePromptTokens', 'reasoningTokens', 'estimatedRequests', 'unpricedRequests', 'providerCostRequests'] as const) {
-    target[key] += row[key];
-  }
+  for (const key of COUNTS) target[key] += row[key];
   if (row.costUsd !== undefined) target.costUsd = (target.costUsd ?? 0) + row.costUsd;
 }
 
@@ -203,7 +199,7 @@ function readSnapshot(input: unknown): UsageSnapshot {
       for (const key of ['promptTokens', 'completionTokens', 'requests']) {
         if (typeof row[key] !== 'number') throw new Error('Missing usage ledger count.');
       }
-      for (const key of Object.keys(ZERO) as (keyof typeof ZERO)[]) {
+      for (const key of COUNTS) {
         const count = row[key] ?? (key === 'unpricedRequests' && row['costUsd'] === undefined ? row['requests'] : 0);
         if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) throw new Error('Invalid usage ledger count.');
         totals[key] = count;

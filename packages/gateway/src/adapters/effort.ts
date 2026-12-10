@@ -168,6 +168,33 @@ export function effortWireValue(level: ThinkingLevel, caps: ModelCaps, style: st
   }
 }
 
+type EffortWriter = (body: Record<string, unknown>, level: ThinkingLevel, caps: ModelCaps, budget: number | undefined) => void;
+
+/** How each style writes a level onto a body. 'anthropic' has none: the Messages adapter maps its own pair. */
+const WRITERS: Readonly<Record<string, EffortWriter>> = {
+  reasoning_effort: (body, level, caps) => {
+    body.reasoning_effort = wireLevel(level, caps);
+  },
+  'reasoning.effort': (body, level, caps) => {
+    body.reasoning = { effort: wireLevel(level, caps) };
+  },
+  // 'enabled' unless the row names its own on-value (MiniMax M3: `{ high: 'adaptive' }`).
+  'thinking.type': (body, level, caps) => {
+    body.thinking = { type: effortWireValue(level, caps, 'thinking.type') };
+  },
+  'thinking.type+effort': (body, level, caps) => {
+    body.thinking = { type: level !== 'off' ? 'enabled' : 'disabled' };
+    if (level !== 'off') body.reasoning_effort = wireLevel(level, caps);
+  },
+  'enable_thinking+budget': (body, level, _caps, budget) => {
+    body.enable_thinking = level !== 'off';
+    if (level !== 'off') body.thinking_budget = budget ?? BUDGETS[level];
+  },
+  'reasoning.enabled': (body, level) => {
+    body.reasoning = { enabled: level !== 'off' };
+  },
+};
+
 /**
  * Writes the effort fields for `level` onto `body`, in the shape `style` documents.
  * Mutates `body`; a no-op when the level is not offered or the style is 'anthropic'
@@ -181,37 +208,11 @@ export function applyEffort(
   caps: ModelCaps,
   budget?: number,
 ): void {
-  if (level === undefined || style === undefined || style === 'anthropic') return;
+  if (level === undefined || style === undefined || !Object.hasOwn(WRITERS, style)) return;
   const levels = caps.effortLevels;
   if (levels === undefined || levels.length === 0 || !levels.includes(level)) return;
   // A deny naming a field this style writes takes the whole control off: nothing of it is sent.
   const fields = EFFORT_FIELDS[style];
   if (fields !== undefined && fields.some((field) => caps.denylist?.includes(field) === true)) return;
-  const on = level !== 'off';
-
-  switch (style) {
-    case 'reasoning_effort':
-      body.reasoning_effort = wireLevel(level, caps);
-      break;
-    case 'reasoning.effort':
-      body.reasoning = { effort: wireLevel(level, caps) };
-      break;
-    case 'thinking.type':
-      // 'enabled' unless the row names its own on-value (MiniMax M3: `{ high: 'adaptive' }`).
-      body.thinking = { type: effortWireValue(level, caps, style) };
-      break;
-    case 'thinking.type+effort':
-      body.thinking = { type: on ? 'enabled' : 'disabled' };
-      if (on) body.reasoning_effort = wireLevel(level, caps);
-      break;
-    case 'enable_thinking+budget':
-      body.enable_thinking = on;
-      if (on) body.thinking_budget = budget ?? BUDGETS[level];
-      break;
-    case 'reasoning.enabled':
-      body.reasoning = { enabled: on };
-      break;
-    default:
-      break;
-  }
+  WRITERS[style]?.(body, level, caps, budget);
 }

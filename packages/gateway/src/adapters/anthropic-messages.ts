@@ -23,10 +23,12 @@
  * carries the same lifetime, since a mix must run longest first. Without caching the body is what it always was.
  */
 
+import { tokensForChars } from '@caotang/codex';
+
 import type { SseEvent } from '../sse.js';
 import { assertValidMessage, base64Of, textOf } from '../parts.js';
 import type { ChatMessage, ModelInfo, ReasoningBlock, ToolCall, Usage } from '../types.js';
-import { boundaryIndex, partsOf, tokensOf, type CacheSettings } from './cache.js';
+import { boundaryIndex, partsOf, type CacheSettings } from './cache.js';
 import { eventRecord, finishReader, isAmount, ownValue, presetHeaders, recordOf, schemaHint, strictOf, withAuth } from './common.js';
 import { parseModels } from './models.js';
 import type { BodyInput, ProviderAdapter, StreamParser, StreamPiece } from './types.js';
@@ -130,7 +132,7 @@ function userMark(rest: readonly ChatMessage[], cache: CacheSettings | undefined
     const at = message.role === 'user' && typeof message.content === 'string' ? boundaryIndex(parts) : -1;
     if (at >= 0) {
       chars += parts.slice(0, at + 1).reduce((sum, part) => sum + part.text.length, 0);
-      return tokensOf(chars) >= cache.minTokens ? { index, mark: { at, control: controlOf(cache) } } : undefined;
+      return tokensForChars(chars) >= cache.minTokens ? { index, mark: { at, control: controlOf(cache) } } : undefined;
     }
     chars += textOf(message.content).length;
   }
@@ -357,14 +359,14 @@ export const anthropicMessagesAdapter: ProviderAdapter = {
       body.system =
         cache === undefined || system === ''
           ? system
-          : [{ type: 'text', text: system, ...(tokensOf(toolChars + systemChars) >= cache.minTokens ? { cache_control: controlOf(cache) } : {}) }];
+          : [{ type: 'text', text: system, ...(tokensForChars(toolChars + systemChars) >= cache.minTokens ? { cache_control: controlOf(cache) } : {}) }];
     }
     if (temperature !== undefined && !deny.has('temperature')) body.temperature = temperature;
     if (req.stop !== undefined && req.stop.length > 0 && !deny.has('stop')) body.stop_sequences = [...req.stop];
     if (tools !== undefined) {
       const last = tools.at(-1);
       // Tools come first in Anthropic's prefix (tools, system, messages), so the first breakpoint closes them.
-      if (cache !== undefined && last !== undefined && tokensOf(toolChars) >= cache.minTokens) last.cache_control = controlOf(cache);
+      if (cache !== undefined && last !== undefined && tokensForChars(toolChars) >= cache.minTokens) last.cache_control = controlOf(cache);
       body.tools = tools;
       body.tool_choice = { type: req.toolChoice === 'none' ? 'none' : 'auto' };
     }

@@ -88,12 +88,8 @@ export function createSseParser(): SseParser {
         field(pending.endsWith('\r') ? pending.slice(0, -1) : pending);
         pending = '';
       }
-      if (dataLines.length > 0) {
-        const data = dataLines.join('\n');
-        if (data !== '') completed.push(eventName === undefined ? { data } : { event: eventName, data });
-        dataLines = [];
-        eventName = undefined;
-      }
+      // An event still open is dispatched as a blank line would.
+      if (dataLines.length > 0) field('');
       return drain();
     },
   };

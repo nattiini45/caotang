@@ -14,10 +14,12 @@
  * `ReasoningBlock.raw` and resent verbatim.
  */
 
+import { tokensForChars } from '@caotang/codex';
+
 import type { SseEvent } from '../sse.js';
 import { assertValidMessage, dataUrlOf, imagePartsOf, textOf } from '../parts.js';
 import type { FinishReason, ReasoningBlock, ToolCall } from '../types.js';
-import { boundaryIndex, partsOf, tokensOf, type CacheSettings } from './cache.js';
+import { boundaryIndex, partsOf, type CacheSettings } from './cache.js';
 import { eventRecord, openAiUsage, ownValue, presetHeaders, recordOf, schemaHint, strictOf, withAuth } from './common.js';
 import { applyEffort } from './effort.js';
 import { parseModels } from './models.js';
@@ -48,7 +50,7 @@ function wireInput(req: BodyInput['req'], cache?: CacheSettings): { instructions
   if (explicit !== undefined && systems.length > 0) {
     const parts = systems.flatMap((m) => partsOf(m));
     prefixChars = parts.reduce((sum, part) => sum + part.text.length, 0);
-    const marked = tokensOf(prefixChars) >= explicit.minTokens;
+    const marked = tokensForChars(prefixChars) >= explicit.minTokens;
     input.push({
       role: 'developer',
       content: parts.map((part, index) => ({
@@ -95,7 +97,7 @@ function wireInput(req: BodyInput['req'], cache?: CacheSettings): { instructions
     if (explicit !== undefined && at >= 0) {
       boundaryPlaced = true;
       const chars = prefixChars + parts.slice(0, at + 1).reduce((sum, part) => sum + part.text.length, 0);
-      const marked = tokensOf(chars) >= explicit.minTokens;
+      const marked = tokensForChars(chars) >= explicit.minTokens;
       input.push({
         role: 'user',
         content: parts.map((part, index) => ({

@@ -6,8 +6,6 @@
  * {@link CacheSettings}, or nothing. An adapter with nothing sends what it sent before caching existed, byte for byte.
  */
 
-import { tokensForChars } from '@caotang/codex';
-
 import type { CachePart, CachePolicy, ChatMessage, ChatRequest, ModelCaps } from '../types.js';
 import { textOf } from '../parts.js';
 
@@ -59,11 +57,6 @@ export function partsOf(message: ChatMessage): readonly CachePart[] {
 export function boundaryIndex(parts: readonly CachePart[]): number {
   for (let index = parts.length - 1; index >= 0; index -= 1) if (parts[index]?.cacheBoundary === true) return index;
   return -1;
-}
-
-/** The token estimate of some text, by the gateway's one rule (`ceil(chars/4)`). */
-export function tokensOf(chars: number): number {
-  return tokensForChars(chars);
 }
 
 /**
