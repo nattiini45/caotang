@@ -3,7 +3,7 @@ import { type RandomBytes } from './bytes.js';
 import { CryptoError } from './errors.js';
 import { deriveSubkey, type ProjectKeySource } from './keys.js';
 
-const FRAME_BYTES = 4;
+export const FRAME_BYTES = 4;
 export const PAD_MIN = 256;
 export const PAD_STEP = 1024 * 1024;
 
@@ -26,21 +26,27 @@ export function sealedLength(plaintextLength: number): number {
   return 1 + NONCE_BYTES + paddedLength(FRAME_BYTES + plaintextLength) + TAG_BYTES;
 }
 
-function pad(plaintext: Uint8Array): Uint8Array {
-  if (plaintext.length > 0x7fffffff) throw new CryptoError('invalid-argument', 'the file is too large to seal');
-  const out = new Uint8Array(paddedLength(FRAME_BYTES + plaintext.length));
-  new DataView(out.buffer).setUint32(0, plaintext.length);
-  out.set(plaintext, FRAME_BYTES);
+/** `content` behind its 4-byte length, zero-padded to `padded` of that framed length. */
+export function frame(content: Uint8Array, padded: (framed: number) => number = paddedLength): Uint8Array {
+  const out = new Uint8Array(padded(FRAME_BYTES + content.length));
+  new DataView(out.buffer).setUint32(0, content.length);
+  out.set(content, FRAME_BYTES);
   return out;
 }
 
-function unpad(framed: Uint8Array): Uint8Array {
+/** The content of a frame, refused unless it is padded exactly as {@link frame} pads it. */
+export function unframe(framed: Uint8Array, padded: (framed: number) => number = paddedLength): Uint8Array {
   if (framed.length < FRAME_BYTES) throw new CryptoError('bad-format', 'the sealed frame is too short');
   const length = new DataView(framed.buffer, framed.byteOffset, framed.byteLength).getUint32(0);
-  if (FRAME_BYTES + length > framed.length || paddedLength(FRAME_BYTES + length) !== framed.length) {
+  if (FRAME_BYTES + length > framed.length || padded(FRAME_BYTES + length) !== framed.length) {
     throw new CryptoError('bad-format', 'the sealed frame is not padded to its bucket');
   }
   return framed.slice(FRAME_BYTES, FRAME_BYTES + length);
+}
+
+function pad(plaintext: Uint8Array): Uint8Array {
+  if (plaintext.length > 0x7fffffff) throw new CryptoError('invalid-argument', 'the file is too large to seal');
+  return frame(plaintext);
 }
 
 /** What a sealed file is bound to: the project, the hashed path, and the version it was written as. */
@@ -72,7 +78,7 @@ export async function sealFile(project: ProjectKeySource, ctx: FileContext, plai
 
 /** Refuses a file sealed under another key, project, path or version, and any altered byte. */
 export async function openFile(project: ProjectKeySource, ctx: FileContext, sealed: Uint8Array): Promise<Uint8Array> {
-  return unpad(await aeadOpen(await deriveSubkey(project, 'file', ctx.pathHash), fileAd(ctx), sealed));
+  return unframe(await aeadOpen(await deriveSubkey(project, 'file', ctx.pathHash), fileAd(ctx), sealed));
 }
 
 export async function sealManifest(project: ProjectKeySource, ctx: ManifestContext, plaintext: Uint8Array, random?: RandomBytes): Promise<Uint8Array> {
@@ -80,5 +86,5 @@ export async function sealManifest(project: ProjectKeySource, ctx: ManifestConte
 }
 
 export async function openManifest(project: ProjectKeySource, ctx: ManifestContext, sealed: Uint8Array): Promise<Uint8Array> {
-  return unpad(await aeadOpen(await deriveSubkey(project, 'manifest'), manifestAd(ctx), sealed));
+  return unframe(await aeadOpen(await deriveSubkey(project, 'manifest'), manifestAd(ctx), sealed));
 }
