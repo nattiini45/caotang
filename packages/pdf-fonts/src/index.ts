@@ -41,7 +41,9 @@ export {
   EMOJI_FONT_NAME,
   HEBREW_FONT_FILE,
   HEBREW_FONT_NAME,
+  SCRIPT_FONTS,
   type ComicLetteringFace,
+  type ScriptFont,
 } from './font-files.js';
 export { TYPE3_CODES, type3Objects, type3Place, type Type3Font, type Type3Fonts, type Type3Glyph, type Type3Pool } from './type3.js';
 export { EMBOLDEN_RATIO, emboldenOf, emboldenedExtra } from './embolden.js';
