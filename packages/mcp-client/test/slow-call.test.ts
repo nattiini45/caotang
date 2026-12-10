@@ -6,6 +6,7 @@
 
 import type { ApplyContext } from '@caotang/bus';
 import { describe, expect, it } from 'vitest';
+import { okValue } from '@caotang/bus/testing';
 
 import {
   PROGRESS_MESSAGE_CAP,
@@ -71,13 +72,12 @@ async function invocation(tool: 'lore_lookup' | 'lore_update', slow: NonNullable
   loaded.beginTurn('turn-1');
   loaded.load([qualified(STORY_KEY, tool)]);
   const args = tool === 'lore_lookup' ? { name: 'Mara' } : { entry: 'Mara', text: 'A note.' };
-  const prepared = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: tool, args });
-  if (!prepared.ok) throw new Error(prepared.error.message);
+  const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: tool, args }));
   const reports: Report[] = [];
   const run = (callOptions?: McpCallOptions) =>
     applyMcpInvoke(
       { client, loaded, transport: createMcpTransport(client), ...(callOptions === undefined ? {} : { callOptions: () => callOptions }) },
-      prepared.value as McpInvokeNormalized,
+      prepared as McpInvokeNormalized,
       { report: (report) => reports.push(report) },
     );
   return { run, reports };

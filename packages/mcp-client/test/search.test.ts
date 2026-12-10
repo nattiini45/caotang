@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { okValue } from '@caotang/bus/testing';
 
 import {
   EXCERPT_CHARS,
@@ -57,9 +58,8 @@ describe('determinism', () => {
 describe('excerpts', () => {
   it('caps every excerpt at 200 characters and marks a cut', async () => {
     const { client } = await standardIndex();
-    const result = toolSearch({ query: 'timeline' }, { index: () => client.indexedTools(), loaded: createLoadedTools() });
-    if (!result.ok) throw new Error('expected matches');
-    const match = result.value.data.matches.find((candidate) => candidate.toolName === 'timeline_check');
+    const result = okValue(toolSearch({ query: 'timeline' }, { index: () => client.indexedTools(), loaded: createLoadedTools() }));
+    const match = result.data.matches.find((candidate) => candidate.toolName === 'timeline_check');
     expect(match?.excerpt.length).toBeLessThanOrEqual(EXCERPT_CHARS);
     expect(match?.excerpt.endsWith('…')).toBe(true);
     expect(LONG_DESCRIPTION.length).toBeGreaterThan(EXCERPT_CHARS);
@@ -67,9 +67,8 @@ describe('excerpts', () => {
 
   it('gives the full descriptor to the harness for the turn, so the approval card can show the whole text', async () => {
     const { client } = await standardIndex();
-    const result = toolSearch({ query: 'timeline' }, { index: () => client.indexedTools(), loaded: createLoadedTools() });
-    if (!result.ok) throw new Error('expected matches');
-    const surfaced = result.value.surfaced.find((tool) => tool.toolName === 'timeline_check');
+    const result = okValue(toolSearch({ query: 'timeline' }, { index: () => client.indexedTools(), loaded: createLoadedTools() }));
+    const surfaced = result.surfaced.find((tool) => tool.toolName === 'timeline_check');
     expect(surfaced?.description).toBe(LONG_DESCRIPTION);
     expect(surfaced?.inputSchema).toEqual({ type: 'object', properties: {} });
   });
@@ -87,17 +86,15 @@ describe('matching, browse and filters', () => {
 
   it('browses the first matches with an empty query, and says how many more there are', async () => {
     const { client } = await standardIndex();
-    const result = toolSearch({ query: '', limit: 2 }, { index: () => client.indexedTools(), loaded: createLoadedTools() });
-    if (!result.ok) throw new Error('expected matches');
-    expect(result.value.data.surfaced).toHaveLength(2);
-    expect(result.value.notes.join(' ')).toContain('2 more matched');
+    const result = okValue(toolSearch({ query: '', limit: 2 }, { index: () => client.indexedTools(), loaded: createLoadedTools() }));
+    expect(result.data.surfaced).toHaveLength(2);
+    expect(result.notes.join(' ')).toContain('2 more matched');
   });
 
   it('filters to one server by its key', async () => {
     const { client } = await standardIndex();
-    const result = toolSearch({ query: '', server: SHELF_KEY }, { index: () => client.indexedTools(), loaded: createLoadedTools() });
-    if (!result.ok) throw new Error('expected matches');
-    expect(result.value.data.surfaced).toEqual([qualified(SHELF_KEY, 'shelf_search')]);
+    const result = okValue(toolSearch({ query: '', server: SHELF_KEY }, { index: () => client.indexedTools(), loaded: createLoadedTools() }));
+    expect(result.data.surfaced).toEqual([qualified(SHELF_KEY, 'shelf_search')]);
   });
 
   it('filters by the badge: read is the trusted, read-only tool, and write is everything that asks first', async () => {
@@ -145,25 +142,22 @@ describe('refusals name the parameter and the accepted set', () => {
 describe('the notes an empty or unhealthy index gives', () => {
   it('says so when no server is connected at all, as a result', async () => {
     const { client } = await openClient({ servers: [] });
-    const result = toolSearch({ query: '' }, { index: () => client.indexedTools(), loaded: createLoadedTools() });
-    if (!result.ok) throw new Error('expected a result');
-    expect(result.value.notes).toEqual(['no MCP servers connected — add one in Settings › MCP & tools']);
-    expect(result.value.data.surfaced).toEqual([]);
+    const result = okValue(toolSearch({ query: '' }, { index: () => client.indexedTools(), loaded: createLoadedTools() }));
+    expect(result.notes).toEqual(['no MCP servers connected — add one in Settings › MCP & tools']);
+    expect(result.data.surfaced).toEqual([]);
   });
 
   it('says so when MCP & tools is off', async () => {
     const { client } = await openClient({ enabled: false, connect: [] });
-    const result = toolSearch({ query: '' }, { index: () => client.indexedTools(), loaded: createLoadedTools() });
-    if (!result.ok) throw new Error('expected a result');
-    expect(result.value.notes).toEqual(['MCP & tools is off — turn it on in Settings › MCP & tools']);
+    const result = okValue(toolSearch({ query: '' }, { index: () => client.indexedTools(), loaded: createLoadedTools() }));
+    expect(result.notes).toEqual(['MCP & tools is off — turn it on in Settings › MCP & tools']);
   });
 
   it('excludes an unreviewed server and names it, so a person knows why its tools are missing', async () => {
     const { client } = await openClient({ approve: [STORY_KEY], connect: [STORY_KEY, SHELF_KEY] });
-    const result = toolSearch({ query: '' }, { index: () => client.indexedTools(), loaded: createLoadedTools() });
-    if (!result.ok) throw new Error('expected a result');
-    expect(result.value.notes.some((note) => note.startsWith('Research Shelf is not searched:'))).toBe(true);
-    expect(result.value.data.surfaced.every((name) => name.startsWith(`mcp__${STORY_KEY}__`))).toBe(true);
+    const result = okValue(toolSearch({ query: '' }, { index: () => client.indexedTools(), loaded: createLoadedTools() }));
+    expect(result.notes.some((note) => note.startsWith('Research Shelf is not searched:'))).toBe(true);
+    expect(result.data.surfaced.every((name) => name.startsWith(`mcp__${STORY_KEY}__`))).toBe(true);
   });
 });
 

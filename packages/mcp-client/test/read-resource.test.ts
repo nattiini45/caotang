@@ -7,7 +7,7 @@
 import type { ApplyContext, BusContext, Command, CommandRegistry, ValidationSnapshot } from '@caotang/bus';
 import { buildRegistry, createActivityLog, createIdempotencyCache, createUndoStore, createViewState, execute, executeAsync } from '@caotang/bus';
 import { describe, expect, it } from 'vitest';
-import { refusalOf } from '@caotang/bus/testing';
+import { okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   EXTERNAL_RESULT_TOKEN_CAP,
@@ -55,9 +55,8 @@ const PICK = { serverKey: STORY_KEY, uri: MARA.uri, pickedBy: 'writer' };
 
 async function validated(scripts: Record<string, MockMcpScript>, params: Record<string, unknown> = PICK, approve = true) {
   const opened = await openClient({ scripts, ...(approve ? { approve: [STORY_KEY] } : {}) });
-  const prepared = prepareReadResource({ client: opened.client }, params);
-  if (!prepared.ok) throw new Error(`fixture did not validate: ${prepared.error.message}`);
-  return { client: opened.client, params: prepared.value };
+  const prepared = okValue(prepareReadResource({ client: opened.client }, params));
+  return { client: opened.client, params: prepared };
 }
 
 describe('validate: the refusals, in the order they are checked', () => {
@@ -130,9 +129,8 @@ describe('apply: what comes back, and what is refused', () => {
   it('returns the text verbatim, marked untrusted, with its source, MIME type and token estimate', async () => {
     const { client, params } = await validated(storyScripts(TEXT));
     const { context, reports } = capture();
-    const outcome = await applyMcpReadResource(depsOf(client), params, context);
-    if (!outcome.ok) throw new Error(outcome.error.message);
-    expect(outcome.value).toEqual({
+    const outcome = okValue(await applyMcpReadResource(depsOf(client), params, context));
+    expect(outcome).toEqual({
       untrusted: true,
       source: { serverKey: STORY_KEY, serverName: 'Story Bible', uri: MARA.uri },
       mimeType: 'text/markdown',
@@ -149,10 +147,9 @@ describe('apply: what comes back, and what is refused', () => {
         { uri, mimeType: 'application/json', text: '{"b":2}' },
       ]),
     );
-    const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
-    if (!outcome.ok) throw new Error(outcome.error.message);
-    expect(outcome.value.text).toBe('{"a":1}\n\n{"b":2}');
-    expect(outcome.value.mimeType).toBe('application/json');
+    const outcome = okValue(await applyMcpReadResource(depsOf(client), params, capture().context));
+    expect(outcome.text).toBe('{"a":1}\n\n{"b":2}');
+    expect(outcome.mimeType).toBe('application/json');
   });
 
   it('refuses a blob and names its MIME type', async () => {
@@ -203,10 +200,9 @@ describe('apply: what comes back, and what is refused', () => {
     while (resultTokens([{ type: 'text', text: 'y'.repeat(fits + 1) }]) <= cap) fits += 1;
     const at = 'y'.repeat(fits);
     const { client, params } = await validated(storyScripts((uri) => [{ uri, text: at }]));
-    const kept = await applyMcpReadResource(depsOf(client, cap), params, capture().context);
-    if (!kept.ok) throw new Error(kept.error.message);
-    expect(kept.value.text).toBe(at);
-    expect(kept.value.tokens).toBe(cap);
+    const kept = okValue(await applyMcpReadResource(depsOf(client, cap), params, capture().context));
+    expect(kept.text).toBe(at);
+    expect(kept.tokens).toBe(cap);
 
     const over = await validated(storyScripts((uri) => [{ uri, text: `${at}y` }]));
     const refused = await applyMcpReadResource(depsOf(over.client, cap), over.params, capture().context);

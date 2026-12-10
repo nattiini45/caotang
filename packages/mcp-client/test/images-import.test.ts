@@ -31,7 +31,7 @@ import {
   type RetryableAssetStaging,
 } from '@caotang/store';
 import { afterEach, describe, expect, it } from 'vitest';
-import { refusalOf } from '@caotang/bus/testing';
+import { okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   STAGED_IMAGE_LIFETIME_MS,
@@ -142,9 +142,8 @@ async function callGetMap(client: McpClient, images: ImageStager) {
   const loaded = createLoadedTools();
   loaded.beginTurn('turn-1');
   loaded.load([`mcp__${KEY}__get_map`]);
-  const prepared = prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'get_map', args: { place: 'the jetty' } });
-  if (!prepared.ok) throw new Error(prepared.error.message);
-  return applyMcpInvoke({ client, loaded, transport: createMcpTransport(client), images }, prepared.value, { report: () => undefined });
+  const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'get_map', args: { place: 'the jetty' } }));
+  return applyMcpInvoke({ client, loaded, transport: createMcpTransport(client), images }, prepared, { report: () => undefined });
 }
 
 function manualTime() {
@@ -166,9 +165,8 @@ describe('an external tool returns a picture', () => {
   async function answered(h: Host, time = manualTime()) {
     const { client, server } = await connect(() => ({ content: [{ type: 'text', text: 'The jetty, drawn.' }, { type: 'image', data: base64(bytes), mimeType: 'image/png' }] }));
     const stager = createImageStager({ staging: h.staging, now: time.now, timers: time.timers });
-    const outcome = await callGetMap(client, stager);
-    if (!outcome.ok) throw new Error(outcome.error.message);
-    return { stager, result: outcome.value, server, time };
+    const outcome = okValue(await callGetMap(client, stager));
+    return { stager, result: outcome, server, time };
   }
 
   it('gives the model a stub over the wire and no bytes, then saves the staged picture with the server and tool as its source', async () => {

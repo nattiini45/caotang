@@ -8,7 +8,7 @@
 
 import type { ApplyContext } from '@caotang/bus';
 import { afterEach, describe, expect, it } from 'vitest';
-import { refusalOf } from '@caotang/bus/testing';
+import { okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   applyMcpInvoke,
@@ -55,9 +55,8 @@ async function served(outputSchema: unknown, answer: Answer) {
   const loaded = createLoadedTools();
   loaded.beginTurn('turn-1');
   loaded.load([qualified(STORY_KEY, 'lore_lookup')]);
-  const prepared = prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } });
-  if (!prepared.ok) throw new Error(`fixture did not validate: ${prepared.error.message}`);
-  return { client: opened.client, params: prepared.value, deps: { client: opened.client, loaded, transport: createMcpTransport(opened.client) } satisfies InvokeDeps };
+  const prepared = okValue(prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } }));
+  return { client: opened.client, params: prepared, deps: { client: opened.client, loaded, transport: createMcpTransport(opened.client) } satisfies InvokeDeps };
 }
 
 const IN_PROSE = [{ type: 'text', text: 'Two pages match.' }];
@@ -101,10 +100,9 @@ describe('the listing reads and pins the output schema', () => {
 describe('mcp.invoke holds a non-error answer to the output schema its tool declared', () => {
   it('returns a matching structured result with the content blocks verbatim', async () => {
     const { deps, params } = await served(PAGES, { content: IN_PROSE, structuredContent: { pages: ['a', 'b'], total: 2 } });
-    const outcome = await applyMcpInvoke(deps, params, report());
-    if (!outcome.ok) throw new Error(`expected the answer: ${outcome.error.message}`);
-    expect(outcome.value.content).toEqual(IN_PROSE);
-    expect(outcome.value.isError).toBe(false);
+    const outcome = okValue(await applyMcpInvoke(deps, params, report()));
+    expect(outcome.content).toEqual(IN_PROSE);
+    expect(outcome.isError).toBe(false);
   });
 
   it('refuses a mismatch as a postcondition, listing every path and saying the tool already ran', async () => {
@@ -143,10 +141,9 @@ describe('mcp.invoke holds a non-error answer to the output schema its tool decl
 
   it('does not check an answer the tool reported as an error', async () => {
     const { deps, params } = await served(PAGES, { content: [{ type: 'text', text: 'No such entry.' }], isError: true, structuredContent: { error: 'no entry' } });
-    const outcome = await applyMcpInvoke(deps, params, report());
-    if (!outcome.ok) throw new Error(`expected the error answer: ${outcome.error.message}`);
-    expect(outcome.value.isError).toBe(true);
-    expect(outcome.value.content).toEqual([{ type: 'text', text: 'No such entry.' }]);
+    const outcome = okValue(await applyMcpInvoke(deps, params, report()));
+    expect(outcome.isError).toBe(true);
+    expect(outcome.content).toEqual([{ type: 'text', text: 'No such entry.' }]);
   });
 
   it('accepts structured content that is not an object when the schema allows it (2026-07-28)', async () => {
@@ -214,9 +211,8 @@ describe('over the SDK’s own wire', () => {
     const loaded = createLoadedTools();
     loaded.beginTurn('turn-1');
     loaded.load([`mcp__${KEY}__search_pages`]);
-    const prepared = prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'search_pages', args: { query: 'Mara' } });
-    if (!prepared.ok) throw new Error(prepared.error.message);
-    return { client, deps: { client, loaded, transport: createMcpTransport(client) }, params: prepared.value };
+    const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'search_pages', args: { query: 'Mara' } }));
+    return { client, deps: { client, loaded, transport: createMcpTransport(client) }, params: prepared };
   }
 
   it('reads the declared schema off tools/list and pins it', async () => {
@@ -227,9 +223,8 @@ describe('over the SDK’s own wire', () => {
 
   it('passes a matching structured result through', async () => {
     const { deps, params } = await wired({ pages: ['Mara'], total: 1 });
-    const outcome = await applyMcpInvoke(deps, params, report());
-    if (!outcome.ok) throw new Error(`expected the answer: ${outcome.error.message}`);
-    expect(outcome.value.content).toEqual([{ type: 'text', text: 'Two pages match.' }]);
+    const outcome = okValue(await applyMcpInvoke(deps, params, report()));
+    expect(outcome.content).toEqual([{ type: 'text', text: 'Two pages match.' }]);
   });
 
   it('refuses a mismatch with mcp.invoke’s own sentence, not the SDK’s, so the writer is told the tool ran', async () => {

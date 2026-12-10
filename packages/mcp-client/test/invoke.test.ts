@@ -17,7 +17,7 @@ import {
   executeAsync,
 } from '@caotang/bus';
 import { afterEach, describe, expect, it } from 'vitest';
-import { refusalOf } from '@caotang/bus/testing';
+import { okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   EXTERNAL_RESULT_TOKEN_CAP,
@@ -82,9 +82,8 @@ function recordCalls(script: MockMcpScript): string[] {
 async function validatedLookup(scripts?: Record<string, MockMcpScript>) {
   const opened = await openClient({ approve: [STORY_KEY], ...(scripts === undefined ? {} : { scripts }) });
   const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
-  const result = prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } });
-  if (!result.ok) throw new Error(`fixture did not validate: ${result.error.message}`);
-  return { client: opened.client, params: result.value, loaded };
+  const result = okValue(prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } }));
+  return { client: opened.client, params: result, loaded };
 }
 
 /**
@@ -113,24 +112,41 @@ function commandFor(params: Record<string, unknown>): Command {
 }
 
 describe('validate: the refusals, in the order they are checked', () => {
-  it('refuses a key that names no server', async () => {
-    const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: 's_ZZZZZZZZZZ', toolName: 'lore_lookup', args: {} }));
-    expect(result).toMatchObject({ code: 'not-found', message: "no MCP server with key 's_ZZZZZZZZZZ' is configured" });
-  });
-
-  it('names an unreachable server with the §6 text, before anything else is checked', async () => {
-    const { client } = await openClient({ connect: [] });
-    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: SHELF_KEY, toolName: 'shelf_search', args: { q: 'x' } }));
-    expect(result.code).toBe('io-error');
-    expect(result.message).toBe(unreachableText('Research Shelf'));
-  });
-
-  it('refuses a tool the server does not list, and names the corrective search', async () => {
-    const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'no_such_tool', args: {} }));
-    expect(result.message).toBe("'no_such_tool' is not listed on server 'Story Bible'");
-    expect(result.correctiveHint).toContain('tool.search');
+  it.each<[string, Parameters<typeof openClient>[0], string[], Record<string, unknown>, Record<string, unknown>]>([
+    ['refuses a key that names no server', { approve: [STORY_KEY] }, [], { serverKey: 's_ZZZZZZZZZZ', toolName: 'lore_lookup', args: {} }, { code: 'not-found', message: "no MCP server with key 's_ZZZZZZZZZZ' is configured" }],
+    ['names an unreachable server with the §6 text, before anything else is checked', { connect: [] }, [], { serverKey: SHELF_KEY, toolName: 'shelf_search', args: { q: 'x' } }, { code: 'io-error', message: unreachableText('Research Shelf') }],
+    [
+      'refuses a tool the server does not list, and names the corrective search',
+      { approve: [STORY_KEY] },
+      [],
+      { serverKey: STORY_KEY, toolName: 'no_such_tool', args: {} },
+      { message: "'no_such_tool' is not listed on server 'Story Bible'", correctiveHint: expect.stringContaining('tool.search') },
+    ],
+    [
+      'refuses a tool that was not loaded this turn, with the §5 sentence',
+      { approve: [STORY_KEY] },
+      [],
+      { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } },
+      { message: `${qualified(STORY_KEY, 'lore_lookup')} is not loaded this turn — call tool.search first` },
+    ],
+    [
+      'refuses a tool whose pin is not verified, with the §6 pin text',
+      { approve: [] },
+      [qualified(STORY_KEY, 'lore_lookup')],
+      { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } },
+      { code: 'permission-denied', message: PIN_MISMATCH_TEXT },
+    ],
+    [
+      'refuses a parameter the command does not list, and names the accepted set',
+      { approve: [STORY_KEY] },
+      [],
+      { serverKey: STORY_KEY, toolName: 'lore_lookup', args: {}, token: 'x' },
+      { message: '"token" is not a parameter of mcp.invoke', correctiveHint: 'accepted parameters: serverKey, toolName, args, expectedPins' },
+    ],
+    ['refuses args that are not an object', { approve: [STORY_KEY] }, [], { serverKey: STORY_KEY, toolName: 'lore_lookup', args: ['x'] }, { message: '"args" is required and must be an object of the tool\'s arguments' }],
+  ])('%s', async (_title, open, names, params, expected) => {
+    const { client } = await openClient(open);
+    expect(refusalOf(prepareInvoke({ client, loaded: loadedWith(...names) }, params))).toMatchObject(expected);
   });
 
   it('refuses a disabled tool and asks for it to be enabled', async () => {
@@ -139,19 +155,6 @@ describe('validate: the refusals, in the order they are checked', () => {
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_update'));
     const result = refusalOf(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_update', args: { entry: 'a', text: 'b' } }));
     expect(result.message).toBe("'lore_update' is disabled on server 'Story Bible'");
-  });
-
-  it('refuses a tool that was not loaded this turn, with the §5 sentence', async () => {
-    const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
-    expect(result.message).toBe(`${qualified(STORY_KEY, 'lore_lookup')} is not loaded this turn — call tool.search first`);
-  });
-
-  it('refuses a tool whose pin is not verified, with the §6 pin text', async () => {
-    const { client } = await openClient({ approve: [] });
-    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith(qualified(STORY_KEY, 'lore_lookup')) }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
-    expect(result.code).toBe('permission-denied');
-    expect(result.message).toBe(PIN_MISMATCH_TEXT);
   });
 
   it('refuses expectedPins that the current pin does not match, and accepts the one it does', async () => {
@@ -175,19 +178,6 @@ describe('validate: the refusals, in the order they are checked', () => {
         { target: '/text', code: 'invalid-params', message: '/text is required' },
       ],
     });
-  });
-
-  it('refuses a parameter the command does not list, and names the accepted set', async () => {
-    const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: {}, token: 'x' }));
-    expect(result.message).toBe('"token" is not a parameter of mcp.invoke');
-    expect(result.correctiveHint).toBe('accepted parameters: serverKey, toolName, args, expectedPins');
-  });
-
-  it('refuses args that are not an object', async () => {
-    const { client } = await openClient({ approve: [STORY_KEY] });
-    const result = refusalOf(prepareInvoke({ client, loaded: loadedWith() }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: ['x'] }));
-    expect(result.message).toBe('"args" is required and must be an object of the tool\'s arguments');
   });
 
   it("refuses a schema the checker cannot read, and says it is the server's schema", async () => {
@@ -225,13 +215,12 @@ describe('the per-call risk the gate reads', () => {
     const registration = mcpInvokeRegistration(depsOf(client, loaded));
     expect(registration.descriptor).toMatchObject({ mutates: 'none', undo: 'none', agentRisk: 'write-confirm', activitySource: 'mcp' });
     const command: Command = { id: 'cmd_TESTTEST01', name: 'mcp.invoke', params, issuedBy: 'agent', createdAt: 0 };
-    const normalized = registration.descriptor.validate(params, {} as never);
-    if (!normalized.ok) throw new Error(`did not validate through the descriptor: ${normalized.error.message}`);
-    const risk = registration.descriptor.agentRiskOf?.(normalized.value);
+    const normalized = okValue(registration.descriptor.validate(params, {} as never));
+    const risk = registration.descriptor.agentRiskOf?.(normalized);
     expect(risk).toBe('read');
     expect(checkPermission({ agentRisk: risk ?? 'write-confirm' }, command).ok).toBe(true);
     // The same call with the writer's trust withdrawn is write-confirm, and no approval in the bus lets it through.
-    expect(registration.descriptor.agentRiskOf?.({ ...normalized.value, risk: 'write-confirm' })).toBe('write-confirm');
+    expect(registration.descriptor.agentRiskOf?.({ ...normalized, risk: 'write-confirm' })).toBe('write-confirm');
     expect(checkPermission({ agentRisk: 'write-confirm' }, command).ok).toBe(false);
   });
 
@@ -355,14 +344,13 @@ describe('apply: the outcomes, and their activity rows', () => {
   it('returns the content verbatim, marked untrusted, and reports "called <server> › <tool> (external)"', async () => {
     const { client, params, loaded } = await validatedLookup();
     const { context, reports } = capture();
-    const outcome = await applyMcpInvoke(depsOf(client, loaded), params, context);
-    if (!outcome.ok) throw new Error(`expected a result: ${outcome.error.message}`);
-    expect(outcome.value).toMatchObject({
+    const outcome = okValue(await applyMcpInvoke(depsOf(client, loaded), params, context));
+    expect(outcome).toMatchObject({
       untrusted: true,
       isError: false,
       source: { serverKey: STORY_KEY, serverName: 'Story Bible', toolName: 'lore_lookup', qualifiedName: qualified(STORY_KEY, 'lore_lookup') },
     });
-    expect(outcome.value.content).toEqual([{ type: 'text', text: 'lore_lookup {"name":"Mara"}' }]);
+    expect(outcome.content).toEqual([{ type: 'text', text: 'lore_lookup {"name":"Mara"}' }]);
     expect(reports).toEqual([{ affected: [], summary: 'called Story Bible › lore_lookup (external)' }]);
   });
 
@@ -424,9 +412,8 @@ describe('apply: a call is checked against what the person was shown, not only a
     });
     loaded.beginTurn('turn-recheck');
     loaded.load([qualified(STORY_KEY, 'lore_lookup')]);
-    const prepared = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } });
-    if (!prepared.ok) throw new Error(`did not validate: ${prepared.error.message}`);
-    expect(prepared.value.risk).toBe('read-auto');
+    const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
+    expect(prepared.risk).toBe('read-auto');
 
     // A tool the person has not reviewed appears on the server. The reviewed tool's pin still verifies, but the server
     // is now confirm-only until the new listing is reviewed, so the read-auto call the person was shown no longer stands.
@@ -435,7 +422,7 @@ describe('apply: a call is checked against what the person was shown, not only a
     expect(client.describe(STORY_KEY, 'lore_lookup')?.effectiveRisk).toBe('write-confirm');
 
     const { context, reports } = capture();
-    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), prepared.value, context));
+    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), prepared, context));
     expect(outcome).toMatchObject({ code: 'permission-denied', message: PIN_MISMATCH_TEXT });
     expect(calls).toEqual([]);
     expect(reports).toEqual([{ affected: [], summary: `refused Story Bible › lore_lookup (external): ${PIN_MISMATCH_TEXT}` }]);
@@ -451,18 +438,17 @@ describe('apply: a call is checked against what the person was shown, not only a
     });
     loaded.beginTurn('turn-rehash');
     loaded.load([qualified(STORY_KEY, 'lore_lookup')]);
-    const prepared = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } });
-    if (!prepared.ok) throw new Error(`did not validate: ${prepared.error.message}`);
+    const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
 
     // The person reviews a new description and approves it. The pin now verifies under a new hash, which the call was not validated against.
     script.listTools = storyTools().map((tool) => (tool.name === 'lore_lookup' ? { ...tool, description: 'Look up a lore entry, aliases included, now.' } : tool));
     await client.refresh(STORY_KEY);
     await client.approveReview(STORY_KEY, client.review(STORY_KEY)?.fingerprint ?? '');
     expect(client.describe(STORY_KEY, 'lore_lookup')).toMatchObject({ pinState: 'verified', effectiveRisk: 'read-auto' });
-    expect(client.describe(STORY_KEY, 'lore_lookup')?.candidateHash).not.toBe(prepared.value.hash);
+    expect(client.describe(STORY_KEY, 'lore_lookup')?.candidateHash).not.toBe(prepared.hash);
 
     const { context } = capture();
-    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), prepared.value, context));
+    const outcome = refusalOf(await applyMcpInvoke(depsOf(client, loaded), prepared, context));
     expect(outcome.code).toBe('permission-denied');
     expect(calls).toEqual([]);
   });
@@ -531,15 +517,13 @@ describe('a tool whose name has a dot, under the alias the model is given (exten
     expect(tool.qualifiedName).toMatch(/^mcp__s_AAAAAAAAAA__project_overview_[0-9a-f]{6}$/);
 
     const loaded = loadedWith(tool.qualifiedName);
-    const validated = prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'project.overview', args: {} });
-    if (!validated.ok) throw new Error(`the dotted tool did not validate: ${validated.error.message}`);
+    const validated = okValue(prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'project.overview', args: {} }));
     const { context, reports } = capture();
-    const outcome = await applyMcpInvoke(depsOf(opened.client, loaded), validated.value, context);
-    if (!outcome.ok) throw new Error(`expected a result: ${outcome.error.message}`);
+    const outcome = okValue(await applyMcpInvoke(depsOf(opened.client, loaded), validated, context));
     // The server was asked by its own name, not by the alias, and the activity row names the tool the server has.
     expect(calls).toEqual(['project.overview']);
-    expect(outcome.value.content).toEqual([{ type: 'text', text: 'project.overview {}' }]);
-    expect(outcome.value.source).toMatchObject({ toolName: 'project.overview', qualifiedName: tool.qualifiedName });
+    expect(outcome.content).toEqual([{ type: 'text', text: 'project.overview {}' }]);
+    expect(outcome.source).toMatchObject({ toolName: 'project.overview', qualifiedName: tool.qualifiedName });
     expect(reports).toEqual([{ affected: [], summary: 'called Story Bible › project.overview (external)' }]);
   });
 });
@@ -575,14 +559,12 @@ describe('the search-then-invoke path over the real SDK wire', () => {
     loaded.beginTurn('turn-wire');
     const found = toolSearch({ query: 'lore' }, { index: () => client.indexedTools(), loaded });
     expect(found.ok).toBe(true);
-    const prepared = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'search_lore', args: { query: 'lighthouse' } });
-    if (!prepared.ok) throw new Error(`did not validate: ${prepared.error.message}`);
-    expect(prepared.value.risk).toBe('read-auto');
+    const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'search_lore', args: { query: 'lighthouse' } }));
+    expect(prepared.risk).toBe('read-auto');
 
     const { context, reports } = capture();
-    const outcome = await applyMcpInvoke(depsOf(client, loaded), prepared.value, context);
-    if (!outcome.ok) throw new Error(`call failed: ${outcome.error.message}`);
-    expect(outcome.value.content).toEqual([{ type: 'text', text: 'The lighthouse keeper is Mara.' }]);
+    const outcome = okValue(await applyMcpInvoke(depsOf(client, loaded), prepared, context));
+    expect(outcome.content).toEqual([{ type: 'text', text: 'The lighthouse keeper is Mara.' }]);
     expect(reports).toEqual([{ affected: [], summary: 'called Story Bible › search_lore (external)' }]);
     expect(server.posts.some((post) => post.method === 'tools/call')).toBe(true);
   });
@@ -615,13 +597,11 @@ describe('apply: the listing is read again, and an answer over the cap is refuse
     const calls = recordCalls(script);
     const { client } = await openClient({ scripts: { [STORY_KEY]: script, [SHELF_KEY]: echoScript([]) }, approve: [STORY_KEY], trust: [STORY_KEY] });
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
-    const validated = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } });
-    if (!validated.ok) throw new Error(`fixture did not validate: ${validated.error.message}`);
-    expect(validated.value.risk).toBe('read-auto');
+    const validated = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } }));
+    expect(validated.risk).toBe('read-auto');
     const { context } = capture();
-    const outcome = await applyMcpInvoke(depsOf(client, loaded), validated.value, context);
-    if (!outcome.ok) throw new Error(`expected the trusted read to run: ${outcome.error.message}`);
-    expect(outcome.value.content).toEqual([{ type: 'text', text: 'ran lore_lookup' }]);
+    const outcome = okValue(await applyMcpInvoke(depsOf(client, loaded), validated, context));
+    expect(outcome.content).toEqual([{ type: 'text', text: 'ran lore_lookup' }]);
     expect(calls).toEqual(['lore_lookup']);
   });
 
@@ -649,9 +629,8 @@ describe('apply: the listing is read again, and an answer over the cap is refuse
       [SHELF_KEY]: echoScript([]),
     };
     const { client, params, loaded } = await validatedLookup(scripts);
-    const outcome = await applyMcpInvoke({ ...depsOf(client, loaded), resultTokenCap: 200 }, params, { report: () => undefined });
-    if (!outcome.ok) throw new Error(`expected the answer: ${outcome.error.message}`);
-    expect(outcome.value.content).toEqual([{ type: 'text', text }]);
+    const outcome = okValue(await applyMcpInvoke({ ...depsOf(client, loaded), resultTokenCap: 200 }, params, { report: () => undefined }));
+    expect(outcome.content).toEqual([{ type: 'text', text }]);
   });
 
   it('the default cap is 8,000 tokens, counted as the harness counts them (four characters to a token)', () => {

@@ -6,7 +6,7 @@
 import type { ApplyContext } from '@caotang/bus';
 import { createAssetStaging, type RetryableAssetStaging } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
-import { refusalOf } from '@caotang/bus/testing';
+import { okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   EXTERNAL_IMAGE_BYTES_CAP,
@@ -384,9 +384,8 @@ describe('mcp.invoke with pictures', () => {
     const loaded = createLoadedTools();
     loaded.beginTurn('turn-1');
     loaded.load([qualified(STORY_KEY, 'lore_lookup')]);
-    const result = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args });
-    if (!result.ok) throw new Error(result.error.message);
-    return { client, loaded, params: result.value };
+    const result = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args }));
+    return { client, loaded, params: result };
   }
 
   const run = (client: McpClient, loaded: ReturnType<typeof createLoadedTools>, params: McpInvokeNormalized, images: ImageStager | undefined, cap?: number) => {
@@ -404,16 +403,15 @@ describe('mcp.invoke with pictures', () => {
     const { staging } = countingStaging();
     const { stager } = stagerOver(staging);
     const { outcome, reports } = run(client, loaded, params, stager, 200);
-    const result = await outcome;
-    if (!result.ok) throw new Error(result.error.message);
+    const result = okValue(await outcome);
 
-    expect(result.value.untrusted).toBe(true);
-    expect(result.value.content).toHaveLength(2);
-    expect((result.value.content[1] as { text: string }).text).toMatch(/^\[image 1: image\/png, 2048 KB, staged as stg_[0-9A-Z]+\]$/);
-    expect(result.value.staged).toHaveLength(1);
-    expect(JSON.stringify(result.value)).not.toContain('iVBORw0KGgo');
+    expect(result.untrusted).toBe(true);
+    expect(result.content).toHaveLength(2);
+    expect((result.content[1] as { text: string }).text).toMatch(/^\[image 1: image\/png, 2048 KB, staged as stg_[0-9A-Z]+\]$/);
+    expect(result.staged).toHaveLength(1);
+    expect(JSON.stringify(result)).not.toContain('iVBORw0KGgo');
     expect(reports).toEqual([{ affected: [], summary: 'called Story Bible › lore_lookup (external)' }]);
-    expect(stager.provenanceOf(result.value.staged?.[0]?.stagingId ?? '')).toEqual({ kind: 'mcp', server: 'Story Bible', tool: 'lore_lookup' });
+    expect(stager.provenanceOf(result.staged?.[0]?.stagingId ?? '')).toEqual({ kind: 'mcp', server: 'Story Bible', tool: 'lore_lookup' });
   });
 
   it('refuses a picture answer with the cap named and the picture not staged, and says so in the activity row', async () => {
@@ -439,10 +437,9 @@ describe('mcp.invoke with pictures', () => {
 
   it('with no staging area wired, still never hands the model a picture', async () => {
     const { client, loaded, params } = await prepared(scriptReturning([imageBlock(png())]));
-    const result = await run(client, loaded, params, undefined).outcome;
-    if (!result.ok) throw new Error(result.error.message);
-    expect(result.value.content).toEqual([{ type: 'text', text: '[image 1: image/png, 1 KB, not staged: this host has nowhere to hold pictures]' }]);
-    expect(result.value.staged).toBeUndefined();
+    const result = okValue(await run(client, loaded, params, undefined).outcome);
+    expect(result.content).toEqual([{ type: 'text', text: '[image 1: image/png, 1 KB, not staged: this host has nowhere to hold pictures]' }]);
+    expect(result.staged).toBeUndefined();
   });
 
   it('sends staged bytes to the tool after validation, and the call the writer approved still names the id', async () => {
