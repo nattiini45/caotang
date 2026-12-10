@@ -1,12 +1,6 @@
 /**
- * The two binder/corkboard view commands — `view.setExpanded` and
- * `view.setCorkboardScope`, the binder's expansion overrides and the corkboard's
- * container.
- *
- * They follow the three original view commands' rules exactly: shape-only
- * validation, `mutates: 'view'`, no undo, an activity-log row with no `affected`
- * list, and nothing persisted. These tests pin those rules for the two new names
- * one by one, so a regression in either is named by the test that fails.
+ * The two binder/corkboard view commands — `view.setExpanded` and `view.setCorkboardScope`, the binder's expansion overrides and the
+ * corkboard's container.
  */
 
 import { describe, expect, it } from 'vitest';

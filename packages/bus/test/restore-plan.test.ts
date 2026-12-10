@@ -1,11 +1,4 @@
-/**
- * `restorePlan` (restore-plan.ts, command-bus §5 "Independence rule"). The planner is the one place a bug loses text, so every case
- * here is built around the way it could say `exact` wrongly, and the ones that matter are the refusals: a later write to the same
- * document, a move of an ancestor, a command with no stated footprint, and an entry nothing in the log describes.
- *
- * The groups and rows are written by hand, as the bus would leave them: an agent step's entries carry its call id, a user gesture's
- * carry none, and a row carries the command, the call, the group and the nodes the apply reported.
- */
+/** `restorePlan` (restore-plan.ts, command-bus §5 "Independence rule"). */
 
 import { describe, expect, it } from 'vitest';
 
@@ -23,12 +16,7 @@ import {
 
 // ---------------------------------------------------------------- the tree the cases share
 
-/**
- *   root
- *   ├─ ch1 ── a, b
- *   ├─ ch2 ── c
- *   └─ ch3 ── d
- */
+/** root ├─ ch1 ── a, b ├─ ch2 ── c └─ ch3 ── d */
 const PARENT: Record<string, string> = { ch1: 'root', ch2: 'root', ch3: 'root', a: 'ch1', b: 'ch1', c: 'ch2', d: 'ch3' };
 
 function chainOf(parents: Record<string, string>) {

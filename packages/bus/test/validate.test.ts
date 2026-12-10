@@ -1,15 +1,4 @@
-/**
- * The §9 validators.
- *
- * Every refusal asserted here is a refusal some spec *names*: §9's Notes column,
- * project-format §2's field limits, agent-harness §3's tool contracts, codex.md
- * §2/§7. The limit boundaries are tested on **both** sides (2000 accepted /
- * 2001 refused), because a limit tested only from the refusing side passes
- * whether the comparison is `>` or `>=` — it does not prove where the edge is.
- *
- * §2's load-bearing invariant is that `validate` is **pure and total**, and
- * purity is asserted at the bottom of this file against a real snapshot.
- */
+/** The §9 validators. */
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -190,10 +179,7 @@ describe('binder.move — §9: "Cycle check + manuscript-root invariant in valid
       .toContain('must be ≥ 0');
   });
 
-  // The index counts the siblings of the new parent *without* the moved node, the
-  // count the store's `siblingOrderAt` takes. A position past the last sibling is
-  // not refused — the store appends there — so the bus resolves the position
-  // against the same count and hands the apply the position the node lands at.
+  // The index counts the siblings of the new parent *without* the moved node, the count the store's `siblingOrderAt` takes.
   it('resolves an index past the last sibling to the position the node lands at', () => {
     // Chapter one holds one child, so the positions among its children are 0 and 1.
     expect(indexOf(validate('binder.move', { nodeId: CHAPTER_TWO, newParentId: CHAPTER_ONE, index: 9 }))).toBe(1);
@@ -324,10 +310,7 @@ describe('binder.setMeta — §9: "Vocabulary-validated"', () => {
   });
 
   it('refuses an empty patch — it names no field, and the two sibling patch commands refuse one too', () => {
-    // `dialogue.setMeta` and `project.setMetadata` both refuse a patch that
-    // carries no field. The refusal is the shape's: a patch with a field that
-    // matches what the node holds is the documented idempotent path below, and
-    // the store stamps nothing for a dispatch that writes no value.
+    // `dialogue.setMeta` and `project.setMetadata` both refuse a patch that carries no field.
     const e = refusal(validate('binder.setMeta', { nodeId: THE_LANDING, patch: {} }));
     expect(e.code).toBe('invalid-params');
     expect(e.message).toContain('names no field');
@@ -347,24 +330,15 @@ describe('binder.setMeta — §9: "Vocabulary-validated"', () => {
   });
 
   it('keeps idempotence: removing an absent keyword is accepted, adding a present one does not duplicate', () => {
-    // agent-harness §3 makes meta.set "idempotent by design", and params.ts keeps
-    // `keywords_add: []` a legitimate "nothing to do" payload: a patch whose
-    // fields all match what the node holds is accepted, and the store's apply
-    // stamps nothing and reports "left ... unchanged" for it.
+    // agent-harness §3 makes meta.set "idempotent by design": a patch whose fields already hold their values is accepted.
     expect(validate('binder.setMeta', { nodeId: THE_LANDING, patch: { keywords_remove: ['not-there'] } }).ok).toBe(true);
     expect(validate('binder.setMeta', { nodeId: THE_LANDING, patch: { keywords_add: ['SEA'] } }).ok).toBe(true);
     expect(validate('binder.setMeta', { nodeId: THE_LANDING, patch: { keywords_add: [] } }).ok).toBe(true);
     expect(validate('binder.setMeta', { nodeId: THE_LANDING, patch: { status: 'draft' } }).ok).toBe(true);
   });
 
-  // The case-insensitive dedupe is what makes the 32-keyword
-  // cap mean *"32 distinct tags"* rather than *"32 strings"*, and the cap is the only
-  // place the rule is observable: at two keywords the count is the same either way.
-  // This was unpinned — `resultingKeywords` made case-sensitive leaves **all 500
-  // tests green**, and the pair above cannot see it, because it asserts `.ok` on a
-  // node nowhere near the limit. Its subject is the *rule*, not the limit: both
-  // sides are asserted here so the edge is tested from acceptance and refusal,
-  // which is what a comparison-only rule needs.
+  // The case-insensitive dedupe is what makes the 32-keyword cap mean *"32 distinct tags"* rather than *"32 strings"*, and the cap is the
+  // only place the rule is observable: at two keywords the count is the same either way.
   it('counts a case-variant of a present keyword as present, at the 32 limit', () => {
     const full = makeSnapshot({ tree: [nodeWithKeywords(Array.from({ length: 32 }, (_, i) => `k${i}`))] });
 
@@ -380,11 +354,8 @@ describe('binder.setMeta — §9: "Vocabulary-validated"', () => {
   });
 
   it('frees the slot when a removal names a case-variant of a present keyword', () => {
-    // The other half of the same rule, and it needed its own test: making
-    // `resultingKeywords`' *removal* case-sensitive also leaves all 500 green,
-    // because the add side was doing the work in the first test. Both halves are
-    // one rule in the code and two in the suite, which is how one of them goes
-    // unpinned while the other looks covered.
+    // The other half of the same rule, and it needed its own test: making `resultingKeywords`' *removal* case-sensitive also leaves all 500
+    // green, because the add side was doing the work in the first test.
     const full = makeSnapshot({ tree: [nodeWithKeywords(Array.from({ length: 32 }, (_, i) => `k${i}`))] });
 
     // 'K0' is `k0`, so removing it and adding a new tag is a swap at 32 — accepted.
@@ -404,10 +375,8 @@ describe('binder.setMeta — §9: "Vocabulary-validated"', () => {
     expect(noSwap.message).toContain('would hold 33 keywords');
   });
 
-  // Project-format §2 types the node fields as "vocabulary id **or null**",
-  // and §5 asks this command for the *exact* inverse — so `null` has to be a
-  // value the patch can carry, or the first status a node is ever given has an
-  // inverse the command family cannot express.
+  // Project-format §2 types the node fields as "vocabulary id or null", and §5 asks this command for the *exact* inverse — so `null` has to
+  // be a value the patch can carry, or the first status a node is ever given has an inverse the command family cannot express.
   it('accepts null as a clear, and normalizes it through as null rather than dropping it', () => {
     const cleared = COMMAND_REGISTRY['binder.setMeta'].descriptor.validate(
       { nodeId: THE_LANDING, patch: { status: null } },
@@ -493,10 +462,8 @@ describe('doc.write and the editor primitives', () => {
   });
 
   it('does NOT compare expectedRevision here — §6 landed in the pipeline, and this pins that boundary', () => {
-    // The comparison is in `pipeline.ts`, between the §4 gate and `apply` — so
-    // this assertion is a *standing* claim about where the rule does NOT live. A `validate` that started comparing would
-    // give §6 two implementations of "which commands guard a revision", and this
-    // is the test that would say so.
+    // The comparison is in `pipeline.ts`, between the §4 gate and `apply` — so this assertion is a *standing* claim about where the rule
+    // does NOT live.
     expect(validate('doc.write', { docId: THE_LANDING, body: 'x', expectedRevision: 999 }).ok).toBe(true);
     expect(refusal(validate('doc.write', { docId: THE_LANDING, body: 'x', expectedRevision: 1.5 })).message)
       .toContain('must be an integer');
@@ -522,9 +489,8 @@ describe('doc.write and the editor primitives', () => {
   });
 
   it('refuses a write to a document whose body is not loaded, as the editor commands do', () => {
-    // A document file that is not UTF-8 opens with no body record while its node
-    // stays in the tree: the write would reach the apply and fail there as an
-    // internal defect instead of as the refusal the loader had already promised.
+    // A document file that is not UTF-8 opens with no body record while its node stays in the tree: the write would reach the apply and
+    // fail there as an internal defect instead of as the refusal the loader had already promised.
     const unloaded = makeSnapshot({ bodies: {} });
     const e = refusal(validate('doc.write', { docId: THE_LANDING, body: 'new text' }, unloaded));
     expect(e.code).toBe('not-found');
@@ -534,10 +500,7 @@ describe('doc.write and the editor primitives', () => {
   });
 
   it('reports the param defect of a malformed write even when the document has no loaded body', () => {
-    // The loaded-body refusal is a state refusal; a body of the wrong type is a
-    // defect in the params the caller must fix. The param check runs first, so a
-    // write that is both malformed and to an unloaded document is not reduced to
-    // the state half alone.
+    // The loaded-body refusal is a state refusal; a body of the wrong type is a defect in the params the caller must fix.
     const unloaded = makeSnapshot({ bodies: {} });
     const e = refusal(validate('doc.write', { docId: THE_LANDING, body: 42 }, unloaded));
     expect(e.code).toBe('invalid-params');
@@ -617,11 +580,7 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     expect(validate('codex.upsert', { entries: create({ description: repeat('d', 2000) }) }).ok).toBe(true);
     expect(refusal(validate('codex.upsert', { entries: create({ description: repeat('d', 2001) }) })).details?.failures?.[0]?.message)
       .toContain('limit 2000');
-    // The alias **lower** edge is carried by the blank rule. The 1–64 ceiling
-    // still holds on the upper edge, and the empty string is still refused — but
-    // it is now refused as the blank it is, by `requireStringArray`, with a
-    // message naming the index. Both edges stay tested, because a limit tested
-    // only from the refusing side passes whether the comparison is `>` or `>=`.
+    // The alias lower edge is carried by the blank rule.
     expect(refusal(validate('codex.upsert', { entries: create({ aliases: [repeat('a', 65)] }) })).details?.failures?.[0]?.message)
       .toContain('must be 1–64');
     expect(validate('codex.upsert', { entries: create({ aliases: [repeat('a', 64)] }) }).ok).toBe(true);
@@ -644,10 +603,6 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
   });
 
   // A create must carry a name.
-  // codex.md §2 says a name is "Required, non-empty after trim", and a create
-  // with no name would write `name: ''`, which the next load would refuse. The apply
-  // is still total, so a refusal here is the only thing standing between a
-  // nameless op and a nameless entry.
   it('refuses a create with no name, and a blank one, and says which op', () => {
     const missing = refusal(validate('codex.upsert', { entries: [{ action: 'create', type: 'character' }] }));
     expect(missing.code).toBe('invalid-params');
@@ -663,10 +618,7 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
       .toBe(true);
   });
 
-  // A create that names an id is refused whether or not the id is taken. The
-  // store mints every new id, so an id the caller sends on a create was being
-  // accepted and then dropped — the silent drop the closed params surface refuses for every other
-  // field. Refusing it is the one answer that does not lie about what was written.
+  // A create that names an id is refused whether or not the id is taken.
   it('refuses a create that carries an id, naming the entry when the id is taken', () => {
     const taken = refusal(validate('codex.upsert', { entries: [{ action: 'create', id: CODEX_ENTRY, name: 'Fresh' }] }));
     expect(taken.details?.failures?.[0]?.message).toContain('already taken by "Elena"');
@@ -676,9 +628,7 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     expect(fresh.details?.failures?.[0]?.message).toContain('a create mints its own id');
   });
 
-  // A citation is a real document's verbatim slice (codex.md §2,
-  // `EntrySource`). The op carries them, the command checks each, and an update's
-  // citations are counted against the entry's own so the cap is on the entry.
+  // A citation is a real document's verbatim slice (codex.md §2, `EntrySource`).
   it('holds each provenance citation to the EntrySource contract, and caps the entry at five', () => {
     // The quote is the fixture body's own text, at offsets that name it (codex.md §2).
     const good = { docId: THE_LANDING, quote: BODY, from: 0, to: BODY.length, extractedAt: '2026-10-01T00:00:00.000Z' };
@@ -696,9 +646,7 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     const backwards = refusal(validate('codex.upsert', { entries: create({ sources: [{ ...good, from: 9, to: 3 }] }) }));
     expect(backwards.details?.failures?.[0]?.message).toContain('to must be a whole offset ≥ from');
 
-    // codex.md §2 defines the quote as a verbatim slice of the body at the offsets it
-    // gives. Text the document does not hold there is refused, and the refusal names
-    // the mismatch and the way out. "returns" sits at [6, 13) of the fixture body.
+    // codex.md §2 defines the quote as a verbatim slice of the body at the offsets it gives.
     const fabricated = refusal(validate('codex.upsert', { entries: create({ sources: [{ ...good, quote: 'A ship sank at dawn.', from: 0, to: 20 }] }) }));
     expect(fabricated.details?.failures?.[0]?.message).toContain('is not the text at [0, 20)');
     expect(fabricated.details?.failures?.[0]?.message).toContain('re-extract');
@@ -716,9 +664,7 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     expect(onTop.details?.failures?.[0]?.message).toContain('limit 5');
   });
 
-  // codex.md §2: exclude ≤ 20 phrases, each ≤ 64 chars. The limits were on the
-  // manifest validator only, so an over-long exclude phrase was accepted by the
-  // command and refused on the next load. Both edges, as the other limits are.
+  // codex.md §2: exclude ≤ 20 phrases, each ≤ 64 chars.
   it('holds the exclude limits on both edges, on the command side', () => {
     const phrases = (n: number, len: number) => Array.from({ length: n }, (_, i) => `${i}`.padEnd(len, 'x'));
     expect(validate('codex.upsert', { entries: create({ exclude: phrases(20, 5) }) }).ok).toBe(true);
@@ -731,11 +677,7 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     expect(blank.details?.failures?.[0]?.message).toContain('must not be blank');
   });
 
-  // validate is pure and total (command-bus §2). JSON.stringify throws on a
-  // BigInt and on a cycle, and three of this descriptor's refusal messages were
-  // built with it, so a model sending `type: 1n` got a raw TypeError instead of
-  // the refusal the field deserves. The message names what it got, without
-  // serialising it.
+  // validate is pure and total (command-bus §2).
   it('is total over BigInt and circular values: a refusal, never a TypeError', () => {
     const loop: Record<string, unknown> = {};
     loop['self'] = loop;
@@ -760,12 +702,8 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
       .toContain('got a bigint');
   });
 
-  // `codex.upsert` used to return the caller's array behind an
-  // `as CodexUpsertOp[]` cast, so an op that *passed* validation came back
-  // carrying `origin`, `sources` and `updatedAt` — fields CodexUpsertOp does not
-  // declare and no check reads. Asserted on both sides, like the limit edges
-  // above: the undeclared keys must be gone AND every declared key must survive,
-  // so a narrowing that dropped real data would fail here too.
+  // `codex.upsert` used to return the caller's array behind an `as CodexUpsertOp[]` cast, so an op that *passed* validation came back
+  // carrying `origin`, `sources` and `updatedAt` — fields CodexUpsertOp does not declare and no check reads.
   const CODEX_OP_FIELDS = [
     'action',
     'id',
@@ -794,9 +732,8 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
         firstOp(
           validate('codex.upsert', {
             entries: [
-              // An update, not a create: the all-fields op has to carry `id`, and a
-              // create that names one is refused (see "refuses a create that carries
-              // an id"). The fixture entry is the one it updates.
+              // An update, not a create: the all-fields op has to carry `id`, and a create that names one is refused (see "refuses a create
+              // that carries an id").
               {
                 action: 'update',
                 id: CODEX_ENTRY,
@@ -817,15 +754,7 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
       ).sort(),
     ).toEqual([...CODEX_OP_FIELDS].sort());
 
-    // codex.md §2: provenance is harness-owned. Naming the field must not smuggle it
-    // through a `validate` that never read it.
-    //
-    // **This is a refusal, not a drop.** The test used to assert that
-    // the three fields came back absent — which is true of a drop and equally
-    // true of a refusal, so it could not tell the two apart. The narrowing above
-    // still holds for an op that validates; what changed is that an op carrying
-    // these keys no longer validates at all, so the op that *could* have carried
-    // a forged `origin` never reaches an apply.
+    // codex.md §2: provenance is harness-owned.
     const refused = validate('codex.upsert', {
       entries: [
         {
@@ -841,10 +770,8 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     expect(refused.ok, 'an op carrying origin/updatedAt must be refused, not narrowed').toBe(false);
     if (refused.ok) return;
     const failure = refused.error.details?.failures?.[0];
-    // **`sources` is no longer among the undeclared keys.** It is a
-    // declared field now — the extraction's citations, which the harness supplies —
-    // so its own check refuses this shape instead: `kind`/`ref` is not an
-    // EntrySource, and the failure says so. `origin` stays refused as undeclared.
+    // `sources` is no longer among the undeclared keys. It is a declared field now — the extraction's citations, which the harness supplies
+    // — so its own check refuses this shape instead: `kind`/`ref` is not an EntrySource, and the failure says so.
     expect(failure?.message).not.toContain('"sources"');
     // Every forbidden field named in one round trip, addressed per-op.
     for (const undeclared of ['origin', 'updatedAt']) {
@@ -852,9 +779,8 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     }
     expect(failure?.target).toBe('entries[0].origin');
 
-    // The narrowing is still real for an op that *does* validate — asserted
-    // separately above, on the all-fields op, so this pair brackets the change:
-    // declared keys pass through narrowed, undeclared keys are refused.
+    // The narrowing is still real for an op that *does* validate — asserted separately above, on the all-fields op, so this pair brackets
+    // the change: declared keys pass through narrowed, undeclared keys are refused.
     const clean = firstOp(
       validate('codex.upsert', {
         entries: [{ action: 'create', name: 'Wren', type: 'character' }],
@@ -896,9 +822,7 @@ describe('codex.attach', () => {
 });
 
 describe('export.compile, export.compileSelection and project.deleteNode', () => {
-  // The limits the store's manifest validator quotes are exported from here, so one
-  // constant is the record of each. The numbers are project-format §2's
-  // and exporter.md §2's, and a change to either is a change to the spec first.
+  // The limits the store's manifest validator quotes are exported from here, so one constant is the record of each.
   it('exports the synopsis, keyword and format limits the spec states', () => {
     expect(SYNOPSIS_MAX).toBe(2000);
     expect(KEYWORDS_MAX).toBe(32);
@@ -952,12 +876,8 @@ describe('export.compile, export.compileSelection and project.deleteNode', () =>
     ]);
   });
 
-  // The format enum is the exporter's, but the bus holds a copy of the exporter's list, and every value in
-  // it has a renderer, so a format none of them ships is refused at validate — before an
-  // apply is asked to write a file it cannot compile. The copy is checked against the
-  // exporter's list in packages/exporter/test/export-formats.test.ts, which imports this
-  // one. The list is closed, and the two names share it. `rtf` is the probe for a
-  // format nothing ships, and `docx-pdf` for a name that only looks like one.
+  // The format enum is the exporter's, but the bus holds a copy of the exporter's list, and every value in it has a renderer, so a format
+  // none of them ships is refused at validate — before an apply is asked to write a file it cannot compile.
   it('accepts every format the bus lists on both names, and refuses any other', () => {
     for (const format of EXPORT_FORMATS) {
       // A prompt pack names its vendor template (the refusal without one is its own test, below).
@@ -979,9 +899,7 @@ describe('export.compile, export.compileSelection and project.deleteNode', () =>
   });
 
   it('export.compile returns exactly its declared keys, built from named fields', () => {
-    // The shape half of the whole/part split. Every call here passes only
-    // declared keys, so this asserts the payload is *built* — and it cannot see
-    // the narrowing being removed, which is what the next test is for.
+    // The shape half of the whole/part split.
     const whole = validate('export.compile', { format: 'docx' });
     expect(whole.ok).toBe(true);
     if (!whole.ok) return;
@@ -1057,18 +975,8 @@ describe('export.compile, export.compileSelection and project.deleteNode', () =>
   });
 
   it('no scope field can come back on export.compile\'s payload, whatever the caller passed', () => {
-    // The narrowing IS the split's guarantee, and the mutation that removes it is
-    // The own finding replayed one command over: `ok(p.value as
-    // ExportCompileParams)` — the caller's object behind a cast, which is how
-    // `codex.upsert` let `origin`/`sources`/`updatedAt` through. That mutant was
-    // invisible to every other case in this file, because each of them passes no
-    // key the narrowing could drop.
-    //
-    // Deliberately written to hold under BOTH accepted outcomes rather than to
-    // pin one: the refuse-vs-drop fork for an undeclared key is the decision,
-    // so a refusal satisfies this trivially and a payload with no scope field in
-    // it satisfies it substantively. Reverting the narrowing to a cast fails
-    // exactly here and leaves the rest of the suite green.
+    // The narrowing IS the split's guarantee, and the mutation that removes it is The own finding replayed one command over: `ok(p.value as
+    // ExportCompileParams)` — the caller's object behind a cast, which is how `codex.upsert` let `origin`/`sources`/`updatedAt` through.
     const scopeFields = ['includeRootIds', 'selection', 'docFilter'];
     for (const extra of [{ includeRootIds: ['n1', 'n2'] }, { selection: 'manuscript' }, { docFilter: 'nope' }]) {
       const r = validate('export.compile', { format: 'docx', ...extra });
@@ -1121,18 +1029,13 @@ describe('the three view commands validate shape only', () => {
 
   it('still refuses a malformed shape', () => {
     expect(refusal(validate('view.setSelection', { nodeIds: THE_LANDING })).message).toContain('must be an array of strings');
-    // This message is deliberate: a `length === 0` check would say
-    // "must not be empty" while `'   '` passed. Both are "must not
-    // be blank" now, and the case below is the one that says so.
+    // This message is deliberate: a `length === 0` check would say "must not be empty" while `' '` passed.
     expect(refusal(validate('view.setActiveDoc', { docId: '' })).message).toContain('must not be blank');
     expect(refusal(validate('view.setScroll', { nodeId: THE_LANDING, offset: -1 })).message).toContain('must be ≥ 0');
   });
 });
 
-// The title is scoped to what this block demonstrates: the parent, id and shot
-// state a plan names. `storyboard.create`'s scene anchor is only shape-checked
-// here — a scene that changed or moved since the plan is refused by the apply
-// (`scene-changed`/`scene-moved`, storyboard's commands.ts), not at validate.
+// The title is scoped to what this block demonstrates: the parent, id and shot state a plan names.
 describe('the three storyboard commands read the snapshot, so a plan whose target is gone cannot pass validate', () => {
   const BOARD = 'n_BD00000001';
   const SHOT = 'n_SH00000001';
@@ -1163,9 +1066,8 @@ describe('the three storyboard commands read the snapshot, so a plan whose targe
   });
 
   it('refuses a storyboard parent the binder could never show or that cannot hold one', () => {
-    // The placement rules binder.create enforces, enforced here too: a board
-    // under the project root is a node the binder never shows, a document
-    // cannot hold children, and a storyboard folder holds only shots.
+    // The placement rules binder.create enforces, enforced here too: a board under the project root is a node the binder never shows, a
+    // document cannot hold children, and a storyboard folder holds only shots.
     const root = refusal(validate('storyboard.create', { id: NEW_BOARD, parentId: ROOT, title: 'Shots', scene }));
     expect(root.code).toBe('invalid-params');
     expect(root.target).toBe('parentId');
@@ -1218,12 +1120,8 @@ describe('the three storyboard commands read the snapshot, so a plan whose targe
   });
 
   it('fails closed on a malformed snapshot, exactly like the rest of the module', () => {
-    // The manifest is a required field of the snapshot, so a snapshot without one
-    // is a broken read seam — a partial projection or an adapter defect — and not
-    // "no project state". These three commands dereference `manifest.tree` the way
-    // `binder.move` and `doc.write` do, so the defect surfaces loudly instead of
-    // silently standing every existence check down and letting a validated command
-    // fail mid-apply — the §2 hole these checks exist to close.
+    // The manifest is a required field of the snapshot, so a snapshot without one is a broken read seam — a partial projection or an
+    // adapter defect — and not "no project state".
     const none = {} as unknown as ValidationSnapshot;
     expect(() => validate('storyboard.create', { id: NEW_BOARD, parentId: UNKNOWN_ID, title: 'Shots', scene }, none)).toThrow();
     expect(() => validate('shot.create', { id: NEW_SHOT, parentId: UNKNOWN_ID, title: 'Shot 2', stored: {} }, none)).toThrow();
@@ -1288,16 +1186,8 @@ describe('the revision counter the bus reads', () => {
 });
 
 /**
- * A blank string is refused wherever it names nothing.**
- *
- * `includeRootIds: ['']` was once **accepted**, because
- * `requireStringArray` had no blank check. The rule lives in the helper, so these cases are not one command's tests — they are the
- * helper's, and the first case in each group is the one that was accepted.
- *
- * **Every case here failed before this slice and each is asserted from the
- * refusing side and the accepting side**, because the shape of the bug was a
- * check that existed and was too narrow: `''` refused, `'   '` accepted. A test
- * written only for `''` would have been green before the fix.
+ * A blank string is refused wherever it names nothing. `includeRootIds: ['']` was once accepted, because `requireStringArray` had no blank
+ * check.
  */
 describe('a blank string names nothing, so it is a refusal', () => {
   it("includeRootIds holding one blank id is the empty list's own twin", () => {
@@ -1400,10 +1290,8 @@ describe('a blank string names nothing, so it is a refusal', () => {
   });
 
   it('an empty string is still a legitimate value where the spec calls it one', () => {
-    // The counterweight, and the reason the rule is per-field and not a blanket
-    // one in `requireString`: "clear this field" is an instruction, and a blanket
-    // blank rule would make it uncallable. If this case ever fails, the blank rule has
-    // become a rule about strings rather than about names.
+    // The counterweight, and the reason the rule is per-field and not a blanket one in `requireString`: "clear this field" is an
+    // instruction, and a blanket blank rule would make it uncallable.
     expect(validate('notes.set', { nodeId: THE_LANDING, notes: '' }).ok).toBe(true);
     expect(validate('binder.setSynopsis', { nodeId: THE_LANDING, synopsis: '' }).ok).toBe(true);
     expect(validate('doc.write', { docId: THE_LANDING, body: '' }).ok).toBe(true);
