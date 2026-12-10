@@ -93,6 +93,7 @@ import {
   isFixedRootId,
   isRecord,
   limitExceeded,
+  need,
   notFound,
   notFoundError,
   optionalBoolean,
@@ -101,6 +102,7 @@ import {
   optionalString,
   requireInteger,
   requireNode,
+  refusing,
   requireDeclaredParams,
   requireNonBlankString,
   requireString,
@@ -462,82 +464,77 @@ export const binderCreate: CommandDescriptor<BinderCreateParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.create', params);
-    if (!p.ok) return p;
-    const parent = requireNode(snapshot, p.value, 'parentId');
-    if (!parent.ok) return parent;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('binder.create', params));
+    const parent = need(requireNode(snapshot, p, 'parentId'));
     // The tree root is the project, not a node in the view (ui-modules §2.1): a child placed directly under it is a
     // node the binder can never show, so it is refused here rather than created invisible (gap root-parent-invisible-nodes).
-    if (parent.value.id === 'root') {
+    if (parent.id === 'root') {
       return invalid(
         'the project root is not a place for a node: the binder shows only the manuscript and research, so a node made here would never appear',
         'create the node under "manuscript" or "research", or under a folder inside one of them',
         'parentId',
       );
     }
-    if (!isContainer(parent.value)) {
+    if (!isContainer(parent)) {
       return invalid(
-        `parent "${parent.value.id}" is a ${parent.value.type} and cannot hold children`,
+        `parent "${parent.id}" is a ${parent.type} and cannot hold children`,
         'only folders hold children — use binder.create with a folder parentId',
         'parentId',
       );
     }
-    const type = requireString(p.value, 'type');
-    if (!type.ok) return type;
-    if (!(BINDER_CREATE_TYPES as readonly string[]).includes(type.value)) {
+    const type = need(requireString(p, 'type'));
+    if (!(BINDER_CREATE_TYPES as readonly string[]).includes(type)) {
       return invalid(
-        `params.type must be "folder", "document", "shot", "dialogue" or "comic-page", got "${type.value}"`,
+        `params.type must be "folder", "document", "shot", "dialogue" or "comic-page", got "${type}"`,
         'folder and document are the prose types; shot, dialogue and comic-page are the media-track types (storyboard.md, dialogue-narrative.md, comics.md)',
         'type',
       );
     }
-    const kind = optionalNonBlankString(p.value, 'kind', {
+    const kind = need(optionalNonBlankString(p, 'kind', {
       blankHint: 'omit kind for a plain node of this type',
-    });
-    if (!kind.ok) return kind;
-    const paired = pairCreateKind(type.value, kind.value);
+    }));
+    const paired = pairCreateKind(type, kind);
     if (!paired.ok) return invalid(paired.message, paired.hint, 'kind');
     // A shot is a card in a storyboard, and only a storyboard folder holds one (storyboard.md §2.1).
-    if (type.value === 'shot' && !isStoryboardFolder(parent.value)) {
+    if (type === 'shot' && !isStoryboardFolder(parent)) {
       return invalid(
-        `a shot must sit in a storyboard folder, and "${parent.value.id}" is not one`,
+        `a shot must sit in a storyboard folder, and "${parent.id}" is not one`,
         'create a storyboard folder first (binder.create with type "folder" and kind "storyboard"), and create the shot inside it',
         'parentId',
       );
     }
     // The other direction: a storyboard folder holds shots and nothing else, so a scene, folder or dialogue is refused in one.
-    if (type.value !== 'shot' && isStoryboardFolder(parent.value)) {
+    if (type !== 'shot' && isStoryboardFolder(parent)) {
       return invalid(
-        `"${parent.value.id}" is a storyboard, and a storyboard holds only shots, so a ${type.value} cannot be made in it`,
+        `"${parent.id}" is a storyboard, and a storyboard holds only shots, so a ${type} cannot be made in it`,
         'make the node beside the storyboard, under the same parent, and keep the storyboard for its shots',
         'parentId',
       );
     }
-    const comicPlacement = comicPlacementRefusal(type.value, paired.kind, parent.value);
+    const comicPlacement = comicPlacementRefusal(type, paired.kind, parent);
     if (comicPlacement !== undefined) return invalid(comicPlacement.message, comicPlacement.hint, 'parentId');
     // The chapter rule: a manuscript child is a chapter, so a new document
     // or dialogue is not made directly under the manuscript. The sentence is the binder's own (binder-model.ts `dropRefusalText`).
     // Only a new one is refused: a chapterless document an older project holds still loads, and moves, since an undo of its move into a
     // chapter must be able to put it back.
-    if (parent.value.id === MANUSCRIPT_ID && (type.value === 'document' || type.value === 'dialogue')) {
+    if (parent.id === MANUSCRIPT_ID && (type === 'document' || type === 'dialogue')) {
       return invalid(
-        type.value === 'document'
+        type === 'document'
           ? CHAPTERLESS_DOCUMENT_REFUSAL
           : 'A dialogue goes inside a chapter, not directly under the manuscript.',
         'create a chapter first (binder.create with type "folder" under "manuscript"), then create it inside that chapter',
         'parentId',
       );
     }
-    const title = requireNonBlankString(p.value, 'title');
-    if (!title.ok) return title;
+    const title = need(requireNonBlankString(p, 'title'));
     return ok({
-      parentId: parent.value.id,
-      type: type.value as BinderCreateParams['type'],
-      title: title.value,
+      parentId: parent.id,
+      type: type as BinderCreateParams['type'],
+      title,
       ...(paired.kind === undefined ? {} : { kind: paired.kind }),
     });
-  },
+  }),
 };
 
 /**
@@ -615,64 +612,61 @@ export const binderMove: CommandDescriptor<BinderMoveParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.move', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('binder.move', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
     // §9: "manuscript-root invariant" — the binder's fixed tier does not move.
-    if (isFixedRootId(node.value.id)) {
+    if (isFixedRootId(node.id)) {
       return invalid(
-        `"${node.value.id}" is a fixed root and cannot be moved (agent-harness §3: "manuscript stays root")`,
+        `"${node.id}" is a fixed root and cannot be moved (agent-harness §3: "manuscript stays root")`,
         'move the nodes inside the fixed roots instead — the root, manuscript and research tier is reserved',
         'nodeId',
       );
     }
-    const parent = requireNode(snapshot, p.value, 'newParentId');
-    if (!parent.ok) return parent;
+    const parent = need(requireNode(snapshot, p, 'newParentId'));
     // The same refusal binder.create gives: a node moved under the root is one the binder never shows.
-    if (parent.value.id === 'root') {
+    if (parent.id === 'root') {
       return invalid(
         'the project root is not a place for a node: the binder shows only the manuscript and research, so a node moved here would vanish from view',
         'move the node under "manuscript" or "research", or under a folder inside one of them',
         'newParentId',
       );
     }
-    if (!isContainer(parent.value)) {
+    if (!isContainer(parent)) {
       return invalid(
-        `new parent "${parent.value.id}" is a ${parent.value.type} and cannot hold children`,
+        `new parent "${parent.id}" is a ${parent.type} and cannot hold children`,
         'move into a folder or the manuscript, not into a document',
         'newParentId',
       );
     }
     // The placement rules binder.create checks, applied to a move (storyboard.md §2.1): a shot moves into a storyboard
     // folder and nowhere else, and a storyboard folder takes shots only. A reorder inside the board passes both.
-    if (node.value.type === 'shot' && !isStoryboardFolder(parent.value)) {
+    if (node.type === 'shot' && !isStoryboardFolder(parent)) {
       return invalid(
-        `a shot must sit in a storyboard folder, and "${parent.value.id}" is not one`,
+        `a shot must sit in a storyboard folder, and "${parent.id}" is not one`,
         'move the shot into a storyboard folder, or leave it where it is',
         'newParentId',
       );
     }
-    if (node.value.type !== 'shot' && isStoryboardFolder(parent.value)) {
+    if (node.type !== 'shot' && isStoryboardFolder(parent)) {
       return invalid(
-        `"${parent.value.id}" is a storyboard, and a storyboard holds only shots, so "${node.value.id}" (a ${node.value.type}) cannot move into it`,
+        `"${parent.id}" is a storyboard, and a storyboard holds only shots, so "${node.id}" (a ${node.type}) cannot move into it`,
         'move it beside the storyboard instead, and keep the storyboard for its shots',
         'newParentId',
       );
     }
     // The comic book's rules (comics.md §2): a page stays in a book, and a book takes pages and its script only. A book itself
     // does not move into a book. The kind a moved node carries is its own, so a script moves in by being a comic-script document.
-    if (node.value.type === 'comic-page' && !isComicFolder(parent.value)) {
+    if (node.type === 'comic-page' && !isComicFolder(parent)) {
       return invalid(
-        `a comic page must sit in a comic book, and "${parent.value.id}" is not one`,
+        `a comic page must sit in a comic book, and "${parent.id}" is not one`,
         'move the page into a comic book, or leave it where it is',
         'newParentId',
       );
     }
-    if (isComicFolder(parent.value) && node.value.type !== 'comic-page' && !(node.value.type === 'document' && node.value.kind === COMIC_SCRIPT_KIND)) {
+    if (isComicFolder(parent) && node.type !== 'comic-page' && !(node.type === 'document' && node.kind === COMIC_SCRIPT_KIND)) {
       return invalid(
-        `"${parent.value.id}" is a comic book, and a comic book holds only its pages and its script, so "${node.value.id}" (a ${node.value.type}) cannot move into it`,
+        `"${parent.id}" is a comic book, and a comic book holds only its pages and its script, so "${node.id}" (a ${node.type}) cannot move into it`,
         'move it beside the comic book instead',
         'newParentId',
       );
@@ -684,22 +678,21 @@ export const binderMove: CommandDescriptor<BinderMoveParams> = {
     // handed the position the node will land at. The result and the digest then
     // name where the node went, instead of the position that was asked for.
     const siblings = snapshot.manifest.tree.filter(
-      (sibling) => sibling.parentId === parent.value.id && sibling.id !== node.value.id,
+      (sibling) => sibling.parentId === parent.id && sibling.id !== node.id,
     );
-    const index = requireInteger(p.value, 'index', { min: 0 });
-    if (!index.ok) return index;
-    const position = Math.min(index.value, siblings.length);
+    const index = need(requireInteger(p, 'index', { min: 0 }));
+    const position = Math.min(index, siblings.length);
     // §9: "Cycle check ... in validate". A move into the node itself or into any
     // of its own descendants would detach the subtree from the tree.
-    if (isDescendantOf(snapshot, parent.value.id, node.value.id)) {
+    if (isDescendantOf(snapshot, parent.id, node.id)) {
       return cycleError(
-        `cannot move "${node.value.id}" into "${parent.value.id}", which is itself or a descendant of it`,
+        `cannot move "${node.id}" into "${parent.id}", which is itself or a descendant of it`,
         'move the node to a sibling branch, or move the descendant out first',
         'newParentId',
       );
     }
-    return ok({ nodeId: node.value.id, newParentId: parent.value.id, index: position });
-  },
+    return ok({ nodeId: node.id, newParentId: parent.id, index: position });
+  }),
 };
 
 export const binderRename: CommandDescriptor<BinderRenameParams> = {
@@ -709,22 +702,19 @@ export const binderRename: CommandDescriptor<BinderRenameParams> = {
   // The two section roots cannot be renamed: ui-modules §2.3 says "Manuscript/research roots cannot be moved, renamed,
   // or deleted", and the binder shows them under those names. The bus refuses it too, so an agent's restructure rename
   // (agent-harness §9) cannot give a section a name the writer never sees (gap fixed-section-roots-renamable-on-bus).
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.rename', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
-    if (node.value.id === 'manuscript' || node.value.id === 'research') {
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('binder.rename', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
+    if (node.id === 'manuscript' || node.id === 'research') {
       return invalid(
-        `"${node.value.id}" is a section root and cannot be renamed (ui-modules §2.3)`,
+        `"${node.id}" is a section root and cannot be renamed (ui-modules §2.3)`,
         'rename the chapters, scenes or notes inside it instead; the two section names are fixed',
         'nodeId',
       );
     }
-    const title = requireNonBlankString(p.value, 'title');
-    if (!title.ok) return title;
-    return ok({ nodeId: node.value.id, title: title.value });
-  },
+    const title = need(requireNonBlankString(p, 'title'));
+    return ok({ nodeId: node.id, title });
+  }),
 };
 
 export const binderSetMeta: CommandDescriptor<BinderSetMetaParams> = {
@@ -732,12 +722,10 @@ export const binderSetMeta: CommandDescriptor<BinderSetMetaParams> = {
   agentRisk: 'write-auto',
   undo: 'inverse',
   // §9: "Vocabulary-validated."
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.setMeta', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
-    const patch = p.value['patch'];
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('binder.setMeta', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
+    const patch = p['patch'];
     if (!isRecord(patch)) {
       return invalid(
         `params.patch must be an object, got ${patch === undefined ? 'nothing' : typeof patch}`,
@@ -754,58 +742,54 @@ export const binderSetMeta: CommandDescriptor<BinderSetMetaParams> = {
         );
       }
     }
-    const status = optionalNullableString(patch, 'status');
-    if (!status.ok) return status;
-    if (status.value !== undefined && status.value !== null) {
+    const status = need(optionalNullableString(patch, 'status'));
+    if (status !== undefined && status !== null) {
       const valid = snapshot.manifest.vocabulary.statuses.map((s) => s.id);
-      if (!valid.includes(status.value)) {
+      if (!valid.includes(status)) {
         return unknownTerm(
           'status',
-          `"${status.value}" is not a status in this project's vocabulary`,
+          `"${status}" is not a status in this project's vocabulary`,
           vocabularyHint('status', valid),
           'patch.status',
         );
       }
     }
-    const label = optionalNullableString(patch, 'label');
-    if (!label.ok) return label;
-    if (label.value !== undefined && label.value !== null) {
+    const label = need(optionalNullableString(patch, 'label'));
+    if (label !== undefined && label !== null) {
       const valid = snapshot.manifest.vocabulary.labels.map((l) => l.id);
-      if (!valid.includes(label.value)) {
+      if (!valid.includes(label)) {
         return unknownTerm(
           'label',
-          `"${label.value}" is not a label in this project's vocabulary`,
+          `"${label}" is not a label in this project's vocabulary`,
           vocabularyHint('label', valid),
           'patch.label',
         );
       }
     }
-    const style = optionalNullableString(patch, 'style');
-    if (!style.ok) return style;
-    if (style.value !== undefined && style.value !== null && !(SCENE_STYLES as readonly string[]).includes(style.value)) {
+    const style = need(optionalNullableString(patch, 'style'));
+    if (style !== undefined && style !== null && !(SCENE_STYLES as readonly string[]).includes(style)) {
       return invalid(
-        `"${style.value}" is not a scene style`,
+        `"${style}" is not a scene style`,
         `pass one of: ${SCENE_STYLES.join(', ')}, or null to clear it`,
         'patch.style',
       );
     }
-    if (style.value !== undefined && node.value.type !== 'document') {
+    if (style !== undefined && node.type !== 'document') {
       return invalid(
-        `"${node.value.title}" is a ${node.value.type}, and only a document has a scene style`,
+        `"${node.title}" is a ${node.type}, and only a document has a scene style`,
         'name a document, or leave style out of the patch',
         'patch.style',
       );
     }
     const typed: MetaPatch = {};
-    if (status.value !== undefined) typed.status = status.value;
-    if (label.value !== undefined) typed.label = label.value;
-    if (style.value !== undefined) typed.style = style.value;
+    if (status !== undefined) typed.status = status;
+    if (label !== undefined) typed.label = label;
+    if (style !== undefined) typed.style = style;
     if (patch['keywords_add'] !== undefined) typed.keywords_add = patch['keywords_add'] as string[];
     if (patch['keywords_remove'] !== undefined) {
       typed.keywords_remove = patch['keywords_remove'] as string[];
     }
-    const keywords = checkKeywordPatch(node.value, typed);
-    if (!keywords.ok) return keywords;
+    need(checkKeywordPatch(node, typed));
     // A patch with no field in it is not an idempotent no-op — it asks for
     // nothing at all, and `project.setMetadata` refuses exactly that shape.
     // (`dialogue.setMeta` counts the raw keys instead, so a patch of
@@ -821,23 +805,20 @@ export const binderSetMeta: CommandDescriptor<BinderSetMetaParams> = {
     if (Object.keys(typed).length === 0) {
       return changesNothing('the patch names no field to write, so it asks for nothing to change', `name at least one of: ${PATCH_KEYS.join(', ')}`, 'patch');
     }
-    return ok({ nodeId: node.value.id, patch: typed });
-  },
+    return ok({ nodeId: node.id, patch: typed });
+  }),
 };
 
 export const binderSetSynopsis: CommandDescriptor<BinderSetSynopsisParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.setSynopsis', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
-    const synopsis = requireString(p.value, 'synopsis', SYNOPSIS_MAX);
-    if (!synopsis.ok) return synopsis;
-    return ok({ nodeId: node.value.id, synopsis: synopsis.value });
-  },
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('binder.setSynopsis', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
+    const synopsis = need(requireString(p, 'synopsis', SYNOPSIS_MAX));
+    return ok({ nodeId: node.id, synopsis });
+  }),
 };
 
 /**
@@ -850,19 +831,17 @@ export const binderSetPublish: CommandDescriptor<BinderSetPublishParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.setPublish', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
-    if (node.value.type !== 'document') {
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('binder.setPublish', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
+    if (node.type !== 'document') {
       return invalid(
-        `"${node.value.title}" is a ${node.value.type}, and only a document carries publish metadata`,
+        `"${node.title}" is a ${node.type}, and only a document carries publish metadata`,
         'name a document node',
         'nodeId',
       );
     }
-    const patch = p.value['patch'];
+    const patch = p['patch'];
     if (!isRecord(patch)) {
       return invalid(
         `params.patch must be an object, got ${patch === undefined ? 'nothing' : typeof patch}`,
@@ -881,9 +860,8 @@ export const binderSetPublish: CommandDescriptor<BinderSetPublishParams> = {
     }
     const typed: PublishPatch = {};
     for (const key of ['slug', 'publishedAt', 'canonical', 'description', 'layout'] as const) {
-      const field = optionalNullableString(patch, key, PUBLISH_TEXT_MAX);
-      if (!field.ok) return field;
-      if (field.value !== undefined) typed[key] = field.value;
+      const field = need(optionalNullableString(patch, key, PUBLISH_TEXT_MAX));
+      if (field !== undefined) typed[key] = field;
     }
     if (typeof typed.slug === 'string' && !isPublishSlug(typed.slug)) {
       return invalid(
@@ -910,9 +888,8 @@ export const binderSetPublish: CommandDescriptor<BinderSetPublishParams> = {
       if (patch['tags'] === null) {
         typed.tags = null;
       } else {
-        const tags = requireStringArray(patch, 'tags', { maxItems: PUBLISH_TAGS_MAX });
-        if (!tags.ok) return tags;
-        typed.tags = tags.value;
+        const tags = need(requireStringArray(patch, 'tags', { maxItems: PUBLISH_TAGS_MAX }));
+        typed.tags = tags;
       }
     }
     // The same shape refusal as `binder.setMeta`: a patch naming no field asks for nothing at all.
@@ -923,8 +900,8 @@ export const binderSetPublish: CommandDescriptor<BinderSetPublishParams> = {
         'patch',
       );
     }
-    return ok({ nodeId: node.value.id, patch: typed });
-  },
+    return ok({ nodeId: node.id, patch: typed });
+  }),
 };
 
 /* ------------------------------------------------------------------ *
@@ -935,43 +912,37 @@ export const notesSet: CommandDescriptor<NotesSetParams> = {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('notes.set', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
-    const notes = requireString(p.value, 'notes', NOTES_MAX);
-    if (!notes.ok) return notes;
-    return ok({ nodeId: node.value.id, notes: notes.value });
-  },
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('notes.set', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
+    const notes = need(requireString(p, 'notes', NOTES_MAX));
+    return ok({ nodeId: node.id, notes });
+  }),
 };
 
 export const notesAppend: CommandDescriptor<NotesAppendParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('notes.append', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('notes.append', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
     // agent-harness §3 row 6: "note overflow → suggests `notes.replace`
     // (confirm-class)" — the overflow refusal is where that suggestion lives.
-    const text = requireString(p.value, 'text', NOTES_APPEND_MAX);
+    const text = requireString(p, 'text', NOTES_APPEND_MAX);
     if (!text.ok) {
       if (text.error.code === 'limit-exceeded') {
         return err({ ...text.error, correctiveHint: 'use notes.replace (write-confirm) for content over 2k characters' });
       }
       return text;
     }
-    const divider = optionalBoolean(p.value, 'divider');
-    if (!divider.ok) return divider;
+    const divider = need(optionalBoolean(p, 'divider'));
     return ok({
-      nodeId: node.value.id,
+      nodeId: node.id,
       text: text.value,
-      ...(divider.value === undefined ? {} : { divider: divider.value }),
+      ...(divider === undefined ? {} : { divider }),
     });
-  },
+  }),
 };
 
 /* ------------------------------------------------------------------ *
@@ -1095,11 +1066,9 @@ export const docWrite: CommandDescriptor<DocWriteParams> = {
   undo: 'compensable',
   // §6: the one document-writing row of §9 that an agent may emit directly.
   guardsRevision: true,
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('doc.write', params);
-    if (!p.ok) return p;
-    const doc = requireDocumentNode(snapshot, p.value, 'docId');
-    if (!doc.ok) return doc;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('doc.write', params));
+    const doc = need(requireDocumentNode(snapshot, p, 'docId'));
     // The params are checked before the loaded-body state check: a write that is
     // both malformed and to an unloaded document reports the defect its caller
     // must fix in params, rather than a state refusal that hides it. The
@@ -1109,22 +1078,19 @@ export const docWrite: CommandDescriptor<DocWriteParams> = {
     // first. A key that is not a declared param is a different refusal, and it
     // comes first of all: the closed param list is checked before the id
     // resolves, so a write carrying an undeclared key reports that key.
-    const body = requireString(p.value, 'body');
-    if (!body.ok) return body;
-    const revision = expectedRevision(p.value);
-    if (!revision.ok) return revision;
+    const body = need(requireString(p, 'body'));
+    const revision = need(expectedRevision(p));
     // The same check the two editor commands make: a document whose file is not
     // UTF-8 opens with no body record while its node stays in the tree, and a
     // write to it would reach the apply and fail there as a defect rather than
     // as the refusal the loader already promised.
-    const loaded = requireLoadedBody(snapshot, doc.value, 'so it cannot be written to');
-    if (!loaded.ok) return loaded;
+    need(requireLoadedBody(snapshot, doc, 'so it cannot be written to'));
     return ok({
-      docId: doc.value.id,
-      body: body.value,
-      ...(revision.value === undefined ? {} : { expectedRevision: revision.value }),
+      docId: doc.id,
+      body,
+      ...(revision === undefined ? {} : { expectedRevision: revision }),
     });
-  },
+  }),
 };
 
 export const editorInsert: CommandDescriptor<EditorInsertParams> = {
@@ -1132,30 +1098,24 @@ export const editorInsert: CommandDescriptor<EditorInsertParams> = {
   agentRisk: 'never',
   undo: 'compensable',
   guardsRevision: true,
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('editor.insert', params);
-    if (!p.ok) return p;
-    const doc = requireDocumentNode(snapshot, p.value, 'docId');
-    if (!doc.ok) return doc;
-    const length = requireLoadedBody(snapshot, doc.value);
-    if (!length.ok) return length;
-    const offset = requireInteger(p.value, 'offset', {
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('editor.insert', params));
+    const doc = need(requireDocumentNode(snapshot, p, 'docId'));
+    const length = need(requireLoadedBody(snapshot, doc));
+    const offset = need(requireInteger(p, 'offset', {
       min: 0,
-      max: length.value,
-      maxHint: rangeHint(length.value),
-    });
-    if (!offset.ok) return offset;
-    const text = requireString(p.value, 'text');
-    if (!text.ok) return text;
-    const revision = expectedRevision(p.value);
-    if (!revision.ok) return revision;
+      max: length,
+      maxHint: rangeHint(length),
+    }));
+    const text = need(requireString(p, 'text'));
+    const revision = need(expectedRevision(p));
     return ok({
-      docId: doc.value.id,
-      offset: offset.value,
-      text: text.value,
-      ...(revision.value === undefined ? {} : { expectedRevision: revision.value }),
+      docId: doc.id,
+      offset,
+      text,
+      ...(revision === undefined ? {} : { expectedRevision: revision }),
     });
-  },
+  }),
 };
 
 export const editorReplaceRange: CommandDescriptor<EditorReplaceRangeParams> = {
@@ -1163,14 +1123,11 @@ export const editorReplaceRange: CommandDescriptor<EditorReplaceRangeParams> = {
   agentRisk: 'never',
   undo: 'compensable',
   guardsRevision: true,
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('editor.replaceRange', params);
-    if (!p.ok) return p;
-    const doc = requireDocumentNode(snapshot, p.value, 'docId');
-    if (!doc.ok) return doc;
-    const length = requireLoadedBody(snapshot, doc.value);
-    if (!length.ok) return length;
-    const range = p.value['range'];
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('editor.replaceRange', params));
+    const doc = need(requireDocumentNode(snapshot, p, 'docId'));
+    const length = need(requireLoadedBody(snapshot, doc));
+    const range = p['range'];
     if (!isRecord(range)) {
       return invalid(
         `params.range must be an object with from and to, got ${range === undefined ? 'nothing' : typeof range}`,
@@ -1178,28 +1135,24 @@ export const editorReplaceRange: CommandDescriptor<EditorReplaceRangeParams> = {
         'range',
       );
     }
-    const from = requireInteger(range, 'from', { min: 0, max: length.value, maxHint: rangeHint(length.value) });
-    if (!from.ok) return from;
-    const to = requireInteger(range, 'to', { min: 0, max: length.value, maxHint: rangeHint(length.value) });
-    if (!to.ok) return to;
-    if (from.value > to.value) {
+    const from = need(requireInteger(range, 'from', { min: 0, max: length, maxHint: rangeHint(length) }));
+    const to = need(requireInteger(range, 'to', { min: 0, max: length, maxHint: rangeHint(length) }));
+    if (from > to) {
       return invalid(
-        `params.range.from (${from.value}) is past params.range.to (${to.value})`,
+        `params.range.from (${from}) is past params.range.to (${to})`,
         'ranges run forward: from ≤ to',
         'range',
       );
     }
-    const text = requireString(p.value, 'text');
-    if (!text.ok) return text;
-    const revision = expectedRevision(p.value);
-    if (!revision.ok) return revision;
+    const text = need(requireString(p, 'text'));
+    const revision = need(expectedRevision(p));
     return ok({
-      docId: doc.value.id,
-      range: { from: from.value, to: to.value },
-      text: text.value,
-      ...(revision.value === undefined ? {} : { expectedRevision: revision.value }),
+      docId: doc.id,
+      range: { from, to },
+      text,
+      ...(revision === undefined ? {} : { expectedRevision: revision }),
     });
-  },
+  }),
 };
 
 /* ------------------------------------------------------------------ *
@@ -1660,11 +1613,10 @@ export const codexUpsert: CommandDescriptor<CodexUpsertParams> = {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('codex.upsert', params);
-    if (!p.ok) return p;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('codex.upsert', params));
     const detailFields = snapshot.manifest.codexDetailFields ?? [];
-    const rawField = p.value['detailField'];
+    const rawField = p['detailField'];
     const detailField = readCodexDetailField(rawField);
     if (rawField !== undefined && detailField === undefined) {
       return invalid('a detail field needs a valid type, key, label and kind', undefined, 'detailField');
@@ -1678,7 +1630,7 @@ export const codexUpsert: CommandDescriptor<CodexUpsertParams> = {
         return limitExceeded(`A project can hold ${CODEX_DETAIL_FIELDS_MAX} detail fields and each type can hold ${CODEX_DETAIL_FIELDS_PER_TYPE_MAX}.`, undefined, 'detailField');
       }
     }
-    const entries = p.value['entries'];
+    const entries = p['entries'];
     if (!Array.isArray(entries)) {
       return invalid(
         `params.entries must be an array, got ${entries === undefined ? 'nothing' : typeof entries}`,
@@ -1718,36 +1670,32 @@ export const codexUpsert: CommandDescriptor<CodexUpsertParams> = {
       return batchRefusal(failures, 'fix every listed op and resend the whole batch — nothing was written');
     }
     return ok({ entries: entries.filter(isRecord).map(narrowCodexOp), ...(detailField === undefined ? {} : { detailField }) });
-  },
+  }),
 };
 
 export const codexAttach: CommandDescriptor<CodexAttachParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('codex.attach', params);
-    if (!p.ok) return p;
-    const entryId = requireString(p.value, 'entryId');
-    if (!entryId.ok) return entryId;
-    if (!existingCodexIds(snapshot).has(entryId.value)) {
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('codex.attach', params));
+    const entryId = need(requireString(p, 'entryId'));
+    if (!existingCodexIds(snapshot).has(entryId)) {
       return notFound(
-        `no codex entry with id "${entryId.value}"`,
+        `no codex entry with id "${entryId}"`,
         'use codex.read with a query to find the entry',
         'entryId',
       );
     }
-    const attachTo = requireStringArray(p.value, 'attachTo');
-    if (!attachTo.ok) return attachTo;
-    const detachFrom = requireStringArray(p.value, 'detachFrom');
-    if (!detachFrom.ok) return detachFrom;
+    const attachTo = need(requireStringArray(p, 'attachTo'));
+    const detachFrom = need(requireStringArray(p, 'detachFrom'));
     const known = existingNodeIds(snapshot);
-    for (const [i, id] of attachTo.value.entries()) {
+    for (const [i, id] of attachTo.entries()) {
       if (!known.has(id)) {
         return notFound(`attachTo[${i}]: no node with id "${id}"`, HINT_READ_TREE, id);
       }
     }
-    for (const [i, id] of detachFrom.value.entries()) {
+    for (const [i, id] of detachFrom.entries()) {
       if (!known.has(id)) {
         return notFound(`detachFrom[${i}]: no node with id "${id}"`, HINT_READ_TREE, id);
       }
@@ -1760,8 +1708,8 @@ export const codexAttach: CommandDescriptor<CodexAttachParams> = {
     // above is not in the same position: its precedence is already fixed, by
     // `resultingKeywords`, which computes the post-patch list to check the
     // keyword limit — so the apply has an order to match instead of one to pick.
-    for (const id of attachTo.value) {
-      if (detachFrom.value.includes(id)) {
+    for (const id of attachTo) {
+      if (detachFrom.includes(id)) {
         return invalid(
           `node "${id}" is in both attachTo and detachFrom, which asks for two opposite results`,
           'name a node in attachTo or in detachFrom, not both — attach the nodes you want attached, then detach the ones you do not',
@@ -1769,8 +1717,8 @@ export const codexAttach: CommandDescriptor<CodexAttachParams> = {
         );
       }
     }
-    return ok({ entryId: entryId.value, attachTo: attachTo.value, detachFrom: detachFrom.value });
-  },
+    return ok({ entryId, attachTo, detachFrom });
+  }),
 };
 
 /* ------------------------------------------------------------------ *
@@ -1870,28 +1818,24 @@ export const exportCompile: CommandDescriptor<ExportCompileParams> = {
   // choice makes an empty format meaningful.
   // A recipe name is checked here too: a name the project does not hold is not-found at validate, before the exporter
   // would refuse it at apply, so the refusal comes back with the same corrective text as `recipe.delete`'s.
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('export.compile', params);
-    if (!p.ok) return p;
-    const format = requireNonBlankString(p.value, 'format');
-    if (!format.ok) return format;
-    const refused = exportFormatRefusal(format.value);
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('export.compile', params));
+    const format = need(requireNonBlankString(p, 'format'));
+    const refused = exportFormatRefusal(format);
     if (refused !== undefined) return refused;
-    const recipeName = optionalNonBlankString(p.value, 'recipeName', {
+    const recipeName = need(optionalNonBlankString(p, 'recipeName', {
       blankHint: 'omit it to compile the manuscript as it stands',
-    });
-    if (!recipeName.ok) return recipeName;
-    if (recipeName.value !== undefined) {
-      const missing = recipeNameMissing(snapshot, recipeName.value, 'recipeName');
+    }));
+    if (recipeName !== undefined) {
+      const missing = recipeNameMissing(snapshot, recipeName, 'recipeName');
       if (missing !== undefined) return err(missing);
     }
-    const templateId = optionalString(p.value, 'templateId');
-    if (!templateId.ok) return templateId;
+    const templateId = need(optionalString(p, 'templateId'));
     // A prompt pack is written for one vendor template (exporter.md §5). The bus cannot list the installed templates (the video prompt
     // pack holds them, and the bus imports nothing), and its validation snapshot holds no recipe template, so the harness checks the id
     // against the list, with the recipe's template, before the card. Here only the shape the bus can see is refused: a pack that names
     // neither a template nor a recipe, which the apply would refuse as well.
-    if (format.value === 'promptpack' && templateId.value === undefined && recipeName.value === undefined) {
+    if (format === 'promptpack' && templateId === undefined && recipeName === undefined) {
       return invalid(
         'a prompt pack is written for one vendor template, and this compile names none',
         'name the vendor template in templateId, or name a recipe that names one',
@@ -1899,11 +1843,11 @@ export const exportCompile: CommandDescriptor<ExportCompileParams> = {
       );
     }
     return ok({
-      format: format.value,
-      ...(recipeName.value === undefined ? {} : { recipeName: recipeName.value }),
-      ...(templateId.value === undefined ? {} : { templateId: templateId.value }),
+      format,
+      ...(recipeName === undefined ? {} : { recipeName }),
+      ...(templateId === undefined ? {} : { templateId }),
     });
-  },
+  }),
 };
 
 export const exportCompileSelection: CommandDescriptor<ExportCompileSelectionParams> = {
@@ -1914,35 +1858,30 @@ export const exportCompileSelection: CommandDescriptor<ExportCompileSelectionPar
   // split by scope so neither call can mean the other.
   // `recipeName` supplies the options a part compiles with, so the dialog's title page, contents and author apply to a
   // single item. The recipe's own selection is not read: the part is the nodes it names.
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('export.compileSelection', params);
-    if (!p.ok) return p;
-    const includeRootIds = requireStringArray(p.value, 'includeRootIds');
-    if (!includeRootIds.ok) return includeRootIds;
-    if (includeRootIds.value.length === 0) {
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('export.compileSelection', params));
+    const includeRootIds = need(requireStringArray(p, 'includeRootIds'));
+    if (includeRootIds.length === 0) {
       return invalid(
         'params.includeRootIds must name at least one node',
         'to compile the whole manuscript, use export.compile { format } instead',
         'includeRootIds',
       );
     }
-    const format = requireNonBlankString(p.value, 'format');
-    if (!format.ok) return format;
-    const refused = exportFormatRefusal(format.value);
+    const format = need(requireNonBlankString(p, 'format'));
+    const refused = exportFormatRefusal(format);
     if (refused !== undefined) return refused;
-    const templateId = optionalString(p.value, 'templateId');
-    if (!templateId.ok) return templateId;
-    const recipeName = optionalNonBlankString(p.value, 'recipeName', {
+    const templateId = need(optionalString(p, 'templateId'));
+    const recipeName = need(optionalNonBlankString(p, 'recipeName', {
       blankHint: 'omit it to export the part with no recipe',
-    });
-    if (!recipeName.ok) return recipeName;
-    if (recipeName.value !== undefined) {
-      const missing = recipeNameMissing(snapshot, recipeName.value, 'recipeName');
+    }));
+    if (recipeName !== undefined) {
+      const missing = recipeNameMissing(snapshot, recipeName, 'recipeName');
       if (missing !== undefined) return err(missing);
     }
     // The same shape refusal as export.compile's (above): a part's prompt pack names a vendor template, in templateId or through a recipe,
     // and the apply would refuse one that names neither.
-    if (format.value === 'promptpack' && templateId.value === undefined && recipeName.value === undefined) {
+    if (format === 'promptpack' && templateId === undefined && recipeName === undefined) {
       return invalid(
         'a prompt pack is written for one vendor template, and this compile names none',
         'name the vendor template in templateId, or name a recipe that names one',
@@ -1950,35 +1889,33 @@ export const exportCompileSelection: CommandDescriptor<ExportCompileSelectionPar
       );
     }
     return ok({
-      includeRootIds: includeRootIds.value,
-      format: format.value,
-      ...(templateId.value === undefined ? {} : { templateId: templateId.value }),
-      ...(recipeName.value === undefined ? {} : { recipeName: recipeName.value }),
+      includeRootIds,
+      format,
+      ...(templateId === undefined ? {} : { templateId }),
+      ...(recipeName === undefined ? {} : { recipeName }),
     });
-  },
+  }),
 };
 
 export const projectDeleteNode: CommandDescriptor<ProjectDeleteNodeParams> = {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('project.deleteNode', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
-    if (!node.ok) return node;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('project.deleteNode', params));
+    const node = need(requireNode(snapshot, p, 'nodeId'));
     // project-format §2: "Reserved ids: root, manuscript, research (fixed roots,
     // not deletable)". The agentRisk `never` above is the gate; this is the
     // format invariant, and it holds for the user path too.
-    if (isFixedRootId(node.value.id)) {
+    if (isFixedRootId(node.id)) {
       return invalid(
-        `"${node.value.id}" is a fixed root and cannot be deleted (project-format §2)`,
+        `"${node.id}" is a fixed root and cannot be deleted (project-format §2)`,
         'delete the nodes inside it instead — the root, manuscript and research tier is reserved',
         'nodeId',
       );
     }
-    return ok({ nodeId: node.value.id });
-  },
+    return ok({ nodeId: node.id });
+  }),
 };
 
 /* ------------------------------------------------------------------ *
@@ -2005,54 +1942,47 @@ export const viewSetSelection: CommandDescriptor<ViewSetSelectionParams> = {
   mutates: 'view',
   agentRisk: 'read',
   undo: 'none',
-  validate: (params) => {
-    const p = requireDeclaredParams('view.setSelection', params);
-    if (!p.ok) return p;
-    const nodeIds = requireStringArray(p.value, 'nodeIds');
-    if (!nodeIds.ok) return nodeIds;
-    return ok({ nodeIds: nodeIds.value });
-  },
+  validate: refusing((params) => {
+    const p = need(requireDeclaredParams('view.setSelection', params));
+    const nodeIds = need(requireStringArray(p, 'nodeIds'));
+    return ok({ nodeIds });
+  }),
 };
 
 export const viewSetActiveDoc: CommandDescriptor<ViewSetActiveDocParams> = {
   mutates: 'view',
   agentRisk: 'read',
   undo: 'none',
-  validate: (params) => {
-    const p = requireDeclaredParams('view.setActiveDoc', params);
-    if (!p.ok) return p;
+  validate: refusing((params) => {
+    const p = need(requireDeclaredParams('view.setActiveDoc', params));
     // A blank id is refused, not only an empty one: a length check alone would
     // refuse `docId: ''` and **accept `docId: '   '`**, a blank string accepted
     // where the sibling check refuses one. A focus
     // request naming three spaces is the same "no node was named" outcome the
     // empty-string refusal exists to stop, and it is the view command a user
     // reaches for first, so it is the one where a wrong id is least visible.
-    const docId = requireNonBlankString(p.value, 'docId', {
+    const docId = need(requireNonBlankString(p, 'docId', {
       blankHint: 'pass the id of the document to focus',
-    });
-    if (!docId.ok) return docId;
-    return ok({ docId: docId.value });
-  },
+    }));
+    return ok({ docId });
+  }),
 };
 
 export const viewSetScroll: CommandDescriptor<ViewSetScrollParams> = {
   mutates: 'view',
   agentRisk: 'read',
   undo: 'none',
-  validate: (params) => {
-    const p = requireDeclaredParams('view.setScroll', params);
-    if (!p.ok) return p;
+  validate: refusing((params) => {
+    const p = need(requireDeclaredParams('view.setScroll', params));
     // A blank id is refused, as `view.setActiveDoc` and `view.setExpanded` refuse
     // one: a scroll that names no node writes a junk key into the scroll map and
     // an audit row that reads "scrolled to offset 0" for nothing.
-    const nodeId = requireNonBlankString(p.value, 'nodeId', {
+    const nodeId = need(requireNonBlankString(p, 'nodeId', {
       blankHint: 'pass the id of the node being scrolled',
-    });
-    if (!nodeId.ok) return nodeId;
-    const offset = requireInteger(p.value, 'offset', { min: 0 });
-    if (!offset.ok) return offset;
-    return ok({ nodeId: nodeId.value, offset: offset.value });
-  },
+    }));
+    const offset = need(requireInteger(p, 'offset', { min: 0 }));
+    return ok({ nodeId, offset });
+  }),
 };
 
 /*
@@ -2065,14 +1995,12 @@ export const viewSetExpanded: CommandDescriptor<ViewSetExpandedParams> = {
   mutates: 'view',
   agentRisk: 'read',
   undo: 'none',
-  validate: (params) => {
-    const p = requireDeclaredParams('view.setExpanded', params);
-    if (!p.ok) return p;
-    const nodeId = requireNonBlankString(p.value, 'nodeId', {
+  validate: refusing((params) => {
+    const p = need(requireDeclaredParams('view.setExpanded', params));
+    const nodeId = need(requireNonBlankString(p, 'nodeId', {
       blankHint: 'pass the id of the folder to expand or collapse',
-    });
-    if (!nodeId.ok) return nodeId;
-    const expanded = p.value['expanded'];
+    }));
+    const expanded = p['expanded'];
     if (typeof expanded !== 'boolean') {
       return invalid(
         `params.expanded must be a boolean, got ${describe(expanded)}`,
@@ -2080,26 +2008,24 @@ export const viewSetExpanded: CommandDescriptor<ViewSetExpandedParams> = {
         'expanded',
       );
     }
-    return ok({ nodeId: nodeId.value, expanded });
-  },
+    return ok({ nodeId, expanded });
+  }),
 };
 
 export const viewSetCorkboardScope: CommandDescriptor<ViewSetCorkboardScopeParams> = {
   mutates: 'view',
   agentRisk: 'read',
   undo: 'none',
-  validate: (params) => {
-    const p = requireDeclaredParams('view.setCorkboardScope', params);
-    if (!p.ok) return p;
+  validate: refusing<ViewSetCorkboardScopeParams>((params) => {
+    const p = need(requireDeclaredParams('view.setCorkboardScope', params));
     // `null` is a value with a meaning ("back to the manuscript"), not an absent
     // key, so it is read before the string rule that would refuse it.
-    if (p.value['nodeId'] === null) return ok({ nodeId: null });
-    const nodeId = requireNonBlankString(p.value, 'nodeId', {
+    if (p['nodeId'] === null) return ok({ nodeId: null });
+    const nodeId = need(requireNonBlankString(p, 'nodeId', {
       blankHint: 'pass the id of a container to show, or null to show the manuscript',
-    });
-    if (!nodeId.ok) return nodeId;
-    return ok({ nodeId: nodeId.value });
-  },
+    }));
+    return ok({ nodeId });
+  }),
 };
 
 /* ------------------------------------------------------------------ *
@@ -2138,20 +2064,17 @@ export const coherenceSetSceneMeta: CommandDescriptor<CoherenceSetSceneMetaParam
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('coherence.setSceneMeta', params);
-    if (!p.ok) return p;
-    const docId = requireNonBlankString(p.value, 'docId');
-    if (!docId.ok) return docId;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.setSceneMeta', params));
+    const docId = need(requireNonBlankString(p, 'docId'));
     // coherence.md §5.2: sceneMeta is keyed by binder node ids, documents and folders alike, since a folder
     // carries the window span `timeline.window` checks (§5.1). A dependency (`after`) still names a document.
-    const node = findNode(snapshot, docId.value);
+    const node = findNode(snapshot, docId);
     if (node === undefined || (node.type !== 'document' && node.type !== 'folder')) {
-      return notFound(`no document or folder with id "${docId.value}"`, HINT_READ_TREE, 'docId');
+      return notFound(`no document or folder with id "${docId}"`, HINT_READ_TREE, 'docId');
     }
-    const coherence = openCoherence(snapshot);
-    if (!coherence.ok) return coherence;
-    const raw = p.value['patch'];
+    const coherence = need(openCoherence(snapshot));
+    const raw = p['patch'];
     if (!isRecord(raw)) {
       return invalid(`patch must be an object of scene fields, got ${describe(raw)}`, 'pass patch as an object with the fields to change', 'patch');
     }
@@ -2189,15 +2112,15 @@ export const coherenceSetSceneMeta: CommandDescriptor<CoherenceSetSceneMetaParam
     const patch = raw as ScenePatch;
     const documentIds = new Set(snapshot.manifest.tree.filter((n) => n.type === 'document').map((n) => n.id));
     const dialogueIds = new Set(snapshot.manifest.tree.filter((n) => n.type === 'dialogue').map((n) => n.id));
-    const result = applySceneMetaPatch(docId.value, coherence.value.sceneMeta[docId.value], patch, {
+    const result = applySceneMetaPatch(docId, coherence.sceneMeta[docId], patch, {
       entries: snapshot.manifest.codex ?? [],
-      facts: coherence.value.knowledge ?? [],
+      facts: coherence.knowledge ?? [],
       documentIds,
       dialogueIds,
     });
     if (!result.ok) return invalid(result.error, undefined, 'patch');
-    return ok({ docId: docId.value, patch });
-  },
+    return ok({ docId, patch });
+  }),
 };
 
 /**
@@ -2210,22 +2133,19 @@ export const coherenceSetFindingStatus: CommandDescriptor<CoherenceSetFindingSta
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('coherence.setFindingStatus', params);
-    if (!p.ok) return p;
-    const findingId = requireNonBlankString(p.value, 'findingId');
-    if (!findingId.ok) return findingId;
-    const status = p.value['status'];
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.setFindingStatus', params));
+    const findingId = need(requireNonBlankString(p, 'findingId'));
+    const status = p['status'];
     if (typeof status !== 'string' || !(COHERENCE_STATUSES as readonly string[]).includes(status)) {
       return invalid(`status must be one of ${COHERENCE_STATUSES.join(', ')}, got ${showValue(status)}`, undefined, 'status');
     }
-    const coherence = openCoherence(snapshot);
-    if (!coherence.ok) return coherence;
-    const finding = coherence.value.findings.find((candidate) => candidate.id === findingId.value);
+    const coherence = need(openCoherence(snapshot));
+    const finding = coherence.findings.find((candidate) => candidate.id === findingId);
     if (finding === undefined) {
-      return notFound(`no finding has id "${findingId.value}"`, 'use an id from a recent run report or the findings inbox', 'findingId');
+      return notFound(`no finding has id "${findingId}"`, 'use an id from a recent run report or the findings inbox', 'findingId');
     }
-    const reason = p.value['reason'];
+    const reason = p['reason'];
     if (status === 'dismissed') {
       if (typeof reason !== 'string' || !(DISMISSAL_REASON_IDS as readonly string[]).includes(reason)) {
         return invalid(
@@ -2237,7 +2157,7 @@ export const coherenceSetFindingStatus: CommandDescriptor<CoherenceSetFindingSta
     } else if (reason !== undefined) {
       return invalid('reason is set only on a dismissal', 'drop reason, or set status to "dismissed"', 'reason');
     }
-    const note = p.value['note'];
+    const note = p['note'];
     if (note !== undefined && typeof note !== 'string') {
       return invalid(`note must be a string, got ${describe(note)}`, undefined, 'note');
     }
@@ -2248,12 +2168,12 @@ export const coherenceSetFindingStatus: CommandDescriptor<CoherenceSetFindingSta
     const transition = findingTransition(finding.status, status as CoherenceStatusName);
     if (!transition.ok) return invalid(transition.message, undefined, 'status');
     return ok({
-      findingId: findingId.value,
+      findingId,
       status: status as CoherenceStatusName,
       ...(typeof reason === 'string' ? { reason } : {}),
       ...(trimCoherenceNote(note) === undefined ? {} : { note: trimCoherenceNote(note) as string }),
     });
-  },
+  }),
 };
 
 /**
@@ -2330,117 +2250,101 @@ export const storyboardCreate: CommandDescriptor<StoryboardCreateCommandParams> 
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('storyboard.create', params);
-    if (!p.ok) return p;
-    const id = requireNewNodeId(snapshot, p.value);
-    if (!id.ok) return id;
-    const parentId = requireNonBlankString(p.value, 'parentId');
-    if (!parentId.ok) return parentId;
-    const parent = requireNodeInTree(snapshot, parentId.value);
-    if (!parent.ok) return parent;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('storyboard.create', params));
+    const id = need(requireNewNodeId(snapshot, p));
+    const parentId = need(requireNonBlankString(p, 'parentId'));
+    const parent = need(requireNodeInTree(snapshot, parentId));
     // The placement rules binder.create enforces, enforced here too (gap
     // root-parent-invisible-nodes): a board under the project root is a node the
     // binder can never show, a non-container cannot hold one, and a storyboard
     // folder holds only shots. Existence alone would let a write-auto agent
     // command create an invisible or malformed board that apply — which checks
     // existence too, and nothing else — would happily land.
-    if (parent.value.id === 'root') {
+    if (parent.id === 'root') {
       return invalid(
         'the project root is not a place for a node: the binder shows only the manuscript and research, so a storyboard made here would never appear',
         'create the storyboard under "manuscript" or "research", or under a folder inside one of them',
         'parentId',
       );
     }
-    if (!isContainer(parent.value)) {
+    if (!isContainer(parent)) {
       return invalid(
-        `parent "${parent.value.id}" is a ${parent.value.type} and cannot hold children`,
+        `parent "${parent.id}" is a ${parent.type} and cannot hold children`,
         'only folders hold children — name a folder, or create one with binder.create first',
         'parentId',
       );
     }
-    if (isStoryboardFolder(parent.value)) {
+    if (isStoryboardFolder(parent)) {
       return invalid(
-        `"${parent.value.id}" is a storyboard, and a storyboard holds only shots, so another storyboard cannot be made in it`,
+        `"${parent.id}" is a storyboard, and a storyboard holds only shots, so another storyboard cannot be made in it`,
         'make the new board beside the other one, under the same parent',
         'parentId',
       );
     }
-    const title = requireNonBlankString(p.value, 'title');
-    if (!title.ok) return title;
-    const scene = isRecord(p.value['scene']) ? p.value['scene'] : undefined;
+    const title = need(requireNonBlankString(p, 'title'));
+    const scene = isRecord(p['scene']) ? p['scene'] : undefined;
     if (scene === undefined) {
       return invalid('scene must name the scene the plan was made against: its id, its parentId and its revision', undefined, 'scene');
     }
-    const sceneId = requireNonBlankString(scene, 'id');
-    if (!sceneId.ok) return sceneId;
-    const sceneParent = requireNonBlankString(scene, 'parentId');
-    if (!sceneParent.ok) return sceneParent;
-    const revision = requireInteger(scene, 'revision', { min: 0 });
-    if (!revision.ok) return revision;
+    const sceneId = need(requireNonBlankString(scene, 'id'));
+    const sceneParent = need(requireNonBlankString(scene, 'parentId'));
+    const revision = need(requireInteger(scene, 'revision', { min: 0 }));
     return ok({
-      id: id.value,
-      parentId: parentId.value,
-      title: title.value,
-      scene: { id: sceneId.value, parentId: sceneParent.value, revision: revision.value },
+      id,
+      parentId,
+      title,
+      scene: { id: sceneId, parentId: sceneParent, revision },
     });
-  },
+  }),
 };
 
 export const shotCreate: CommandDescriptor<ShotCreateCommandParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('shot.create', params);
-    if (!p.ok) return p;
-    const id = requireNewNodeId(snapshot, p.value);
-    if (!id.ok) return id;
-    const parentId = requireNonBlankString(p.value, 'parentId');
-    if (!parentId.ok) return parentId;
-    const parent = requireNodeInTree(snapshot, parentId.value);
-    if (!parent.ok) return parent;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('shot.create', params));
+    const id = need(requireNewNodeId(snapshot, p));
+    const parentId = need(requireNonBlankString(p, 'parentId'));
+    const parent = need(requireNodeInTree(snapshot, parentId));
     // The placement rule of storyboard.md §2.1, as `binder.move` states it: a shot
     // sits in a storyboard folder.
-    if (!isStoryboardFolder(parent.value)) {
+    if (!isStoryboardFolder(parent)) {
       return invalid(
-        `"${parent.value.id}" is not a storyboard folder, and a shot lives in one`,
+        `"${parent.id}" is not a storyboard folder, and a shot lives in one`,
         'name the storyboard folder the shot belongs to',
         'parentId',
       );
     }
-    const title = requireNonBlankString(p.value, 'title');
-    if (!title.ok) return title;
-    if (!isRecord(p.value['stored'])) return invalid('stored must be the shot’s metadata object', undefined, 'stored');
-    return ok({ id: id.value, parentId: parentId.value, title: title.value, stored: p.value['stored'] });
-  },
+    const title = need(requireNonBlankString(p, 'title'));
+    if (!isRecord(p['stored'])) return invalid('stored must be the shot’s metadata object', undefined, 'stored');
+    return ok({ id, parentId, title, stored: p['stored'] });
+  }),
 };
 
 export const shotSetMeta: CommandDescriptor<ShotSetMetaCommandParams> = {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('shot.setMeta', params);
-    if (!p.ok) return p;
-    const nodeId = requireNonBlankString(p.value, 'nodeId');
-    if (!nodeId.ok) return nodeId;
-    const node = requireNodeInTree(snapshot, nodeId.value);
-    if (!node.ok) return node;
-    if (node.value.type !== 'shot') {
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('shot.setMeta', params));
+    const nodeId = need(requireNonBlankString(p, 'nodeId'));
+    const node = need(requireNodeInTree(snapshot, nodeId));
+    if (node.type !== 'shot') {
       return invalid(
-        `"${node.value.id}" is a ${node.value.type}, and only a shot holds these settings`,
+        `"${node.id}" is a ${node.type}, and only a shot holds these settings`,
         'choose the shot whose details to change',
         'nodeId',
       );
     }
-    const stored = p.value['stored'];
+    const stored = p['stored'];
     if (stored !== null && !isRecord(stored)) return invalid('stored must be the whole shot metadata object, or null to remove it', undefined, 'stored');
-    if (!Object.prototype.hasOwnProperty.call(p.value, 'expect')) {
+    if (!Object.prototype.hasOwnProperty.call(p, 'expect')) {
       return invalid('expect must be the stored value the plan read, or null when the shot had none', undefined, 'expect');
     }
-    return ok({ nodeId: nodeId.value, stored: stored as Record<string, unknown> | null, expect: p.value['expect'] });
-  },
+    return ok({ nodeId, stored: stored as Record<string, unknown> | null, expect: p['expect'] });
+  }),
 };
 
 export const mcpInvoke: CommandDescriptor<McpInvokeParams> = {
@@ -2454,12 +2358,11 @@ export const mcpInvoke: CommandDescriptor<McpInvokeParams> = {
     typeof normalized === 'object' && normalized !== null && (normalized as { readonly risk?: unknown }).risk === 'read-auto'
       ? 'read'
       : 'write-confirm',
-  validate: (params) => {
-    const p = requireDeclaredParams('mcp.invoke', params);
-    if (!p.ok) return p;
+  validate: refusing((params) => {
+    const p = need(requireDeclaredParams('mcp.invoke', params));
     // The closed key set is all this floor checks. Its shape is the client's to check (see the header).
-    return ok(p.value as unknown as McpInvokeParams);
-  },
+    return ok(p as unknown as McpInvokeParams);
+  }),
 };
 
 /**
@@ -2478,28 +2381,24 @@ export const mcpReadResource: CommandDescriptor<McpReadResourceParams> = {
   activitySource: 'mcp',
   // The apply awaits the server, so the synchronous bus refuses it and `executeAsync` runs it (command-bus §3).
   asyncApply: true,
-  validate: (params) => {
-    const p = requireDeclaredParams('mcp.readResource', params);
-    if (!p.ok) return p;
-    const serverKey = requireNonBlankString(p.value, 'serverKey', { maxChars: 64 });
-    if (!serverKey.ok) return serverKey;
-    const uri = requireNonBlankString(p.value, 'uri', { maxChars: 4096 });
-    if (!uri.ok) return uri;
-    if (p.value['pickedBy'] !== 'writer') {
+  validate: refusing((params) => {
+    const p = need(requireDeclaredParams('mcp.readResource', params));
+    const serverKey = need(requireNonBlankString(p, 'serverKey', { maxChars: 64 }));
+    const uri = need(requireNonBlankString(p, 'uri', { maxChars: 4096 }));
+    if (p['pickedBy'] !== 'writer') {
       return err({
         code: 'permission-denied',
-        message: `a resource is read only when the writer picks it: params.pickedBy must be 'writer', got ${showValue(p.value['pickedBy'])}`,
+        message: `a resource is read only when the writer picks it: params.pickedBy must be 'writer', got ${showValue(p['pickedBy'])}`,
         target: 'pickedBy',
         correctiveHint: 'the agent cannot read a resource; ask the writer to attach it',
       });
     }
-    const viaTemplate = optionalNonBlankString(p.value, 'viaTemplate', { maxChars: 4096 });
-    if (!viaTemplate.ok) return viaTemplate;
+    const viaTemplate = need(optionalNonBlankString(p, 'viaTemplate', { maxChars: 4096 }));
     return ok({
-      serverKey: serverKey.value,
-      uri: uri.value,
+      serverKey,
+      uri,
       pickedBy: 'writer' as const,
-      ...(viaTemplate.value === undefined ? {} : { viaTemplate: viaTemplate.value }),
+      ...(viaTemplate === undefined ? {} : { viaTemplate }),
     });
-  },
+  }),
 };

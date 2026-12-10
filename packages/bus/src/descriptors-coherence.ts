@@ -18,18 +18,16 @@ import type {
   ValidationSnapshot,
 } from './command.js';
 import { knowledgeTextProblem } from './knowledge.js';
-import { invalid, notFound, optionalNonBlankString, optionalNullableString, requireDeclaredParams, requireNonBlankString } from './params.js';
+import { invalid, need, notFound, optionalNonBlankString, optionalNullableString, requireDeclaredParams, refusing, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
 
 export const coherenceDiscardRun: CommandDescriptor<CoherenceDiscardRunParams> = {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('coherence.discardRun', params);
-    if (!p.ok) return p;
-    const runId = requireNonBlankString(p.value, 'runId');
-    if (!runId.ok) return runId;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.discardRun', params));
+    const runId = need(requireNonBlankString(p, 'runId'));
     const coherence = snapshot.coherence;
     if (coherence === undefined) {
       return notFound(
@@ -38,11 +36,11 @@ export const coherenceDiscardRun: CommandDescriptor<CoherenceDiscardRunParams> =
         'runId',
       );
     }
-    if (!(coherence.runs ?? []).some((run) => run.id === runId.value)) {
-      return notFound(`no run has id "${runId.value}"`, 'use a run from the run history in the findings tab', 'runId');
+    if (!(coherence.runs ?? []).some((run) => run.id === runId)) {
+      return notFound(`no run has id "${runId}"`, 'use a run from the run history in the findings tab', 'runId');
     }
-    return ok({ runId: runId.value });
-  },
+    return ok({ runId });
+  }),
 };
 
 /* ------------------------------------------------------------------ *
@@ -86,31 +84,24 @@ export const coherenceAddKnowledgeFact: CommandDescriptor<CoherenceAddKnowledgeF
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('coherence.addKnowledgeFact', params);
-    if (!p.ok) return p;
-    const coherence = openFile(snapshot, 'add to');
-    if (!coherence.ok) return coherence;
-    const text = textOf(p.value);
-    if (!text.ok) return text;
-    const ruleId = optionalNonBlankString(p.value, 'ruleId');
-    if (!ruleId.ok) return ruleId;
-    const entryId = optionalNonBlankString(p.value, 'entryId');
-    if (!entryId.ok) return entryId;
-    if (ruleId.value !== undefined) {
-      const linked = ruleLink(ruleId.value, coherence.value);
-      if (!linked.ok) return linked;
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.addKnowledgeFact', params));
+    const coherence = need(openFile(snapshot, 'add to'));
+    const text = need(textOf(p));
+    const ruleId = need(optionalNonBlankString(p, 'ruleId'));
+    const entryId = need(optionalNonBlankString(p, 'entryId'));
+    if (ruleId !== undefined) {
+      need(ruleLink(ruleId, coherence));
     }
-    if (entryId.value !== undefined) {
-      const linked = entryLink(entryId.value, snapshot);
-      if (!linked.ok) return linked;
+    if (entryId !== undefined) {
+      need(entryLink(entryId, snapshot));
     }
     return ok({
-      text: text.value,
-      ...(ruleId.value !== undefined ? { ruleId: ruleId.value } : {}),
-      ...(entryId.value !== undefined ? { entryId: entryId.value } : {}),
+      text,
+      ...(ruleId !== undefined ? { ruleId } : {}),
+      ...(entryId !== undefined ? { entryId } : {}),
     });
-  },
+  }),
 };
 
 function factOf(params: Record<string, unknown>, coherence: NonNullable<ValidationSnapshot['coherence']>): Result<string, CommandError> {
@@ -126,50 +117,41 @@ export const coherenceEditKnowledgeFact: CommandDescriptor<CoherenceEditKnowledg
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('coherence.editKnowledgeFact', params);
-    if (!p.ok) return p;
-    const coherence = openFile(snapshot, 'edit');
-    if (!coherence.ok) return coherence;
-    const factId = factOf(p.value, coherence.value);
-    if (!factId.ok) return factId;
-    if (p.value['text'] === undefined && p.value['ruleId'] === undefined && p.value['entryId'] === undefined) {
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.editKnowledgeFact', params));
+    const coherence = need(openFile(snapshot, 'edit'));
+    const factId = need(factOf(p, coherence));
+    if (p['text'] === undefined && p['ruleId'] === undefined && p['entryId'] === undefined) {
       return invalid('coherence.editKnowledgeFact names nothing to change', 'pass text, ruleId or entryId (null clears a link)');
     }
-    const out: CoherenceEditKnowledgeFactParams = { factId: factId.value };
-    if (p.value['text'] !== undefined) {
-      const text = textOf(p.value);
-      if (!text.ok) return text;
-      out.text = text.value;
+    const out: CoherenceEditKnowledgeFactParams = { factId };
+    if (p['text'] !== undefined) {
+      const text = need(textOf(p));
+      out.text = text;
     }
     for (const key of ['ruleId', 'entryId'] as const) {
-      const value = optionalNullableString(p.value, key);
-      if (!value.ok) return value;
-      if (value.value === undefined) continue;
-      if (value.value === null) {
+      const value = need(optionalNullableString(p, key));
+      if (value === undefined) continue;
+      if (value === null) {
         out[key] = null;
         continue;
       }
-      if (value.value.trim() === '') return invalid(`params.${key} must not be blank`, `pass ${key} as an id, or null to clear the link`, key);
-      const linked = key === 'ruleId' ? ruleLink(value.value, coherence.value) : entryLink(value.value, snapshot);
-      if (!linked.ok) return linked;
-      out[key] = value.value;
+      if (value.trim() === '') return invalid(`params.${key} must not be blank`, `pass ${key} as an id, or null to clear the link`, key);
+      need(key === 'ruleId' ? ruleLink(value, coherence) : entryLink(value, snapshot));
+      out[key] = value;
     }
     return ok(out);
-  },
+  }),
 };
 
 export const coherenceRemoveKnowledgeFact: CommandDescriptor<CoherenceRemoveKnowledgeFactParams> = {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('coherence.removeKnowledgeFact', params);
-    if (!p.ok) return p;
-    const coherence = openFile(snapshot, 'remove');
-    if (!coherence.ok) return coherence;
-    const factId = factOf(p.value, coherence.value);
-    if (!factId.ok) return factId;
-    return ok({ factId: factId.value });
-  },
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.removeKnowledgeFact', params));
+    const coherence = need(openFile(snapshot, 'remove'));
+    const factId = need(factOf(p, coherence));
+    return ok({ factId });
+  }),
 };

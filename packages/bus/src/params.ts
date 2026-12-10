@@ -244,6 +244,31 @@ export function cycleError(message: string, correctiveHint?: string, target?: st
   return err({ code: 'cycle', message, ...(target === undefined ? {} : { target }), ...(correctiveHint === undefined ? {} : { correctiveHint }) });
 }
 
+/** A refusal on its way from `need` to the `refusing` that returns it. */
+class Refused {
+  constructor(readonly result: Result<never, CommandError>) {}
+}
+
+/** The value of an accepted step, or the step's refusal carried out of the validator; only valid inside `refusing`. */
+export function need<T>(result: Result<T, CommandError>): T {
+  if (!result.ok) throw new Refused(result);
+  return result.value;
+}
+
+/** A validator written with `need`: the first refusal is the result, and anything else thrown stays a throw. */
+export function refusing<P>(
+  body: (params: unknown, snapshot: ValidationSnapshot) => Result<P, CommandError>,
+): (params: unknown, snapshot: ValidationSnapshot) => Result<P, CommandError> {
+  return (params, snapshot) => {
+    try {
+      return body(params, snapshot);
+    } catch (error) {
+      if (error instanceof Refused) return error.result;
+      throw error;
+    }
+  };
+}
+
 /** The params root, or a refusal naming what a caller actually passed. */
 export function requireParams(params: unknown): Result<Record<string, unknown>, CommandError> {
   if (isRecord(params)) return ok(params);
