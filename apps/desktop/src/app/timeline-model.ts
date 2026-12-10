@@ -422,7 +422,7 @@ export function moveFocus(grid: Grid, from: string | undefined, move: FocusMove)
   }
 }
 
-const PART_RANK: Readonly<Record<StoryPart, number>> = { prologue: 0, main: 1, epilogue: 2 };
+export const PART_RANK: Readonly<Record<StoryPart, number>> = { prologue: 0, main: 1, epilogue: 2 };
 
 /**
  * The folds a move crosses from one scene to another, in the order they are crossed. A fold lies between two parts, so moving
