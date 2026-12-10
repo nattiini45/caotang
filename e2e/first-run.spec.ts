@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { bodyOf, idOf, waitForSaved, loose } from './support.js';
+import { bodyOf, idOf, loose, treeOf, waitForSaved } from './support.js';
 
 /**
  * The first-run card (context-assembly §6): the three demo intents, each run end to end on the built-in demo provider with
@@ -84,11 +84,7 @@ test('filling the synopses of Chapter 1 runs end to end with no key: one batched
 
 /** The synopsis of a binder node, as the project holds it now. */
 async function synopsisOf(page: Page, title: string): Promise<string> {
-  const found = await page.evaluate((wanted) => {
-    const caotang = (globalThis as unknown as { __caotang?: { tree(): { title: string; synopsis: string }[] } }).__caotang;
-    return caotang?.tree().find((row) => row.title === wanted)?.synopsis ?? null;
-  }, title);
-  return found ?? '';
+  return (await treeOf(page)).find((row) => row.title === title)?.synopsis ?? '';
 }
 
 test('the demo intents run on the built-in demo profile, and an endpoint that is active is never sent them', async ({ page }) => {
