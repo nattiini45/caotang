@@ -154,8 +154,7 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
   });
 
   it('refuses an asynchronous command through execute() before its apply runs, and names executeAsync (A2, extensibility §6)', async () => {
-    // The apply reaches the transport before its first await, the way `mcp.invoke`'s does. Had execute() admitted it,
-    // the external call would have gone out with no row, no undo entry and no record.
+    // The apply reaches the transport before its first await, the way `mcp.invoke`'s does.
     let transportCalls = 0;
     const reaching = async (_state: unknown, params: unknown, context: { report: (report: { affected: []; summary: string }) => void }) => {
       transportCalls += 1;

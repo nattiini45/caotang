@@ -223,8 +223,7 @@ const CASES: readonly Case[] = [
     coherence: true,
   },
   {
-    // coherence.md §7.1, §8: a run leaves the history with the untouched findings it made. The findings name no
-    // scene in the row, because the run is a set of derived state rather than a change to one document.
+    // coherence.md §7.1, §8: a run leaves the history with the untouched findings it made.
     name: 'coherence.discardRun',
     params: { runId: RUN_ID },
     titles: [],
@@ -353,8 +352,7 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'offset 320',
   },
-  // The two binder-and-corkboard view events, held to the same claim: they name
-  // a node and affect none.
+  // The two binder-and-corkboard view events, held to the same claim: they name a node and affect none.
   {
     name: 'view.setExpanded',
     params: { nodeId: STORM, expanded: true },
@@ -367,8 +365,7 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'showed a container on the corkboard',
   },
-  // Project export: the six applies that need no injected port. Each reports the row §8 asks for. The seventh,
-  // `project.importAsset`, is implemented only with the asset port, and its row is asserted in commands-project.test.ts.
+  // Project export: the six applies that need no injected port.
   {
     name: 'project.rename',
     params: { title: 'The Lantern Keeper' },
@@ -407,8 +404,7 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'deleted the recipe "Manuscript"',
   },
-  // The saved-filter and goal commands (binder-filters §5, goals-progress §4). Each names a list, not a node, so the row
-  // has no affected entries; the two deletes act on the filter and the goal the fixture seeds.
+  // The saved-filter and goal commands (binder-filters §5, goals-progress §4).
   {
     name: 'binder.saveFilter',
     params: { filter: { name: 'Sea drafts', criteria: { keywordsAny: ['sea'] } } },
@@ -476,8 +472,7 @@ const CASES: readonly Case[] = [
     titles: ['Introduction'],
     digestMentions: 'applied the study hall',
   },
-  // Removing a hall (halls.md §5.2): it names the project, not a node, and the digest says what went. A project with no hall is refused as a
-  // change that changes nothing, so this case needs one.
+  // Removing a hall (halls.md §5.2): it names the project, not a node, and the digest says what went.
   {
     name: 'hall.clear',
     params: {},
@@ -782,8 +777,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
         expect(row.affected.map((a) => a.nodeId).sort()).toEqual([...testCase.ids].sort());
       }
 
-      // §3: the same declaration, both consumers. `toBe` and not `toEqual` —
-      // the pipeline hands out one array, and a second assembly is the drift.
+      // §3: the same declaration, both consumers.
       expect(h.notified.at(-1)?.affected).toBe(row.affected);
     });
   }
@@ -826,11 +820,9 @@ describe('§8 — the activity row for every shipped store apply', () => {
     const h = harnessOver(fixture());
     await h.run(cmd('notes.set', { nodeId: STORM, notes: 'Rain all night.' }));
     const row = h.row('notes.set');
-    // §8 reserves 'mcp' for the v0.2 client and says "default 'native'". Stamped,
-    // so a reader never infers it from the absence of a tag.
+    // §8 reserves 'mcp' for the v0.2 client and says "default 'native'".
     expect(row.source).toBe('native');
-    // The cost is the gateway's to measure, so a 0 here would be a measurement
-    // nobody took.
+    // The cost is the gateway's to measure, so a 0 here would be a measurement nobody took.
     expect(row.tokensSpent).toBeUndefined();
   });
 

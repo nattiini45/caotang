@@ -309,8 +309,7 @@ function runScript(h: Harness): Scripted {
   const ledger = findByTitle(state, 'The Ledger');
   run(cmd({ name: 'notes.append', params: { nodeId: ledger, text: 'Owed: three weeks.' }, issuedBy: 'agent', turnId: 'turn-1' }));
 
-  // 18 — a second turn, at `write-confirm`, which is the one class an agent
-  // cannot run on its own. The harness is given an approved plan for it.
+  // 18 — a second turn, at `write-confirm`, which is the one class an agent cannot run on its own.
   run(cmd({ name: 'notes.set', params: { nodeId: ledger, notes: 'Drafted by the agent.' }, issuedBy: 'agent', turnId: 'turn-2' }));
   h.undo.endTurn('turn-1');
   h.undo.endTurn('turn-2');
@@ -340,8 +339,7 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     const h = scriptedHarness();
     const { outcomes } = runScript(h);
 
-    // The exit criterion says twenty. Asserting it is what keeps the script and
-    // the criterion from drifting apart silently.
+    // The exit criterion says twenty.
     expect(outcomes).toHaveLength(SCRIPT_SIZE);
     // §8 writes one row per *executed* command, and the view commands are
     // executed — §2's "ephemeral" is about persistence, not about the log.
@@ -357,8 +355,7 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
 
     // The rename landed, and only the rename.
     expect(node(state, LANDING).title).toBe('The Ferry');
-    // Command 6 moved The Storm to the front of Chapter 1, ahead of the two
-    // documents that were already there.
+    // Command 6 moved The Storm to the front of Chapter 1, ahead of the two documents that were already there.
     expect(children(state, CHAPTER_ONE)).toEqual([STORM, LANDING, bell]);
     // The new folder is a child of the manuscript root, not of a chapter.
     expect(node(state, chapter3).parentId).toBe('manuscript');
@@ -447,8 +444,7 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     // 20 commands − 3 view commands = 17 dispatches that register, and the two
     // commands of `turn-1` share one group: 17 − 1 = 16.
     expect(groups).toHaveLength(16);
-    // §5: "one agent turn = one undo group", and the turn's two commands landed
-    // in the same one. Read from the groups rather than from the count.
+    // §5: "one agent turn = one undo group", and the turn's two commands landed in the same one.
     const turns = groups.filter((g) => g.kind === 'agent-turn');
     expect(turns).toHaveLength(2);
     expect(turns.map((g) => g.entries.length).sort()).toEqual([1, 2]);
@@ -481,8 +477,7 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     expect(failures).toEqual([]);
 
     expect(snapshotOf(h.state)).toBe(before);
-    // The counter is not in those bytes. Each undo is a write, so no document is lower than it was before the script, and
-    // LANDING, which the script wrote (lines 463-465) and whose writes were all undone, is higher (project-format §4).
+    // The counter is not in those bytes.
     for (const [id, revisionBefore] of revisionsBefore) {
       expect(revision(h.state, id), `${id} revision after undo-all`).toBeGreaterThanOrEqual(revisionBefore);
     }
@@ -596,8 +591,7 @@ describe('§10 — the permission matrix, over the registry that implements the 
         return { runId: 'run_GATE' };
       case 'asset.sweep':
         return {};
-      // The skill commands (extensibility.md §10) are `never` for an agent and the writer's own. `skill.import` has no apply in this
-      // registry (it needs the host's staging), so commands-skills.test.ts runs it, for a user and refused for an agent.
+      // The skill commands (extensibility.md §10) are `never` for an agent and the writer's own.
       case 'skill.import':
         return { stagingId: 'stg_none' };
       case 'skill.write':
@@ -607,7 +601,6 @@ describe('§10 — the permission matrix, over the registry that implements the 
         state.skills.set('close-third', [{ path: 'SKILL.md', bytes: new Uint8Array([45, 45, 45]) }]);
         return name === 'skill.delete' ? { name: 'close-third' } : { name: 'close-third', enabled: false };
       // A memory note is the writer's to forget (hard-denied for an agent, like project.deleteNode).
-      // The macro commands are the writer's own, as the skill commands are.
       case 'macro.save':
         return { macro: { slug: 'tidy-notes', name: 'Tidy notes', description: '', params: { kind: 'object', description: 'p', properties: {}, required: [] }, steps: [{ tool: 'notes.append', params: { text: 'x' }, expect: 'Adds a note.' }] } };
       case 'macro.delete':
@@ -638,8 +631,7 @@ describe('§10 — the permission matrix, over the registry that implements the 
   }
 
   it('finds the never-class names in the implementing registry, and finds some', () => {
-    // Read out, not typed out: a name promoted to `never` later must arrive here
-    // without this file being edited.
+    // Read out, not typed out: a name promoted to `never` later must arrive here without this file being edited.
     expect(NEVER).toEqual([
       'asset.sweep',
       'binder.importTree',

@@ -198,8 +198,7 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
     );
 
     expect(result.ok).toBe(false);
-    // The four observables a write could have left. A guard that refused *after*
-    // the apply would satisfy the result check and fail this one.
+    // The four observables a write could have left.
     expect(h.applied).toEqual([]);
     expect(h.log.length).toBe(0);
     expect(state).toEqual({ body: BODY, revision: REVISION });
@@ -483,8 +482,7 @@ describe('§6 — the cache boundary is the effect boundary', () => {
   });
 
   it('caches a subscriber failure, because that command is already committed', () => {
-    // The pipeline's own message for this case says "Do not retry it — the effect
-    // is already committed". A cache that stored only successes would apply it twice.
+    // The pipeline's own message for this case says "Do not retry it — the effect is already committed".
     const idempotency = createIdempotencyCache();
     const h = harness({
       idempotency,

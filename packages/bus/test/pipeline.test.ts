@@ -206,8 +206,7 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
   });
 
   it('consults §4 before it applies: an agent write-confirm with no plan is refused', () => {
-    // §3's step 2, made reachable. `permission.test.ts` proves the *gate* refuses; this proves the
-    // *pipeline* stops on it, which is a different claim and a different bug.
+    // §3's step 2, made reachable.
     const applied: unknown[] = [];
     const { bus, log, undo } = harness();
     const registry = registryWith(fake({}, (_s, p) => applied.push(p)));
@@ -436,8 +435,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
     expect(firstValue.failures).toHaveLength(1);
     expect(firstValue.failures[0]?.target).toBe('doc.write');
     expect(firstValue.failures[0]?.message).toContain('the snapshot is gone');
-    // The group survives with exactly the entry that did not work, so a retry
-    // undoes the rest and nothing re-runs.
+    // The group survives with exactly the entry that did not work, so a retry undoes the rest and nothing re-runs.
     const left = undo.group(id);
     expect(left?.entries).toHaveLength(1);
     expect(left?.entries[0]).toMatchObject({ kind: 'compensable', label: 'b' });
@@ -585,8 +583,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
 
     // The inverse ran with the replay flag set…
     expect(replaying).toEqual([groupId]);
-    // …and when it had finished, the group still held exactly the one entry the
-    // outer command registered. Two entries here is a toggle.
+    // …and when it had finished, the group still held exactly the one entry the outer command registered.
     expect(observed).toEqual([1]);
     expect(outcome.ok).toBe(true);
     // The replayed entry was not kept, and the group is gone: one undo, one undo.
@@ -732,8 +729,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
     expect(rows).toHaveLength(2);
     expect(rows[1]?.summary).toContain('after its dispatch settled');
     expect(rows[1]?.command).toBe('doc.write');
-    // The defect marker is what tells a defect row from an execution of the
-    // command it names.
+    // The defect marker is what tells a defect row from an execution of the command it names.
     expect(rows[1]?.defect).toBe('late-undo-capture');
     expect(rows[0]?.defect).toBeUndefined();
     // **The first late capture is the one reported.** The two late captures above are of different kinds, and the row
@@ -873,8 +869,7 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
     const groupId = error.details?.undoGroupId ?? '';
     expect(groupId).toMatch(/^grp_/);
     expect(undo.group(groupId!)?.entries).toHaveLength(1);
-    // The effect is real and reversible, so the log names it under the same group
-    // the refusal names. The row says what the bus knows: the apply did not finish.
+    // The effect is real and reversible, so the log names it under the same group the refusal names.
     expect(log.length).toBe(1);
     expect(log.entries()[0]?.undoGroupId).toBe(groupId);
     expect(undo.undo(groupId!).ok).toBe(true);
@@ -928,8 +923,7 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
     const error = expectRefusal(result, 'internal');
     expect(error.message).toContain('the corkboard is not mounted');
     expect(error.message).toContain('Do not retry');
-    // The whole point of naming the group: the command did run, so the caller
-    // needs the handle that reverses it.
+    // The whole point of naming the group: the command did run, so the caller needs the handle that reverses it.
     const groupId = undo.groups()[0]!.id;
     expect(error.details?.undoGroupId).toBe(groupId);
     expect(log.length).toBe(1);

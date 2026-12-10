@@ -222,8 +222,7 @@ describe('§3 and §8 — one declaration, two consumers', () => {
     const row = log.entries()[0]!;
     expect(row.affected).toEqual(affected);
     const outcome = notified[0]!;
-    // §3's "command id + affected node ids" — both halves, and the ids are the
-    // row's array rather than a re-derivation.
+    // §3's "command id + affected node ids" — both halves, and the ids are the row's array rather than a re-derivation.
     expect(outcome.commandId).toBe(command.id);
     expect(outcome.affected).toBe(row.affected);
   });
@@ -305,8 +304,7 @@ describe('the caller names the source, and a refusal that left an effect is logg
   });
 
   it('names the command on a registration refusal, so the refusal can be traced to its dispatch', () => {
-    // A registration refusal names no group, because none was registered — but the
-    // command it refused is always named. Before this the details were absent.
+    // A registration refusal names no group, because none was registered — but the command it refused is always named.
     const { bus } = harness();
     const registry = registryWith(silent({ undo: 'compensable' }, () => undefined));
     const command = cmd({ name: 'doc.write', params: { body: 'x' } });

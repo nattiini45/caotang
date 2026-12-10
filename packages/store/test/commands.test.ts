@@ -328,6 +328,17 @@ describe('codex relations', () => {
   });
 });
 
+/** A `binder.setMeta` that writes nothing: the field it names, and what that field holds before and after. */
+interface NoWrite {
+  readonly title: string;
+  readonly nodeId: string;
+  readonly patch: Record<string, unknown>;
+  readonly field?: 'status' | 'label' | 'keywords';
+  readonly value?: unknown;
+  /** The node lacks the key altogether, as a hand-edited or old manifest row can. */
+  readonly absent?: boolean;
+}
+
 const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
   command(name, params, { createdAt: TICK - 1_000, ...options });
 
@@ -584,57 +595,57 @@ describe('binder.setMeta — the inverse of a field the request could not expres
     expect(node(h.state, LANDING).keywords).toEqual(['sea', 'grief']);
   });
 
-  it('stamps nothing on a dispatch that wrote no field, so its undo has nothing left unrestored', () => {
-    // project-format §2: "content-touching mutations bump `updatedAt`".
-    const h = harness();
-    const before = node(h.state, LANDING).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { keywords_add: ['SEA'] } } }));
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-    // The inverse itself is asserted, not only the stamp: an inverse that carried the field it did not write would be a
-    // restore entry waiting to leak, and the stamp assertion above cannot see one.
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
+  // project-format §2: "content-touching mutations bump `updatedAt`", so a dispatch that wrote no field stamps nothing
+  // and registers a field-less inverse — one that carried an unwritten field would be a restore waiting to leak.
+  it.each<NoWrite>([
+    {
+      title: 'stamps nothing on a dispatch that wrote no field, so its undo has nothing left unrestored',
       nodeId: LANDING,
-      patch: {},
-    });
+      patch: { keywords_add: ['SEA'] },
+    },
+    {
+      title: 'stamps nothing on a status the node already holds, and registers a field-less inverse for it',
+      nodeId: LANDING,
+      patch: { status: 'draft' },
+      field: 'status',
+      value: 'draft',
+    },
+    {
+      // 'grief' is on the node, and removing and re-adding it leaves the list it found.
+      title: 'stamps nothing when a keyword is removed and re-added in the same patch',
+      nodeId: LANDING,
+      patch: { keywords_remove: ['grief'], keywords_add: ['grief'] },
+      field: 'keywords',
+      value: ['sea', 'grief'],
+    },
+    {
+      // A hand-edited or old manifest row can leave the key out altogether, and the loader never defaults it.
+      title: 'writes nothing when a patch clears a status the node does not hold at all',
+      nodeId: STORM,
+      patch: { status: null },
+      field: 'status',
+      absent: true,
+    },
+    {
+      title: 'writes nothing when a patch clears a label the node does not hold at all',
+      nodeId: STORM,
+      patch: { label: null },
+      field: 'label',
+      absent: true,
+    },
+  ])('$title', ({ nodeId, patch, field, value, absent }) => {
+    const h = harness();
+    const target = node(h.state, nodeId) as unknown as Record<string, unknown>;
+    if (field !== undefined && absent === true) delete target[field];
+    const before = node(h.state, nodeId).updatedAt;
+    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId, patch } }));
+    if (field !== undefined) expect(target[field]).toEqual(value);
+    expect(node(h.state, nodeId).updatedAt).toBe(before);
+    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({ nodeId, patch: {} });
     const undone = h.undoGroup(outcome.undoGroupId!);
     expect(undone.failures).toEqual([]);
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-  });
-
-  it('stamps nothing on a status the node already holds, and registers a field-less inverse for it', () => {
-    // The other no-write dispatch: the patch names a field, and the field holds the value the patch asks for.
-    const h = harness();
-    const before = node(h.state, LANDING).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { status: 'draft' } } }));
-    expect(node(h.state, LANDING).status).toBe('draft');
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: LANDING,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-  });
-
-  it('stamps nothing when a keyword is removed and re-added in the same patch', () => {
-    // The net-zero patch: 'grief' is on the node, the patch removes it and adds it back, and the list it leaves is the
-    // list it found.
-    const h = harness();
-    const before = node(h.state, LANDING).updatedAt;
-    const outcome = h.run(cmd({
-      name: 'binder.setMeta',
-      params: { nodeId: LANDING, patch: { keywords_remove: ['grief'], keywords_add: ['grief'] } },
-    }));
-    expect(node(h.state, LANDING).keywords).toEqual(['sea', 'grief']);
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: LANDING,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, LANDING).keywords).toEqual(['sea', 'grief']);
+    expect(node(h.state, nodeId).updatedAt).toBe(before);
+    if (field !== undefined) expect(target[field]).toEqual(value);
   });
 
   it('restores the stamp when the undo of a keyword reorder leaves the list it found', () => {
@@ -661,44 +672,6 @@ describe('binder.setMeta — the inverse of a field the request could not expres
     // …and the replay leaves the list it found: a keyword the undo dropped
     // would be lost in silence, with every other assertion still green.
     expect(node(h.state, LANDING).keywords).toEqual(['grief', 'sea']);
-  });
-
-  it('writes nothing when a patch clears a status the node does not hold at all', () => {
-    // The legacy shape: a hand-edited or an old manifest row can leave the `status` key out altogether, and the loader
-    // tolerates that and never defaults it.
-    const h = harness();
-    const legacy = node(h.state, STORM) as { status?: string | null };
-    delete legacy.status;
-    const before = node(h.state, STORM).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: STORM, patch: { status: null } } }));
-    expect(node(h.state, STORM).status).toBeUndefined();
-    expect(node(h.state, STORM).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: STORM,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, STORM).updatedAt).toBe(before);
-  });
-
-  it('writes nothing when a patch clears a label the node does not hold at all', () => {
-    // The same rule for the label, which is the other field a node can hold
-    // "nothing" in.
-    const h = harness();
-    const legacy = node(h.state, STORM) as { label?: string | null };
-    delete legacy.label;
-    const before = node(h.state, STORM).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: STORM, patch: { label: null } } }));
-    expect(node(h.state, STORM).label).toBeUndefined();
-    expect(node(h.state, STORM).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: STORM,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, STORM).updatedAt).toBe(before);
   });
 
   it('adds a new keyword and removes exactly that one on undo', () => {

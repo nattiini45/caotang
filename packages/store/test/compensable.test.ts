@@ -294,8 +294,7 @@ describe('§5 + agent-harness §3 — notes are a captured string, and the divid
     expect(appended).toBe(`First note.\n\n— agent, ${TICK_DATE}\nSecond note.`);
 
     h.undoGroup(h.undo.groups()[0]!.id);
-    // The artifact is the whole prior string, so the restore is exact — it does
-    // not have to know how much was appended.
+    // The artifact is the whole prior string, so the restore is exact — it does not have to know how much was appended.
     expect(node(h.state, LANDING).notes).toBe('First note.');
   });
 
@@ -529,8 +528,7 @@ describe('§5.1 rule 7 — the snapshot lives in the runtime store, never the ar
       registry,
     );
     expect(result.ok).toBe(true);
-    // Attaching a handler is the behaviour under test: an unhandled rejection
-    // would fail the run rather than a test.
+    // Attaching a handler is the behaviour under test: an unhandled rejection would fail the run rather than a test.
     await expect(rejection).rejects.toThrow('transaction aborted');
   });
 });
@@ -627,8 +625,7 @@ describe('the registration refusal is never reached, because the captures are co
     // What a capture-one-line-too-late undo would leave behind.
     expect(getBody(h.state, LANDING)).toBe('AFTER');
 
-    // The real artifact, on the same document, lands the prior body. If this
-    // ever equalled 'AFTER', every restore in this file would be cosmetic.
+    // The real artifact, on the same document, lands the prior body.
     entry.restore();
     expect(getBody(h.state, LANDING)).toBe(LANDING_BODY);
     expect(getBody(h.state, LANDING)).not.toBe('AFTER');
