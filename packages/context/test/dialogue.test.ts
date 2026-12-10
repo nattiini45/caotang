@@ -8,8 +8,9 @@ import { describe, expect, it } from 'vitest';
 
 import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
 
-import { ContextError, assemble, type AgentTask, type AppSnapshot, type LayerReport } from '../src/index.js';
+import { ContextError, assemble, type AgentTask, type AppSnapshot } from '../src/index.js';
 import { textOf } from '@caotang/gateway';
+import { layer } from './fixtures.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 const TAVERN = 'n_TAVERN0001';
@@ -44,12 +45,6 @@ function appWith(ink: string, entries: readonly CodexEntry[]): AppSnapshot {
   addDocument(state, { id: TAVERN, parentId: 'manuscript', title: 'Tavern', type: 'dialogue', body: ink, now: NOW });
   state.manifest.codex = [...entries];
   return { state };
-}
-
-function layer(prompt: ReturnType<typeof assemble>, id: LayerReport['id']): LayerReport {
-  const found = prompt.layers.find((candidate) => candidate.id === id);
-  if (found === undefined) throw new Error(`no ${id} layer`);
-  return found;
 }
 
 const DIALOGUE: AgentTask = { tool: 'dialogue.draft', instruction: 'Brief: A thank-you.', focus: TAVERN };

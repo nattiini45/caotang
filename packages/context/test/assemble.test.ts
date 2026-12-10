@@ -15,7 +15,6 @@ import {
   type AgentTask,
   type AssembledPrompt,
   type ContextConfig,
-  type LayerId,
 } from '../src/index.js';
 import { formatCount } from '../src/text.js';
 import {
@@ -28,6 +27,7 @@ import {
   longApp,
   longChapter,
   selectionOfFocus,
+  layer,
 } from './fixtures.js';
 import { textOf } from '@caotang/gateway';
 
@@ -38,12 +38,6 @@ const CONTINUE: AgentTask = {
   focus: FOCUS_ID,
   params: { doc: FOCUS_ID, mode: 'continue' },
 };
-
-function layer(assembled: AssembledPrompt, id: LayerId) {
-  const report = assembled.layers.find((candidate) => candidate.id === id);
-  if (report === undefined) throw new Error(`no ${id} report`);
-  return report;
-}
 
 function codeOf(run: () => unknown): string | 'no error' {
   try {

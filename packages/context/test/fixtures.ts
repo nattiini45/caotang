@@ -20,7 +20,14 @@ import {
   type ProjectState,
 } from '@caotang/store';
 
-import { DEFAULT_CONTINUATION_CHARS, type AppSnapshot, type RecentTurn } from '../src/index.js';
+import { DEFAULT_CONTINUATION_CHARS, type AppSnapshot, type LayerId, type RecentTurn } from '../src/index.js';
+
+/** One layer's report from an assembly, or one layer of a preview; every assembly and preview carries all nine. */
+export function layer<L extends { readonly id: LayerId }>(owner: { readonly layers: readonly L[] }, id: LayerId): L {
+  const found = owner.layers.find((candidate) => candidate.id === id);
+  if (found === undefined) throw new Error(`no ${id} layer`);
+  return found;
+}
 
 export const FOCUS_ID = 'n_ch3';
 export const EMPTY_ID = 'n_ch4';

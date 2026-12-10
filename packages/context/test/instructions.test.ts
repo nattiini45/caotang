@@ -14,9 +14,8 @@ import {
   type AgentTask,
   type AssembledPrompt,
   type AssemblyTool,
-  type LayerId,
 } from '../src/index.js';
-import { FOCUS_ID, IDS, INSTRUCTIONS_TEXT, MEMORY_INDEX_TEXT, buildApp, withInstructions } from './fixtures.js';
+import { FOCUS_ID, IDS, INSTRUCTIONS_TEXT, MEMORY_INDEX_TEXT, buildApp, withInstructions, layer } from './fixtures.js';
 
 const CONTINUE: AgentTask = {
   tool: 'scene.draft',
@@ -27,12 +26,6 @@ const CONTINUE: AgentTask = {
 };
 
 const META: AgentTask = { tool: 'meta', instruction: 'Summarise the project.' };
-
-function layer(assembled: AssembledPrompt, id: LayerId) {
-  const report = assembled.layers.find((candidate) => candidate.id === id);
-  if (report === undefined) throw new Error(`no ${id} report`);
-  return report;
-}
 
 const userOf = (assembled: AssembledPrompt): string => textOf(assembled.messages[1]?.content ?? '');
 
@@ -213,7 +206,7 @@ describe('LI over its cap', () => {
     expect(li.dropped).toEqual([`CAOTANG.md: ${sentence}`]);
     expect(li.notes).toEqual([`${sentence}.`]);
 
-    const preview = buildPreview(assembled).layers.find((item) => item.id === 'LI');
+    const preview = layer(buildPreview(assembled), 'LI');
     expect(preview?.notes).toEqual([`${sentence}.`]);
     expect(preview?.drops.map((drop) => drop.text)).toEqual([sentence]);
   });

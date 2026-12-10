@@ -1,12 +1,11 @@
 import { nodeById } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 import { assemble, buildPreview, type AgentTask, type AssembledPrompt, type ContextRef, type LayerId } from '../src/index.js';
-import { CH3, FOCUS_ID, IDS, SELECTION_TEXT, buildApp, entry } from './fixtures.js';
+import { CH3, FOCUS_ID, IDS, SELECTION_TEXT, buildApp, entry, layer } from './fixtures.js';
 
 const doc = (id: string): ContextRef => ({ kind: 'doc', id });
 const codex = (id: string): ContextRef => ({ kind: 'codex', id });
 const task: AgentTask = { tool: 'scene.draft', instruction: 'Continue.', focus: FOCUS_ID, mode: 'continue' };
-const layer = (prompt: AssembledPrompt, id: LayerId) => prompt.layers.find((item) => item.id === id)!;
 const text = (prompt: AssembledPrompt, id: LayerId) => prompt.parts.find((part) => part.layer === id)?.text ?? '';
 
 describe('request-local context choices', () => {
@@ -79,7 +78,7 @@ describe('request-local context choices', () => {
     expect(layer(prompt, 'L2').kept).toEqual([expect.objectContaining({ ref: codex('c_Pinned'), reason: 'pinned by the writer for this request' })]);
     expect(layer(prompt, 'L2').drops.map((drop) => drop.reason.kind)).toEqual(expect.arrayContaining(['reserve-overflow', 'budget']));
     expect(prompt.overBudget).toBe(true);
-    expect(buildPreview(prompt).layers.find((item) => item.id === 'L2')?.kept?.[0]?.ref).toEqual(codex('c_Pinned'));
+    expect(layer(buildPreview(prompt), 'L2').kept?.[0]?.ref).toEqual(codex('c_Pinned'));
   });
 
   it('deduplicates document pins, caps them at three and sends bounded labelled excerpts for meta without focus', () => {
@@ -118,12 +117,12 @@ describe('request-local context choices', () => {
     nodeById(app.state, IDS.ch2)!.title = 'Same';
     const prompt = assemble(task, app);
     const preview = buildPreview(prompt);
-    expect(preview.layers.find((item) => item.id === 'L2')?.kept?.map((item) => item.ref)).toEqual([codex('c_a'), codex('c_b')]);
-    expect(preview.layers.find((item) => item.id === 'L4')?.kept?.map((item) => item.ref)).toEqual([doc(IDS.ch1), doc(IDS.ch2)]);
-    const dropped = buildPreview(assemble(task, app, { layerBudgets: { L3: 0, L4: 0 } })).layers.find((item) => item.id === 'L4');
+    expect(layer(preview, 'L2').kept?.map((item) => item.ref)).toEqual([codex('c_a'), codex('c_b')]);
+    expect(layer(preview, 'L4').kept?.map((item) => item.ref)).toEqual([doc(IDS.ch1), doc(IDS.ch2)]);
+    const dropped = layer(buildPreview(assemble(task, app, { layerBudgets: { L3: 0, L4: 0 } })), 'L4');
     expect(dropped?.drops.filter((item) => item.reason.kind === 'budget').map((item) => item.ref)).toEqual([doc(IDS.ch2), doc(IDS.ch1)]);
     app.state.manifest.codex = [entry('Same', { id: 'c_a', aliases: ['Alpha'] }), entry('Same', { id: 'c_b', aliases: ['Bravo'] })];
-    const codexDrops = buildPreview(assemble({ ...task, instruction: 'Alpha Bravo' }, app, { layerBudgets: { L2: 0 } })).layers.find((item) => item.id === 'L2');
+    const codexDrops = layer(buildPreview(assemble({ ...task, instruction: 'Alpha Bravo' }, app, { layerBudgets: { L2: 0 } })), 'L2');
     expect(codexDrops?.drops.map((item) => item.ref)).toEqual([codex('c_a'), codex('c_b')]);
   });
 

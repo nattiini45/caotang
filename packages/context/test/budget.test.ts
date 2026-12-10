@@ -21,7 +21,7 @@ import {
   type ContextConfig,
   type LayerId,
 } from '../src/index.js';
-import { LONG_FOCUS, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, longApp, scopeApp, withInstructions } from './fixtures.js';
+import { LONG_FOCUS, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, longApp, scopeApp, withInstructions, layer } from './fixtures.js';
 import { textOf } from '@caotang/gateway';
 
 const CONTINUE: AgentTask = {
@@ -66,12 +66,6 @@ const TASKS: Readonly<Record<AssemblyTool, AgentTask>> = {
 /** The project each tool is assembled over: the dialogue container for dialogue.draft, the fixture's manuscript for the rest. */
 function appFor(tool: AssemblyTool): AppSnapshot {
   return tool === 'dialogue.draft' ? dialogueApp() : buildApp();
-}
-
-function layer(assembled: AssembledPrompt, id: LayerId) {
-  const report = assembled.layers.find((candidate) => candidate.id === id);
-  if (report === undefined) throw new Error(`no ${id} report`);
-  return report;
 }
 
 function included(assembled: AssembledPrompt): LayerId[] {
@@ -325,7 +319,7 @@ describe('the codex reservation in the preview (context-assembly A3, §5)', () =
       'Elena',
       'Mara',
     ]);
-    const layerPreview = preview.layers.find((candidate) => candidate.id === 'L2');
+    const layerPreview = layer(preview, 'L2');
     expect(layerPreview?.notes).toHaveLength(1);
     expect(layerPreview?.drops.some((drop) => drop.reason.kind === 'reserve-overflow')).toBe(true);
   });

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ContextError, assemble, buildPreview, toChatMessages, withhold, type AgentTask, type AppSnapshot } from '../src/index.js';
-import { CH1, CH2, FOCUS_ID, IDS, RESEARCH_NOTES, buildApp } from './fixtures.js';
+import { CH1, CH2, FOCUS_ID, IDS, RESEARCH_NOTES, buildApp, layer } from './fixtures.js';
 
 const DRAFT: AgentTask = {
   tool: 'scene.draft',
@@ -60,7 +60,7 @@ describe('assembly with a withheld set', () => {
   it('lists each item it left out in the preview, by title, and says so in the project layer', () => {
     const assembled = assemble(DRAFT, { ...buildApp(), withheld: hidden });
     const preview = buildPreview(assembled);
-    const project = preview.layers.find((layer) => layer.id === 'L1');
+    const project = layer(preview, 'L1');
     expect(project?.drops.map((drop) => drop.label).sort()).toEqual(['Chapter 1 (document)', 'Chapter 2 (document)', 'Research notes (document)'].sort());
     for (const drop of project?.drops ?? []) expect(drop.text).toContain('withheld by a read rule');
     expect(project?.notes.join(' ')).toContain('3 items are withheld');

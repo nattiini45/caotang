@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { textOf } from '@caotang/gateway';
 
-import { assemble, type AgentTask, type AssembledPrompt, type LayerId } from '../src/index.js';
-import { TAIL, buildApp, FOCUS_ID, IDS, heavyAlwaysApp } from './fixtures.js';
+import { assemble, type AgentTask } from '../src/index.js';
+import { TAIL, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, layer } from './fixtures.js';
 
 const CONTINUE: AgentTask = {
   tool: 'scene.draft',
@@ -22,12 +22,6 @@ const DRAFT_EMPTY: AgentTask = {
   mode: 'draft',
   focus: IDS.ch4,
 };
-
-function layer(assembled: AssembledPrompt, id: LayerId) {
-  const report = assembled.layers.find((candidate) => candidate.id === id);
-  if (report === undefined) throw new Error(`no ${id} report`);
-  return report;
-}
 
 function codexSection(text: string): string {
   return text.slice(text.indexOf('# Codex'), text.indexOf('# Structure'));

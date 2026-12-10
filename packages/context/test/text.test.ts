@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { assemble } from '../src/index.js';
 import { headOf, tailOf } from '../src/text.js';
+import { layer } from './fixtures.js';
 
 describe('headOf and tailOf never split a pair, and never reach past the text (text.ts)', () => {
   it('a cut at zero is the empty string, even when the text opens with a lone low surrogate', () => {
@@ -46,6 +47,6 @@ describe('the focus cut ends on malformed text (focus.ts)', () => {
       { layerBudgets: { L3: 0, L5: 5 } },
     );
     expect(assembled.focus?.chars).toBe(0);
-    expect(assembled.layers.find((layer) => layer.id === 'L5')?.included).toBe(true);
+    expect(layer(assembled, 'L5').included).toBe(true);
   });
 });

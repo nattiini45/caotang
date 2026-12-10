@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { assemble, type AgentTask, type AppSnapshot, type AssembledPrompt, type ContextConfig, type LayerId } from '../src/index.js';
-import { buildApp, CODEX, FOCUS_ID, heavyAlwaysApp } from './fixtures.js';
+import { assemble, type AgentTask, type AppSnapshot, type ContextConfig } from '../src/index.js';
+import { buildApp, CODEX, FOCUS_ID, heavyAlwaysApp, layer } from './fixtures.js';
 import { textOf } from '@caotang/gateway';
 
 const CONTINUE: AgentTask = {
@@ -16,12 +16,6 @@ const CONTINUE: AgentTask = {
   focus: FOCUS_ID,
   params: { doc: FOCUS_ID, mode: 'continue' },
 };
-
-function layer(assembled: AssembledPrompt, id: LayerId) {
-  const report = assembled.layers.find((candidate) => candidate.id === id);
-  if (report === undefined) throw new Error(`no ${id} report`);
-  return report;
-}
 
 /** The app with its codex in a rotated order. The entries are the same; only their order moves. */
 function rotatedApp(by: number): AppSnapshot {

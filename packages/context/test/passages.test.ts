@@ -8,11 +8,10 @@ import { describe, expect, it } from 'vitest';
 
 import { assemble, type AgentTask, type AssembledPrompt, type ContextRef, type LayerId } from '../src/index.js';
 import { UNTRUSTED_OPEN } from '../src/untrusted.js';
-import { FOCUS_ID, buildApp } from './fixtures.js';
+import { FOCUS_ID, buildApp, layer } from './fixtures.js';
 
 const source = (id: string): ContextRef => ({ kind: 'source', id });
 const task: AgentTask = { tool: 'scene.draft', instruction: 'Continue.', focus: FOCUS_ID, mode: 'continue' };
-const layer = (prompt: AssembledPrompt, id: LayerId) => prompt.layers.find((item) => item.id === id)!;
 const text = (prompt: AssembledPrompt, id: LayerId) => prompt.parts.find((part) => part.layer === id)?.text ?? '';
 
 function fixtureSource(id: string, title: string, pages?: number): Source {
