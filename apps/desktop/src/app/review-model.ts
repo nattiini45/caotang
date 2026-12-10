@@ -11,6 +11,7 @@
  */
 
 import type { PlanCardView, PlanEdit, PlanStepView } from '@caotang/harness';
+import { isRecord } from '@caotang/ids';
 
 export type ReviewKind = 'scene' | 'synopsis' | 'codex' | 'dialogue' | 'binder';
 
@@ -33,16 +34,16 @@ export interface ReviewState {
   readonly leftOut: ReadonlySet<string>;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+/** A preview field as text, or `fallback` when it is not text. */
+const textOf = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
 
 const CONTINUE_SEPARATOR = '\n\n';
 
 /** The after-text a scene draft preview implies: the draft, the join, or the replaced range. */
 const sceneAfter = (preview: Record<string, unknown>): string => {
-  const mode = typeof preview['mode'] === 'string' ? preview['mode'] : 'draft';
-  const text = typeof preview['text'] === 'string' ? preview['text'] : '';
-  const before = typeof preview['before'] === 'string' ? preview['before'] : '';
+  const mode = textOf(preview['mode'], 'draft');
+  const text = textOf(preview['text']);
+  const before = textOf(preview['before']);
   if (mode === 'continue') {
     const separator = before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : CONTINUE_SEPARATOR;
     return `${before}${separator}${text}`;
@@ -56,20 +57,20 @@ const sceneAfter = (preview: Record<string, unknown>): string => {
   return text;
 };
 
-const sceneItem = (step: PlanStepView): ReviewItem | undefined => {
-  if (!isRecord(step.preview)) return undefined;
+const sceneItems = (step: PlanStepView): ReviewItem[] => {
+  if (!isRecord(step.preview)) return [];
   const preview = step.preview;
-  const mode = typeof preview['mode'] === 'string' ? preview['mode'] : 'draft';
-  return {
+  const mode = textOf(preview['mode'], 'draft');
+  return [{
     key: `${step.origin}`,
     stepIndex: step.index,
     kind: 'scene',
-    title: typeof preview['doc'] === 'string' ? preview['doc'] : '',
+    title: textOf(preview['doc']),
     badge: mode === 'continue' ? 'continues' : mode === 'rewrite_selection' ? 'rewrites' : 'new',
-    before: typeof preview['before'] === 'string' ? preview['before'] : '',
+    before: textOf(preview['before']),
     after: sceneAfter(preview),
     stale: step.stale,
-  };
+  }];
 };
 
 const synopsisItems = (step: PlanStepView): ReviewItem[] => {
@@ -82,10 +83,10 @@ const synopsisItems = (step: PlanStepView): ReviewItem[] => {
       key: `${step.origin}:${rowIndex}`,
       stepIndex: step.index,
       kind: 'synopsis',
-      title: typeof row['doc'] === 'string' ? row['doc'] : '',
+      title: textOf(row['doc']),
       badge: row['action'] === 'create' ? 'new' : 'replaces',
-      before: typeof row['previous'] === 'string' ? row['previous'] : '',
-      after: typeof row['synopsis'] === 'string' ? row['synopsis'] : '',
+      before: textOf(row['previous']),
+      after: textOf(row['synopsis']),
       stale: step.stale,
     });
     rowIndex += 1;
@@ -93,38 +94,32 @@ const synopsisItems = (step: PlanStepView): ReviewItem[] => {
   return rows;
 };
 
-const dialogueItem = (step: PlanStepView): ReviewItem | undefined => {
-  if (!isRecord(step.preview) || typeof step.preview['ink'] !== 'string') return undefined;
-  const before = typeof step.preview['before'] === 'string' ? step.preview['before'] : '';
+const dialogueItems = (step: PlanStepView): ReviewItem[] => {
+  if (!isRecord(step.preview) || typeof step.preview['ink'] !== 'string') return [];
+  const before = textOf(step.preview['before']);
   const ink = step.preview['ink'];
-  return {
+  return [{
     key: `${step.origin}`,
     stepIndex: step.index,
     kind: 'dialogue',
-    title: typeof step.preview['container'] === 'string' ? step.preview['container'] : '',
+    title: textOf(step.preview['container']),
     badge: before.trim() === '' ? 'new' : 'continues',
     before,
     after: before.trim() === '' ? ink : `${before.replace(/\n*$/, '\n\n')}${ink}`,
     stale: step.stale,
-  };
+  }];
 };
+
+/** The review items of each tool whose step the review view shows. */
+const ITEMS_OF: ReadonlyMap<string, (step: PlanStepView) => ReviewItem[]> = new Map([
+  ['scene.draft', sceneItems],
+  ['synopsis.fill', synopsisItems],
+  ['dialogue.draft', dialogueItems],
+]);
 
 /** Every document or record the card would change, in step order. */
 export function reviewItemsOf(card: PlanCardView): ReviewItem[] {
-  const items: ReviewItem[] = [];
-  for (const step of card.steps) {
-    if (step.status === 'done') continue;
-    if (step.tool === 'scene.draft') {
-      const item = sceneItem(step);
-      if (item !== undefined) items.push(item);
-    } else if (step.tool === 'synopsis.fill') {
-      items.push(...synopsisItems(step));
-    } else if (step.tool === 'dialogue.draft') {
-      const item = dialogueItem(step);
-      if (item !== undefined) items.push(item);
-    }
-  }
-  return items;
+  return card.steps.flatMap((step) => (step.status === 'done' ? [] : (ITEMS_OF.get(step.tool)?.(step) ?? [])));
 }
 
 /** Whether the card shows **Review changes** at all: two or more targets, or any rewrite selection. */
