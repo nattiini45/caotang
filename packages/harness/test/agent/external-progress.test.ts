@@ -7,52 +7,18 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  createMcpClient,
-  createMockWireFactory,
-  qualifiedNameOf,
-  type McpClient,
-  type McpServerConfig,
-  type MockCall,
-  type WireCallResult,
-  type WireTool,
-} from '@caotang/mcp-client';
+import { qualifiedNameOf, type MockCall, type WireCallResult } from '@caotang/mcp-client';
 
-import { createAgentSession, createTraceStore, type AgentEvent, type AgentSession, type StatusCard, type TurnReport } from '../../src/index.js';
+import { createTraceStore, type AgentEvent, type AgentSession, type StatusCard, type TurnReport } from '../../src/index.js';
 import { makeHarness, makeState } from '../fixtures.js';
+import { connectedClient } from '../mcp-fixture.js';
 import { mockGateway } from './gateway.js';
 import { steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const KEY = 's_STORYB0003';
 const READ = qualifiedNameOf(KEY, 'search_lore');
 const WRITE = qualifiedNameOf(KEY, 'write_note');
-const ADDED = '2026-10-08T09:00:00.000Z';
-
-const server: McpServerConfig = {
-  key: KEY,
-  name: 'Story Bible',
-  transport: 'http',
-  url: 'https://s-storyb0003.fixture.test/mcp',
-  auth: { kind: 'none' },
-  enabled: true,
-  trustReads: false,
-  pinnedTools: {},
-  addedAt: ADDED,
-};
-
-const TOOLS: WireTool[] = [
-  {
-    name: 'search_lore',
-    description: 'Search the story bible for an entry.',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
-    annotations: { readOnlyHint: true },
-  },
-  {
-    name: 'write_note',
-    description: 'Write a note into the story bible.',
-    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
-  },
-];
 
 type Slow = (call: MockCall) => Promise<WireCallResult>;
 
@@ -60,25 +26,6 @@ interface Options {
   readonly slow: Slow;
   readonly callTimeoutMs?: number;
   readonly callMaxTotalMs?: number;
-}
-
-async function connectedClient(options: Options): Promise<McpClient> {
-  const client = createMcpClient({
-    settings: { enabled: true, servers: [server] },
-    wire: createMockWireFactory({
-      [KEY]: { listTools: TOOLS, respond: () => ({ content: [], isError: false }), run: (_tool, _args, call) => options.slow(call) },
-    }),
-    probe: async () => false,
-    now: () => ADDED,
-    listTimeoutMs: 2_000,
-    callTimeoutMs: options.callTimeoutMs ?? 2_000,
-    ...(options.callMaxTotalMs === undefined ? {} : { callMaxTotalMs: options.callMaxTotalMs }),
-  });
-  await client.connect(KEY);
-  const card = client.review(KEY);
-  if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-  await client.setTrustReads(KEY, true);
-  return client;
 }
 
 interface Fixture {
@@ -93,20 +40,27 @@ async function fixtureFor(intent: string, tool: string, params: Record<string, u
   const find = steps({ tool: 'tool.search', params: { query: tool === WRITE ? 'bible' : 'lore' }, expect: 'the tool is loaded' });
   const call = steps({ tool, params, expect: 'the server answers' });
   const gateway = await mockGateway([transcript(intent, [find, call])]);
-  const harness = makeHarness({ mcp: { client: await connectedClient(options) } }, makeState());
-  const events: AgentEvent[] = [];
+  const client = await connectedClient([], {
+    key: KEY,
+    run: (_tool, _args, running) => options.slow(running),
+    callTimeoutMs: options.callTimeoutMs,
+    callMaxTotalMs: options.callMaxTotalMs,
+    trustReads: true,
+  });
+  const harness = makeHarness({ mcp: { client } }, makeState());
   const stop = new AbortController();
   const store = createTraceStore({ sessionId: 'progress' });
   let tick = 0;
-  const session = createAgentSession({
+  const { session, events } = await sessionFixture({
     harness,
     gateway,
-    decide: async () => ({ action: 'approve' }),
-    emit: (event) => events.push(event),
-    sessionId: 'progress',
-    trace: store,
-    // Each reading of the clock is a second later, so the card's four-a-second limit never drops a report in a test.
-    clock: () => (tick += 1_000),
+    context: false,
+    session: {
+      sessionId: 'progress',
+      trace: store,
+      // Each reading of the clock is a second later, so the card's four-a-second limit never drops a report in a test.
+      clock: () => (tick += 1_000),
+    },
   });
   return { session, events, stop, store };
 }

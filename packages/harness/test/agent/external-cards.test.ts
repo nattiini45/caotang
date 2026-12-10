@@ -7,84 +7,25 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpClient, type McpServerConfig, type WireTool } from '@caotang/mcp-client';
+import { qualifiedNameOf } from '@caotang/mcp-client';
 
-import { createAgentSession, type Decision, type PendingCard, type TurnReport } from '../../src/index.js';
+import type { Decision, TurnReport } from '../../src/index.js';
 import { mockGateway } from './gateway.js';
 import { steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 import { FRIEND, makeHarness, makeState } from '../fixtures.js';
+import { connectedClient } from '../mcp-fixture.js';
 
 const KEY = 's_STORYB0002';
 const WRITE = qualifiedNameOf(KEY, 'write_note');
-const ADDED = '2026-10-08T09:00:00.000Z';
-
-const server: McpServerConfig = {
-  key: KEY,
-  name: 'Story Bible',
-  transport: 'http',
-  url: 'https://s-storyb0002.fixture.test/mcp',
-  auth: { kind: 'none' },
-  enabled: true,
-  trustReads: false,
-  pinnedTools: {},
-  addedAt: ADDED,
-};
-
-const TOOLS: WireTool[] = [
-  {
-    name: 'search_lore',
-    description: 'Search the story bible for an entry.',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
-    annotations: { readOnlyHint: true },
-  },
-  {
-    name: 'write_note',
-    description: 'Write a note into the story bible.',
-    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
-  },
-];
-
-/** A connected, reviewed client over the mock wire. `calls` records each call that reached the server. */
-async function connectedClient(calls: string[]): Promise<McpClient> {
-  const client = createMcpClient({
-    settings: { enabled: true, servers: [server] },
-    wire: createMockWireFactory({
-      [KEY]: {
-        listTools: TOOLS,
-        respond: (tool) => {
-          calls.push(tool);
-          return { content: [{ type: 'text', text: `answer from ${tool}` }], isError: false };
-        },
-      },
-    }),
-    probe: async () => false,
-    now: () => ADDED,
-    listTimeoutMs: 2_000,
-    callTimeoutMs: 2_000,
-  });
-  await client.connect(KEY);
-  const card = client.review(KEY);
-  if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-  return client;
-}
 
 /** A session over a harness with the external server connected, and the decisions the writer makes, in order. */
 async function sessionFor(intent: string, replies: readonly string[], decisions: readonly Decision[]) {
   const calls: string[] = [];
   const state = makeState();
-  const harness = makeHarness({ mcp: { client: await connectedClient(calls) } }, state);
+  const harness = makeHarness({ mcp: { client: await connectedClient(calls, { key: KEY }) } }, state);
   const gateway = await mockGateway([transcript(intent, replies)]);
-  const queue = [...decisions];
-  const pending: PendingCard[] = [];
-  const session = createAgentSession({
-    harness,
-    gateway,
-    decide: async (card) => {
-      pending.push(card);
-      return queue.shift() ?? { action: 'approve' };
-    },
-    sessionId: 'ext',
-  });
+  const { session, asked: pending } = await sessionFixture({ harness, gateway, context: false, decisions, session: { sessionId: 'ext' } });
   return { session, calls, state, pending };
 }
 

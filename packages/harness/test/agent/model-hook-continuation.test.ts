@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 
 import { createAgentSession, createBudgetMeter, createMemoryRunLog, createProductHarness, traceGateway, type ModelHook, type RunLogPort, type TraceInput } from '../../src/index.js';
 import { LANDING, makeState } from '../fixtures.js';
+import { streamed } from './http.js';
 import { answer, steps } from './scripts.js';
 
 const HOOK: ModelHook = { id: 'end', name: 'Follow-up check', enabled: true, event: 'turn.end', tool: '', prompt: 'Check whether to continue.', failClosed: false };
@@ -12,13 +13,7 @@ const REASON = 'Follow-up from the hook.';
 const ALLOW = '{"decision":"allow","reason":""}';
 const AGAIN = JSON.stringify({ decision: 'continue', reason: REASON });
 
-function stream(delta: object, finish = 'stop'): Response {
-  const frame = (part: object, stop: string | null, usage?: object) =>
-    `data: ${JSON.stringify({ id: 'fixture', object: 'chat.completion.chunk', choices: [{ index: 0, delta: part, finish_reason: stop }], usage })}\n\n`;
-  return new Response(frame({ role: 'assistant', ...delta }, null) + frame({}, finish, { prompt_tokens: 50, completion_tokens: 10 }) + 'data: [DONE]\n\n', {
-    headers: { 'content-type': 'text/event-stream' },
-  });
-}
+const stream = (delta: Readonly<Record<string, unknown>>, finish = 'stop'): Response => streamed(delta, { finish, promptTokens: 50, completionTokens: 10 });
 
 async function fixture(native: boolean, replies: readonly Response[], verdicts: readonly string[], onRequest?: (background: boolean) => void) {
   const keys = createKeyStore(createMemoryVaultPort());

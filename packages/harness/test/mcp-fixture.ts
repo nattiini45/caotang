@@ -54,8 +54,8 @@ export interface ConnectOptions {
   readonly answer?: (tool: string) => string;
   /** A call that takes time (`MockMcpScript.run`). */
   readonly run?: MockMcpScript['run'];
-  readonly callTimeoutMs?: number;
-  readonly callMaxTotalMs?: number;
+  readonly callTimeoutMs?: number | undefined;
+  readonly callMaxTotalMs?: number | undefined;
   /** Trusts the server's reads once it is reviewed. */
   readonly trustReads?: boolean;
 }

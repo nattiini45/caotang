@@ -7,16 +7,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { checkPermission } from '@caotang/bus';
-import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpClient, type McpServerConfig } from '@caotang/mcp-client';
-import { addDocument, setBody, type ProjectState } from '@caotang/store';
+import { qualifiedNameOf, type McpClient } from '@caotang/mcp-client';
+import { setBody, type ProjectState } from '@caotang/store';
 import type { MockScript } from '@caotang/gateway/mock';
 import type { Finding } from '@caotang/coherence';
 
-import { ACCEPT_EDITS_TOOLS, DEFAULT_TURN_BUDGET, ModeError, PERMISSION_MODES, budgetHit, createAgentPorts, createAgentSession, createContextPort, modePolicy, type AgentEvent, type AgentSessionOptions, type Decision, type PendingCard, type PermissionMode, type PlanStep, type TurnReport } from '../../src/index.js';
-import { CHAPTER_TWO, checkedHarness, FRIEND, LANDING, LANDING_BODY, makeHarness, makeState, OPENED, STORM } from '../fixtures.js';
+import { ACCEPT_EDITS_TOOLS, DEFAULT_TURN_BUDGET, ModeError, PERMISSION_MODES, budgetHit, createAgentPorts, createMemoryRunLog, modePolicy, type AgentEvent, type AgentSessionOptions, type Decision, type PendingCard, type PermissionMode, type PlanStep, type TurnReport } from '../../src/index.js';
+import { checkedHarness, FRIEND, LANDING, LANDING_BODY, makeHarness, makeState, STORM, withScenes } from '../fixtures.js';
+import { connectedClient, WRITE_NOTE } from '../mcp-fixture.js';
 import { mockGateway } from './gateway.js';
-import { createMemoryRunLog } from '../../src/index.js';
 import { answer, prose, steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 type SessionExtras = Pick<AgentSessionOptions, 'mode' | 'lockAuto' | 'taint' | 'noHuman' | 'budget' | 'sessionBudget' | 'price' | 'beforeAutoApply' | 'maxModelCalls'>;
 
@@ -37,40 +38,33 @@ interface Setup extends SessionExtras {
 /** One turn on a fresh project in a mode. A card the policy leaves to the writer takes the next decision, and is approved when none is left. */
 async function turn(intent: string, scripts: readonly MockScript[], setup: Setup = {}): Promise<Run> {
   const state = (setup.state ?? makeState)();
-  const harness = checkedHarness({ state, ports: createAgentPorts() });
   const base = await mockGateway(scripts);
   let drafting = 0;
   const gateway = { ...base, complete: (request: Parameters<typeof base.complete>[0], signal?: AbortSignal) => {
     if (request.responseFormat === 'text') drafting += 1;
     return base.complete(request, signal);
   } };
-  const events: AgentEvent[] = [];
-  const asked: PendingCard[] = [];
-  const queue = [...(setup.decisions ?? [])];
-  const { state: _state, decisions: _decisions, ...extras } = setup;
-  const session = createAgentSession({
-    harness,
-    gateway,
-    context: createContextPort({ state }),
-    decide: async (card) => {
-      asked.push(card);
-      return queue.shift() ?? { action: 'approve' };
-    },
-    emit: (event) => events.push(event),
-    sessionId: 'mode',
-    ...extras,
-  });
+  const { state: _state, decisions = [], ...extras } = setup;
+  const harness = checkedHarness({ state, ports: createAgentPorts() });
+  const { session, events, asked } = await sessionFixture({ harness, gateway, decisions, session: { sessionId: 'mode', ...extras } });
   const report = await session.submit(intent);
   return { report, events, asked, state, drafts: () => drafting };
 }
 
-const withScenes = (count: number): (() => ProjectState) => () => {
-  const state = makeState();
-  for (let index = 1; index <= count; index += 1) addDocument(state, { parentId: CHAPTER_TWO, title: `Scene ${index}`, body: 'A short scene.', now: OPENED });
-  return state;
-};
-
 const record = (report: TurnReport) => report.cards.map((card) => [card.kind, card.tools, card.decision]);
+
+/** A turn that adds a chapter: a restructure, which only auto approves by itself. */
+const ADD_CHAPTER = 'Add a chapter.';
+const addChapter = (): MockScript[] => [
+  transcript(ADD_CHAPTER, [steps({ tool: 'binder.restructure', params: { ops: [{ action: 'create', parent: 'manuscript', type: 'folder', title: 'Chapter 3' }] }, expect: 'a chapter' })]),
+];
+
+/** A turn that continues The Landing with a scene draft. */
+const CONTINUE = 'Continue The Landing.';
+const continueLanding = (): MockScript[] => [
+  transcript(CONTINUE, [steps({ tool: 'scene.draft', params: { doc: 'The Landing', instruction: 'Go on.', mode: 'continue' }, expect: 'continued' })]),
+  prose('Brief: Go on.', 'And then the storm.'),
+];
 
 describe('modePolicy', () => {
   it('names four modes and defaults to asking', () => {
@@ -149,20 +143,14 @@ describe('a switch in the middle of a turn', () => {
     ];
     // The first card is the writer's: they retry the draft, switching to Accept edits as they do.
     const state = makeState();
-    const harness = checkedHarness({ state, ports: createAgentPorts() });
-    const gateway = await mockGateway(scripts);
-    const asked: PendingCard[] = [];
-    const session = createAgentSession({
-      harness,
-      gateway,
-      context: createContextPort({ state }),
-      decide: async (card) => {
-        asked.push(card);
+    const { session, asked } = await sessionFixture({
+      harness: checkedHarness({ state, ports: createAgentPorts() }),
+      gateway: await mockGateway(scripts),
+      decide: () => {
         mode = 'accept-edits';
         return { action: 'retry' };
       },
-      mode: () => mode,
-      sessionId: 'switch',
+      session: { mode: () => mode, sessionId: 'switch' },
     });
     const report = await session.submit(intent);
     expect(asked).toHaveLength(1);
@@ -206,20 +194,11 @@ describe('plan-only', () => {
 
   it('runs the held steps through submitPlan once the writer is in ask', async () => {
     const state = makeState();
-    const harness = checkedHarness({ state, ports: createAgentPorts() });
-    const gateway = await mockGateway([transcript(intent, [steps(writes[0] as PlanStep), answer('Plan: label it.')])]);
     let mode: PermissionMode = 'plan-only';
-    const asked: PendingCard[] = [];
-    const session = createAgentSession({
-      harness,
-      gateway,
-      context: createContextPort({ state }),
-      decide: async (card) => {
-        asked.push(card);
-        return { action: 'approve' };
-      },
-      mode: () => mode,
-      sessionId: 'mode',
+    const { session } = await sessionFixture({
+      harness: checkedHarness({ state, ports: createAgentPorts() }),
+      gateway: await mockGateway([transcript(intent, [steps(writes[0] as PlanStep), answer('Plan: label it.')])]),
+      session: { mode: () => mode, sessionId: 'mode' },
     });
     const planned = await session.submit(intent);
     expect(state.manifest.tree.find((node) => node.id === FRIEND)?.label).not.toBe('act-2');
@@ -263,9 +242,7 @@ describe('accept-edits', () => {
   });
 
   it('leaves a restructure to the writer', async () => {
-    const intent = 'Add a chapter.';
-    const reply = steps({ tool: 'binder.restructure', params: { ops: [{ action: 'create', parent: 'manuscript', type: 'folder', title: 'Chapter 3' }] }, expect: 'a chapter' });
-    const run = await turn(intent, [transcript(intent, [reply])], { mode: 'accept-edits' });
+    const run = await turn(ADD_CHAPTER, addChapter(), { mode: 'accept-edits' });
     expect(run.asked).toHaveLength(1);
     expect(record(run.report)).toEqual([['confirm', ['binder.restructure'], 'approved']]);
   });
@@ -278,11 +255,8 @@ describe('accept-edits', () => {
   });
 
   it('puts a draft the document has moved on from back to the writer, and never applies it again by itself', async () => {
-    const intent = 'Continue The Landing.';
-    const scripts = [
-      transcript(intent, [steps({ tool: 'scene.draft', params: { doc: 'The Landing', instruction: 'Go on.', mode: 'continue' }, expect: 'continued' })]),
-      prose('Brief: Go on.', 'And then the storm.'),
-    ];
+    const intent = CONTINUE;
+    const scripts = continueLanding();
     const state = makeState();
     const run = await turn(intent, scripts, {
       mode: 'accept-edits',
@@ -305,11 +279,8 @@ describe('a card the app holds back', () => {
   const HOLD = 'Your typing could not be saved, so this card was not applied automatically.';
 
   it('in accept-edits is put to the writer with the reason, as an ordinary card, and nothing is applied when the writer cancels', async () => {
-    const intent = 'Continue The Landing.';
-    const scripts = [
-      transcript(intent, [steps({ tool: 'scene.draft', params: { doc: 'The Landing', instruction: 'Go on.', mode: 'continue' }, expect: 'continued' })]),
-      prose('Brief: Go on.', 'And then the storm.'),
-    ];
+    const intent = CONTINUE;
+    const scripts = continueLanding();
     const run = await turn(intent, scripts, { mode: 'accept-edits', beforeAutoApply: async () => HOLD, decisions: [{ action: 'cancel' }] });
     expect(run.asked).toHaveLength(1);
     expect(run.asked[0]?.card.notice).toBe(HOLD);
@@ -319,10 +290,8 @@ describe('a card the app holds back', () => {
   });
 
   it('in auto asks once and applies the card when the writer approves it', async () => {
-    const intent = 'Add a chapter.';
-    const reply = steps({ tool: 'binder.restructure', params: { ops: [{ action: 'create', parent: 'manuscript', type: 'folder', title: 'Chapter 3' }] }, expect: 'a chapter' });
     let tried = 0;
-    const run = await turn(intent, [transcript(intent, [reply])], {
+    const run = await turn(ADD_CHAPTER, addChapter(), {
       mode: 'auto',
       beforeAutoApply: async () => {
         tried += 1;
@@ -338,26 +307,20 @@ describe('a card the app holds back', () => {
 
 describe('auto', () => {
   it('approves a restructure as shown, and records the card as the policy’s', async () => {
-    const intent = 'Add a chapter.';
-    const reply = steps({ tool: 'binder.restructure', params: { ops: [{ action: 'create', parent: 'manuscript', type: 'folder', title: 'Chapter 3' }] }, expect: 'a chapter' });
-    const run = await turn(intent, [transcript(intent, [reply])], { mode: 'auto' });
+    const run = await turn(ADD_CHAPTER, addChapter(), { mode: 'auto' });
     expect(run.asked).toHaveLength(0);
     expect(record(run.report)).toEqual([['auto', ['binder.restructure'], 'auto']]);
     expect(run.state.manifest.tree.some((node) => node.title === 'Chapter 3')).toBe(true);
   });
 
   it('is asked for like ask while auto is locked', async () => {
-    const intent = 'Add a chapter.';
-    const reply = steps({ tool: 'binder.restructure', params: { ops: [{ action: 'create', parent: 'manuscript', type: 'folder', title: 'Chapter 3' }] }, expect: 'a chapter' });
-    const run = await turn(intent, [transcript(intent, [reply])], { mode: 'auto', lockAuto: true });
+    const run = await turn(ADD_CHAPTER, addChapter(), { mode: 'auto', lockAuto: true });
     expect(run.asked).toHaveLength(1);
     expect(run.report.mode).toBe('ask');
   });
 
   it('cancels a card it does not approve when there is nobody to ask', async () => {
-    const intent = 'Add a chapter.';
-    const reply = steps({ tool: 'binder.restructure', params: { ops: [{ action: 'create', parent: 'manuscript', type: 'folder', title: 'Chapter 3' }] }, expect: 'a chapter' });
-    const run = await turn(intent, [transcript(intent, [reply])], { mode: 'ask', noHuman: true });
+    const run = await turn(ADD_CHAPTER, addChapter(), { mode: 'ask', noHuman: true });
     expect(run.asked).toHaveLength(0);
     expect(run.report.status).toBe('cancelled');
     expect(run.state.manifest.tree.some((node) => node.title === 'Chapter 3')).toBe(false);
@@ -367,46 +330,8 @@ describe('auto', () => {
 describe('what no mode takes from the writer or the bus', () => {
   const KEY = 's_STORYB0002';
   const WRITE = qualifiedNameOf(KEY, 'write_note');
-  const server: McpServerConfig = {
-    key: KEY,
-    name: 'Story Bible',
-    transport: 'http',
-    url: 'https://s-storyb0002.fixture.test/mcp',
-    auth: { kind: 'none' },
-    enabled: true,
-    trustReads: false,
-    pinnedTools: {},
-    addedAt: '2026-10-08T09:00:00.000Z',
-  };
 
-  async function connected(calls: string[]): Promise<McpClient> {
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [server] },
-      wire: createMockWireFactory({
-        [KEY]: {
-          listTools: [
-            {
-              name: 'write_note',
-              description: 'Write a note into the story bible.',
-              inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
-            },
-          ],
-          respond: (tool) => {
-            calls.push(tool);
-            return { content: [{ type: 'text', text: 'ok' }], isError: false };
-          },
-        },
-      }),
-      probe: async () => false,
-      now: () => '2026-10-08T09:00:00.000Z',
-      listTimeoutMs: 2_000,
-      callTimeoutMs: 2_000,
-    });
-    await client.connect(KEY);
-    const card = client.review(KEY);
-    if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-    return client;
-  }
+  const connected = (calls: string[]): Promise<McpClient> => connectedClient(calls, { key: KEY, tools: [WRITE_NOTE], answer: () => 'ok' });
 
   // Name the external tool: a broad "write" query exercises the native-first search cap, not the permission gate under test.
   const FIND = steps({ tool: 'tool.search', params: { query: 'write_note' }, expect: 'the write tool is loaded' });
@@ -416,9 +341,14 @@ describe('what no mode takes from the writer or the bus', () => {
     const harness = makeHarness({ mcp: { client: await connected(calls) }, rules: () => ({ rules: [{ effect: 'allow', tool: WRITE, source: 'app' }] }) });
     const intent = 'Note the lore.';
     const gateway = await mockGateway([transcript(intent, [FIND, steps({ tool: WRITE, params: { text: 'A note.' }, expect: 'written' })])]);
-    const asked: PendingCard[] = [];
     const log = createMemoryRunLog();
-    const session = createAgentSession({ harness, gateway, mode: 'ask', runLog: { port: log, projectId: 'project' }, decide: async (card) => { asked.push(card); return { action: 'cancel' }; } });
+    const { session, asked } = await sessionFixture({
+      harness,
+      gateway,
+      context: false,
+      decide: () => ({ action: 'cancel' }),
+      session: { mode: 'ask', runLog: { port: log, projectId: 'project' } },
+    });
     expect((await session.submit(intent)).status).toBe('cancelled');
     expect(asked.map((card) => card.kind)).toEqual(['confirm']);
     expect(calls).toEqual([]);
@@ -431,17 +361,7 @@ describe('what no mode takes from the writer or the bus', () => {
       const calls: string[] = [];
       const harness = makeHarness({ mcp: { client: await connected(calls) } }, makeState());
       const gateway = await mockGateway([transcript(intent, [FIND, steps({ tool: WRITE, params: { text: 'A note.' }, expect: 'written' }), answer('Done.')])]);
-      const asked: PendingCard[] = [];
-      const session = createAgentSession({
-        harness,
-        gateway,
-        decide: async (card) => {
-          asked.push(card);
-          return { action: 'approve' };
-        },
-        mode,
-        sessionId: 'sweep',
-      });
+      const { session, asked } = await sessionFixture({ harness, gateway, context: false, session: { mode, sessionId: 'sweep' } });
       const report = await session.submit(intent);
       if (mode === 'plan-only') {
         expect(calls, mode).toEqual([]);
@@ -480,7 +400,7 @@ describe('what no mode takes from the writer or the bus', () => {
       const gateway = await mockGateway([
         transcript(intent, [steps({ tool: 'coherence.setFindingStatus', params: { findingId: finding, status: 'dismissed', note: 'Fine.' }, expect: 'dismissed' }), answer('It stays open.')]),
       ]);
-      const session = createAgentSession({ harness, gateway, decide: async () => ({ action: 'approve' }), mode, sessionId: 'deny' });
+      const { session } = await sessionFixture({ harness, gateway, context: false, session: { mode, sessionId: 'deny' } });
       const report = await session.submit(intent, { preload: ['coherence.setFindingStatus'] });
       expect(report.trace.filter((row) => row.outcome === 'ok' && row.tool === 'coherence.setFindingStatus'), mode).toEqual([]);
       expect(file.findings[0]?.status, mode).toBe('open');
@@ -578,7 +498,7 @@ describe('budgets, while a mode decides the cards', () => {
       transcript('First label.', [steps(label('act-1'))]),
       transcript('Second label.', [steps(label('act-2'))]),
     ]);
-    const session = createAgentSession({ harness, gateway, decide: async () => ({ action: 'approve' }), mode: 'auto', sessionBudget: { maxSteps: 1 }, sessionId: 'session' });
+    const { session } = await sessionFixture({ harness, gateway, context: false, session: { mode: 'auto', sessionBudget: { maxSteps: 1 }, sessionId: 'session' } });
     expect((await session.submit('First label.')).status).toBe('applied');
     const second = await session.submit('Second label.');
     expect(second.status).toBe('failed');
