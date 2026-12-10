@@ -1,8 +1,10 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeReply } from './endpoint.js';
-import { waitForShell, chooseInterfaceLanguage} from './support.js';
+import { agent } from './agent-page.js';
+import { sampleWith } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply } from './endpoint.js';
+import { chooseInterfaceLanguage, openSettings, waitForShell } from './support.js';
 
 /**
  * The two axes of a turn's checkpoint in the agent panel (agent-harness §5): the project is restored, the conversation is rewound,
@@ -33,22 +35,10 @@ const reply: FakeReply = (request) => {
   return planThenAnswer(plan, 'Marked.')(request);
 };
 
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
+const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 test.beforeEach(async ({ page }) => {
-  await fakeEndpoint(page, reply);
-  await useFakeEndpoint(page);
-  await openSample(page);
+  await sampleWith(page, reply);
 });
 
 /** Both turns, finished: each wrote one status and left a checkpoint. */
@@ -63,11 +53,16 @@ async function twoTurns(page: Page): Promise<void> {
 
 const menuOfTurn = (page: Page, intent: string) => page.locator('.agent-turn', { hasText: intent }).getByTestId('turn-menu');
 
+/** Opens the turn menu of the turn sent as `intent` and chooses the item named `item`. */
+async function turnAction(page: Page, intent: string, item: RegExp): Promise<void> {
+  await menuOfTurn(page, intent).getByRole('button', { name: /^Turn actions for/ }).click();
+  await page.getByRole('button', { name: item }).click();
+}
+
 test('rewinding the conversation sets the turn and the later ones aside, refills the Intent box and leaves the project alone', async ({ page }) => {
   await twoTurns(page);
 
-  await menuOfTurn(page, FIRST).getByRole('button', { name: /^Turn actions for/ }).click();
-  await page.getByRole('button', { name: /Rewind conversation to before this turn/ }).click();
+  await turnAction(page, FIRST, /Rewind conversation to before this turn/);
 
   const rewound = page.getByTestId('agent-rewound');
   await expect(rewound.locator(':scope > summary')).toHaveText('Rewound - not sent to the model (2 turns)');
@@ -90,8 +85,7 @@ test('a draft in the Intent box is kept, and the old instruction is offered as a
   const intent = page.getByRole('combobox', { name: 'Intent' });
   await intent.fill('My own half-written request');
 
-  await menuOfTurn(page, SECOND).getByRole('button', { name: /^Turn actions for/ }).click();
-  await page.getByRole('button', { name: /Rewind conversation to before this turn/ }).click();
+  await turnAction(page, SECOND, /Rewind conversation to before this turn/);
 
   await expect(intent).toHaveValue('My own half-written request');
   const offer = page.getByTestId('agent-old-instruction');
@@ -106,8 +100,7 @@ test('a draft in the Intent box is kept, and the old instruction is offered as a
 test('restore both takes the project back and rewinds the conversation after a confirmation', async ({ page }) => {
   await twoTurns(page);
 
-  await menuOfTurn(page, FIRST).getByRole('button', { name: /^Turn actions for/ }).click();
-  await page.getByRole('button', { name: /^Restore both/ }).click();
+  await turnAction(page, FIRST, /^Restore both/);
   const dialog = page.getByRole('dialog', { name: 'Restore the project and rewind the conversation?' });
   await expect(dialog.locator('p').first()).toHaveText('This restores the project to its state before this turn. Your edits since then are included in the restore. The agent then forgets this turn and the ones after it.');
   await expect(dialog).toContainText('Original result:');
@@ -127,8 +120,7 @@ test('restoring the project alone keeps the conversation: the turns stay in the 
   const report = page.locator('.agent-turn', { hasText: FIRST }).locator('.agent-report-text');
   const original = await report.innerText();
 
-  await menuOfTurn(page, FIRST).getByRole('button', { name: /^Turn actions for/ }).click();
-  await page.getByRole('button', { name: /^Restore project to before this turn/ }).click();
+  await turnAction(page, FIRST, /^Restore project to before this turn/);
   await page.getByRole('dialog', { name: 'Restore to before this turn?' }).getByRole('button', { name: 'Restore', exact: true }).click();
 
   await expect(page.getByRole('status').filter({ hasText: 'Restored to before that turn. 1 later change was taken back with it.' })).toBeVisible();
@@ -144,9 +136,7 @@ test('German restore copy separates the original report and names the project ch
   await twoTurns(page);
   const turn = page.locator('.agent-turn', { hasText: FIRST });
   const original = await turn.locator('.agent-report-text').innerText();
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
+  const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await settings.getByRole('button', { name: 'Schließen', exact: true }).click();
@@ -178,9 +168,7 @@ for (const locale of ['de', 'en-XA']) {
   test(`the narrow ${locale} restore card fits the Agent panel and localizes its recurring controls`, { tag: '@modern' }, async ({ page }) => {
     await page.evaluate(() => localStorage.setItem('caotang.pseudo', '1'));
     await twoTurns(page);
-    await page.getByTestId('open-settings').click();
-    const settings = page.getByTestId('settings');
-    await settings.locator('[data-section="appearance"]').click();
+    const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
     await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: /^Modern/ }).check();
     await waitForShell(page, 'modern');
     await chooseInterfaceLanguage(page, settings, locale);

@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { FAKE_ENDPOINT, endpointRoute, fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { agent } from './agent-page.js';
+import { sampleWith } from './agent-run-support.js';
+import { FAKE_ENDPOINT, endpointRoute, fakeEndpoint, planThenAnswer } from './endpoint.js';
 import { addCustomEndpoint } from './provider-setup-support.js';
-import { binderTitle, idOf, loose, projectTrace, waitForSaved } from './support.js';
+import { binderTitle, idOf, loose, openSample, projectTrace, waitForSaved } from './support.js';
 
 /**
  * What a plan card shows before the writer approves it (agent-harness §2, §3): the synopses a batch writes, the codex entry a
@@ -13,19 +15,8 @@ import { binderTitle, idOf, loose, projectTrace, waitForSaved } from './support.
 
 const FRIEND_PROSE = 'The ferry came in on the evening tide, low in the water and slow to answer the rope.';
 
-/** The sample project, opened by the first-run card's read-only demo. */
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
 /** An intent sent from the agent panel, to the active provider. */
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
+const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 test('the synopsis the demo batch will write is in the plan card before Approve is clicked, and nothing is written yet', async ({ page }) => {
   // The first-run card offers the demo intents, and a choice opens the sample and runs it. The agent panel's own choices are gone
@@ -60,10 +51,7 @@ test('a codex entry a plan creates shows its description in the card before Appr
     ],
   };
   // The endpoint is set up before the sample opens, as agent.spec.ts does: useFakeEndpoint loads the app and makes the endpoint active.
-  await fakeEndpoint(page, planThenAnswer(plan, 'Added.', FRIEND_PROSE));
-  await useFakeEndpoint(page);
-  await openSample(page);
-  await sendIntent(page, 'Add Kestrel to the codex.');
+  await sampleWith(page, planThenAnswer(plan, 'Added.', FRIEND_PROSE), 'Add Kestrel to the codex.');
 
   const card = page.getByTestId('plan-card');
   const entries = card.getByRole('figure', { name: 'Codex entries this step writes' });
@@ -79,9 +67,7 @@ test('a restructure’s new item shows where it lands in the card before Approve
   // is sent, so the id is filled in after the sample opens and before that send.
   const op = { action: 'create', parent: '', type: 'document', title: 'Interlude' };
   const plan = { steps: [{ tool: 'binder.restructure', params: { ops: [op] }, expect: 'An Interlude sits in Chapter 1' }] };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Added.', FRIEND_PROSE));
-  await useFakeEndpoint(page);
-  await openSample(page);
+  await sampleWith(page, planThenAnswer(plan, 'Added.', FRIEND_PROSE));
   op.parent = await idOf(page, 'Chapter 1');
   await sendIntent(page, 'Add an interlude to Chapter 1.');
 
@@ -111,7 +97,7 @@ test('a scene draft’s card warns when the prompt is over the model’s window 
   // The planner fits this window, while the protected selection puts the scene draft's own preview over it.
   await endpointRoute(page, new URL(FAKE_ENDPOINT).origin, planThenAnswer(plan, 'Drafted.', FRIEND_PROSE), [{ id: 'test-model', context_length: 12_000 }]);
   await usePricedEndpoint(page);
-  await openSample(page);
+  await openSample(page, { goto: false });
   await binderTitle(page, 'The Friend').click();
   await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
   await page.getByRole('textbox', { name: 'Document text' }).fill(prose);
@@ -129,7 +115,7 @@ test('a window too small for the planner refuses before a request or plan card, 
   const requests: string[] = [];
   await endpointRoute(page, new URL(FAKE_ENDPOINT).origin, (request) => { requests.push(request.user); return 'This request must not be sent.'; }, [{ id: 'test-model', context_length: 300 }]);
   await usePricedEndpoint(page);
-  await openSample(page);
+  await openSample(page, { goto: false });
   await expect.poll(() => projectTrace(page)).toContain('coherence.scan');
   await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-state', 'idle');
   expect(requests).toEqual([]);
@@ -153,7 +139,7 @@ test('a coherence review’s card shows what the review is estimated to cost, at
   await fakeEndpoint(page, planThenAnswer(plan, 'Reviewed.'));
   await usePricedEndpoint(page);
 
-  await openSample(page);
+  await openSample(page, { goto: false });
   await sendIntent(page, 'Review the manuscript for contradictions.');
 
   const offer = page.getByTestId('plan-offer');
@@ -171,10 +157,7 @@ test('a coherence review’s card shows what the review is estimated to cost, at
 test('a notes rewrite shows the new notes as added words in the card before Approve is clicked, and writes them once approved', async ({ page }) => {
   const notes = 'Check the ferry timetable.\n\nKeeper’s log goes here.';
   const plan = { steps: [{ tool: 'notes.replace', params: { doc: 'The Storm', notes }, expect: 'The Storm has new notes' }] };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Rewritten.', FRIEND_PROSE));
-  await useFakeEndpoint(page);
-  await openSample(page);
-  await sendIntent(page, 'Rewrite the notes of The Storm.');
+  await sampleWith(page, planThenAnswer(plan, 'Rewritten.', FRIEND_PROSE), 'Rewrite the notes of The Storm.');
 
   const card = page.getByTestId('plan-card');
   const diff = card.getByRole('figure', { name: 'Notes this step writes' });
