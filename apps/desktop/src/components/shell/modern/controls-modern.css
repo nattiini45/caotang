@@ -3,10 +3,8 @@
  * selects, checks, radios, .segmented, <details>, .badge, help lines, .empty-state) takes Modern's look by selector, so Settings, the
  * dialogs, the sidebar, Scene info, Codex, Timeline, Pictures, the agent and import/export pick it up with no change to their TSX. New
  * markup can name a kit class (k-switch, k-icon-button, k-segmented, k-help, k-badge, k-empty) where no Classic class fits.
- *
- * Rules, as for every Modern sheet (test/modern-css.test.ts): every selector starts with :root[data-shell='modern'], only logical
- * properties. The kit sits one class above the prefix, so a surface's own Modern rule (scene-info.css, companion.css …) still wins, and
- * a Classic rule of one class loses. Every control is at least 44 px (§9.5): a check, radio or switch counts with its label row.
+ * The kit sits one class above the prefix, so a surface's own Modern rule still wins and a Classic rule of one class loses. Every
+ * control is at least 44 px (§9.5): a check, radio or switch counts with its label row.
  */
 
 /* ---- Tokens: opaque steps, so nothing translucent sits under a label. Edges meet 3:1 on paper, raised and panel. The chevron and
@@ -158,9 +156,8 @@
   block-size: 20px;
 }
 
-/* ---- Fields: text, search, number, date, textarea and select share one shape. ---- */
-/* Two fields draw themselves and stay out: the palette's query (palette.css) and a source field's input, which must match the highlight
-   layer under it (SourceField). :where() keeps the kit's weight where it was. */
+/* ---- Fields: text, search, number, date, textarea and select share one shape. The palette's query (palette.css) and a source
+   field's input (which must match its highlight layer, SourceField) draw themselves; :where() keeps the kit's weight. ---- */
 :root[data-shell='modern'] :is(select, textarea, .keyword-input, .picker-button, input:is(:not([type]), [type='text'], [type='search'], [type='email'], [type='url'], [type='password'], [type='tel'], [type='number'], [type='date'], [type='time'], [type='datetime-local'])):where(:not(.modern-palette-field > input, .src-input)) {
   min-block-size: var(--target-min);
   padding-block: 0;
@@ -363,10 +360,8 @@
   font-size: inherit;
 }
 
-/* ---- Segmented radios (#363): a radio group whose labels are the segments, on the kit's track and thumb. The radios stay, covering each
-   segment unseen, so the group is still a radiogroup to assistive tech. The agent's Mode (a fieldset whose legend is read, not shown;
-   four names that wrap to two even rows when a language's do not fit one) and the Export Preview's Draft and Proof (two even halves,
-   each a name over its few words). ---- */
+/* ---- Segmented radios (#363): the agent's Mode and the Export Preview's Draft and Proof, their labels the segments on the kit's
+   track and thumb. The radios stay, covering each segment unseen, so the group is still a radiogroup to assistive tech. ---- */
 :root[data-shell='modern'] :is(.agent-mode, .export-preview-views) {
   display: flex;
   flex-wrap: wrap;

@@ -1,14 +1,8 @@
 /*
  * Modern's shell (docs/architecture/modern-interface.md §5.2, §5.3, §6, §9): the stage with its wallpaper, the page of paper, the
- * materials, and the provisional controls of M4 (#305). In the `modern-shell` chunk's stylesheet with tokens/modern.css, loaded only
- * while Modern is on.
- *
- * Rules: every selector starts with :root[data-shell='modern'] (D7) and only logical properties are used (i18n.md §5.1); both are
- * checked by test/modern-css.test.ts. Colours, shapes, motion and materials come from tokens (tokens/modern.css); a fallback changes
- * a token, never a rule here, except forced colours, which needs a border the tokens cannot draw.
- *
- * Geometry is custom properties on the stage (--page-w, --page-top, --page-bottom, --area-start, --area-end), with defaults here;
- * modernLayout (layout.ts, #306) sets them through the CSSOM (§8.4, §11), and the page's width follows them with a transition.
+ * materials and the ornaments. A fallback changes a token (tokens/modern.css), never a rule, except forced colours.
+ * Geometry is custom properties on the stage (--page-w, --page-top, --page-bottom, --area-start, --area-end), defaulted here and set
+ * by modernLayout (layout.ts, #306) through the CSSOM (§8.4, §11).
  */
 
 /* ---- The frame: the workspace element in Modern. The dialogs Workspace renders are its last children, as in Classic. ---- */
@@ -176,12 +170,8 @@
   inset-block-start: calc(var(--page-top) - var(--radius-ornament));
 }
 
-/* Centred on whole pixels (§8.1). The capsule is as wide as its content, so half that width is a fraction whenever the labels
-   are (the title capsule's name is), and an auto margin lands it on a fraction of a pixel. Text on a fraction of a pixel has two
-   possible rasters — its exact sub-pixel phase, or the integer-snapped one a frame commits when the text run is painted in a layer
-   of its own — and which one a frame gets depends on the compositing, not on the layout; that is what made the German sidebar
-   count snapshot flake (#644), 836 pixels apart with identical geometry. Rounded, both rasters are one image. The narrow layout
-   below 960 px keeps its own placement: there the ornaments are full-width bars with integer insets, not centred capsules. */
+/* Centred on whole pixels (§8.1): text on a fraction of a pixel rasters two ways depending on compositing, which flaked a snapshot
+   (#644). Below 960 px the ornaments are full-width bars with integer insets instead. */
 @media (min-width: 960px) {
   :root[data-shell='modern'] .modern-ornament {
     inset-inline-start: round(nearest, calc(var(--area-start) + (100% - var(--area-start) - var(--area-end)) / 2), 1px);
