@@ -1,29 +1,20 @@
 /**
- * In-memory project state — the thing the artifact is a *serialization of*.
+ * In-memory project state — the thing the artifact is a serialization of (project-format.md §8: "open artifact → mutate →
+ * export → diff against in-memory project state = empty").
  *
- * §8 makes this the pivot of the whole design: "open artifact → mutate →
- * export → diff against in-memory project state = empty". The artifact is not
- * the database and is not allowed to become one; the runtime store is a view
- * over this state, and the files are what you own. So the state is the thing
- * with the fewest opinions in it.
- *
- * The `revision` counter is per-document and in-memory only (§4: "every mutation
- * bumps a per-document `revision` counter, used by agent tools for optimistic
- * concurrency"). It is deliberately *not* in `caotang.json` — it is concurrency
- * state, not content, and putting it in the manifest would make every save
- * produce a diff.
+ * The per-document `revision` counter is in memory only (§4): it is concurrency state, not content, so it is not in
+ * `caotang.json`.
  */
 
-import { FIXED_ROOT_IDS, type Manifest, type NodeType, type TreeNode } from './manifest.js';
-import type { CoherenceState } from './coherence-state.js';
-import { newId } from '@caotang/ids';
-import { RENORMALIZE_THRESHOLD as BUS_RENORMALIZE_THRESHOLD, renormalizeTreeSiblings, siblingOrderInTree } from '@caotang/bus';
-import { nextSiblingOrder } from './create.js';
-import { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
-import { isBodyType } from './paths.js';
+import { isRecord, newId } from '@caotang/ids';
+import { siblingOrderInTree } from '@caotang/bus';
 import type { SkillFile } from '@caotang/skills';
 import type { SourcesFileData } from '@caotang/sources';
-
+import type { Manifest, NodeType, TreeNode } from './manifest.js';
+import type { CoherenceState } from './coherence-state.js';
+import { emptyDerived, isFixedRoot, nextSiblingOrder } from './create.js';
+import { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
+import { isBodyType } from './paths.js';
 import { refuseReferenceToRemoval } from './asset-removals.js';
 import { cloneAgentFiles, emptyAgentFiles, type AgentFiles } from './agent-files.js';
 
@@ -40,127 +31,53 @@ export interface ProjectState {
   readonly documents: Map<string, DocumentRecord>;
   revisionFloors?: Map<string, number>;
   /**
-   * `codex/<id>.md` files **this load saw and declined to import** — front
-   * matter that does not parse. Not a list of orphans: `codex/*.md` with no
-   * manifest entry is *imported* (codex.md §3, "recovered like orphan
-   * `docs/*.md`"), so by the time anything is written those files are in the
-   * manifest. This is the residue the import step could not read.
-   *
-   * It exists because an un-imported file is un-owned in exactly the way a
-   * deleted entry is, and `writeProject` removes redundancy files no manifest
-   * entry owns: before this set existed, the one copy of a hand-written
-   * description was deleted by the next save, with a notice that never mentioned
-   * a deletion. The decision is made here — at load, by the code that actually
-   * read the file — and honoured by the prune at write, rather than re-derived
-   * there from a second opinion about what counts as importable.
-   *
-   * Not serialized into `caotang.json`: it records how *this load* read a folder,
-   * not a property of the project, and a manifest field would make every save of
-   * a project whose `codex/` folder is dirty produce a diff. It does ride the
-   * runtime store's project row, because that store rehydrates a state between
-   * sessions and a prune running against a state that had forgotten would delete
-   * the file all over again.
+   * `codex/<id>.md` files this load saw and declined to import (front matter that does not parse). Decided at load and
+   * honoured by the save's prune, so the one copy of a hand-written description is never deleted as un-owned. Not in
+   * `caotang.json`; it rides the runtime store's project row so a rehydrated state still remembers.
    */
   readonly declinedCodexFiles: Set<string>;
   /**
-   * `docs/<id>.md` files **this load saw and declined to take into the state**. Two
-   * cases share the set. A file named for a node that is not a document (a folder):
-   * importing it would give the tree two nodes with one id, which §2 step 3 refuses
-   * on the next open. And a body whose bytes are not UTF-8 text: the state can hold
-   * no text for it, so its node is held with no body record and the writer skips it
-   * while its file is in place (write.ts). In both cases the file is left where it
-   * is — and, like {@link declinedCodexFiles}, recorded here so the prune at save
-   * does not remove it as "a document file no document owns".
-   * Persisted on the project row for the same reason that set is.
+   * `docs/<id>.md` files this load declined: one named for a node that is not a document, and a body whose bytes are not
+   * UTF-8 (its node is held with no body record, and the writer skips it while its file is in place). Kept out of the
+   * prune like {@link declinedCodexFiles}, and persisted the same way.
    */
   readonly declinedDocFiles: Set<string>;
   /**
-   * The text of every file in {@link declinedCodexFiles} and {@link declinedDocFiles},
-   * keyed by its path (`codex/<id>.md`, `docs/<id>.md`), as the load read it.
-   *
-   * The sets say *which* files were declined and must not be pruned; this says
-   * *what they held*. An export is built from state, not from the folder it came
-   * from, so without the text a declined file was simply absent from the bundle
-   *. `writeProject` carries these into any target that does not already hold
-   * the file, and never rewrites a file a target has. Persisted on the project row
-   * with the sets, for the same reason.
+   * The text of every declined file, by path, as the load read it: `writeProject` carries it into a target that does not
+   * hold the file (so an export stays lossless) and never rewrites a file a target has.
    */
   readonly declinedText: Map<string, string>;
   /**
-   * The project's skills, `.agents/skills/<folder>/…`: every file of every skill folder this load read, by folder name, each folder's files
-   * sorted by path. Plain bytes and not parsed skills, so a save writes back exactly what the load read and a skill that does not parse
-   * is still carried (extensibility.md §10). A folder the load declined, for a cap or an unsafe path, is not here and is left on disk.
-   * Not in `caotang.json`; the runtime store keeps it on the project row (`ProjectRow.skillFiles`).
+   * The project's skills, `.agents/skills/<folder>/…`, as bytes by folder (extensibility.md §10), so a save writes back
+   * exactly what the load read. A folder the load declined is not here. Kept on the project row (`ProjectRow.skillFiles`).
    */
   readonly skills: Map<string, SkillFile[]>;
   /**
-   * The carried extensions, `.agents/extensions/<name>/…`: every file of every carried folder this load read, by extension name, each
-   * folder's files sorted by path. Plain bytes and never parsed here, so a save writes back exactly what the load read and a folder
-   * that does not read as a bundle is still carried (extensions.md §7). The app never writes into the folder itself: no command
-   * alters a carried byte, so a save of an unchanged project writes nothing of it. Not in `caotang.json`; the runtime store keeps it
-   * on the project row (`ProjectRow.carriedFiles`).
+   * The carried extensions, `.agents/extensions/<name>/…`, as bytes by name (extensions.md §7). No command alters a
+   * carried byte. Kept on the project row (`ProjectRow.carriedFiles`).
    */
   readonly carriedExtensions: Map<string, { readonly path: string; readonly bytes: Uint8Array }[]>;
-  /**
-   * The skill files the writer removed since this state was last written, by project path. A save removes them from a folder and only
-   * them: the writer takes nothing out of `.agents/skills/` that it did not put there. Cleared per path as a write removes it, and not
-   * persisted (a project's save to a folder is the only thing that reads it).
-   */
+  /** Skill files the writer removed since the last write, by path: a save removes these and only these. Not persisted. */
   readonly removedSkillFiles: Set<string>;
   /**
-   * The agent's files: the writer's `CAOTANG.md` (or the `AGENTS.md` it falls back to) and the agent's `memory/` folder (agent-files.ts). Replaced
-   * as a whole by the commands that change it, never edited in place, so two states hold the same files exactly when they hold the same object.
-   * Not in `caotang.json`; the runtime store keeps the texts on the project row (`ProjectRow.agentFiles`).
+   * `CAOTANG.md` (or the `AGENTS.md` it falls back to) and `memory/` (agent-files.ts). Replaced whole by the commands that
+   * change it, never edited in place. Kept on the project row (`ProjectRow.agentFiles`).
    */
   agentFiles: AgentFiles;
-  /**
-   * The agent files the writer removed since this state was last written, by project path (a forgotten topic, a cleared `CAOTANG.md`). A save
-   * removes them from a folder and only them. Cleared per path as a write removes it, and not persisted.
-   */
+  /** Agent files the writer removed since the last write, by path: a save removes these and only these. Not persisted. */
   readonly removedAgentFiles: Set<string>;
-  /**
-   * The coherence file, when one is open (coherence.md §3). Optional: a project opened without
-   * one has none, and the coherence commands refuse that case rather than creating it. Loaded and
-   * saved by the coherence module through `ArtifactFs`; the applies change the in-memory copy here
-   * (coherence-state.ts explains why an apply cannot do the I/O itself).
-   */
+  /** The coherence file, when one is open (coherence.md §3); coherence-state.ts says why an apply cannot do the I/O. */
   coherence?: CoherenceState;
-  /**
-   * The source shelf's metadata (`sources.json`), when this load read one. Original bytes and reading projections stay
-   * in the artifact rows; the state carries only the records and annotations a command validation or shelf list needs.
-   */
+  /** The source shelf's metadata (`sources.json`), when this load read one; the bytes stay in the artifact rows. */
   sources?: SourcesFileData;
 }
 
-export type { CoherenceState, CoherenceFindingState } from './coherence-state.js';
-
 /**
- * The one constructor every project state goes through.
- *
- * **`derived` is materialized here, and it is the root of §2's "loader recomputes
- * on open if absent."** `validateManifest` treats a missing `derived` as *"not an
- * error"* (`validate.ts`, step 3) and then returns `source as unknown as
- * Manifest`, so a manifest without the block produces a value typed as having
- * `derived: Derived` and carrying `undefined`. Measured on this tree before this
- * slice: such a manifest validates `ok: true`, `readProject` **resolves** on it,
- * and the failure lands later and elsewhere — `serializeManifest` throws
- * `Cannot read properties of undefined (reading 'wordCounts')`, i.e. the next
- * save of a project that opened perfectly. Making the type true at the one
- * constructor is what turns that into a manifest with an empty cache instead.
- *
- * The default is deliberately *empty and not counted*: `rebuildDerived` is the
- * function §2's sentence names, it needs every loaded body, and a constructor
- * that counted an empty `documents` map would produce a count map that is empty
- * for a different reason than the one it is checking.
+ * The one constructor every project state goes through. A manifest that arrives without a `derived` block (validate.ts
+ * does not refuse one) gets an empty, uncounted one here, so the type is true and the next save does not throw.
  */
-export function createProjectState(manifest: Manifest, options: CreateStateOptions = {}): ProjectState {
-  if (!isDerived(manifest.derived)) {
-    manifest.derived = {
-      wordCounts: {},
-      computedAt: isoNow(options.now),
-      ...(wordRuleInUse() === WORD_RULE_VERSION ? { ruleVersion: WORD_RULE_VERSION } : {}),
-    };
-  }
+export function createProjectState(manifest: Manifest, options: { readonly now?: Date } = {}): ProjectState {
+  if (!isDerived(manifest.derived)) manifest.derived = emptyDerived(isoNow(options.now));
   return {
     manifest,
     documents: new Map(),
@@ -176,15 +93,9 @@ export function createProjectState(manifest: Manifest, options: CreateStateOptio
   };
 }
 
-export interface CreateStateOptions {
-  /** Only used to stamp a `derived` block this call has to invent. */
-  readonly now?: Date;
-}
-
 /**
- * A copy of a state that shares nothing mutable with it: the manifest, the documents, the declined sets, the declined text, the skills and the agent files. A write made
- * from the copy cannot change the original. `writeProject` stamps `project.modifiedAt` on whatever it writes from, so an export that writes
- * from the open project's own state would mark the project changed when nothing was edited (lifecycle `exportBundle`, persistence-plan).
+ * A copy of a state that shares nothing mutable with it, so a write made from the copy cannot change the original.
+ * `writeProject` stamps `project.modifiedAt` on what it writes from, so an export writes from a copy.
  */
 export function cloneProjectState(state: ProjectState): ProjectState {
   const copy = createProjectState(structuredClone(state.manifest));
@@ -204,12 +115,11 @@ export function cloneProjectState(state: ProjectState): ProjectState {
 }
 
 function isDerived(value: unknown): value is Manifest['derived'] {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.computedAt === 'string' &&
-    typeof candidate.wordCounts === 'object' &&
-    candidate.wordCounts !== null
+    isRecord(value) &&
+    typeof value.computedAt === 'string' &&
+    typeof value.wordCounts === 'object' &&
+    value.wordCounts !== null
   );
 }
 
@@ -218,27 +128,9 @@ function isoNow(now: Date | undefined): string {
 }
 
 /**
- * §2's "loader recomputes on open if absent" — the rebuild, as one function.
- *
- * **Rebuilds when the map is empty, or when it was counted with an older words
- * rule than this engine uses, and otherwise leaves it alone.** The `empty` half
- * is not a widening of the spec's word "absent"; it is what "absent" *means in
- * this tree*. Measured before this slice: with no producer, **every** manifest the
- * writer emitted serialized `"wordCounts": {}` — so a hand-written or pre-slice
- * project is the ordinary case, not the rare one. Rebuilding on an empty map
- * cannot be wrong: an empty map is not a truthful count of a project holding
- * documents, and §2 makes the whole block rebuildable.
- *
- * **The rule version only ever moves up.** `ruleVersion` (absent = 1) is what the
- * counts were made with; a cache older than `wordRuleInUse()` is recomputed once
- * and stamped. A newer cache read by an engine without `Intl.Segmenter` is left
- * as it is, so opening a project there neither rewrites it nor ping-pongs. The
- * rebuild is in memory (`modifiedAt` is untouched) and never rejects a manifest.
- *
- * **Otherwise a non-empty map is left exactly as it is.** §2 says the field is
- * *"allowed stale"* — a rebuild that ran on every open would make the cache a
- * second source of truth and would make every open rewrite `computedAt` for a
- * project nobody edited.
+ * §2's "loader recomputes on open if absent". Rebuilds when the map is empty (every manifest written before counts existed
+ * holds `{}`) or was counted with an older words rule than this engine uses; otherwise the map is left as it is, since §2
+ * allows it stale. The rule version only moves up, and the rebuild is in memory only.
  */
 export function rebuildDerived(state: ProjectState, options: { now?: Date } = {}): void {
   const derived = state.manifest.derived;
@@ -252,28 +144,9 @@ export function rebuildDerived(state: ProjectState, options: { now?: Date } = {}
   derived.computedAt = isoNow(options.now);
 }
 
-/**
- * Record one document's §9 count. No stamp.
- *
- * Used where a document comes into existence with a body it never had: a count
- * with no previous value is not a *re*-computation of anything, and §2's
- * `computedAt` says when the block was last rebuilt.
- */
-export function putBodyCount(state: ProjectState, id: string, body: string): void {
+/** Record one document's §9 count, with no `computedAt` stamp. */
+function putBodyCount(state: ProjectState, id: string, body: string): void {
   state.manifest.derived.wordCounts[id] = countBody(body).words;
-}
-
-/**
- * Record one document's §9 count and stamp the recompute.
- *
- * `setBody` is the caller — §9's "per revision". The stamp moves with the count
- * because a count recomputed at revision *n* beside a `computedAt` naming
- * revision *n-1* is the corpus's standing "field reporting a different number
- * from the one it counted".
- */
-export function recordBodyCount(state: ProjectState, id: string, body: string, now?: Date): void {
-  putBodyCount(state, id, body);
-  state.manifest.derived.computedAt = isoNow(now);
 }
 
 export function nodeById(state: ProjectState, id: string): TreeNode | undefined {
@@ -307,23 +180,9 @@ export function removeDocument(state: ProjectState, id: string): void {
 }
 
 /**
- * Write a document body and bump its revision. Content-touching by definition.
- *
- * **This is §9's "per revision" producer.** `setBody` is the one function every
- * body mutation in the package flows through — `doc.write`, `editor.insert`,
- * `editor.replaceRange` and the `compensateBody` restore behind undo all call it
- * — so it is the only place the count can be maintained without a second path
- * that a command could forget. Measured before this slice: a document whose body
- * carried six words round-tripped through `writeProject`/`readProject` with
- * `"wordCounts": {}`.
- *
- * **An unchanged body records nothing and stamps nothing.** The early return is
- * §4's no-op write, and a cache whose `computedAt` advances on a write that did
- * not happen is a stamp lying about the revision it describes.
- *
- * **An undo is a write too.** The undo's restore comes through here, so it bumps
- * the counter like any other write and the counter only rises (project-format §4).
- * Nothing sets `revision` back to a number it had before.
+ * Write a document body and bump its revision: the one path every body mutation (an undo's restore included) flows
+ * through, so it is §9's "per revision" producer of the word count and its stamp. An unchanged body records nothing, and
+ * the revision only ever rises.
  */
 export function setBody(
   state: ProjectState,
@@ -339,7 +198,8 @@ export function setBody(
   record.body = body;
   record.revision = getRevisionFloor(state, id) + 1;
   (state.revisionFloors ??= new Map()).set(id, record.revision);
-  recordBodyCount(state, id, body, options.now);
+  putBodyCount(state, id, body);
+  state.manifest.derived.computedAt = isoNow(options.now);
 }
 
 export interface AddDocumentOptions {
@@ -360,21 +220,26 @@ export interface AddDocumentOptions {
   id?: string;
 }
 
-/**
- * Add a document node plus its record. Order is gap-encoded at
- * `maxSiblingOrder + 10` (§2), so inserting a scene between two others does not
- * renumber the siblings around it.
- */
-export function addDocument(state: ProjectState, options: AddDocumentOptions): TreeNode {
+/** Options for a node that holds no body: a folder (the default type), or a shot card (storyboard.md §2.1). */
+export interface AddNodeOptions {
+  parentId: string;
+  title: string;
+  type?: NodeType;
+  kind?: string;
+  now?: Date;
+  id?: string;
+}
+
+/** A new node at `maxSiblingOrder + 10` (§2's gap encoding), under a fresh or a free given id. */
+function newNode(state: ProjectState, options: AddDocumentOptions, type: NodeType): TreeNode {
   const taken = new Set(state.manifest.tree.map((n) => n.id));
   const id = options.id ?? newId('n', { taken });
   if (taken.has(id)) throw new Error(`node id "${id}" is already in use`);
-
-  const created = options.now?.toISOString() ?? new Date().toISOString();
-  const node: TreeNode = {
+  const created = isoNow(options.now);
+  return {
     id,
     parentId: options.parentId,
-    type: options.type ?? 'document',
+    type,
     title: options.title,
     order: nextSiblingOrder(state.manifest.tree, options.parentId),
     status: options.status ?? null,
@@ -386,91 +251,40 @@ export function addDocument(state: ProjectState, options: AddDocumentOptions): T
     createdAt: created,
     updatedAt: created,
   };
+}
 
+/** Add a document node plus its record. */
+export function addDocument(state: ProjectState, options: AddDocumentOptions): TreeNode {
+  const node = newNode(state, options, options.type ?? 'document');
+  const { id } = node;
   const body = options.body ?? '';
   // Checked before the node is added, so a refused document leaves nothing behind (asset-removals.ts).
   refuseReferenceToRemoval(state, '', body);
   state.manifest.tree.push(node);
   const revision = state.revisionFloors?.has(id) ? getRevisionFloor(state, id) + 1 : 0;
   state.documents.set(id, { id, body, revision });
-  // A document born with a body has a count. Recording it here is what keeps
-  // `wordCounts` a map over *the documents the tree holds* rather than a map
-  // that fills in as documents happen to be edited — otherwise a newly created
-  // document is missing from the map until its first keystroke, and the loader's
-  // rebuild would add it on the next open, so the two producers of one field
-  // would disagree about a document that never moved.
-  //
-  // **No stamp, and that is measured rather than tidiness.** `binder.create` is
-  // the only production caller and its undo is an *inverse*, not a compensation:
-  // `exit-gate.test.ts`'s §5.1 "snapshotOf(state) === before" was measured red
-  // with a stamp here, and the sole differing field was `computedAt` —
-  // `2025-10-09T08:53:20.000Z` where the fixture had `2026-10-03T09:00:00.000Z`.
-  // A stamp on this path is unrestorable by construction, because the command
-  // that would undo it dispatches `project.deleteNode`, whose job is to restore
-  // what *it* removed. Every count here is definitional rather than recomputed
-  // — a document with no body has zero words — so nothing is misreported.
+  // A new document has a count from birth, but no stamp: the undo of `binder.create` is an inverse that cannot restore
+  // `computedAt` (exit-gate.test.ts §5.1).
   putBodyCount(state, id, body);
   return node;
 }
 
-/** Options for a node that holds no body: a folder, or a shot card (storyboard.md §2.1). */
-export interface AddNodeOptions {
-  parentId: string;
-  title: string;
-  /** Defaults to a `folder`. A `shot` is the other type this builds, and it has no body record. */
-  type?: NodeType;
-  kind?: string;
-  now?: Date;
-  id?: string;
-}
-
-/**
- * Add a node that holds no body: a folder, or a shot. Neither has a file in `docs/` (storyboard.md §2.1: a shot's
- * content is its metadata and its image), so neither gets a record, and a save writes it as structure only.
- */
+/** Add a node that holds no body (a folder, or a shot): it has no file in `docs/` and no record. */
 export function addNode(state: ProjectState, options: AddNodeOptions): TreeNode {
-  const taken = new Set(state.manifest.tree.map((n) => n.id));
-  const id = options.id ?? newId('n', { taken });
-  if (taken.has(id)) throw new Error(`node id "${id}" is already in use`);
-
-  const created = options.now?.toISOString() ?? new Date().toISOString();
-  const node: TreeNode = {
-    id,
-    parentId: options.parentId,
-    type: options.type ?? 'folder',
-    ...(options.kind === undefined ? {} : { kind: options.kind }),
-    title: options.title,
-    order: nextSiblingOrder(state.manifest.tree, options.parentId),
-    status: null,
-    label: null,
-    keywords: [],
-    synopsis: '',
-    notes: '',
-    createdAt: created,
-    updatedAt: created,
-  };
+  const { parentId, title, kind, now, id } = options;
+  const node = newNode(state, { parentId, title, kind, now, id }, options.type ?? 'folder');
   state.manifest.tree.push(node);
   return node;
 }
 
 /** Add a folder node (structure only — folders have no file in `docs/`). */
-export function addFolder(
-  state: ProjectState,
-  options: { parentId: string; title: string; now?: Date; id?: string },
-): TreeNode {
+export function addFolder(state: ProjectState, options: Omit<AddNodeOptions, 'type' | 'kind'>): TreeNode {
   return addNode(state, { ...options, type: 'folder' });
 }
 
 /**
- * One node as it left the tree, plus everything a restore needs to put it back.
- *
- * `index` is why this type exists: the position the node held in `manifest.tree` is
- * not read by anything (project-format §2's `tree` is an array, but the binder's order
- * comes from `parentId` + `order` — see `siblingIndex`), so it is captured purely to
- * give the restore the removed set's *relative* order, which nothing else preserves.
- * `record` is the body the node owned: a `document` node with no record fails
- * `writeProject` on the way out, and a record with no node is a lie
- * `writeProjectState` would hand to the runtime store.
+ * One node as it left the tree, plus what a restore needs: `index` is its position in `manifest.tree`, kept only to give
+ * a restore the removed set's relative order, and `record` is the body it owned.
  */
 export interface RemovedNode {
   readonly node: TreeNode;
@@ -479,37 +293,12 @@ export interface RemovedNode {
 }
 
 /**
- * Remove a node, its entire subtree, and the body records the removed documents
- * owned — the store's only node-removing primitive, so that no caller can drop the
- * tree entry and forget the record behind it.
- *
- * **Descendants are collected to a fixed point, not by one pass over the children.**
- * The tree is flat and parent-referenced, so a single pass sees only the direct
- * children; a grandchild would survive as an orphan whose `parentId` resolves to
- * nothing, and project-format §2's step-4 validator checks that every parent
- * resolves — the artifact would be rejected by its own reader. The loop is written
- * for the obvious property rather than for speed, because this is the function where
- * a wrong-but-fast parent chase silently orphans a whole scene.
- *
- * `derived.wordCounts` **drops the removed ids.** Leaving them untouched would
- * only be defensible if every count were equally stale and nothing read them as
- * truth; neither holds — the counts are maintained per revision, and something
- * reads them. Measured consequence of leaving them: a `project.deleteNode` whose compensation recreates the
- * subtree cannot return the manifest to its pre-command bytes, because the undo
- * of the *create* removes the node and leaves an entry keyed to an id the tree
- * no longer holds — `exit-gate.test.ts`'s §5.1 "snapshotOf(state) === before"
- * assertion, which the undo is supposed to satisfy exactly. §2's "allowed stale"
- * survives this change untouched: it means a *count* may lag its document, not
- * that the map may keep an id nothing owns.
- *
- * Fixed roots are refused here and not only in a descriptor's `validate`, because this
- * is the layer that actually mutates the tree: a rule held only by the caller who
- * validated is a rule that a second caller does not have.
+ * Remove a node, its whole subtree, the removed documents' body records and their word counts — the store's only
+ * node-removing primitive, so no caller drops a tree entry and forgets the record behind it. Descendants are collected to
+ * a fixed point, since the tree is flat and parent-referenced. A fixed root is refused here, where the tree is mutated.
  */
 export function removeNode(state: ProjectState, id: string): RemovedNode[] {
-  if ((FIXED_ROOT_IDS as readonly string[]).includes(id)) {
-    throw new Error(`"${id}" is a fixed root and cannot be deleted`);
-  }
+  if (isFixedRoot(id)) throw new Error(`"${id}" is a fixed root and cannot be deleted`);
   if (!nodeById(state, id)) throw new Error(`no node "${id}"`);
 
   const doomed = new Set<string>([id]);
@@ -527,24 +316,14 @@ export function removeNode(state: ProjectState, id: string): RemovedNode[] {
 
   const removed: RemovedNode[] = [];
   const kept: TreeNode[] = [];
-  for (let index = 0; index < tree.length; index += 1) {
-    const node = tree[index];
-    if (node === undefined) continue;
-    if (!doomed.has(node.id)) {
-      kept.push(node);
-      continue;
-    }
-    removed.push({
-      node,
-      index,
-      record: isBodyType(node.type) ? state.documents.get(node.id) : undefined,
-    });
-  }
+  tree.forEach((node, index) => {
+    if (!doomed.has(node.id)) kept.push(node);
+    else removed.push({ node, index, record: isBodyType(node.type) ? state.documents.get(node.id) : undefined });
+  });
 
   for (const entry of removed) {
     if (entry.record !== undefined) removeDocument(state, entry.node.id);
-    // The count goes with the record it describes — see the header on why this
-    // clause reversed the decision the header used to record.
+    // An id the tree no longer holds keeps no count, or the undo of a create could not restore the manifest exactly.
     delete state.manifest.derived.wordCounts[entry.node.id];
   }
   state.manifest.tree = kept;
@@ -552,9 +331,8 @@ export function removeNode(state: ProjectState, id: string): RemovedNode[] {
 }
 
 /**
- * Reparent or reorder a node. This is a *structure* operation: §2's contract is
- * that structure ops deliberately do not bump `updatedAt`.
- * The body's revision is untouched too — a drag is not a content edit.
+ * Reparent or reorder a node. A structure operation: §2's contract is that it does not bump `updatedAt`, and the body's
+ * revision is untouched too.
  */
 export function moveNode(
   state: ProjectState,
@@ -565,32 +343,12 @@ export function moveNode(
   if (!node) throw new Error(`no node "${id}"`);
   if (node.id === 'root') throw new Error('the root cannot be moved');
   node.parentId = target.parentId;
-  if (target.order !== undefined) node.order = target.order;
-  else node.order = nextSiblingOrder(state.manifest.tree, target.parentId);
+  node.order = target.order ?? nextSiblingOrder(state.manifest.tree, target.parentId);
 }
 
 /**
- * Compact a sibling set back to 10, 20, 30 … — the §2 renormalization, applied
- * explicitly rather than as a side effect of a move.
- */
-export function renormalizeSiblings(state: ProjectState, parentId: string | null): void {
-  renormalizeTreeSiblings(state.manifest.tree, parentId);
-}
-
-/**
- * project-format §2: *"Renormalize … only when a sibling exceeds order `1_000_000`"*.
- * The algorithm lives in the bus (`siblingOrderInTree`), where the timeline batch's projection reads it too, so a projected move and a real one cannot disagree.
- */
-export const RENORMALIZE_THRESHOLD = BUS_RENORMALIZE_THRESHOLD;
-
-/**
- * A node's position among its siblings — the value `binder.move`'s `index` is in.
- *
- * §9's `index` is a **position**, and this is what makes that safe: orders are
- * gap-encoded and deliberately *not* renumbered by a move, so no arithmetic on
- * `order` is stable across moves, while a position is. The inverse of a move is a
- * move, and it can only carry a position — this is the function that produces
- * the one the inverse needs.
+ * A node's position among its siblings — the value `binder.move`'s `index` is in. Orders are gap-encoded and not
+ * renumbered by a move, so a position, not an order, is what an inverse move can carry.
  */
 export function siblingIndex(state: ProjectState, parentId: string | null, id: string): number {
   return state.manifest.tree
@@ -600,31 +358,8 @@ export function siblingIndex(state: ProjectState, parentId: string | null, id: s
 }
 
 /**
- * The `order` that puts a node at `index` among `parentId`'s children —
- * project-format §2's gap-encoding, all three of its clauses.
- *
- * §2, verbatim: *"**Gap-encoded**: created at `maxSiblingOrder + 10`; move = set
- * one node's order. Renormalize (compact to 10,20,30…) only when a sibling
- * exceeds order `1_000_000` or on manifest rewrite. **Insert between two nodes
- * with gap < 1 → renormalize that sibling set first.**"*
- *
- * - **empty set** → 10, which is `maxSiblingOrder + 10` with no siblings to take
- *   a maximum from.
- * - **at or past the end** → `max + 10`, after renormalizing if a sibling has run
- *   past `1_000_000` (clause 2 — appending to that set would keep growing it).
- * - **between two nodes** → the midpoint of the surrounding gap; when the gap
- *   holds no integer, §2's own third clause renormalizes that sibling set first.
- *
- * `movingId` is the node being moved, **excluded from the sibling set**: it is
- * leaving its old position, and counting it would shift every index the caller
- * meant. The same call therefore serves a move forward and the inverse that puts
- * the node back, which is why §5's exact inverse is reachable for `binder.move`
- * at all.
- *
- * `order` is a *non-negative integer* per §2 — the multiples of 10 are the
- * creation discipline, not a constraint on the field — so a midpoint is a legal
- * value, and a midpoint is what keeps a drag between two nodes from renumbering
- * everything around it.
+ * The `order` that puts a node at `index` among `parentId`'s children, with `movingId` left out of the sibling set — §2's
+ * gap encoding (`siblingOrderInTree` in the bus, which the timeline batch's projection shares).
  */
 export function siblingOrderAt(
   state: ProjectState,
