@@ -112,76 +112,34 @@ export async function loadCoherence(fs: ArtifactFs, options: LoadOptions = {}): 
     };
   }
 
-  if (options.readOnly === true) return readOnlyRecovery(fs, outcome.reason);
-
-  const preservedAs = corruptCoherenceFile(options.now ?? new Date());
-  await fs.writeAtomic(preservedAs, text);
+  // A read-only load writes nothing: the unreadable file is not kept under a corrupt name, and the live file is not restored.
+  const preservedAs = options.readOnly === true ? undefined : corruptCoherenceFile(options.now ?? new Date());
+  if (preservedAs !== undefined) await fs.writeAtomic(preservedAs, text);
   const snapshot = await newestReadableSnapshot(fs);
-  if (snapshot !== undefined) {
-    await fs.writeAtomic(COHERENCE_FILE, serializeCoherenceFile(snapshot.file));
-    return {
-      status: 'recovered',
-      file: snapshot.file,
-      notices: [
-        ...snapshot.notices,
-        {
-          code: 'restored-from-snapshot',
-          message:
-            `coherence.json could not be read (${outcome.reason}). The unreadable file is kept as ${preservedAs}, and the file was restored from ` +
-            `${snapshot.path}, the newest earlier version that reads. Changes made after that version was saved are not in it; a scan recomputes the findings.`,
-        },
-      ],
-      writable: true,
-      preservedAs,
-    };
-  }
-
-  const file = emptyCoherenceFile();
-  await fs.writeAtomic(COHERENCE_FILE, serializeCoherenceFile(file));
+  const file = snapshot?.file ?? emptyCoherenceFile();
+  if (preservedAs !== undefined) await fs.writeAtomic(COHERENCE_FILE, serializeCoherenceFile(file));
   return {
     status: 'recovered',
     file,
-    notices: [
-      {
-        code: 'corrupt-file',
-        message: `coherence.json could not be read (${outcome.reason}). The unreadable file is kept as ${preservedAs}. ${LOSS_NOTICE}`,
-      },
-    ],
+    notices: [...(snapshot?.notices ?? []), recoveryNotice(outcome.reason, preservedAs, snapshot?.path)],
     writable: true,
-    preservedAs,
+    ...(preservedAs === undefined ? {} : { preservedAs }),
   };
 }
 
-/** The result of a read-only load of an unreadable file: what a recovery would hold, with nothing written and nothing kept. */
-async function readOnlyRecovery(fs: ArtifactFs, reason: string): Promise<LoadResult> {
-  const snapshot = await newestReadableSnapshot(fs);
-  if (snapshot !== undefined) {
-    return {
-      status: 'recovered',
-      file: snapshot.file,
-      notices: [
-        ...snapshot.notices,
-        {
-          code: 'restored-from-snapshot',
-          message:
-            `coherence.json could not be read (${reason}). It is not changed, and ${snapshot.path}, the newest earlier version that reads, is used instead. ` +
-            'Changes made after that version was saved are not in it; a scan recomputes the findings.',
-        },
-      ],
-      writable: true,
-    };
+/** What a recovery says: where the unreadable file went (kept, or left as it was), and what stands in for it. */
+function recoveryNotice(reason: string, preservedAs: string | undefined, snapshotPath: string | undefined): LoadNotice {
+  const unreadable = `coherence.json could not be read (${reason}).`;
+  if (snapshotPath === undefined) {
+    const message = preservedAs === undefined
+      ? `${unreadable} It is not changed, and no earlier version of it reads, so an empty file is used. ${LOSS_NOTICE}`
+      : `${unreadable} The unreadable file is kept as ${preservedAs}. ${LOSS_NOTICE}`;
+    return { code: 'corrupt-file', message };
   }
-  return {
-    status: 'recovered',
-    file: emptyCoherenceFile(),
-    notices: [
-      {
-        code: 'corrupt-file',
-        message: `coherence.json could not be read (${reason}). It is not changed, and no earlier version of it reads, so an empty file is used. ${LOSS_NOTICE}`,
-      },
-    ],
-    writable: true,
-  };
+  const used = preservedAs === undefined
+    ? `It is not changed, and ${snapshotPath}, the newest earlier version that reads, is used instead.`
+    : `The unreadable file is kept as ${preservedAs}, and the file was restored from ${snapshotPath}, the newest earlier version that reads.`;
+  return { code: 'restored-from-snapshot', message: `${unreadable} ${used} Changes made after that version was saved are not in it; a scan recomputes the findings.` };
 }
 
 /**
@@ -221,6 +179,11 @@ export async function saveCoherence(fs: ArtifactFs, load: LoadResult, file: Cohe
   await fs.writeAtomic(COHERENCE_FILE, text);
 }
 
+/** A node's title for a notice, or its id when the node is gone. */
+function titleOf(state: ProjectState, nodeId: string): string {
+  return state.manifest.tree.find((node) => node.id === nodeId)?.title ?? nodeId;
+}
+
 /**
  * §5.1 `medium.speaker-parity`: a scene's `dialogueContainer` that names no dialogue node (gone, or another kind of node) is
  * dropped with a notice. A container that is archived or outside the manuscript still exists and keeps the link; the check
@@ -230,8 +193,7 @@ function reconcileDialogueLinks(next: CoherenceFile, state: ProjectState, notice
   const dialogueIds = new Set(state.manifest.tree.filter((node) => node.type === 'dialogue').map((node) => node.id));
   for (const [key, meta] of Object.entries(next.sceneMeta)) {
     if (meta.dialogueContainer === undefined || dialogueIds.has(meta.dialogueContainer)) continue;
-    const title = state.manifest.tree.find((node) => node.id === key)?.title ?? key;
-    notices.push({ code: 'dangling-scene-meta', message: `The dialogue container linked to "${title}" no longer exists or is not a dialogue container, so that link was dropped.` });
+    notices.push({ code: 'dangling-scene-meta', message: `The dialogue container linked to "${titleOf(state, key)}" no longer exists or is not a dialogue container, so that link was dropped.` });
     delete meta.dialogueContainer;
   }
 }
@@ -264,7 +226,7 @@ function reconcileKnowledge(next: CoherenceFile, state: ProjectState, notices: L
         if (entryName !== undefined && factText !== undefined) return true;
         const who = entryName === undefined ? 'a character that no longer exists' : entryName;
         const what = factText === undefined ? 'a knowledge fact that no longer exists' : `"${factText}"`;
-        notices.push({ code: 'dangling-knowledge', message: `A "${field}" declaration on "${state.manifest.tree.find((node) => node.id === key)?.title ?? key}" named ${who} and ${what}, and was dropped.` });
+        notices.push({ code: 'dangling-knowledge', message: `A "${field}" declaration on "${titleOf(state, key)}" named ${who} and ${what}, and was dropped.` });
         return false;
       });
       if (kept.length === links.length) continue;
