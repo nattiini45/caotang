@@ -1,8 +1,9 @@
-import type { RunEventRow, RunRow } from './run-log-store.js';
+import { runStatusTable, type RunRow } from './run-log-store.js';
 import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, PROJECT_STORE, ProjectNotFoundError,
-  RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, guarded, transact, type RuntimeStore,
-} from './store.js';
+  RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, type RuntimeStore,
+} from './schema.js';
+import { deleteByIndex, guarded, transact } from './transact.js';
 
 /** The reserved key of the no-project home conversation. It has no project row; its rows are history only. */
 export const HOME_AGENT_SESSION_PROJECT_ID = 'p_home';
@@ -62,6 +63,8 @@ function validSummary(value: unknown): boolean {
     typeof span['turns'] === 'number' && Number.isSafeInteger(span['turns']) && span['turns'] > 0;
 }
 
+const settled = (run: RunRow): boolean => runStatusTable.final.includes(run.status);
+
 function byUpdated(a: AgentSessionRow, b: AgentSessionRow): number {
   return b.updatedAt - a.updatedAt || (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0);
 }
@@ -104,7 +107,7 @@ function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runI
         request.onsuccess = guarded(fail, () => {
           const run = request.result as RunRow | undefined;
           if (run === undefined || run.projectId !== row.projectId) throw new Error(`run "${id}" does not belong to project "${row.projectId}"`);
-          if (run.status !== 'finished' && run.status !== 'failed') throw new Error(`run "${id}" has not settled`);
+          if (!settled(run)) throw new Error(`run "${id}" has not settled`);
           if (turn?.runId === id) runs.put({ ...run, presentation: turn.presentation } satisfies RunRow);
           left -= 1;
           if (left === 0) write();
@@ -131,11 +134,7 @@ export function agentSessionReferences(store: RuntimeStore, projectId: string, r
 
 export function deleteRunRecords(tx: IDBTransaction, runId: string, fail: (error: unknown) => void): void {
   tx.objectStore(RUN_STORE).delete(runId);
-  const events = tx.objectStore(RUN_EVENT_STORE);
-  const request = events.index(RUN_EVENT_RUN_INDEX).getAll(runId);
-  request.onsuccess = guarded(fail, () => {
-    for (const event of request.result as RunEventRow[]) events.delete([event.runId, event.seq]);
-  });
+  deleteByIndex(tx, RUN_EVENT_STORE, RUN_EVENT_RUN_INDEX, runId, fail);
 }
 
 function removeSessions(tx: IDBTransaction, projectId: string, rows: readonly AgentSessionRow[], removed: readonly AgentSessionRow[], fail: (error: unknown) => void): void {
@@ -149,7 +148,7 @@ function removeSessions(tx: IDBTransaction, projectId: string, rows: readonly Ag
     const request = tx.objectStore(RUN_STORE).get(runId);
     request.onsuccess = guarded(fail, () => {
       const run = request.result as RunRow | undefined;
-      if (run?.projectId === projectId && (run.status === 'finished' || run.status === 'failed')) deleteRunRecords(tx, runId, fail);
+      if (run?.projectId === projectId && settled(run)) deleteRunRecords(tx, runId, fail);
     });
   }
 }

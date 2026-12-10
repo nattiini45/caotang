@@ -19,7 +19,8 @@
 
 import { canMove, type Machine, type MachineTable } from '@caotang/machine';
 
-import { guarded, transact, AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_PROJECT_INDEX, RUN_STORE, type RuntimeStore } from './store.js';
+import { AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_PROJECT_INDEX, RUN_STORE, type RuntimeStore } from './schema.js';
+import { guarded, transact } from './transact.js';
 import { deleteRunRecords, type AgentSessionRow } from './agent-sessions.js';
 
 /** Where a run stands. `interrupted` is a run a reload, a crash or a closed tab left unfinished; only the writer resumes or discards it. */
@@ -71,7 +72,7 @@ export type RunOutcome = 'replied' | 'applied' | 'failed' | 'cancelled' | 'stopp
 export const OPEN_RUN_STATUSES: readonly RunStatus[] = ['running', 'awaiting-approval', 'interrupted'];
 
 /** The statuses a tab that holds the project's lease finds only after a tab died: nobody is running them. */
-const LIVE_RUN_STATUSES: readonly RunStatus[] = ['running', 'awaiting-approval'];
+export const LIVE_RUN_STATUSES: readonly RunStatus[] = ['running', 'awaiting-approval'];
 
 /** One run's record. Counts and spend are read from its events; the record carries only what a list needs without them. */
 export interface RunRow {
