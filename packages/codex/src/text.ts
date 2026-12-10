@@ -55,11 +55,6 @@ function foldEachCodePoint(text: string): string {
  */
 const WORD_CHAR = /[\p{L}\p{Nd}\p{M}]/u;
 
-/** True when a code point continues a word for the boundary rule (see `WORD_CHAR`). */
-export function isWordCodePoint(ch: string): boolean {
-  return WORD_CHAR.test(ch);
-}
-
 const LETTER = /\p{L}/u;
 const LATIN_LETTER = /\p{Script=Latin}/u;
 
@@ -86,7 +81,7 @@ export function isLatinTerm(term: string): boolean {
 }
 
 /** The code point ending at `index` (exclusive), or '' at the string start. */
-export function charBefore(text: string, index: number): string {
+function charBefore(text: string, index: number): string {
   if (index <= 0) return '';
   const low = text.charCodeAt(index - 1);
   if (index >= 2 && low >= 0xdc00 && low <= 0xdfff) {
@@ -97,7 +92,7 @@ export function charBefore(text: string, index: number): string {
 }
 
 /** The code point starting at `index`, or '' past the end. */
-export function charAt(text: string, index: number): string {
+function charAt(text: string, index: number): string {
   const cp = text.codePointAt(index);
   return cp === undefined ? '' : String.fromCodePoint(cp);
 }
@@ -109,7 +104,7 @@ export function charAt(text: string, index: number): string {
 export function atWordBoundary(text: string, start: number, end: number): boolean {
   const before = charBefore(text, start);
   const after = charAt(text, end);
-  return (before === '' || !isWordCodePoint(before)) && (after === '' || !isWordCodePoint(after));
+  return (before === '' || !WORD_CHAR.test(before)) && (after === '' || !WORD_CHAR.test(after));
 }
 
 /**

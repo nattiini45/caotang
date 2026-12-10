@@ -97,6 +97,10 @@ function needleOf(raw: string, caseSensitive: boolean): string {
   return caseSensitive ? form : caseFold(form);
 }
 
+function phraseOf(entryId: string, value: string, caseSensitive: boolean): Phrase {
+  return { entryId, value, caseSensitive, latin: isLatinTerm(value) };
+}
+
 /**
  * Normalise a codex once. Entries of every policy are compiled, because the
  * mention counts shown in the codex panel do not depend on the include policy.
@@ -119,18 +123,14 @@ export function compileCodex(entries: readonly CodexEntry[]): CompiledCodex {
     };
     addTerm(entry.name, 0);
     for (const alias of entry.aliases ?? []) addTerm(alias, 1);
-    for (const [value, priority] of byNeedle) {
-      terms.push({ entryId: entry.id, value, caseSensitive, latin: isLatinTerm(value), priority });
-    }
+    for (const [value, priority] of byNeedle) terms.push({ ...phraseOf(entry.id, value, caseSensitive), priority });
 
     const phrases = new Set<string>();
     for (const phrase of entry.exclude ?? []) {
       const value = needleOf(phrase, caseSensitive);
       if (value !== '') phrases.add(value);
     }
-    for (const value of phrases) {
-      exclusions.push({ entryId: entry.id, value, caseSensitive, latin: isLatinTerm(value) });
-    }
+    for (const value of phrases) exclusions.push(phraseOf(entry.id, value, caseSensitive));
   }
   return { terms, exclusions };
 }
@@ -138,10 +138,6 @@ export function compileCodex(entries: readonly CodexEntry[]): CompiledCodex {
 function surfacesOf(text: string): Surfaces {
   const canon = canonical(text);
   return { canon, folded: caseFold(canon) };
-}
-
-function haystackFor(surfaces: Surfaces, phrase: Phrase): string {
-  return phrase.caseSensitive ? surfaces.canon : surfaces.folded;
 }
 
 /** Start offsets of `needle` in `haystack`. Overlapping occurrences are all reported. */
@@ -155,7 +151,7 @@ function occurrencesOf(haystack: string, needle: string): number[] {
 
 /** The spans of a phrase in one text, after its boundary rule. */
 function spansOf(surfaces: Surfaces, phrase: Phrase): Array<readonly [number, number]> {
-  const haystack = haystackFor(surfaces, phrase);
+  const haystack = phrase.caseSensitive ? surfaces.canon : surfaces.folded;
   const spans: Array<readonly [number, number]> = [];
   for (const start of occurrencesOf(haystack, phrase.value)) {
     const end = start + phrase.value.length;
@@ -189,9 +185,10 @@ function termsFor(compiled: CompiledCodex, extra: readonly DocumentTerm[]): read
   for (const term of extra) {
     const caseSensitive = term.caseSensitive === true;
     const value = needleOf(term.text, caseSensitive);
-    if (value === '' || seen.has(`${term.entryId}\u0000${value}\u0000${caseSensitive}`)) continue;
-    seen.add(`${term.entryId}\u0000${value}\u0000${caseSensitive}`);
-    added.push({ entryId: term.entryId, value, caseSensitive, latin: isLatinTerm(value), priority: 0 });
+    const key = `${term.entryId}\u0000${value}\u0000${caseSensitive}`;
+    if (value === '' || seen.has(key)) continue;
+    seen.add(key);
+    added.push({ ...phraseOf(term.entryId, value, caseSensitive), priority: 0 });
   }
   return added.length === 0 ? compiled.terms : [...compiled.terms, ...added];
 }
@@ -227,11 +224,8 @@ export function scanMentions(
 
   const matches: Match[] = [];
   for (const term of terms) {
-    const haystack = haystackFor(surfaces, term);
     const exclusions = excluded.get(term.entryId);
-    for (const start of occurrencesOf(haystack, term.value)) {
-      const end = start + term.value.length;
-      if (term.latin && !atWordBoundary(haystack, start, end)) continue;
+    for (const [start, end] of spansOf(surfaces, term)) {
       if (exclusions !== undefined && exclusions.some(([from, to]) => from <= start && end <= to)) continue;
       matches.push({ entryId: term.entryId, start, end, priority: term.priority });
     }

@@ -11,7 +11,6 @@ export {
   caseFold,
   estimateTokens,
   isLatinTerm,
-  isWordCodePoint,
   tokensForChars,
 } from './text.js';
 
