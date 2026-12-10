@@ -370,6 +370,11 @@ describe('the phrase table', () => {
     expect(phraseFor('binder.restructure', { ops: [{}, {}, {}, {}, {}] }).content).toBe('Restructure the binder (5 changes)');
     expect(phraseFor('binder.restructure', { ops: [{}] }).content).toBe('Restructure the binder (1 change)');
     expect(phraseFor('scene.draft', {}).content).toBe('Draft a scene');
+    // The English is the ref rendered once: a value that looks like a placeholder stays as written.
+    expect(phraseFor('vocabulary.upsert', { kind: 'label', name: '{kind} #' })).toMatchObject({
+      content: 'Add or change the label “{kind} #”',
+      contentRef: { message: 'Add or change the {kind} “{name}”', values: { kind: 'label', name: '{kind} #' } },
+    });
   });
 
   it('cuts a long title so it cannot fill the header', () => {
