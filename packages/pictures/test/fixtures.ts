@@ -4,6 +4,8 @@
  * test asserts on is visible next to the code that made it.
  */
 
+import { crc32, u32 } from '../src/bytes.js';
+
 /** A little-endian TIFF block: IFD0 {Orientation, ExifIFD, GPS}, Exif IFD {MakerNote, BodySerialNumber}, GPS IFD {LatRef, Lat}. */
 export function exifTiff(orientation = 6): Uint8Array {
   const out: number[] = [];
@@ -61,18 +63,9 @@ export function jpeg(options: { exif?: Uint8Array; width?: number; height?: numb
   return Uint8Array.from(out);
 }
 
-function crc32(bytes: readonly number[]): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let k = 0; k < 8; k += 1) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
 function pngChunk(type: string, data: readonly number[]): number[] {
   const body = [...Array.from(type, (c) => c.charCodeAt(0)), ...data];
-  const crc = crc32(body);
+  const crc = crc32(Uint8Array.from(body));
   const len = data.length;
   return [(len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff, ...body, (crc >>> 24) & 0xff, (crc >>> 16) & 0xff, (crc >>> 8) & 0xff, crc & 0xff];
 }
@@ -110,9 +103,8 @@ export function pngHeader(width = 1, height = 1, length = 29): Uint8Array {
 export function pngCrcsValid(bytes: Uint8Array): boolean {
   let at = 8;
   while (at + 12 <= bytes.length) {
-    const len = ((bytes[at]! << 24) >>> 0) + (bytes[at + 1]! << 16) + (bytes[at + 2]! << 8) + bytes[at + 3]!;
-    const crc = ((bytes[at + 8 + len]! << 24) >>> 0) + (bytes[at + 9 + len]! << 16) + (bytes[at + 10 + len]! << 8) + bytes[at + 11 + len]!;
-    if (crc32([...bytes.subarray(at + 4, at + 8 + len)]) !== crc) return false;
+    const len = u32(bytes, at, false);
+    if (crc32(bytes.subarray(at + 4, at + 8 + len)) !== u32(bytes, at + 8 + len, false)) return false;
     at += 12 + len;
   }
   return at === bytes.length;
