@@ -52,7 +52,7 @@ export function workerOptions(options: WorkerOptions = {}): MiniflareOptions {
   const hubs = { ACCOUNT_HUBS: { className: options.hub ? 'TestAccountHub' : 'AccountHub', useSQLite: true } };
   const database = options.allowlist === undefined && options.database !== false;
   return {
-    log: options.log,
+    ...(options.log ? { log: options.log } : {}),
     ...(options.upstream === null ? {} : { upstream: options.upstream ?? ORIGIN }),
     modules: workerModules(options.hub),
     compatibilityDate: '2026-07-30',

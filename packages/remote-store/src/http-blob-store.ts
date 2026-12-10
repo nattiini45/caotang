@@ -48,12 +48,16 @@ export function createHttpBlobStore(options: HttpBlobStoreOptions): RemoteBlobSt
   async function request(method: string, url: string, init: RequestInit, operationId?: string): Promise<{ response: Response; rotated: boolean }> {
     let key = operationId;
     let rotated = false;
-    const send = () => call(url, {
-      ...init,
-      method,
-      credentials: 'include',
-      headers: { ...init.headers, ...(key !== undefined ? { 'Idempotency-Key': key } : {}) },
-    });
+    const send = () => {
+      // Typed apart from the literal: the Workers types the server compiles this under have no `credentials` field.
+      const requestInit: RequestInit & { credentials: 'include' } = {
+        ...init,
+        method,
+        credentials: 'include',
+        headers: { ...init.headers, ...(key !== undefined ? { 'Idempotency-Key': key } : {}) },
+      };
+      return call(url, requestInit);
+    };
     const response = await withRetries(attempts, send, (answer) => {
       if (answer.status !== 409 || key === undefined) return false;
       key = crypto.randomUUID();
