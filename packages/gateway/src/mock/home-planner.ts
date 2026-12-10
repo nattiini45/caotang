@@ -1,5 +1,6 @@
 /** The home agent's fixed demo planner. */
 
+import { isRecord } from '../guards.js';
 import { textOf } from '../parts.js';
 import type { ChatMessage } from '../types.js';
 import { plannerScript, userTextOf } from './agent-scripts.js';
@@ -25,11 +26,7 @@ function toolOutcomeOf(message: string, tool: string): { readonly ok: boolean; r
       const parsed = JSON.parse(line) as { tool?: unknown; ok?: unknown; error?: unknown };
       if (parsed.tool !== tool || typeof parsed.ok !== 'boolean') continue;
       const error = parsed.error;
-      const reason = typeof error === 'string'
-        ? error
-        : typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string'
-          ? (error as { message: string }).message
-          : undefined;
+      const reason = typeof error === 'string' ? error : isRecord(error) && typeof error.message === 'string' ? error.message : undefined;
       return { ok: parsed.ok, ...(reason === undefined ? {} : { reason: reason.slice(0, 180) }) };
     } catch {
       // A result line is always one JSON object; anything else is not the row this fixed demo reads.
@@ -39,7 +36,7 @@ function toolOutcomeOf(message: string, tool: string): { readonly ok: boolean; r
 }
 
 function failureSentence(action: string, reason: string | undefined): string {
-  return reason === undefined ? `The demo tried to ${action}, but the action did not finish. Nothing was written.` : `The demo tried to ${action}, but the action did not finish: ${reason}. Nothing was written.`;
+  return `The demo tried to ${action}, but the action did not finish${reason === undefined ? '' : `: ${reason}`}. Nothing was written.`;
 }
 
 /**
@@ -50,7 +47,7 @@ export const homePlanner = plannerScript((req) => {
   const system = req.messages.find((message) => message.role === 'system');
   if (!textOf(system?.content ?? '').includes('help.search')) return undefined;
   const users = req.messages.filter((message) => message.role === 'user');
-  const resultMessage = [...users].reverse().find((message) => textOf(message.content).startsWith('Tool results:'));
+  const resultMessage = users.findLast((message) => textOf(message.content).startsWith('Tool results:'));
   const results = textOf(resultMessage?.content ?? '');
   const toolRan = resultMessage !== undefined;
   const context = users.find((message) => message.parts?.some((part) => part.text.startsWith('# Task\n\n')) === true)

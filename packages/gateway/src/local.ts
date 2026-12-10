@@ -46,23 +46,20 @@ let addressSpaceSupport: boolean | undefined;
 export function supportsTargetAddressSpace(): boolean {
   if (addressSpaceSupport !== undefined) return addressSpaceSupport;
   let read = false;
-  let supported = false;
+  const init = {
+    get targetAddressSpace(): string {
+      read = true;
+      return 'loopback';
+    },
+  };
   try {
-    if (typeof Request === 'function') {
-      const init = {
-        get targetAddressSpace(): string {
-          read = true;
-          return 'loopback';
-        },
-      };
-      new Request('http://127.0.0.1/', init as RequestInit);
-      supported = read;
-    }
+    if (typeof Request === 'function') new Request('http://127.0.0.1/', init as RequestInit);
   } catch {
-    supported = false;
+    // The browser read the member and refused the value: it does not take it.
+    read = false;
   }
-  addressSpaceSupport = supported;
-  return supported;
+  addressSpaceSupport = read;
+  return read;
 }
 
 interface PermissionsLike {

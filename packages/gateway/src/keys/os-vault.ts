@@ -22,6 +22,7 @@
  * for a request it is about to send.
  */
 
+import { isRecord } from '../guards.js';
 import { keyOrigin } from './key-origin.js';
 
 /** What one key is: the secret, and the extra header values a generic endpoint sends beside it. */
@@ -116,12 +117,10 @@ const VERSION = 2;
 /** One entry as it was stored: the sealed text, or the sealed text and its address. */
 function entryOf(raw: unknown): Entry | undefined {
   if (typeof raw === 'string') return { sealed: raw };
-  if (raw === null || typeof raw !== 'object') return undefined;
-  const candidate = raw as { sealed?: unknown; origin?: unknown };
-  if (typeof candidate.sealed !== 'string') return undefined;
-  const origin = typeof candidate.origin === 'string' ? keyOrigin(candidate.origin) : undefined;
+  if (!isRecord(raw) || typeof raw.sealed !== 'string') return undefined;
+  const origin = typeof raw.origin === 'string' ? keyOrigin(raw.origin) : undefined;
   // An address that is not one a key may belong to is no address: the key stays stored and is denied rather than sent anywhere.
-  return origin === undefined ? { sealed: candidate.sealed } : { sealed: candidate.sealed, origin };
+  return origin === undefined ? { sealed: raw.sealed } : { sealed: raw.sealed, origin };
 }
 
 function parse(bytes: string): Record<string, Entry> {
@@ -131,11 +130,10 @@ function parse(bytes: string): Record<string, Entry> {
   } catch {
     return {};
   }
-  if (saved === null || typeof saved !== 'object') return {};
-  const file = saved as { version?: unknown; entries?: unknown };
-  if ((file.version !== 1 && file.version !== VERSION) || file.entries === null || typeof file.entries !== 'object') return {};
+  if (!isRecord(saved)) return {};
+  if ((saved.version !== 1 && saved.version !== VERSION) || saved.entries === null || typeof saved.entries !== 'object') return {};
   const entries: Record<string, Entry> = {};
-  for (const [id, raw] of Object.entries(file.entries as Record<string, unknown>)) {
+  for (const [id, raw] of Object.entries(saved.entries)) {
     if (!VAULT_ID.test(id)) continue;
     const entry = entryOf(raw);
     if (entry !== undefined) entries[id] = entry;
@@ -155,12 +153,10 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     if (sealed === undefined || !await host.available()) return undefined;
     try {
       const payload: unknown = JSON.parse(await host.open(sealed));
-      if (payload === null || typeof payload !== 'object') return undefined;
-      const candidate = payload as { apiKey?: unknown; customHeaders?: unknown };
-      if (typeof candidate.apiKey !== 'string') return undefined;
-      const headers = candidate.customHeaders;
+      if (!isRecord(payload) || typeof payload.apiKey !== 'string') return undefined;
+      const headers = payload.customHeaders;
       return {
-        apiKey: candidate.apiKey,
+        apiKey: payload.apiKey,
         ...(headers === null || typeof headers !== 'object' ? {} : { customHeaders: { ...headers as Record<string, string> } }),
       };
     } catch {
