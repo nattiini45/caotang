@@ -27,6 +27,7 @@ import {
   toggleSceneInfo,
 } from '../src/components/shell/modern/scene-info-store.js';
 import { requestInspector } from '../src/app/inspector-request.js';
+import { memoryStorage } from './support/env.js';
 
 const WINDOW = { width: 1440, height: 900 };
 
@@ -70,12 +71,14 @@ describe('placePopover', () => {
 });
 
 describe('the entrance', () => {
-  it('reads CSS times', () => {
-    expect(durationMs('520ms')).toBe(520);
-    expect(durationMs('0.24s')).toBe(240);
-    expect(durationMs('0s')).toBe(0);
-    expect(durationMs('')).toBe(0);
-    expect(durationMs('fast')).toBe(0);
+  it.each([
+    ['520ms', 520],
+    ['0.24s', 240],
+    ['0s', 0],
+    ['', 0],
+    ['fast', 0],
+  ])('reads the CSS time %j as %i ms', (time, ms) => {
+    expect(durationMs(time)).toBe(ms);
   });
 
   it('morphs out of the opener, and fades in place under reduced motion or with no opener', () => {
@@ -92,18 +95,8 @@ describe('the entrance', () => {
 });
 
 describe('Keep open', () => {
-  function memory(): DockStore & { data: Map<string, string> } {
-    const data = new Map<string, string>();
-    return {
-      data,
-      getItem: (key) => data.get(key) ?? null,
-      setItem: (key, value) => void data.set(key, value),
-      removeItem: (key) => void data.delete(key),
-    };
-  }
-
   it('is kept as "docked" and forgotten when turned off', () => {
-    const store = memory();
+    const store = memoryStorage();
     expect(readDocked(store)).toBe(false);
     writeDocked(true, store);
     expect(store.data.get(SCENE_INFO_DOCKED_KEY)).toBe('docked');

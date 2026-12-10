@@ -6,6 +6,7 @@ import { GLASS_TOKENS, contrast, denser, glassFor, pictureGlass, type Rgb, type 
 import { coloursOf, scaledSize } from '../src/app/wallpaper-picture.js';
 import { PICTURE_KEY, WALLPAPERS, WALLPAPER_KEY, currentWallpaper, parsePicture, pictureCss, pictureProperties, readWallpaper, setWallpaper, shownWallpaper, wallpaperRevision } from '../src/app/wallpaper.js';
 import { readBootWallpaper } from '../src/app/wallpaper-boot.js';
+import { memoryStorage as store } from './support/env.js';
 
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const MODERN = readFileSync(here('../src/tokens/modern.css'), 'utf8');
@@ -25,6 +26,8 @@ function token(body: string, name: string): string {
 
 const hex = (rgb: Rgb): string => `#${rgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 const rgba = (tint: { rgb: Rgb; alpha: number }): string => `rgba(${tint.rgb.join(', ')}, ${tint.alpha})`;
+/** `rgb` at `alpha` laid over `below`. */
+const over = (rgb: Rgb, alpha: number, below: Rgb): Rgb => [0, 1, 2].map((at) => rgb[at]! * alpha + below[at]! * (1 - alpha)) as unknown as Rgb;
 
 const BLOCKS: Record<Scheme, string> = {
   light: block(":root[data-shell='modern']:not([data-theme='dark'])"),
@@ -67,8 +70,7 @@ describe('the glass a picture needs (modern-interface.md §9.3)', () => {
     expect(denser(glass.light, 'light')).toBe(false);
     expect(denser(glass.dark, 'dark')).toBe(false);
     const tokens = GLASS_TOKENS.dark;
-    const thick: Rgb = [0, 1, 2].map((at) => tokens.thick.rgb[at]! * tokens.thick.alpha + 255 * (1 - tokens.thick.alpha)) as unknown as Rgb;
-    expect(contrast(tokens.onGlass, thick)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens.onGlass, over(tokens.thick.rgb, tokens.thick.alpha, [255, 255, 255]))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('a dark picture keeps the dark glass and thickens the light glass until its text passes', () => {
@@ -83,7 +85,6 @@ describe('the glass a picture needs (modern-interface.md §9.3)', () => {
     const tokens = GLASS_TOKENS[scheme];
     const extremes: Rgb[] = [[0, 0, 0], [255, 255, 255], [255, 0, 0], [0, 255, 0], [0, 0, 255]];
     const glass = glassFor(extremes, scheme);
-    const over = (rgb: Rgb, alpha: number, below: Rgb): Rgb => [0, 1, 2].map((at) => rgb[at]! * alpha + below[at]! * (1 - alpha)) as unknown as Rgb;
     for (const w of extremes) {
       expect(contrast(tokens.onGlass, over(tokens.thick.rgb, glass.thick, w))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(tokens.ink, over(tokens.frost.rgb, glass.frost, w))).toBeGreaterThanOrEqual(4.5);
@@ -106,11 +107,6 @@ describe('the picture’s size and sample', () => {
 });
 
 describe('the kept choice (app/wallpaper.ts)', () => {
-  const store = (values: Record<string, string>) => ({
-    getItem: (key: string) => values[key] ?? null,
-    setItem: () => undefined,
-    removeItem: () => undefined,
-  });
   const glass = pictureGlass([[255, 255, 255]]);
 
   it('starts on the harbour, and ignores an unknown id or a damaged picture record', () => {
@@ -136,7 +132,6 @@ describe('the kept choice (app/wallpaper.ts)', () => {
 });
 
 describe('the first paint (app/wallpaper-boot.ts)', () => {
-  const store = (values: Record<string, string>) => ({ getItem: (key: string) => values[key] ?? null });
   const css = pictureCss(pictureGlass([[0, 0, 0]]));
 
   it('shows the kept built-in, and a shown picture with its measured colours', () => {

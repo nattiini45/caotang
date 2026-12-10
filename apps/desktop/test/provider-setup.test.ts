@@ -1,24 +1,13 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { presetFor } from '@caotang/gateway';
 import { ProviderService } from '../src/app/providers.js';
 import { SetupError } from '../src/app/provider-setup.js';
 import { COLLAPSED_MODEL_COUNT, setupFailureText, visibleModels } from '../src/app/provider-setup-model.js';
-import { APP_KEYS, type AppDb } from '../src/app/app-db.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { APP_KEYS } from '../src/app/app-db.js';
+import { setupEnglish } from './support/i18n.js';
+import { memoryDb } from './support/session.js';
 
-beforeAll(() => activateEnglish());
-
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async delete(key) { rows.delete(key); },
-    async list<T>(prefix: string) { return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-    close() {},
-  };
-}
+setupEnglish();
 
 const KEY = ('sk-proj-' + 'madeUpKeyForTestsOnly0123456789');
 
@@ -27,6 +16,9 @@ function listing(ids: readonly string[]): Response {
 }
 
 const completion = (): Response => Response.json({ choices: [{ message: { content: '{}' } }] });
+
+/** A provider that answers a completion and lists `ids` as its models. */
+const lists = (ids: readonly string[]) => async (_url: string, init?: RequestInit): Promise<Response> => (init?.method === 'POST' ? completion() : listing(ids));
 
 describe('adding a provider: the key, then the models it can use', () => {
   it('lists only models that write text, marks one as recommended, and keeps the profile out of the list until a model is chosen', async () => {
@@ -53,7 +45,7 @@ describe('adding a provider: the key, then the models it can use', () => {
     const db = memoryDb();
     const { service } = await ProviderService.open({
       db, vault: null,
-      fetch: async (url, init) => (init?.method === 'POST' ? completion() : listing(['model-a', 'model-b'])),
+      fetch: lists(['model-a', 'model-b']),
     });
     const found = await service.beginSetup({ preset: 'openai', apiKey: KEY });
     const chosen = found.models.find((model) => !model.recommended)!.id;
@@ -76,7 +68,7 @@ describe('adding a provider: the key, then the models it can use', () => {
     const db = memoryDb();
     const { service } = await ProviderService.open({
       db, vault: null,
-      fetch: async (url, init) => (init?.method === 'POST' ? completion() : listing(['model-a', 'model-b', 'model-c'])),
+      fetch: lists(['model-a', 'model-b', 'model-c']),
     });
     const found = await service.beginSetup({ preset: 'openai', apiKey: KEY });
     const [first, second, third] = found.models.map((model) => model.id);
@@ -92,7 +84,7 @@ describe('adding a provider: the key, then the models it can use', () => {
   });
 
   it('refuses a finish with no model, and says so without saving', async () => {
-    const { service } = await ProviderService.open({ db: null, vault: null, fetch: async (url, init) => (init?.method === 'POST' ? completion() : listing(['model-a'])) });
+    const { service } = await ProviderService.open({ db: null, vault: null, fetch: lists(['model-a']) });
     const found = await service.beginSetup({ preset: 'openai', apiKey: KEY });
     await expect(service.finishSetup(found.draftId, [])).rejects.toThrow();
     expect(service.list().map((profile) => profile.id)).not.toContain(found.draftId);
@@ -139,7 +131,7 @@ describe('adding a provider: the key, then the models it can use', () => {
   }, 30_000);
 
   it('is an error, never an empty list, when the key lists no model that writes text', async () => {
-    const { service } = await ProviderService.open({ db: null, vault: null, fetch: async (_url, init) => (init?.method === 'POST' ? completion() : listing(['text-embedding-3-large'])) });
+    const { service } = await ProviderService.open({ db: null, vault: null, fetch: lists(['text-embedding-3-large']) });
     const before = service.list().length;
 
     const failure = await service.beginSetup({ preset: 'openai', apiKey: KEY }).catch((error: unknown) => error);
@@ -180,7 +172,7 @@ describe('adding a provider: the key, then the models it can use', () => {
   });
 
   it('discards a setup that is cancelled, and gives a second profile of one provider a number', async () => {
-    const { service } = await ProviderService.open({ db: null, vault: null, fetch: async (_url, init) => (init?.method === 'POST' ? completion() : listing(['model-a'])) });
+    const { service } = await ProviderService.open({ db: null, vault: null, fetch: lists(['model-a']) });
     const first = await service.beginSetup({ preset: 'openai', apiKey: KEY });
     await service.cancelSetup(first.draftId);
     await expect(service.finishSetup(first.draftId, 'model-a')).rejects.toThrow();
@@ -236,7 +228,7 @@ describe('the visible list never runs empty while a setup is open', () => {
     const db = memoryDb();
     const { service } = await ProviderService.open({
       db, vault: null,
-      fetch: async (url, init) => (init?.method === 'POST' ? completion() : listing(['model-a'])),
+      fetch: lists(['model-a']),
     });
     const demo = service.list()[0]!;
     const found = await service.beginSetup({ preset: 'openai', apiKey: KEY });

@@ -6,18 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryIndexedDb } from '@caotang/store';
 import { ProviderService } from '../src/app/providers.js';
-import { APP_KEYS, type AppDb } from '../src/app/app-db.js';
-
-function memoryDb(): AppDb {
-  const rows = new Map<string, unknown>();
-  return {
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async delete(key) { rows.delete(key); },
-    async list<T>(prefix: string) { return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-    close() {},
-  };
-}
+import { APP_KEYS } from '../src/app/app-db.js';
+import { memoryDb } from './support/session.js';
 
 const endpoint = (name: string, apiKey: string, baseUrl = 'https://a.example/v1') => ({ name, kind: 'endpoint' as const, baseUrl, apiKey, defaultModel: 'model-x' });
 
