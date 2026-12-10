@@ -61,6 +61,16 @@ function fileOf(scenes: readonly Scene[], findings: Finding[] = []): CoherenceFi
   return { ...emptyCoherenceFile(), sceneMeta, findings };
 }
 
+/** The timeline of a book holding `scenes`, with the findings given open on it. */
+function timelineOf(scenes: readonly Scene[], findings: Finding[], options: Parameters<typeof buildTimeline>[2]) {
+  return buildTimeline(book(scenes), fileOf(scenes, findings), options);
+}
+
+/** The box each item is drawn in, by its key. */
+function boxesOf(model: ReturnType<typeof buildTimeline>) {
+  return new Map(projectTimeline(model, projectionOptionsOf(model)).items.map((entry) => [entry.key, entry.box]));
+}
+
 function finding(id: string, checkId: string, docIds: readonly string[], severity: Finding['severity'] = 'warning'): Finding {
   return {
     id,
@@ -182,9 +192,7 @@ test.describe('the keyboard grid', () => {
   });
 
   test('moves inside a lane, stays at its ends, and changes lane to the nearest scene', () => {
-    const state = book(scenes);
-    const file = fileOf(scenes);
-    const model = buildTimeline(state, file, { axis: 'narrative', groupBy: 'mode' });
+    const model = timelineOf(scenes, [], { axis: 'narrative', groupBy: 'mode' });
     const grid = gridOf(model, undefined, 'All');
     const keys = grid.rows.flatMap((row) => row.keys);
     expect(keys.length).toBe(4);
@@ -201,7 +209,7 @@ test.describe('the keyboard grid', () => {
     const main: Scene = { id: 'm1', meta: { dayOffset: 0 } };
     const main2: Scene = { id: 'm2', meta: { dayOffset: 1 } };
     const all = [prologue, main, main2];
-    const model = buildTimeline(book(all), fileOf(all), { axis: 'story' });
+    const model = timelineOf(all, [], { axis: 'story' });
     const items = new Map(model.items.map((item) => [item.nodeId, item]));
     const crossed = foldsBetween(model, items.get('pro'), items.get('m1'));
     expect(crossed.length).toBe(1);
@@ -217,10 +225,8 @@ test.describe('findings on the timeline', () => {
       { id: 'a', meta: { dayOffset: 0 } },
       { id: 'b', meta: { dayOffset: 30 } },
     ];
-    const file = fileOf(all, [finding('f_gap', 'timeline.gap', ['a', 'b'])]);
-    const model = buildTimeline(book(all), file, { axis: 'story', compressGaps: false });
-    const geometry = projectTimeline(model, projectionOptionsOf(model));
-    const boxes = new Map(geometry.items.map((entry) => [entry.key, entry.box]));
+    const model = timelineOf(all, [finding('f_gap', 'timeline.gap', ['a', 'b'])], { axis: 'story', compressGaps: false });
+    const boxes = boxesOf(model);
     const overlays = pairOverlays(model, boxes);
     expect(overlays).toHaveLength(1);
     expect(overlays[0]?.kind).toBe('gap-band');
@@ -234,10 +240,8 @@ test.describe('findings on the timeline', () => {
       { id: 'pro', meta: { dayOffset: -2000, storyPart: 'prologue' } },
       { id: 'm', meta: { dayOffset: 0 } },
     ];
-    const file = fileOf(all, [finding('f_gap', 'timeline.gap', ['pro', 'm'])]);
-    const model = buildTimeline(book(all), file, { axis: 'story' });
-    const geometry = projectTimeline(model, projectionOptionsOf(model));
-    const boxes = new Map(geometry.items.map((entry) => [entry.key, entry.box]));
+    const model = timelineOf(all, [finding('f_gap', 'timeline.gap', ['pro', 'm'])], { axis: 'story' });
+    const boxes = boxesOf(model);
     expect(pairOverlays(model, boxes)).toEqual([]);
   });
 
@@ -247,10 +251,8 @@ test.describe('findings on the timeline', () => {
       { id: 'b', meta: { dayOffset: 2 } },
       { id: 'c', meta: { dayOffset: 9 } },
     ];
-    const file = fileOf(all, [finding('f_drift', 'timeline.order-drift', ['a', 'b'], 'error')]);
-    const model = buildTimeline(book(all), file, { axis: 'braid' });
-    const geometry = projectTimeline(model, projectionOptionsOf(model));
-    const boxes = new Map(geometry.items.map((entry) => [entry.key, entry.box]));
+    const model = timelineOf(all, [finding('f_drift', 'timeline.order-drift', ['a', 'b'], 'error')], { axis: 'braid' });
+    const boxes = boxesOf(model);
     const overlays = pairOverlays(model, boxes);
     expect(overlays.map((overlay) => overlay.findingId)).toEqual(['f_drift']);
     expect(overlays[0]?.kind).toBe('connector');
@@ -263,7 +265,7 @@ test.describe('findings on the timeline', () => {
       { id: 'undated' },
       { id: 'dated', meta: { dayOffset: 4 } },
     ];
-    const model = buildTimeline(book(all), fileOf(all), { axis: 'story' });
+    const model = timelineOf(all, [], { axis: 'story' });
     expect(targetForDocs(model, ['undated', 'dated'])?.nodeId).toBe('dated');
     expect(targetForDocs(model, ['undated'])?.nodeId).toBe('undated');
     expect(targetForDocs(model, ['gone'])).toBeUndefined();
@@ -278,7 +280,7 @@ test.describe('the Agenda', () => {
       { id: 'dated', meta: { dayOffset: 3 } },
       { id: 'early', meta: { dayOffset: -50, storyPart: 'prologue' } },
     ];
-    const model = buildTimeline(book(all), fileOf(all), { axis: 'braid' });
+    const model = timelineOf(all, [], { axis: 'braid' });
     const groups = agendaOf(model, undefined, (id) => id);
     expect(groups.map((group) => group.part)).toEqual(['prologue', 'main', 'epilogue']);
     const main = groups.find((group) => group.part === 'main');
@@ -291,7 +293,7 @@ test.describe('the Agenda', () => {
       { id: 'two', meta: { dayOffset: 2 } },
       { id: 'three', meta: { dayOffset: 3 } },
     ];
-    const model = buildTimeline(book(all), fileOf(all), { axis: 'story' });
+    const model = timelineOf(all, [], { axis: 'story' });
     const down = agendaOf(model, { column: 'day', direction: 'descending' }, (id) => id);
     expect(down[0]?.rows.map((row) => row.item.nodeId)).toEqual(['three', 'two', 'one']);
     const up = agendaOf(model, { column: 'day', direction: 'ascending' }, (id) => id);
