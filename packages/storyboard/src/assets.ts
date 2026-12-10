@@ -20,7 +20,7 @@
  */
 
 import { ArtifactNotFoundError, nodeById, type ArtifactFs, type ProjectState, type TreeNode } from '@caotang/store';
-import type { RandomBytes } from '@caotang/ids';
+import { isRecord, type RandomBytes } from '@caotang/ids';
 
 import {
   ASSETS_DIR,
@@ -36,7 +36,7 @@ import {
 } from '@caotang/pictures';
 import { isShotNode } from './model.js';
 import { shotFieldOf } from './nodes.js';
-import { isPlainObject, storedOf } from './shot-meta.js';
+import { storedOf } from './shot-meta.js';
 import { ok, refuse, type StoryboardResult } from './result.js';
 
 export {
@@ -173,7 +173,7 @@ export function dropDanglingImages(state: ProjectState, present: ReadonlySet<str
   for (const dangling of danglingImages(state.manifest.tree, present)) {
     const node = nodeById(state, dangling.nodeId);
     const stored = node === undefined ? undefined : shotFieldOf(node);
-    if (!isPlainObject(stored)) continue;
+    if (!isRecord(stored)) continue;
     delete stored.image;
     notices.push(`shot ${dangling.nodeId}: image ${dangling.assetId} is not in assets/; the reference was dropped`);
   }

@@ -17,7 +17,7 @@
  * commands yet (see `commands.ts`). So `shots.*` stays out of the harness until it does.
  */
 
-import type { RandomBytes } from '@caotang/ids';
+import { isRecord, type RandomBytes } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
 import type { CommandError, CommandErrorCode, Result } from '@caotang/bus';
 
@@ -33,7 +33,6 @@ import {
   SHOT_SIZES,
   TRANSITIONS,
 } from './model.js';
-import { isPlainObject } from './shot-meta.js';
 import { ok, refuse, type StoryboardRefusal, type StoryboardResult } from './result.js';
 
 export const STORYBOARD_TOOL_NAMES = ['shots.derive', 'shots.annotate'] as const;
@@ -303,13 +302,13 @@ function annotateRequestOf(params: Readonly<Record<string, unknown>>): Storyboar
   }
   const request: { shots: string[]; image?: { assetId: string }; spec?: SpecPatch; action?: string } = { shots: shots as string[] };
   if (params.image !== undefined) {
-    if (!isPlainObject(params.image) || typeof params.image.assetId !== 'string') {
+    if (!isRecord(params.image) || typeof params.image.assetId !== 'string') {
       return refuse('image-invalid', 'image must be an object with the assetId the import returned');
     }
     request.image = { assetId: params.image.assetId };
   }
   if (params.spec !== undefined) {
-    if (!isPlainObject(params.spec)) return refuse('spec-invalid', 'spec must be an object with the camera fields to set');
+    if (!isRecord(params.spec)) return refuse('spec-invalid', 'spec must be an object with the camera fields to set');
     request.spec = params.spec as SpecPatch;
   }
   if (params.action !== undefined) {

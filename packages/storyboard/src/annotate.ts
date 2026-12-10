@@ -11,6 +11,7 @@
  * replaces, so the bus can build the inverse exactly, including any value the load had kept as unknown.
  */
 
+import { isRecord } from '@caotang/ids';
 import { nodeById, type ProjectState, type TreeNode } from '@caotang/store';
 
 import type { ShotCommand } from './commands.js';
@@ -18,7 +19,7 @@ import { isAssetId } from './ids.js';
 import { ANNOTATE_MAX_SHOTS, isShotNode, isStoryboardFolder, type ShotMeta } from './model.js';
 import { shotFieldOf } from './nodes.js';
 import { storyboardFolders } from './ordering.js';
-import { checkEnum, checkShotMeta, isPlainObject, readShotMeta, writeShotMeta } from './shot-meta.js';
+import { checkShotMeta, readShotMeta, writeShotMeta } from './shot-meta.js';
 import { ok, refuse, type StoryboardResult } from './result.js';
 
 /** The camera fields `spec` may set. Closed: a field outside this list is refused, not ignored. */
@@ -115,14 +116,10 @@ export function planAnnotate(state: ProjectState, request: AnnotateRequest, pres
         return refuse('spec-field-unknown', `spec has the field "${key}", which is not one of ${SPEC_FIELDS.join(', ')}.`);
       }
     }
-    for (const field of ['shotSize', 'cameraAngle', 'cameraMovement', 'transition'] as const) {
-      const value = spec[field];
-      if (value === undefined) continue;
-      const refusal = checkEnum(field, value);
-      if (refusal !== undefined) return { ok: false, refusal };
-      patch[field] = value;
+    // checkShotMeta below checks the closed lists first, then the lens.
+    for (const field of SPEC_FIELDS) {
+      if (spec[field] !== undefined) patch[field] = spec[field];
     }
-    if (spec.lens !== undefined) patch.lens = spec.lens;
   }
   if (request.action !== undefined) patch.action = request.action;
 
@@ -137,7 +134,7 @@ export function planAnnotate(state: ProjectState, request: AnnotateRequest, pres
     if (!isShotNode(node)) return refuse('not-a-shot', notAShotMessage(state, node));
 
     const before = shotFieldOf(node);
-    if (before !== undefined && !isPlainObject(before)) {
+    if (before !== undefined && !isRecord(before)) {
       return refuse('shot-malformed', `shot "${id}" holds metadata that is not an object, so it cannot be annotated until that is fixed by hand.`);
     }
     const read = readShotMeta(before);
