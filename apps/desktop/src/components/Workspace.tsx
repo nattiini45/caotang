@@ -524,6 +524,14 @@ export function Workspace({
       : shotBoard !== undefined && mediaKindOf(shotBoard) === 'storyboard'
         ? shotBoard
         : undefined;
+  /** A rail tab is shown and takes the rail's request, over the page in the narrow layout, with the rails back if focus mode hid them. */
+  const revealRail = (tab: RailTab): void => {
+    if (hideRails) setFocusMode(false);
+    setRail(tab);
+    setRailRequest((count) => count + 1);
+    if (narrow) setPanel('rail');
+  };
+
   /**
    * The screenplay Source tab's section route (screenplay.md §3): the binder selects the folder the scene is in, its Fountain section,
    * and focuses its row, as Left does in the tree. The folders above it are opened so the row is on screen, and the rails come back
@@ -535,10 +543,7 @@ export function Workspace({
       report({ text: t`This scene is in no folder, so it has no section. Make a folder in the binder and move the scene into it.`, tone: 'info' });
       return;
     }
-    if (hideRails) setFocusMode(false);
-    setRail('binder');
-    setRailRequest((count) => count + 1);
-    if (narrow) setPanel('rail');
+    revealRail('binder');
     for (const folder of above) setExpanded(session, folder.id, true);
     selectNode(session, section.id);
     if (!narrow) setCenter('corkboard');
@@ -691,10 +696,7 @@ export function Workspace({
 
   const openTaskFindings = async (taskId: string, runId: string): Promise<void> => {
     setAgentOpen(false);
-    setRail('findings');
-    setRailRequest((count) => count + 1);
-    if (narrow) setPanel('rail');
-    if (hideRails) setFocusMode(false);
+    revealRail('findings');
     setFindingsFocus(null);
     setInboxReturnTask(taskId);
     setFindingsRunFocus({ runId });
@@ -1079,6 +1081,62 @@ export function Workspace({
   }, [hallSuggested, settingsNow.coherence.enabledChecks, settingsNow.hallCheckAnswers, session.projectId, services.settings]);
   const labels = state.manifest.codexTypeLabels ?? {};
   const review = session.coherenceReview.snapshot();
+  /** The editor pane, for the centre or for a window of its own; a window's pane keeps its caret across a remount. */
+  const editorPane = (docId: string | null, visible: boolean, keepsCaret = false): ReactNode => (
+    <EditorPane
+      session={session}
+      onDiscussPassage={discussPassage}
+      docId={docId}
+      onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
+      onNewChapter={
+        newDocumentRefusalText(newItemParent(state, selected)) === undefined ? undefined : () => createAndEdit('manuscript', 'folder')
+      }
+      focusDocId={focusDocId}
+      onFocusHandled={clearFocus}
+      reveal={reveal}
+      onRevealHandled={clearReveal}
+      visible={visible}
+      agent={agent}
+      target={target}
+      onSetTarget={saveTarget}
+      agentEditMode={settingsNow.editor.agentEditMode}
+      keepsCaret={keepsCaret}
+    />
+  );
+  /** The corkboard of the binder's scope, or of one folder for a window of its own. */
+  const corkboardOf = (scope: { readonly folderId?: string }): ReactNode => (
+    <Corkboard
+      session={session}
+      zoom={zoom}
+      onZoom={setZoom}
+      renaming={renaming?.surface === 'card' ? renaming.nodeId : null}
+      onRename={renameOn('card')}
+      onAskDelete={askDelete}
+      {...scope}
+    />
+  );
+  /** What the agent panel takes wherever it is placed; null until the agent's chunk has loaded. */
+  const agentProps =
+    agent === null || recurring === null
+      ? null
+      : {
+          session,
+          agent,
+          recurring,
+          startIntent,
+          draft: agentDraft,
+          passage: agentPassage,
+          model: chatModel,
+          onPickModel: pickChatModel,
+          onToggle: () => setAgentOpen((on) => !on),
+          sample,
+          onOpenProviders: openProviders,
+          onOpenCitation: openCitation,
+          onOpenTaskFindings: openTaskFindings,
+          inboxFocus,
+          onInboxFocused: () => setInboxFocus(null),
+        };
+
   const regions: ShellRegions = {
     documentKind: mediaView !== null && mediaNode !== undefined ? mediaKindOf(mediaNode) : activeDoc === null ? null : 'scene',
     create: {
@@ -1170,75 +1228,17 @@ export function Workspace({
     inspector: (
       <Inspector session={session} nodeId={selected} onOpenCodex={openCodexEntry} onAgentIntent={runAgentIntent} onOpenPicture={openPictureBoard} />
     ),
-    editor: (
-      <EditorPane
-        session={session}
-        onDiscussPassage={discussPassage}
-        docId={activeDoc}
-        onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
-        onNewChapter={
-          newDocumentRefusalText(newItemParent(state, selected)) === undefined ? undefined : () => createAndEdit('manuscript', 'folder')
-        }
-        focusDocId={focusDocId}
-        onFocusHandled={clearFocus}
-        reveal={reveal}
-        onRevealHandled={clearReveal}
-        visible={center === 'editor' && mediaView === null}
-        agent={agent}
-        target={target}
-        onSetTarget={saveTarget}
-        agentEditMode={settingsNow.editor.agentEditMode}
-      />
-    ),
+    editor: editorPane(activeDoc, center === 'editor' && mediaView === null),
     editorFor: (docId, visible) => {
       const node = docId === null ? undefined : nodeById(state, docId);
-      return (
-        <EditorPane
-          session={session}
-        onDiscussPassage={discussPassage}
-          docId={node?.type === 'document' && mediaKindOf(node) === null ? docId : null}
-          onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
-          onNewChapter={
-            newDocumentRefusalText(newItemParent(state, selected)) === undefined ? undefined : () => createAndEdit('manuscript', 'folder')
-          }
-          focusDocId={focusDocId}
-          onFocusHandled={clearFocus}
-          reveal={reveal}
-          onRevealHandled={clearReveal}
-          visible={visible}
-          agent={agent}
-          target={target}
-          onSetTarget={saveTarget}
-          agentEditMode={settingsNow.editor.agentEditMode}
-          keepsCaret
-        />
-      );
+      return editorPane(node?.type === 'document' && mediaKindOf(node) === null ? docId : null, visible, true);
     },
     isMedia: (docId) => {
       const node = nodeById(state, docId);
       return node !== undefined && mediaKindOf(node) !== null;
     },
-    corkboard: (
-      <Corkboard
-        session={session}
-        zoom={zoom}
-        onZoom={setZoom}
-        renaming={renaming?.surface === 'card' ? renaming.nodeId : null}
-        onRename={renameOn('card')}
-        onAskDelete={askDelete}
-      />
-    ),
-    corkboardFor: (folderId) => (
-      <Corkboard
-        session={session}
-        zoom={zoom}
-        onZoom={setZoom}
-        renaming={renaming?.surface === 'card' ? renaming.nodeId : null}
-        onRename={renameOn('card')}
-        onAskDelete={askDelete}
-        folderId={folderId}
-      />
-    ),
+    corkboard: corkboardOf({}),
+    corkboardFor: (folderId) => corkboardOf({ folderId }),
     following: { codexEntry: codexShown, boardScope: session.view.corkboardScope },
     timeline: (
       <TimelineView
@@ -1255,52 +1255,12 @@ export function Workspace({
     sources: <SourceShelf session={session} onDiscussPassage={discussPassage} passageTarget={shelfPassage} />,
     media: mediaView,
     // The agent arrives with its lazy chunk; until it exists the boundary shows nothing.
-    agent:
-      agent === null || recurring === null ? null : (
-        <AgentPanel
-          session={session}
-          agent={agent}
-          recurring={recurring}
-          startIntent={startIntent}
-          draft={agentDraft}
-          passage={agentPassage}
-          model={chatModel}
-          onPickModel={pickChatModel}
-          open={agentOpen}
-          onToggle={() => setAgentOpen((on) => !on)}
-          sample={sample}
-          onOpenProviders={openProviders}
-          onOpenCitation={openCitation}
-          onOpenTaskFindings={openTaskFindings}
-          inboxFocus={inboxFocus}
-          onInboxFocused={() => setInboxFocus(null)}
-        />
-      ),
+    agent: agentProps === null ? null : <AgentPanel {...agentProps} open={agentOpen} />,
     // The same panel for a shell that hosts it in a window of its own (Modern's companion, modern-interface.md §7.4, §8.10): always open,
     // with Close in its header. Only the shell that places it mounts it.
     agentWindow:
-      agent === null || recurring === null ? null : (
-        <WindowAgentPanel
-          session={session}
-          agent={agent}
-          recurring={recurring}
-          startIntent={startIntent}
-          draft={agentDraft}
-          passage={agentPassage}
-          model={chatModel}
-          onPickModel={pickChatModel}
-          open
-          onToggle={() => setAgentOpen((on) => !on)}
-          onClose={() => setAgentOpen(false)}
-          onAddProvider={openProviders}
-          onOpenProviders={openProviders}
-          onOpenCitation={openCitation}
-          onOpenTaskFindings={openTaskFindings}
-          inboxFocus={inboxFocus}
-          onInboxFocused={() => setInboxFocus(null)}
-          placement="window"
-          sample={sample}
-        />
+      agentProps === null ? null : (
+        <WindowAgentPanel {...agentProps} open onClose={() => setAgentOpen(false)} onAddProvider={openProviders} placement="window" />
       ),
     // A status region is a div: ARIA does not allow the role on an aside. The banner always says something, so its loading line holds
     // its place; the picture notices are usually empty, so they hold none and the view under them does not jump.
