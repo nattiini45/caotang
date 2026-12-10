@@ -17,6 +17,8 @@
  */
 
 export { canonicalJson } from './canonical.js';
+export { clamp, escapeXml, isRecord, messageOf, unknownKeys } from './guards.js';
+export { concatBytes, crc32, decodeBase64, encodeBase64, sha256HexOfBytes, sha256HexOfText, toHex } from './bytes.js';
 
 /** Crockford base32: no I, L, O, or U. */
 export const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';

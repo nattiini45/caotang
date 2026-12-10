@@ -1,15 +1,42 @@
 /**
- * The pure-TypeScript SHA-256 behind the Yarn Spinner `lock` column: the FIPS 180-4 example vectors, and a cross-check
- * against Node's own `crypto` over fixed edge cases and seeded random strings.
+ * The pure-TypeScript SHA-256 behind a skill's review pin and the Yarn Spinner `lock` column: the FIPS 180-4 example vectors,
+ * and a cross-check against Node's own `crypto` and `crypto.subtle` over fixed edge cases and seeded random input.
  */
 
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { sha256Hex } from '../src/sha256.js';
+import { sha256HexOfBytes, sha256HexOfText } from '../src/index.js';
 
+const sha256Hex = sha256HexOfText;
 const node = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+const viaSubtle = async (bytes: Uint8Array): Promise<string> =>
+  [...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+describe('sha256', () => {
+  it('matches the published vectors', () => {
+    expect(sha256HexOfText('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    expect(sha256HexOfText('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(sha256HexOfText('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')).toBe(
+      '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+    );
+  });
+
+  it('agrees with crypto.subtle across every length around the block boundaries', async () => {
+    let seed = 12345;
+    const next = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed >>> 24;
+    };
+    for (let length = 0; length <= 200; length += 1) {
+      const bytes = Uint8Array.from({ length }, next);
+      expect(sha256HexOfBytes(bytes)).toBe(await viaSubtle(bytes));
+    }
+    const large = Uint8Array.from({ length: 100_000 }, next);
+    expect(sha256HexOfBytes(large)).toBe(await viaSubtle(large));
+  });
+});
 
 describe('sha256Hex — FIPS 180-4 vectors', () => {
   it('hashes the empty string', () => {
