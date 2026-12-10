@@ -31,8 +31,7 @@
  *   editor one can appear (a note deleted while its marker stays), and the document
  *   then gains an empty definition for it, so the marker survives the save.
  *
- * The planner below is shared by both representations, so the mdast rule and the
- * editor rule cannot drift apart.
+ * One planner serves both representations, so the mdast rule and the editor rule cannot drift.
  */
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
 import { Fragment } from '@tiptap/pm/model';
@@ -69,6 +68,9 @@ export interface FootnotePlan {
   /** For a reference: its key (`footnoteKey` of its label) → the label it is written with. */
   refLabel: Map<string, string>;
 }
+
+/** The label a reference spelled `before` is written with. */
+const labelFor = (refLabel: ReadonlyMap<string, string>, before: string): string => refLabel.get(footnoteKey(before)) ?? before;
 
 /**
  * The canonical tail for a document whose text references `mainRefs` (in order) and
@@ -133,10 +135,6 @@ export const planFootnotes = (mainRefs: readonly string[], defs: readonly Planne
   return { notes, refLabel };
 };
 
-// ---------------------------------------------------------------------------
-// mdast
-// ---------------------------------------------------------------------------
-
 /** What the load-side rule did to a tree, for §5's dialect notice. */
 export interface TreeFootnoteResult {
   /** Whether a save writes the footnotes differently from the source. */
@@ -158,9 +156,8 @@ const refsIn = (node: Nodes, out: string[]): string[] => {
 };
 
 /**
- * Removes every `footnoteDefinition` below the root's own children, in document
- * order, and drops a container the removal leaves empty (a block quote that held only
- * a definition). Returns the removed definitions.
+ * Moves every `footnoteDefinition` below the root's own children into `out`, in document order,
+ * and drops a container the removal leaves empty (a block quote that held only a definition).
  */
 const hoistNested = (parent: Parent, out: FootnoteDefinition[], isRoot: boolean): void => {
   const kept: Nodes[] = [];
@@ -226,7 +223,7 @@ export const canonicalizeFootnoteTree = (tree: Root): TreeFootnoteResult => {
     for (const child of childrenOf(node) ?? []) {
       if (child.type === 'footnoteReference') {
         const before = child.label ?? child.identifier;
-        const after = plan.refLabel.get(footnoteKey(before)) ?? before;
+        const after = labelFor(plan.refLabel, before);
         if (after !== before) {
           result.changed = true;
           result.relabelled.set(before, after);
@@ -263,10 +260,6 @@ export const canonicalizeFootnoteTree = (tree: Root): TreeFootnoteResult => {
   tree.children = [...body, ...tail];
   return result;
 };
-
-// ---------------------------------------------------------------------------
-// ProseMirror
-// ---------------------------------------------------------------------------
 
 /** The references inside a PM node, in document order. */
 const pmRefsIn = (node: PmNode): string[] => {
@@ -343,7 +336,7 @@ export const planPmFootnotes = (doc: PmNode, schema: Schema = doc.type.schema): 
   doc.descendants((child, pos) => {
     if (child.type.name === 'footnote_reference') {
       const before = child.attrs.label as string;
-      const after = plan.refLabel.get(footnoteKey(before)) ?? before;
+      const after = labelFor(plan.refLabel, before);
       if (after !== before) relabel.push({ pos, label: after });
     }
     return true;
@@ -374,8 +367,7 @@ export const planPmFootnotes = (doc: PmNode, schema: Schema = doc.type.schema): 
     return def.type.create({ ...def.attrs, label: note.label }, content, def.marks);
   });
   // A reference inside a note is relabelled by rebuilding the tail, not twice.
-  const tailFrom = start;
-  const mainRelabel = relabel.filter((entry) => entry.pos < tailFrom);
+  const mainRelabel = relabel.filter((entry) => entry.pos < start);
   if (mainRelabel.length === 0 && !tailChanged) return null;
   return { relabel: mainRelabel, tail: tailChanged ? tail : null, sources, tailStart: start, mapping };
 };
@@ -387,7 +379,7 @@ const relabelFragment = (fragment: Fragment, refLabel: Map<string, string>, sche
   fragment.forEach((child) => {
     if (child.type.name === 'footnote_reference') {
       const before = child.attrs.label as string;
-      const after = refLabel.get(footnoteKey(before)) ?? before;
+      const after = labelFor(refLabel, before);
       if (after !== before) {
         changed = true;
         children.push(child.type.create({ ...child.attrs, label: after }, null, child.marks));
