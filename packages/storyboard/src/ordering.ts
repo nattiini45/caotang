@@ -21,8 +21,8 @@ import type { ShotCommand } from './commands.js';
 import { isShotNode, isStoryboardFolder } from './model.js';
 import { ok, refuse, type StoryboardResult } from './result.js';
 
-/** A node's children in sibling order. Ties keep the manifest's array order, as the store's `siblingIndex` does. */
-export function childrenOf(state: ProjectState, parentId: string): TreeNode[] {
+/** A node's children in sibling order, or the roots for `null`. Ties keep the manifest's array order, as the store's `siblingIndex` does. */
+export function childrenOf(state: ProjectState, parentId: string | null): TreeNode[] {
   return state.manifest.tree.filter((node) => node.parentId === parentId).sort((a, b) => a.order - b.order);
 }
 
@@ -52,8 +52,7 @@ export function walkBinder(state: ProjectState, selection?: readonly string[]): 
     for (const child of childrenOf(state, node.id)) visit(child, selected, depth + 1);
   };
 
-  const roots = state.manifest.tree.filter((node) => node.parentId === null).sort((a, b) => a.order - b.order);
-  for (const root of roots) visit(root, false, 0);
+  for (const root of childrenOf(state, null)) visit(root, false, 0);
   return out;
 }
 
@@ -61,12 +60,12 @@ export function walkBinder(state: ProjectState, selection?: readonly string[]): 
 export function storyboardFolders(state: ProjectState): TreeNode[] {
   return walkBinder(state)
     .map((entry) => entry.node)
-    .filter((node) => isStoryboardFolder(node));
+    .filter(isStoryboardFolder);
 }
 
 /** The shot children of a folder, in sibling order. A non-shot child is not a card and is not listed. */
 export function shotsIn(state: ProjectState, folderId: string): TreeNode[] {
-  return childrenOf(state, folderId).filter((node) => isShotNode(node));
+  return childrenOf(state, folderId).filter(isShotNode);
 }
 
 /**
@@ -120,7 +119,7 @@ export function planMoveShot(
   if (!Number.isInteger(target.index) || target.index < 0) return refuse('invalid-params', 'shot index must be a whole number, at least zero.');
 
   const others = childrenOf(state, folder.id).filter((sibling) => sibling.id !== shotId);
-  const otherShots = others.filter((sibling) => isShotNode(sibling));
+  const otherShots = others.filter(isShotNode);
   const anchor = otherShots[target.index];
   const index = anchor === undefined ? others.length : others.indexOf(anchor);
   return ok({ name: 'binder.move', params: { nodeId: shotId, newParentId: folder.id, index } });

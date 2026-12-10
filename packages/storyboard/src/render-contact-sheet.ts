@@ -148,9 +148,9 @@ const NO_LINE_END = new Set([...'（「『【〔〈《〖〘〚｛［〝‘“']
 
 /** The estimated advance of one character, in em: Arabic, Hebrew and Devanagari letters at their fonts' averages, their marks at none. */
 function charEms(char: string): number {
-  const script = rtlScriptOf(char.codePointAt(0) ?? 0);
-  if (script !== undefined) return isRtlMark(char) ? 0 : script === 'arabic' ? SHEET_LAYOUT.arabicCharWidthEm : SHEET_LAYOUT.hebrewCharWidthEm;
   const code = char.codePointAt(0) ?? 0;
+  const script = rtlScriptOf(code);
+  if (script !== undefined) return isRtlMark(char) ? 0 : script === 'arabic' ? SHEET_LAYOUT.arabicCharWidthEm : SHEET_LAYOUT.hebrewCharWidthEm;
   if (isBrahmic(code)) return /^\p{M}/u.test(char) ? 0 : SHEET_LAYOUT.devanagariCharWidthEm;
   return isWide(char) ? SHEET_LAYOUT.wideCharWidthEm : SHEET_LAYOUT.charWidthEm;
 }
@@ -504,7 +504,7 @@ function placeCard(
 /** The filled template. `{name}` is replaced; a name with no value is left as written, so a typo shows (the exporter's rule). */
 export function fillTemplate(pattern: string, values: Readonly<Record<string, string>>): string {
   return pattern.replace(/\{([A-Za-z]+)\}/g, (whole, name: string) =>
-    Object.prototype.hasOwnProperty.call(values, name) ? (values[name] ?? '') : whole,
+    Object.hasOwn(values, name) ? (values[name] ?? '') : whole,
   );
 }
 
@@ -594,10 +594,12 @@ export function planContactSheet(
   const pictures = new Map<string, string>();
   const statuses = new Map<string, SheetImageStatus>();
   const cards: SheetCard[] = [];
+  const paper = options.paperFrames === true;
 
   for (const node of shots) {
+    const shotNumber = numbers.get(node.id) ?? 0;
     const read = readShotMeta(shotFieldOf(node));
-    const assetId = options.paperFrames === true ? undefined : read.meta.image;
+    const assetId = paper ? undefined : read.meta.image;
     let hasImage = false;
     if (assetId !== undefined) {
       let status = statuses.get(assetId);
@@ -613,12 +615,12 @@ export function planContactSheet(
     }
     cards.push({
       shotId: node.id,
-      shotNumber: numbers.get(node.id) ?? 0,
+      shotNumber,
       specRow: sheetSpecRowOf(storedOf(shotFieldOf(node)) ?? {}),
       action: read.meta.action ?? '',
       image: hasImage,
       placeholder: read.meta.imageAlt ?? 'No image',
-      ...(options.paperFrames === true ? { caption: paperCaptionOf(numbers.get(node.id) ?? 0, node.title) } : {}),
+      ...(paper ? { caption: paperCaptionOf(shotNumber, node.title) } : {}),
     });
   }
 
@@ -634,10 +636,7 @@ export function planContactSheet(
     ...(options.pageSize !== undefined ? { pageSize: options.pageSize } : {}),
     ...(options.columns !== undefined ? { columns: options.columns } : {}),
     headerText,
-    summaryText: sheetSummaryOf(
-      state,
-      shots.map((node) => node.id),
-    ),
+    summaryText: sheetSummaryOf(state, shots.map((node) => node.id)),
   });
   return { plan, notes, pictures, shotCount: shots.length };
 }
