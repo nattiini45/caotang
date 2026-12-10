@@ -5,18 +5,23 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isLocalBase, isLoopbackHost, isLoopbackLiteral } from '../src/base-url.js';
+import { isLocalBase } from '../src/base-url.js';
+import { isLoopbackHost, isLoopbackLiteral } from '../src/loopback.js';
 import { isLoopbackBase, normalizeBaseUrl, normalizeLocalBaseUrl, ProfileError } from '../src/index.js';
 
-const rejects = (input: string): ProfileError => {
+/** The `ProfileError` a normaliser refuses `input` with. */
+function refusal(normalize: (input: string) => string, input: string): ProfileError {
   try {
-    normalizeBaseUrl(input);
+    normalize(input);
   } catch (error) {
     if (error instanceof ProfileError) return error;
     throw error;
   }
   throw new Error(`expected ${JSON.stringify(input)} to be rejected`);
-};
+}
+
+const rejects = (input: string): ProfileError => refusal(normalizeBaseUrl, input);
+const localRejects = (input: string): ProfileError => refusal(normalizeLocalBaseUrl, input);
 
 describe('normalizeBaseUrl — accepted shapes', () => {
   it.each([
@@ -40,43 +45,31 @@ describe('normalizeBaseUrl — refused shapes', () => {
     expect(error.message).toMatch(/full endpoint path/);
   });
 
-  it.each(['https://x.io/v1/models', 'https://x.io/v1/completions', 'https://x.io/v1/responses', 'https://x.io/v1/embeddings'])(
-    'refuses the endpoint path in %s',
-    (input) => {
-      expect(() => normalizeBaseUrl(input)).toThrow(ProfileError);
-    },
-  );
+  it.each([
+    // the endpoint path the gateway appends itself
+    'https://x.io/v1/models', 'https://x.io/v1/completions', 'https://x.io/v1/responses', 'https://x.io/v1/embeddings',
+    // a public host whose name merely starts with 127., since only a 127.x.x.x address is loopback
+    'http://127.evil.example/v1', 'http://127.0.0.1.evil.example/v1',
+    // a query string or fragment, which would break the appended path
+    'https://x.io/v1?api-version=2', 'https://x.io/v1#frag',
+    // credentials embedded in the URL
+    'https://user:pass@x.io/v1',
+    // a scheme that is not https
+    'ftp://x.io/v1', 'mock://caotang', 'file:///etc/passwd',
+  ])('refuses %s', (input) => {
+    expect(() => normalizeBaseUrl(input)).toThrow(ProfileError);
+  });
 
   it('refuses a path that carries no version', () => {
     expect(rejects('https://api.example.com/api').message).toMatch(/pathless or carry a version/);
   });
 
-  it('refuses plain http anywhere, loopback included: the generic kind stays HTTPS-only, and a local server goes through a local preset', () => {
-    expect(rejects('http://example.com/v1').message).toMatch(/https/);
-    for (const loopback of ['http://localhost:1234/v1', 'http://127.0.0.1:11434/v1/', 'http://[::1]:1234/v1']) {
-      expect(() => normalizeBaseUrl(loopback)).toThrow(ProfileError);
-      expect(rejects(loopback).message).toMatch(/https/);
-    }
-  });
-
-  it('refuses plain http to a public host whose name merely starts with 127., since only a 127.x.x.x address is loopback', () => {
-    expect(() => normalizeBaseUrl('http://127.evil.example/v1')).toThrow(ProfileError);
-    expect(rejects('http://127.evil.example/v1').message).toMatch(/https/);
-    expect(() => normalizeBaseUrl('http://127.0.0.1.evil.example/v1')).toThrow(ProfileError);
-  });
-
-  it('refuses a query string or fragment, which would break the appended path', () => {
-    expect(() => normalizeBaseUrl('https://x.io/v1?api-version=2')).toThrow(ProfileError);
-    expect(() => normalizeBaseUrl('https://x.io/v1#frag')).toThrow(ProfileError);
-  });
-
-  it('refuses credentials embedded in the URL', () => {
-    expect(() => normalizeBaseUrl('https://user:pass@x.io/v1')).toThrow(ProfileError);
-  });
-
-  it.each(['ftp://x.io/v1', 'mock://caotang', 'file:///etc/passwd'])('refuses the scheme in %s', (input) => {
-    expect(() => normalizeBaseUrl(input)).toThrow(ProfileError);
-  });
+  it.each(['http://example.com/v1', 'http://localhost:1234/v1', 'http://127.0.0.1:11434/v1/', 'http://[::1]:1234/v1', 'http://127.evil.example/v1'])(
+    'refuses plain http in %s, loopback included: the generic kind stays HTTPS-only, and a local server goes through a local preset',
+    (input) => {
+      expect(rejects(input).message).toMatch(/https/);
+    },
+  );
 
   it('refuses an empty value and a value that is not a URL', () => {
     expect(() => normalizeBaseUrl('   ')).toThrow(/is empty/);
@@ -85,45 +78,39 @@ describe('normalizeBaseUrl — refused shapes', () => {
 });
 
 describe('isLoopbackBase', () => {
-  it('is true only for the user’s own machine', () => {
-    expect(isLoopbackBase('http://localhost:1234/v1')).toBe(true);
-    expect(isLoopbackBase('http://app.localhost:3000')).toBe(true);
-    expect(isLoopbackBase('http://127.0.0.1:11434/v1')).toBe(true);
-    expect(isLoopbackBase('https://api.openai.com/v1')).toBe(false);
-    expect(isLoopbackBase('not a url')).toBe(false);
-  });
-
-  it('is false for a public host whose name starts with 127., so a key saved there must be entered', () => {
-    expect(isLoopbackBase('http://127.attacker.test')).toBe(false);
-    expect(isLoopbackBase('https://127.attacker.test/v1')).toBe(false);
-    expect(isLoopbackBase('http://127.0.0.1.attacker.test:11434/v1')).toBe(false);
-  });
-
-  it('is true for every address in 127.0.0.0/8, and the URL parser writes short forms out in full', () => {
-    expect(isLoopbackBase('http://127.0.0.2:1234/v1')).toBe(true);
-    expect(isLoopbackBase('http://127.255.255.254:1234/v1')).toBe(true);
-    expect(isLoopbackBase('http://127.1:1234/v1')).toBe(true);
+  it.each([
+    // the user's own machine
+    ['http://localhost:1234/v1', true],
+    ['http://app.localhost:3000', true],
+    ['http://127.0.0.1:11434/v1', true],
+    ['https://api.openai.com/v1', false],
+    ['not a url', false],
+    // a public host whose name starts with 127., so a key saved there must be entered
+    ['http://127.attacker.test', false],
+    ['https://127.attacker.test/v1', false],
+    ['http://127.0.0.1.attacker.test:11434/v1', false],
+    // every address in 127.0.0.0/8, and the URL parser writes short forms out in full
+    ['http://127.0.0.2:1234/v1', true],
+    ['http://127.255.255.254:1234/v1', true],
+    ['http://127.1:1234/v1', true],
+  ])('reads %s as %s', (input, expected) => {
+    expect(isLoopbackBase(input)).toBe(expected);
   });
 });
 
 describe('isLoopbackHost', () => {
-  it('needs four octets, each at most 255, after 127', () => {
-    expect(isLoopbackHost('127.300.0.1')).toBe(false);
-    expect(isLoopbackHost('127.0.0')).toBe(false);
-    expect(isLoopbackHost('127.0.0.1')).toBe(true);
-    expect(isLoopbackHost('128.0.0.1')).toBe(false);
+  it.each([
+    // four octets, each at most 255, after 127
+    ['127.300.0.1', false],
+    ['127.0.0', false],
+    ['127.0.0.1', true],
+    ['128.0.0.1', false],
+    // the shared predicate the MCP client uses still takes the names
+    ['app.localhost', true],
+  ])('reads %s as %s', (host, expected) => {
+    expect(isLoopbackHost(host)).toBe(expected);
   });
 });
-
-const localRejects = (input: string): ProfileError => {
-  try {
-    normalizeLocalBaseUrl(input);
-  } catch (error) {
-    if (error instanceof ProfileError) return error;
-    throw error;
-  }
-  throw new Error(`expected ${JSON.stringify(input)} to be rejected`);
-};
 
 describe('normalizeLocalBaseUrl — a local model server, on this computer only', () => {
   it.each([
@@ -163,19 +150,24 @@ describe('normalizeLocalBaseUrl — a local model server, on this computer only'
     expect(() => normalizeLocalBaseUrl('http://127.0.0.256:11434/v1')).toThrow(ProfileError);
   });
 
-  it('refuses credentials in the URL, including a loopback-looking userinfo in front of another host', () => {
-    expect(localRejects('http://127.0.0.1@evil.example/v1').message).toMatch(/username or password/);
-    expect(localRejects('http://user:pass@127.0.0.1:11434/v1').message).toMatch(/username or password/);
+  it.each([
+    // credentials in the URL, including a loopback-looking userinfo in front of another host
+    ['http://127.0.0.1@evil.example/v1', /username or password/],
+    ['http://user:pass@127.0.0.1:11434/v1', /username or password/],
+    // a scheme that is neither http nor https
+    ['ftp://127.0.0.1/v1', /http:[/][/] or https:[/][/]/],
+    ['mock://caotang', /http:[/][/] or https:[/][/]/],
+    ['file:///etc/passwd', /http:[/][/] or https:[/][/]/],
+    ['ws://127.0.0.1:1234/v1', /http:[/][/] or https:[/][/]/],
+    // the shape rules of the https normaliser: no query, no endpoint path, a version or nothing
+    ['http://127.0.0.1:11434/v1?x=1', /query string/],
+    ['http://127.0.0.1:11434/v1/chat/completions', /full endpoint path/],
+    ['http://127.0.0.1:11434/api', /pathless or carry a version/],
+  ])('refuses %s, saying %s', (input, message) => {
+    expect(localRejects(input).message).toMatch(message);
   });
 
-  it.each(['ftp://127.0.0.1/v1', 'mock://caotang', 'file:///etc/passwd', 'ws://127.0.0.1:1234/v1'])('refuses the scheme in %s', (input) => {
-    expect(localRejects(input).message).toMatch(/http:[/][/] or https:[/][/]/);
-  });
-
-  it('keeps the shape rules of the https normaliser: no query, no endpoint path, a version or nothing', () => {
-    expect(localRejects('http://127.0.0.1:11434/v1?x=1').message).toMatch(/query string/);
-    expect(localRejects('http://127.0.0.1:11434/v1/chat/completions').message).toMatch(/full endpoint path/);
-    expect(localRejects('http://127.0.0.1:11434/api').message).toMatch(/pathless or carry a version/);
+  it('keeps the empty and not-a-URL rules of the https normaliser', () => {
     expect(() => normalizeLocalBaseUrl('   ')).toThrow(/is empty/);
     expect(() => normalizeLocalBaseUrl('not a url')).toThrow(/not a URL/);
   });
@@ -191,19 +183,19 @@ describe('normalizeLocalBaseUrl — a local model server, on this computer only'
 });
 
 describe('isLoopbackLiteral and isLocalBase — literals only', () => {
-  it('accepts localhost, 127.0.0.0/8 and [::1], and no name under .localhost', () => {
-    for (const host of ['localhost', 'LOCALHOST', '127.0.0.1', '127.10.20.30', '[::1]']) expect(isLoopbackLiteral(host), host).toBe(true);
-    for (const host of ['app.localhost', '127.evil.example', '127.0.0.256', '::1', '0.0.0.0', 'localhost.']) {
-      expect(isLoopbackLiteral(host), host).toBe(false);
-    }
-    // The shared predicate the MCP client uses still takes the names.
-    expect(isLoopbackHost('app.localhost')).toBe(true);
+  it.each([
+    ...['localhost', 'LOCALHOST', '127.0.0.1', '127.10.20.30', '[::1]'].map((host) => [host, true] as const),
+    ...['app.localhost', '127.evil.example', '127.0.0.256', '::1', '0.0.0.0', 'localhost.'].map((host) => [host, false] as const),
+  ])('reads the literal %s as %s', (host, expected) => {
+    expect(isLoopbackLiteral(host)).toBe(expected);
   });
 
-  it('reads a base by its parsed host', () => {
-    expect(isLocalBase('http://127.0.0.1:11434/v1')).toBe(true);
-    expect(isLocalBase('http://app.localhost:11434/v1')).toBe(false);
-    expect(isLocalBase('https://api.openai.com/v1')).toBe(false);
-    expect(isLocalBase('not a url')).toBe(false);
+  it.each([
+    ['http://127.0.0.1:11434/v1', true],
+    ['http://app.localhost:11434/v1', false],
+    ['https://api.openai.com/v1', false],
+    ['not a url', false],
+  ])('reads the base %s by its parsed host as %s', (input, expected) => {
+    expect(isLocalBase(input)).toBe(expected);
   });
 });

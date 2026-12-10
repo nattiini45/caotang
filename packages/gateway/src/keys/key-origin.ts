@@ -7,17 +7,13 @@
  * predicate is the port's own (`native-egress.ts`), so this accepts exactly the plain-http addresses the port will send to.
  */
 
+import { isBareOrigin, parseUrl } from '../guards.js';
 import { isLoopbackLiteral } from '../loopback.js';
 
 /** The origin `raw` names, or undefined when it is not an address a key may belong to. */
 export function keyOrigin(raw: string): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return undefined;
-  }
-  if (url.username !== '' || url.password !== '' || url.pathname !== '/' || url.search !== '' || url.hash !== '') return undefined;
+  const url = parseUrl(raw);
+  if (url === undefined || !isBareOrigin(url)) return undefined;
   if (url.protocol === 'https:') return url.origin;
   if (url.protocol === 'http:' && isLoopbackLiteral(url.hostname)) return url.origin;
   return undefined;
