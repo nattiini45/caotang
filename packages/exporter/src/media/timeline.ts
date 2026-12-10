@@ -8,7 +8,7 @@ import { MediaRefusedError } from '../errors.js';
 import { timelineCsv, timelineTable, type TimelineTable, type TimelineTableInput } from '../render-timeline-csv.js';
 import { timelineSheet } from '../render-timeline-xlsx.js';
 import { renderTimelineSvg, SVG_MIME } from '../render-timeline-svg.js';
-import { type MediaRequest, type MediaOutput, CSV_MIME, xlsxFile } from './shared.js';
+import { CSV_MIME, definedOf, mediaOutput, xlsxFile, type MediaCounts, type MediaOutput, type MediaRequest } from './shared.js';
 
 /** The four renderers' shared input, from the request: the state, the selection and the project language. */
 function timelineInputOf(request: MediaRequest): TimelineTableInput & { readonly language?: string } {
@@ -19,41 +19,30 @@ function timelineInputOf(request: MediaRequest): TimelineTableInput & { readonly
   };
 }
 
-/** The gate every timeline format shares: a selection with no scene has no timeline to write. */
-function timelineGate(format: string, table: TimelineTable): void {
+/**
+ * The gate every timeline format shares: a selection with no scene has no timeline to write. A table that passes it is counted a
+ * block and a scene per row, and its scenes' measure as its words.
+ */
+function timelineGate(format: string, table: TimelineTable): MediaCounts {
   if (table.rows.length === 0) {
     throw new MediaRefusedError(format, ['the selection holds no scene, so there is no timeline to write']);
   }
+  const words = table.model.items.filter((item) => item.kind === 'scene').reduce((sum, item) => sum + item.measure, 0);
+  return { blocks: table.rows.length, scenes: table.rows.length, words };
 }
 
 /** `timeline-csv` (timeline.md §8): one row per scene in canonical logical order, guarded against formulas. */
 export function timelineCsvOutput(request: MediaRequest): MediaOutput {
   const table = timelineTable(timelineInputOf(request));
-  timelineGate('timeline-csv', table);
-  return {
-    files: [{ name: `${request.base} (timeline).csv`, mimeType: CSV_MIME, text: timelineCsv(table) }],
-    blockCount: table.rows.length,
-    chapterCount: 0,
-    sceneCount: table.rows.length,
-    wordCount: table.model.items.filter((item) => item.kind === 'scene').reduce((sum, item) => sum + item.measure, 0),
-    skippedDocs: [],
-    notes: [...table.notes],
-  };
+  const counts = timelineGate('timeline-csv', table);
+  return mediaOutput([{ name: `${request.base} (timeline).csv`, mimeType: CSV_MIME, text: timelineCsv(table) }], [...table.notes], counts);
 }
 
 /** `timeline-xlsx` (timeline.md §8): the CSV's rows through the one workbook writer, days as number cells. */
 export function timelineXlsxOutput(request: MediaRequest): MediaOutput {
   const { sheet, table, notes } = timelineSheet(timelineInputOf(request), request.title);
-  timelineGate('timeline-xlsx', table);
-  return {
-    files: [xlsxFile(`${request.base} (timeline).xlsx`, sheet)],
-    blockCount: table.rows.length,
-    chapterCount: 0,
-    sceneCount: table.rows.length,
-    wordCount: table.model.items.filter((item) => item.kind === 'scene').reduce((sum, item) => sum + item.measure, 0),
-    skippedDocs: [],
-    notes,
-  };
+  const counts = timelineGate('timeline-xlsx', table);
+  return mediaOutput([xlsxFile(`${request.base} (timeline).xlsx`, sheet)], notes, counts);
 }
 
 /** `timeline-svg` (timeline.md §8): the drawn axis as a text SVG, in the project language's direction. */
@@ -62,15 +51,8 @@ export function timelineSvgOutput(request: MediaRequest): MediaOutput {
   if (output.chips === 0) {
     throw new MediaRefusedError('timeline-svg', ['the selection holds no scene, so there is no timeline to draw']);
   }
-  return {
-    files: [{ name: `${request.base} (timeline).svg`, mimeType: SVG_MIME, text: output.svg }],
-    blockCount: output.chips,
-    chapterCount: 0,
-    sceneCount: output.chips,
-    wordCount: 0,
-    skippedDocs: [],
-    notes: [...output.notes],
-  };
+  const file = { name: `${request.base} (timeline).svg`, mimeType: SVG_MIME, text: output.svg };
+  return mediaOutput([file], [...output.notes], { blocks: output.chips, scenes: output.chips });
 }
 
 /**
@@ -78,9 +60,9 @@ export function timelineSvgOutput(request: MediaRequest): MediaOutput {
  * refuses before anything is reserved; the drawing — and the font it needs — waits for the file's render.
  */
 export function timelinePdfOutput(request: MediaRequest): MediaOutput {
-  const table = timelineTable(timelineInputOf(request));
-  timelineGate('timeline-pdf', table);
   const input = timelineInputOf(request);
+  const table = timelineTable(input);
+  const counts = timelineGate('timeline-pdf', table);
   const pageSize = request.pageSize ?? 'A4';
   const notes = [...table.notes];
   // Pictures are read only when the recipe asks, and a compile with no way to read them says so instead of drawing frames.
@@ -90,35 +72,22 @@ export function timelinePdfOutput(request: MediaRequest): MediaOutput {
   if (request.timelinePictures === true && readAsset === undefined) {
     notes.push('timeline PDF: this compile cannot read the pictures, so no thumbnails are drawn');
   }
-  return {
-    files: [
-      {
-        name: `${request.base} (timeline).pdf`,
-        mimeType: PDF_MIME,
-        bytes: async () => {
-          const { drawTimelinePdf } = await import('../render-timeline-pdf.js');
-          const drawn = await drawTimelinePdf({
-            ...input,
-            title: request.title,
-            ...(request.author === '' ? {} : { author: request.author }),
-            at: new Date(request.at ?? Date.now()),
-            pageSize,
-            ...(thumbnails === undefined ? {} : { thumbnails }),
-            ...(request.loadFallbackFont === undefined ? {} : { loadFallbackFont: request.loadFallbackFont }),
-            ...(request.loadEmojiFont === undefined ? {} : { loadEmojiFont: request.loadEmojiFont }),
-            ...(request.loadArabicFont === undefined ? {} : { loadArabicFont: request.loadArabicFont }),
-            ...(request.loadHebrewFont === undefined ? {} : { loadHebrewFont: request.loadHebrewFont }),
-            ...(request.loadIndicFonts === undefined ? {} : { loadIndicFonts: request.loadIndicFonts }),
-          });
-          return { contents: drawn.contents, notes: drawn.notes };
-        },
-      },
-    ],
-    blockCount: table.rows.length,
-    chapterCount: 0,
-    sceneCount: table.rows.length,
-    wordCount: table.model.items.filter((item) => item.kind === 'scene').reduce((sum, item) => sum + item.measure, 0),
-    skippedDocs: [],
-    notes,
+  const file = {
+    name: `${request.base} (timeline).pdf`,
+    mimeType: PDF_MIME,
+    bytes: async () => {
+      const { drawTimelinePdf } = await import('../render-timeline-pdf.js');
+      const drawn = await drawTimelinePdf({
+        ...input,
+        title: request.title,
+        ...(request.author === '' ? {} : { author: request.author }),
+        at: new Date(request.at ?? Date.now()),
+        pageSize,
+        ...(thumbnails === undefined ? {} : { thumbnails }),
+        ...definedOf(request, ['loadFallbackFont', 'loadEmojiFont', 'loadArabicFont', 'loadHebrewFont', 'loadIndicFonts']),
+      });
+      return { contents: drawn.contents, notes: drawn.notes };
+    },
   };
+  return mediaOutput([file], notes, counts);
 }

@@ -9,7 +9,7 @@ import { guardFormula } from '@caotang/storyboard';
 import { MediaRefusedError } from '../errors.js';
 import { prepareSheet, type XlsxCell } from '../render-xlsx.js';
 import { fileStem } from '../template.js';
-import { type MediaRequest, type MediaOutput, type MediaFile, JSON_MIME, CSV_MIME, selectedNodes, withDistinctNames, xlsxFile } from './shared.js';
+import { CSV_MIME, JSON_MIME, mediaOutput, selectedNodes, withDistinctNames, xlsxFile, type MediaFile, type MediaOutput, type MediaRequest } from './shared.js';
 
 /** The dialogue containers a selection covers, in binder order. */
 function dialogueContainers(request: MediaRequest): TreeNode[] {
@@ -67,15 +67,7 @@ export function inkJsonOutput(request: MediaRequest): MediaOutput {
     words += countBody(body).words;
   }
   if (reasons.length > 0) throw new MediaRefusedError('ink-json', reasons);
-  return {
-    files: withDistinctNames(files),
-    blockCount: files.length,
-    chapterCount: 0,
-    sceneCount: containers.length,
-    wordCount: words,
-    skippedDocs: [],
-    notes,
-  };
+  return mediaOutput(withDistinctNames(files), notes, { blocks: files.length, scenes: containers.length, words });
 }
 
 /**
@@ -129,14 +121,10 @@ function projectLocale(state: ProjectState): string {
 }
 
 /**
- * The dialogue table as RFC 4180 CSV, one row per speakable line and choice label (dialogue-narrative.md §6).
- * The gate is the spec's: every row has a line id and no id is used twice. Ids are minted in the Ink text by
- * the dialogue tools, never here, so a table with an unkeyed row is refused and the rows are named.
- *
- * Each container's engine target picks the file its rows go to. A `yarn-csv` container's rows go to a Yarn Spinner strings
- * file, `<base> (dialogue, Yarn).csv`. Every other container's rows, with the `generic-csv` target, the `ink-json` target or
- * none, go to the dialogue table, `<base> (dialogue).csv`. A selection that holds both kinds writes both files. Every row
- * carries its locale: the container's `locBaseline`, else the project's language.
+ * The dialogue table's rows, one per speakable line and choice label (dialogue-narrative.md §6). The gate is the spec's: every
+ * row has a line id and no id is used twice. Ids are minted in the Ink text by the dialogue tools, never here, so a table with
+ * an unkeyed row is refused and the rows are named. Every row carries its locale: the container's `locBaseline`, else the
+ * project's language.
  */
 function dialogueTable(request: MediaRequest, format: 'dialogue-csv' | 'dialogue-xlsx'): DialogueTable {
   const containers = dialogueContainers(request);
@@ -212,15 +200,7 @@ export function dialogueCsvOutput(request: MediaRequest): MediaOutput {
   if (yarnIds.size > 0 && limit !== undefined && limit !== null) {
     notes.push('the Yarn strings file has no character limit column, so the limit is not in it');
   }
-  return {
-    files,
-    blockCount: table.rows.length,
-    chapterCount: 0,
-    sceneCount: table.containerCount,
-    wordCount: table.words,
-    skippedDocs: [],
-    notes,
-  };
+  return mediaOutput(files, notes, tableCounts(table));
 }
 
 /**
@@ -232,13 +212,11 @@ export function dialogueXlsxOutput(request: MediaRequest): MediaOutput {
   const table = dialogueTable(request, 'dialogue-xlsx');
   const rows: XlsxCell[][] = table.rows.map((row) => [row.lineId, row.speaker, row.text, row.context, row.charLimit, row.locale]);
   const prepared = prepareSheet({ name: 'Dialogue', title: `${request.title} (dialogue)`, columns: [...TABLE_COLUMNS, 'locale'], rows });
-  return {
-    files: [xlsxFile(`${request.base} (dialogue).xlsx`, prepared.sheet)],
-    blockCount: table.rows.length,
-    chapterCount: 0,
-    sceneCount: table.containerCount,
-    wordCount: table.words,
-    skippedDocs: [],
-    notes: [...table.notes, ...table.inkTargetNotes, ...prepared.notes],
-  };
+  const notes = [...table.notes, ...table.inkTargetNotes, ...prepared.notes];
+  return mediaOutput([xlsxFile(`${request.base} (dialogue).xlsx`, prepared.sheet)], notes, tableCounts(table));
+}
+
+/** A dialogue table's log-row counts: a block per row and a scene per container. */
+function tableCounts(table: DialogueTable): { readonly blocks: number; readonly scenes: number; readonly words: number } {
+  return { blocks: table.rows.length, scenes: table.containerCount, words: table.words };
 }

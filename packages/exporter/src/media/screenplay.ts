@@ -13,7 +13,7 @@ import { INDIC_FONT_INFO } from '../indic-font.js';
 import { flatten, type FlattenResult } from '../flatten.js';
 import type { FlatBlock, MediaFormat } from '../types.js';
 import { stripXmlIllegal } from '../xml-text.js';
-import { type MediaRequest, type MediaOutput, FOUNTAIN_MIME, FDX_MIME } from './shared.js';
+import { FDX_MIME, FOUNTAIN_MIME, flatCounts, mediaOutput, pdfFontLoaders, type MediaOutput, type MediaRequest } from './shared.js';
 
 /** The screenplay synopses, by document id: the manifest's field, which is the one truth (screenplay.md §2.2). */
 function synopsesOf(state: ProjectState): Record<string, string> {
@@ -54,10 +54,12 @@ function screenplayBlocks(request: MediaRequest): { readonly flat: FlattenResult
  * scene: the prose that was left out, and the empty scenes the flatten skipped.
  */
 function requireScenes(format: MediaFormat, flat: FlattenResult, left: readonly string[]): void {
-  if (flat.sceneCount === 0) {
-    const empty = flat.skippedDocs.map((label) => `"${label}" is empty`);
-    throw new MediaRefusedError(format, ['the selection holds no screenplay scene', ...left, ...empty]);
-  }
+  if (flat.sceneCount === 0) throw new MediaRefusedError(format, ['the selection holds no screenplay scene', ...whyEmpty(flat, left)]);
+}
+
+/** Why a screenplay compile has nothing to write: the prose that was left out, and the empty scenes the flatten skipped. */
+function whyEmpty(flat: FlattenResult, left: readonly string[]): string[] {
+  return [...left, ...flat.skippedDocs.map((label) => `"${label}" is empty`)];
 }
 
 export function fountainOutput(request: MediaRequest): MediaOutput {
@@ -69,15 +71,8 @@ export function fountainOutput(request: MediaRequest): MediaOutput {
     date: request.date,
     synopses: synopsesOf(request.state),
   });
-  return {
-    files: [{ name: `${request.base}.fountain`, mimeType: FOUNTAIN_MIME, text: rendered.text }],
-    blockCount: flat.blocks.length,
-    chapterCount: flat.chapterCount,
-    sceneCount: flat.sceneCount,
-    wordCount: flat.wordCount,
-    skippedDocs: flat.skippedDocs,
-    notes: [...flat.notes, ...left, ...rendered.notes],
-  };
+  const file = { name: `${request.base}.fountain`, mimeType: FOUNTAIN_MIME, text: rendered.text };
+  return mediaOutput([file], [...flat.notes, ...left, ...rendered.notes], flatCounts(flat));
 }
 
 /**
@@ -111,52 +106,33 @@ export function pdfOutput(request: MediaRequest): MediaOutput {
   // script page, and the paginator writes one blank page so the PDF is valid — a blank book that reports success. The
   // gate refuses it as it refuses a selection with no scene, before anything is reserved or written.
   if (layout.scriptPageCount === 0) {
-    throw new MediaRefusedError('pdf', [
-      'the selection holds no screenplay text that prints, so there is nothing to print',
-      ...left,
-      ...flat.skippedDocs.map((label) => `"${label}" is empty`),
-    ]);
+    throw new MediaRefusedError('pdf', ['the selection holds no screenplay text that prints, so there is nothing to print', ...whyEmpty(flat, left)]);
   }
   const pages = layout.scriptPageCount;
   const titled = layout.pages.length > pages ? ', and a title page' : '';
   const setting = `${layout.pageSize === 'A4' ? ', on A4' : ''}${request.scriptFont === 'cousine' ? ', in Cousine' : request.scriptFont === 'courier' ? ', in the base-14 Courier' : ''}`;
-  return {
-    files: [
-      {
-        name: `${request.base}.pdf`,
-        mimeType: PDF_MIME,
-        bytes: async () => {
-          const prepared = await preparePdf(flat.blocks, options, {
-            ...(request.loadFallbackFont === undefined ? {} : { cjk: request.loadFallbackFont }),
-            ...(request.loadEmojiFont === undefined ? {} : { emoji: request.loadEmojiFont }),
-            ...(request.loadColourEmoji === undefined ? {} : { colourEmoji: request.loadColourEmoji }),
-            ...(request.loadArabicFont === undefined ? {} : { arabic: request.loadArabicFont }),
-            ...(request.loadHebrewFont === undefined ? {} : { hebrew: request.loadHebrewFont }),
-            ...(request.loadIndicFonts === undefined ? {} : { indic: request.loadIndicFonts }),
-          });
-          const bytes = drawPdf(prepared.layout, prepared.font, prepared.cjk, prepared.emoji, prepared.rtl, prepared.colour);
-          const counted = prepared.layout.scriptPageCount;
-          const notes = [
-            ...prepared.colourNotes,
-            ...(counted === pages ? [] : [`pdf: with the words of Arabic, Hebrew and the Indic scripts measured in their fonts the script is ${counted} ${counted === 1 ? 'page' : 'pages'}, not ${pages}`]),
-          ];
-          return notes.length === 0 ? bytes : { contents: bytes, notes };
-        },
-      },
-    ],
-    blockCount: flat.blocks.length,
-    chapterCount: flat.chapterCount,
-    sceneCount: flat.sceneCount,
-    wordCount: flat.wordCount,
-    skippedDocs: flat.skippedDocs,
-    notes: [
-      ...flat.notes,
-      ...left,
-      ...layout.notes,
-      ...unloadedFontNotes(layout, request),
-      `pdf: ${pages} script ${pages === 1 ? 'page' : 'pages'}${titled}${setting}, about ${pages} ${pages === 1 ? 'minute' : 'minutes'} of screen time at a page a minute`,
-    ],
+  const file = {
+    name: `${request.base}.pdf`,
+    mimeType: PDF_MIME,
+    bytes: async () => {
+      const prepared = await preparePdf(flat.blocks, options, pdfFontLoaders(request));
+      const bytes = drawPdf(prepared.layout, prepared.font, prepared.cjk, prepared.emoji, prepared.rtl, prepared.colour);
+      const counted = prepared.layout.scriptPageCount;
+      const notes = [
+        ...prepared.colourNotes,
+        ...(counted === pages ? [] : [`pdf: with the words of Arabic, Hebrew and the Indic scripts measured in their fonts the script is ${counted} ${counted === 1 ? 'page' : 'pages'}, not ${pages}`]),
+      ];
+      return notes.length === 0 ? bytes : { contents: bytes, notes };
+    },
   };
+  const notes = [
+    ...flat.notes,
+    ...left,
+    ...layout.notes,
+    ...unloadedFontNotes(layout, request),
+    `pdf: ${pages} script ${pages === 1 ? 'page' : 'pages'}${titled}${setting}, about ${pages} ${pages === 1 ? 'minute' : 'minutes'} of screen time at a page a minute`,
+  ];
+  return mediaOutput([file], notes, flatCounts(flat));
 }
 
 /** What the screenplay PDF prints as "?" because this compile has no loader for the font that prints it. */
@@ -175,7 +151,10 @@ function unloadedFontNotes(layout: PdfLayout, request: MediaRequest): string[] {
     ...(request.loadHebrewFont === undefined && layout.shapedScripts.includes('hebrew') ? ['pdf: this compile has no Hebrew font, so the Hebrew text is printed as "?"'] : []),
     ...layout.shapedScripts
       .filter((script) => script !== 'arabic' && script !== 'hebrew' && request.loadIndicFonts?.[script as IndicScript] === undefined)
-      .map((script) => `pdf: this compile has no ${INDIC_FONT_INFO[script as IndicScript].name} font, so the ${INDIC_FONT_INFO[script as IndicScript].name.split(' ').slice(2).join(' ')} text is printed as "?"`),
+      .map((script) => {
+      const font = INDIC_FONT_INFO[script as IndicScript].name;
+      return `pdf: this compile has no ${font} font, so the ${font.split(' ').slice(2).join(' ')} text is printed as "?"`;
+    }),
   ];
 }
 
@@ -205,13 +184,6 @@ export function fdxOutput(request: MediaRequest): MediaOutput {
     synopses: xmlSafeSynopses(synopsesOf(request.state)),
     ...(request.pageSize === undefined ? {} : { pageSize: request.pageSize }),
   });
-  return {
-    files: [{ name: `${request.base}.fdx`, mimeType: FDX_MIME, text: rendered.xml }],
-    blockCount: flat.blocks.length,
-    chapterCount: flat.chapterCount,
-    sceneCount: flat.sceneCount,
-    wordCount: flat.wordCount,
-    skippedDocs: flat.skippedDocs,
-    notes: [...flat.notes, ...left, ...rendered.notes],
-  };
+  const file = { name: `${request.base}.fdx`, mimeType: FDX_MIME, text: rendered.xml };
+  return mediaOutput([file], [...flat.notes, ...left, ...rendered.notes], flatCounts(flat));
 }

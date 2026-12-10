@@ -12,7 +12,7 @@ import { renderPodcastRss, type PodcastEpisode } from '../render-podcast.js';
 import { prepareSheet, type XlsxCell } from '../render-xlsx.js';
 import { fileStem } from '../template.js';
 import type { MediaFormat } from '../types.js';
-import { type MediaRequest, type MediaOutput, type MediaFile, CSV_MIME, selectedNodes, xlsxFile } from './shared.js';
+import { CSV_MIME, mediaOutput, selectedNodes, xlsxFile, type MediaCounts, type MediaFile, type MediaOutput, type MediaRequest } from './shared.js';
 
 /* ------------------------------------------------------------------ *
  * The AV script's VO script (av-script.md §5)
@@ -63,8 +63,8 @@ function voRowsOf(parsed: ParsedEpisode, codexNames: ReadonlyMap<string, string>
   return rows;
 }
 
-/** The episodes' rows and the notices the parses kept, with the refusing for an empty table. */
-function voScriptTable(request: MediaRequest, format: 'vo-script-csv' | 'vo-script-xlsx'): { rows: readonly VoScriptRow[]; notes: readonly string[]; words: number } {
+/** The episodes' rows, the notices the parses kept and the log row's counts, with the refusing for an empty table. */
+function voScriptTable(request: MediaRequest, format: 'vo-script-csv' | 'vo-script-xlsx'): { rows: readonly VoScriptRow[]; notes: readonly string[]; counts: MediaCounts } {
   const episodes = episodesOf(request);
   if (episodes.length === 0) {
     throw new MediaRefusedError(format, ['the selection holds no episode, so there is no VO script to write']);
@@ -86,7 +86,8 @@ function voScriptTable(request: MediaRequest, format: 'vo-script-csv' | 'vo-scri
   if (rows.length === 0) {
     throw new MediaRefusedError(format, ['the selection holds no speakable line, so there is no VO script to write']);
   }
-  return { rows, notes, words: rows.reduce((sum, row) => sum + countBody(row.text).words, 0) };
+  const words = rows.reduce((sum, row) => sum + countBody(row.text).words, 0);
+  return { rows, notes, counts: { blocks: rows.length, scenes: episodes.length, words } };
 }
 
 /** The VO script as RFC 4180 CSV (av-script.md §5): the spec's columns, one record per speakable line. */
@@ -98,15 +99,7 @@ function voScriptCsv(rows: readonly VoScriptRow[]): string {
 
 export function voScriptCsvOutput(request: MediaRequest): MediaOutput {
   const table = voScriptTable(request, 'vo-script-csv');
-  return {
-    files: [{ name: `${request.base} (VO script).csv`, mimeType: CSV_MIME, text: voScriptCsv(table.rows) }],
-    blockCount: table.rows.length,
-    chapterCount: 0,
-    sceneCount: episodesOf(request).length,
-    wordCount: table.words,
-    skippedDocs: [],
-    notes: table.notes,
-  };
+  return mediaOutput([{ name: `${request.base} (VO script).csv`, mimeType: CSV_MIME, text: voScriptCsv(table.rows) }], table.notes, table.counts);
 }
 
 /** The VO script as a spreadsheet: the CSV's columns and rows, in one sheet (av-script.md §5, the spreadsheet gate). */
@@ -121,15 +114,7 @@ export function voScriptXlsxOutput(request: MediaRequest): MediaOutput {
     row.declared === null ? null : row.declared ? 'true' : 'false',
   ]);
   const prepared = prepareSheet({ name: 'VO script', title: `${request.title} (VO script)`, columns: [...VO_SCRIPT_COLUMNS], rows });
-  return {
-    files: [xlsxFile(`${request.base} (VO script).xlsx`, prepared.sheet)],
-    blockCount: table.rows.length,
-    chapterCount: 0,
-    sceneCount: episodesOf(request).length,
-    wordCount: table.words,
-    skippedDocs: [],
-    notes: [...table.notes, ...prepared.notes],
-  };
+  return mediaOutput([xlsxFile(`${request.base} (VO script).xlsx`, prepared.sheet)], [...table.notes, ...prepared.notes], table.counts);
 }
 
 /* ------------------------------------------------------------------ *
@@ -138,6 +123,11 @@ export function voScriptXlsxOutput(request: MediaRequest): MediaOutput {
 
 /** The teleprompter's wrap width when the recipe says nothing (av-script.md §5: no cited standard, a recipe option by spec). */
 const TELEPROMPTER_WIDTH_DEFAULT = 60;
+
+/** A show folder's settings as an episode reads them; an episode outside a show has none. */
+function showSettingsOf(show: ReturnType<typeof showFolderOf>): { readonly meta: ShowMeta; readonly notices: readonly string[] } {
+  return show === undefined ? { meta: {}, notices: [] } : readShowMeta(show.showMeta);
+}
 
 /** One parsed episode with the node it came from and its show's settings. */
 interface EpisodeRead {
@@ -152,15 +142,14 @@ interface EpisodeRead {
  * named by the episode.
  */
 function readEpisodes(request: MediaRequest, format: MediaFormat): { readonly episodes: readonly EpisodeRead[]; readonly notes: readonly string[] } {
-  const nodes = selectedNodes(request.state, request.includeRootIds).filter((node) => isEpisodeDocument(node));
+  const nodes = episodesOf(request);
   if (nodes.length === 0) {
     throw new MediaRefusedError(format, ['the selection holds no episode, so there is nothing to compile']);
   }
   const episodes: EpisodeRead[] = [];
   const notes: string[] = [];
   for (const node of nodes) {
-    const show = showFolderOf(request.state, node.id);
-    const read = show === undefined ? { meta: {} as ShowMeta, notices: [] as readonly string[] } : readShowMeta(show.showMeta);
+    const read = showSettingsOf(showFolderOf(request.state, node.id));
     const parsed = parseEpisode(getBody(request.state, node.id), {
       show: read.meta,
       codex: request.state.manifest.codex ?? [],
@@ -193,14 +182,15 @@ function speakableLines(parsed: ParsedEpisode): { readonly segment: ScriptSegmen
   return out;
 }
 
-/** How many speakable lines the selection's episodes hold, for the counts the compile reports. */
-function speakableCount(episodes: readonly EpisodeRead[]): number {
-  return episodes.reduce((sum, ep) => sum + speakableLines(ep.parsed).length, 0);
-}
-
 /** Words of the speakable lines, for the counts. */
 function speakableWords(episodes: readonly EpisodeRead[]): number {
   return episodes.reduce((sum, ep) => sum + speakableLines(ep.parsed).reduce((s, { line }) => s + line.words, 0), 0);
+}
+
+/** The reading formats' log row: a block per speakable line and a scene per episode. */
+function speakableCounts(episodes: readonly EpisodeRead[]): MediaCounts {
+  const blocks = episodes.reduce((sum, ep) => sum + speakableLines(ep.parsed).length, 0);
+  return { blocks, scenes: episodes.length, words: speakableWords(episodes) };
 }
 
 /**
@@ -307,7 +297,7 @@ export function showNotesOutput(request: MediaRequest): MediaOutput {
     }
     files.push({ name: episodeFileName(request.base, 'show notes', 'md', episodes, ep), mimeType: 'text/markdown;charset=utf-8', text: out.join('\n') + '\n' });
   }
-  return { files: distinctFileNames(files), blockCount: speakableCount(episodes), chapterCount: 0, sceneCount: episodes.length, wordCount: speakableWords(episodes), skippedDocs: [], notes };
+  return mediaOutput(distinctFileNames(files), notes, speakableCounts(episodes));
 }
 
 /** A speaker label as a reader sees it: the codex entry's display name when the speaker resolved to one, else the name as typed. */
@@ -335,7 +325,7 @@ export function transcriptOutput(request: MediaRequest): MediaOutput {
     }
     files.push({ name: episodeFileName(request.base, 'transcript', 'md', episodes, ep), mimeType: 'text/markdown;charset=utf-8', text: out.join('\n') + '\n' });
   }
-  return { files: distinctFileNames(files), blockCount: speakableCount(episodes), chapterCount: 0, sceneCount: episodes.length, wordCount: speakableWords(episodes), skippedDocs: [], notes };
+  return mediaOutput(distinctFileNames(files), notes, speakableCounts(episodes));
 }
 
 /** One text line wrapped to `width` columns on word boundaries; a word longer than the width keeps its own line. */
@@ -370,7 +360,7 @@ export function teleprompterOutput(request: MediaRequest): MediaOutput {
     mimeType: 'text/plain;charset=utf-8',
     text: speakableLines(ep.parsed).map(({ line }) => wrapLine(line.text, width).join('\n')).join('\n\n') + '\n',
   }));
-  return { files: distinctFileNames(files), blockCount: speakableCount(episodes), chapterCount: 0, sceneCount: episodes.length, wordCount: speakableWords(episodes), skippedDocs: [], notes };
+  return mediaOutput(distinctFileNames(files), notes, speakableCounts(episodes));
 }
 
 /* ------------------------------------------------------------------ *
@@ -456,7 +446,7 @@ export function vttOutput(request: MediaRequest): MediaOutput {
       ...notes,
     ]);
   }
-  return { files: distinctFileNames(files), blockCount: cueCount, chapterCount: 0, sceneCount: episodes.length, wordCount, skippedDocs: [], notes };
+  return mediaOutput(distinctFileNames(files), notes, { blocks: cueCount, scenes: episodes.length, words: wordCount });
 }
 
 /**
@@ -505,8 +495,7 @@ export function chaptersJsonOutput(request: MediaRequest): MediaOutput {
       ...notes,
     ]);
   }
-  const wordCount = episodes.reduce((sum, ep) => sum + speakableLines(ep.parsed).reduce((s, { line }) => s + line.words, 0), 0);
-  return { files: distinctFileNames(files), blockCount: chapterCount, chapterCount: 0, sceneCount: episodes.length, wordCount, skippedDocs: [], notes };
+  return mediaOutput(distinctFileNames(files), notes, { blocks: chapterCount, scenes: episodes.length, words: speakableWords(episodes) });
 }
 
 /* ------------------------------------------------------------------ *
@@ -519,7 +508,7 @@ export function chaptersJsonOutput(request: MediaRequest): MediaOutput {
  * no episode, since the other media formats refuse an empty read.
  */
 export function podcastRssOutput(request: MediaRequest): MediaOutput {
-  const nodes = selectedNodes(request.state, request.includeRootIds).filter((node) => isEpisodeDocument(node));
+  const nodes = episodesOf(request);
   if (nodes.length === 0) {
     throw new MediaRefusedError('podcast-rss', ['the selection holds no episode, so there is nothing to compile']);
   }
@@ -535,8 +524,7 @@ export function podcastRssOutput(request: MediaRequest): MediaOutput {
   const notes: string[] = [];
   const episodes: PodcastEpisode[] = [];
   for (const node of nodes) {
-    const show = showFolderOf(request.state, node.id);
-    const showRead = show === undefined ? { meta: {} as ShowMeta, notices: [] as readonly string[] } : readShowMeta(show.showMeta);
+    const showRead = showSettingsOf(showFolderOf(request.state, node.id));
     const metaRead = readEpisodeMeta(node.episodeMeta);
     const parsed = parseEpisode(getBody(request.state, node.id), {
       show: showRead.meta,
@@ -554,7 +542,7 @@ export function podcastRssOutput(request: MediaRequest): MediaOutput {
     });
   }
   const firstShow = shows.values().next().value;
-  const channelRead = firstShow === undefined ? { meta: {} as ShowMeta, notices: [] as readonly string[] } : readShowMeta(firstShow.showMeta);
+  const channelRead = showSettingsOf(firstShow);
   notes.push(...channelRead.notices.map((note) => `"${firstShow!.title}": ${note}`));
   const description = channelRead.meta.description ?? (firstShow !== undefined && firstShow.synopsis !== '' ? firstShow.synopsis : undefined);
   if (channelRead.meta.link === undefined) {
@@ -582,13 +570,6 @@ export function podcastRssOutput(request: MediaRequest): MediaOutput {
     },
     episodes,
   });
-  return {
-    files: [{ name: `${request.base}.rss.xml`, mimeType: 'application/rss+xml', text: rendered.xml }],
-    blockCount: episodes.length,
-    chapterCount: 0,
-    sceneCount: episodes.length,
-    wordCount: 0,
-    skippedDocs: [],
-    notes: [...notes, ...rendered.notes],
-  };
+  const file = { name: `${request.base}.rss.xml`, mimeType: 'application/rss+xml', text: rendered.xml };
+  return mediaOutput([file], [...notes, ...rendered.notes], { blocks: episodes.length, scenes: episodes.length });
 }

@@ -11,7 +11,12 @@ import { colourEmojiDefault } from '../colour-emoji-option.js';
 import { MediaRefusedError } from '../errors.js';
 import { drawContactSheet } from '../render-contact-sheet.js';
 import { prepareSheet, type XlsxCell } from '../render-xlsx.js';
-import { type MediaRequest, type MediaOutput, JSON_MIME, CSV_MIME, selectedNodes, titleOf, xlsxFile } from './shared.js';
+import { CSV_MIME, JSON_MIME, definedOf, mediaOutput, pictureReader, selectedNodes, titleOf, xlsxFile, type MediaOutput, type MediaRequest } from './shared.js';
+
+/** The stored images' file names by asset id, which the shot list's image column reads. */
+function assetFileNames(request: MediaRequest): Map<string, string> {
+  return new Map([...request.assets].map(([id, asset]) => [id, asset.fileName] as const));
+}
 
 /**
  * The shot list as CSV, one row per shot in binder order. The renderer owns the columns, the numbering and
@@ -19,20 +24,12 @@ import { type MediaRequest, type MediaOutput, JSON_MIME, CSV_MIME, selectedNodes
  * image column reads.
  */
 export function shotListOutput(request: MediaRequest): MediaOutput {
-  const fileNames = new Map([...request.assets].map(([id, asset]) => [id, asset.fileName] as const));
-  const listed = renderShotListCsv(request.state, request.includeRootIds, fileNames);
+  const listed = renderShotListCsv(request.state, request.includeRootIds, assetFileNames(request));
   if (listed.rowCount === 0) {
     throw new MediaRefusedError('shot-list-csv', ['the selection holds no shot, so there is no shot list to write']);
   }
-  return {
-    files: [{ name: `${request.base} (shot list).csv`, mimeType: CSV_MIME, text: listed.csv }],
-    blockCount: listed.rowCount,
-    chapterCount: 0,
-    sceneCount: 0,
-    wordCount: 0,
-    skippedDocs: [],
-    notes: [...listed.notes, ...bareShotNotes(request)],
-  };
+  const file = { name: `${request.base} (shot list).csv`, mimeType: CSV_MIME, text: listed.csv };
+  return mediaOutput([file], [...listed.notes, ...bareShotNotes(request)], { blocks: listed.rowCount });
 }
 
 /**
@@ -40,22 +37,14 @@ export function shotListOutput(request: MediaRequest): MediaOutput {
  * spreadsheet gate, §8 A4). The shot number and the duration are number cells; the text is written as typed.
  */
 export function shotListXlsxOutput(request: MediaRequest): MediaOutput {
-  const fileNames = new Map([...request.assets].map(([id, asset]) => [id, asset.fileName] as const));
-  const listed = shotListRows(request.state, request.includeRootIds, fileNames);
+  const listed = shotListRows(request.state, request.includeRootIds, assetFileNames(request));
   if (listed.rows.length === 0) {
     throw new MediaRefusedError('shot-list-xlsx', ['the selection holds no shot, so there is no shot list to write']);
   }
   const rows: XlsxCell[][] = listed.rows.map((row) => SHOT_LIST_COLUMNS.map((column) => row[column]));
   const prepared = prepareSheet({ name: 'Shot list', title: `${request.title} (shot list)`, columns: [...SHOT_LIST_COLUMNS], rows });
-  return {
-    files: [xlsxFile(`${request.base} (shot list).xlsx`, prepared.sheet)],
-    blockCount: listed.rows.length,
-    chapterCount: 0,
-    sceneCount: 0,
-    wordCount: 0,
-    skippedDocs: [],
-    notes: [...listed.notes, ...prepared.notes, ...bareShotNotes(request)],
-  };
+  const notes = [...listed.notes, ...prepared.notes, ...bareShotNotes(request)];
+  return mediaOutput([xlsxFile(`${request.base} (shot list).xlsx`, prepared.sheet)], notes, { blocks: listed.rows.length });
 }
 
 /**
@@ -72,10 +61,6 @@ function bareShotNotes(request: MediaRequest, consequence = 'its columns are bla
     })
     .map((node) => `shot ${numbers.get(node.id) ?? 0}: no shot metadata is on record, so ${consequence}`);
 }
-
-/* ------------------------------------------------------------------ *
- * The production format: the contact sheet (storyboard.md §6)
- * ------------------------------------------------------------------ */
 
 /** The header the contact sheet prints on each page, filled from the template variables (storyboard.md §6). */
 export const CONTACT_SHEET_HEADER = '{project} — {storyboard} — {date}';
@@ -127,48 +112,25 @@ export function contactSheetOutput(request: MediaRequest): MediaOutput {
   if (paper) notes.push('contact sheet: paper frames, so each card is an empty frame to draw in and no picture is drawn');
   const at = new Date(request.at ?? Date.now());
   const title = planned.plan.pages[0]?.title.text ?? request.title;
-  return {
-    files: [
-      {
-        name: `${request.base} (${paper ? 'paper frames' : 'contact sheet'}).pdf`,
-        mimeType: PDF_MIME,
-        bytes: () =>
-          drawContactSheet({
-            plan: planned.plan,
-            pictures: readAsset === undefined ? new Map() : planned.pictures,
-            readPicture: async (assetId) => {
-              const record = request.assets.get(assetId);
-              if (readAsset === undefined || record === undefined) return null;
-              return readAsset(`assets/${record.fileName}`);
-            },
-            title,
-            ...(request.author.trim() === '' ? {} : { author: request.author }),
-            ...(request.loadFallbackFont === undefined ? {} : { loadFallbackFont: request.loadFallbackFont }),
-            ...(request.loadBoldFallbackFont === undefined ? {} : { loadBoldFallbackFont: request.loadBoldFallbackFont }),
-            ...(request.loadEmojiFont === undefined ? {} : { loadEmojiFont: request.loadEmojiFont }),
-            ...(colour ? { colourEmoji: true } : {}),
-            ...(colour && request.loadColourEmoji !== undefined ? { loadColourEmoji: request.loadColourEmoji } : {}),
-            ...(request.loadArabicFont === undefined ? {} : { loadArabicFont: request.loadArabicFont }),
-            ...(request.loadHebrewFont === undefined ? {} : { loadHebrewFont: request.loadHebrewFont }),
-            ...(request.loadIndicFonts === undefined ? {} : { loadIndicFonts: request.loadIndicFonts }),
-            ...(request.transcodePicture === undefined ? {} : { transcodePicture: request.transcodePicture }),
-            ...(request.language === undefined ? {} : { language: request.language }),
-            at,
-          }),
-      },
-    ],
-    blockCount: shots.length,
-    chapterCount: 0,
-    sceneCount: 0,
-    wordCount: 0,
-    skippedDocs: [],
-    notes: [...notes, ...(paper ? [] : bareShotNotes(request, 'its card shows its number and "No image", with no camera details or action'))],
+  const file = {
+    name: `${request.base} (${paper ? 'paper frames' : 'contact sheet'}).pdf`,
+    mimeType: PDF_MIME,
+    bytes: () =>
+      drawContactSheet({
+        plan: planned.plan,
+        pictures: readAsset === undefined ? new Map() : planned.pictures,
+        readPicture: pictureReader(request),
+        title,
+        ...(request.author.trim() === '' ? {} : { author: request.author }),
+        ...definedOf(request, ['loadFallbackFont', 'loadBoldFallbackFont', 'loadEmojiFont', 'loadArabicFont', 'loadHebrewFont', 'loadIndicFonts', 'transcodePicture', 'language']),
+        ...(colour ? { colourEmoji: true } : {}),
+        ...(colour && request.loadColourEmoji !== undefined ? { loadColourEmoji: request.loadColourEmoji } : {}),
+        at,
+      }),
   };
+  if (!paper) notes.push(...bareShotNotes(request, 'its card shows its number and "No image", with no camera details or action'));
+  return mediaOutput([file], notes, { blocks: shots.length });
 }
-
-/* ------------------------------------------------------------------ *
- * The AI-video format: the prompt pack (video-prompt-pack.md §5)
- * ------------------------------------------------------------------ */
 
 /**
  * The script text a shot covers, each range labelled with its scene's title. The text is the anchor's captured
@@ -258,17 +220,10 @@ export function promptPackOutput(request: MediaRequest): MediaOutput {
       json.issues.filter((issue) => issue.severity === 'error').map((issue) => issue.message),
     );
   }
-  return {
-    files: [
-      { name: fileNameFor(vendor, 'json'), mimeType: JSON_MIME, text: json.text },
-      { name: fileNameFor(vendor, 'markdown'), mimeType: 'text/markdown;charset=utf-8', text: markdown.text },
-      { name: fileNameFor(vendor, 'csv'), mimeType: CSV_MIME, text: csv.text },
-    ],
-    blockCount: run.shots.length,
-    chapterCount: 0,
-    sceneCount: 0,
-    wordCount: 0,
-    skippedDocs: [],
-    notes: [...notes, ...json.issues.map((issue) => `${issue.severity}: ${issue.message}`)],
-  };
+  const files = [
+    { name: fileNameFor(vendor, 'json'), mimeType: JSON_MIME, text: json.text },
+    { name: fileNameFor(vendor, 'markdown'), mimeType: 'text/markdown;charset=utf-8', text: markdown.text },
+    { name: fileNameFor(vendor, 'csv'), mimeType: CSV_MIME, text: csv.text },
+  ];
+  return mediaOutput(files, [...notes, ...json.issues.map((issue) => `${issue.severity}: ${issue.message}`)], { blocks: run.shots.length });
 }
