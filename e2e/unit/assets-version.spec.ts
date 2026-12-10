@@ -1,44 +1,29 @@
-import { expect, test } from '@playwright/test';
-
-import { MemoryIndexedDb, openRuntimeStore } from '../../packages/store/src/index.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 
+import { expect, sessionFor, sleep, test } from './fixtures.js';
 import { memoryFolder } from './memory-folder.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * The session's assets version (session.ts): the views that show the project's images list them when
  * it moves, so a change of the session that leaves the images alone does not list them again.
  */
 
-// The session is the app's own, and it reads the window and the document to know when the tab is
-// hidden; Node has none, so they are stood in for (the agent's session spec does the same).
-const globals = globalThis as unknown as Record<string, unknown>;
-const fakeDocument = new EventTarget();
-const fakeWindow = new EventTarget();
-let previous: { document: unknown; window: unknown } | null = null;
+// The session reads the window and the document to know when the tab is hidden, so they are stood in for.
+const page = standInPageEvents();
 
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = fakeDocument;
-  globals['window'] = fakeWindow;
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+/** The sample project's session, its images listed once more and settled; with a folder attached first when `withFolder`. */
+async function listedSession(withFolder: boolean): Promise<{ session: ProjectSession; before: number }> {
+  const session = await sessionFor(sampleProjectState());
+  // A project with a folder: a picture can be put into it from outside the app.
+  if (withFolder) await session.assets.attach(memoryFolder().handle);
+  await session.refreshAssetRecords();
+  return { session, before: await settled(session) };
+}
 
 test('the assets version moves when the images are listed again, and not when the session changes', async () => {
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({
-    store,
-    projectId: state.manifest.project.id,
-    state,
-    shadow: null,
-  });
+  const session = await sessionFor(sampleProjectState());
   // The constructor lists the images without being awaited, and the listing below supersedes that one; waiting for the
   // versions to settle takes the baseline no straggler can still move.
   await session.refreshAssetRecords();
@@ -60,7 +45,7 @@ async function settled(session: ProjectSession): Promise<number> {
   let last = -1;
   let quiet = 0;
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await sleep(10);
     const now = session.assetsVersion();
     quiet = now === last ? quiet + 1 : 0;
     last = now;
@@ -102,21 +87,10 @@ async function moved(session: ProjectSession, from: number): Promise<void> {
 }
 
 test('the images are listed again when the tab comes back to the front', async () => {
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({
-    store,
-    projectId: state.manifest.project.id,
-    state,
-    shadow: null,
-  });
-  // A project with a folder: a picture can be put into it from outside the app.
-  await session.assets.attach(memoryFolder().handle);
-  await session.refreshAssetRecords();
-  const before = await settled(session);
+  const { session, before } = await listedSession(true);
 
   // The window comes back to the front: the images are listed again, once.
-  fakeWindow.dispatchEvent(new Event('focus'));
+  page.window.dispatchEvent(new Event('focus'));
   await moved(session, before);
 
   // The document's visibility is the other half of the same moment, and the latch that answers a moment
@@ -125,94 +99,65 @@ test('the images are listed again when the tab comes back to the front', async (
   // latch holds the moment for a window of fixed length, and a wait that spends part of that window
   // can miss it and see the listing of a later moment.
   const same = session.assetsVersion();
-  fakeDocument.dispatchEvent(new Event('visibilitychange'));
-  await new Promise((resolve) => setTimeout(resolve, 200));
+  page.document.dispatchEvent(new Event('visibilitychange'));
+  await sleep(200);
   expect(session.assetsVersion()).toBe(same);
   // And the one moment cost one listing: the version moved once, and not twice.
   expect(await settled(session)).toBe(before + 1);
 
   // A later moment is its own listing: the document's visibility, once the latch has let go.
   const after = session.assetsVersion();
-  fakeDocument.dispatchEvent(new Event('visibilitychange'));
+  page.document.dispatchEvent(new Event('visibilitychange'));
   await moved(session, after);
   expect(await settled(session)).toBe(after + 1);
 
   // The listener belongs to the session, and the session lets it go when it closes.
   await session.close();
   const closed = session.assetsVersion();
-  fakeWindow.dispatchEvent(new Event('focus'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  page.window.dispatchEvent(new Event('focus'));
+  await sleep(50);
   expect(session.assetsVersion()).toBe(closed);
 });
 
 test('one moment at the front asks for one listing, not one per signal', async () => {
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({
-    store,
-    projectId: state.manifest.project.id,
-    state,
-    shadow: null,
-  });
-  await session.assets.attach(memoryFolder().handle);
-  await session.refreshAssetRecords();
-  const before = await settled(session);
+  const { session, before } = await listedSession(true);
 
   // A hidden tab coming to the front fires the window's focus and the document's visibilitychange for the same moment.
   // Both arrive in this turn of the event loop, and the moment costs one listing, not two.
-  fakeWindow.dispatchEvent(new Event('focus'));
-  fakeDocument.dispatchEvent(new Event('visibilitychange'));
+  page.window.dispatchEvent(new Event('focus'));
+  page.document.dispatchEvent(new Event('visibilitychange'));
   await moved(session, before);
   expect(await settled(session)).toBe(before + 1);
 
   // A later moment is its own listing: the latch of the first has let go.
   const after = session.assetsVersion();
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  fakeWindow.dispatchEvent(new Event('focus'));
+  await sleep(200);
+  page.window.dispatchEvent(new Event('focus'));
   await moved(session, after);
   expect(await settled(session)).toBe(after + 1);
   await session.close();
 });
 
 test('one moment at the front asks for one listing even when the platform posts its two signals in different tasks', async () => {
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({
-    store,
-    projectId: state.manifest.project.id,
-    state,
-    shadow: null,
-  });
-  await session.assets.attach(memoryFolder().handle);
-  await session.refreshAssetRecords();
-  const before = await settled(session);
+  const { session, before } = await listedSession(true);
 
   // The platform does not promise to post the two signals of one moment in the same task: the second can
   // arrive after the latch's own macrotask would have run, and the moment still costs one listing.
-  fakeWindow.dispatchEvent(new Event('focus'));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  fakeDocument.dispatchEvent(new Event('visibilitychange'));
+  page.window.dispatchEvent(new Event('focus'));
+  await sleep(0);
+  page.document.dispatchEvent(new Event('visibilitychange'));
   await moved(session, before);
   expect(await settled(session)).toBe(before + 1);
   await session.close();
 });
 
 test('a project without a folder lists nothing when the tab comes back', async () => {
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({
-    store,
-    projectId: state.manifest.project.id,
-    state,
-    shadow: null,
-  });
-  await session.refreshAssetRecords();
-  const before = await settled(session);
+  const { session, before } = await listedSession(false);
 
   // There is no folder to pick a picture up from, so there is nothing to list.
-  fakeWindow.dispatchEvent(new Event('focus'));
-  fakeDocument.dispatchEvent(new Event('visibilitychange'));
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  page.window.dispatchEvent(new Event('focus'));
+  page.document.dispatchEvent(new Event('visibilitychange'));
+  await sleep(50);
   expect(session.assetsVersion()).toBe(before);
   await session.close();
 });
