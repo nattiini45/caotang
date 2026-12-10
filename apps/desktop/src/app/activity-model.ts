@@ -328,15 +328,12 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+const ENDED_WORDS: Readonly<Partial<Record<TurnReport['status'], string>>> = {
+  get applied() { return t`applied`; },
+  get replied() { return t`answered`; },
+  get cancelled() { return t`cancelled`; },
+};
+
 function endedWord(report: TurnReport): string {
-  switch (report.status) {
-    case 'applied':
-      return t`applied`;
-    case 'replied':
-      return t`answered`;
-    case 'cancelled':
-      return t`cancelled`;
-    default:
-      return t`stopped`;
-  }
+  return ENDED_WORDS[report.status] ?? t`stopped`;
 }

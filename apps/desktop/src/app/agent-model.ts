@@ -6,7 +6,6 @@
 /* lingui-set comment="Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason." */
 
 import {
-  CHECKPOINT_LABEL,
   STEP_EXTERNAL_CHECKPOINT_NOTE,
   emptyTaskList,
   phraseFor,
@@ -250,28 +249,21 @@ export function stepMenuOf(card: Pick<StatusCard, 'tool' | 'status' | 'mayHaveAc
   return { show: restorable || external, ...(external ? { note: STEP_EXTERNAL_CHECKPOINT_NOTE } : {}) };
 }
 
+const PHASE_LABELS: Readonly<Record<TurnPhase | 'idle', string>> = Object.freeze({
+  get started() { return t`Reading the project`; },
+  get planning() { return t`Planning`; },
+  get 'awaiting-approval'() { return t`Waiting for your decision`; },
+  get running() { return t`Applying`; },
+  get retrying() { return t`Trying again`; },
+  get done() { return t`Done`; },
+  get failed() { return t`Stopped`; },
+  get cancelled() { return t`Cancelled`; },
+  get idle() { return t`Idle`; },
+});
+
 /** The line that names a phase, for the panel's status. The turn is in one of these at any moment. */
 export function phaseLabel(phase: TurnPhase | 'idle'): string {
-  switch (phase) {
-    case 'started':
-      return t`Reading the project`;
-    case 'planning':
-      return t`Planning`;
-    case 'awaiting-approval':
-      return t`Waiting for your decision`;
-    case 'running':
-      return t`Applying`;
-    case 'retrying':
-      return t`Trying again`;
-    case 'done':
-      return t`Done`;
-    case 'failed':
-      return t`Stopped`;
-    case 'cancelled':
-      return t`Cancelled`;
-    default:
-      return t`Idle`;
-  }
+  return PHASE_LABELS[phase] ?? PHASE_LABELS.idle;
 }
 
 /** A turn that has settled: its report is in, and nothing more will arrive for it. */
@@ -299,9 +291,6 @@ export const MODE_HINTS: Readonly<Record<PermissionMode, string>> = Object.freez
   get 'accept-edits'() { return t`Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks.`; },
   get auto() { return t`Every card of the agent’s own tools is approved as shown, inside the turn’s budgets.`; },
 });
-
-/** The checkpoint row's label, which says what one click does (agent-harness §5). */
-export const CHECKPOINT_LABEL_TEXT = CHECKPOINT_LABEL;
 
 /** The options an ask-back offers, as the words the card shows. An empty list is shown as the reason alone. */
 export function askBackOptions(askBack: AskBack): readonly string[] {
@@ -344,11 +333,6 @@ export function spendLine(run: TurnView['run'], locale: string = formatterLocale
     ? t({ message: `${worked} worked`, comment: 'Active work time; worked is minutes:seconds, not wall-clock time.' })
     : t({ message: `${worked} worked of ${timeLimit} allowed`, comment: 'Active work time, then the active time the writer allowed; both values are minutes:seconds, not wall-clock time.' }));
   return parts.join(' · ');
-}
-
-/** A card's one-line name: the tool, and the step it is in a plan. */
-export function cardTitle(card: StatusCard): string {
-  return card.tool;
 }
 
 /**
@@ -463,11 +447,6 @@ export function proposedByWords(step: PlanStepView): string | undefined {
     general: 'Proposed by the general agent',
     other: `Proposed by the ${agent} agent`,
   }), comment: 'Names the agent that proposed this step. agent is an isolated identifier for an unknown agent.' });
-}
-
-/** Whether a status card is still moving: waiting for a decision, or running. Grouping opens while any card is. */
-export function isOpenCard(card: StatusCard): boolean {
-  return card.status === 'pending-approval' || card.status === 'running';
 }
 
 /**
