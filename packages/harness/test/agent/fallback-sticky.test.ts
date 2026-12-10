@@ -6,86 +6,28 @@
  * own worst case exactly as it is when the route moves there.
  */
 
-import { describe, expect, it, vi } from 'vitest';
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  type FetchLike,
-  type Gateway,
-  type NewProfile,
-  type ProfileView,
-  type RoleTarget,
-} from '@caotang/gateway';
+import { describe, expect, it } from 'vitest';
+import { createManualClock, type Gateway, type NewProfile } from '@caotang/gateway';
 
-import {
-  createAgentPorts,
-  createAgentSession,
-  createBudgetMeter,
-  createContextPort,
-  createHarness,
-  type AgentEvent,
-  type BudgetMeter,
-} from '../../src/index.js';
-import { clock, makeState, STORM } from '../fixtures.js';
+import { createBudgetMeter, type AgentEvent, type AgentSession, type BudgetMeter } from '../../src/index.js';
+import { STORM } from '../fixtures.js';
+import { endpointProfile, fallbackRoute, type FallbackRoute } from './gateway.js';
+import { limited, textReply } from './http.js';
+import { sessionFixture } from './session.js';
 
-const KEY = 'test-key';
-
-const chunk = (delta: object, finish: string | null, usage?: object): string =>
-  `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: finish }], ...(usage === undefined ? {} : { usage }) })}\n\n`;
-
-const sse = (body: string): Response => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+const usage = (promptTokens: number) => ({ promptTokens, completionTokens: 6 });
 
 /** A planner reply that ends the turn: the route answered in words. */
-const answering = (text: string, promptTokens = 30) => (): Response =>
-  sse(chunk({ role: 'assistant', content: JSON.stringify({ reply: text }) }, null) + chunk({}, 'stop', { prompt_tokens: promptTokens, completion_tokens: 6 }) + 'data: [DONE]\n\n');
+const answering = (text: string, promptTokens = 30) => (): Response => textReply(JSON.stringify({ reply: text }), usage(promptTokens));
 
 /** A planner reply that reads one document, which makes the turn ask again with what it read. */
 const reading = (doc: string, promptTokens = 30) => (): Response =>
-  sse(chunk({ role: 'assistant', content: JSON.stringify({ steps: [{ tool: 'doc.read', params: { doc }, expect: 'The document is read' }] }) }, null) + chunk({}, 'stop', { prompt_tokens: promptTokens, completion_tokens: 6 }) + 'data: [DONE]\n\n');
+  textReply(JSON.stringify({ steps: [{ tool: 'doc.read', params: { doc }, expect: 'The document is read' }] }), usage(promptTokens));
 
-const limited = (): Response => new Response(JSON.stringify({ error: { message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json' } });
+type Route = FallbackRoute;
 
-interface Route {
-  readonly gateway: Gateway;
-  readonly primary: ProfileView;
-  readonly fallback: ProfileView;
-  /** Replaces the chat role's route, the way editing the role's settings would while a turn runs. */
-  setRoute(next: { profileId: string; model?: string; fallbacks?: readonly RoleTarget[] }): void;
-  /** Every request body that reached a profile, in order, with the host it went to. */
-  readonly calls: { readonly host: string; readonly body: Record<string, unknown> }[];
-}
-
-/** A gateway whose chat role is `primary` with `fallback` behind it, over two priced endpoint profiles. */
-async function routed(primary: NewProfile, fallback: NewProfile, replies: (() => Response)[], onCall?: (index: number, route: Route) => void): Promise<Route> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const calls: { host: string; body: Record<string, unknown> }[] = [];
-  let current: { profileId: string; model?: string; fallbacks?: readonly RoleTarget[] };
-  const route = {} as Route;
-  const fetch = vi.fn<FetchLike>(async (url, init) => {
-    calls.push({ host: new URL(String(url)).host, body: JSON.parse(String(init.body)) as Record<string, unknown> });
-    onCall?.(calls.length - 1, route);
-    return (replies.shift() ?? answering('Answered.'))();
-  });
-  const primaryView = await profiles.create(primary);
-  const fallbackView = await profiles.create(fallback);
-  current = { profileId: primaryView.id, model: primaryView.defaultModel, fallbacks: [{ profileId: fallbackView.id }] };
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock: createManualClock(0),
-    fetch,
-    retry: { maxRetries: 0, delaysMs: [0], jitter: 0 },
-    roles: {
-      resolve: (role) => (role === 'chat' ? current : undefined),
-      allowed: () => [primaryView.id, fallbackView.id],
-    },
-  });
-  return Object.assign(route, { gateway, primary: primaryView, fallback: fallbackView, calls, setRoute: (next: Parameters<Route['setRoute']>[0]) => { current = next; } });
-}
+const routed = (primary: NewProfile, fallback: NewProfile, replies: (() => Response)[], onCall?: (index: number, route: Route) => void): Promise<Route> =>
+  fallbackRoute(primary, fallback, { replies, otherwise: answering('Answered.'), ...(onCall === undefined ? {} : { onCall }) });
 
 type MeterEvent = Extract<AgentEvent, { type: 'context-meter' }>;
 
@@ -93,9 +35,8 @@ async function sessionFor(
   base: Gateway,
   limits: Parameters<typeof createBudgetMeter>[0] = {},
   windows?: (profileId: string | undefined) => number | undefined,
-): Promise<{ session: ReturnType<typeof createAgentSession>; meter: BudgetMeter; meters: MeterEvent[] }> {
+): Promise<{ session: AgentSession; meter: BudgetMeter; meters: MeterEvent[] }> {
   const meter = createBudgetMeter(limits, { clock: createManualClock(1_000_000) });
-  const state = makeState();
   const meters: MeterEvent[] = [];
   // The planner answers in the JSON plan here rather than on the wire: the sticky rule is the same either way, and a scripted plan is
   // what makes a turn ask a second question.
@@ -108,34 +49,17 @@ async function sessionFor(
       return window === undefined ? found : { ...found, contextWindow: window };
     },
   };
-  return {
-    session: createAgentSession({
-      harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now }),
-      gateway,
-      context: createContextPort({ state }),
-      decide: async () => ({ action: 'approve' }),
-      emit: (event) => { if (event.type === 'context-meter') meters.push(event); },
-      meter,
-      role: 'chat',
-      sessionId: 'fallback-sticky',
-    }),
-    meter,
-    meters,
+  const emit = (event: AgentEvent): void => {
+    if (event.type === 'context-meter') meters.push(event);
   };
+  const { session } = await sessionFixture({ gateway, session: { emit, meter, role: 'chat', sessionId: 'fallback-sticky' } });
+  return { session, meter, meters };
 }
 
-const endpoint = (name: string, host: string, price: { prompt: number; completion: number }, maxOutputTokens: number): NewProfile => ({
-  name,
-  kind: 'endpoint',
-  preset: 'generic',
-  baseUrl: `https://${host}/v1`,
-  apiKey: KEY,
-  defaultModel: `${name}-model`,
-  maxOutputTokens,
-  pricePer1k: price,
-});
+const endpoint = (name: string, host: string, price: { prompt: number; completion: number }, maxOutputTokens: number): NewProfile =>
+  endpointProfile(name, host, { maxOutputTokens, pricePer1k: price });
 
-const hostsOf = (route: Route): string[] => route.calls.map((call) => call.host);
+const hostsOf = (route: Route): string[] => route.hosts();
 
 describe('a fallback sticks within one turn (provider-gateway §6)', () => {
   it('starts the turn’s later requests at the fallback that answered, without trying the primary again', async () => {
