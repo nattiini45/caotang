@@ -34,14 +34,14 @@ import {
 
 import { isImeEnter } from '../../../app/keymap.js';
 import { focusEditorWhenReady } from '../../../app/editor-ready.js';
-import { LazyBoundary } from '../../lazy-view.js';
 import { useReport } from '../../shared.js';
 import { modalOpenedFrom } from '../../modal.js';
 import { modalStack } from '../../modal-stack.js';
-import { RailTabButton, keyStep, railTabId } from '../ClassicShell.js';
+import { LazyRegion } from '../center-views.js';
+import { RailTabList, railTabId } from '../ClassicShell.js';
 import type { RailTab } from '../regions.js';
 import './binder-sidebar.css';
-import { Icon } from './icons.js';
+import { Icon, type IconName } from './icons.js';
 import {
   CLOSE_DELAY_MS,
   HOVER_OPEN_MS,
@@ -54,6 +54,7 @@ import {
   setBinderPinned,
   sidebarTabFor,
   subscribeBinderPinned,
+  type SidebarOpener,
   type SidebarTab,
 } from './sidebar-model.js';
 import type { ModernSlotProps } from './slots.js';
@@ -68,6 +69,13 @@ export const AGENT_OPENER_ID = 'modern-binder-agent';
 const GOALS_ID = 'modern-binder-goals';
 
 type Opener = typeof MANUSCRIPT_ID | typeof FINDINGS_OPENER_ID | typeof AGENT_OPENER_ID;
+
+/** The tab bar's buttons, in order. */
+const OPENERS: readonly { readonly opener: SidebarOpener; readonly id: Opener; readonly icon: IconName; readonly label: () => string }[] = [
+  { opener: 'binder', id: MANUSCRIPT_ID, icon: 'manuscript', label: () => t`Binder` },
+  { opener: 'findings', id: FINDINGS_OPENER_ID, icon: 'findings', label: () => t`Findings` },
+  { opener: 'agent', id: AGENT_OPENER_ID, icon: 'agent', label: () => t`Agent` },
+];
 type FocusTarget = 'row' | 'tab' | 'opener' | 'page' | 'kept';
 
 interface FocusRequest {
@@ -171,10 +179,13 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
     requestFocus(next === 'binder' ? 'row' : 'tab', railTabId(next));
   };
 
+  /** The tab an opener shows: its own, or the agent log shown last. */
+  const tabOf = (name: SidebarOpener): SidebarTab => (name === 'agent' ? agentTab(lastAgent) : name);
+
   useEffect(() => sidebarChannel.listen(({ tab: requested }) => {
     const next = requested === 'agent' ? agentTab(lastAgent) : requested;
     if (!isSidebarTab(next)) return;
-    press(next, ({ binder: MANUSCRIPT_ID, findings: FINDINGS_OPENER_ID, agent: AGENT_OPENER_ID } as const)[openerOf(next)], false);
+    press(next, OPENERS.find((entry) => entry.opener === openerOf(next))!.id, false);
   }));
 
   const close = (): void => {
@@ -276,50 +287,25 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
       onKeyDown={onKeyDown}
     >
       <div className="modern-binder-bar mat-glass" data-testid="modern-binder-bar" onPointerEnter={onBarPointerEnter}>
-        <button
-          type="button"
-          id={MANUSCRIPT_ID}
-          className="modern-binder-button"
-          aria-expanded={shown && openerOf(tab) === 'binder'}
-          aria-controls={SIDEBAR_ID}
-          onClick={() => press('binder', MANUSCRIPT_ID)}
-        >
-          <Icon name="manuscript" />
-          <span className="modern-binder-label">
-            <Trans>Binder</Trans>
-          </span>
-        </button>
-        <button
-          type="button"
-          id={FINDINGS_OPENER_ID}
-          className="modern-binder-button"
-          aria-expanded={shown && openerOf(tab) === 'findings'}
-          aria-controls={SIDEBAR_ID}
-          onClick={() => press('findings', FINDINGS_OPENER_ID)}
-        >
-          <Icon name="findings" />
-          <span className="modern-binder-label">
-            <Trans>Findings</Trans>
-          </span>
-          {regions.findingsBadge > 0 ? (
-            <span className="modern-binder-count" data-testid="modern-binder-findings-count">
-              {regions.findingsBadge}
-            </span>
-          ) : null}
-        </button>
-        <button
-          type="button"
-          id={AGENT_OPENER_ID}
-          className="modern-binder-button"
-          aria-expanded={shown && openerOf(tab) === 'agent'}
-          aria-controls={SIDEBAR_ID}
-          onClick={() => press(agentTab(lastAgent), AGENT_OPENER_ID)}
-        >
-          <Icon name="agent" />
-          <span className="modern-binder-label">
-            <Trans>Agent</Trans>
-          </span>
-        </button>
+        {OPENERS.map(({ opener: name, id, icon, label }) => (
+          <button
+            key={id}
+            type="button"
+            id={id}
+            className="modern-binder-button"
+            aria-expanded={shown && openerOf(tab) === name}
+            aria-controls={SIDEBAR_ID}
+            onClick={() => press(tabOf(name), id)}
+          >
+            <Icon name={icon} />
+            <span className="modern-binder-label">{label()}</span>
+            {name === 'findings' && regions.findingsBadge > 0 ? (
+              <span className="modern-binder-count" data-testid="modern-binder-findings-count">
+                {regions.findingsBadge}
+              </span>
+            ) : null}
+          </button>
+        ))}
         {/* Decorative (§9.1): the scenes' status dots, the open scene marked. Hidden from assistive technology. */}
         <div className="modern-minimap" aria-hidden="true" data-testid="modern-minimap">
           {regions.minimap.map((dot) => (
@@ -335,7 +321,7 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
       <div id={SIDEBAR_ID} className="modern-sidebar mat-thick" data-testid="modern-sidebar" data-panel-state={state.kind} inert={!shown}>
         {/* One row (#360): the four tabs as one segmented control, and Keep open as an icon toggle at its end. */}
         <div className="modern-sidebar-head">
-          <SidebarTabList tab={tab} findingsBadge={regions.findingsBadge} onSelect={choose} />
+          <RailTabList tabs={SIDEBAR_TABS} current={tab} findingsBadge={regions.findingsBadge} onSelect={choose} className="rail-tabs modern-sidebar-tabs" />
           <button
             type="button"
             className="modern-sidebar-pin k-icon-button"
@@ -351,39 +337,6 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
         <SidebarPanel regions={regions} tab={tab} goalsOpen={goalsOpen} onToggleGoals={() => setGoalsOpen((was) => !was)} />
       </div>
     </nav>
-  );
-}
-
-/**
- * The sidebar's tablist (§7.2): Binder, Findings (with the open count), Activity and Trace, Classic's rail tabs and ids, walked by
- * Classic's arrow keys. Shared with the narrow layout's drawer (#312), which shows the same tabs over the same panels.
- */
-export function SidebarTabList({
-  tab,
-  findingsBadge,
-  onSelect,
-  className = 'modern-sidebar-tabs',
-}: {
-  tab: SidebarTab;
-  findingsBadge: number;
-  onSelect: (tab: RailTab) => void;
-  /** The class the wide sidebar's or the drawer's stylesheet draws it by. */
-  className?: string;
-}): ReactNode {
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const next = keyStep(SIDEBAR_TABS, tab, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    onSelect(next);
-    document.getElementById(railTabId(next))?.focus();
-  };
-  return (
-    <div role="tablist" aria-label={t`Panels`} className={`rail-tabs ${className}`} onKeyDown={onKeyDown}>
-      <RailTabButton tab="binder" current={tab} label={t`Binder`} onSelect={onSelect} />
-      <RailTabButton tab="findings" current={tab} label={t`Findings`} badge={findingsBadge} onSelect={onSelect} />
-      <RailTabButton tab="activity" current={tab} label={t`Activity`} onSelect={onSelect} />
-      <RailTabButton tab="trace" current={tab} label={t`Trace`} onSelect={onSelect} />
-    </div>
   );
 }
 
@@ -418,12 +371,8 @@ export function SidebarPanel({
             </div>
           </div>
         </>
-      ) : tab === 'findings' ? (
-        <LazyBoundary label={t`Findings`}>{regions.findings}</LazyBoundary>
-      ) : tab === 'trace' ? (
-        <LazyBoundary label={t`Trace`}>{regions.trace}</LazyBoundary>
       ) : (
-        <LazyBoundary label={t`Activity`}>{regions.activity}</LazyBoundary>
+        <LazyRegion name={tab} regions={regions} />
       )}
     </div>
   );

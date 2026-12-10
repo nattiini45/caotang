@@ -28,10 +28,10 @@ import './narrow-modern.css';
 
 import { isImeEnter } from '../../../app/keymap.js';
 import type { NarrowPanel } from '../../../app/narrow-model.js';
-import { railTabId } from '../ClassicShell.js';
+import { RailTabList, railTabId } from '../ClassicShell.js';
 import type { RailTab, ShellRegions } from '../regions.js';
 import { ASK_ID, COMPANION_ID } from './companion-actions.js';
-import { SidebarPanel, SidebarTabList } from './binder-sidebar.js';
+import { SidebarPanel } from './binder-sidebar.js';
 import { Icon } from './icons.js';
 import { BINDER_BUTTON_ID, DRAWER_ID } from './narrow-ids.js';
 import { shownPanel, syncNarrow, type NarrowState } from './narrow-sync.js';
@@ -209,7 +209,7 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
             <Icon name="close" />
           </button>
         </div>
-        <SidebarTabList tab={tab} findingsBadge={regions.findingsBadge} onSelect={choose} className="modern-drawer-tabs" />
+        <RailTabList tabs={DRAWER_TABS} current={tab} findingsBadge={regions.findingsBadge} onSelect={choose} className="rail-tabs modern-drawer-tabs" />
         <SidebarPanel
           regions={regions}
           tab={tab}

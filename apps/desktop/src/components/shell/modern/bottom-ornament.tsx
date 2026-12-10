@@ -19,7 +19,7 @@ import { t } from '@lingui/core/macro';
 import { useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
 import { shortcutLabel } from '../../../app/keymap.js';
-import { keyStep } from '../ClassicShell.js';
+import { onStepKey } from '../ClassicShell.js';
 import { ASK_ID, COMPANION_ID, askState, toggleCompanion } from './companion-actions.js';
 import { GlassPopover } from './glass-popover.js';
 import { Icon } from './icons.js';
@@ -69,13 +69,7 @@ export function BottomOrnament({ regions, pageId }: ModernSlotProps): ReactNode 
     };
   }, [chosen]);
 
-  const onKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const next = keyStep(shown, chosen, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    chooseView(view, next);
-    document.getElementById(viewControlId(next))?.focus();
-  };
+  const onKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => onStepKey(event, shown, chosen, (next) => chooseView(view, next), viewControlId);
 
   const searchKey = shortcutLabel('palette');
   const askKey = shortcutLabel('agent-toggle');
