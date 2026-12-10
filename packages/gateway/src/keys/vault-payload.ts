@@ -9,6 +9,7 @@
  * Parsing answers `undefined` for anything the vault may not hold; the shell answers the page's one refusal with that.
  */
 
+import { isRecord } from '../guards.js';
 import type { KeyPayload } from './key-store.js';
 
 /** The most headers one entry may hold, the same ceiling a generic profile's custom headers have. */
@@ -20,8 +21,8 @@ const MAX_HEADER_NAME = 256;
 
 /** The headers a page may hand back, under their names, or undefined when the shape is not one the vault may hold. */
 export function parseVaultHeaders(value: unknown): Readonly<Record<string, string>> | undefined {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const entries = Object.entries(value as Record<string, unknown>);
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value);
   if (entries.length > MAX_HEADERS) return undefined;
   const headers: Record<string, string> = {};
   for (const [name, header] of entries) {
