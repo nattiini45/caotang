@@ -14,11 +14,12 @@
  * The notices use the store's `LoadNotice` shape so the app can show them with the rest. Their
  * text is plain text (see `noticeText`), so a value a manifest controls cannot reach a notice unflattened.
  */
+import { unknownKeys } from '@caotang/ids';
 import type { LoadNotice } from '@caotang/store';
 
 import { FILTER_ROOTS, type FilterCriteria, type FilterRoot } from './criteria.js';
 import { readCriteria } from './criteria-read.js';
-import { isRecord, isStamp, keptValues, noticeText } from './guards.js';
+import { isStamp, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
 
 /**
  * A saved filter as this package reads and writes it (binder-filters §2).
@@ -50,46 +51,21 @@ const FILTER_KEYS: ReadonlySet<string> = new Set(['id', 'name', 'root', 'criteri
 /** Absent is "no saved filters" (the additive rule). The manifest's own array is passed in unchanged. */
 export function parseSavedFilters(raw: unknown): SavedFilterLoad {
   const filters: SavedFilter[] = [];
-  const notices: LoadNotice[] = [];
-  if (raw === undefined) return { filters, notices };
-  if (!Array.isArray(raw)) {
-    notices.push({ path: 'filters', message: 'filters is not a list; no saved filters were loaded' });
-    return { filters, notices };
-  }
-
-  raw.forEach((entry, index) => {
-    const path = `filters[${index}]`;
-    if (!isRecord(entry)) {
-      notices.push({ path, message: 'saved filter is not an object; dropped on load and not written back' });
-      return;
-    }
-
+  const notices = readManifestList(raw, { field: 'filters', noun: 'saved filter', plural: 'saved filters' }, (entry, path) => {
     const read = readFilter(entry);
     if (read.ok === false) {
-      notices.push({
-        path,
-        message: `saved filter ${describeId(entry)} dropped on load: ${read.reason}; it is not written back`,
-      });
-      return;
-    }
-    for (const key of read.unknownFields) {
-      notices.push({
-        path: `${path}.${noticeText(key)}`,
-        message: `unknown field "${noticeText(key)}" is kept in memory and dropped on next save`,
-      });
-    }
-    for (const key of read.unknownCriteria) {
-      notices.push({
-        path: `${path}.criteria.${noticeText(key)}`,
-        message: `unknown criterion "${noticeText(key)}" is kept in memory and dropped on next save; the rest of the saved filter is kept`,
-      });
-    }
-    for (const note of read.clamped) {
-      notices.push({ path: `${path}.criteria`, message: `${note} on load; the excess is not written back` });
+      return [{ path, message: `saved filter ${describeId(entry)} dropped on load: ${read.reason}; it is not written back` }];
     }
     filters.push(read.filter);
+    return [
+      ...read.unknownFields.map((key) => unknownFieldNotice(path, key)),
+      ...read.unknownCriteria.map((key) => ({
+        path: `${path}.criteria.${noticeText(key)}`,
+        message: `unknown criterion "${noticeText(key)}" is kept in memory and dropped on next save; the rest of the saved filter is kept`,
+      })),
+      ...read.clamped.map((note) => ({ path: `${path}.criteria`, message: `${note} on load; the excess is not written back` })),
+    ];
   });
-
   return { filters, notices };
 }
 
@@ -121,7 +97,7 @@ function readFilter(entry: Record<string, unknown>): FilterRead {
   const criteria = readCriteria(entry.criteria);
   if (criteria.malformed.length > 0) return { ok: false, reason: criteria.malformed[0]! };
 
-  const unknownFields = Object.keys(entry).filter((key) => !FILTER_KEYS.has(key));
+  const unknownFields = unknownKeys(entry, FILTER_KEYS);
   const keptFields = keptValues(entry, unknownFields);
   const keptCriteria = keptValues(entry.criteria as Record<string, unknown>, criteria.unknown);
 

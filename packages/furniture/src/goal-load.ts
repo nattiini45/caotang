@@ -10,11 +10,12 @@
  * The notices are plain text (see `noticeText`), so a value a manifest controls cannot reach
  * a notice unflattened.
  */
+import { unknownKeys } from '@caotang/ids';
 import type { LoadNotice, TreeNode } from '@caotang/store';
 
 import { createBinderIndex } from './binder-index.js';
 import { isLocalDay } from './day.js';
-import { isRecord, isStamp, isWholeNumber, keptValues, noticeText } from './guards.js';
+import { isStamp, isWholeNumber, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
 import { GOAL_COMPARATORS, GOAL_KINDS, sessionGoalProblems, type GoalComparator, type GoalKind, type GoalResetDay, type ProjectGoal } from './goal.js';
 
 export interface ProjectGoalLoad {
@@ -43,45 +44,25 @@ const GOAL_KEYS: ReadonlySet<string> = new Set([
  */
 export function parseProjectGoals(raw: unknown, tree?: readonly TreeNode[]): ProjectGoalLoad {
   const goals: ProjectGoal[] = [];
-  const notices: LoadNotice[] = [];
-  if (raw === undefined) return { goals, notices };
-  if (!Array.isArray(raw)) {
-    notices.push({ path: 'goals', message: 'goals is not a list; no project goals were loaded' });
-    return { goals, notices };
-  }
-
-  const index = tree === undefined ? undefined : createBinderIndex(tree);
-
-  raw.forEach((entry, position) => {
-    const path = `goals[${position}]`;
-    if (!isRecord(entry)) {
-      notices.push({ path, message: 'project goal is not an object; dropped on load and not written back' });
-      return;
-    }
-
+  const index = tree === undefined || !Array.isArray(raw) ? undefined : createBinderIndex(tree);
+  const notices = readManifestList(raw, { field: 'goals', noun: 'project goal', plural: 'project goals' }, (entry, path) => {
     const read = readGoal(entry);
-    if (read.ok === false) {
-      notices.push({ path, message: `project goal dropped on load: ${read.reason}; it is not written back` });
-      return;
-    }
-
-    const unknownFields = Object.keys(entry).filter((key) => !GOAL_KEYS.has(key));
-    for (const key of unknownFields) {
-      notices.push({
-        path: `${path}.${noticeText(key)}`,
-        message: `unknown field "${noticeText(key)}" is kept in memory and dropped on next save`,
-      });
-    }
-    if (index !== undefined && !index.isGoalTarget(read.goal.nodeId)) {
-      notices.push({
-        path: `${path}.nodeId`,
-        message: `goal target "${noticeText(read.goal.nodeId)}" is missing or is not a folder; the goal is kept and flagged, and matches nothing`,
-      });
-    }
+    if (read.ok === false) return [{ path, message: `project goal dropped on load: ${read.reason}; it is not written back` }];
+    const unknownFields = unknownKeys(entry, GOAL_KEYS);
     const kept = keptValues(entry, unknownFields);
     goals.push(kept !== undefined ? { ...read.goal, unknownFields: kept } : read.goal);
+    return [
+      ...unknownFields.map((key) => unknownFieldNotice(path, key)),
+      ...(index !== undefined && !index.isGoalTarget(read.goal.nodeId)
+        ? [
+            {
+              path: `${path}.nodeId`,
+              message: `goal target "${noticeText(read.goal.nodeId)}" is missing or is not a folder; the goal is kept and flagged, and matches nothing`,
+            },
+          ]
+        : []),
+    ];
   });
-
   return { goals, notices };
 }
 

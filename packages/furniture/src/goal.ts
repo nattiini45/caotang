@@ -288,8 +288,12 @@ export function goalProgress(goal: ProjectGoal, probe: GoalProbe, today: LocalDa
   // Open question for the spec (goals-progress §2.2): an `about` goal below its band aims at
   // the exact target, but the goal is met from the band's lower edge, 90% of target. So this pace
   // can ask for up to 10% of the target more words than the goal needs. Not decided here.
-  const daysLeft = Math.max(1, untilDeadline);
-  const perDay = Math.ceil(Math.max(0, goal.target - current) / daysLeft);
+  return openWithPace(current, goal.target, Math.max(1, untilDeadline));
+}
+
+/** An open goal and its pace: `ceil(max(0, target − current) / max(1, daysLeft))` words a day. */
+function openWithPace(current: number, target: number, daysLeft: number): GoalProgress {
+  const perDay = Math.ceil(Math.max(0, target - current) / Math.max(1, daysLeft));
   return { current, met: false, state: 'open', pace: { perDay, daysLeft } };
 }
 
@@ -310,9 +314,7 @@ function sessionGoalProgress(
   });
   const current = probe.wordsWrittenIn?.(window) ?? 0;
   if (goalMet(goal.comparator, current, goal.target)) return { current, met: true, state: 'met' };
-  const daysLeft = dayNumber(window.to) - dayNumber(today) + 1;
-  const perDay = Math.ceil(Math.max(0, goal.target - current) / Math.max(1, daysLeft));
-  return { current, met: false, state: 'open', pace: { perDay, daysLeft } };
+  return openWithPace(current, goal.target, dayNumber(window.to) - dayNumber(today) + 1);
 }
 
 /**

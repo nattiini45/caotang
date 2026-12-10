@@ -42,8 +42,34 @@ export interface VocabularyShape {
   readonly labels: readonly { readonly id: string }[];
 }
 
-const FILTER_ID = new RegExp(`^q_${ID_BODY_PATTERN}$`);
-const GOAL_ID = new RegExp(`^g_${ID_BODY_PATTERN}$`);
+/** What a saved filter and a goal each are to the id and count checks they share. */
+const FILTER_KIND = { noun: 'saved filter', plural: 'saved filters', idNoun: 'saved-filter', prefix: 'q', max: MAX_SAVED_FILTERS };
+const GOAL_KIND: SavedKind = { noun: 'goal', plural: 'goals', idNoun: 'goal', prefix: 'g', max: MAX_GOALS };
+
+type SavedKind = typeof FILTER_KIND;
+
+/**
+ * The id a draft is saved under and the entry it updates, if any. Refused for a new entry with no id and no generator, a new id that is
+ * not the kind's id shape, and a new entry past the kind's cap.
+ */
+function identify<T extends { readonly id: string }>(
+  draftId: string | undefined,
+  context: { readonly existing: readonly T[]; readonly newId?: () => string },
+  kind: SavedKind,
+  errors: string[],
+): { readonly id: string | undefined; readonly existing: T | undefined } {
+  const existing = draftId === undefined ? undefined : context.existing.find((entry) => entry.id === draftId);
+  const id = draftId ?? context.newId?.();
+  if (id === undefined) {
+    errors.push(`a new ${kind.noun} needs an id, and no id generator was given`);
+  } else if (existing === undefined && !new RegExp(`^${kind.prefix}_${ID_BODY_PATTERN}$`).test(id)) {
+    errors.push(`"${id}" is not a ${kind.idNoun} id (${kind.prefix}_ followed by 10 base32 characters)`);
+  }
+  if (existing === undefined && context.existing.length >= kind.max) {
+    errors.push(`a project holds at most ${kind.max} ${kind.plural}`);
+  }
+  return { id, existing };
+}
 
 export interface SavedFilterDraft {
   /** Absent for a new filter; present for an update by id, or a new filter with a chosen id. */
@@ -73,17 +99,7 @@ export function prepareSavedFilter(draft: SavedFilterDraft, context: SavedFilter
   const errors: string[] = [];
   const clamped: string[] = [];
 
-  const existing = draft.id === undefined ? undefined : context.existing.find((filter) => filter.id === draft.id);
-  const id = draft.id ?? context.newId?.();
-  if (id === undefined) {
-    errors.push('a new saved filter needs an id, and no id generator was given');
-  } else if (existing === undefined && !FILTER_ID.test(id)) {
-    errors.push(`"${id}" is not a saved-filter id (q_ followed by 10 base32 characters)`);
-  }
-  if (existing === undefined && context.existing.length >= MAX_SAVED_FILTERS) {
-    errors.push(`a project holds at most ${MAX_SAVED_FILTERS} saved filters`);
-  }
-
+  const { id, existing } = identify(draft.id, context, FILTER_KIND, errors);
   const name = readName(draft.name, errors, clamped);
 
   let root: FilterRoot | undefined;
@@ -165,17 +181,7 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
   const errors: string[] = [];
   const index = createBinderIndex(context.tree);
 
-  const existing = draft.id === undefined ? undefined : context.existing.find((goal) => goal.id === draft.id);
-  const id = draft.id ?? context.newId?.();
-  if (id === undefined) {
-    errors.push('a new goal needs an id, and no id generator was given');
-  } else if (existing === undefined && !GOAL_ID.test(id)) {
-    errors.push(`"${id}" is not a goal id (g_ followed by 10 base32 characters)`);
-  }
-  if (existing === undefined && context.existing.length >= MAX_GOALS) {
-    errors.push(`a project holds at most ${MAX_GOALS} goals`);
-  }
-
+  const { id, existing } = identify(draft.id, context, GOAL_KIND, errors);
   if (!index.isGoalTarget(draft.nodeId)) {
     errors.push(`goal target "${draft.nodeId}" must be the manuscript root or a folder`);
   }
