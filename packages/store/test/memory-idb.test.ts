@@ -1,17 +1,7 @@
 /**
- * The IndexedDB binding's own contract.
- *
- * `memory-idb.ts` is 900+ lines of the one thing in this package that is *not*
- * the product: a test double standing in for a browser API. Its value is exactly
- * inverse to its line count — a binding that quietly agrees with whatever the
- * store happens to do makes the atomicity and concurrency tests prove nothing
- * about a browser. docs/decisions.md put it
- * plainly: "A test binding is only worth its lines if its bugs are findable this
- * way."
- *
- * So the properties below are tested the only way a double can be: by using the
- * real API in a way the real API refuses. Each one is mutation-checked — the
- * mutation that removes the behaviour, the test that catches it.
+ * The IndexedDB binding's own contract. A test double that quietly agrees with whatever the store does makes the atomicity and
+ * concurrency tests prove nothing about a browser, so each property below uses the real API in a way the real API refuses, and each
+ * is mutation-checked.
  */
 
 import { describe, expect, it } from 'vitest';
