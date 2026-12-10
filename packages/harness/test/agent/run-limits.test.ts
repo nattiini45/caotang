@@ -7,34 +7,26 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CoherenceModel, ModelRequest } from '@caotang/coherence';
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  usageFor,
-  type ChatChunk,
-  type Gateway,
-} from '@caotang/gateway';
-import { createMockProvider, isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
+import { createManualClock, usageFor, type ChatChunk, type Gateway } from '@caotang/gateway';
+import { isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
 import { createMcpClient, createMockWire, qualifiedNameOf, WireError, type McpServerConfig, type McpWire, type WireTool } from '@caotang/mcp-client';
 import type { ProjectState } from '@caotang/store';
 
 import {
   createAgentPorts,
-  createAgentSession,
   createBudgetMeter,
-  createContextPort,
   createHarness,
   type AgentEvent,
+  type AgentSession,
   type BudgetMeter,
   type Decision,
   type RunLimits,
   type TurnReport,
 } from '../../src/index.js';
 import { FRIEND, STORM, clock, makeState, snapshotOf, type makeHarness } from '../fixtures.js';
+import { mockGateway } from './gateway.js';
 import { answer, steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -44,15 +36,12 @@ interface ProfileFields {
 }
 
 /** A real gateway with one active mock profile. The profile's output cap is what each call reserves on top of its prompt. */
-async function gatewayFor(scripts: readonly MockScript[], profile: ProfileFields = {}): Promise<Gateway> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  await profiles.create({ name: 'Mock', kind: 'mock', isActive: true, ...profile });
-  return createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [...scripts] }) });
+function gatewayFor(scripts: readonly MockScript[], profile: ProfileFields = {}): Promise<Gateway> {
+  return mockGateway(scripts, undefined, { profile });
 }
 
 interface Fixture {
-  readonly session: ReturnType<typeof createAgentSession>;
+  readonly session: AgentSession;
   readonly state: ProjectState;
   readonly events: AgentEvent[];
   readonly gateway: Gateway;
@@ -81,16 +70,11 @@ async function fixture(scripts: readonly MockScript[], options: FixtureOptions =
     ...(options.coherence === undefined ? {} : { coherence: options.coherence }),
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
   });
-  const events: AgentEvent[] = [];
-  const session = createAgentSession({
+  const { session, events } = await sessionFixture({
     harness,
     gateway,
-    context: createContextPort({ state }),
-    decide: async () => (options.decide === undefined ? { action: 'approve' } : options.decide(time)),
-    emit: (event) => events.push(event),
-    meter,
-    ...(options.price === undefined ? {} : { price: options.price }),
-    sessionId: 'rl',
+    decide: () => (options.decide === undefined ? { action: 'approve' } : options.decide(time)),
+    session: { meter, ...(options.price === undefined ? {} : { price: options.price }), sessionId: 'rl' },
   });
   return { session, state, events, gateway, time, meter };
 }
@@ -418,17 +402,8 @@ describe('a step limit', () => {
 describe('a session with no meter', () => {
   it('reports no spend and no limit, and keeps the model-call bound of a turn read at each turn', async () => {
     const intent = 'Read forever.';
-    const state = makeState();
-    const gateway = await gatewayFor([transcript(intent, [READ])]);
     let bound = 3;
-    const session = createAgentSession({
-      harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now }),
-      gateway,
-      context: createContextPort({ state }),
-      decide: async () => ({ action: 'approve' }),
-      budget: () => ({ maxModelCalls: bound }),
-      sessionId: 'nm',
-    });
+    const { session } = await sessionFixture({ scripts: [transcript(intent, [READ])], session: { budget: () => ({ maxModelCalls: bound }), sessionId: 'nm' } });
     const first: TurnReport = await session.submit(intent);
     expect(first.modelCalls).toBe(3);
     expect(first.spend).toBeUndefined();
