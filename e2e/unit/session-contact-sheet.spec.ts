@@ -1,14 +1,11 @@
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
 import {
-  MemoryIndexedDb,
-  openRuntimeStore,
   type ExportCommandDigest,
   type ProjectState,
 } from '../../packages/store/src/index.js';
 import { standInPageEvents } from './page-events.js';
 
-import { emptyProject, expect, test } from './fixtures.js';
+import { emptyProject, expect, sessionFor, test } from './fixtures.js';
 
 /**
  * The storyboard contact sheet a desktop compile writes (storyboard.md §6): a PDF in the session's export store, with the picture
@@ -37,8 +34,7 @@ function board(): ProjectState {
 
 test('a contact-sheet compile writes a PDF that draws the picture the shot holds', async () => {
   const state = board();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const session = await sessionFor(state);
   await session.assets.writeBytes(`assets/${ASSET}.png`, PNG);
   await session.refreshAssetRecords();
   await session.exportsReady();

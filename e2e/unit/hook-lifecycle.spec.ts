@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { ProjectHook } from '../../packages/bus/src/index.js';
 import { MemoryIndexedDb, openRuntimeStore, ZIP_ENGINE } from '../../packages/store/src/index.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { exportBundle, hookNotice, saveFolder } from '../../apps/desktop/src/app/lifecycle.js';
-import { IDS, project } from './fixtures.js';
+import { IDS, project, sessionOver } from './fixtures.js';
 import { filesIn, memoryFolder } from './memory-folder.js';
 import { standInPageEvents } from './page-events.js';
 
@@ -17,8 +16,7 @@ async function open(hooks: ProjectHook[]) {
   const state = project();
   state.manifest.agent = { hooks };
   const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  return { store, session };
+  return { store, session: await sessionOver(state, store) };
 }
 
 test('a user compile blocks without side effects, a one-compile override keeps both hook notes in the compile log, and the next compile blocks again', async () => {

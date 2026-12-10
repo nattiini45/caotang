@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { MemoryIndexedDb, getBody, getRevision, openRuntimeStore, type ProjectState } from '../../packages/store/src/index.js';
+import { getBody, getRevision } from '../../packages/store/src/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 
-import { IDS, project } from './fixtures.js';
+import { IDS, project, sessionFor } from './fixtures.js';
 import { standInPageEvents } from './page-events.js';
 
 /**
@@ -15,10 +14,6 @@ import { standInPageEvents } from './page-events.js';
 
 standInPageEvents();
 
-async function sessionFor(state: ProjectState): Promise<ProjectSession> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-}
 
 const INLINE = 'The lamp. ![The lamp](../assets/a_LAMP000001.jpg)';
 

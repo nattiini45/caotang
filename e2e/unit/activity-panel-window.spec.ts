@@ -8,23 +8,17 @@
 import { expect, test } from '@playwright/test';
 
 import type { ActivityEntry } from '../../packages/bus/src/index.js';
-import { MemoryIndexedDb, openRuntimeStore } from '../../packages/store/src/index.js';
 
 import { activityMarkdown } from '../../apps/desktop/src/app/activity-model.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { activityWindow, ACTIVITY_PANEL_WINDOW, showOlderWindow } from '../../apps/desktop/src/components/activity-window.js';
 
-import { IDS, project } from './fixtures.js';
+import { IDS, sessionFor } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
 import { standInPageEvents } from './page-events.js';
 
 standInPageEvents();
 
-async function sessionFor(): Promise<ProjectSession> {
-  const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-}
 
 /** One row of the log, as the bus writes it. */
 function aRow(command: string, undoGroupId?: string): ActivityEntry {

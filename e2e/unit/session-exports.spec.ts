@@ -1,18 +1,16 @@
 import {
   EXPORTS_DIR,
-  MemoryIndexedDb,
   addDocument,
   addFolder,
-  openRuntimeStore,
   type ProjectState,
 } from '../../packages/store/src/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 
 import { filesIn, memoryFolder, textOf, type Entry } from './memory-folder.js';
 import { standInPageEvents } from './page-events.js';
 
-import { emptyProject, expect, test } from './fixtures.js';
+import { emptyProject, expect, sessionFor, test } from './fixtures.js';
 
 /**
  * The export path below the browser: a compile dispatched on a real session goes through the bus, the exporter's
@@ -36,10 +34,6 @@ function manuscript(): ProjectState {
   return state;
 }
 
-async function sessionFor(state: ProjectState): Promise<ProjectSession> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-}
 
 /** Dispatch a compile and return the path it reserved, once the exporter has written it. */
 async function compile(session: ProjectSession, format: string): Promise<string> {

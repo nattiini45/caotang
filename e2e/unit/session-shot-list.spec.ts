@@ -1,15 +1,12 @@
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
 import {
   EXPORTS_DIR,
-  MemoryIndexedDb,
-  openRuntimeStore,
   type ExportCommandDigest,
   type ProjectState,
 } from '../../packages/store/src/index.js';
 import { standInPageEvents } from './page-events.js';
 
-import { emptyProject, expect, test } from './fixtures.js';
+import { emptyProject, expect, sessionFor, test } from './fixtures.js';
 
 /**
  * The shot list a desktop compile writes names each shot's image by its file in `assets/`. The exporter reads the images it names
@@ -34,10 +31,6 @@ function board(): ProjectState {
   return state;
 }
 
-async function sessionFor(state: ProjectState): Promise<ProjectSession> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-}
 
 test('a shot-list compile names the image a shot holds by its file in assets/, and writes no note that the file is missing', async () => {
   const session = await sessionFor(board());

@@ -1,17 +1,10 @@
-import { expect, test } from '@playwright/test';
-
 import {
-  MemoryIndexedDb,
   getBody,
   getRevision,
-  openRuntimeStore,
   type CodexEntry,
-  type ProjectState,
 } from '../../packages/store/src/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
-
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, sessionFor, test } from './fixtures.js';
 import { standInPageEvents } from './page-events.js';
 
 /**
@@ -23,10 +16,6 @@ import { standInPageEvents } from './page-events.js';
 
 standInPageEvents();
 
-async function sessionFor(state: ProjectState): Promise<ProjectSession> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-}
 
 /** A codex entry with the fields a detection pass reads. Only the name matters to these tests. */
 function codexEntry(id: string, name: string): CodexEntry {
