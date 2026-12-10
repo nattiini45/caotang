@@ -9,103 +9,42 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  usageFor,
-  type ChatRequest,
-  type FetchLike,
-  type Gateway,
-  type GatewayTraceEvent,
-  type NewProfile,
-  type ProfileView,
-  type TaskRole,
-  type ThinkingLevel,
-} from '@caotang/gateway';
+import { createManualClock, usageFor, type ChatRequest, type Gateway, type NewProfile, type ProfileView, type TaskRole, type ThinkingLevel } from '@caotang/gateway';
 import { addShotNode, addStoryboardFolder } from '@caotang/storyboard';
 import { VIDEO_TEMPLATE_IDS } from '@caotang/video-prompt-pack';
 
-import {
-  createAgentPorts,
-  createAgentSession,
-  createBudgetMeter,
-  createContextPort,
-  createHarness,
-  type BudgetMeter,
-} from '../../src/index.js';
-import { CHAPTER_ONE, OPENED, clock, makeState } from '../fixtures.js';
+import { createBudgetMeter, type AgentSession, type BudgetMeter } from '../../src/index.js';
+import { CHAPTER_ONE, OPENED, makeState } from '../fixtures.js';
+import { endpointGateway, type EndpointGateway } from './gateway.js';
+import { streamed, textReply } from './http.js';
+import { sessionFixture } from './session.js';
 
 const KEY = 'test-key';
 
-function chunk(delta: unknown, finish: string | null, usage?: unknown): string {
-  return `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: finish }], ...(usage === undefined ? {} : { usage }) })}\n\n`;
-}
-
-function sse(text: string, finish: string, usage: unknown): Response {
-  const body = chunk({ role: 'assistant', content: text }, null) + chunk({}, finish, usage) + 'data: [DONE]\n\n';
-  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
-}
-
-/** One streamed chat completion that answers the planner call with plain text. */
-function sseDone(): Response {
-  return sse('Done.', 'stop', { prompt_tokens: 10, completion_tokens: 5 });
-}
-
 /** One streamed chat completion whose JSON reply stops mid-object at the output limit. */
 function sseCut(completionTokens: number): () => Response {
-  return () => sse('{"reply": "cut', 'length', { prompt_tokens: 10, completion_tokens: completionTokens });
+  return () => textReply('{"reply": "cut', { finish: 'length', completionTokens });
 }
 
 /** One streamed chat completion whose reply is one native tool call (wire name, `.` → `__`) with `args` as its raw arguments text. */
 function sseCall(tool: string, args: string, finish: string, completionTokens = 5): () => Response {
-  return () => {
-    const call = { index: 0, id: 'call_1', type: 'function', function: { name: tool.replaceAll('.', '__'), arguments: args } };
-    const body = chunk({ role: 'assistant', tool_calls: [call] }, null) + chunk({}, finish, { prompt_tokens: 10, completion_tokens: completionTokens }) + 'data: [DONE]\n\n';
-    return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
-  };
+  const call = { index: 0, id: 'call_1', type: 'function', function: { name: tool.replaceAll('.', '__'), arguments: args } };
+  return () => streamed({ tool_calls: [call] }, { finish, completionTokens });
 }
 
 /** One streamed chat completion carrying a complete planner reply. */
 function sseJson(text: string): () => Response {
-  return () => sse(text, 'stop', { prompt_tokens: 10, completion_tokens: 5 });
+  return () => textReply(text);
 }
 
-interface Endpoint {
-  readonly gateway: Gateway;
+interface Endpoint extends EndpointGateway {
   readonly profile: ProfileView;
-  readonly requests: ChatRequest[];
-  readonly calls: { readonly url: string; readonly body: Record<string, unknown> }[];
 }
 
 /** A real gateway over an in-memory store and one endpoint profile, with a fetch that records calls and answers from `queue` (then plain replies). */
 async function endpoint(profile: NewProfile, queue: readonly (() => Response)[] = [], listed: readonly Record<string, unknown>[] = []): Promise<Endpoint> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const requests: ChatRequest[] = [];
-  const calls: { url: string; body: Record<string, unknown> }[] = [];
-  const responders = [...queue];
-  const fetchStub: FetchLike = (url, init) => {
-    if (init.method === 'GET') {
-      return Promise.resolve(new Response(JSON.stringify({ data: [...listed] }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    }
-    calls.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
-    const next = responders.shift();
-    return Promise.resolve(next === undefined ? sseDone() : next());
-  };
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock: createManualClock(0),
-    fetch: fetchStub,
-    observe: (event: GatewayTraceEvent) => {
-      if (event.type === 'request') requests.push(event.req);
-    },
-  });
-  const view = await profiles.create(profile);
-  return { gateway, profile: view, requests, calls };
+  const ep = await endpointGateway({ profiles: [profile], replies: [...queue], listing: listed });
+  return { ...ep, profile: ep.views[0] as ProfileView };
 }
 
 /** A real gateway over an in-memory store, one DeepSeek endpoint profile, and a fetch that records and answers. */
@@ -121,42 +60,44 @@ async function deepSeekEndpoint(maxOutputTokens?: number): Promise<Endpoint> {
   });
 }
 
-/** A real gateway over an in-memory store, one Alibaba qwen3.8-flash endpoint (a reasoning_effort row: JSON wire, no tool declarations), whose listing advertises a 65,536 output cap. */
-async function alibabaEndpoint(queue: readonly (() => Response)[] = []): Promise<Endpoint> {
+/** An Alibaba endpoint profile on `model`, whose listing advertises `maxOutput`. */
+function qwenEndpoint(name: string, model: string, maxOutput: number, queue: readonly (() => Response)[]): Promise<Endpoint> {
   return endpoint(
     {
-      name: 'Qwen',
+      name,
       kind: 'endpoint',
       preset: 'alibaba',
       fields: { workspaceId: 'ws', region: 'ap-southeast-1' },
       baseUrl: 'https://ws.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1',
       apiKey: KEY,
-      defaultModel: 'qwen3.8-flash',
+      defaultModel: model,
     },
     queue,
-    [{ id: 'qwen3.8-flash', max_output_tokens: 65_536 }],
+    [{ id: model, max_output_tokens: maxOutput }],
   );
 }
 
+/** A real gateway over an in-memory store, one Alibaba qwen3.8-flash endpoint (a reasoning_effort row: JSON wire, no tool declarations), whose listing advertises a 65,536 output cap. */
+async function alibabaEndpoint(queue: readonly (() => Response)[] = []): Promise<Endpoint> {
+  return qwenEndpoint('Qwen', 'qwen3.8-flash', 65_536, queue);
+}
+
 interface Session {
-  readonly session: ReturnType<typeof createAgentSession>;
+  readonly session: AgentSession;
   readonly meter: BudgetMeter;
 }
 
 async function sessionFor(gateway: Gateway, profile: ProfileView, options: { maxTokens?: number; thinking?: ThinkingLevel } = {}): Promise<Session> {
-  const state = makeState();
   const meter = createBudgetMeter(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }, { clock: createManualClock(1_000_000) });
-  const session = createAgentSession({
-    harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now }),
+  const { session } = await sessionFixture({
     gateway,
-    context: createContextPort({ state }),
-    decide: async () => ({ action: 'approve' }),
-    emit: () => undefined,
-    meter,
-    profileId: profile.id,
-    model: profile.defaultModel,
-    ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
-    sessionId: 'gb',
+    session: {
+      meter,
+      profileId: profile.id,
+      model: profile.defaultModel,
+      ...(options.thinking === undefined ? {} : { thinking: options.thinking }),
+      sessionId: 'gb',
+    },
   });
   return { session, meter };
 }
@@ -258,20 +199,12 @@ const SHOT = 'n_SHOTONE001';
 const VENDOR = VIDEO_TEMPLATE_IDS[0] as string;
 
 /** A session pinned to `profileId` under the chat role, over a project with one storyboard shot for `prompt.draft` to draft. */
-function boardSession(gateway: Gateway, profileId: string): Parameters<typeof createAgentSession>[0] {
+async function boardSession(gateway: Gateway, profileId: string, meter?: BudgetMeter): Promise<AgentSession> {
   const state = makeState();
   addStoryboardFolder(state, { parentId: CHAPTER_ONE, title: 'Lamp Shots', now: OPENED, id: BOARD });
   addShotNode(state, { parentId: BOARD, title: 'The lamp fails', stored: { action: 'The lamp fails.' }, now: OPENED, id: SHOT });
-  return {
-    harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now }),
-    gateway,
-    context: createContextPort({ state }),
-    decide: async () => ({ action: 'approve' }),
-    emit: () => undefined,
-    profileId,
-    role: 'chat',
-    sessionId: 'gb-board',
-  };
+  const { session } = await sessionFixture({ state, gateway, session: { profileId, role: 'chat', sessionId: 'gb-board', ...(meter === undefined ? {} : { meter }) } });
+  return session;
 }
 
 /**
@@ -280,49 +213,28 @@ function boardSession(gateway: Gateway, profileId: string): Parameters<typeof cr
  * names for the roles it lists. Both share the recording fetch, which answers from `queue` and then plain replies.
  */
 async function routedEndpoints(routes: readonly TaskRole[], queue: readonly (() => Response)[] = []) {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const requests: ChatRequest[] = [];
-  const calls: { url: string; body: Record<string, unknown> }[] = [];
-  const responders = [...queue];
-  const ids: { deepseek?: string } = {};
-  const fetchStub: FetchLike = (url, init) => {
-    calls.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
-    const next = responders.shift();
-    return Promise.resolve(next === undefined ? sseDone() : next());
-  };
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock: createManualClock(0),
-    fetch: fetchStub,
-    roles: {
-      resolve: (role) => (routes.includes(role) && ids.deepseek !== undefined ? { profileId: ids.deepseek } : undefined),
-      allowed: (role) => (routes.includes(role) && ids.deepseek !== undefined ? [ids.deepseek] : []),
-    },
-    observe: (event: GatewayTraceEvent) => {
-      if (event.type === 'request') requests.push(event.req);
+  const ep = await endpointGateway({
+    profiles: [
+      { name: 'Generic', kind: 'endpoint', preset: 'generic', baseUrl: 'https://llm.example/v1', apiKey: KEY, defaultModel: 'house-model' },
+      { name: 'DeepSeek', kind: 'endpoint', preset: 'deepseek', baseUrl: 'https://api.deepseek.com', apiKey: KEY, defaultModel: 'deepseek-v4-pro' },
+    ],
+    replies: [...queue],
+    roles: (views) => {
+      const deepseek = views[1] as ProfileView;
+      return {
+        resolve: (role) => (routes.includes(role) ? { profileId: deepseek.id } : undefined),
+        allowed: (role) => (routes.includes(role) ? [deepseek.id] : []),
+      };
     },
   });
-  const generic = await profiles.create({ name: 'Generic', kind: 'endpoint', preset: 'generic', baseUrl: 'https://llm.example/v1', apiKey: KEY, defaultModel: 'house-model' });
-  const deepseek = await profiles.create({ name: 'DeepSeek', kind: 'endpoint', preset: 'deepseek', baseUrl: 'https://api.deepseek.com', apiKey: KEY, defaultModel: 'deepseek-v4-pro' });
-  ids.deepseek = deepseek.id;
-  return { gateway, generic, deepseek, requests, calls };
+  const [generic, deepseek] = ep.views as readonly [ProfileView, ProfileView];
+  return { ...ep, generic, deepseek };
 }
 
 describe('a role-routed call is reserved on the route it is sent through (agent-harness §7.1, provider-gateway §6)', () => {
   it('a planner call the session role routes is reserved at the role profile’s transmitted cap, not the active profile’s', async () => {
     const ep = await routedEndpoints(['chat']);
-    const state = makeState();
-    const open = createAgentSession({
-      harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now }),
-      gateway: ep.gateway,
-      context: createContextPort({ state }),
-      decide: async () => ({ action: 'approve' }),
-      emit: () => undefined,
-      role: 'chat',
-      sessionId: 'gb-role-open',
-    });
+    const { session: open, state } = await sessionFixture({ gateway: ep.gateway, session: { role: 'chat', sessionId: 'gb-role-open' } });
     await open.submit('Say hello.');
     // No pin: the chat role sent the call to DeepSeek, at the lifted 16,384 — not the generic profile's 4,096.
     expect(ep.calls[0]?.url).toBe('https://api.deepseek.com/chat/completions');
@@ -331,16 +243,7 @@ describe('a role-routed call is reserved on the route it is sent through (agent-
     const sent = ep.calls.length;
 
     const meter = createBudgetMeter({ maxTokens: prompt + 5_000 }, { clock: createManualClock(1_000_000) });
-    const limited = createAgentSession({
-      harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now }),
-      gateway: ep.gateway,
-      context: createContextPort({ state }),
-      decide: async () => ({ action: 'approve' }),
-      emit: () => undefined,
-      meter,
-      role: 'chat',
-      sessionId: 'gb-role-limited',
-    });
+    const { session: limited } = await sessionFixture({ state, gateway: ep.gateway, session: { meter, role: 'chat', sessionId: 'gb-role-limited' } });
     const report = await limited.submit('Say hello.');
 
     // Reserved against the active generic profile, prompt + 4,096 would have fit and the call gone out at 16,384.
@@ -358,7 +261,7 @@ describe('a role-routed call is reserved on the route it is sent through (agent-
     const open = await routedEndpoints(['drafting'], [plan, sseJson(draft)]);
     await open.gateway.profiles.update(open.generic.id, { pricePer1k: { prompt: 1, completion: 2 } });
     await open.gateway.profiles.update(open.deepseek.id, { pricePer1k: { prompt: 3, completion: 4 } });
-    const unbounded = createAgentSession(boardSession(open.gateway, open.generic.id));
+    const unbounded = await boardSession(open.gateway, open.generic.id);
     const report = await unbounded.submit('Draft the prompt for the lamp shot.', { preload: ['prompt.draft'] });
     expect(report.status).toBe('applied');
     expect(report.usage?.map((row) => [row.profileId, row.role, row.costUsd])).toEqual([
@@ -381,7 +284,7 @@ describe('a role-routed call is reserved on the route it is sent through (agent-
     expect(limit).toBeGreaterThanOrEqual(plannerPrompt + 4_096);
     const ep = await routedEndpoints(['drafting'], [plan, sseJson(draft)]);
     const meter = createBudgetMeter({ maxTokens: limit }, { clock: createManualClock(1_000_000) });
-    await createAgentSession({ ...boardSession(ep.gateway, ep.generic.id), meter }).submit('Draft the prompt for the lamp shot.', { preload: ['prompt.draft'] });
+    await (await boardSession(ep.gateway, ep.generic.id, meter)).submit('Draft the prompt for the lamp shot.', { preload: ['prompt.draft'] });
 
     // The drafting call was refused before it was sent, at the drafting route's transmitted cap: the planner is told so.
     expect(ep.calls.map((call) => call.url)).not.toContain('https://api.deepseek.com/chat/completions');
@@ -392,20 +295,8 @@ describe('a role-routed call is reserved on the route it is sent through (agent-
 });
 
 /** The F7 shape: a budget route (qwen3.7-flash, enable_thinking + budget) at a set level, whose listing advertises 65,536. */
-async function budgetRouteEndpoint(queue: readonly (() => Response)[]): Promise<Endpoint> {
-  return endpoint(
-    {
-      name: 'Qwen budget',
-      kind: 'endpoint',
-      preset: 'alibaba',
-      fields: { workspaceId: 'ws', region: 'ap-southeast-1' },
-      baseUrl: 'https://ws.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1',
-      apiKey: KEY,
-      defaultModel: 'qwen3.7-flash',
-    },
-    queue,
-    [{ id: 'qwen3.7-flash', max_output_tokens: 65_536 }],
-  );
+function budgetRouteEndpoint(queue: readonly (() => Response)[], maxOutput = 65_536): Promise<Endpoint> {
+  return qwenEndpoint('Qwen budget', 'qwen3.7-flash', maxOutput, queue);
 }
 
 describe('a cut reply’s retry on a budget route (agent-harness §2, "A planner reply the provider cut")', () => {
@@ -423,19 +314,7 @@ describe('a cut reply’s retry on a budget route (agent-harness §2, "A planner
   });
 
   it('holds the retry to the advertised cap on the wire, budget included', async () => {
-    const ep = await endpoint(
-      {
-        name: 'Qwen budget',
-        kind: 'endpoint',
-        preset: 'alibaba',
-        fields: { workspaceId: 'ws', region: 'ap-southeast-1' },
-        baseUrl: 'https://ws.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1',
-        apiKey: KEY,
-        defaultModel: 'qwen3.7-flash',
-      },
-      [sseCall('doc.read', '{"doc": "The Fri', 'length', 30_000)],
-      [{ id: 'qwen3.7-flash', max_output_tokens: 24_000 }],
-    );
+    const ep = await budgetRouteEndpoint([sseCall('doc.read', '{"doc": "The Fri', 'length', 30_000)], 24_000);
     await ep.gateway.listModels(ep.profile.id);
     const { session } = await sessionFor(ep.gateway, ep.profile, { thinking: 'high' });
     await session.submit('Say hello.');

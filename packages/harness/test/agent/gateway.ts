@@ -83,6 +83,8 @@ export interface EndpointGatewayOptions {
   readonly observe?: GatewayOptions['observe'];
   /** The provider a mock profile among `profiles` answers from. */
   readonly mock?: GatewayOptions['mock'];
+  /** The models a GET lists. Unset: the stub answers every request as a chat request. */
+  readonly listing?: readonly Record<string, unknown>[];
   /** Told the index of each request as it is sent, before it is answered. */
   readonly onCall?: (index: number) => void;
 }
@@ -92,6 +94,8 @@ export interface EndpointGateway {
   readonly views: readonly ProfileView[];
   /** Every chat request that reached a profile, in order. */
   readonly calls: SentRequest[];
+  /** Every request the gateway traced, in order, as the gateway saw it. */
+  readonly requests: ChatRequest[];
   readonly fetch: ReturnType<typeof vi.fn<FetchLike>>;
 }
 
@@ -100,8 +104,13 @@ export async function endpointGateway(options: EndpointGatewayOptions): Promise<
   const keys = createKeyStore(createMemoryVaultPort());
   const profiles = createProfileStore({ keys });
   const calls: SentRequest[] = [];
+  const requests: ChatRequest[] = [];
   const replies = options.replies ?? [];
+  const { listing } = options;
   const fetch = vi.fn<FetchLike>(async (url, init) => {
+    if (listing !== undefined && init.method === 'GET') {
+      return new Response(JSON.stringify({ data: [...listing] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     calls.push({ url: String(url), host: new URL(String(url)).host, body: JSON.parse(String(init.body)) as Record<string, unknown> });
     options.onCall?.(calls.length - 1);
     return (replies.shift() ?? options.otherwise ?? (() => textReply('Done.')))();
@@ -116,10 +125,13 @@ export async function endpointGateway(options: EndpointGatewayOptions): Promise<
     fetch,
     ...(options.retry === undefined ? {} : { retry: options.retry }),
     ...(roles === undefined ? {} : { roles }),
-    ...(options.observe === undefined ? {} : { observe: options.observe }),
+    observe: (event) => {
+      if (event.type === 'request') requests.push(event.req);
+      options.observe?.(event);
+    },
     ...(options.mock === undefined ? {} : { mock: options.mock }),
   });
-  return { gateway, views, calls, fetch };
+  return { gateway, views, calls, requests, fetch };
 }
 
 /** A generic endpoint profile on a host of its own, its model named after it. */

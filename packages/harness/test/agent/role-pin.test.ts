@@ -6,20 +6,16 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ChatRequest, Gateway, GatewayTraceEvent } from '@caotang/gateway';
+import type { ChatRequest, Gateway } from '@caotang/gateway';
 
 import { endpointGateway } from './gateway.js';
 import { sessionFixture } from './session.js';
 
 /** A gateway whose role route is `primary`, over one endpoint profile, recording every request the agent loop sent. */
 async function routed(): Promise<{ gateway: Gateway; profileId: string; requests: ChatRequest[] }> {
-  const requests: ChatRequest[] = [];
-  const { gateway, views } = await endpointGateway({
+  const { gateway, views, requests } = await endpointGateway({
     profiles: [{ name: 'Primary', kind: 'endpoint', baseUrl: 'https://a.example/v1', apiKey: 'test-key', defaultModel: 'model-x', isActive: true }],
     roles: ([profile]) => ({ resolve: (role) => (role === 'chat' ? { profileId: profile?.id ?? '', model: 'model-x' } : undefined), allowed: () => [profile?.id ?? ''] }),
-    observe: (event: GatewayTraceEvent) => {
-      if (event.type === 'request') requests.push(event.req);
-    },
   });
   return { gateway, profileId: views[0]?.id ?? '', requests };
 }
