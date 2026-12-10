@@ -548,12 +548,12 @@ msgid "“{value}” is already here."
 msgstr "„{value}“ ist hier bereits vorhanden."
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "“{value}” is not a label of this project:"
 msgstr "„{value}“ ist keine Beschriftung dieses Projekts:"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "“{value}” is not a status of this project:"
 msgstr "„{value}“ ist kein Status dieses Projekts:"
 
@@ -605,7 +605,7 @@ msgid "(once)"
 msgstr "(einmal)"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "(page break)"
 msgstr "(Seitenumbruch)"
 
@@ -3186,8 +3186,8 @@ msgstr "{withNotes, plural, one {Notizen eines Eintrags als Recherche-Notizen be
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/model.ts
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "{words, plural, one {# word} other {# words}}"
 msgstr "{words, plural, one {# Wort} other {# Wörter}}"
 
@@ -3261,12 +3261,12 @@ msgid "+ Add status…"
 msgstr "+ Status hinzufügen…"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "+ chapter here"
 msgstr "+ Kapitel hier"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "+ split here"
 msgstr "+ hier teilen"
 
@@ -3766,12 +3766,12 @@ msgid "a new file “{unit}”"
 msgstr "eine neue Datei „{unit}“"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "A new project in a folder…"
 msgstr "Ein neues Projekt in einem Ordner…"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "A new project in this browser"
 msgstr "Ein neues Projekt in diesem Browser"
 
@@ -4363,7 +4363,7 @@ msgid "Add it to the line before"
 msgstr "Der Zeile davor hinzurechnen"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Add it to the vocabulary"
 msgstr "Zum Vokabular hinzufügen"
 
@@ -5025,7 +5025,7 @@ msgid "Arrow keys"
 msgstr "Pfeiltasten"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Arrows move, F2 renames, Space leaves out, Alt+arrows reorder, Ctrl+M merges with the next."
 msgstr "Pfeile verschieben, F2 benennt um, Leertaste lässt weg, Alt+Pfeile ordnen um, Strg+M verschmilzt mit dem nächsten."
 
@@ -5255,7 +5255,7 @@ msgstr "Audio: Geräuscheffekte"
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Authority"
 msgstr "Autorität"
 
@@ -5321,7 +5321,7 @@ msgstr "Zurück"
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "back matter"
 msgstr "Anhang"
@@ -5503,7 +5503,7 @@ msgid "Binder"
 msgstr "Binder"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Binder (proposed)"
 msgstr "Binder (vorgeschlagen)"
 
@@ -6122,8 +6122,7 @@ msgid "harness.progress.picturesAttach.active"
 msgstr "Die Bildplatzierungen werden geändert"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "chapter"
 msgstr "Kapitel"
 
@@ -6169,8 +6168,8 @@ msgstr "Figur"
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/element-menu.ts
 msgid "Character"
@@ -7008,7 +7007,7 @@ msgid "Consistency of shot {number}"
 msgstr "Konsistenz der Einstellung {number}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "container"
 msgstr "Container"
 
@@ -7369,7 +7368,7 @@ msgid "day"
 msgstr "Tag"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Day"
 msgstr "Tag"
 
@@ -9436,7 +9435,7 @@ msgid "From the recording, so no model call and no cost."
 msgstr "Aus der Aufzeichnung, also kein Modellaufruf und keine Kosten."
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "front matter"
 msgstr "Vorspann"
 
@@ -9701,13 +9700,13 @@ msgstr "Inaktiv"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Ignore"
 msgstr "Ignorieren"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Ignore it"
 msgstr "Ignorieren"
 
@@ -9862,7 +9861,7 @@ msgid "Import {file}"
 msgstr "{file} importieren"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Import {title}"
 msgstr "{title} importieren"
 
@@ -10470,7 +10469,7 @@ msgid "Interface"
 msgstr "Oberfläche"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Into"
 msgstr "Nach"
 
@@ -10950,8 +10949,8 @@ msgstr "Stichwort-Kriterien"
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Keywords"
 msgstr "Stichwörter"
 
@@ -11038,12 +11037,12 @@ msgstr "Kennt vor dem Lernen"
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Inspector.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Label"
 msgstr "Label"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Label “{value}”"
 msgstr "Beschriftung „{value}“"
 
@@ -11058,7 +11057,7 @@ msgid "Label of {title}: {label}. Change label"
 msgstr "Label von {title}: {label}. Label ändern"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Label values the project does not have"
 msgstr "Beschriftungswerte, die das Projekt nicht hat"
 
@@ -11459,7 +11458,7 @@ msgstr "Ort"
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Location"
 msgstr "Ort"
@@ -11527,7 +11526,7 @@ msgstr "Wissen"
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Lore"
 msgstr "Weltwissen"
@@ -11788,12 +11787,12 @@ msgid "Mentioned in this document"
 msgstr "In diesem Dokument erwähnt"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Merge"
 msgstr "Verschmelzen"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Merge {title} with the next"
 msgstr "{title} mit dem nächsten verschmelzen"
 
@@ -13140,8 +13139,8 @@ msgstr "Notiz: <0/>"
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/highland-source.ts
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/inklewriter-source.ts
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Notes"
 msgstr "Notizen"
 
@@ -13338,7 +13337,7 @@ msgstr "Gegenstand"
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Object"
 msgstr "Gegenstand"
@@ -13772,7 +13771,7 @@ msgstr "Sonstiges"
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Other"
 msgstr "Sonstiges"
@@ -13949,8 +13948,7 @@ msgid "Parenthetical"
 msgstr "Parenthese"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "part"
 msgstr "Teil"
 
@@ -14371,7 +14369,7 @@ msgstr "Beiträge"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "POV"
 msgstr "Perspektive"
@@ -14551,7 +14549,7 @@ msgstr "Projektmakro"
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/components/Home.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Project name"
 msgstr "Projektname"
 
@@ -15516,7 +15514,7 @@ msgid "Remove this prompt"
 msgstr "Diesen Prompt entfernen"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Remove this split ({reason})"
 msgstr "Diese Teilung entfernen ({reason})"
 
@@ -15613,7 +15611,7 @@ msgstr "{name} umbenennen"
 #. Interpolated values: scope, title
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/Corkboard.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Rename {title}"
 msgstr "{title} umbenennen"
 
@@ -16103,7 +16101,7 @@ msgid "RTFD package folder"
 msgstr "RTFD-Paketordner"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Rules"
 msgstr "Regeln"
 
@@ -16697,8 +16695,7 @@ msgid "Scapple: {file}"
 msgstr "Scapple: {file}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "scene"
 msgstr "Szene"
 
@@ -17677,7 +17674,7 @@ msgstr "Soundeffekt"
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
@@ -17782,7 +17779,7 @@ msgid "Splash"
 msgstr "Splash"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Split: {kind}, because {reason}"
 msgstr "Teilung: {kind}, weil {reason}"
 
@@ -17877,13 +17874,13 @@ msgstr "Startet diesen Hintergrundplan und sendet den freigegebenen Text an sein
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Status"
 msgstr "Status"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Status “{value}”"
 msgstr "Status „{value}“"
 
@@ -17914,7 +17911,7 @@ msgid "Status or label saved"
 msgstr "Status oder Label gespeichert"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Status values the project does not have"
 msgstr "Statuswerte, die das Projekt nicht hat"
 
@@ -18193,7 +18190,7 @@ msgstr "Nebenhandlung"
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Subplot"
 msgstr "Nebenhandlung"
@@ -18244,7 +18241,7 @@ msgstr "Zusammenfassung"
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/SynopsisField.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Synopsis"
 msgstr "Synopsis"
 
@@ -18436,21 +18433,21 @@ msgstr "Temperatur muss eine Zahl von 0 bis 2 sein."
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Term"
 msgstr "Begriff"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The Replay dialog's sentences. Interpolated values: count and index are numbers, detail is the engine's own account of where a replay stopped, params are the tool parameters that moved.
 #: apps/desktop/src/app/replay-model.ts
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "text"
 msgstr "Text"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/CodexDetails.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/media/ComicPageView.tsx
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Text"
@@ -18472,7 +18469,7 @@ msgid "Text of {name}"
 msgstr "Text von {name}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Text of the file"
 msgstr "Text der Datei"
 
@@ -21568,7 +21565,7 @@ msgid "This plan needs {calls} {calls, plural, one {model call} other {model cal
 msgstr "Dieser Plan braucht {calls} {calls, plural, one {Modell-Aufruf} other {Modell-Aufrufe}}"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "This project"
 msgstr "Dieses Projekt"
 
@@ -21619,17 +21616,17 @@ msgid "This project is open in another tab. Switch to that tab, or close it, the
 msgstr "Dieses Projekt ist in einem anderen Tab geöffnet. Wechseln Sie zu diesem Tab oder schließen Sie ihn und öffnen Sie das Projekt dann erneut."
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "This project, Manuscript (new folders at the end)"
 msgstr "Dieses Projekt, Manuskript (neue Ordner am Ende)"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "This project, Research"
 msgstr "Dieses Projekt, Recherche"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "This project, under “{title}”"
 msgstr "Dieses Projekt, unter „{title}“"
 
@@ -22547,7 +22544,7 @@ msgstr "Ohne Titel"
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/app/lifecycle.ts
 #: apps/desktop/src/components/Home.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Untitled project"
 msgstr "Projekt ohne Titel"
 
@@ -22672,7 +22669,7 @@ msgid "Usage was not recorded for this request."
 msgstr "Für diese Anfrage wurde kein Verbrauch aufgezeichnet."
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Use “{name}”"
 msgstr "„{name}“ verwenden"
 

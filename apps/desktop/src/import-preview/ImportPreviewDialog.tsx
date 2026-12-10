@@ -11,7 +11,7 @@
  */
 
 /* lingui-set comment="Interpolated values: file is the imported file name; reason is the import failure message" */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { plural, t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
@@ -20,12 +20,11 @@ import { isolate } from '@caotang/i18n';
 import { createEmptyManifest, type RuntimeStore } from '@caotang/store';
 import type { ProjectSession } from '../app/session.js';
 import { createFolderProject, createProject, type Opened } from '../app/lifecycle.js';
-import { folderAccessSupported, pickDirectory } from '../app/fs-access.js';
+import { pickDirectory } from '../app/fs-access.js';
 import { nativeFoldersAvailable, pickNativeFolder } from '../app/native-folders.js';
-import { chordKey, keyFacts } from '../app/keymap.js';
 import { formatCount } from '../i18n/locale.js';
 import { explain } from '../components/actions.js';
-import { InlineText, useReport, useSession } from '../components/shared.js';
+import { useReport, useSession } from '../components/shared.js';
 import { Modal, useModalDialog } from '../components/modal.js';
 import {
   FIELD_TARGETS,
@@ -37,17 +36,14 @@ import {
   collisions,
   defaultCodexAnswer,
   editCount,
-  estimateHeight,
   findNode,
   headerLine,
   importedSentence,
   initialSettings,
-  isExcluded,
   mergeWithNext,
   move,
   networkLabel,
   nodeAtBlock,
-  offsetsOf,
   removeSplit,
   rename,
   codexScanExtra,
@@ -55,69 +51,20 @@ import {
   sceneMappingLosses,
   toggleExcluded,
   unknownValues,
-  visibleRange,
   visibleRows,
   type CodexAnswer,
   type FieldTarget,
-  type PreviewBlock,
   type PreviewCodexRow,
   type PreviewEdits,
   type PreviewHelpers,
-  type PreviewMarker,
-  type PreviewNode,
   type PreviewPlan,
   type PreviewSettings,
   type ValueAnswer,
 } from './model.js';
-import { closeImportPreview, currentImportPreview, type ImportPreviewRequest, type OpenImportPreview } from './requests.js';
+import { closeImportPreview, currentImportPreview, type OpenImportPreview } from './requests.js';
 import { stepImportPreview, type ImportPreviewEvent, type ImportPreviewPhase } from './phase.js';
+import { BinderPane, CODEX_TYPE_WORDS, FIELD_WORDS, RuleChips, TextPane, ValueAnswers, createsProject, importProjectName, valuesFor } from './preview-panes.js';
 import './import-preview.css';
-
-/** A field destination in the writer's interface language; the value stays the target id. */
-function fieldWord(target: FieldTarget): string {
-  switch (target) {
-    case 'synopsis': return t`Synopsis`;
-    case 'keywords': return t`Keywords`;
-    case 'status': return t`Status`;
-    case 'label': return t`Label`;
-    case 'notes': return t`Notes`;
-    case 'pov': return t`POV`;
-    case 'day': return t`Day`;
-    case 'ignore': return t`Ignore`;
-  }
-}
-
-const CODEX_TYPES = ['character', 'location', 'object', 'lore', 'subplot', 'other', 'source', 'term', 'authority'] as const;
-
-/** A codex type in the writer's interface language; the value stays the type's id. */
-function codexTypeName(type: (typeof CODEX_TYPES)[number]): string {
-  switch (type) {
-    case 'character': return t`Character`;
-    case 'location': return t`Location`;
-    case 'object': return t`Object`;
-    case 'lore': return t`Lore`;
-    case 'subplot': return t`Subplot`;
-    case 'other': return t`Other`;
-    case 'source': return t`Source`;
-    case 'term': return t`Term`;
-    case 'authority': return t`Authority`;
-  }
-}
-
-
-const PROJECT_NAME_MAX = 120;
-
-function importProjectName(source: ImportPreviewRequest['source']): string {
-  const cap = (name: string): string => [...name.trim()].slice(0, PROJECT_NAME_MAX).join('');
-  const named = cap(source.metadata?.().title ?? '');
-  if (named !== '') return named;
-  const base = cap(source.fileName.replace(/\.[^.]+$/, ''));
-  return base === '' ? t`Untitled project` : base;
-}
-
-function createsProject(destination: string): boolean {
-  return destination === 'new-browser' || destination === 'new-folder';
-}
 
 export default function ImportPreviewDialog({ session, store, onOpenProject, request, helpers }: { session: ProjectSession; store: RuntimeStore; onOpenProject: (opened: Opened) => void; request: OpenImportPreview; helpers: PreviewHelpers }): ReactNode {
   useLingui();
@@ -559,7 +506,7 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
                           >
                             {FIELD_TARGETS.map((target) => (
                               <option key={target} value={target}>
-                                {fieldWord(target)}
+                                {FIELD_WORDS[target]()}
                               </option>
                             ))}
                           </select>
@@ -592,9 +539,9 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
                               const value = event.currentTarget.value;
                               setCodexTypes((current) => ({ ...current, [row.id]: value }));
                             }}>
-                              {CODEX_TYPES.map((type) => (
+                              {Object.entries(CODEX_TYPE_WORDS).map(([type, word]) => (
                                 <option key={type} value={type}>
-                                  {codexTypeName(type)}
+                                  {word()}
                                 </option>
                               ))}
                             </select>
@@ -762,414 +709,5 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         </div>
       </div>
     </Modal>
-  );
-}
-
-/** Every value the documents give a field mapped to `target`. */
-function valuesFor(tree: readonly PreviewNode[], mapping: Readonly<Record<string, FieldTarget>>, target: FieldTarget): string[] {
-  const keys = Object.entries(mapping)
-    .filter(([, value]) => value === target)
-    .map(([key]) => key);
-  const out: string[] = [];
-  const walk = (nodes: readonly PreviewNode[]): void => {
-    for (const node of nodes) {
-      for (const key of keys) {
-        const raw = node.fields?.[key];
-        if (typeof raw === 'string') out.push(raw);
-        else if (raw !== undefined && raw[0] !== undefined) out.push(raw[0]);
-      }
-      walk(node.children ?? []);
-    }
-  };
-  walk(tree);
-  return out;
-}
-
-function RuleChips({
-  source,
-  settings,
-  onChange,
-  destination,
-  folders,
-  onDestination,
-  projectName,
-  onProjectName,
-  customCommit,
-  fixed,
-}: {
-  source: ImportPreviewRequest['source'];
-  settings: PreviewSettings;
-  onChange: (id: string, value: string) => void;
-  destination: string;
-  folders: readonly { readonly id: string; readonly title: string }[];
-  onDestination: (id: string) => void;
-  projectName: string;
-  onProjectName: (name: string) => void;
-  customCommit: boolean;
-  fixed?: 'research';
-}): ReactNode {
-  useLingui();
-  const chips = source.chips();
-  return (
-    <div className="import-preview-chips" role="group" aria-label={t`Rules`}>
-      {chips.map((chip) => (
-        <label key={chip.id}>
-          <span>{chip.label}</span>
-          <select value={settings.chips[chip.id] ?? chip.value} onChange={(event) => onChange(chip.id, event.currentTarget.value)}>
-            {chip.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
-      {(
-        <>
-          <label>
-            <span><Trans>Into</Trans></span>
-            <select value={fixed === 'research' && destination === 'manuscript' ? 'research' : destination} onChange={(event) => onDestination(event.currentTarget.value === 'research' ? 'manuscript' : event.currentTarget.value)}>
-              {customCommit ? <option value="manuscript"><Trans>This project</Trans></option> : fixed === 'research' ? <option value="research"><Trans>This project, Research</Trans></option> : <option value="manuscript"><Trans>This project, Manuscript (new folders at the end)</Trans></option>}
-              {customCommit || fixed === 'research' ? null : folders.map((folder) => (
-                <option key={folder.id} value={folder.id}>
-                  <Trans>This project, under “{{ title: folder.title }}”</Trans>
-                </option>
-              ))}
-              <option value="new-browser"><Trans>A new project in this browser</Trans></option>
-              {nativeFoldersAvailable() || folderAccessSupported() ? <option value="new-folder"><Trans>A new project in a folder…</Trans></option> : null}
-            </select>
-          </label>
-          {createsProject(destination) ? (
-            <label>
-              <span><Trans>Project name</Trans></span>
-              <input value={projectName} maxLength={PROJECT_NAME_MAX} placeholder={importProjectName(source)} onChange={(event) => onProjectName(event.currentTarget.value)} />
-            </label>
-          ) : null}
-        </>
-      )}
-    </div>
-  );
-}
-
-function ValueAnswers({
-  kind,
-  values,
-  terms,
-  answers,
-  onAnswer,
-}: {
-  kind: 'status' | 'label';
-  values: readonly string[];
-  terms: readonly { readonly id: string; readonly name: string }[];
-  answers: Readonly<Record<string, ValueAnswer>>;
-  onAnswer: (value: string, answer: ValueAnswer) => void;
-}): ReactNode {
-  useLingui();
-  if (values.length === 0) return null;
-  return (
-    <ul className="import-preview-values" aria-label={kind === 'status' ? t`Status values the project does not have` : t`Label values the project does not have`}>
-      {values.map((value) => {
-        const answer = answers[value] ?? { action: 'ignore' };
-        const current = answer.action === 'map' ? `map:${answer.termId}` : answer.action;
-        return (
-          <li key={value}>
-            {kind === 'status' ? <Trans>“{value}” is not a status of this project:</Trans> : <Trans>“{value}” is not a label of this project:</Trans>}{' '}
-            <select
-              aria-label={kind === 'status' ? t`Status “${value}”` : t`Label “${value}”`}
-              value={current}
-              onChange={(event) => {
-                const picked = event.currentTarget.value;
-                onAnswer(value, picked === 'add' ? { action: 'add' } : picked === 'ignore' ? { action: 'ignore' } : { action: 'map', termId: picked.slice(4) });
-              }}
-            >
-              <option value="add"><Trans>Add it to the vocabulary</Trans></option>
-              {terms.map((term) => (
-                <option key={term.id} value={`map:${term.id}`}>
-                  <Trans>Use “{{ name: term.name }}”</Trans>
-                </option>
-              ))}
-              <option value="ignore"><Trans>Ignore it</Trans></option>
-            </select>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function roleWord(role: PreviewNode['role']): string {
-  switch (role) {
-    case 'part':
-      return t`part`;
-    case 'chapter':
-      return t`chapter`;
-    case 'scene':
-      return t`scene`;
-    case 'text':
-      return t`text`;
-    case 'front':
-      return t`front matter`;
-    case 'back':
-      return t`back matter`;
-    case 'container':
-      return t`container`;
-  }
-}
-
-function BinderPane({
-  readOnly,
-  rows,
-  tree,
-  edits,
-  selected,
-  renaming,
-  onSelect,
-  onToggleCollapsed,
-  onRename,
-  onRenamed,
-  onExclude,
-  onMerge,
-  onMove,
-}: {
-  readOnly: boolean;
-  rows: ReturnType<typeof visibleRows>;
-  tree: readonly PreviewNode[];
-  edits: PreviewEdits;
-  selected: string | null;
-  renaming: string | null;
-  onSelect: (id: string) => void;
-  onToggleCollapsed: (id: string) => void;
-  onRename: (id: string) => void;
-  onRenamed: (id: string, title: string) => void;
-  onExclude: (id: string) => void;
-  onMerge: (id: string) => void;
-  onMove: (id: string, by: -1 | 1) => void;
-}): ReactNode {
-  useLingui();
-  const focusId = selected ?? rows[0]?.node.id ?? null;
-  const items = useRef(new Map<string, HTMLLIElement>());
-
-  const focusRow = (id: string): void => {
-    onSelect(id);
-    items.current.get(id)?.focus();
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLUListElement>): void => {
-    if (renaming !== null || event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
-    // A key an input method is composing with is the input method's (i18n §7.3).
-    if (event.nativeEvent.isComposing) return;
-    const facts = keyFacts(event);
-    const at = rows.findIndex((row) => row.node.id === focusId);
-    const row = rows[at];
-    if (row === undefined) return;
-    const key = chordKey(facts.key, facts.code);
-    let handled = true;
-    if (readOnly && (facts.alt || key === 'F2' || key === ' ' || key === 'm')) handled = false;
-    else if (facts.alt && key === 'ArrowUp') onMove(row.node.id, -1);
-    else if (facts.alt && key === 'ArrowDown') onMove(row.node.id, 1);
-    else if (key === 'ArrowDown') focusRow(rows[Math.min(rows.length - 1, at + 1)]?.node.id ?? row.node.id);
-    else if (key === 'ArrowUp') focusRow(rows[Math.max(0, at - 1)]?.node.id ?? row.node.id);
-    else if (key === 'Home') focusRow(rows[0]?.node.id ?? row.node.id);
-    else if (key === 'End') focusRow(rows[rows.length - 1]?.node.id ?? row.node.id);
-    else if (key === 'ArrowRight' && row.hasChildren) onToggleCollapsed(row.node.id);
-    else if (key === 'ArrowLeft' && row.hasChildren) onToggleCollapsed(row.node.id);
-    else if (key === 'F2') onRename(row.node.id);
-    else if (key === ' ') onExclude(row.node.id);
-    else if ((facts.ctrl || facts.meta) && key === 'm') onMerge(row.node.id);
-    else handled = false;
-    if (handled) event.preventDefault();
-  };
-
-  return (
-    <div className="import-preview-binder">
-      <h3 id="import-preview-binder-label"><Trans>Binder (proposed)</Trans></h3>
-      {readOnly ? null : <p className="import-preview-hint"><Trans>Arrows move, F2 renames, Space leaves out, Alt+arrows reorder, Ctrl+M merges with the next.</Trans></p>}
-      <ul role="tree" aria-labelledby="import-preview-binder-label" className="import-preview-tree" onKeyDown={onKeyDown}>
-        {rows.map((row) => {
-          const { node } = row;
-          const excluded = isExcluded(edits, tree, node.id);
-          const canMerge = node.role === 'chapter' || node.role === 'part';
-          return (
-            <li
-              key={node.id}
-              ref={(element) => {
-                if (element === null) items.current.delete(node.id);
-                else items.current.set(node.id, element);
-              }}
-              role="treeitem"
-              aria-level={row.level}
-              aria-setsize={row.setSize}
-              aria-posinset={row.position}
-              aria-selected={node.id === selected}
-              {...(row.hasChildren ? { 'aria-expanded': true } : {})}
-              tabIndex={node.id === focusId ? 0 : -1}
-              className={`import-preview-row is-${node.role}${excluded ? ' is-excluded' : ''}${node.id === selected ? ' is-selected' : ''}`}
-              data-level={row.level}
-              onClick={() => onSelect(node.id)}
-              onDoubleClick={() => {
-                if (!readOnly) onRename(node.id);
-              }}
-            >
-              {readOnly ? null : <input type="checkbox" aria-label={t`Import ${{ title: node.title }}`} checked={!excluded} onChange={() => onExclude(node.id)} onClick={(event) => event.stopPropagation()} />}
-              {renaming === node.id ? (
-                <InlineText initial={node.title} label={t`Rename ${{ title: node.title }}`} onCommit={(title) => onRenamed(node.id, title)} onCancel={() => onRenamed(node.id, '')} />
-              ) : (
-                <span className="import-preview-title">{node.title}</span>
-              )}
-              <span className="import-preview-muted">
-                {' '}
-                {roleWord(node.role)} · {plural({ words: node.words }, { one: '# word', other: '# words' })}
-              </span>
-              {canMerge && !readOnly ? (
-                <button type="button" className="button is-quiet" aria-label={t`Merge ${{ title: node.title }} with the next`} onClick={(event) => {
-                  event.stopPropagation();
-                  onMerge(node.id);
-                }}>
-                  <Trans>Merge</Trans>
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function splitKindWord(kind: PreviewMarker['kind']): string {
-  switch (kind) {
-    case 'part':
-      return t`part`;
-    case 'chapter':
-      return t`chapter`;
-    case 'scene':
-      return t`scene`;
-    case 'back-matter':
-      return t`back matter`;
-  }
-}
-
-/** The text pane: only the blocks in view are rendered; the spacers above and below keep the scroll height of the whole. */
-function TextPane({
-  readOnly,
-  blocks,
-  markers,
-  scrollTo,
-  onRemoveSplit,
-  onAddSplit,
-  onSelectBlock,
-}: {
-  readOnly: boolean;
-  blocks: readonly PreviewBlock[];
-  markers: readonly PreviewMarker[];
-  scrollTo: { readonly block: number; readonly seq: number } | null;
-  onRemoveSplit: (block: number) => void;
-  onAddSplit: (block: number, kind: 'scene' | 'chapter') => void;
-  onSelectBlock: (block: number) => void;
-}): ReactNode {
-  useLingui();
-  const pane = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, height: 480 });
-  const [measured, setMeasured] = useState<ReadonlyMap<number, number>>(new Map());
-  const observer = useRef<ResizeObserver | null>(null);
-  const byBlock = useMemo(() => new Map(markers.map((marker) => [marker.blockIndex, marker] as const)), [markers]);
-  const offsets = useMemo(() => offsetsOf(blocks.map((block, index) => measured.get(index) ?? estimateHeight(block) + (byBlock.has(index) ? 30 : 0))), [blocks, measured, byBlock]);
-  const range = visibleRange(offsets, view.top, view.height);
-
-  // One observer for the rendered rows: a row's real height replaces its estimate, so the spacers stay true as the writer scrolls.
-  useEffect(() => {
-    const watch = new ResizeObserver((entries) => {
-      setMeasured((current) => {
-        let next: Map<number, number> | null = null;
-        for (const entry of entries) {
-          const index = Number((entry.target as HTMLElement).dataset['block']);
-          const height = (entry.target as HTMLElement).offsetHeight;
-          if (Number.isNaN(index) || height === 0 || current.get(index) === height) continue;
-          next ??= new Map(current);
-          next.set(index, height);
-        }
-        return next ?? current;
-      });
-    });
-    observer.current = watch;
-    return () => watch.disconnect();
-  }, []);
-
-  // The pane's own size and scroll, so the window of rendered blocks follows it.
-  useEffect(() => {
-    const element = pane.current;
-    if (element === null) return;
-    const watch = new ResizeObserver(() => setView({ top: element.scrollTop, height: element.clientHeight }));
-    watch.observe(element);
-    return () => watch.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (scrollTo === null) return;
-    const element = pane.current;
-    if (element === null) return;
-    element.scrollTop = offsets[scrollTo.block] ?? 0;
-    // Only a new request scrolls; a re-measure must not pull the pane back.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollTo]);
-
-  const indices = Array.from({ length: Math.max(0, range.end - range.start) }, (_, offset) => range.start + offset);
-  const rendered = indices.map((index) => {
-    const block = blocks[index] as PreviewBlock;
-    const marker = byBlock.get(index);
-    return (
-      <div
-        key={index}
-        data-block={index}
-        className={`import-preview-block is-${block.kind}`}
-        ref={(element) => {
-          if (element !== null) observer.current?.observe(element);
-        }}
-      >
-        {marker === undefined ? (
-          index === 0 || readOnly ? null : (
-            <div className="import-preview-gap">
-              <button type="button" className="button is-quiet" onClick={() => onAddSplit(index, 'scene')}>
-                <Trans>+ split here</Trans>
-              </button>
-              <button type="button" className="button is-quiet" onClick={() => onAddSplit(index, 'chapter')}>
-                <Trans>+ chapter here</Trans>
-              </button>
-            </div>
-          )
-        ) : (
-          <div className={`import-preview-marker is-${marker.kind}`} role="note" aria-label={t`Split: ${{ kind: splitKindWord(marker.kind) }}, because ${{ reason: marker.reason }}`}>
-            <span aria-hidden="true">✂</span> {splitKindWord(marker.kind)} · {marker.reason}
-            {readOnly ? null : <button type="button" className="button is-quiet" aria-label={t`Remove this split (${{ reason: marker.reason }})`} onClick={() => onRemoveSplit(index)}>
-              ×
-            </button>}
-          </div>
-        )}
-        <p className="import-preview-text" onClick={() => onSelectBlock(index)}>
-          {block.kind === 'break' || block.kind === 'pagebreak' ? <span className="import-preview-muted">{block.text === '' ? t`(page break)` : block.text}</span> : block.text}
-        </p>
-      </div>
-    );
-  });
-
-  return (
-    <div className="import-preview-textpane">
-      <h3><Trans>Text</Trans></h3>
-      <div
-        ref={pane}
-        className="import-preview-scroll"
-        role="region"
-        aria-label={t`Text of the file`}
-        tabIndex={0}
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          setView({ top: element.scrollTop, height: element.clientHeight });
-        }}
-      >
-        <div style={{ height: `${offsets[range.start] ?? 0}px` }} aria-hidden="true" />
-        {rendered}
-        <div style={{ height: `${Math.max(0, (offsets[blocks.length] ?? 0) - (offsets[range.end] ?? 0))}px` }} aria-hidden="true" />
-      </div>
-    </div>
   );
 }
