@@ -1,13 +1,12 @@
 import { afterEach, expect, it } from 'vitest';
-import { createRun, deleteRun, MemoryIndexedDb, openRuntimeStore, pruneRuns, readRunBaseline, readRunBaselines, updateRun, writeRunBaseline, type RunBaseline, type RuntimeStore } from '../src/index.js';
+import { createRun, deleteRun, pruneRuns, readRunBaseline, readRunBaselines, updateRun, writeRunBaseline, type RunBaseline } from '../src/index.js';
+import { closeOpenedStores, openTestStore } from '../src/testing.js';
 
-const stores: RuntimeStore[] = [];
-afterEach(() => { for (const store of stores.splice(0)) store.close(); });
+afterEach(closeOpenedStores);
 const point = (text: string): RunBaseline => ({ version: 1, capturedAt: 100, textFiles: { 'caotang.json': text }, binaryFiles: {}, revisions: {} });
 
 async function fixture() {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  stores.push(store);
+  const store = await openTestStore();
   await createRun(store, { schema: 3, runId: 'run_1', projectId: 'p_1', kind: 'turn', intent: 'Write', createdAt: 1, updatedAt: 1, status: 'running' });
   return store;
 }

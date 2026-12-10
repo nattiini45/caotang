@@ -12,7 +12,10 @@
  * until the writer explicitly resumes it: recovery is never automatic.
  */
 
-import { AGENT_SESSION_STORE, GOAL_RUN_PROJECT_INDEX, GOAL_RUN_STORE, RUN_STORE, guarded, transact, type RuntimeStore } from './store.js';
+import { canMove, type Machine, type MachineTable } from '@caotang/machine';
+import { isRecord } from '@caotang/ids';
+import { AGENT_SESSION_STORE, GOAL_RUN_PROJECT_INDEX, GOAL_RUN_STORE, RUN_STORE, type RuntimeStore } from './schema.js';
+import { deleteByIndex, getOrFail, guarded, transact } from './transact.js';
 import { goalVerifierDataReadable, hasGoalVerifierData } from './goal-verifier-data.js';
 
 /** One goal's record. `schema` is the record's own version: a row this build does not know is not offered for recovery. */
@@ -39,6 +42,32 @@ export interface GoalRunRow {
 
 export type GoalRunStatus = 'running' | 'interrupted' | 'settled';
 
+type GoalRunState = { [K in GoalRunStatus]: { readonly kind: K } }[GoalRunStatus];
+type GoalRunEvent = { readonly type: 'checkpoint' | 'iterate' | 'interrupt' | 'resume' | 'settle' };
+
+/**
+ * A goal's lifecycle. A checkpoint (re)starts an unsettled goal; only a running goal names an iteration or is interrupted;
+ * only an interrupted one resumes. A settled record runs nothing more, but settling it again records the latest result, so no
+ * state is final.
+ */
+export const goalRunTable: MachineTable<GoalRunState, GoalRunEvent> = {
+  id: 'goal.run',
+  initial: 'running',
+  final: [],
+  on: {
+    running: { checkpoint: ['running'], iterate: ['running'], interrupt: ['interrupted'], settle: ['settled'] },
+    interrupted: { checkpoint: ['running'], resume: ['running'], settle: ['settled'] },
+    settled: { settle: ['settled'] },
+  },
+};
+
+export const goalRunMachine: Machine<GoalRunState, GoalRunEvent> = {
+  table: goalRunTable,
+  step: (state, event) => canMove(goalRunTable, state.kind, event.type) ? { kind: goalRunTable.on[state.kind][event.type]![0]! } : state,
+};
+
+const goalMoves = (status: GoalRunStatus, event: GoalRunEvent['type']): boolean => canMove(goalRunTable, status, event);
+
 export interface GoalRunResult {
   readonly status: string;
   readonly reason: string;
@@ -56,9 +85,7 @@ const isCount = (value: unknown): value is number => isAmount(value) && Number.i
 
 const isId = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
-const isStatus = (value: unknown): value is GoalRunStatus => value === 'running' || value === 'interrupted' || value === 'settled';
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isStatus = (value: unknown): value is GoalRunStatus => typeof value === 'string' && Object.hasOwn(goalRunTable.on, value);
 
 /**
  * Whether a stored checkpoint is one this build can read. The harness owns the checkpoint's contents; what the store can say is that
@@ -154,6 +181,20 @@ export function createGoalRun(
 }
 
 /**
+ * Puts `next(row)` over one goal's record, read and written in one transaction. `next` throws to refuse the change, and
+ * returns the row itself to write nothing.
+ */
+function updateGoal(store: RuntimeStore, goalId: string, next: (row: GoalRunRow) => GoalRunRow, storeNames = [GOAL_RUN_STORE]): Promise<void> {
+  return transact<void>(store.db, storeNames, 'readwrite', (tx, done, fail) => {
+    getOrFail<GoalRunRow>(tx, GOAL_RUN_STORE, goalId, fail, () => new Error(`no goal "${goalId}" in the runtime store`), (row, goals) => {
+      const changed = next(row);
+      if (changed !== row) goals.put(changed);
+      done();
+    });
+  });
+}
+
+/**
  * Saves the checkpoint before an iteration starts and names the turn it will run. A settled record is history and takes no further
  * iterations, so a late save cannot revive a run the writer has finished with.
  */
@@ -162,48 +203,22 @@ export function appendGoalCheckpoint(
   goalId: string,
   change: { readonly checkpoint: unknown; readonly at: number; readonly runId?: string },
 ): Promise<void> {
-  return transact<void>(store.db, [GOAL_RUN_STORE, RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const goals = tx.objectStore(GOAL_RUN_STORE);
-    const request = goals.get(goalId);
-    request.onsuccess = guarded(fail, () => {
-      const row = request.result as GoalRunRow | undefined;
-      if (row === undefined) {
-        fail(new Error(`no goal "${goalId}" in the runtime store`));
-        return;
-      }
-      if (row.status === 'settled') {
-        fail(new Error(`goal "${goalId}" is settled and runs no further iteration`));
-        return;
-      }
-      if (!checkpointReadable(change.checkpoint, goalId)) {
-        fail(new Error('the goal checkpoint cannot be read'));
-        return;
-      }
-      if (row.schema !== (hasGoalVerifierData(change.checkpoint) ? 2 : 1)) {
-        fail(new Error('the goal checkpoint does not match its record version'));
-        return;
-      }
-      goals.put({ ...row, status: 'running', updatedAt: change.at, checkpoint: change.checkpoint,
-        iterationRunIds: change.runId === undefined || row.iterationRunIds.includes(change.runId) ? row.iterationRunIds : [...row.iterationRunIds, change.runId],
-      } satisfies GoalRunRow);
-      done();
-    });
-  });
+  return updateGoal(store, goalId, (row) => {
+    if (!goalMoves(row.status, 'checkpoint')) throw new Error(`goal "${goalId}" is ${row.status} and runs no further iteration`);
+    if (!checkpointReadable(change.checkpoint, goalId)) throw new Error('the goal checkpoint cannot be read');
+    if (row.schema !== (hasGoalVerifierData(change.checkpoint) ? 2 : 1)) throw new Error('the goal checkpoint does not match its record version');
+    return { ...row, status: 'running', updatedAt: change.at, checkpoint: change.checkpoint,
+      iterationRunIds: change.runId === undefined || row.iterationRunIds.includes(change.runId) ? row.iterationRunIds : [...row.iterationRunIds, change.runId],
+    };
+  }, [GOAL_RUN_STORE, RUN_STORE]);
 }
 
 /** Names the turn an iteration ran, after it settled. A turn the record already holds is not added twice. */
 export function recordGoalIteration(store: RuntimeStore, goalId: string, runId: string, at: number = Date.now()): Promise<void> {
-  return transact<void>(store.db, [GOAL_RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const goals = tx.objectStore(GOAL_RUN_STORE);
-    const request = goals.get(goalId);
-    request.onsuccess = guarded(fail, () => {
-      const row = request.result as GoalRunRow | undefined;
-      if (row === undefined) { fail(new Error(`no goal "${goalId}" in the runtime store`)); return; }
-      if (row.iterationRunIds.includes(runId)) { done(); return; }
-      if (row.status !== 'running') { fail(new Error(`goal "${goalId}" is not running`)); return; }
-      goals.put({ ...row, updatedAt: at, iterationRunIds: [...row.iterationRunIds, runId] } satisfies GoalRunRow);
-      done();
-    });
+  return updateGoal(store, goalId, (row) => {
+    if (row.iterationRunIds.includes(runId)) return row;
+    if (!goalMoves(row.status, 'iterate')) throw new Error(`goal "${goalId}" is not running`);
+    return { ...row, updatedAt: at, iterationRunIds: [...row.iterationRunIds, runId] };
   });
 }
 
@@ -213,53 +228,24 @@ export function markGoalsInterrupted(store: RuntimeStore, projectId: string, at:
     const goals = tx.objectStore(GOAL_RUN_STORE);
     const request = goals.index(GOAL_RUN_PROJECT_INDEX).getAll(projectId);
     request.onsuccess = guarded(fail, () => {
-      let changed = 0;
-      for (const row of request.result as GoalRunRow[]) {
-        if (row.status !== 'running') continue;
-        goals.put({ ...row, status: 'interrupted', updatedAt: at } satisfies GoalRunRow);
-        changed += 1;
-      }
-      done(changed);
+      const running = (request.result as GoalRunRow[]).filter((row) => goalMoves(row.status, 'interrupt'));
+      for (const row of running) goals.put({ ...row, status: 'interrupted', updatedAt: at } satisfies GoalRunRow);
+      done(running.length);
     });
   });
 }
 
 /** The writer's explicit resume: an interrupted goal becomes running again, with its checkpoint unchanged. */
 export function resumeGoalRun(store: RuntimeStore, goalId: string, at: number = Date.now()): Promise<void> {
-  return transact<void>(store.db, [GOAL_RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const goals = tx.objectStore(GOAL_RUN_STORE);
-    const request = goals.get(goalId);
-    request.onsuccess = guarded(fail, () => {
-      const row = request.result as GoalRunRow | undefined;
-      if (row === undefined) {
-        fail(new Error(`no goal "${goalId}" in the runtime store`));
-        return;
-      }
-      if (row.status !== 'interrupted') {
-        fail(new Error(`goal "${goalId}" is ${row.status}, so there is nothing to resume`));
-        return;
-      }
-      goals.put({ ...row, status: 'running', updatedAt: at } satisfies GoalRunRow);
-      done();
-    });
+  return updateGoal(store, goalId, (row) => {
+    if (!goalMoves(row.status, 'resume')) throw new Error(`goal "${goalId}" is ${row.status}, so there is nothing to resume`);
+    return { ...row, status: 'running', updatedAt: at };
   });
 }
 
 /** Ends a goal for good: its status and the sentence the writer is shown. An interrupted goal can settle too (discarded, refused). */
 export function settleGoalRun(store: RuntimeStore, goalId: string, result: GoalRunResult & { readonly at: number }): Promise<void> {
-  return transact<void>(store.db, [GOAL_RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const goals = tx.objectStore(GOAL_RUN_STORE);
-    const request = goals.get(goalId);
-    request.onsuccess = guarded(fail, () => {
-      const row = request.result as GoalRunRow | undefined;
-      if (row === undefined) {
-        fail(new Error(`no goal "${goalId}" in the runtime store`));
-        return;
-      }
-      goals.put({ ...row, status: 'settled', updatedAt: result.at, result: { status: result.status, reason: result.reason } } satisfies GoalRunRow);
-      done();
-    });
-  });
+  return updateGoal(store, goalId, (row) => ({ ...row, status: 'settled', updatedAt: result.at, result: { status: result.status, reason: result.reason } }));
 }
 
 /** Deletes one goal's record and nothing else: what its turns wrote stays in the project. */
@@ -296,11 +282,7 @@ export function pruneGoalRuns(store: RuntimeStore, projectId: string, now: numbe
   });
 }
 
-/** Removes every goal record of a project. Project deletion calls this inside its own transaction body. */
-export function deleteGoalsOf(tx: IDBTransaction, projectId: string): void {
-  const goals = tx.objectStore(GOAL_RUN_STORE);
-  const request = goals.index(GOAL_RUN_PROJECT_INDEX).getAll(projectId);
-  request.onsuccess = () => {
-    for (const row of request.result as GoalRunRow[]) goals.delete(row.goalId);
-  };
+/** Removes every goal record of a project inside the caller's transaction; `deleteProject` covers goals in its own sweep. */
+export function deleteGoalsOf(tx: IDBTransaction, projectId: string, fail: (error: unknown) => void = () => {}): void {
+  deleteByIndex(tx, GOAL_RUN_STORE, GOAL_RUN_PROJECT_INDEX, projectId, fail);
 }

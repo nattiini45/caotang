@@ -1,8 +1,8 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 
 import { checkpointReadable, createGoalRun, markGoalsInterrupted, openGoalRecovery, readGoalRun } from '../src/runtime/goal-run-store.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { openRuntimeStore } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore } from '../src/testing.js';
 
 const definition = { kind: 'verifier', rubric: 'The departure is clear.', scope: { mode: 'full' }, gate: true };
 const source = { docId: 'n_VERIFY0001', hash: 'a'.repeat(64) };
@@ -19,21 +19,19 @@ function checkpoint() {
   };
 }
 
+afterEach(closeOpenedStores);
+
 it('stores verifier goals as version 2 while retaining legacy rows', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb(), 'goal-verifier-versions');
-  try {
-    const saved = checkpoint();
-    await createGoalRun(store, { goalId: saved.goal.id, projectId: 'project-one', sessionId: 'session-one', checkpoint: saved, at: 1 });
-    expect((await readGoalRun(store, saved.goal.id))?.schema).toBe(2);
-    await markGoalsInterrupted(store, 'project-one', 2);
-    expect((await openGoalRecovery(store, saved.goal.id)).kind).toBe('offer');
-    const legacy = { ...saved, goal: { ...saved.goal, id: 'legacy-goal', checks: [{ kind: 'synopsis.filled', scope: { mode: 'full' } }] }, pendingVerification: undefined };
-    expect(checkpointReadable(legacy)).toBe(true);
-    await createGoalRun(store, { goalId: legacy.goal.id, projectId: 'project-one', sessionId: 'session-one', checkpoint: legacy, at: 1 });
-    expect((await readGoalRun(store, legacy.goal.id))?.schema).toBe(1);
-  } finally {
-    store.close();
-  }
+  const store = await openTestStore(new MemoryIndexedDb(), 'goal-verifier-versions');
+  const saved = checkpoint();
+  await createGoalRun(store, { goalId: saved.goal.id, projectId: 'project-one', sessionId: 'session-one', checkpoint: saved, at: 1 });
+  expect((await readGoalRun(store, saved.goal.id))?.schema).toBe(2);
+  await markGoalsInterrupted(store, 'project-one', 2);
+  expect((await openGoalRecovery(store, saved.goal.id)).kind).toBe('offer');
+  const legacy = { ...saved, goal: { ...saved.goal, id: 'legacy-goal', checks: [{ kind: 'synopsis.filled', scope: { mode: 'full' } }] }, pendingVerification: undefined };
+  expect(checkpointReadable(legacy)).toBe(true);
+  await createGoalRun(store, { goalId: legacy.goal.id, projectId: 'project-one', sessionId: 'session-one', checkpoint: legacy, at: 1 });
+  expect((await readGoalRun(store, legacy.goal.id))?.schema).toBe(1);
 });
 
 it('refuses malformed or unsupported verifier definitions before offering recovery', () => {
