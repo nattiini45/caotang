@@ -68,6 +68,12 @@ const fileNameOf = (src: string): string => {
 
 const SIZE_LABEL: Readonly<Record<PlacementSize, keyof EditorLabels>> = { full: 'sizeFull', half: 'sizeHalf', inline: 'sizeInline' };
 
+/** A string attribute of the node, or `''`. */
+const textAttr = (node: PmNode, name: string): string => {
+  const value: unknown = node.attrs[name];
+  return typeof value === 'string' ? value : '';
+};
+
 export interface ImageViewOptions {
   readonly port: PicturesPort | null;
   readonly labels: EditorLabels;
@@ -86,12 +92,16 @@ export const createImageView =
     dom.contentEditable = 'false';
     const media = doc.createElement('span');
     media.className = 'caotang-picture-media';
-    const edit = doc.createElement('button');
-    edit.type = 'button';
+    const button = (type: 'button' | 'submit', text: string): HTMLButtonElement => {
+      const el = doc.createElement('button');
+      el.type = type;
+      el.textContent = text;
+      return el;
+    };
+    const edit = button('button', '\u270E');
     edit.className = 'caotang-picture-edit';
     edit.setAttribute('aria-label', labels.pictureSettings);
     edit.title = labels.pictureSettings;
-    edit.textContent = '\u270E';
     const caption = alone ? doc.createElement('figcaption') : null;
     dom.append(media, edit);
     if (caption !== null) dom.append(caption);
@@ -114,6 +124,11 @@ export const createImageView =
       shown = null;
     };
 
+    const missing = (src: string): void => {
+      placeholder('missing', labels.imageMissing(fileNameOf(src)));
+      syncText();
+    };
+
     const picture = (url: string): void => {
       const img = doc.createElement('img');
       img.src = url;
@@ -125,8 +140,8 @@ export const createImageView =
     /** The attributes that do not need the bytes: alt text, caption, size and decoration. */
     const syncText = (): void => {
       const src = String(node.attrs['src'] ?? '');
-      const alt = typeof node.attrs['alt'] === 'string' ? node.attrs['alt'] : '';
-      const title = typeof node.attrs['title'] === 'string' ? node.attrs['title'] : '';
+      const alt = textAttr(node, 'alt');
+      const title = textAttr(node, 'title');
       const decoded = decodePlacementTitle(title);
       const decorative = decoded.kind === 'placement' && decoded.decorative;
       dom.setAttribute('data-size', decoded.kind === 'placement' ? decoded.size : 'full');
@@ -157,11 +172,7 @@ export const createImageView =
         return;
       }
       if (port === null) {
-        const img = doc.createElement('img');
-        img.src = src;
-        img.draggable = false;
-        media.replaceChildren(img);
-        syncText();
+        picture(src);
         return;
       }
       if (requested === src) {
@@ -179,18 +190,14 @@ export const createImageView =
             return;
           }
           if (url === null) {
-            placeholder('missing', labels.imageMissing(fileNameOf(src)));
-            syncText();
+            missing(src);
             return;
           }
           shown = { src, url };
           picture(url);
         },
         () => {
-          if (requested === src) {
-            placeholder('missing', labels.imageMissing(fileNameOf(src)));
-            syncText();
-          }
+          if (requested === src) missing(src);
         },
       );
     };
@@ -205,7 +212,7 @@ export const createImageView =
       const at = getPos();
       if (at === undefined) return;
       const attrs = node.attrs;
-      const title = typeof attrs['title'] === 'string' ? attrs['title'] : '';
+      const title = textAttr(node, 'title');
       const decoded = decodePlacementTitle(title);
       const opaque = decoded.kind === 'opaque-version';
       const startCaption = decoded.kind === 'placement' ? decoded.caption : decoded.raw;
@@ -216,31 +223,29 @@ export const createImageView =
       box.className = 'caotang-picture-popover';
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-label', labels.pictureSettings);
-      const field = (label: string, control: HTMLElement): void => {
+      /** A labelled row of the form, holding a control named by `data-field`. Only the alt text stays editable on an opaque title. */
+      const field = <K extends 'input' | 'select'>(label: string, tag: K, name: string, locked: boolean): HTMLElementTagNameMap[K] => {
+        const control = doc.createElement(tag);
+        control.setAttribute('data-field', name);
+        if (locked) control.disabled = true;
         const row = doc.createElement('label');
         row.className = 'caotang-picture-field';
-        const name = doc.createElement('span');
-        name.textContent = label;
-        row.append(name, control);
+        const caption = doc.createElement('span');
+        caption.textContent = label;
+        row.append(caption, control);
         box.append(row);
+        return control;
       };
-      const altInput = doc.createElement('input');
+      const altInput = field(labels.pictureAlt, 'input', 'alt', false);
       altInput.type = 'text';
-      altInput.value = typeof attrs['alt'] === 'string' ? attrs['alt'] : '';
-      altInput.setAttribute('data-field', 'alt');
-      const captionInput = doc.createElement('input');
+      altInput.value = textAttr(node, 'alt');
+      const captionInput = field(labels.pictureCaption, 'input', 'caption', opaque);
       captionInput.type = 'text';
       captionInput.value = startCaption;
-      captionInput.disabled = opaque;
-      captionInput.setAttribute('data-field', 'caption');
-      const decorativeInput = doc.createElement('input');
+      const decorativeInput = field(labels.pictureDecorative, 'input', 'decorative', opaque);
       decorativeInput.type = 'checkbox';
       decorativeInput.checked = startDecorative;
-      decorativeInput.disabled = opaque;
-      decorativeInput.setAttribute('data-field', 'decorative');
-      const sizeInput = doc.createElement('select');
-      sizeInput.disabled = opaque;
-      sizeInput.setAttribute('data-field', 'size');
+      const sizeInput = field(labels.pictureSize, 'select', 'size', opaque);
       for (const size of PLACEMENT_SIZES) {
         const option = doc.createElement('option');
         option.value = size;
@@ -248,20 +253,11 @@ export const createImageView =
         option.selected = size === startSize;
         sizeInput.append(option);
       }
-      field(labels.pictureAlt, altInput);
-      field(labels.pictureCaption, captionInput);
-      field(labels.pictureDecorative, decorativeInput);
-      field(labels.pictureSize, sizeInput);
 
       const actions = doc.createElement('div');
       actions.className = 'caotang-picture-actions';
-      const apply = doc.createElement('button');
-      apply.type = 'submit';
-      apply.textContent = labels.pictureApply;
-      const cancel = doc.createElement('button');
-      cancel.type = 'button';
-      cancel.textContent = labels.pictureCancel;
-      actions.append(apply, cancel);
+      const cancel = button('button', labels.pictureCancel);
+      actions.append(button('submit', labels.pictureApply), cancel);
       box.append(actions);
 
       const rect = dom.getBoundingClientRect();
