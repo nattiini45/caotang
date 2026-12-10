@@ -6,11 +6,12 @@
  * radii, spaces, type sizes, shadows and durations that fit a step, are tokens on :root in
  * tokens/classic.css, and dark mode redefines the colour tokens there.
  *
- * The rules are split by surface into styles/*.css, imported here in cascade order. This file keeps
- * the layout's width rules (the desktop minimum, the 1100 px wrap and the narrow layout) and what
- * follows them.
+ * The layout utilities (utilities.css) come first, then the rules split by surface into styles/*.css,
+ * in cascade order. This file keeps the layout's width rules (the desktop minimum, the 1100 px wrap
+ * and the narrow layout) and what follows them.
  */
 
+@import './utilities.css';
 @import './styles/base.css';
 @import './styles/shell.css';
 @import './styles/editor.css';
