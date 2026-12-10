@@ -70,7 +70,7 @@ h3 {
 .button {
   font: inherit;
   font-size: var(--text-lg);
-  /* The line box holds the font's full height (a 1.2 line cut it, 29.6 px of box for 31 px of content); the padding gives the pixel back. */
+  /* The line box holds the font's full height; the padding gives the pixel back. */
   line-height: 1.35;
   padding: 5px var(--control-pad-x);
   border-radius: var(--radius-sm);
@@ -763,8 +763,6 @@ button.chip {
   min-height: 0;
 }
 
-/* A quote the critic named, highlighted where it sits in the draft (editor-engine §8's reviewed draft). */
-/* The surface. These are the rules the editor's own stylesheet would have carried. */
 /* Scripts that need more room between lines than the Latin default carry it through the project's content language (i18n.md §5.4). */
 .ProseMirror:lang(ar),
 .ProseMirror:lang(fa),
@@ -1729,8 +1727,7 @@ dialog.confirm::backdrop {
 
 .cards {
   --card-w: 220px;
-  /* The board scrolls as a whole, so the list is not squeezed to its minimum. The agent drawer, open, takes at most 30% of the
-     column (see `.agent.is-open`), which leaves the board room for its lower row at 1280 by 720 (ui-modules §3). */
+  /* The board scrolls as a whole, so the list is not squeezed to its minimum (and see `.agent.is-open`, ui-modules §3). */
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr));
@@ -2455,7 +2452,7 @@ dialog.confirm:has(.folder-file-preview) {
 }
 
 /* ------------------------------------------------------------------ *
- * First run, settings, the agent panel and its cards. Every colour is a token above.
+ * First run, settings, the agent panel and its cards.
  * ------------------------------------------------------------------ */
 
 .home-title {
@@ -3021,8 +3018,7 @@ label.settings-check {
   min-height: 0;
 }
 
-/* Open, the drawer takes at most 30% of the column, so the corkboard keeps room for its lower row: at 1280 by 720 the board
-   is about 290 pixels tall with the drawer open (it was 201 at 46%), and the second row of cards is in it without a scroll. */
+/* Open, the drawer takes at most 30% of the column, so at 1280 by 720 the corkboard's second row of cards is in view without a scroll. */
 .agent.is-open {
   max-height: 30%;
 }

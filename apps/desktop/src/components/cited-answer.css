@@ -48,8 +48,7 @@
   text-align: start;
 }
 
-/* The modern shell renders every .button as an inline-flex pill (controls-modern.css), which would scatter the
-   row's spans into flex columns; the strip row is prose — source, page and quote wrapping as one line of text. */
+/* The modern shell renders every .button as an inline-flex pill (controls-modern.css), which would scatter the row's spans. */
 :root[data-shell='modern'] .citation-strip .citation-strip-row {
   display: block;
   inline-size: 100%;
