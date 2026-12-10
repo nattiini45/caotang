@@ -71,12 +71,8 @@ export interface ExportedBundle {
   /** Things the writer should know about this copy, phrased for a person (a cover the page does not hold). */
   readonly notices: readonly string[];
   /**
-   * The notices about the files whose text this copy does not carry, apart from the other notices.
-   *
-   * They are kept apart because they are what an adopt failure has to report: a file the copy left out
-   * is a file the restored copy lacks, and a file the copy holds as an empty shell is one the restored
-   * copy holds empty — either way the text is not in the copy — while a notice about the cover says
-   * nothing about the files.
+   * The notices about the files whose text this copy does not carry, kept apart because they are what an adopt failure has to report: the
+   * restored copy lacks those files' text, while a notice about the cover says nothing about the files.
    */
   readonly omissions: readonly string[];
 }
@@ -117,15 +113,9 @@ export async function exportBundle(store: RuntimeStore, session: ProjectSession)
 }
 
 /**
- * The bundle of a project that is not open. The stored state is read, not an open
- * session's, so this works from the project list without opening the project.
- *
- * `copyFor` decides what the export does with a file this load declined because
- * its bytes are not UTF-8 (the store's `WriteOptions.copyFor`). The default is
- * a `user` copy, which refuses: a bundle the writer takes home has to carry the
- * whole project. The `use-folder` flow passes `internal`, because the bundle it
- * makes is the app's own safety net — a copy that refused would make adopting
- * the folder's version impossible for exactly the project that needs it most.
+ * The bundle of a project that is not open, read from the store, so this works from the project list. `copyFor` decides what the export does
+ * with a file the load declined because its bytes are not UTF-8 (the store's `WriteOptions.copyFor`): a `user` copy, the default, refuses,
+ * because a bundle the writer takes home has to carry the whole project; the `use-folder` flow's safety net passes `internal`.
  */
 export async function exportStoredBundle(
   store: RuntimeStore,

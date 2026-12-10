@@ -57,14 +57,9 @@ export interface PendingRecovery {
 }
 
 /**
- * An open that found files whose bytes are not UTF-8 text (`LoadResult.encodingIssues`), held until
- * the writer answers for each one (`completeEncodingReview`): preview and convert it, or leave it
- * byte-for-byte. Nothing has been written for the files when the pending is handed out — except the
- * recovery write a `recovery` resume already committed, which `cancelNote` then says.
- *
- * The pending carries the filesystem the files live on — the folder's own, the unpacked bundle in
- * memory, or the recovery's target — so the dialog's previews read it and a convert writes back into
- * it before the project is adopted.
+ * An open that found files whose bytes are not UTF-8 text (`LoadResult.encodingIssues`), held until the writer answers for each one
+ * (`completeEncodingReview`): preview and convert it, or leave it byte-for-byte. Nothing has been written for the files when the pending is
+ * handed out, except the recovery write a `recovery` resume already committed, which `cancelNote` then says.
  */
 export interface PendingEncoding {
   /** What the open is called: the folder's name, or the bundle's file name. */
@@ -246,12 +241,9 @@ function withPreservedManifest(offer: RecoveryOffer, onDisk: string | null): Rec
 }
 
 /**
- * Continues an open that paused on non-UTF-8 files, once the writer has answered (`PendingEncoding`). Each file the
- * writer converted is backed up and rewritten in place first (`applyEncodingDecisions`); then the project is read
- * again — a converted file is plain text now and is imported by the same loader that held it — and the open finishes
- * the way it would have: a folder routes and attaches as `openFolder` does, a bundle is adopted, an accepted recovery
- * adopts its recovered copy. The lines the application of the answers produced are said ahead of the load's own
- * notices, so a file that could not be converted is named rather than silently held.
+ * Continues an open that paused on non-UTF-8 files, once the writer has answered (`PendingEncoding`): each converted file is backed up and
+ * rewritten first (`applyEncodingDecisions`), the project is read again, and the open finishes the way it would have. The lines the answers
+ * produced are said ahead of the load's own notices, so a file that could not be converted is named rather than silently held.
  */
 export async function completeEncodingReview(
   store: RuntimeStore,
