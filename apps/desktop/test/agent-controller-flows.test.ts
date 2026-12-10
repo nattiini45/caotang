@@ -1,61 +1,23 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type ChatChunk } from '@caotang/gateway';
-import { COMPACTION_PREFIX, createMockProvider, isDraftCall, isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
+import { expect, it, vi } from 'vitest';
+import type { ChatChunk } from '@caotang/gateway';
+import { COMPACTION_PREFIX, isDraftCall, isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
 import { RUN_LOG_VERSION, type PlanOffer, type PlanStep } from '@caotang/harness';
-import { addDocument, createRunLogPort, MemoryIndexedDb, openRuntimeStore, readAgentSessions, type RunEventInput, type RunRow } from '@caotang/store';
+import { addDocument, createRunLogPort, readAgentSessions, type RunEventInput, type RunRow } from '@caotang/store';
 
 import { AgentController, queuePausedText, type AgentSnapshot } from '../src/app/agent.js';
-import type { AppDb } from '../src/app/app-db.js';
 import { sampleProjectState } from '../src/app/demo.js';
-import type { ProviderService } from '../src/app/providers.js';
-import { ProjectSession } from '../src/app/session.js';
 import { TaskStore, type TaskRecord } from '../src/app/task-store.js';
+import { controllerFixture, heldDeferred, setupAgentTeardown, when } from './support/agent.js';
+import { memoryDb } from './support/session.js';
 
-const sessions: { session: ProjectSession; controller: AgentController }[] = [];
-const releases: (() => void)[] = [];
-
-beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
-
-afterEach(async () => {
-  for (const release of releases.splice(0)) release();
-  vi.restoreAllMocks();
-  for (const { session, controller } of sessions.splice(0)) {
-    controller.stop();
-    controller.detach();
-    await controller.tasksIdle();
-    await session.close();
-  }
-  vi.unstubAllGlobals();
-});
-
-function deferred() {
-  let resolve = () => {};
-  const promise = new Promise<void>((done) => { resolve = done; });
-  releases.push(resolve);
-  return { promise, resolve };
-}
-
-function when(controller: AgentController, ready: (snapshot: AgentSnapshot) => boolean): Promise<void> {
-  return new Promise((resolve) => {
-    const check = () => {
-      if (!ready(controller.snapshot())) return;
-      unsubscribe();
-      resolve();
-    };
-    const unsubscribe = controller.subscribe(check);
-    check();
-  });
-}
+setupAgentTeardown();
 
 const planner = (intent: string) => (req: Parameters<MockScript['match']>[0]) => isPlannerCall(req) && userTextOf(req).includes(`Request: ${intent}`);
 const reply = (intent: string, text: string): MockScript => ({ match: planner(intent), respond: () => ({ content: JSON.stringify({ reply: text }) }) });
 
 function heldReply(intent: string) {
-  const reached = deferred();
-  const release = deferred();
+  const reached = heldDeferred();
+  const release = heldDeferred();
   const script: MockScript = {
     match: planner(intent),
     respond: () => (async function* (): AsyncGenerator<ChatChunk> {
@@ -68,43 +30,15 @@ function heldReply(intent: string) {
   return { script, reached: reached.promise, release: release.resolve };
 }
 
-function memoryDb(): AppDb {
-  const rows = new Map<string, unknown>();
-  return {
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) {
-      return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key) { rows.delete(key); },
-    close() {},
-  };
-}
-
 async function fixture(scripts: readonly MockScript[] = [], options: { fiveScenes?: boolean; locks?: boolean } = {}) {
   const state = sampleProjectState();
   if (options.fiveScenes) {
     for (const title of ['Scene 4', 'Scene 5']) addDocument(state, { parentId: 'manuscript', title, body: `${title} text.`, now: new Date() });
   }
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Mock', kind: 'mock', isActive: true });
-  const providers = {
-    gateway: createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [...scripts] }) }),
-    active: () => profile,
-    persist: async () => undefined,
-  } as unknown as ProviderService;
-  const controller: AgentController = new AgentController(session, providers, () => ({}), () => false, {
-    store: new TaskStore(memoryDb()),
-    locksAvailable: () => options.locks !== false,
-    sleep: () => when(controller, (snapshot) => !snapshot.busy),
-  });
-  sessions.push({ session, controller });
+  const f = await controllerFixture({ state, scripts, background: { locks: options.locks !== false, sleep: true } });
   const node = (title: string) => state.manifest.tree.find((entry) => entry.title === title)!;
   const steps: PlanStep[] = [{ tool: 'meta.set', params: { targets: [node('The Storm').id], keywords_add: ['storm'] }, expect: 'The Storm is tagged' }];
-  return { state, session, controller, providers, node, steps, port: createRunLogPort(store) };
+  return { ...f, node, steps, port: createRunLogPort(f.store) };
 }
 
 it('runs edited queued turns in order, putting an undelivered note ahead of them only after the current turn settles', async () => {
@@ -194,7 +128,7 @@ it('retries summary edits without a provider call, reloads them into context, an
   f.controller.detach();
   await f.controller.tasksIdle();
   const reloaded = new AgentController(f.session, f.providers, () => ({}), () => false, { store: new TaskStore(memoryDb()) });
-  sessions.find((entry) => entry.controller === f.controller)!.controller = reloaded;
+  f.tracked.controller = reloaded;
   await reloaded.loadSessions();
   expect(JSON.stringify(await reloaded.previewRequest('Continue.'))).toContain('The writer chose the harbour instead. Keep the letter.');
   expect(reloaded.rewindConversation(saved.summaries!.chat!.covers.from)?.rewound).not.toEqual([]);
@@ -217,7 +151,7 @@ it('retains same-policy summary memory through a controller reload and does not 
   f.controller.detach();
   await f.controller.tasksIdle();
   const reloaded = new AgentController(f.session, f.providers, () => ({}), () => false, { store: new TaskStore(memoryDb()) });
-  sessions.find((entry) => entry.controller === f.controller)!.controller = reloaded;
+  f.tracked.controller = reloaded;
   await reloaded.loadSessions();
   expect(reloaded.snapshot().sessionMemory.find((memory) => memory.role === 'chat')?.withheld).toBe(false);
   expect(JSON.stringify(await reloaded.previewRequest('Continue.'))).toContain('Summary privacy sentinel.');
@@ -405,8 +339,8 @@ it('aborts a background offer cancelled during its initial save, and refuses com
   const f = await backgroundFixture();
   const running = f.controller.submit(SYNOPSES);
   await when(f.controller, (snapshot) => snapshot.offer !== null);
-  const save = deferred();
-  const reached = deferred();
+  const save = heldDeferred();
+  const reached = heldDeferred();
   vi.spyOn(TaskStore.prototype, 'save').mockImplementation(async () => {
     reached.resolve();
     await save.promise;
@@ -505,8 +439,8 @@ it('restores the project but refuses to rewind if another turn starts while rest
   const hold = heldReply('Later.');
   const f = await fixture([hold.script]);
   const first = await applyPlan(f, 'Tag the storm.', f.steps);
-  const saving = deferred();
-  const release = deferred();
+  const saving = heldDeferred();
+  const release = heldDeferred();
   const flush = f.session.autosave.flush.bind(f.session.autosave);
   vi.spyOn(f.session.autosave, 'flush').mockImplementationOnce(async () => {
     saving.resolve();
