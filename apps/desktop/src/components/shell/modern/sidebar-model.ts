@@ -10,6 +10,7 @@
 import { assertNever, type Machine, type MachineTable } from '@caotang/machine';
 
 import type { RailTab } from '../regions.js';
+import { readFlag, writeFlag, type FlagStore } from './stored-flag.js';
 
 /** The sidebar's own tabs (§7.2). The codex is a view of the page in Modern, not a sidebar tab. */
 export type SidebarTab = Exclude<RailTab, 'codex'>;
@@ -136,33 +137,15 @@ export function sidebarReducer(state: SidebarState, event: SidebarEvent): Sideba
 export const sidebarMachine: Machine<SidebarState, SidebarEvent> = { table: sidebarTable, step: sidebarReducer };
 
 /** The part of `Storage` the pin uses. */
-export type PinStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type PinStore = FlagStore;
 
-function local(): PinStore | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+/** The stored pin (stored-flag.ts); `undefined` reads this browser's local storage. */
+export function readBinderPinned(store?: PinStore | null): boolean {
+  return readFlag(BINDER_PINNED_KEY, 'true', store);
 }
 
-/** The stored pin; not pinned when nothing is stored or the store cannot be read. */
-export function readBinderPinned(store: PinStore | null = local()): boolean {
-  try {
-    return store?.getItem(BINDER_PINNED_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-/** Keeps the pin. A store that refuses only loses the memory: the pin still holds for this visit. */
-export function writeBinderPinned(pinned: boolean, store: PinStore | null = local()): void {
-  try {
-    if (pinned) store?.setItem(BINDER_PINNED_KEY, 'true');
-    else store?.removeItem(BINDER_PINNED_KEY);
-  } catch {
-    // Not kept: the pin applies to this visit only.
-  }
+export function writeBinderPinned(pinned: boolean, store?: PinStore | null): void {
+  writeFlag(BINDER_PINNED_KEY, 'true', pinned, store);
 }
 
 let pinned: boolean | null = null;
@@ -181,7 +164,7 @@ export function subscribeBinderPinned(listener: () => void): () => void {
 }
 
 /** Pins or unpins the sidebar, keeps the choice, and tells every subscriber. */
-export function setBinderPinned(next: boolean, store: PinStore | null = local()): void {
+export function setBinderPinned(next: boolean, store?: PinStore | null): void {
   writeBinderPinned(next, store);
   if (pinned === next) return;
   pinned = next;

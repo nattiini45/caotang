@@ -30,10 +30,9 @@
  * Installed once, when the `modern-shell` chunk loads (modern-shell.tsx), so it works on the projects screen as in a project.
  */
 
-/** Milliseconds from a CSS time (`520ms`, `0.24s`, `0s`); 0 for anything unreadable. */
+/** Milliseconds from a CSS time (`520ms`, `0.24s`, `0s`); 0 for anything unreadable. Every motion token of Modern is read with it. */
 export function parseDuration(value: string): number {
-  const text = value.trim();
-  const match = /^(-?[\d.]+)(ms|s)$/.exec(text);
+  const match = /^\s*(-?[\d.]+)\s*(ms|s)\s*$/.exec(value);
   if (match === null) return 0;
   const amount = Number.parseFloat(match[1] ?? '0');
   if (!Number.isFinite(amount) || amount <= 0) return 0;
@@ -49,7 +48,7 @@ export interface Motion {
 }
 
 /** The motion tokens in force now, from the root (tokens/modern.css). */
-export function currentMotion(root: Element = document.documentElement): Motion {
+function currentMotion(root: Element = document.documentElement): Motion {
   const style = getComputedStyle(root);
   const read = (name: string): string => style.getPropertyValue(name).trim();
   return {
@@ -160,16 +159,6 @@ function controlOf(target: EventTarget | null): HTMLElement | null {
   return target instanceof Element ? target.closest<HTMLElement>(CONTROL) : null;
 }
 
-/** Milliseconds from a CSS time (`520ms`, `0.24s`, `0s`); `null` when the token is missing. */
-export function cssTime(value: string): number | null {
-  const text = value.trim();
-  const match = /^(-?[\d.]+)(ms|s)$/.exec(text);
-  if (match === null) return null;
-  const amount = Number.parseFloat(match[1] ?? '');
-  if (!Number.isFinite(amount)) return null;
-  return match[2] === 's' ? amount * 1000 : amount;
-}
-
 interface DialogMotion {
   readonly open: number;
   readonly close: number;
@@ -181,8 +170,8 @@ function dialogMotion(): DialogMotion {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string, fallback: string): string => style.getPropertyValue(name).trim() || fallback;
   return {
-    open: cssTime(read('--dur-3', '520ms')) ?? 520,
-    close: cssTime(read('--dur-2', '240ms')) ?? 240,
+    open: parseDuration(read('--dur-3', '520ms')),
+    close: parseDuration(read('--dur-2', '240ms')),
     spring: read('--ease-spring', 'ease-out'),
     standard: read('--ease-standard', 'ease'),
   };

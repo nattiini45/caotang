@@ -14,8 +14,6 @@ export const COMPANION_GUTTER = 32;
 export const COMPANION_SHEET_MAX = 1280;
 /** Below this width (`NARROW_QUERY`, 959 px and less) the window is a full-width sheet (§13). */
 export const COMPANION_NARROW_BELOW = 960;
-/** How far the page recedes while the window is open (§8.10); `1` under reduced motion. */
-export const PAGE_RECEDE = 0.985;
 
 /** How the window sits: beside the page (which moves over), over it as a sheet, or as a full-width sheet in a narrow window. */
 export type CompanionPlacement = 'beside' | 'sheet' | 'full';
@@ -67,11 +65,5 @@ export function morphFrames(from: Box, to: Box): readonly [MorphFrame, MorphFram
   ];
 }
 
-/** A CSS time token's value in ms (`'520ms'`, `'0.24s'`, `'0s'`); `0` for anything unreadable. */
-export function durationMs(value: string): number {
-  const match = /^\s*(-?[\d.]+)(ms|s)\s*$/.exec(value);
-  if (match === null) return 0;
-  const amount = Number.parseFloat(match[1] ?? '');
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
-  return match[2] === 's' ? amount * 1000 : amount;
-}
+/** A CSS time token's value in ms, as every motion token is read. */
+export { parseDuration as durationMs } from './morph.js';
