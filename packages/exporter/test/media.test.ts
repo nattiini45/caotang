@@ -7,16 +7,10 @@
 import { describe, expect, it } from 'vitest';
 import type { TableRow } from '@caotang/dialogue';
 import { importFountainScript, parseFdxParagraphs, parseFountain } from '@caotang/screenplay';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, MemoryArtifactFs, nodeById, type ProjectState } from '@caotang/store';
-import {
-  createExporter,
-  MediaRefusedError,
-  type ExportFile,
-  type ExportFormat,
-  type ExporterService,
-} from '../src/index.js';
+import { addDocument, addFolder, createEmptyManifest, createProjectState, nodeById, type ProjectState } from '@caotang/store';
+import { MediaRefusedError, type ExportFile, type ExportFormat, type ExporterService } from '../src/index.js';
 import { dialogueCsv } from '../src/media.js';
-import { COMPILED_AT, PROJECT_NAME } from './fixture.js';
+import { PROJECT_NAME } from './fixture.js';
 import {
   ASSET_FILE,
   ASSET_ID,
@@ -181,12 +175,6 @@ describe('fdx — the same scenes as Final Draft XML', () => {
     expect(() => assertWellFormedXml('the FDX', text)).not.toThrow();
     expect(parseFdxParagraphs(text).some((p) => p.type === 'Dialogue' && p.text === 'Where were you?')).toBe(true);
   });
-
-  it('refuses a selection with no screenplay scene, as the Fountain format does', async () => {
-    await expect(mediaRig().exporter.compile({ includeRootIds: ['research'] }, 'fdx')).rejects.toThrow(
-      'the selection holds no screenplay scene',
-    );
-  });
 });
 
 describe('ink-json — one compiled story per dialogue container', () => {
@@ -203,12 +191,6 @@ describe('ink-json — one compiled story per dialogue container', () => {
     const attempt = r.exporter.compile({ includeRootIds: ['manuscript'] }, 'ink-json');
     await expect(attempt).rejects.toBeInstanceOf(MediaRefusedError);
     await expect(attempt).rejects.toThrow(/"The innkeeper" does not compile/);
-  });
-
-  it('refuses a selection with no dialogue container', async () => {
-    await expect(mediaRig().exporter.compile({ includeRootIds: ['research'] }, 'ink-json')).rejects.toThrow(
-      'the selection holds no dialogue container',
-    );
   });
 });
 
@@ -267,12 +249,6 @@ describe('dialogue-csv — the dialogue table, keyed by line id', () => {
     const r = mediaRig({ state: makeMediaProject({ innkeeper: DUPLICATE_ID_INK }) });
     await expect(r.exporter.compile({ includeRootIds: ['manuscript'] }, 'dialogue-csv')).rejects.toThrow(
       'line id l_0000000001 is on more than one line',
-    );
-  });
-
-  it('refuses a selection with no dialogue container', async () => {
-    await expect(mediaRig().exporter.compile({ includeRootIds: ['research'] }, 'dialogue-csv')).rejects.toThrow(
-      'the selection holds no dialogue container',
     );
   });
 });
@@ -359,12 +335,6 @@ describe('shot-list-csv — the shot list, one row per shot', () => {
     const result = await mediaRig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'shot-list-csv');
     expect(result.log.notes).toContain('shot 2: no shot metadata is on record, so its columns are blank');
   });
-
-  it('refuses a selection with no shot', async () => {
-    await expect(mediaRig().exporter.compile({ includeRootIds: ['research'] }, 'shot-list-csv')).rejects.toThrow(
-      'the selection holds no shot',
-    );
-  });
 });
 
 describe('promptpack — the video prompt pack, three artifacts from one run', () => {
@@ -417,18 +387,25 @@ describe('promptpack — the video prompt pack, three artifacts from one run', (
   });
 });
 
+describe('a selection with nothing a media format compiles', () => {
+  it.each([
+    ['fdx', 'the selection holds no screenplay scene'],
+    ['ink-json', 'the selection holds no dialogue container'],
+    ['dialogue-csv', 'the selection holds no dialogue container'],
+    ['shot-list-csv', 'the selection holds no shot'],
+  ] as const)('refuses %s, and says what the selection lacks', async (format, message) => {
+    await expect(mediaRig().exporter.compile({ includeRootIds: ['research'] }, format)).rejects.toThrow(message);
+  });
+});
+
 describe('a folder whose images cannot be listed', () => {
   /** An exporter whose images port raises, as the desktop's and the MCP server's do when the assets folder cannot be read. */
   function unlistable(): ExporterService {
-    return createExporter({
-      readState: () => makeMediaProject(),
-      artifacts: new MemoryArtifactFs(),
-      clock: { now: () => COMPILED_AT },
-      metadata: () => ({ author: 'Ada Lovelace' }),
+    return mediaRig({
       assets: () => {
         throw new Error('EACCES: permission denied, scandir assets');
       },
-    });
+    }).exporter;
   }
 
   it('refuses the shot list, which names the images, with the listing error', async () => {

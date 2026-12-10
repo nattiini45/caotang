@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
 import { MediaRefusedError } from '../src/errors.js';
+import type { ExportFormat } from '../src/index.js';
 import { PROJECT_NAME } from './fixture.js';
 import { mediaRig, type ExporterRig } from './rig.js';
 import { OPENED, SHOW_ID, makeShowProject } from './show-fixture.js';
@@ -14,6 +15,12 @@ import { OPENED, SHOW_ID, makeShowProject } from './show-fixture.js';
 /** A rig (`rig.ts`) over the show project (`show-fixture.ts`), under the media tests' byline. */
 function rig(options: { state?: ProjectState } = {}): ExporterRig {
   return mediaRig({ state: options.state ?? makeShowProject(), pictures: false });
+}
+
+/** The first file a compile of the show project writes, with `episode` as its one episode's body. */
+async function episodeText(episode: string, format: ExportFormat): Promise<string> {
+  const result = await rig({ state: makeShowProject({ episode }) }).exporter.compile({ includeRootIds: ['manuscript'] }, format);
+  return result.files[0]!.blob.text();
 }
 
 describe('the WebVTT captions', () => {
@@ -64,30 +71,21 @@ describe('the WebVTT captions', () => {
   });
 
   it('escapes the cue text and speaker so markup cannot close the voice span', async () => {
-    const state = makeShowProject({
-      episode: '## A\nHOST_A: Look at </v> and &lt; tags. [0:10] <!-- lineId: sl_1000000011 -->\n',
-    });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
-    const text = await result.files[0]!.blob.text();
+    const text = await episodeText('## A\nHOST_A: Look at </v> and &lt; tags. [0:10] <!-- lineId: sl_1000000011 -->\n', 'vtt');
     expect(text).toContain('<v HOST_A>Look at &lt;/v&gt; and &amp;lt; tags.</v>');
     expect(text).not.toContain('</v> and');
   });
 
   it('gives a sub-millisecond duration a one-millisecond cue, never a zero-length one', async () => {
-    const state = makeShowProject({
-      episode: '## A\nHOST_A: Tiny. [0.0004s] <!-- lineId: sl_1000000012 -->\n',
-    });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
-    const text = await result.files[0]!.blob.text();
+    const text = await episodeText('## A\nHOST_A: Tiny. [0.0004s] <!-- lineId: sl_1000000012 -->\n', 'vtt');
     expect(text).toContain('00:00:00.000 --> 00:00:00.001\n<v HOST_A>Tiny.</v>');
   });
 
   it('never overlaps two consecutive sub-millisecond cues on one timestamp', async () => {
-    const state = makeShowProject({
-      episode: '## A\nHOST_A: One. [0.0004s] <!-- lineId: sl_1000000012 -->\nHOST_A: Two. [0.0004s] <!-- lineId: sl_1000000013 -->\n',
-    });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
-    const text = await result.files[0]!.blob.text();
+    const text = await episodeText(
+      '## A\nHOST_A: One. [0.0004s] <!-- lineId: sl_1000000012 -->\nHOST_A: Two. [0.0004s] <!-- lineId: sl_1000000013 -->\n',
+      'vtt',
+    );
     // Both starts would round to 0 ms; the second cue moves to the millisecond after the first's end.
     expect(text).toContain('00:00:00.000 --> 00:00:00.001\n<v HOST_A>One.</v>');
     expect(text).toContain('00:00:00.001 --> 00:00:00.002\n<v HOST_A>Two.</v>');
@@ -120,12 +118,10 @@ describe('the WebVTT captions', () => {
   });
 
   it('keeps a cue its whole duration when a segment boundary clamps its start', async () => {
-    const state = makeShowProject({
-      episode:
-        '## One\nHOST_A: First. [1.234s] <!-- lineId: sl_1000000022 -->\n## Two\nHOST_A: Second. [1.234s] <!-- lineId: sl_1000000023 -->\n',
-    });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
-    const text = await result.files[0]!.blob.text();
+    const text = await episodeText(
+      '## One\nHOST_A: First. [1.234s] <!-- lineId: sl_1000000022 -->\n## Two\nHOST_A: Second. [1.234s] <!-- lineId: sl_1000000023 -->\n',
+      'vtt',
+    );
     // The second segment's start is stored as 1.23 s while its duration stays 1.234 s — the cue's end is
     // measured from its clamped start, so it keeps the full duration instead of losing 4 ms.
     expect(text).toContain('00:00:01.234 --> 00:00:02.468\n<v HOST_A>Second.</v>');
