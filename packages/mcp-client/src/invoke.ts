@@ -36,13 +36,13 @@
 import type { ApplyContext, CommandApply, CommandDescriptor, CommandError, Result } from '@caotang/bus';
 import { ApplyRefusal, err, ok } from '@caotang/bus';
 
-import type { McpCallOptions, McpClient, McpToolResult, McpTransport } from './client.js';
+import type { McpCallOptions, McpClient, McpToolResult, McpTransport } from './client-types.js';
 import { McpFailure, PIN_MISMATCH_TEXT, outputSchemaText, outputUncheckedText, schemaText, serverErrorText, toCommandError, unreachableText, unsupportedSchemaText, type McpError } from './errors.js';
 import { IMAGE_STUB_ESTIMATE, isImageBlock, resolveStagedArguments, routeImages, type ImageStager, type StagedImage } from './images.js';
 import type { EffectiveRisk } from './risk.js';
 import { validateArguments } from './schema.js';
 import type { LoadedTools } from './search.js';
-import { isRecord } from './util.js';
+import { isRecord } from '@caotang/ids';
 
 export const MCP_INVOKE_NAME = 'mcp.invoke' as const;
 

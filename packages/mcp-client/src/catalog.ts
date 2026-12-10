@@ -143,7 +143,7 @@ export function reviewedPins(
 ): Record<string, ToolPin> | undefined {
   const next: Record<string, ToolPin> = {};
   for (const item of listed) {
-    const prior = previous !== undefined && Object.prototype.hasOwnProperty.call(previous, item.key) ? previous[item.key] : undefined;
+    const prior = previous !== undefined && Object.hasOwn(previous, item.key) ? previous[item.key] : undefined;
     next[item.key] = { hash: item.hash, firstSeen: prior?.firstSeen ?? reviewedAt, lastReviewedAt: reviewedAt };
   }
   return Object.keys(next).length === 0 ? undefined : next;

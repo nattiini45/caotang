@@ -20,8 +20,10 @@
 import type { CommandError, Result } from '@caotang/bus';
 import { err, ok, param, type ObjectSpec } from '@caotang/bus';
 
-import type { ExternalToolDescriptor, IndexedTools } from './client.js';
-import { clipChars, hasOwn, isRecord } from './util.js';
+import type { ExternalToolDescriptor, IndexedTools } from './client-types.js';
+import { isRecord } from '@caotang/ids';
+
+import { clipChars } from './util.js';
 
 export const TOOL_SEARCH_NAME = 'tool.search' as const;
 
@@ -371,7 +373,7 @@ function parseParams(params: unknown): Result<SearchParams, CommandError> {
   if (extra !== undefined) {
     return refuse(`"${extra}" is not a parameter of tool.search`, `accepted parameters: ${ACCEPTED_PARAMS.join(', ')}`);
   }
-  if (!hasOwn(params, 'query') || typeof params['query'] !== 'string') {
+  if (!Object.hasOwn(params, 'query') || typeof params['query'] !== 'string') {
     return refuse('"query" is required and must be a string', 'pass an empty string to list the first matches');
   }
   const query = params['query'];

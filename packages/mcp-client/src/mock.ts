@@ -233,7 +233,7 @@ function slowCall(script: MockMcpScript, name: string, args: Record<string, unkn
 /** A factory that gives each server its own script, by server key. A server with no script is unreachable. */
 export function createMockWireFactory(scripts: Readonly<Record<string, MockMcpScript>>): WireFactory {
   return (server) => {
-    const script = Object.prototype.hasOwnProperty.call(scripts, server.key) ? scripts[server.key] : undefined;
+    const script = Object.hasOwn(scripts, server.key) ? scripts[server.key] : undefined;
     if (script === undefined) {
       return createMockWire({
         listTools: [],

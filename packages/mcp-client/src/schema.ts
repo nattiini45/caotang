@@ -24,7 +24,7 @@
  */
 
 import { canonicalJson } from './canonical.js';
-import { hasOwn, isRecord } from './util.js';
+import { isRecord } from '@caotang/ids';
 
 /** One violation: where it is (a JSON pointer, `''` for the root) and what is wrong there. */
 export interface SchemaFailure {
@@ -106,10 +106,10 @@ function check(schema: unknown, value: unknown, path: string, context: Context, 
   if (!isRecord(schema)) throw new Unsupported('a schema that is not an object');
 
   for (const keyword of UNSUPPORTED_KEYWORDS) {
-    if (hasOwn(schema, keyword)) throw new Unsupported(keyword);
+    if (Object.hasOwn(schema, keyword)) throw new Unsupported(keyword);
   }
 
-  if (hasOwn(schema, '$ref')) {
+  if (Object.hasOwn(schema, '$ref')) {
     check(resolveReference(context.root, schema['$ref']), value, path, context, depth + 1, out);
   }
 
@@ -125,7 +125,7 @@ function check(schema: unknown, value: unknown, path: string, context: Context, 
 }
 
 function checkType(schema: Record<string, unknown>, value: unknown, path: string, out: SchemaFailure[]): void {
-  if (!hasOwn(schema, 'type')) return;
+  if (!Object.hasOwn(schema, 'type')) return;
   const declared = schema['type'];
   const wellFormed = typeof declared === 'string' || (Array.isArray(declared) && declared.every((item) => typeof item === 'string'));
   if (!wellFormed) throw new Unsupported('a "type" that is not a name or a list of names');
@@ -157,10 +157,10 @@ function matchesType(name: string, value: unknown): boolean {
 }
 
 function checkEnumAndConst(schema: Record<string, unknown>, value: unknown, path: string, out: SchemaFailure[]): void {
-  if (hasOwn(schema, 'const') && canonicalJson(value) !== canonicalJson(schema['const'])) {
+  if (Object.hasOwn(schema, 'const') && canonicalJson(value) !== canonicalJson(schema['const'])) {
     out.push({ path, message: `must be ${JSON.stringify(schema['const'])}` });
   }
-  if (hasOwn(schema, 'enum')) {
+  if (Object.hasOwn(schema, 'enum')) {
     const allowed = arrayKeyword(schema, 'enum');
     if (!allowed.some((candidate) => canonicalJson(candidate) === canonicalJson(value))) {
       out.push({ path, message: `must be one of ${allowed.map((candidate) => JSON.stringify(candidate)).join(', ')}` });
@@ -174,7 +174,7 @@ function checkString(schema: Record<string, unknown>, value: string, path: strin
   const max = numberKeyword(schema, 'maxLength');
   if (min !== undefined && length < min) out.push({ path, message: `must be at least ${min} characters` });
   if (max !== undefined && length > max) out.push({ path, message: `must be at most ${max} characters` });
-  if (hasOwn(schema, 'pattern')) {
+  if (Object.hasOwn(schema, 'pattern')) {
     const pattern = stringKeyword(schema, 'pattern');
     if (!compile(pattern, context).test(value)) out.push({ path, message: `must match the pattern ${pattern}` });
   }
@@ -184,8 +184,8 @@ function checkNumber(schema: Record<string, unknown>, value: number, path: strin
   const minimum = numberKeyword(schema, 'minimum');
   const maximum = numberKeyword(schema, 'maximum');
   // Draft-4 wrote the exclusive bounds as booleans beside `minimum` and `maximum`; 2020-12 writes them as numbers.
-  const exclusiveMinimum = hasOwn(schema, 'exclusiveMinimum') ? schema['exclusiveMinimum'] : undefined;
-  const exclusiveMaximum = hasOwn(schema, 'exclusiveMaximum') ? schema['exclusiveMaximum'] : undefined;
+  const exclusiveMinimum = Object.hasOwn(schema, 'exclusiveMinimum') ? schema['exclusiveMinimum'] : undefined;
+  const exclusiveMaximum = Object.hasOwn(schema, 'exclusiveMaximum') ? schema['exclusiveMaximum'] : undefined;
   for (const bound of [exclusiveMinimum, exclusiveMaximum]) {
     if (bound !== undefined && typeof bound !== 'number' && typeof bound !== 'boolean') {
       throw new Unsupported('an exclusive bound that is neither a number nor a boolean');
@@ -220,13 +220,13 @@ function checkArray(schema: Record<string, unknown>, value: unknown[], path: str
   // (with `additionalItems` for the rest), or one `items` schema for every element.
   let positional: readonly unknown[] = [];
   let rest: { readonly schema: unknown } | undefined;
-  if (hasOwn(schema, 'prefixItems')) {
+  if (Object.hasOwn(schema, 'prefixItems')) {
     positional = arrayKeyword(schema, 'prefixItems');
-    if (hasOwn(schema, 'items')) rest = { schema: schema['items'] };
+    if (Object.hasOwn(schema, 'items')) rest = { schema: schema['items'] };
   } else if (Array.isArray(schema['items'])) {
     positional = schema['items'];
-    if (hasOwn(schema, 'additionalItems')) rest = { schema: schema['additionalItems'] };
-  } else if (hasOwn(schema, 'items')) {
+    if (Object.hasOwn(schema, 'additionalItems')) rest = { schema: schema['additionalItems'] };
+  } else if (Object.hasOwn(schema, 'items')) {
     rest = { schema: schema['items'] };
   }
   value.forEach((item, index) => {
@@ -246,7 +246,7 @@ function checkArray(schema: Record<string, unknown>, value: unknown[], path: str
     const seen = new Set(value.map((item) => canonicalJson(item)));
     if (seen.size !== value.length) out.push({ path, message: 'must not contain duplicate items' });
   }
-  if (hasOwn(schema, 'contains')) {
+  if (Object.hasOwn(schema, 'contains')) {
     const matching = value.filter((item) => collect(schema['contains'], item, path, context, depth).length === 0).length;
     const atLeast = numberKeyword(schema, 'minContains') ?? 1;
     const atMost = numberKeyword(schema, 'maxContains');
@@ -258,14 +258,14 @@ function checkArray(schema: Record<string, unknown>, value: unknown[], path: str
 function checkObject(schema: Record<string, unknown>, value: Record<string, unknown>, path: string, context: Context, depth: number, out: SchemaFailure[]): void {
   const properties = recordKeyword(schema, 'properties');
   const patterns = recordKeyword(schema, 'patternProperties');
-  const requiredNames = hasOwn(schema, 'required') ? stringList(schema['required'], 'required') : [];
+  const requiredNames = Object.hasOwn(schema, 'required') ? stringList(schema['required'], 'required') : [];
   for (const name of requiredNames) {
-    if (!hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
+    if (!Object.hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
   }
 
   for (const [key, child] of Object.entries(value)) {
     let matched = false;
-    if (properties !== undefined && hasOwn(properties, key)) {
+    if (properties !== undefined && Object.hasOwn(properties, key)) {
       matched = true;
       check(properties[key], child, childPath(path, key), context, depth + 1, out);
     }
@@ -277,14 +277,14 @@ function checkObject(schema: Record<string, unknown>, value: Record<string, unkn
         }
       }
     }
-    if (!matched && hasOwn(schema, 'additionalProperties')) {
+    if (!matched && Object.hasOwn(schema, 'additionalProperties')) {
       const additional = schema['additionalProperties'];
       if (additional === false) out.push({ path: childPath(path, key), message: 'is not allowed' });
       else if (additional !== true) check(additional, child, childPath(path, key), context, depth + 1, out);
     }
   }
 
-  if (hasOwn(schema, 'propertyNames')) {
+  if (Object.hasOwn(schema, 'propertyNames')) {
     for (const key of Object.keys(value)) {
       check(schema['propertyNames'], key, childPath(path, key), context, depth + 1, out);
     }
@@ -301,18 +301,18 @@ function checkObject(schema: Record<string, unknown>, value: Record<string, unkn
   const dependentSchemas = recordKeyword(schema, 'dependentSchemas');
   if (dependentRequired !== undefined) {
     for (const [key, names] of Object.entries(dependentRequired)) {
-      if (!hasOwn(value, key)) continue;
+      if (!Object.hasOwn(value, key)) continue;
       for (const name of stringList(names, 'dependentRequired')) {
-        if (!hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
+        if (!Object.hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
       }
     }
   }
   if (dependencies !== undefined) {
     for (const [key, dependency] of Object.entries(dependencies)) {
-      if (!hasOwn(value, key)) continue;
+      if (!Object.hasOwn(value, key)) continue;
       if (Array.isArray(dependency)) {
         for (const name of stringList(dependency, 'dependencies')) {
-          if (!hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
+          if (!Object.hasOwn(value, name)) out.push({ path: childPath(path, name), message: 'is required' });
         }
       } else {
         check(dependency, value, path, context, depth + 1, out);
@@ -321,34 +321,34 @@ function checkObject(schema: Record<string, unknown>, value: Record<string, unkn
   }
   if (dependentSchemas !== undefined) {
     for (const [key, subschema] of Object.entries(dependentSchemas)) {
-      if (hasOwn(value, key)) check(subschema, value, path, context, depth + 1, out);
+      if (Object.hasOwn(value, key)) check(subschema, value, path, context, depth + 1, out);
     }
   }
 }
 
 function checkCombinators(schema: Record<string, unknown>, value: unknown, path: string, context: Context, depth: number, out: SchemaFailure[]): void {
-  if (hasOwn(schema, 'allOf')) {
+  if (Object.hasOwn(schema, 'allOf')) {
     for (const subschema of arrayKeyword(schema, 'allOf')) check(subschema, value, path, context, depth + 1, out);
   }
-  if (hasOwn(schema, 'anyOf')) {
+  if (Object.hasOwn(schema, 'anyOf')) {
     const branches = arrayKeyword(schema, 'anyOf');
     if (!branches.some((branch) => collect(branch, value, path, context, depth).length === 0)) {
       out.push({ path, message: 'must match at least one of the permitted shapes' });
     }
   }
-  if (hasOwn(schema, 'oneOf')) {
+  if (Object.hasOwn(schema, 'oneOf')) {
     const branches = arrayKeyword(schema, 'oneOf');
     const matching = branches.filter((branch) => collect(branch, value, path, context, depth).length === 0).length;
     if (matching === 0) out.push({ path, message: 'must match one of the permitted shapes' });
     if (matching > 1) out.push({ path, message: 'must match exactly one of the permitted shapes' });
   }
-  if (hasOwn(schema, 'not') && collect(schema['not'], value, path, context, depth).length === 0) {
+  if (Object.hasOwn(schema, 'not') && collect(schema['not'], value, path, context, depth).length === 0) {
     out.push({ path, message: 'must not match the excluded shape' });
   }
-  if (hasOwn(schema, 'if')) {
+  if (Object.hasOwn(schema, 'if')) {
     const condition = collect(schema['if'], value, path, context, depth).length === 0;
-    if (condition && hasOwn(schema, 'then')) check(schema['then'], value, path, context, depth + 1, out);
-    if (!condition && hasOwn(schema, 'else')) check(schema['else'], value, path, context, depth + 1, out);
+    if (condition && Object.hasOwn(schema, 'then')) check(schema['then'], value, path, context, depth + 1, out);
+    if (!condition && Object.hasOwn(schema, 'else')) check(schema['else'], value, path, context, depth + 1, out);
   }
 }
 
@@ -370,7 +370,7 @@ function resolveReference(root: unknown, ref: unknown): unknown {
     const segment = decodePointerSegment(raw).replace(/~1/g, '/').replace(/~0/g, '~');
     if (Array.isArray(current) && /^\d+$/.test(segment)) {
       current = current[Number(segment)];
-    } else if (isRecord(current) && hasOwn(current, segment)) {
+    } else if (isRecord(current) && Object.hasOwn(current, segment)) {
       current = current[segment];
     } else {
       throw new Unsupported('a $ref that does not resolve');
@@ -462,7 +462,7 @@ function childPath(path: string, key: string | number): string {
 }
 
 function numberKeyword(schema: Record<string, unknown>, key: string): number | undefined {
-  if (!hasOwn(schema, key)) return undefined;
+  if (!Object.hasOwn(schema, key)) return undefined;
   const value = schema[key];
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Unsupported(`${key} that is not a number`);
   return value;
@@ -481,7 +481,7 @@ function arrayKeyword(schema: Record<string, unknown>, key: string): readonly un
 }
 
 function recordKeyword(schema: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
-  if (!hasOwn(schema, key)) return undefined;
+  if (!Object.hasOwn(schema, key)) return undefined;
   const value = schema[key];
   if (!isRecord(value)) throw new Unsupported(`${key} that is not an object`);
   return value;

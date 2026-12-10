@@ -27,10 +27,10 @@
 import type { ApplyContext, CommandApply, CommandDescriptor, CommandError, Result } from '@caotang/bus';
 import { ApplyRefusal, err, ok } from '@caotang/bus';
 
-import type { McpClient, McpTransport } from './client.js';
+import type { McpClient, McpTransport } from './client-types.js';
 import { McpFailure, serverErrorText, toCommandError, unreachableText, type McpError } from './errors.js';
 import { EXTERNAL_RESULT_TOKEN_CAP, resultTokens } from './invoke.js';
-import { isRecord } from './util.js';
+import { isRecord } from '@caotang/ids';
 import type { WireResourceContents } from './wire.js';
 
 export const MCP_READ_RESOURCE_NAME = 'mcp.readResource' as const;

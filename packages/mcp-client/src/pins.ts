@@ -35,7 +35,7 @@ export type PinState = 'verified' | 'changed' | 'new';
 
 /** A tool's pin state against the persisted map: `verified` (the hash matches), `changed` (it does not), or `new` (never reviewed). */
 export function pinStateOf(pins: Readonly<Record<string, ToolPin>>, qualifiedName: string, hash: string): PinState {
-  const pin = Object.prototype.hasOwnProperty.call(pins, qualifiedName) ? pins[qualifiedName] : undefined;
+  const pin = Object.hasOwn(pins, qualifiedName) ? pins[qualifiedName] : undefined;
   if (pin === undefined) return 'new';
   return pin.hash === hash ? 'verified' : 'changed';
 }
@@ -84,7 +84,7 @@ export function pinsAfterReview(
 ): Record<string, ToolPin> {
   const next: Record<string, ToolPin> = {};
   for (const tool of listed) {
-    const prior = Object.prototype.hasOwnProperty.call(previous, tool.qualifiedName) ? previous[tool.qualifiedName] : undefined;
+    const prior = Object.hasOwn(previous, tool.qualifiedName) ? previous[tool.qualifiedName] : undefined;
     next[tool.qualifiedName] = {
       hash: tool.hash,
       firstSeen: prior?.firstSeen ?? reviewedAt,

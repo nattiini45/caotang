@@ -12,7 +12,7 @@
  * project. Both are information, never a block: a call the writer meant still runs, after one more click when it quotes the project.
  */
 
-import type { ExternalToolDescriptor } from './client.js';
+import type { ExternalToolDescriptor } from './client-types.js';
 import type { PinState } from './pins.js';
 import type { EffectiveRisk } from './risk.js';
 

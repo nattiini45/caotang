@@ -19,9 +19,7 @@
  */
 
 import { isLoopbackHost } from '@caotang/gateway/loopback';
-import { CROCKFORD_ALPHABET } from '@caotang/ids';
-
-import { hasOwn, isRecord } from './util.js';
+import { CROCKFORD_ALPHABET, isRecord } from '@caotang/ids';
 
 /** A8: at most twenty servers per install, a save-time clamp. */
 export const MCP_SERVER_LIMIT = 20;
@@ -360,7 +358,7 @@ export function parseServerImport(text: string, options: { existing: readonly Mc
       refused.push({ entry: label, reason });
     };
     if (!isRecord(entry)) return reject('it is not an object');
-    const refusedField = REFUSED_IMPORT_FIELDS.find((field) => hasOwn(entry, field));
+    const refusedField = REFUSED_IMPORT_FIELDS.find((field) => Object.hasOwn(entry, field));
     if (refusedField !== undefined) return reject(`it sets "${refusedField}", which an import cannot carry — set it in the server card`);
     const unknownField = Object.keys(entry).find((field) => !IMPORT_FIELDS.includes(field));
     if (unknownField !== undefined) return reject(`it sets "${unknownField}", which is not an MCP server field`);

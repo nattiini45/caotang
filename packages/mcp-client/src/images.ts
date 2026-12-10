@@ -18,7 +18,7 @@
 
 import { PICTURE_MAX_BYTES, sniffPicture, type PictureMime } from '@caotang/pictures';
 
-import { isRecord } from './util.js';
+import { isRecord } from '@caotang/ids';
 
 /** The most images one external answer may carry. The same four a `pictures.view` shows at once (pictures.md §8.1). */
 export const EXTERNAL_IMAGE_COUNT_CAP = 4;
