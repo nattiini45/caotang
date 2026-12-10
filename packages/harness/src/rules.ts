@@ -18,7 +18,7 @@ import { sha256HexOfText } from '@caotang/skills';
 import type { PermissionRule, ProjectState, RuleScope, TreeNode } from '@caotang/store';
 import { canonicalJson } from './util.js';
 
-export type { PermissionRule, RuleAccess, RuleEffect, RuleScope } from '@caotang/store';
+export type { PermissionRule, RuleEffect, RuleScope } from '@caotang/store';
 
 export type RuleSource = 'app' | 'project' | 'session';
 

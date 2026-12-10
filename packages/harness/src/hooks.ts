@@ -21,7 +21,6 @@ import { countIn, excludedBy, heldFile } from './tools/coherence.js';
 import type { CallParams } from './types.js';
 import { isRecord } from './util.js';
 
-export type { HookCheck, HookEvent, HookMatcher } from '@caotang/bus';
 /** A hook as the project stores it (`agent.hooks`). */
 export type HookSpec = ProjectHook;
 
