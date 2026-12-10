@@ -143,7 +143,7 @@ test('a Final Draft file shows its notes and dual dialogue before it imports, th
     '  </Content>',
     '</FinalDraft>',
   ].join('\r\n');
-  const bytes = Buffer.from(`﻿${fdx}`, 'utf8');
+  const bytes = Buffer.from(`\uFEFF${fdx}`, 'utf8');
 
   const dialog = await chooseScript(page, 'night.fdx', bytes);
   await expect(dialog).toBeVisible();
