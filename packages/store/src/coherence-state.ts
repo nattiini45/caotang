@@ -1,26 +1,11 @@
 /**
  * The coherence file as the store holds it in memory — [coherence.md §3](../../../docs/architecture/coherence.md).
  *
- * **Why a structural type and not the coherence module's `CoherenceFile`.** The dependency
- * runs coherence → store, so the store cannot name that type. This one is the part of it the
- * store's applies read and write (`coherence.setSceneMeta` and `coherence.setFindingStatus`),
- * and the rest is carried as the type it is declared as. The coherence module's `CoherenceFile`
- * is assignable to this type, so the module hands its loaded file to the state without a
- * conversion, and reads it back the same way (a checked downcast, in the harness's port).
- *
- * **Where the file is read and written.** The applies are synchronous (command-bus A2) and
- * `ArtifactFs` is asynchronous, so an apply cannot read or write the file itself. The coherence
- * module loads it through `ArtifactFs` (`loadCoherence`) and saves it through `ArtifactFs`
- * (`saveCoherence`); an apply changes the in-memory copy the state holds, and a save after it
- * persists that copy. That is the same split the manifest and the documents already use.
- *
- * **Where it is kept.** The project's row in the runtime store holds the file's artifact set (`ProjectRow.coherenceFiles`,
- * read and written by `readCoherenceFiles` and `writeCoherenceFiles`). The app loads the file when a project opens and saves
- * it after each coherence change (apps/desktop coherence-io.ts and session.ts), and the bundle carries the live file at its
- * root (zip.ts). A change to the file therefore outlives the session.
- *
- * **Optional on the state.** A project opened without a coherence file has none. The coherence
- * commands refuse that case in `validate` rather than creating a file as a side effect.
+ * A structural type, because the dependency runs coherence → store: the coherence module's `CoherenceFile` is assignable
+ * to it. The applies are synchronous (command-bus A2) and `ArtifactFs` is not, so an apply changes this in-memory copy and
+ * the coherence module loads and saves the file (`loadCoherence`, `saveCoherence`); the runtime store keeps it on the
+ * project row (`ProjectRow.coherenceFiles`) and the bundle carries it at its root (zip.ts). Optional on the state: the
+ * coherence commands refuse a project without one rather than creating it.
  */
 
 import type { CoherenceStatusName, KnowledgeFactRecord, SceneMetaRecord } from '@caotang/bus';

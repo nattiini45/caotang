@@ -1,10 +1,7 @@
 /**
- * The plain words the coherence changes are named with (coherence.md §7.1 and §8). The Undo tooltip, the activity log and the
- * Markdown report show these, so a declaration, a reason, a check or a run is named as a writer reads it: never a field name,
- * a reason id, a check id or a run id.
- *
- * The store cannot import the coherence module (the dependency runs the other way), so the labels are copied here. The
- * coherence module's tests pin each copy to its own table (`DISMISSAL_REASONS`, `DETERMINISTIC_CHECK_LABELS`).
+ * The plain words the coherence changes are named with in the Undo tooltip, the activity log and the report (coherence.md
+ * §7.1, §8): never a field name or an id. The labels are copies, since the dependency runs coherence → store; the coherence
+ * module's tests pin each copy to its own table (`DISMISSAL_REASONS`, `DETERMINISTIC_CHECK_LABELS`).
  */
 
 /** The writer's word for each scene-declaration field the patch names. A `_add` or `_remove` key names the same field. */
