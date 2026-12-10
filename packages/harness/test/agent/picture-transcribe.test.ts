@@ -26,10 +26,7 @@ import type { ProjectState } from '@caotang/store';
 
 import type { TranscriptionGenerationInput, TranscriptionRouteInfo } from '../../src/agent/loop.js';
 import {
-  createAgentSession,
-  createContextPort,
   refusal,
-  type AgentEvent,
   type AgentSession,
   type Decision,
   type Harness,
@@ -43,6 +40,7 @@ import {
 } from '../../src/index.js';
 import { makeHarness, makeState, snapshotOf } from '../fixtures.js';
 import { answer, steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const INTENT = 'Transcribe the three handwritten pages.';
 
@@ -205,14 +203,9 @@ async function transcribeTurn(args: {
   });
   const gateway: Gateway = { ...built, ...(plan === undefined ? {} : { resolveRoleRoute: routeFor }) };
 
-  const pending: PendingCard[] = [];
-  const events: AgentEvent[] = [];
   let atDecision = { runnerCalls: -1, modelRequests: -1 };
   turnSeq += 1;
-  const session = createAgentSession({
-    harness,
-    gateway,
-    context: createContextPort({ state }),
+  const session = {
     profileId: plan?.id ?? primaryId,
     model: plan === undefined ? 'mock/primary' : 'mock/plan',
     // The app runs the panel's turns under the chat role; the routed case is the one that needs it said.
@@ -228,17 +221,16 @@ async function transcribeTurn(args: {
             vision: profileId === secondId ? args.secondRouteVision === true : true,
           }),
         }),
-    decide: async (card) => {
-      pending.push(card);
-      atDecision = { runnerCalls: runner.inputs.length, modelRequests: mock.calls.length };
-      return args.decision;
-    },
-    emit: (event) => events.push(event),
     sessionId: `picture-transcribe-${turnSeq}`,
-  });
+  };
+  const decide = (): Decision => {
+    atDecision = { runnerCalls: runner.inputs.length, modelRequests: mock.calls.length };
+    return args.decision;
+  };
+  const rig = await sessionFixture({ harness, gateway, decide, session });
   const before = snapshotOf(state);
-  const report = await session.submit(INTENT);
-  return { state, harness, session, report, pending, runner, reviews, mock, primaryId, secondId, gateway, seen, atDecision, before };
+  const report = await rig.session.submit(INTENT);
+  return { state, harness, session: rig.session, report, pending: rig.asked, runner, reviews, mock, primaryId, secondId, gateway, seen, atDecision, before };
 }
 
 /** The card's preview, as the shape `previewFor` builds for a staged transcription plan. */
