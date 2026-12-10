@@ -1,8 +1,13 @@
 import { expect, type Locator } from '@playwright/test';
 import { test } from './test.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { createGoalScene } from './goal-scene-flow.js';
-import { waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { createGoalScene, GOAL_WORDS, openAgentIn, reopenByRow, switchToGerman } from './goal-scene-flow.js';
+import { waitForSaved } from './support.js';
+
+const REVIEW_WORDS = {
+  en: { optional: 'Add an independent review', required: 'Require this review to pass', criterion: 'Review criterion', passed: 'Review passed', needsWork: 'Review needs work' },
+  de: { optional: 'Eine unabhängige Prüfung hinzufügen', required: 'Diese Prüfung muss bestanden werden', criterion: 'Prüfkriterium', passed: 'Prüfung bestanden', needsWork: 'Überarbeitung nötig' },
+} as const;
 
 async function controlContrast(control: Locator) {
   return control.evaluate(node => {
@@ -36,6 +41,7 @@ for (const shell of ['classic', 'modern'] as const) {
     for (const theme of ['light', 'dark'] as const) {
       test(`independent review remains explicit, isolated and durable (${shell}, ${locale}, ${theme})`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }, testInfo) => {
         test.setTimeout(60_000);
+        const words = { ...GOAL_WORDS[locale], ...REVIEW_WORDS[locale] };
         await page.addInitScript(({ shell, theme }) => {
           localStorage.setItem('caotang.interface', shell);
           localStorage.setItem('caotang.theme', theme);
@@ -70,37 +76,25 @@ for (const shell of ['classic', 'modern'] as const) {
         await useFakeEndpoint(page);
         const title = `Review Book ${shell} ${locale} ${theme}`;
         await createGoalScene(page, title, shell);
-        if (locale === 'de') {
-          if (shell === 'modern') {
-            await page.getByRole('toolbar', { name: 'Scene' }).getByRole('button', { name: 'More', exact: true }).click();
-            await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-          } else await page.getByTestId('open-settings').click();
-          const settings = page.getByTestId('settings');
-          await settings.locator('[data-section="appearance"]').click();
-          await chooseInterfaceLanguage(page, settings, 'de');
-          await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-          await page.keyboard.press('Escape');
-          await expect(settings).toBeHidden();
-        }
-        if (shell === 'modern') await page.keyboard.press('Control+j');
-        else await page.getByRole('button', { name: 'Agent', exact: true }).click();
-        await page.getByRole('button', { name: locale === 'de' ? 'Ziel' : 'Goal', exact: true }).click();
-        const form = page.getByRole('form', { name: locale === 'de' ? 'Auf ein Ziel hinarbeiten' : 'Run toward a goal', exact: true });
-        await form.getByRole('textbox', { name: locale === 'de' ? 'Zielauftrag' : 'Goal intent', exact: true }).fill(actorIntent);
-        const synopses = form.getByRole('checkbox', { name: locale === 'de' ? 'Jede Synopsis ist ausgefüllt' : 'Every synopsis is filled', exact: true });
+        if (locale === 'de') await switchToGerman(page, shell);
+        await openAgentIn(page, shell);
+        await page.getByRole('button', { name: words.goal, exact: true }).click();
+        const form = page.getByRole('form', { name: words.form, exact: true });
+        await form.getByRole('textbox', { name: words.intent, exact: true }).fill(actorIntent);
+        const synopses = form.getByRole('checkbox', { name: words.synopses, exact: true });
         await synopses.focus();
         await page.keyboard.press('Space');
         await expect(synopses).toBeChecked();
-        const optional = form.getByRole('checkbox', { name: locale === 'de' ? 'Eine unabhängige Prüfung hinzufügen' : 'Add an independent review', exact: true });
+        const optional = form.getByRole('checkbox', { name: words.optional, exact: true });
         await expect(optional).not.toBeChecked();
         await optional.focus();
         await page.keyboard.press('Space');
         await expect(optional).toBeChecked();
-        const required = form.getByRole('checkbox', { name: locale === 'de' ? 'Diese Prüfung muss bestanden werden' : 'Require this review to pass', exact: true });
+        const required = form.getByRole('checkbox', { name: words.required, exact: true });
         await expect(required).not.toBeChecked();
-        const criterion = form.getByRole('textbox', { name: locale === 'de' ? 'Prüfkriterium' : 'Review criterion', exact: true });
+        const criterion = form.getByRole('textbox', { name: words.criterion, exact: true });
         await expect(criterion).toHaveAttribute('aria-invalid', 'false');
-        const start = form.getByRole('button', { name: locale === 'de' ? 'Das Ziel starten' : 'Start the goal', exact: true });
+        const start = form.getByRole('button', { name: words.start, exact: true });
         await start.click();
         await expect(criterion).toBeFocused();
         await expect(criterion).toHaveAttribute('aria-invalid', 'true');
@@ -117,7 +111,7 @@ for (const shell of ['classic', 'modern'] as const) {
         await page.keyboard.press('Space');
         await expect(required).not.toBeChecked();
         if (gate) await page.keyboard.press('Space');
-        await expect(form.getByRole('spinbutton', { name: locale === 'de' ? 'Limit für Modellaufrufe' : 'Model-call limit', exact: true })).toHaveValue('8');
+        await expect(form.getByRole('spinbutton', { name: words.limit, exact: true })).toHaveValue('8');
         for (const width of [1280, 390]) {
           await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
           await criterion.scrollIntoViewIfNeeded();
@@ -131,7 +125,7 @@ for (const shell of ['classic', 'modern'] as const) {
         }
         await start.focus();
         await page.keyboard.press('Enter');
-        const approval = page.getByTestId('plan-card').getByRole('button', { name: locale === 'de' ? 'Genehmigen' : 'Approve', exact: true });
+        const approval = page.getByTestId('plan-card').getByRole('button', { name: words.approve, exact: true });
         await expect(approval).toBeVisible();
         expect(reviews).toBe(0);
         await approval.click();
@@ -139,7 +133,7 @@ for (const shell of ['classic', 'modern'] as const) {
         const review = page.getByTestId('goal-independent-review');
         await expect(progress).toHaveAttribute('data-status', 'passed');
         await expect(review).toHaveAttribute('data-review-status', 'complete');
-        await expect(review).toContainText(gate ? locale === 'de' ? 'Prüfung bestanden' : 'Review passed' : locale === 'de' ? 'Überarbeitung nötig' : 'Review needs work');
+        await expect(review).toContainText(gate ? words.passed : words.needsWork);
         await expect(review).not.toContainText('VERIFIER_ONLY_REASONING');
         expect(reviews).toBe(1);
         const sent = wire.filter(request => request.messages[0]?.content.includes('You are an independent verifier.'));
@@ -157,8 +151,7 @@ for (const shell of ['classic', 'modern'] as const) {
         }
         await waitForSaved(page);
         const beforeReload = requests;
-        await page.reload();
-        await page.getByRole('listitem').filter({ hasText: title }).getByRole('button', { name: locale === 'de' ? 'Öffnen' : 'Open', exact: true }).click();
+        await reopenByRow(page, title, words.open);
         if (shell === 'modern') await page.keyboard.press('Control+j');
         await expect(page.getByTestId('goal-independent-review')).toHaveAttribute('data-review-status', 'complete');
         expect(requests).toBe(beforeReload);

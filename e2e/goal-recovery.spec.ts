@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
-import { createProject, waitForSaved } from './support.js';
+import { createProject, newScene, waitForSaved } from './support.js';
 
 const INTENT = 'Keep the changed scenes as they are.';
 const RESUME_GOAL = 'g_0000000001';
@@ -66,6 +66,13 @@ async function seedInterruptedGoal(page: Page, goalId: string, options: { readon
   }, { intent: INTENT, goalId, costUsd: options.costUsd ?? 0, unresolved: options.unresolved ?? false, status: options.status ?? 'interrupted' });
 }
 
+/** Aborts every model request and returns the list each one's URL lands in. */
+async function refuseCompletions(page: Page): Promise<string[]> {
+  const requests: string[] = [];
+  await page.route('**/chat/completions', (route) => { requests.push(route.request().url()); return route.abort(); });
+  return requests;
+}
+
 async function reloadAndReopen(page: Page): Promise<void> {
   await page.reload();
   const row = page.getByRole('listitem').filter({ hasText: 'Goal Recovery Book' });
@@ -75,11 +82,7 @@ async function reloadAndReopen(page: Page): Promise<void> {
 }
 
 test('a goal a reload left interrupted is offered, never resumes by itself, and can be resumed or discarded', async ({ page }, testInfo) => {
-  const requests: string[] = [];
-  await page.route('**/chat/completions', (route) => {
-    requests.push(route.request().url());
-    return route.abort();
-  });
+  const requests = await refuseCompletions(page);
   await createProject(page, 'Goal Recovery Book');
   await seedInterruptedGoal(page, RESUME_GOAL);
   await reloadAndReopen(page);
@@ -131,11 +134,7 @@ test('a goal a reload left interrupted is offered, never resumes by itself, and 
 });
 
 test('an unreadable goal is discard-only and stays absent after reload', async ({ page }) => {
-  const requests: string[] = [];
-  await page.route('**/chat/completions', (route) => {
-    requests.push(route.request().url());
-    return route.abort();
-  });
+  const requests = await refuseCompletions(page);
   await createProject(page, 'Goal Recovery Book');
   await seedInterruptedGoal(page, UNREADABLE_GOAL, { costUsd: NaN });
   await reloadAndReopen(page);
@@ -155,13 +154,9 @@ test('an unreadable goal is discard-only and stays absent after reload', async (
 });
 
 test('recovery explains unrecorded usage and treats its limits as spent without another turn', async ({ page }, testInfo) => {
-  const requests: string[] = [];
-  await page.route('**/chat/completions', (route) => { requests.push(route.request().url()); return route.abort(); });
+  const requests = await refuseCompletions(page);
   await createProject(page, 'Goal Recovery Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('A scene to finish');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'A scene to finish');
   await waitForSaved(page);
   await seedInterruptedGoal(page, RESUME_GOAL, { unresolved: true });
   await reloadAndReopen(page);

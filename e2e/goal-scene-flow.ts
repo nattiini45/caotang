@@ -1,8 +1,22 @@
 import { expect, type Page } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { chooseInterfaceLanguage, createProject, waitForSaved } from './support.js';
 
-export async function createGoalScene(page: Page, title: string, shell: 'classic' | 'modern', synopsis = false): Promise<void> {
+type Shell = 'classic' | 'modern';
+
+/** The goal composer's names in each interface language the goal specs run in. */
+export const GOAL_WORDS = {
+  en: {
+    goal: 'Goal', intent: 'Goal intent', synopses: 'Every synopsis is filled', limit: 'Model-call limit', form: 'Run toward a goal',
+    start: 'Start the goal', open: 'Open', approve: 'Approve',
+  },
+  de: {
+    goal: 'Ziel', intent: 'Zielauftrag', synopses: 'Jede Synopsis ist ausgefüllt', limit: 'Limit für Modellaufrufe', form: 'Auf ein Ziel hinarbeiten',
+    start: 'Das Ziel starten', open: 'Öffnen', approve: 'Genehmigen',
+  },
+} as const;
+
+export async function createGoalScene(page: Page, title: string, shell: Shell, synopsis = false): Promise<void> {
   await createProject(page, title);
   if (shell === 'modern') {
     await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true }).click();
@@ -32,3 +46,28 @@ export async function createGoalScene(page: Page, title: string, shell: 'classic
   await waitForSaved(page);
 }
 
+/** Shows the agent: Modern's Control+J, Classic's Agent button. */
+export async function openAgentIn(page: Page, shell: Shell): Promise<void> {
+  if (shell === 'modern') await page.keyboard.press('Control+j');
+  else await page.getByRole('button', { name: 'Agent', exact: true }).click();
+}
+
+/** Switches the interface to German from Settings › Appearance, opened from the scene toolbar's More menu in Modern. */
+export async function switchToGerman(page: Page, shell: Shell): Promise<void> {
+  if (shell === 'modern') {
+    await page.getByRole('toolbar', { name: 'Scene' }).getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+  } else await page.getByTestId('open-settings').click();
+  const settings = page.getByTestId('settings');
+  await settings.locator('[data-section="appearance"]').click();
+  await chooseInterfaceLanguage(page, settings, 'de');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+}
+
+/** Reloads to the projects screen and opens `title` by its row's Open button, named `open`. */
+export async function reopenByRow(page: Page, title: string, open = 'Open'): Promise<void> {
+  await page.reload();
+  await page.getByRole('listitem').filter({ hasText: title }).getByRole('button', { name: open, exact: true }).click();
+}
