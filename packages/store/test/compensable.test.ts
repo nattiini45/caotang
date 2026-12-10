@@ -8,10 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
-  createActivityLog,
-  createIdempotencyCache,
   createUndoStore,
-  createViewState,
   execute,
   resolveCommand,
   type BusContext,
@@ -19,17 +16,13 @@ import {
   type ExecutionOutcome,
   type UndoEntry,
   type UndoOutcome,
-  type UndoStore,
 } from '@caotang/bus';
+import { command, type CommandOptions, fixedClock, okValue, type TestBus } from '@caotang/bus/testing';
 
 import {
   MemoryIndexedDb,
   SnapshotExistsError,
-  addDocument,
-  addFolder,
-  createEmptyManifest,
   createProjectCommandRegistry,
-  createProjectState,
   deleteProject,
   getBody,
   getRevision,
@@ -43,6 +36,7 @@ import {
   type ProjectState,
   type RuntimeStore,
 } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-02T15:00:00.000Z');
 const CHAPTER_ONE = 'n_CHAPTERONE0';
@@ -53,16 +47,12 @@ const UNKNOWN = 'n_NOSUCHNODE';
 /** A fixed clock, so a snapshot's `capturedAt` and the `notes.append` divider are assertions. */
 const TICK = 1_760_000_000_000;
 const TICK_DATE = '2025-10-09';
-const clock = { now: () => TICK };
+const clock = fixedClock(TICK);
 
 const LANDING_BODY = 'The ferry was late, as always.';
 const STORM_BODY = 'He counted the ships, and the ships counted him.';
 
-interface Harness {
-  readonly state: ProjectState;
-  readonly bus: BusContext<ProjectState>;
-  readonly undo: UndoStore;
-  readonly registry: ReturnType<typeof createProjectCommandRegistry>;
+interface Harness extends TestBus<ProjectState> {
   readonly snapshots: BodySnapshot[];
   run(command: Command): ExecutionOutcome;
   undoGroup(groupId: string): UndoOutcome;
@@ -71,82 +61,43 @@ interface Harness {
 }
 
 function makeState(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  state.manifest.project.id = 'p_9XK2M4Q7RZ';
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Landing',
-    body: LANDING_BODY,
+  return projectWith({
     now: OPENED,
-    id: LANDING,
+    projectId: 'p_9XK2M4Q7RZ',
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: CHAPTER_ONE },
+      { parentId: CHAPTER_ONE, title: 'The Landing', body: LANDING_BODY, id: LANDING },
+      { parentId: CHAPTER_ONE, title: 'The Storm', body: STORM_BODY, id: STORM },
+    ],
   });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Storm',
-    body: STORM_BODY,
-    now: OPENED,
-    id: STORM,
-  });
-  return state;
 }
 
 function harness(): Harness {
-  const state = makeState();
   const snapshots: BodySnapshot[] = [];
-  const registry = createProjectCommandRegistry({
+  const h = storeHarness({
     clock,
     snapshots: (snapshot) => {
       snapshots.push(snapshot);
     },
-  });
-  const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-    // §4: `write-confirm` "is allowed only inside an approved plan", and three of the five are `write-confirm` — so an
-    // agent-issued dispatch in a multi-entry turn needs one.
+    state: makeState(),
+    // Three of the five are `write-confirm` (§4), so an agent-issued dispatch needs an approved plan.
     permission: { approvedPlan: true },
-  };
+  });
   return {
-    state,
-    bus,
-    undo,
-    registry,
+    ...h,
     snapshots,
-    run(command) {
-      const result = execute(command, bus, registry);
-      if (!result.ok) throw new Error(`${command.name} was refused: ${result.error.message}`);
-      return result.value;
-    },
-    undoGroup(groupId) {
-      const result = undo.undo(groupId);
-      if (!result.ok) throw new Error(`undoing ${groupId} failed: ${result.error.message}`);
-      return result.value;
-    },
+    run: (command) => okValue(h.execute(command)),
+    undoGroup: (groupId) => okValue(h.undo.undo(groupId)),
     entryOf(groupId) {
-      const entries = undo.group(groupId)?.entries ?? [];
+      const entries = h.undo.group(groupId)?.entries ?? [];
       expect(entries, `${groupId} registered nothing`).toHaveLength(1);
       return entries[0]!;
     },
   };
 }
 
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_COMP${String(ordinal).padStart(5, '0')}`,
-    issuedBy: 'user',
-    createdAt: TICK - 1_000,
-    ...partial,
-  };
-}
+const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
+  command(name, params, { createdAt: TICK - 1_000, ...options });
 
 function node(state: ProjectState, id: string) {
   const found = nodeById(state, id);
@@ -395,32 +346,19 @@ describe('§5.1 rule 7 — the snapshot lives in the runtime store, never the ar
       // The sink is fire-and-forget by necessity (A2), so the test has to hold the promise it returns — awaiting
       // nothing would assert against a store the write has not reached yet, and pass for the wrong reason.
       const writes: Promise<void>[] = [];
-      const registry = createProjectCommandRegistry({
+      const stored = storeHarness({
         clock,
         snapshots: (snapshot) => {
           const pending = writeBodySnapshot(store, snapshot);
           writes.push(pending);
           return pending;
         },
-      });
-      const undo = createUndoStore({ dispatch: (c) => execute(c, h.bus, registry) });
-      const bus: BusContext<ProjectState> = {
         state: h.state,
-        view: h.bus.view,
-        read: () => h.state,
-        undo,
-        log: createActivityLog(),
-        idempotency: createIdempotencyCache(),
-        notify: () => {},
-      };
+      });
       await writeProjectState(store, h.state, { now: OPENED });
       const revisionBefore = getRevision(h.state, LANDING);
 
-      const outcome = execute(
-        cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Stored body.' } }),
-        bus,
-        registry,
-      );
+      const outcome = stored.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Stored body.' } }));
       expect(outcome.ok).toBe(true);
       expect(writes).toHaveLength(1);
       await Promise.all(writes);
@@ -551,26 +489,9 @@ describe('§5.1 rule 7 — the snapshot lives in the runtime store, never the ar
     // A family whose undo only worked with a store attached would be a family whose correctness depends on a caller
     // remembering to attach one.
     const h = harness();
-    const registry = createProjectCommandRegistry({ clock });
-    const undo = createUndoStore({ dispatch: (c) => execute(c, bus, registry) });
-    const bus: BusContext<ProjectState> = {
-      state: h.state,
-      view: h.bus.view,
-      read: () => h.state,
-      undo,
-      log: createActivityLog(),
-      idempotency: createIdempotencyCache(),
-      notify: () => {},
-    };
-    const result = execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Untracked.' } }),
-      bus,
-      registry,
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) throw new Error('unreachable');
-    const undone = undo.undo(result.value.undoGroupId!);
-    expect(undone.ok).toBe(true);
+    const unbound = storeHarness({ clock, state: h.state });
+    const written = okValue(unbound.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Untracked.' } })));
+    okValue(unbound.undo.undo(written.undoGroupId!));
     expect(getBody(h.state, LANDING)).toBe(LANDING_BODY);
   });
 
