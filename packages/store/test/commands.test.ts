@@ -1,54 +1,9 @@
 /**
- * The eight `inverse`/`compensable` structure applies, end to end through §3's
- * pipeline, and the pair plus the codex batch on top.
- *
- * ## What is being tested, and what would pass anyway
- *
- * Every test here dispatches a real `Command` through the shipped `execute()`,
- * over the store's own `ProjectState`, with the shipped `undo` store and a
- * dispatcher that routes each inverse back through the same pipeline. So the
- * subject is the guarantee §5 makes in one line — *"the descriptor generates the
- * **exact** inverse command"* — and the assertion that matters is not "a group
- * exists" but **`undo()` returns no failures**, which is the only thing that says
- * an inverse actually dispatched and landed.
- *
- * The tests are built around the cases where "exact" is a claim that can be
- * quietly wrong, because all of them produce an inverse that is *well-formed* and
- * would pass a shape check:
- *
- * - **an idempotent instruction.** Attaching a node that is already attached, or
- *   adding a keyword the node already has, changes nothing — so an inverse
- *   computed from the *request* would detach a pre-existing attachment and delete
- *   a pre-existing tag. The inverse has to come from what the dispatch observed.
- * - **a value the request could not express.** A node with no status is `null`,
- *   and §5's inverse has to be able to say so. That is what widened `MetaPatch`.
- * - **a positional command.** `binder.move`'s `index` is a position, and §2's
- *   gap-encoding means positions and orders are not interchangeable, so the
- *   inverse of a move is a move rather than an order write.
- * - **a command with no inverse at all.** `project.deleteNode` cannot have one:
- *   the exact inverse would be a create carrying the removed subtree, and §9 has
- *   no such command. So it is `compensable`, and what its tests hold is the
- *   artifact — a subtree, its body records and the attachments it tore — coming
- *   back whole in one click.
- * - **a batch that is one group.** `codex.upsert` registers **one** compensation
- *   for the whole batch, because `undo.ts`'s `UndoScope` keeps a single payload and
- *   a second `compensate()` would overwrite the first. The test that matters is a
- *   mixed three-op batch undone completely, because a per-entry `compensate()`
- *   would pass every single-op test and fail exactly there.
- *
- * ## The split this file also pins
- *
- * The bus's own `COMMAND_REGISTRY` still refuses all eight, and *that is the
- * intended state*: the bus does not own project state, so it cannot supply the
- * `state` an apply mutates. The store's `createProjectCommandRegistry()` is what
- * carries them, and `execute()` takes it as its third parameter. Both halves are
- * asserted, because a store registry that quietly stopped implementing a name and
- * a bus registry that quietly started would each be a silent loss.
- *
- * `binder.create` ships together with `project.deleteNode`, because its exact
- * inverse is `project.deleteNode` and a create whose undo is a command the bus
- * refuses is a write-auto command that reports success and cannot be undone. Two
- * tests pin the pair.
+ * The store's `inverse`/`compensable` structure applies, end to end through §3's pipeline over a real `ProjectState`
+ * ([command-bus.md §5](docs/architecture/command-bus.md)). The assertion that matters is that `undo()` returns no
+ * failures: the inverse must come from what the dispatch observed (an idempotent attach, a `null` status, a
+ * positional move), `project.deleteNode` restores its subtree whole, and a `codex.upsert` batch is one compensation.
+ * The bus's own registry carries no project apply; `createProjectCommandRegistry()` does, and both halves are asserted.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -124,10 +79,9 @@ un uses, and the one §6's end-to-end test needs. */
 
 function makeState(): ProjectState {
   const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  // `createEmptyManifest` seeds statuses and **no labels**, and §9's
-  // `binder.setMeta` is vocabulary-validated — so a project that has labels has
-  // to have declared them, and a fixture that quietly relied on the node's own
-  // `label` field would be testing a refusal instead of an apply.
+  // `createEmptyManifest` seeds statuses and **no labels**, and §9's `binder.setMeta` is vocabulary-validated — so a
+  // project that has labels has to have declared them, and a fixture that quietly relied on the node's own `label`
+  // field would be testing a refusal instead of an apply.
   state.manifest.vocabulary.labels = [
     { id: 'act-1', name: 'Act 1', color: '#8a8a8a' },
     { id: 'act-2', name: 'Act 2', color: '#4a90d9' },
@@ -179,19 +133,14 @@ function makeState(): ProjectState {
 }
 
 /**
- * `harness(permission?)` — `permission` is §4's flow facts, and the only commands
- * that need them are the ones an *agent* issues at `write-confirm` or above. A user
- * gesture is its own confirmation, which is why most tests here pass nothing: a
- * `write-confirm` command issued by the user must not need a plan to run, or §4's
- * "the gate never refuses a user command" would be untested.
+ * `harness(permission?)` — `permission` is §4's flow facts, and the only commands that need them are the ones an
+ * *agent* issues at `write-confirm` or above.
  */
 function harness(permission?: BusContext<ProjectState>['permission']): Harness {
   const state = makeState();
   const registry = createProjectCommandRegistry({ clock });
   const notified: ExecutionOutcome[] = [];
-  // The dispatcher needs the bus it dispatches into, and the bus needs the undo
-  // store that calls it. The closure only *reads* `bus`, and only at undo time,
-  // long after the declaration below has initialised — the same shape an app has.
+  // The dispatcher needs the bus it dispatches into, and the bus needs the undo store that calls it.
   const undo = createUndoStore({
     dispatch: (command) => execute(command, bus, registry),
   });
@@ -469,10 +418,8 @@ function children(state: ProjectState, parentId: string): string[] {
 }
 
 /**
- * Every node as `id | parent | order`, sorted — the whole of what project-format §2's
- * tree means, and nothing about array position. A restore appends the block it put
- * back, so a test that compared the array would be asserting a property no reader of
- * the format depends on.
+ * Every node as `id | parent | order`, sorted — the whole of what project-format §2's tree means, and nothing about
+ * array position.
  */
 function shapeOf(state: ProjectState): string[] {
   return state.manifest.tree.map((n) => `${n.id}|${n.parentId}|${n.order}`).sort();
@@ -501,14 +448,7 @@ function inverseOf(h: Harness, groupId: string | undefined): Command {
   return entry.inverse;
 }
 
-/**
- * Every `compensable` entry a dispatch registered, labels included.
- *
- * The count is the assertion, not an accident of reading: a `compensable` command
- * that captures once per *thing it changed* would look identical to one that
- * captures once unless the number is pinned, and `undo.ts`'s single-payload scope
- * means the difference is a group that restores one entry out of a batch.
- */
+/** Every `compensable` entry a dispatch registered, labels included. */
 function compensationsOf(h: Harness, groupId: string | undefined): string[] {
   if (groupId === undefined) throw new Error('the dispatch registered no undo group');
   const group = h.undo.group(groupId);
@@ -523,17 +463,7 @@ function compensationsOf(h: Harness, groupId: string | undefined): string[] {
 
 // ---------------------------------------------------------------------------
 
-/**
- * §6's optimistic concurrency, end to end.
- *
- * The bus's own registry has no `doc.write` apply, so `packages/bus/test/concurrency.test.ts`
- * proves §6 against a fake apply and a real descriptor. **That combination cannot
- * see the one thing this file is here for: whether the check reaches a document
- * that has actually moved.** Here the snapshot is a live `ProjectState`, the apply
- * is the shipped one, and the revision counter is the one project-format §4
- * bumps — so a guard that compared against the wrong field, or ran after the
- * apply, would show up as a changed body rather than as a passing assertion.
- */
+/** §6's optimistic concurrency, end to end. */
 describe('doc.write — §6: "Mismatch → conflict"', () => {
   it('refuses a stale expectedRevision and leaves the document exactly as it was', () => {
     const h = harness();
@@ -547,9 +477,8 @@ describe('doc.write — §6: "Mismatch → conflict"', () => {
 
     expect(error.code).toBe('revision-conflict');
     expect(error.message).toContain('doc was modified since plan (rev 999 → ');
-    // The body AND the revision: a write that bumped the counter without landing
-    // the text would pass the first assertion and leave the document claiming a
-    // revision its content never reached.
+    // The body AND the revision: a write that bumped the counter without landing the text would pass the first
+    // assertion and leave the document claiming a revision its content never reached.
     expect(h.state.documents.get(LANDING)).toEqual(before);
     expect(h.notified).toEqual([]);
     expect(h.undo.groups().length).toBe(0);
@@ -734,19 +663,13 @@ describe('binder.setMeta — the inverse of a field the request could not expres
   });
 
   it('stamps nothing on a dispatch that wrote no field, so its undo has nothing left unrestored', () => {
-    // project-format §2: "content-touching mutations bump `updatedAt`". Re-adding
-    // a keyword the node already holds writes no value, so the node keeps the
-    // stamp it had. The forward apply used to stamp unconditionally and mint a
-    // restore entry for its empty inverse, and the undo — which rightly treats a
-    // changes-nothing inverse as a no-op — then reported full success while
-    // leaving that stamp unrestored and the entry unreclaimed.
+    // project-format §2: "content-touching mutations bump `updatedAt`".
     const h = harness();
     const before = node(h.state, LANDING).updatedAt;
     const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { keywords_add: ['SEA'] } } }));
     expect(node(h.state, LANDING).updatedAt).toBe(before);
-    // The inverse itself is asserted, not only the stamp: an inverse that
-    // carried the field it did not write would be a restore entry waiting to
-    // leak, and the stamp assertion above cannot see one.
+    // The inverse itself is asserted, not only the stamp: an inverse that carried the field it did not write would be a
+    // restore entry waiting to leak, and the stamp assertion above cannot see one.
     expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
       nodeId: LANDING,
       patch: {},
@@ -757,11 +680,7 @@ describe('binder.setMeta — the inverse of a field the request could not expres
   });
 
   it('stamps nothing on a status the node already holds, and registers a field-less inverse for it', () => {
-    // The other no-write dispatch: the patch names a field, and the field holds
-    // the value the patch asks for. Nothing is written, so nothing is stamped
-    // and nothing is restored — and the inverse says so by naming no field,
-    // which is what lets the bus refuse it as a changes-nothing request
-    // instead of dispatching a redundant write that appends a second row.
+    // The other no-write dispatch: the patch names a field, and the field holds the value the patch asks for.
     const h = harness();
     const before = node(h.state, LANDING).updatedAt;
     const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { status: 'draft' } } }));
@@ -777,9 +696,8 @@ describe('binder.setMeta — the inverse of a field the request could not expres
   });
 
   it('stamps nothing when a keyword is removed and re-added in the same patch', () => {
-    // The net-zero patch: 'grief' is on the node, the patch removes it and adds
-    // it back, and the list it leaves is the list it found. Counting the two
-    // halves would stamp the node and report a change that did not happen.
+    // The net-zero patch: 'grief' is on the node, the patch removes it and adds it back, and the list it leaves is the
+    // list it found.
     const h = harness();
     const before = node(h.state, LANDING).updatedAt;
     const outcome = h.run(cmd({
@@ -798,17 +716,8 @@ describe('binder.setMeta — the inverse of a field the request could not expres
   });
 
   it('restores the stamp when the undo of a keyword reorder leaves the list it found', () => {
-    // The other arrangement of the same net-zero patch: 'sea' is *first* on the
-    // node, so removing and re-adding it produces ['grief', 'sea'] — a list
-    // that is not the one it found. The forward therefore stamps and mints an
-    // inverse carrying both halves, and the replay produces the list it found
-    // again, so the replay changes no field.
-    //
-    // The replay still has to put the stamp back: the forward stamped, so the
-    // undo restores it. An undo that skipped the restore would leave the
-    // forward's stamp on the node, leak the restore entry until the table
-    // evicted it, and report success — the same silent outcome the empty
-    // inverse is meant to avoid.
+    // The other arrangement of the same net-zero patch: 'sea' is *first* on the node, so removing and re-adding it
+    // produces ['grief', 'sea'] — a list that is not the one it found.
     const h = harness();
     const before = node(h.state, LANDING).updatedAt;
     const outcome = h.run(cmd({
@@ -817,10 +726,9 @@ describe('binder.setMeta — the inverse of a field the request could not expres
     }));
     expect(node(h.state, LANDING).keywords).toEqual(['grief', 'sea']);
     expect(node(h.state, LANDING).updatedAt).not.toBe(before);
-    // **Both halves of the inverse are pinned.** The forward removed 'sea' and
-    // added it back, so the inverse has to do the same: an inverse that carried
-    // only `keywords_remove` would make the undo delete 'sea' — a silent
-    // keyword loss the stamp assertions below would not notice.
+    // **Both halves of the inverse are pinned.** The forward removed 'sea' and added it back, so the inverse has to do
+    // the same: an inverse that carried only `keywords_remove` would make the undo delete 'sea' — a silent keyword loss
+    // the stamp assertions below would not notice.
     expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
       nodeId: LANDING,
       patch: { keywords_add: ['sea'], keywords_remove: ['sea'] },
@@ -834,15 +742,8 @@ describe('binder.setMeta — the inverse of a field the request could not expres
   });
 
   it('writes nothing when a patch clears a status the node does not hold at all', () => {
-    // The legacy shape: a hand-edited or an old manifest row can leave the
-    // `status` key out altogether, and the loader tolerates that and never
-    // defaults it. Such a node holds no status — the same value `null` holds —
-    // so a patch that clears the status writes nothing.
-    //
-    // Counting `undefined → null` as a write would stamp the node and mint a
-    // `{ status: null }` inverse, and the undo of that inverse would find the
-    // status already `null`, write nothing, and leave the forward's stamp
-    // unrestored while reporting success.
+    // The legacy shape: a hand-edited or an old manifest row can leave the `status` key out altogether, and the loader
+    // tolerates that and never defaults it.
     const h = harness();
     const legacy = node(h.state, STORM) as { status?: string | null };
     delete legacy.status;
@@ -996,9 +897,8 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
     h.undoGroup(outcome.undoGroupId!);
 
     expect(children(h.state, CHAPTER_ONE)).toEqual([LANDING, STORM, VIGIL]);
-    // The orders too, not just the rendered order: a restore that lands the node
-    // between the right pair at a different offset renders identically and is a
-    // different tree, which is the property `state.ts` says the exclusion buys.
+    // The orders too, not just the rendered order: a restore that lands the node between the right pair at a different
+    // offset renders identically and is a different tree, which is the property `state.ts` says the exclusion buys.
     expect(children(h.state, CHAPTER_ONE).map((id) => node(h.state, id).order)).toEqual(before);
   });
 
@@ -1016,9 +916,8 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
 
   it('refuses a move into its own descendant and registers nothing', () => {
     const h = harness();
-    // A *folder* descendant, because a document parent is refused earlier and more
-    // specifically ("cannot hold children") — a cycle check that only ever sees
-    // documents would pass without ever reaching the cycle branch.
+    // A *folder* descendant, because a document parent is refused earlier and more specifically ("cannot hold
+    // children") — a cycle check that only ever sees documents would pass without ever reaching the cycle branch.
     addFolder(h.state, { parentId: CHAPTER_ONE, title: 'Interlude', now: OPENED, id: INTERLUDE });
     const refused = refusalOf(execute(
       cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: INTERLUDE, index: 0 } }),
@@ -1106,9 +1005,7 @@ describe('codex.attach — codex.md §2 `attachments`, and an inverse of only wh
       name: 'codex.attach',
       params: { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] },
     }));
-    // The inverse of a no-op has to be a no-op. An inverse computed from the
-    // request would detach a pre-existing attachment, which is silent data loss
-    // on a *reversible* command — the worst place for it.
+    // The inverse of a no-op has to be a no-op.
     expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
       entryId: ENTRY,
       attachTo: [],
@@ -1177,9 +1074,8 @@ describe('what every inverse command is, whatever it inverts', () => {
     for (const { name, params } of cases) {
       const outcome = h.run(cmd({ name, params, issuedBy: 'agent' }));
       const inverse = inverseOf(h, outcome.undoGroupId);
-      // §4 gates on `issuedBy`, and §5 makes the undo a click: an inverse carried
-      // the agent's own `issuedBy` would be refusable — and for a `never`-class
-      // inverse, un-approvable by any flow, which is what a create's delete is.
+      // §4 gates on `issuedBy`, and §5 makes the undo a click: an inverse carried the agent's own `issuedBy` would be
+      // refusable — and for a `never`-class inverse, un-approvable by any flow, which is what a create's delete is.
       expect(inverse.issuedBy, name).toBe('user');
       expect(isIdWithPrefix('cmd', inverse.id), `${name} id ${inverse.id}`).toBe(true);
       expect(inverse.createdAt, name).toBe(TICK);
@@ -1207,10 +1103,8 @@ describe('what every inverse command is, whatever it inverts', () => {
   });
 
   it('keeps the group when one compensation of several fails, and undoes the rest', () => {
-    // §5: "One agent turn = one undo group", so two agent commands sharing a
-    // turnId land in one group with two entries — which is the only way to get a
-    // *partly* failing group. §7: a failure "is never silently auto-undone … the
-    // undo group stays intact and user-reversible either way".
+    // §5: "One agent turn = one undo group", so two agent commands sharing a turnId land in one group with two entries
+    // — which is the only way to get a *partly* failing group.
     const h = harness();
     const turn = { issuedBy: 'agent', turnId: 'turn-1' } as const;
     const first = h.run(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 'First' }, ...turn }));
@@ -1220,9 +1114,8 @@ describe('what every inverse command is, whatever it inverts', () => {
     expect(group[0]!.entries).toHaveLength(2);
     expect(first.undoGroupId).toBe(group[0]!.id);
 
-    // Break one inverse by taking the node it names out of the tree, with the same
-    // primitive `project.deleteNode` dispatches — so this is a real state a
-    // real deletion can produce, not a stand-in for one.
+    // Break one inverse by taking the node it names out of the tree, with the same primitive `project.deleteNode`
+    // dispatches — so this is a real state a real deletion can produce, not a stand-in for one.
     removeNode(h.state, LANDING);
 
     const result = h.undo.undo(group[0]!.id);
@@ -1284,10 +1177,9 @@ describe('binder.create and its exact inverse, project.deleteNode', () => {
   });
 
   it('undoes a child before its parent when both are in the same turn', () => {
-    // The header's claim about `binder.create`'s inverse: it names only the node it
-    // created, so a child added by another command in the same group has to be
-    // removed by *its own* entry, which means the group's entries must run in
-    // reverse. Same turnId ⇒ one group (§5), so this is one click.
+    // The header's claim about `binder.create`'s inverse: it names only the node it created, so a child added by
+    // another command in the same group has to be removed by *its own* entry, which means the group's entries must run
+    // in reverse.
     const h = harness();
     const turn = { issuedBy: 'agent', turnId: 'turn-1' } as const;
     const folder = h.run(
@@ -1309,9 +1201,8 @@ describe('binder.create and its exact inverse, project.deleteNode', () => {
 
     expect(nodeById(h.state, childId)).toBeUndefined();
     expect(nodeById(h.state, parentId)).toBeUndefined();
-    // Nothing left pointing at a node that is gone — §2 step 4 rejects a manifest
-    // with a parent that does not resolve, and a forward-order undo would produce
-    // exactly that.
+    // Nothing left pointing at a node that is gone — §2 step 4 rejects a manifest with a parent that does not resolve,
+    // and a forward-order undo would produce exactly that.
     const gone = new Set([parentId, childId]);
     expect(h.state.manifest.tree.some((n) => n.parentId !== null && gone.has(n.parentId))).toBe(false);
   });
@@ -1367,11 +1258,6 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
   });
 
   it('removes the whole subtree when the array does not list parents first', () => {
-    // The closure's actual subject. Every other fixture here was built by
-    // `addDocument`, which appends, so a child always lands *after* its parent and
-    // a single pass over the array happens to be enough — the guarantee was
-    // untestable rather than held. The next test is what makes the reordered shape
-    // a legal manifest rather than a contrivance.
     const h = harness();
     const grandchild = withGrandchild(h);
     const tree = h.state.manifest.tree;
@@ -1388,12 +1274,8 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
   });
 
   it('has a legal manifest to take that shape from — §2 constrains parents, not array order', () => {
-    // Built on its own ids rather than on the fixture's, because this is the one
-    // assertion in the file that runs the *format's* validator, and the fixture ids
-    // are test labels that would fail it for an unrelated reason. `validate.ts`
-    // checks duplicate ids, that every parent resolves, and cycles — so a child may
-    // precede its parent, and a removal that assumed otherwise would be a rule this
-    // repository does not have.
+    // Built on its own ids rather than on the fixture's, because this is the one assertion in the file that runs the
+    // *format's* validator, and the fixture ids are test labels that would fail it for an unrelated reason.
     const state = createProjectState(createEmptyManifest('Keeper', OPENED));
     const folder = addFolder(state, { parentId: 'manuscript', title: 'One', now: OPENED, id: 'n_3W8RN2TQ6C' });
     const scene = addDocument(state, { parentId: folder.id, title: 'Two', now: OPENED, id: 'n_4X9TPW3R7M' });
@@ -1455,9 +1337,6 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
     const treeBefore = h.state.manifest.tree.map((n) => n.id);
     const childrenBefore = children(h.state, CHAPTER_ONE);
     // Identity, parent and sibling order — the three things the format reads.
-    // Deliberately *not* the position in the array: the restore appends the removed
-    // block, so where it lands in the file changes, and this is the assertion that
-    // is evidence for that being cosmetic rather than a claim in a comment.
     const shapeBefore = shapeOf(h.state);
 
     const outcome = h.run(cmd({ name: 'project.deleteNode', params: { nodeId: CHAPTER_ONE } }));
@@ -1468,9 +1347,8 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
     expect([...h.state.manifest.tree].map((n) => n.id).sort()).toEqual([...treeBefore].sort());
     expect(children(h.state, CHAPTER_ONE)).toEqual(childrenBefore);
     expect(nodeById(h.state, grandchild)?.parentId).toBe(LANDING);
-    // The body and the revision both come back: a restore that wrote only the text
-    // would leave the document claiming a revision its content never reached, and
-    // §6 compares that counter.
+    // The body and the revision both come back: a restore that wrote only the text would leave the document claiming a
+    // revision its content never reached, and §6 compares that counter.
     expect(h.state.documents.get(LANDING)?.body).toBe('A later draft.');
     expect(h.state.documents.get(LANDING)?.revision).toBe(revisionBefore);
     expect(h.state.documents.get(grandchild)?.body).toBe('She came back.');
@@ -1498,10 +1376,8 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
   });
 
   it('drops the removed ids’ counts and keeps every surviving one — and the undo puts them back', () => {
-    // Keeping the removed ids' counts would only be defensible for a field with
-    // no producer that nothing reads; `wordCounts` has the writer §9 requires.
-    // The second half below pins what does hold: a survivor's stale count is
-    // left exactly as it was.
+    // Keeping the removed ids' counts would only be defensible for a field with no producer that nothing reads;
+    // `wordCounts` has the writer §9 requires.
     const h = harness();
     h.state.manifest.derived.wordCounts = { [LANDING]: 812, [STORM]: 7, [OTHER]: 40 };
     const group = h.run(cmd({ name: 'project.deleteNode', params: { nodeId: CHAPTER_ONE } }))
@@ -1511,9 +1387,6 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
     // still the stale number it was — §2's "allowed stale" is untouched.
     expect(h.state.manifest.derived.wordCounts).toEqual({ [OTHER]: 40 });
 
-    // And the command that drops them is reversible. Before that change this was not
-    // merely untested: `exit-gate.test.ts`'s "snapshotOf(state) === before" is
-    // measured red without it, which is what named the gap.
     expect(h.undoGroup(group).failures).toEqual([]);
     expect(h.state.manifest.derived.wordCounts).toEqual({ [LANDING]: 812, [STORM]: 7, [OTHER]: 40 });
   });
@@ -1545,9 +1418,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
   });
 
   it('takes origin from issuedBy, and refuses the op that tries to name its own', () => {
-    // An agent's `codex.upsert` is §4 `write-confirm`, so it needs a flow fact —
-    // here an approved plan, which is also the shape the harness uses. The user
-    // path needs nothing, and every other test here relies on that.
+    // An agent's `codex.upsert` is §4 `write-confirm`, so it needs a flow fact — here an approved plan, which is also
+    // the shape the harness uses.
     const h = harness({ approvedPlan: true });
     const outcome = h.run(
       cmd({
@@ -1563,10 +1435,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     // command — the context carries it, not the op.
     expect(entry.origin).toBe('agent');
 
-    // **And the op cannot even name it** (silently dropping it would prove the
-    // same thing about the *result* while telling the caller `ok`).
-    // The stronger half is the second assertion below: a command that tries is
-    // refused outright, so no entry exists carrying a provenance nobody chose.
+    // **And the op cannot even name it** (silently dropping it would prove the same thing about the *result* while
+    // telling the caller `ok`).
     const h2 = harness({ approvedPlan: true });
     const result = execute(
       cmd({
@@ -1580,9 +1450,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     expect(result.ok, 'an op naming its own origin must be refused').toBe(false);
     if (result.ok) return;
     expect(result.error.message).toContain('"origin"');
-    // Zero partial effects: the refusal happened in `validate`, before any
-    // apply, so the fixture's two seeded entries are untouched — nothing added,
-    // nothing renamed, and no compensation owed.
+    // Zero partial effects: the refusal happened in `validate`, before any apply, so the fixture's two seeded entries
+    // are untouched — nothing added, nothing renamed, and no compensation owed.
     expect(h2.state.manifest.codex ?? []).toHaveLength(2);
     expect(h2.state.manifest.codex!.map((e) => e.name)).toEqual(['Elena', 'Kestrel']);
     expect(h2.notified, 'a refused command must not notify an outcome').toHaveLength(0);
@@ -1625,9 +1494,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
   });
 
   it('unwinds two updates to the same entry to where it started', () => {
-    // Reverse order inside the one restore is what makes this work: op 2's copy is
-    // the state op 1 left behind, so replaying them backwards lands on the original
-    // rather than on op 1's intermediate.
+    // Reverse order inside the one restore is what makes this work: op 2's copy is the state op 1 left behind, so
+    // replaying them backwards lands on the original rather than on op 1's intermediate.
     const h = harness();
     const outcome = h.run(
       cmd({
@@ -1660,9 +1528,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     h.run(
       cmd({
         name: 'codex.upsert',
-        // An agent touching a hand-authored entry: codex.md says it appends a source and
-        // never flips the origin, and an append it cannot express is a gap, not a
-        // licence to rewrite what it did not change.
+        // An agent touching a hand-authored entry: codex.md says it appends a source and never flips the origin, and an
+        // append it cannot express is a gap, not a licence to rewrite what it did not change.
         params: { entries: [{ action: 'update', id: ENTRY, description: 'The keeper, revised.' }] },
         issuedBy: 'agent',
       }),
@@ -1699,11 +1566,7 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
   });
 
   it('refuses a bare create before the apply, so no nameless entry is written', () => {
-    // The apply is total: a nameless, typeless create would write `name: ''`,
-    // which the next load would refuse. codex.md §2 makes the name required, so the
-    // bus now refuses the op in `validate` (bus validate, "refuses a create with no
-    // name"). Nothing reaches the apply, so the apply's `''` default is unreachable
-    // from here; the `type` default below is what this test still pins.
+    // The apply is total: a nameless, typeless create would write `name: ''`, which the next load would refuse.
     const h = harness();
     const before = (h.state.manifest.codex ?? []).length;
     const refused = refusalOf(
@@ -1718,9 +1581,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
   });
 
   it('defaults an unspecified type to the enum\'s "none of the above" member, for a named create', () => {
-    // codex.md §2's `type` enum has no default, but `CodexEntry.type` is required,
-    // and `'other'` is the member that means "unclassified". This is the surviving
-    // half — the type default — now asserted on a create that names itself.
+    // codex.md §2's `type` enum has no default, but `CodexEntry.type` is required, and `'other'` is the member that
+    // means "unclassified".
     const h = harness();
     const outcome = h.run(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create', name: 'Unfiled' }] } }));
     const id = (outcome.result as { created: string[] }).created[0]!;
@@ -1732,9 +1594,6 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     expect(entry.description).toBe('');
   });
 
-  // The apply used to write `sources: []` on every create, so the
-  // citations the extraction recorded were checked by nothing and stored nowhere.
-  // A create keeps the ones it carries; an update adds to the entry's own.
   it('stores the citations a create carries, and an update appends to them', () => {
     const h = harness();
     // Verbatim slices of the landing body, "The ferry was late, as always.", at the
@@ -1804,64 +1663,14 @@ describe('the bus/store split these applies depend on', () => {
   it('keeps §9\'s closed set at twenty names, and without an exporter only the two export names are left', () => {
     const registry = createProjectCommandRegistry({ clock });
     const implemented = Object.values(registry).filter((entry) => entry.apply !== undefined);
-    // Five `view.*` (three, `view.setExpanded` and
-    // `view.setCorkboardScope`), the six `inverse` names (including
-    // `binder.create`), the five `compensable` text names, and
-    // `codex.upsert` and `project.deleteNode`. What remains is `export.compile`
-    // and `export.compileSelection`: the exporter ships their applies, but they register
-    // only when an exporter is injected (export-commands.test.ts), and none is
-    // here. The count is the thing that would move if a slice quietly implemented
-    // the wrong names.
-    //
-    // The coherence module adds two names (coherence.md §7.1): `coherence.setSceneMeta` and
-    // `coherence.setFindingStatus`. Their applies live here with the rest of the project's, so they
-    // are implemented without an exporter. Twenty-two names in all, twenty of them implemented.
-    // `mcp.invoke` (extensibility §6) and the storyboard module's three shot commands come next. Each is
-    // descriptor-only until its injected half is supplied (`mcpInvoke`, `shots`), so the implemented count is the same.
-    // Project export adds seven names: 26 + 7 = 33 keys. Six of them have applies that need no injected port
-    // (project.rename, project.setMetadata, vocabulary.upsert, vocabulary.remove, recipe.save, recipe.delete), so the
-    // implemented count is 20 + 6 = 26. project.importAsset is implemented only once the asset port is injected.
-    // Saved filters and goals add four names (binder.saveFilter, binder.deleteFilter, project.saveGoal,
-    // project.deleteGoal), whose store applies are always injected here: 33 + 4 = 37 keys, and 26 + 4 = 30 implemented.
-    // The run history adds `coherence.discardRun` (coherence.md §7.1), implemented without an exporter: 38 names, 31 implemented.
-    // The storyboard's image import adds `shot.importImage`, descriptor-only until both its ports are injected: 38 + 1 = 39
-    // keys, and the implemented count stays 31, because the registry here is built with neither. The script imports add
-    // `screenplay.import`,
-    // `dialogue.importInk` and `dialogue.setMeta`, whose applies are the store's own: 39 + 3 = 42 names, 31 + 3 = 34 implemented.
-    // The project's skills add four names: `skill.write`, `skill.delete` and `skill.setEnabled` have applies of the store's own, and
-    // `skill.import` registers only with the host's staging, so with nothing injected: 42 + 4 = 46 names, 34 + 3 = 37 implemented.
-    // The knowledge facts add three names with applies of the store's own: 46 + 3 = 49 names, 37 + 3 = 40 implemented.
-    // `mcp.readResource` (the writer's read of a resource) is descriptor-only until its injected half is supplied, like `mcp.invoke`: 50 names, 40 implemented.
-    // `shot.importImages` (the batch of `shot.importImage`) is descriptor-only for the same reason as `shot.importImage`: 51 names, 40 implemented.
-    // The agent's files add three names with applies of the store's own: 51 + 3 = 54 names, 40 + 3 = 43 implemented.
-    // The macros add two names with applies of the store's own: 54 + 2 = 56 names, 43 + 2 = 45 implemented.
-    // The hooks add two names with applies of the store's own: 56 + 2 = 58 names, 45 + 2 = 47 implemented.
-    // The picture registry adds three names: `asset.setMeta` has an apply of the store's own, and `asset.import` and
-    // `asset.importBatch` register only with the asset port, like the cover import: 58 + 3 = 61 names, and the AV script's two settings add two names with store applies: 58 + 3 + 2 = 63 names, 47 + 1 + 2 = 50 implemented.
-    // The writer's codex batch import adds `codex.importBatch`, with an apply of the store's own: 63 + 1 = 64 names, 50 + 1 = 51 implemented.
-    // `timeline.apply` (the timeline batch) and the calendar setting have applies of the store's own: 66 names, 53 implemented.
-    // The rest of the picture registry adds eleven names: the eight that touch only the manifest (`asset.transcribe`, `asset.setLinkMeta`,
-    // `asset.link`, `asset.unlink`, `asset.makeDocumentLevel`, `asset.repin`, `asset.reorderLinks`, `asset.delete`) have applies of the
-    // store's own, and `asset.sweep`, `asset.relink` and `asset.storeWorkingCopies` register only with the host's asset port: 77 names, 61 implemented.
-    // The seven comic commands need no port: 84 names, 68 implemented.
-    // The import preview's commit adds `binder.importTree`, which registers only with the asset port: 85 names, 68 implemented.
-    // The publish field patch adds `binder.setPublish`, with an apply of the store's own: 86 names, 69 implemented.
-    // A hall's starter adds `hall.apply`, and removing one `hall.clear`, each with an apply of the store's own: 89 names, 71 implemented.
-    // The source shelf adds `source.annotate`, `source.rename`, `source.setMeta` and `source.delete`, each with an apply of the store's own. Its two import commands register only with the source port: 95 names, 75 implemented.
-    // The re-extraction adds `source.retext`, which registers only with the source port like the imports: 96 names, 75 implemented.
-    // The three extension commands are bus names whose applies are never the project store's — they are the app's own host's
-    // (extensions.md §4), so in every project registry they stay descriptor-only; the re-anchoring adds `source.reanchor`,
-    // with an apply of the store's own: 96 + 3 + 1 = 100 names, 76 implemented.
+    // Five `view.*` (three, `view.setExpanded` and `view.setCorkboardScope`), the six `inverse` names (including
+    // `binder.create`), the five `compensable` text names, and `codex.upsert` and `project.deleteNode`.
     expect(Object.keys(registry)).toHaveLength(100);
     expect(implemented).toHaveLength(76);
   });
 });
 
-/**
- * A retried `notes.append` under one key. The MCP server derives nothing from the key for the bus (its cache ends with the
- * request), so what this pins is the bus half of the promise: a repeat of one `(turnId, callId)` is answered from the cache and
- * writes nothing, and the one write that did land is undone by one restore of the notes it found.
- */
+/** A retried `notes.append` under one key. */
 describe('notes.append — one call repeated under one key', () => {
   it('holds the text once, and one undo restores the notes from before the first append', () => {
     const h = harness();

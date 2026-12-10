@@ -1,43 +1,8 @@
 /**
- * §8's activity row, over every apply the store actually ships.
- *
- * ## What this file is, and where the refusal is
- *
- * An apply reports `{ affected, summary }`, and `execute()` **refuses**
- * a dispatch that reported nothing, so that half of §8 is already enforced at
- * runtime: a store apply that forgot to report cannot return `ok`. That is why
- * this file is not a test of *whether* the applies report — the pipeline's own
- * refusal fails such a test loudly, and `commands.test.ts` would be full of red if
- * one had.
- *
- * What runtime cannot check is the part that actually goes wrong: a row that is
- * *present* and *technically* valid while saying the wrong thing. The three
- * properties asserted here are all invisible to the type checker and to the
- * pipeline's refusal:
- *
- * 1. **§8's "human titles, not bare ids."** The `affectedOf` helper falls back to
- *    the id when an id does not resolve, so a validator that admitted a bad id
- *    would produce a row full of raw ids and still pass every type check. Every
- *    affected title must differ from its own id.
- * 2. **The title is the one the command produced, not the one the node had.**
- *    A rename's row is the interesting case: a title read from the *pre*-apply
- *    snapshot — which is all the bus can reach — would be the title the node used
- *    to have, describing a different command. The bus holds a stale snapshot by
- *    design, so this is the property that proves the title came from the apply.
- * 3. **The affected set is the nodes whose content changed, not the nodes the
- *    request named.** A delete's row is the other end: the removed subtree's
- *    titles cannot be resolved at all after the effect, because the nodes are
- *    gone, so a row that lists them is only possible if the apply captured them
- *    while it still could.
- *
- * ## The registry is the checklist
- *
- * The cases below are typed out — params have to be — and the **coverage
- * assertion is the guard**: every name in `createProjectCommandRegistry()` must
- * appear here exactly once. A new apply therefore cannot be added without deciding
- * what its row says, and cannot be added by forgetting, which is the whole failure
- * mode this file exists to close. That is the same shape as the permission matrix guard,
- * which takes its names from the registry instead of listing them.
+ * §8's activity row over every apply the store ships ([command-bus.md §8](docs/architecture/command-bus.md)). The
+ * pipeline already refuses an apply that reports nothing; this file checks what the row says: human titles, not ids;
+ * the title the command produced, not the one the node had; and the nodes whose content changed. Every name in
+ * `createProjectCommandRegistry()` must appear in the cases exactly once.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -159,11 +124,7 @@ function cmd(name: CommandName, params: Record<string, unknown>): Command {
 interface Case {
   readonly name: CommandName;
   readonly params: Record<string, unknown>;
-  /**
-   * The affected titles, sorted by the test. **Titles, not ids**, because the
-   * title is §8's requirement and the id is the mechanical half; a `binder.create`
-   * mints an id no table could know.
-   */
+  /** The affected titles, sorted by the test. */
   readonly titles: readonly string[];
   /** The affected ids, when the table can know them. */
   readonly ids?: readonly string[];
@@ -372,9 +333,8 @@ const CASES: readonly Case[] = [
     digestMentions: 'characters 0-8',
   },
   {
-    // The batch: affected is the nodes this batch attached to, and a `create` with
-    // no `attachTo` changes no node at all. The other half of that — the empty
-    // case — is the second codex.upsert below, because the two are the same claim.
+    // The batch: affected is the nodes this batch attached to, and a `create` with no `attachTo` changes no node at
+    // all.
     name: 'codex.upsert',
     params: {
       entries: [
@@ -716,10 +676,6 @@ describe('§8 — the activity row for every shipped store apply', () => {
   it('covers the registry exactly: a new apply cannot be added without a row to assert', () => {
     const registry = createProjectCommandRegistry({ clock });
     // The checklist is over the names that **carry an apply**, not over every name.
-    // The store registry is the bus's own plus the thirteen project applies, so the
-    // two ways to be wrong are separate: a name with an apply and no case (a new
-    // command, unasserted — the defect this file is about), and a name with a case and no
-    // apply (a case asserting something that cannot run).
     const implemented = Object.entries(registry)
       .filter(([, entry]) => typeof entry.apply === 'function')
       .map(([name]) => name)
@@ -733,18 +689,8 @@ describe('§8 — the activity row for every shipped store apply', () => {
     expect(covered).toEqual(implemented);
     expect(new Set(covered).size).toBe(covered.length);
 
-    // The unimplemented names are the exporter pair, and naming them here is what stops this list from quietly
-    // becoming shorter: if the exporter landed, this assertion fails and demands a row for it. There are also
-    // four names that register only when their injected half is supplied (`mcp.invoke` and `mcp.readResource`, extensibility §6, and the
-    // storyboard module's three shot commands), so with nothing injected they are unimplemented too, and the
-    // rows they write are asserted in their own test files (mcp-invoke-injection, shot-commands).
-    // `project.importAsset` registers only with the asset port injected (commands-project.ts), so it is
-    // unimplemented here for the same reason `mcp.invoke` is. Its row is asserted with the port in its own test file.
-    // `shot.importImage` registers only with both the asset port and the storyboard port, so it
-    // is unimplemented here too. Its row is asserted with both ports in `commands-shot-image.test.ts`.
-    // `source.import` and `source.importBatch` register only with the source port, so they are unimplemented here as well; their rows are asserted with the port in `commands-sources-import.test.ts`. `source.retext` registers only with the source port too; its row is asserted with the port in `commands-sources-retext.test.ts`. The three `extension.*` commands are never part of a project registry at all — their applies are the app's own host's (extensions.md §4), asserted in the desktop's `extensions-commands.test.ts` — so they are descriptor-only here. `asset.import` and `asset.importBatch` register only with the asset port, so they are unimplemented here too; their rows
-    // are asserted with the port in `pictures-import.test.ts`. `binder.importTree` (the import preview's commit) registers only
-    // with the asset port for the same reason; its row is asserted with the port in `commands-import.test.ts`.
+    // The unimplemented names are the exporter pair, and naming them here is what stops this list from quietly becoming
+    // shorter: if the exporter landed, this assertion fails and demands a row for it.
     expect(withoutApply).toEqual([
       'asset.import',
       'asset.importBatch',
@@ -887,10 +833,8 @@ describe('§8 — the activity row for every shipped store apply', () => {
         entries: [{ action: 'create', name: 'Marta', type: 'character', description: 'The keeper.' }],
       }),
     );
-    // The empty list is a real answer: an unattached codex entry changes no node's
-    // rendered content, so §3 has nothing for a subscriber to re-render. What it
-    // must NOT do is list the entry's own (absent) attachments or the nodes the
-    // batch happened to touch.
+    // The empty list is a real answer: an unattached codex entry changes no node's rendered content, so §3 has nothing
+    // for a subscriber to re-render.
     expect(h.row('codex.upsert').affected).toEqual([]);
   });
 
@@ -899,11 +843,8 @@ describe('§8 — the activity row for every shipped store apply', () => {
     // 'sea' is on the fixture node already, so this command writes nothing.
     await h.run(cmd('binder.setMeta', { nodeId: LANDING, patch: { keywords_add: ['sea'] } }));
     const row = h.row('binder.setMeta');
-    // The reachable-empty branch: §9 admits this command, and a digest built from
-    // the keys it was handed would claim a keyword was added. The wording is the
-    // whole digest and not a part of it — the empty branch names no field,
-    // because a patch can change nothing in any of them and "the keywords"
-    // would be a claim about a field the patch never mentioned.
+    // The reachable-empty branch: §9 admits this command, and a digest built from the keys it was handed would claim a
+    // keyword was added.
     expect(row.summary).toBe('left "The Landing" unchanged');
     expect(row.affected.map((a) => a.title)).toEqual(['The Landing']);
   });
@@ -911,10 +852,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
   it('codex.attach reports the delta, not the request: a re-attach lists no node', async () => {
     const h = harnessOver(fixture());
     await h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
-    // The same command again: the id is already attached, so nothing changed and
-    // §3 has nothing to re-render. The entry's attachment list is unchanged, and
-    // listing it would tell every subscriber to re-render a node that looks the
-    // same — the "the delta, not the request" rule, asserted where it bites.
+    // The same command again: the id is already attached, so nothing changed and §3 has nothing to re-render.
     await h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
     const rows = h.log.entries().filter((entry) => entry.command === 'codex.attach');
     expect(rows).toHaveLength(2);

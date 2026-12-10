@@ -28,10 +28,7 @@ import {
   type ValidationSnapshot,
 } from '../src/index.js';
 
-/**
- * A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. It is declared
- * `asyncApply`, as `mcp.invoke` is, so the synchronous bus refuses it before its apply runs.
- */
+/** A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. */
 const descriptor: CommandDescriptor<unknown> = {
   mutates: 'none',
   agentRisk: 'write-confirm',
