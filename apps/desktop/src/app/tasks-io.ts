@@ -32,6 +32,7 @@ import {
   type ArtifactFs,
   type RuntimeStore,
 } from '@caotang/store';
+import { messageOf } from '@caotang/ids';
 
 import { t } from '@lingui/core/macro';
 
@@ -54,8 +55,6 @@ interface FolderCopy {
   /** The digest of the folder's `tasks.json` as this session last read or wrote it, or `undefined` when the folder held none. */
   digest: string | undefined;
 }
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Only the folder's copy was not written; the browser's was. */
 export class FolderTasksError extends Error {

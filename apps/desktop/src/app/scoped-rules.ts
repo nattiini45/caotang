@@ -12,6 +12,7 @@
  * none: failing to remember is never a reason to approve.
  */
 
+import { messageOf } from '@caotang/ids';
 import { parseRules, type PermissionRule } from '@caotang/store';
 import type { ScopedRulesDb } from './app-db.js';
 import { activeAppDb } from './app-db.js';
@@ -41,7 +42,7 @@ export class ScopedRules {
       const parsed = parseRules(stored, { trustedSettings: true, at: 'agent.rules.scoped' });
       scoped.rules = parsed.rules.filter(isScopedAllow);
     } catch (error) {
-      scoped.failure = error instanceof Error ? error.message : String(error);
+      scoped.failure = messageOf(error);
     }
     return scoped;
   }
@@ -65,7 +66,7 @@ export class ScopedRules {
       else await this.db.put({ key: this.projectId, projectId: this.projectId, rules: this.rules.map((rule) => ({ ...rule })) });
       this.failure = null;
     } catch (error) {
-      this.failure = error instanceof Error ? error.message : String(error);
+      this.failure = messageOf(error);
     }
   }
 }
