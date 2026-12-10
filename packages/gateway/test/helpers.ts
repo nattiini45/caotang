@@ -192,6 +192,8 @@ export interface HarnessOptions {
   observe?: Parameters<typeof createGateway>[0]['observe'];
   /** the adaptive request limit's start and ceiling, as `GatewayOptions.concurrency` */
   concurrency?: Parameters<typeof createGateway>[0]['concurrency'];
+  /** §6's task-role resolver, as `GatewayOptions.roles` */
+  roles?: Parameters<typeof createGateway>[0]['roles'];
 }
 
 /**
@@ -218,6 +220,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     ...(options.mock === undefined ? {} : { mock: options.mock }),
     ...(options.observe === undefined ? {} : { observe: options.observe }),
     ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
+    ...(options.roles === undefined ? {} : { roles: options.roles }),
   });
   return { clock, keys, profiles, net, gateway };
 }

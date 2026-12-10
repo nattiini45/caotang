@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { createGateway, EgressDeniedError, ProfileError, estimateTokens } from '../src/index.js';
+import { EgressDeniedError, ProfileError, estimateTokens } from '../src/index.js';
 import { createMockProvider } from '../src/mock/index.js';
 import {
   addEndpoint,
@@ -359,16 +359,9 @@ describe('complete() — the mock profile', () => {
 
   it('routes through an injected mock when one is supplied', async () => {
     const mock = createMockProvider();
-    const h = harness();
-    const gateway = createGateway({
-      profiles: h.profiles,
-      keys: h.keys,
-      clock: h.clock,
-      mock,
-      fetch: h.net.fn,
-    });
+    const h = harness({ mock });
     await h.profiles.create({ name: 'Offline', kind: 'mock' });
-    await collect(gateway.complete(userMessage('seen by the mock')));
+    await collect(h.gateway.complete(userMessage('seen by the mock')));
     expect(mock.calls.at(-1)?.messages[0]?.content).toBe('seen by the mock');
   });
 });

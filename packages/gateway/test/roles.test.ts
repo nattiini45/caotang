@@ -6,61 +6,25 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  EgressDeniedError,
-  ProfileError,
-} from '../src/index.js';
+import { EgressDeniedError, ProfileError } from '../src/index.js';
 import { createMockProvider, type MockProvider } from '../src/mock/index.js';
 import type { RoleResolver, TaskRole } from '../src/types.js';
-import {
-  addEndpoint,
-  collect,
-  finish,
-  microtaskSubtle,
-  ScriptedFetch,
-  sseResponse,
-  START,
-  userMessage,
-} from './helpers.js';
+import { addEndpoint, collect, finish, harness, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
 
 /**
  * A gateway over in-memory stores with a role resolver injected: the `harness()` kit plus the §6 option.
  * `ids` is a cell the resolver reads at request time, so a test can write the profile ids into it once the
  * profiles it created exist.
  */
-function roleHarness(
-  roles: RoleResolver,
-  net: ScriptedFetch = new ScriptedFetch(),
-  mock?: MockProvider,
-) {
-  const clock = createManualClock(START);
-  const keys = createKeyStore(createMemoryVaultPort(), { subtle: microtaskSubtle() });
-  const profiles = createProfileStore({ keys });
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock,
-    fetch: net.fn,
-    random: () => 0.5,
-    roles,
-    ...(mock === undefined ? {} : { mock }),
-  });
-  return { clock, keys, profiles, net, gateway };
+function roleHarness(roles: RoleResolver, net: ScriptedFetch = new ScriptedFetch(), mock?: MockProvider) {
+  return harness({ net, roles, ...(mock === undefined ? {} : { mock }) });
 }
 
 describe('complete() — task roles (provider-gateway §6)', () => {
   it('without a resolver a role is ledger data only: the named-or-active rule is unchanged', async () => {
     const net = new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]']));
-    const clock = createManualClock(START);
-    const keys = createKeyStore(createMemoryVaultPort(), { subtle: microtaskSubtle() });
-    const profiles = createProfileStore({ keys });
-    const gateway = createGateway({ profiles, keys, clock, fetch: net.fn, random: () => 0.5 });
-    const h = { clock, keys, profiles, net, gateway };
+    const h = harness({ net });
+    const { gateway } = h;
     const active = await addEndpoint(h);
 
     const { error } = await collect(gateway.complete({ ...userMessage('hi'), role: 'drafting' }));

@@ -24,6 +24,7 @@ import {
   delta,
   deltasOf,
   finish,
+  harness,
   microtaskSubtle,
   ScriptedFetch,
   sseResponse,
@@ -31,15 +32,8 @@ import {
   userMessage,
   KEY,
   jsonResponse,
+  type Harness,
 } from './helpers.js';
-
-interface FallbackHarness {
-  readonly clock: ReturnType<typeof createManualClock>;
-  readonly profiles: ReturnType<typeof createProfileStore>;
-  readonly keys: ReturnType<typeof createKeyStore>;
-  readonly net: ScriptedFetch;
-  readonly gateway: ReturnType<typeof createGateway>;
-}
 
 /**
  * A gateway whose resolver answers from `route`, so a test can change it between a request's resolution and its send. Retries are
@@ -49,30 +43,16 @@ interface FallbackHarness {
 function fallbackHarness(
   route: () => { readonly profileId: string; readonly model?: string; readonly fallbacks?: readonly RoleTarget[] } | undefined,
   options: { net?: ScriptedFetch; observe?: (event: GatewayTraceEvent) => void; allowed?: () => readonly string[] } = {},
-): FallbackHarness {
-  const clock = createManualClock(START);
-  const keys = createKeyStore(createMemoryVaultPort(), { subtle: microtaskSubtle() });
-  const profiles = createProfileStore({ keys });
-  const net = options.net ?? new ScriptedFetch();
+): Harness {
   const roles: RoleResolver = {
     resolve: (role: TaskRole) => (role === 'chat' ? route() : undefined),
     allowed: () => options.allowed?.() ?? [route()?.profileId ?? '', ...(route()?.fallbacks ?? []).map((entry) => entry.profileId)],
   };
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock,
-    fetch: net.fn,
-    random: () => 0.5,
-    roles,
-    retry: { maxRetries: 0, delaysMs: [0], jitter: 0 },
-    ...(options.observe === undefined ? {} : { observe: options.observe }),
-  });
-  return { clock, profiles, keys, net, gateway };
+  return harness({ ...options, roles, retry: { maxRetries: 0, delaysMs: [0], jitter: 0 } });
 }
 
 /** The two profiles a routed request can reach: the role's primary, then the one the writer listed. */
-async function pair(h: FallbackHarness): Promise<{ primary: string; fallback: string }> {
+async function pair(h: Harness): Promise<{ primary: string; fallback: string }> {
   const primary = await addEndpoint(h);
   const fallback = await addEndpoint(h, { name: 'Second', baseUrl: 'https://b.example/v1', apiKey: `${KEY}b` });
   return { primary: primary.id, fallback: fallback.id };

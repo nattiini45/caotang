@@ -555,7 +555,6 @@ export interface RoleResolution extends RoleTarget {
   readonly fallbacks?: readonly RoleTarget[];
 }
 
-/** Why a request moved to its next target. Only these faults are worth another provider (§4, §6). */
 /**
  * Why a route moved on from a destination (§6). `context_length` is the one reason that needs a destination which can hold the
  * request: the route only moves to a later target whose known window is larger than the request needs.
