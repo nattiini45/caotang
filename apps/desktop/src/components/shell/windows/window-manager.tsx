@@ -45,6 +45,7 @@ import {
   pinAction,
   pinnedOf,
   taskbarOrder,
+  topmost,
   windowOf,
   type DesktopKind,
   type PinnedExists,
@@ -264,9 +265,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     const current = layoutRef.current;
     if (current === null) return;
     const existing =
-      kind === 'document'
-        ? [...current.windows].filter((w) => w.kind === 'document').sort((a, b) => b.z - a.z)[0]
-        : current.windows.find((w) => w.id === windowOf(kind));
+      kind === 'document' ? topmost(current.windows, (w) => w.kind === 'document') : current.windows.find((w) => w.id === windowOf(kind));
     if (existing === undefined) openNew(kind);
     else desktop.raise(existing);
   };
@@ -359,7 +358,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     if (current === null) return undefined;
     const focused = desktop.focused();
     if (focused?.doc !== undefined) return focused;
-    return [...current.windows].filter((w) => w.doc !== undefined && w.state !== 'minimised').sort((a, b) => b.z - a.z)[0];
+    return topmost(current.windows, (w) => w.doc !== undefined && w.state !== 'minimised');
   };
 
   // The desktop app's native Window menu (§10, W-6): it lists these windows and the arrangements, and its items come back here.
@@ -409,7 +408,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     layout === null
       ? undefined
       : (layout.windows.find((w) => activeDocId !== null && w.doc?.tabs.includes(activeDocId) === true) ??
-        [...layout.windows].filter((w) => w.doc !== undefined).sort((a, b) => b.z - a.z)[0]);
+        topmost(layout.windows, (w) => w.doc !== undefined));
   /**
    * One document window's body: its active tab's own editor, which stays under this window for as long as the window lives (hidden, never
    * moved, while the window is minimised), or the open media node's view in the window that shows it. A minimised window past the

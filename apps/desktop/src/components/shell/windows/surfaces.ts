@@ -80,22 +80,20 @@ export function goneWindows(windows: readonly Pick<WindowRecord, 'id' | 'kind'>[
 }
 
 /** The window a centre view opens (a folder chosen shows the Board); the editor belongs to the document windows, so none. */
+const CENTER_KINDS: Readonly<Partial<Record<CenterMode, DesktopKind>>> = { corkboard: 'board', timeline: 'timeline', pictures: 'pictures', sources: 'sources' };
+
 export function kindOfCenter(center: CenterMode): DesktopKind | null {
-  switch (center) {
-    case 'corkboard':
-      return 'board';
-    case 'timeline':
-    case 'pictures':
-    case 'sources':
-      return center;
-    default:
-      return null;
-  }
+  return CENTER_KINDS[center] ?? null;
 }
 
 /** The window a sidebar tab opens; the binder is always one window and needs no request, so the rail's resting tab is none. */
 export function kindOfRail(rail: RailTab): DesktopKind | null {
   return rail === 'binder' ? null : rail;
+}
+
+/** The most recently raised of the windows that pass `test`. */
+export function topmost(windows: readonly WindowRecord[], test: (w: WindowRecord) => boolean): WindowRecord | undefined {
+  return windows.filter(test).sort((a, b) => b.z - a.z)[0];
 }
 
 /**
