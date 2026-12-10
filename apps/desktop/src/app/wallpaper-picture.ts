@@ -15,7 +15,6 @@ import { pictureGlass, type PictureGlass, type Rgb } from './wallpaper-glass.js'
 export const PICTURE_DB_KEY = 'modern.wallpaper.picture';
 export const MAX_EDGE = 2560;
 export const MAX_FILE_BYTES = 40 * 1024 * 1024;
-export const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'] as const;
 const SAMPLE = { width: 32, height: 20 } as const;
 const QUALITY = 0.86;
 
