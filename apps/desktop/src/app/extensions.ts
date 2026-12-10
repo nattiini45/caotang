@@ -35,27 +35,22 @@ import type { McpApp } from './mcp.js';
  * commands refuse their writes cleanly instead of reporting a success nothing persisted.
  */
 export function createExtensionPort(db: AppDb | null, mcp: McpApp): ExtensionStorePort {
-  const available = db?.extensions !== undefined;
+  const store = db?.extensions;
+  // Writes never no-op: the applies refuse before they get here, and a caller that slips past them fails loud.
+  const unwritable = (): Promise<never> => Promise.reject(new Error('the extension storage of this browser cannot be written'));
   return {
-    available,
+    available: store !== undefined,
     async list(): Promise<readonly StoredExtension[]> {
       // Reads answer empty where there is no store — the Settings list and the skill merge degrade to nothing installed.
-      if (!available) return [];
+      if (store === undefined) return [];
       // The rows are ordered by install time, not by the store's key order: install order is what decides which of two
       // extensions carrying the same skill name is offered (extensions.md §5), so the order the harness merges in must be
       // the order the writer installed. A same-millisecond tie falls back to the name, so the order never wobbles.
-      const rows = await (db as AppDb).extensions!.list<StoredExtension>();
+      const rows = await store.list<StoredExtension>();
       return [...rows].sort((a, b) => a.installedAt - b.installedAt || a.name.localeCompare(b.name));
     },
-    put(record: StoredExtension): Promise<void> {
-      // Writes never no-op: the applies refuse before they get here, and a caller that slips past them fails loud.
-      if (!available) return Promise.reject(new Error('the extension storage of this browser cannot be written'));
-      return (db as AppDb).extensions!.put(record.name, record);
-    },
-    remove(name: string): Promise<void> {
-      if (!available) return Promise.reject(new Error('the extension storage of this browser cannot be written'));
-      return (db as AppDb).extensions!.delete(name);
-    },
+    put: (record: StoredExtension): Promise<void> => (store === undefined ? unwritable() : store.put(record.name, record)),
+    remove: (name: string): Promise<void> => (store === undefined ? unwritable() : store.delete(name)),
     async addServers(servers) {
       const existing = [...mcp.configuredServers()];
       const created: string[] = [];
@@ -83,8 +78,6 @@ export function createExtensionPort(db: AppDb | null, mcp: McpApp): ExtensionSto
 /* ------------------------------------------------------------------ *
  * The app-level command host
  * ------------------------------------------------------------------ */
-
-
 
 /**
  * The one execution path of the writer's extension commands (extensions.md §4). An extension is app state, so the commands run
@@ -133,36 +126,25 @@ export function createExtensionCommands(db: AppDb | null, mcp: McpApp): Extensio
     idempotency: createIdempotencyCache(),
     notify: () => undefined,
   };
+  let mirrored: readonly StoredExtension[] = [];
+  const refresh = async (): Promise<void> => {
+    mirrored = await port.list();
+  };
+  void refresh();
   let ordinal = 0;
+  /** Runs one command, tells the subscribers, then reads the installed list again before answering. */
   async function run<N extends 'extension.install' | 'extension.setEnabled' | 'extension.remove'>(name: N, params: { stagingId: string } | { name: string; enabled: boolean } | { name: string }): Promise<Result<ExecutionOutcome, CommandError>> {
     ordinal += 1;
     const command = { id: `cmd_ext${String(ordinal).padStart(5, '0')}`, name, params, issuedBy: 'user' as const, createdAt: Date.now() };
     const result = await executeAsync(command as Command, bus, registry);
     bump();
+    await refresh();
     return result;
   }
-  let mirrored: readonly StoredExtension[] = [];
-  const refresh = (): Promise<void> =>
-    port.list().then((rows) => {
-      mirrored = rows;
-    });
-  void refresh();
   return {
-    install(files) {
-      return run('extension.install', { stagingId: staging.stage(files) }).then((result) => {
-        return refresh().then(() => result);
-      });
-    },
-    setEnabled(name, enabled) {
-      return run('extension.setEnabled', { name, enabled }).then((result) => {
-        return refresh().then(() => result);
-      });
-    },
-    remove(name) {
-      return run('extension.remove', { name }).then((result) => {
-        return refresh().then(() => result);
-      });
-    },
+    install: (files) => run('extension.install', { stagingId: staging.stage(files) }),
+    setEnabled: (name, enabled) => run('extension.setEnabled', { name, enabled }),
+    remove: (name) => run('extension.remove', { name }),
     list: () => port.list(),
     mirror: () => mirrored,
     subscribe(listener) {
@@ -203,13 +185,9 @@ export function extensionSkillStates(installed: readonly StoredExtension[]): rea
   const encoder = new TextEncoder();
   for (const record of installed) {
     if (!record.enabled) continue;
-    const files = new Map<string, Uint8Array>();
-    for (const [path, text] of Object.entries(record.texts)) files.set(path, encoder.encode(text));
-    const { bundle } = readBundle(files);
+    const { bundle } = readBundle(new Map(Object.entries(record.texts).map(([path, text]) => [path, encoder.encode(text)])));
     if (bundle === undefined || bundle.pin !== record.pin) continue;
-    for (const skill of bundle.skills) {
-      states.push({ skill, enabled: true, reviewed: true, extensionName: record.name });
-    }
+    states.push(...bundle.skills.map((skill) => ({ skill, enabled: true, reviewed: true, extensionName: record.name })));
   }
   return states;
 }
