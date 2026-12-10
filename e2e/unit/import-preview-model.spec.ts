@@ -216,21 +216,22 @@ test.describe('the commit', () => {
     expect(skipped.notices).toContain('“Before chapter 1” was left out, as chosen in the preview.');
   });
 
+  /** The plan with its tree replaced by one chapter holding one scene with the given fields. */
+  const oneScene = (fields: PreviewNode['fields']): PreviewPlan => {
+    const scene: PreviewNode = { id: 's', role: 'scene', title: 'S', startBlock: 0, endBlock: 0, words: 1, body: 'x', fields };
+    return { ...plan(), tree: [{ id: 'c', role: 'chapter', title: 'C', startBlock: 0, endBlock: 0, words: 1, children: [scene] }] };
+  };
+
   test('a mapped unknown status is ignored unless the writer chooses otherwise', () => {
-    const base = plan();
-    const scene: PreviewNode = { id: 's', role: 'scene', title: 'S', startBlock: 0, endBlock: 0, words: 1, body: 'x', fields: { state: 'Beta read' } };
-    const tree: PreviewNode[] = [{ id: 'c', role: 'chapter', title: 'C', startBlock: 0, endBlock: 0, words: 1, children: [scene] }];
-    const commit = buildCommit(input({ plan: { ...base, tree }, mapping: { state: 'status' } }));
+    const commit = buildCommit(input({ plan: oneScene({ state: 'Beta read' }), mapping: { state: 'status' } }));
     expect(commit.params.vocabulary).toBeUndefined();
     expect(commit.params.nodes[1]?.status).toBeUndefined();
   });
 
   test('a mapped field becomes metadata, and a status the writer adds rides in the vocabulary', () => {
-    const base = plan();
-    const scene: PreviewNode = { id: 's', role: 'scene', title: 'S', startBlock: 0, endBlock: 0, words: 1, body: 'x', fields: { state: 'Beta read', tags: ['harbour', 'night'], pov: 'Mara' } };
-    const tree: PreviewNode[] = [{ id: 'c', role: 'chapter', title: 'C', startBlock: 0, endBlock: 0, words: 1, children: [scene] }];
+    const mapped = oneScene({ state: 'Beta read', tags: ['harbour', 'night'], pov: 'Mara' });
     const commit = buildCommit(
-      input({ plan: { ...base, tree }, mapping: { state: 'status', tags: 'keywords', pov: 'notes' }, statusAnswers: { 'Beta read': { action: 'add' } } }),
+      input({ plan: mapped, mapping: { state: 'status', tags: 'keywords', pov: 'notes' }, statusAnswers: { 'Beta read': { action: 'add' } } }),
     );
     expect(commit.params.vocabulary).toEqual({ statuses: ['Beta read'] });
     expect(commit.params.nodes[1]).toMatchObject({ status: 'Beta read', keywords: ['harbour', 'night'], notes: 'pov: Mara' });
