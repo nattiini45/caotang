@@ -1,5 +1,3 @@
-import { expect, test } from '@playwright/test';
-
 import type { StageOnlyResult } from '../../packages/harness/src/index.js';
 import type { PlanStep } from '../../packages/harness/src/index.js';
 import type { AppDb } from '../../apps/desktop/src/app/app-db.js';
@@ -16,6 +14,8 @@ import {
   type TaskRecord,
 } from '../../apps/desktop/src/app/task-store.js';
 
+import { expect, memoryDb, test } from './fixtures.js';
+
 /**
  * The background task queue and the records it keeps (agent-harness §2, "Background runs"), run without a browser: an in-memory app
  * database stands in for IndexedDB, and a scripted agent stands in for the harness's staging, so what is checked is the queue's own
@@ -23,29 +23,6 @@ import {
  */
 
 const PROJECT = 'p_TASKPROJ01';
-
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    async get<T>(key: string): Promise<T | undefined> {
-      return rows.has(key) ? (structuredClone(rows.get(key)) as T) : undefined;
-    },
-    async put(key: string, value: unknown): Promise<void> {
-      rows.set(key, structuredClone(value));
-    },
-    async list<T>(prefix: string) {
-      return [...rows.entries()]
-        .filter(([key]) => key.startsWith(prefix))
-        .sort(([a], [b]) => (a < b ? -1 : 1))
-        .map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key: string): Promise<void> {
-      rows.delete(key);
-    },
-    close(): void {},
-  };
-}
 
 const synopses = (docs: readonly string[]): PlanStep => ({ tool: 'synopsis.fill', params: { docs, source: 'text', max_words: 20 }, expect: 'synopses' });
 const scene = (doc: string): PlanStep => ({ tool: 'scene.draft', params: { doc, instruction: 'Open.', mode: 'draft' }, expect: 'a draft' });
