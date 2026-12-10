@@ -13,7 +13,8 @@
  *     moving node** — the same meaning `binder.move`'s `index` carries.
  */
 
-import { t } from '@lingui/core/macro';
+import { i18n, type MessageDescriptor } from '@lingui/core';
+import { msg, t } from '@lingui/core/macro';
 
 import { CHAPTERLESS_DOCUMENT_REFUSAL } from '@caotang/bus';
 import { isStructuralFolder, partFolderIds, type ProjectState, type TreeNode } from '@caotang/store';
@@ -62,7 +63,7 @@ export function isContainer(node: TreeNode): boolean {
 
 /** A node the binder may move, rename or delete: anything that is not a fixed root. */
 export function isMovable(node: TreeNode): boolean {
-  return !(SECTION_IDS as readonly string[]).includes(node.id) && node.id !== 'root';
+  return !isSectionId(node.id) && node.id !== 'root';
 }
 
 export function nodeById(state: ProjectState, id: string): TreeNode | undefined {
@@ -253,8 +254,19 @@ export function resolveZone(node: TreeNode, fraction: number): DropZone {
  */
 function shapeRefusal(moving: TreeNode, parent: TreeNode): DropRefusal | undefined {
   // The two sections are stored as folders, so a section is told apart by its id, and a chapter is a folder that is not one.
-  if (parent.id === 'manuscript') return moving.type === 'document' ? 'chapterless' : undefined;
-  return undefined;
+  return parent.id === 'manuscript' && moving.type === 'document' ? 'chapterless' : undefined;
+}
+
+const refused = (reason: DropRefusal): DropPlan => ({ ok: false, reason });
+
+/** A move to the end of `container`, after the same cycle and shape checks a drop into it gets. */
+function planInto(state: ProjectState, moving: TreeNode, container: TreeNode): DropPlan {
+  if (!isContainer(container)) return refused('not-a-container');
+  if (subtreeIds(state, moving.id).has(container.id)) return refused('cycle');
+  const shape = shapeRefusal(moving, container);
+  if (shape !== undefined) return refused(shape);
+  const inside = childrenOf(state, container.id).filter((child) => child.id !== moving.id);
+  return placeAt(state, moving, container.id, inside.length);
 }
 
 /**
@@ -270,36 +282,28 @@ export function planDrop(
   target: { readonly nodeId: string; readonly zone: DropZone } | null,
 ): DropPlan {
   const moving = nodeById(state, movingId);
-  if (!moving || !isMovable(moving)) return { ok: false, reason: 'fixed-root' };
-  if (target === null) return { ok: false, reason: 'no-target' };
+  if (!moving || !isMovable(moving)) return refused('fixed-root');
+  if (target === null) return refused('no-target');
   const targetNode = nodeById(state, target.nodeId);
-  if (!targetNode) return { ok: false, reason: 'no-target' };
-
-  if (target.zone === 'into') {
-    if (!isContainer(targetNode)) return { ok: false, reason: 'not-a-container' };
-    if (subtreeIds(state, movingId).has(targetNode.id)) return { ok: false, reason: 'cycle' };
-    const shape = shapeRefusal(moving, targetNode);
-    if (shape !== undefined) return { ok: false, reason: shape };
-    const siblings = childrenOf(state, targetNode.id).filter((node) => node.id !== movingId);
-    return placeAt(state, moving, targetNode.id, siblings.length);
-  }
+  if (!targetNode) return refused('no-target');
+  if (target.zone === 'into') return planInto(state, moving, targetNode);
 
   // A section is a fixed root: nothing is ever placed beside one (see `resolveZone`).
-  if (!isMovable(targetNode)) return { ok: false, reason: 'section-edge' };
+  if (!isMovable(targetNode)) return refused('section-edge');
 
   // `before` and `after` are siblings of the target, so the parent is the target's.
   const parentId = targetNode.parentId;
-  if (parentId === null) return { ok: false, reason: 'no-target' };
+  if (parentId === null) return refused('no-target');
   const parent = nodeById(state, parentId);
-  if (!parent || !isContainer(parent)) return { ok: false, reason: 'not-a-container' };
-  if (subtreeIds(state, movingId).has(parentId)) return { ok: false, reason: 'cycle' };
-  if (targetNode.id === movingId) return { ok: false, reason: 'same-place' };
+  if (!parent || !isContainer(parent)) return refused('not-a-container');
+  if (subtreeIds(state, movingId).has(parentId)) return refused('cycle');
+  if (targetNode.id === movingId) return refused('same-place');
   const shape = shapeRefusal(moving, parent);
-  if (shape !== undefined) return { ok: false, reason: shape };
+  if (shape !== undefined) return refused(shape);
 
   const siblings = childrenOf(state, parentId).filter((node) => node.id !== movingId);
   const position = siblings.findIndex((node) => node.id === targetNode.id);
-  if (position === -1) return { ok: false, reason: 'no-target' };
+  if (position === -1) return refused('no-target');
   return placeAt(state, moving, parentId, target.zone === 'before' ? position : position + 1);
 }
 
@@ -312,9 +316,7 @@ export function planDrop(
  */
 function placeAt(state: ProjectState, moving: TreeNode, parentId: string, index: number): DropPlan {
   const currentIndex = childrenOf(state, moving.parentId).findIndex((node) => node.id === moving.id);
-  if (moving.parentId === parentId && currentIndex === index) {
-    return { ok: false, reason: 'same-place' };
-  }
+  if (moving.parentId === parentId && currentIndex === index) return refused('same-place');
   return { ok: true, newParentId: parentId, index };
 }
 
@@ -372,25 +374,20 @@ export function newFolderParent(state: ProjectState, selectedId: string | null):
 
 /** The refusal text the drop cursor and the row's status line show. */
 export function dropRefusalText(reason: DropRefusal): string {
-  switch (reason) {
-    case 'fixed-root':
-      return t`Sections cannot be moved.`;
-    case 'no-target':
-      return t`Drop onto a row in the binder.`;
-    case 'not-a-container':
-      return t`A document cannot hold other items.`;
-    case 'section-edge':
-      return t`Drop it inside a section, not beside it.`;
-    case 'cycle':
-      return t`An item cannot be moved into itself.`;
-    case 'same-place':
-      return t`That is already where it is.`;
-    case 'chapterless':
-      // The bus's own sentence for the same rule, so a drop, New document and a refused create say the same words.
-      // It is the package's untranslated constant until the bus's messages are ported (I6).
-      return CHAPTERLESS_DOCUMENT_REFUSAL;
-  }
+  // The bus's own sentence for the same rule, so a drop, New document and a refused create say the same words.
+  // It is the package's untranslated constant until the bus's messages are ported (I6).
+  if (reason === 'chapterless') return CHAPTERLESS_DOCUMENT_REFUSAL;
+  return i18n._(DROP_REFUSAL_TEXT[reason]);
 }
+
+const DROP_REFUSAL_TEXT = {
+  'fixed-root': msg`Sections cannot be moved.`,
+  'no-target': msg`Drop onto a row in the binder.`,
+  'not-a-container': msg`A document cannot hold other items.`,
+  'section-edge': msg`Drop it inside a section, not beside it.`,
+  cycle: msg`An item cannot be moved into itself.`,
+  'same-place': msg`That is already where it is.`,
+} satisfies Readonly<Record<Exclude<DropRefusal, 'chapterless'>, MessageDescriptor>>;
 
 /** One keyboard move (ui-modules §2.5, §3.2): a place up or down among the siblings, out of the folder, or into the folder before. */
 export type KeyboardStep = 'up' | 'down' | 'out' | 'in';
@@ -405,41 +402,32 @@ export type KeyboardStep = 'up' | 'down' | 'out' | 'in';
  */
 export function planKeyboardMove(state: ProjectState, nodeId: string, step: KeyboardStep): DropPlan {
   const node = nodeById(state, nodeId);
-  if (!node || !isMovable(node) || node.parentId === null) return { ok: false, reason: 'fixed-root' };
+  if (!node || !isMovable(node) || node.parentId === null) return refused('fixed-root');
   const parentId = node.parentId;
 
-  if (step === 'up' || step === 'down') {
+  if (step !== 'out') {
     const siblings = childrenOf(state, parentId);
     const position = siblings.findIndex((sibling) => sibling.id === node.id);
-    const next = step === 'up' ? position - 1 : position + 1;
-    if (next < 0 || next >= siblings.length) return { ok: false, reason: 'same-place' };
+    if (step === 'in') {
+      const previous = position > 0 ? siblings[position - 1] : undefined;
+      return previous === undefined ? refused('no-target') : planInto(state, node, previous);
+    }
     // Past the neighbour: up lands before it, at its index; down lands after it, one further on.
-    return placeAt(state, node, parentId, step === 'up' ? position - 1 : position + 1);
-  }
-
-  if (step === 'in') {
-    const siblings = childrenOf(state, parentId);
-    const position = siblings.findIndex((sibling) => sibling.id === node.id);
-    const previous = position > 0 ? siblings[position - 1] : undefined;
-    if (previous === undefined) return { ok: false, reason: 'no-target' };
-    if (!isContainer(previous)) return { ok: false, reason: 'not-a-container' };
-    if (subtreeIds(state, node.id).has(previous.id)) return { ok: false, reason: 'cycle' };
-    const shape = shapeRefusal(node, previous);
-    if (shape !== undefined) return { ok: false, reason: shape };
-    const inside = childrenOf(state, previous.id).filter((child) => child.id !== node.id);
-    return placeAt(state, node, previous.id, inside.length);
+    const next = step === 'up' ? position - 1 : position + 1;
+    if (next < 0 || next >= siblings.length) return refused('same-place');
+    return placeAt(state, node, parentId, next);
   }
 
   // `out`: the folder the node is in must be a movable container, or the node would land directly under a section or the project.
   const parent = nodeById(state, parentId);
-  if (!parent || !isMovable(parent) || parent.parentId === null) return { ok: false, reason: 'section-edge' };
+  if (!parent || !isMovable(parent) || parent.parentId === null) return refused('section-edge');
   const grandparentId = parent.parentId;
   const grandparent = nodeById(state, grandparentId);
-  if (grandparent === undefined) return { ok: false, reason: 'no-target' };
+  if (grandparent === undefined) return refused('no-target');
   const shape = shapeRefusal(node, grandparent);
-  if (shape !== undefined) return { ok: false, reason: shape };
+  if (shape !== undefined) return refused(shape);
   const uncles = childrenOf(state, grandparentId);
   const parentPosition = uncles.findIndex((uncle) => uncle.id === parent.id);
-  if (parentPosition === -1) return { ok: false, reason: 'no-target' };
+  if (parentPosition === -1) return refused('no-target');
   return placeAt(state, node, grandparentId, parentPosition + 1);
 }
