@@ -1,19 +1,11 @@
-// The ambient `diff-match-patch` types travel with the module that imports it, so a
-// program that reaches this file through a workspace import (the harness, the MCP
-// server, the app) gets them without listing the editor's private d.ts in its include.
+// The ambient `diff-match-patch` types travel with the module that imports it (see edit-anchors.ts).
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./ambient.d.ts" />
 
 /**
- * **The one dynamic `import('diff-match-patch')` edge in this package** (editor-engine
- * §4 and §14.2: one lazy chunk serves both consumers — the anchor ladder's Bitap
- * locate and the prose diff's word mode). Both consumers share the instance cache
- * here, so a second loader call never imports again.
- *
- * The constructor takes **no arguments** (measured on the pinned 1.0.5; its knobs are
- * fields assigned after construction), and a module that exports none of the three
- * shapes throws rather than binding a half-working engine: a loader that cannot fail
- * turns a packaging accident into a silent wrong answer.
+ * The one dynamic `import('diff-match-patch')` in this package (editor-engine §4, §14.2): the anchor
+ * ladder and the prose diff share this chunk and its cache. A module exporting none of the three
+ * known shapes throws, so a packaging accident is never a silent wrong answer.
  */
 import type { diff_match_patch } from 'diff-match-patch';
 
