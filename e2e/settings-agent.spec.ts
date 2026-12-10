@@ -7,7 +7,8 @@ import { expect, test } from './test.js';
  */
 
 test('the Agent section offers Load every tool on every request, off by default, and keeps it after a reload', async ({ page }) => {
-  const settings = await openSettings(page, { goto: true, tab: 'agent' });
+  const settings = await openSettings(page, { goto: true });
+  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
 
   const toggle = settings.getByRole('checkbox', { name: 'Load every tool on every request' });
   await expect(toggle).not.toBeChecked();
@@ -15,7 +16,8 @@ test('the Agent section offers Load every tool on every request, off by default,
   await expect(settings.getByText('Saved. It applies to the agent’s next request.')).toBeVisible();
 
   await page.reload();
-  await openSettings(page, { tab: 'agent' });
+  await openSettings(page);
+  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
   await expect(toggle).toBeChecked();
 
   await toggle.uncheck();
@@ -35,7 +37,8 @@ test('when the browser refuses to save Keep agent traces, the Agent section says
       return request;
     };
   });
-  const settings = await openSettings(page, { goto: true, tab: 'agent' });
+  const settings = await openSettings(page, { goto: true });
+  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
 
   const toggle = settings.getByTestId('agent-keep-traces');
   await expect(toggle).toBeChecked();

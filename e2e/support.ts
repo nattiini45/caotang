@@ -78,7 +78,8 @@ export function card(page: Page, title: string): Locator {
 /**
  * A scene made with the binder's New document button and named, so it is open in the editor. With `chapter`, that chapter's title is
  * clicked first and the scene goes into it; without, the scene goes into the selection, and an empty manuscript gets its Chapter 1
- * first. With `text`, the text is typed into the editor and the project is saved.
+ * first (the binder is read as it is, so call this once it is shown). With `text`, the text is typed into the editor and the project
+ * is saved.
  */
 export async function newScene(page: Page, title: string, opts: { chapter?: string; text?: string } = {}): Promise<void> {
   if (opts.chapter !== undefined) await binderTitle(page, opts.chapter).click();
@@ -511,7 +512,8 @@ interface IdbCall {
 
 /**
  * One request against one of the app's object stores, in the page, in a transaction of its own. The database is opened at whatever
- * version it is, so a spec that needs a particular version (an upgrade test) opens it itself.
+ * version it is, so a spec that needs a particular version (an upgrade test) opens it itself. A database the app has not opened yet
+ * would be created empty here, so call these once the app has started.
  */
 async function idb(page: Page, call: IdbCall): Promise<unknown> {
   // The key travels as `unknown`: IDBValidKey is recursive, which Playwright's argument typing cannot unfold.
