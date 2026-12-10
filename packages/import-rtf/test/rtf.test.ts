@@ -453,7 +453,7 @@ describe('malformed input and limits', () => {
         return imported.value.document.blocks.length;
       }
     `;
-    const modules = Object.fromEntries(['codepage', 'markdown'].map((name) => [
+    const modules = Object.fromEntries(['codepage', 'destinations', 'group', 'lists', 'markdown', 'pict', 'reader', 'words'].map((name) => [
       `./${name}.js`, readFileSync(new URL(`../src/${name}.ts`, import.meta.url), 'utf8'),
     ]));
     const [small, large] = measureWork<number>(source, [10_000, 40_000].map((count) => ({

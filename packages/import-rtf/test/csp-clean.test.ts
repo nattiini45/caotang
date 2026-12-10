@@ -19,7 +19,7 @@ function code(text: string): string {
 
 describe('the RTF reader stays inside the app policy', () => {
   it('has the source files the test expects', () => {
-    expect(files.sort()).toEqual(['codepage.ts', 'index.ts', 'markdown.ts', 'model.ts', 'rtf.ts', 'rtfd.ts', 'scan.ts']);
+    expect(files.sort()).toEqual(['codepage.ts', 'destinations.ts', 'group.ts', 'index.ts', 'lists.ts', 'markdown.ts', 'model.ts', 'pict.ts', 'reader.ts', 'rtf.ts', 'rtfd.ts', 'scan.ts', 'words.ts']);
   });
 
   const forbidden: Array<[string, RegExp]> = [
