@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { waitForSaved } from '../support.js';
+import { landing, shot, still } from './still.js';
 
 /**
  * Classic lock-in (modern-interface.md §5.4, §15.4): screenshots of Classic's surfaces, light and dark, at a zero-pixel threshold,
@@ -16,24 +16,8 @@ import { waitForSaved } from '../support.js';
  * checks the attribute, so a pin that stopped working fails here rather than taking Modern screenshots.
  */
 
-const NOW = new Date('2026-06-01T09:00:00Z');
-
-type Scheme = 'light' | 'dark';
-
-function masks(page: Page): Locator[] {
-  return [page.locator('time'), page.getByTestId('save-state')];
-}
-
-async function shot(page: Page, name: string): Promise<void> {
-  await expect(page).toHaveScreenshot(`${name}.png`, { animations: 'disabled', caret: 'hide', mask: masks(page), maxDiffPixels: 0 });
-}
-
-async function start(page: Page, scheme: Scheme): Promise<void> {
-  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme });
-  await page.clock.install({ time: NOW });
-  await page.addInitScript((chosen) => {
-    (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage.setItem('caotang.theme', chosen);
-  }, scheme);
+async function start(page: Page, scheme: 'light' | 'dark'): Promise<void> {
+  await still(page, { scheme, theme: true });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
   expect(await page.evaluate(() => (globalThis as unknown as { document: { documentElement: { dataset: Record<string, string> } } }).document.documentElement.dataset['shell'])).toBe('classic');
@@ -44,12 +28,7 @@ async function workspace(page: Page): Promise<void> {
   await page.getByLabel('Project name').fill('The Lighthouse Keeper');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide. Nobody was on it.');
-  await waitForSaved(page);
+  await landing(page);
 }
 
 /** Opens the agent drawer if it is closed (a new project may start with it closed). */

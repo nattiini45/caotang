@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 
 import { createProject, showInkSource, waitForSaved } from '../support.js';
+import { blur, shot, still } from './still.js';
 
 for (const kind of ['screenplay', 'dialogue'] as const) {
   test(`Modern document modes: ${kind}`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
-    await page.clock.install({ time: new Date('2026-06-01T09:00:00Z') });
-    await page.addInitScript(() => (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage.setItem('caotang.interface', 'modern'));
+    await still(page, { scheme: 'light', shell: 'modern' });
     await createProject(page, 'The Ferry');
     await page.getByTestId('new-menu').click();
     await page.getByTestId(`new-${kind}`).click();
@@ -24,8 +23,8 @@ for (const kind of ['screenplay', 'dialogue'] as const) {
     const banner = page.getByTestId('storage-banner');
     if (await banner.isVisible()) await banner.getByRole('button', { name: 'Dismiss', exact: true }).click();
     await page.mouse.move(1300, 450);
-    await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?: () => void } | null } }).document.activeElement?.blur?.());
-    await expect(page).toHaveScreenshot(`modern-light-glass-document-${kind}.png`, { animations: 'disabled', caret: 'hide', mask: [page.locator('time'), page.getByTestId('save-state')], maxDiffPixels: 0 });
+    await blur(page);
+    await shot(page, `modern-light-glass-document-${kind}`);
     if (kind === 'screenplay') {
       await page.setViewportSize({ width: 390, height: 844 });
       // The narrow layout's panels are a chunk of their own, fetched below 960 px and not before (modern-shell.tsx, §13), so a window
@@ -34,7 +33,7 @@ for (const kind of ['screenplay', 'dialogue'] as const) {
       // of the tab bar's (#881). The drawer is the first thing the chunk renders, so its being in the page is the narrow layout having
       // arrived; the capsule goes in the same commit.
       await expect(page.getByTestId('modern-drawer')).toBeAttached();
-      await expect(page).toHaveScreenshot('modern-light-glass-document-screenplay-narrow.png', { animations: 'disabled', caret: 'hide', mask: [page.locator('time'), page.getByTestId('save-state')], maxDiffPixels: 0 });
+      await shot(page, 'modern-light-glass-document-screenplay-narrow');
     }
   });
 }

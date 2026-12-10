@@ -1,7 +1,9 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
 import { waitForSaved } from '../support.js';
+import { win } from '../windows/windows-support.js';
+import { blur, dismissBanner, shot, still } from './still.js';
 
 /**
  * The windowed desktop's arrangements (window-manager.md §13, W-6): the no-project desktop, one document, side by side (also right to
@@ -12,29 +14,11 @@ import { waitForSaved } from '../support.js';
 
 test.use({ storageState: NO_PIN, actionTimeout: 15_000 });
 
-const NOW = new Date('2026-06-01T09:00:00Z');
 type Scheme = 'light' | 'dark';
-
-const win = (page: Page, kind: string): Locator => page.getByTestId(`wm-window-${kind}`);
-
-function masks(page: Page): Locator[] {
-  return [page.locator('time'), page.getByTestId('save-state')];
-}
 
 async function open(page: Page, scheme: Scheme, solid = false): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme });
-  await page.clock.install({ time: NOW });
-  await page.addInitScript(
-    ([chosen, reduce]) => {
-      const store = (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage;
-      store.setItem('caotang.interface', 'modern');
-      store.setItem('caotang.modern.windows', 'on');
-      store.setItem('caotang.theme', chosen);
-      if (reduce) store.setItem('caotang.modern.transparency', 'reduced');
-    },
-    [scheme, solid] as const,
-  );
+  await still(page, { scheme, shell: 'modern', windows: true, theme: true, solid });
   await page.goto('/');
 }
 
@@ -56,9 +40,7 @@ async function project(page: Page, scheme: Scheme, solid = false): Promise<void>
     await win(page, 'document').last().getByRole('textbox', { name: 'Document text' }).fill(words);
   }
   await waitForSaved(page);
-  const banner = page.getByTestId('storage-banner');
-  await banner.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(banner).toBeHidden();
+  await dismissBanner(page);
 }
 
 /** Two more document windows: the first window's active tab moves out twice (Ctrl+Alt+N), so there are three windows of one scene each. */
@@ -73,8 +55,8 @@ async function threeWindows(page: Page): Promise<void> {
 async function shoot(page: Page, name: string): Promise<void> {
   const size = page.viewportSize() ?? { width: 1440, height: 900 };
   await page.mouse.move(Math.round(size.width / 2), 4);
-  await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?: () => void } | null } }).document.activeElement?.blur?.());
-  await expect(page).toHaveScreenshot(`${name}.png`, { animations: 'disabled', caret: 'hide', mask: masks(page), maxDiffPixels: 0 });
+  await blur(page);
+  await shot(page, name);
 }
 
 for (const scheme of ['light', 'dark'] as const) {
