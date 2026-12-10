@@ -1,19 +1,12 @@
 import { standInDomEvents } from './agent-rig.js';
-import { expect, project, test } from './fixtures.js';
+import { expect, project, sessionFor, test } from './fixtures.js';
 
-import {
-  MemoryIndexedDb,
-  openRuntimeStore,
-  readProjectState,
-  writeProjectState,
-  type ProjectState,
-} from '../../packages/store/src/index.js';
+import { MemoryIndexedDb, readProjectState, writeProjectState } from '../../packages/store/src/index.js';
 import { parseSkillFolder, type SkillFile } from '../../packages/skills/src/index.js';
 
 import { openAppDb } from '../../apps/desktop/src/app/app-db.js';
 import { Persistence } from '../../apps/desktop/src/app/persistence.js';
 import { copyState, planPersistence, shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { SkillReviews, dropReviewsOf } from '../../apps/desktop/src/app/skill-reviews.js';
 import { importPicked, nameFromFile, pickedFromZip, type PickedFile } from '../../apps/desktop/src/app/skills-import.js';
 import {
@@ -41,11 +34,6 @@ const folderOf = (name: string, extra: SkillFile[] = []): SkillFile[] => [file('
 const pinOfFolder = (name: string, files: SkillFile[]): string => parseSkillFolder(name, files).skill?.pin ?? '';
 
 standInDomEvents();
-
-async function sessionFor(state: ProjectState, reviews?: SkillReviews) {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return { store, session: new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null, ...(reviews === undefined ? {} : { skillReviews: reviews }) }) };
-}
 
 test.describe('the list', () => {
   test('says where each skill stands, in name order, and names a folder that cannot be used', () => {
@@ -238,9 +226,8 @@ test.describe('what the store must be told about skills', () => {
     expect(state.skills.get('a')![0]!.bytes[0]).toBe('-'.charCodeAt(0));
   });
 
-  test('reach the store through the persistence pass, and come back with the project', async () => {
+  test('reach the store through the persistence pass, and come back with the project', async ({ store }) => {
     const state = project();
-    const store = await openRuntimeStore(new MemoryIndexedDb());
     await writeProjectState(store, state);
     const persistence = new Persistence(store, state.manifest.project.id, () => state, shadowOf(state));
     state.skills.set('a', folderOf('a'));
@@ -257,67 +244,54 @@ test.describe('what the store must be told about skills', () => {
 });
 
 test.describe('the session: the agent is told of a skill only after the writer has approved those bytes', () => {
-  test('import, approve, edit, and the harness follows each step', async () => {
-    const state = project();
-    const { session } = await sessionFor(state);
-    try {
-      await session.harnessReady();
-      expect(session.harness.skillCatalog()).toBeUndefined();
-      const imported = session.importSkill('close-third', folderOf('close-third'));
-      expect(imported.ok).toBe(true);
-      // Imported, and not read: the agent is told of none, and the panel counts it as waiting.
-      expect(session.harness.skillCatalog()).toBeUndefined();
-      expect(session.skills().waiting).toBe(1);
+  test('import, approve, edit, and the harness follows each step', async ({ track }) => {
+    const session = track(await sessionFor(project()));
+    await session.harnessReady();
+    expect(session.harness.skillCatalog()).toBeUndefined();
+    const imported = session.importSkill('close-third', folderOf('close-third'));
+    expect(imported.ok).toBe(true);
+    // Imported, and not read: the agent is told of none, and the panel counts it as waiting.
+    expect(session.harness.skillCatalog()).toBeUndefined();
+    expect(session.skills().waiting).toBe(1);
 
-      expect(await session.approveSkill('close-third')).toBe(true);
-      expect(session.harness.skillCatalog()?.text).toContain('- close-third: Style for close-third.');
-      expect(session.skills().waiting).toBe(0);
+    expect(await session.approveSkill('close-third')).toBe(true);
+    expect(session.harness.skillCatalog()?.text).toContain('- close-third: Style for close-third.');
+    expect(session.skills().waiting).toBe(0);
 
-      // Turned off, it is not told; on again, it is.
-      expect(session.setSkillEnabled('close-third', false).ok).toBe(true);
-      expect(session.harness.skillCatalog()).toBeUndefined();
-      expect(session.setSkillEnabled('close-third', true).ok).toBe(true);
-      expect(session.harness.skillCatalog()).toBeDefined();
+    // Turned off, it is not told; on again, it is.
+    expect(session.setSkillEnabled('close-third', false).ok).toBe(true);
+    expect(session.harness.skillCatalog()).toBeUndefined();
+    expect(session.setSkillEnabled('close-third', true).ok).toBe(true);
+    expect(session.harness.skillCatalog()).toBeDefined();
 
-      // Any change to any file is a skill nobody has read.
-      expect(session.writeSkillFile('close-third', 'references/voice.md', 'Stay close.').ok).toBe(true);
-      expect(session.harness.skillCatalog()).toBeUndefined();
-      expect(session.skills().rows[0]?.review).toBe('changed');
-      await session.approveSkill('close-third');
-      expect(session.harness.skillCatalog()).toBeDefined();
-      // Undo of that change puts back bytes the writer approved before it, but the approval is of the bytes it read last.
-      expect(await session.undoLast()).toEqual({ kind: 'done' });
-      expect(session.skills().rows[0]?.review).toBe('changed');
-    } finally {
-      await session.close();
-    }
+    // Any change to any file is a skill nobody has read.
+    expect(session.writeSkillFile('close-third', 'references/voice.md', 'Stay close.').ok).toBe(true);
+    expect(session.harness.skillCatalog()).toBeUndefined();
+    expect(session.skills().rows[0]?.review).toBe('changed');
+    await session.approveSkill('close-third');
+    expect(session.harness.skillCatalog()).toBeDefined();
+    // Undo of that change puts back bytes the writer approved before it, but the approval is of the bytes it read last.
+    expect(await session.undoLast()).toEqual({ kind: 'done' });
+    expect(session.skills().rows[0]?.review).toBe('changed');
   });
 
-  test('a skill imported twice, or over a name that is taken, is refused with the command’s words', async () => {
-    const { session } = await sessionFor(project());
-    try {
-      expect(session.importSkill('a', folderOf('a')).ok).toBe(true);
-      const again = session.importSkill('a', folderOf('a'));
-      expect(again.ok).toBe(false);
-      expect(!again.ok && again.error.correctiveHint).toContain('delete the skill “a” first');
-    } finally {
-      await session.close();
-    }
+  test('a skill imported twice, or over a name that is taken, is refused with the command’s words', async ({ track }) => {
+    const session = track(await sessionFor(project()));
+    expect(session.importSkill('a', folderOf('a')).ok).toBe(true);
+    const again = session.importSkill('a', folderOf('a'));
+    expect(again.ok).toBe(false);
+    expect(!again.ok && again.error.correctiveHint).toContain('delete the skill “a” first');
   });
 
-  test('importPicked takes the skills it finds and says what it left out', async () => {
-    const { session } = await sessionFor(project());
-    try {
-      const picked = (path: string, text: string): PickedFile => ({ path, size: text.length, read: async () => enc(text) });
-      const outcome = await importPicked(session, [picked('good/SKILL.md', md('good')), picked('good/references/a.md', 'a'), picked('bad/SKILL.md', md('bad')), picked('bad/huge.md', 'x'.repeat(256 * 1024 + 1))], 'x');
-      expect(outcome.tone).toBe('error');
-      expect(withoutIsolates(outcome.text)).toContain('Imported the skill “good”. Read it and approve it before the agent can use it.');
-      expect(withoutIsolates(outcome.text)).toContain('The skill “bad” was not taken');
-      expect([...session.state.skills.keys()]).toEqual(['good']);
-      expect(session.state.skills.get('good')?.map((f) => f.path)).toEqual(['SKILL.md', 'references/a.md']);
-      expect((await importPicked(session, [picked('notes/readme.md', 'x')], 'x')).text).toContain('No skill was found');
-    } finally {
-      await session.close();
-    }
+  test('importPicked takes the skills it finds and says what it left out', async ({ track }) => {
+    const session = track(await sessionFor(project()));
+    const picked = (path: string, text: string): PickedFile => ({ path, size: text.length, read: async () => enc(text) });
+    const outcome = await importPicked(session, [picked('good/SKILL.md', md('good')), picked('good/references/a.md', 'a'), picked('bad/SKILL.md', md('bad')), picked('bad/huge.md', 'x'.repeat(256 * 1024 + 1))], 'x');
+    expect(outcome.tone).toBe('error');
+    expect(withoutIsolates(outcome.text)).toContain('Imported the skill “good”. Read it and approve it before the agent can use it.');
+    expect(withoutIsolates(outcome.text)).toContain('The skill “bad” was not taken');
+    expect([...session.state.skills.keys()]).toEqual(['good']);
+    expect(session.state.skills.get('good')?.map((f) => f.path)).toEqual(['SKILL.md', 'references/a.md']);
+    expect((await importPicked(session, [picked('notes/readme.md', 'x')], 'x')).text).toContain('No skill was found');
   });
 });
