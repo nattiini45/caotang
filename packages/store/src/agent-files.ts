@@ -14,7 +14,7 @@
 import { MEMORY_TYPES, isMemorySlug, type MemoryType } from '@caotang/bus';
 
 import { emitScalar, parseFrontMatterFields, FrontMatterError } from './frontmatter.js';
-import { composeFile, fenceLineEnding, readBody } from './file-body.js';
+import { composeFile, splitFrontMatter } from './file-body.js';
 
 export const INSTRUCTIONS_FILE = 'CAOTANG.md';
 export const INSTRUCTIONS_FALLBACK = 'AGENTS.md';
@@ -70,18 +70,18 @@ const isMemoryType = (value: string | null | undefined): value is MemoryType => 
 
 type MemoryParse = { readonly ok: true; readonly file: Omit<MemoryFile, 'slug'> } | { readonly ok: false; readonly reason: string };
 
-const FENCE_RE = /^---[ \t]*\r?\n/;
-
 /** Reads a topic file. A file without a valid front matter block, or with an unknown type or no title, is a refusal and is kept as declined. */
 export function parseMemoryFile(raw: string): MemoryParse {
-  const open = FENCE_RE.exec(raw);
-  if (open === null) return { ok: false, reason: 'it does not start with a `---` front matter fence' };
-  const rest = raw.slice(open[0].length);
-  const closing = /^---[ \t]*(?:\r?\n|$)/m.exec(rest);
-  if (closing === null) return { ok: false, reason: 'its front matter has no closing `---` fence' };
+  const split = splitFrontMatter(raw);
+  if ('missing' in split) {
+    return {
+      ok: false,
+      reason: split.missing === 'opening' ? 'it does not start with a `---` front matter fence' : 'its front matter has no closing `---` fence',
+    };
+  }
   let fields;
   try {
-    fields = parseFrontMatterFields(rest.slice(0, closing.index));
+    fields = parseFrontMatterFields(split.yaml);
   } catch (cause) {
     return { ok: false, reason: cause instanceof FrontMatterError ? cause.message : 'its front matter cannot be read' };
   }
@@ -93,13 +93,12 @@ export function parseMemoryFile(raw: string): MemoryParse {
   const originText = scalar('origin');
   const sourceTurn = scalar('sourceTurn');
   const modified = scalar('modified');
-  const body = readBody(rest.slice(closing.index + closing[0].length), fenceLineEnding(open[0]));
   return {
     ok: true,
     file: {
       type,
       title,
-      body,
+      body: split.body,
       modified: typeof modified === 'string' ? modified : '',
       origin: originText === 'agent' ? 'agent' : 'writer',
       ...(typeof sourceTurn === 'string' && sourceTurn !== '' ? { sourceTurn } : {}),
