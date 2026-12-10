@@ -85,17 +85,17 @@ async function readRtfOrRtfd(opened: Opened, req: ReadOf<'rtf' | 'rtfd'>): Promi
   return { kind: 'rtf', result: serialiseRtf(opened.archive === null ? readRtf(bytesOf(opened), options) : await readRtfd(opened.archive, options)) };
 }
 
-/** One read: the opens it may follow, the reader's name for the refusal, and the read itself. */
+/** One read: the opens it may follow, the error when the open was another reader's, and the read itself. */
 interface ReadEntry<R extends ReadReader> {
   readonly from: readonly OpenReader[];
-  readonly name: string;
+  readonly wrong: () => Error;
   readonly read: (opened: Opened, req: ReadOf<R>) => Promise<ReaderResult>;
 }
 
 const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   text: {
     from: ['text'],
-    name: 'a text',
+    wrong: () => new Error('The import reader is not a text reader.'),
     read: async (opened, req) => {
       const { plainTextBlocks } = await import('@caotang/import-read/text');
       const text = await decoded(opened, req.encoding);
@@ -109,7 +109,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   captions: {
     from: ['captions'],
-    name: 'a captions',
+    wrong: () => new Error('The import reader is not a captions reader.'),
     read: async (opened, req) => {
       const { parseCaptions } = await import('@caotang/import-captions');
       const text = await decoded(opened, req.encoding);
@@ -119,7 +119,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   table: {
     from: ['table'],
-    name: 'a table',
+    wrong: () => new Error('The import reader is not a table reader.'),
     read: async (opened, req) => {
       const { normalisePlainText } = await import('@caotang/import-read/text');
       const { parseTableText } = await import('@caotang/import-table');
@@ -131,18 +131,18 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   xlsx: {
     from: ['xlsx'],
-    name: 'an Excel workbook',
+    wrong: () => new Error('The import reader is not an Excel workbook reader.'),
     read: async (opened, req) => {
       const { readXlsx } = await import('@caotang/import-xlsx');
       return { kind: 'xlsx', result: await readXlsx(bytesOf(opened), req.sheet === undefined ? {} : { sheet: req.sheet }) };
     },
   },
-  yw7: { from: ['yw7'], name: 'a yWriter', read: async (opened) => ({ kind: 'yw7', result: (await import('@caotang/import-yw7')).readYw7(bytesOf(opened)) }) },
-  scapple: { from: ['scapple'], name: 'a Scapple', read: async (opened) => ({ kind: 'scapple', result: (await import('@caotang/import-scapple')).readScapple(bytesOf(opened)) }) },
-  plottr: { from: ['plottr'], name: 'a Plottr', read: async (opened) => ({ kind: 'plottr', result: (await import('@caotang/import-plottr')).readPlottr(bytesOf(opened)) }) },
+  yw7: { from: ['yw7'], wrong: () => new Error('The import reader is not a yWriter reader.'), read: async (opened) => ({ kind: 'yw7', result: (await import('@caotang/import-yw7')).readYw7(bytesOf(opened)) }) },
+  scapple: { from: ['scapple'], wrong: () => new Error('The import reader is not a Scapple reader.'), read: async (opened) => ({ kind: 'scapple', result: (await import('@caotang/import-scapple')).readScapple(bytesOf(opened)) }) },
+  plottr: { from: ['plottr'], wrong: () => new Error('The import reader is not a Plottr reader.'), read: async (opened) => ({ kind: 'plottr', result: (await import('@caotang/import-plottr')).readPlottr(bytesOf(opened)) }) },
   markdown: {
     from: ['markdown', 'markdown-zip', 'markdown-folder'],
-    name: 'a Markdown',
+    wrong: () => new Error('The import reader is not a Markdown reader.'),
     read: async (opened) => {
       const { readMarkdownFile, readMarkdownArchive } = await import('@caotang/import-markdown');
       const result = opened.archive === null
@@ -153,22 +153,22 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   scrivener: {
     from: ['scrivener-zip', 'scrivener-folder'],
-    name: 'a Scrivener',
+    wrong: () => new Error('The import reader is not a Scrivener reader.'),
     read: async (opened, req) => ({ kind: 'scrivener', result: await (await import('@caotang/import-scrivener')).readScrivener(archiveOf(opened), req.projectPath) }),
   },
   obsidian: {
     from: ['obsidian-zip', 'obsidian-folder'],
-    name: 'an Obsidian',
+    wrong: () => new Error('The import reader is not an Obsidian reader.'),
     read: async (opened, req) => ({ kind: 'obsidian', result: await (await import('@caotang/import-obsidian')).readObsidianVault(archiveOf(opened), req.options ?? {}) }),
   },
   novelwriter: {
     from: ['novelwriter', 'novelwriter-folder'],
-    name: 'a novelWriter',
+    wrong: () => new Error('The import reader is not a novelWriter reader.'),
     read: async (opened) => ({ kind: 'novelwriter', result: await (await import('@caotang/import-novelwriter')).readNovelWriter(archiveOf(opened)) }),
   },
   novelcrafter: {
     from: ['novelcrafter-zip', 'novelcrafter-folder'],
-    name: 'a NovelCrafter',
+    wrong: () => new Error('The import reader is not a NovelCrafter reader.'),
     read: async (opened) => {
       const { readNovelCrafterExport } = await import('@caotang/import-novelcrafter');
       const manuscript = opened.open.reader === 'novelcrafter-zip' ? opened.open.manuscript : undefined;
@@ -177,7 +177,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   twine: {
     from: ['twine'],
-    name: 'a Twine',
+    wrong: () => new Error('The import reader is not a Twine reader.'),
     read: async (opened) => {
       const { readTwineImport, TWINE_LIMITS } = await import('@caotang/dialogue');
       const bytes = bytesOf(opened);
@@ -189,7 +189,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   screenplay: {
     from: ['screenplay'],
-    name: 'a screenplay',
+    wrong: () => new Error('The import reader is not a screenplay reader.'),
     read: async (opened) => {
       const format = opened.open.reader === 'screenplay' ? opened.open.format : 'fountain';
       const text = await screenplayText(bytesOf(opened), format);
@@ -202,12 +202,12 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   inklewriter: {
     from: ['inklewriter'],
-    name: 'an Inklewriter',
+    wrong: () => new Error('The import reader is not an Inklewriter reader.'),
     read: async (opened, req) => ({ kind: 'inklewriter', result: (await import('@caotang/import-inklewriter')).readInklewriter(bytesOf(opened), req.fileName ?? '') }),
   },
   html: {
     from: ['html', 'html-zip'],
-    name: 'an HTML',
+    wrong: () => new Error('The import reader is not an HTML reader.'),
     read: async (opened) => {
       const { readHtmlFile, readHtmlArchive } = await import('@caotang/import-html');
       return { kind: 'html', result: opened.archive === null ? readHtmlFile(bytesOf(opened), fileNameOf(opened) ?? '') : await readHtmlArchive(opened.archive) };
@@ -215,13 +215,13 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   highland: {
     from: ['highland'],
-    name: 'a Highland',
+    wrong: () => new Error('The import reader is not a Highland reader.'),
     read: async (opened, req) => ({ kind: 'highland', result: await (await import('@caotang/import-highland')).readHighland(bytesOf(opened), req.fileName ?? '') }),
   },
-  epub: { from: ['epub'], name: 'an EPUB', read: async (opened) => ({ kind: 'epub', result: await (await import('@caotang/import-epub')).readEpubArchive(archiveOf(opened)) }) },
+  epub: { from: ['epub'], wrong: () => new Error('The import reader is not an EPUB reader.'), read: async (opened) => ({ kind: 'epub', result: await (await import('@caotang/import-epub')).readEpubArchive(archiveOf(opened)) }) },
   ao3: {
     from: ['ao3'],
-    name: 'an AO3',
+    wrong: () => new Error('The import reader is not an AO3 reader.'),
     read: async (opened) => {
       const { readAo3Html, readAo3Epub } = await import('@caotang/import-ao3');
       const bytes = bytesOf(opened);
@@ -232,13 +232,13 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   kanka: {
     from: ['kanka'],
-    name: 'a Kanka',
+    wrong: () => new Error('The import reader is not a Kanka reader.'),
     read: async (opened, req) => ({ kind: 'kanka', result: await (await import('@caotang/import-kanka')).readKankaArchive(archiveOf(opened), req.labels === undefined ? {} : { labels: req.labels }) }),
   },
-  odt: { from: ['odt'], name: 'an OpenDocument', read: async (opened, req) => ({ kind: 'odt', result: await (await import('@caotang/import-odt')).readOdt(bytesOf(opened), req.options ?? {}) }) },
+  odt: { from: ['odt'], wrong: () => new Error('The import reader is not an OpenDocument reader.'), read: async (opened, req) => ({ kind: 'odt', result: await (await import('@caotang/import-odt')).readOdt(bytesOf(opened), req.options ?? {}) }) },
   docx: {
     from: ['docx'],
-    name: 'a Word',
+    wrong: () => new Error('The import reader is not a Word reader.'),
     read: async (opened, req) => {
       const { readDocxArchive, readDocxZip } = await import('@caotang/import-docx');
       const archive = archiveOf(opened);
@@ -249,7 +249,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   textbundle: {
     from: ['textbundle-zip', 'textbundle-folder'],
-    name: 'a TextBundle',
+    wrong: () => new Error('The import reader is not a TextBundle reader.'),
     read: async (opened) => {
       const bearBackup = opened.open.reader === 'textbundle-zip' && /\.bear2bk$/i.test(opened.open.fileName ?? '');
       return { kind: 'textbundle', result: await (await import('@caotang/import-textbundle')).readTextBundle(archiveOf(opened), { bearBackup }) };
@@ -257,11 +257,11 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   },
   'textbundle-inspect': {
     from: ['textbundle-zip', 'textbundle-folder'],
-    name: 'a TextBundle',
+    wrong: () => new Error('The import reader is not a TextBundle reader.'),
     read: async (opened) => ({ kind: 'textbundle-inspect', result: await (await import('@caotang/import-textbundle')).inspectTextBundle(archiveOf(opened)) }),
   },
-  rtf: { from: ['rtf'], name: 'an RTF', read: readRtfOrRtfd },
-  rtfd: { from: ['rtfd'], name: 'an RTFD', read: readRtfOrRtfd },
+  rtf: { from: ['rtf'], wrong: () => new Error('The import reader is not an RTF reader.'), read: readRtfOrRtfd },
+  rtfd: { from: ['rtfd'], wrong: () => new Error('The import reader is not an RTFD reader.'), read: readRtfOrRtfd },
 };
 
 async function opening(open: ReaderOpen): Promise<Opened> {
@@ -286,7 +286,7 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
     }
     if (opened === null) throw new Error('The import reader was not opened.');
     const entry = READERS[req.reader] as ReadEntry<ReadReader>;
-    if (!entry.from.includes(opened.open.reader)) throw new Error(`The import reader is not ${entry.name} reader.`);
+    if (!entry.from.includes(opened.open.reader)) throw entry.wrong();
     return entry.read(opened, req);
   };
 }

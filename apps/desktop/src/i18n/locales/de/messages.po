@@ -2341,11 +2341,6 @@ msgstr "{paths} und {count} weitere {total, plural, one {Bild wird} other {Bilde
 msgid "{pictureCount, plural, one {# picture is in its page’s text, not attached to the codex entry} other {# pictures are in their pages’ text, not attached to the codex entries}}"
 msgstr "{pictureCount, plural, one {# Bild steht im Text seiner Seite, nicht am Kodex-Eintrag} other {# Bilder stehen im Text ihrer Seiten, nicht an den Kodex-Einträgen}}"
 
-#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
-#~ msgid "{pictureCount, plural, one {Import # picture} other {Import # pictures}}"
-#~ msgstr "{pictureCount, plural, one {# Bild importieren} other {# Bilder importieren}}"
-
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
 msgid "{placed, plural, one {Placed # picture.} other {Placed # pictures.}}"
@@ -12535,7 +12530,6 @@ msgstr "Noch keine Feststellungen"
 msgid "No finished turn has a checkpoint to restore: nothing the agent did can be put back yet."
 msgstr "Kein beendeter Zug hat einen Wiederherstellungspunkt: Nichts, was der Agent tat, kann bisher zurückgenommen werden."
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "No folder was chosen, so nothing was written."
