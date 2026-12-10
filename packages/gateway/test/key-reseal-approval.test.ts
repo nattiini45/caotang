@@ -11,17 +11,21 @@ import { collect, delta, finish, ScriptedFetch, sseResponse, userMessage } from 
 const ID = 'prv_R111111111';
 const LEGACY = 'sk-legacy-key-000001';
 
-async function plantLegacy(port: KeyVaultPort): Promise<void> {
-  const seeding = createKeyStore(port);
-  await seeding.put(ID, 'placeholder', 'https://api.example.com');
+/** Replaces the entry for `id` with a genuine v1 one: the bare legacy key, sealed under the vault's wrapping key the way the pre-payload store sealed it. */
+async function sealLegacy(port: KeyVaultPort, id: string): Promise<void> {
   const wrapping = (await port.getWrappingKey())!;
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const sealed = await globalThis.crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`caotang:provider-key:${ID}`) },
+    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`caotang:provider-key:${id}`) },
     wrapping,
     new TextEncoder().encode(LEGACY),
   );
-  await port.putEntry(ID, { iv, ciphertext: new Uint8Array(sealed) });
+  await port.putEntry(id, { iv, ciphertext: new Uint8Array(sealed) });
+}
+
+async function plantLegacy(port: KeyVaultPort): Promise<void> {
+  await createKeyStore(port).put(ID, 'placeholder', 'https://api.example.com');
+  await sealLegacy(port, ID);
 }
 
 async function approvedLegacy() {
@@ -54,24 +58,14 @@ describe('a chapter approval across a legacy credential reseal', () => {
     await expect(store.revealPayload(ID, approved)).rejects.toMatchObject({ name: 'EgressDeniedError' });
   });
 
-  it('refuses after a custom header is added', async () => {
-    const { store, approved } = await approvedLegacy();
-    await store.reveal(ID);
-    await store.putPayload(ID, { apiKey: LEGACY, customHeaders: { 'x-tenant': 'sample-tenant' } }, 'https://api.example.com');
-    await expect(store.revealPayload(ID, approved)).rejects.toMatchObject({ name: 'EgressDeniedError' });
-  });
-
-  it('refuses after the credential is revoked', async () => {
-    const { store, approved } = await approvedLegacy();
-    await store.reveal(ID);
-    await store.remove(ID);
-    await expect(store.revealPayload(ID, approved)).rejects.toMatchObject({ name: 'EgressDeniedError' });
-  });
-
-  it('refuses when another tab wrote a changed key after this tab migrated', async () => {
+  it.each<[string, (port: KeyVaultPort, store: ReturnType<typeof createKeyStore>) => Promise<unknown>]>([
+    ['after a custom header is added', (_port, store) => store.putPayload(ID, { apiKey: LEGACY, customHeaders: { 'x-tenant': 'sample-tenant' } }, 'https://api.example.com')],
+    ['after the credential is revoked', (_port, store) => store.remove(ID)],
+    ['when another tab wrote a changed key after this tab migrated', (port) => createKeyStore(port).put(ID, 'sk-replaced-key-000002', 'https://api.example.com')],
+  ])('refuses %s', async (_name, change) => {
     const { port, store, approved } = await approvedLegacy();
     await store.reveal(ID);
-    await createKeyStore(port).put(ID, 'sk-replaced-key-000002', 'https://api.example.com');
+    await change(port, store);
     await expect(store.revealPayload(ID, approved)).rejects.toMatchObject({ name: 'EgressDeniedError' });
   });
 
@@ -90,10 +84,7 @@ describe('a stamped gateway call across a legacy credential reseal', () => {
     const net = new ScriptedFetch().push(() => sseResponse([delta('ok'), finish('stop'), '[DONE]']));
     const gateway = createGateway({ profiles, keys, clock: createManualClock(0), fetch: net.fn, random: () => 0.5, supportsAddressSpace: () => false, loopbackPermission: async () => undefined });
     const profile = await profiles.create({ name: 'Test endpoint', kind: 'endpoint', baseUrl: 'https://a.example/v1', apiKey: 'placeholder', defaultModel: 'model-x' });
-    const wrapping = (await port.getWrappingKey())!;
-    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-    const sealed = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`caotang:provider-key:${profile.id}`) }, wrapping, new TextEncoder().encode(LEGACY));
-    await port.putEntry(profile.id, { iv, ciphertext: new Uint8Array(sealed) });
+    await sealLegacy(port, profile.id);
     const route = gateway.resolveRequestRoute({ profileId: profile.id });
     if (route === undefined) throw new Error('no route');
     const approved = { ...route.expected, credentialRevision: await gateway.credentialRevision(profile.id) };

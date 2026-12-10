@@ -16,6 +16,9 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
+/** What an error shows the writer and the log: its message and its detail. */
+const errorText = (error: unknown): string => JSON.stringify({ message: (error as Error).message, detail: (error as ProviderError).detail });
+
 /** Every way a provider can answer with the key in it. */
 const ECHOES: Array<[string, () => Response | Promise<Response>]> = [
   ['a 401 that quotes the key', () => jsonResponse(401, { error: `Incorrect API key provided: ${KEY}` })],
@@ -51,7 +54,7 @@ describe('the key never reaches an error, a log, or the ledger', () => {
     const profile = await addEndpoint(h);
 
     const error = await h.gateway.probeResponseFormat(profile.id).catch((e: unknown) => e);
-    expect(JSON.stringify({ message: (error as Error).message, detail: (error as ProviderError).detail })).not.toContain(KEY);
+    expect(errorText(error)).not.toContain(KEY);
   });
 
   it('keeps the key out of console output across every scenario', async () => {
@@ -83,9 +86,7 @@ describe('custom header values are secrets too', () => {
     // The sealed header reached the wire.
     expect(net.headerOf(0, 'x-proxy-secret')).toBe(HEADER_VALUE);
     // …and nowhere else, echoed or stored.
-    expect(JSON.stringify({ message: (error as Error).message, detail: (error as ProviderError).detail })).not.toContain(
-      HEADER_VALUE,
-    );
+    expect(errorText(error)).not.toContain(HEADER_VALUE);
     expect(JSON.stringify(h.gateway.requestLog.entries())).not.toContain(HEADER_VALUE);
     expect(JSON.stringify(h.profiles.list())).not.toContain(HEADER_VALUE);
     expect(JSON.stringify(h.gateway.ledger.snapshot())).not.toContain(HEADER_VALUE);
@@ -98,9 +99,7 @@ describe('custom header values are secrets too', () => {
 
     const error = await h.gateway.listModels(profile.id).catch((e: unknown) => e);
     expect(net.headerOf(0, 'x-proxy-secret')).toBe(HEADER_VALUE);
-    expect(JSON.stringify({ message: (error as Error).message, detail: (error as ProviderError).detail })).not.toContain(
-      HEADER_VALUE,
-    );
+    expect(errorText(error)).not.toContain(HEADER_VALUE);
   });
 });
 

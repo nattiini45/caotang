@@ -7,14 +7,19 @@ import { describe, expect, it } from 'vitest';
 import { keyHandle, nativeKeyStore, type NativeKeyVault } from '../src/index.js';
 import type { KeyPayload } from '../src/keys/key-store.js';
 
-/** A vault that behaves like the main process's: it holds payloads, and answers revisions the way a sealed record does. */
 const ORIGIN = 'https://api.example.com';
 
+/** A vault that behaves like the main process's: it holds payloads, and answers revisions the way a sealed record does. */
 function vault(): NativeKeyVault & { readonly held: Map<string, KeyPayload>; readonly undos: string[]; readonly pairings: Map<string, string> } {
   const held = new Map<string, KeyPayload>();
   const pairings = new Map<string, string>();
   const undos: string[] = [];
   let saved: Map<string, KeyPayload> = new Map();
+  const replace: NativeKeyVault['putReplacement'] = async (id, payload, origin) => {
+    saved = new Map(held);
+    pairings.set(id, origin);
+    held.set(id, payload);
+  };
   return {
     held,
     undos,
@@ -23,15 +28,9 @@ function vault(): NativeKeyVault & { readonly held: Map<string, KeyPayload>; rea
     async put(id, payload, origin) {
       const bound = pairings.get(id);
       if (bound !== undefined && bound !== origin) throw new Error(`The key ${id} belongs to ${bound}.`);
-      saved = new Map(held);
-      pairings.set(id, origin);
-      held.set(id, payload);
+      await replace(id, payload, origin);
     },
-    async putReplacement(id, payload, origin) {
-      saved = new Map(held);
-      pairings.set(id, origin);
-      held.set(id, payload);
-    },
+    putReplacement: replace,
     async putHeaders(id, headers) {
       const payload = held.get(id);
       if (payload === undefined) return;
@@ -60,6 +59,12 @@ function vault(): NativeKeyVault & { readonly held: Map<string, KeyPayload>; rea
     },
   };
 }
+
+/** A native key store over a fresh vault, and the vault itself. */
+const hosted = () => {
+  const held = vault();
+  return { held, store: nativeKeyStore(held) };
+};
 
 const ID = 'prv_ABCDEFGHJK';
 const TOKEN = 'mcp:one-token';
@@ -90,8 +95,7 @@ describe('a key the host holds', () => {
   });
 
   it('keeps the stored key when the payload it was given comes back with the handle in it (#863)', async () => {
-    const held = vault();
-    const store = nativeKeyStore(held);
+    const { held, store } = hosted();
     await store.putPayload(ID, { apiKey: KEY, customHeaders: { 'x-team': 'one' } }, ORIGIN);
     // Reading a key and writing it back is how an edit that changes only the headers arrives: the key it saw is the handle.
     const read = await store.revealPayload(ID);
@@ -104,8 +108,7 @@ describe('a key the host holds', () => {
   });
 
   it('answers a headers-only entry with its empty key, and keeps it when the payload comes back (#868)', async () => {
-    const held = vault();
-    const store = nativeKeyStore(held);
+    const { held, store } = hosted();
     await store.putPayload(ID, { apiKey: '', customHeaders: { 'x-workspace': 'w1' } }, ORIGIN);
     // The page stored an empty key, so the empty key is what it reads back: a handle would name a secret there is none of.
     const read = await store.revealPayload(ID);
@@ -120,8 +123,7 @@ describe('a key the host holds', () => {
   });
 
   it('refuses a handle where a key belongs, because a handle names a secret rather than being one', async () => {
-    const held = vault();
-    const store = nativeKeyStore(held);
+    const { held, store } = hosted();
     await expect(store.put(ID, keyHandle(ID), ORIGIN)).rejects.toThrow(/handle is not a secret/u);
     expect(held.held.has(ID)).toBe(false);
   });
@@ -136,8 +138,7 @@ describe('a key the host holds', () => {
   });
 
   it('revises when the key changes, and refuses an approval that names the old one', async () => {
-    const held = vault();
-    const store = nativeKeyStore(held);
+    const { store } = hosted();
     await store.put(ID, KEY, ORIGIN);
     const revision = await store.credentialRevision(ID);
     await store.put(ID, 'sk-live-second', ORIGIN);
@@ -147,8 +148,7 @@ describe('a key the host holds', () => {
   });
 
   it('can put back what a failed replace overwrote, without ever reading the key', async () => {
-    const held = vault();
-    const store = nativeKeyStore(held);
+    const { held, store } = hosted();
     await store.put(TOKEN, 'old-token', ORIGIN);
     await store.put(TOKEN, 'new-token', ORIGIN);
     expect(held.held.get(TOKEN)?.apiKey).toBe('new-token');
@@ -158,8 +158,7 @@ describe('a key the host holds', () => {
   });
 
   it('removes a key, and then answers nothing for it', async () => {
-    const held = vault();
-    const store = nativeKeyStore(held);
+    const { held, store } = hosted();
     await store.put(ID, KEY, ORIGIN);
     await store.remove(ID);
     expect(held.held.has(ID)).toBe(false);
