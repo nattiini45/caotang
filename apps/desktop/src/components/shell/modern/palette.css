@@ -1,15 +1,11 @@
 /*
  * Modern's palette (docs/architecture/modern-interface.md §8.9, §5.3, §9.2, §9.5): a modal dialog of thick glass near the top of the
- * window, its field on a scrim, its options 44 px tall. In the `modern-shell` chunk with palette.tsx.
- *
- * Rules as in shell-modern.css: every selector starts with :root[data-shell='modern'] and only logical properties are used (both
- * checked by test/modern-css.test.ts). The fallbacks (reduced transparency, no backdrop-filter, more contrast, reduced motion) change
- * the tokens this reads, so nothing here repeats them; forced colours draws its own border and highlight.
+ * window, its field on a scrim, its options 44 px tall. The fallbacks change the tokens this reads, so nothing here repeats them;
+ * forced colours draws its own border and highlight.
  */
 
-/* The native modal dialog in the top layer. `.mat-thick` makes its element relative, so the dialog states its own placement. It opens
-   in the overlay band (tokens/modern.css), below the title capsule or the top bar and the safe area, and ends above the bottom
-   ornament or the tab bar, with the keyboard up too. It holds text over the page, so its material is the dense float (#358). */
+/* `.mat-thick` makes its element relative, so the dialog states its own placement, inside the overlay band (tokens/modern.css). It
+   holds text over the page, so its material is the dense float (#358). */
 :root[data-shell='modern'] dialog.modern-palette {
   position: fixed;
   inset-block: max(var(--overlay-top), 12dvh) auto;

@@ -1,7 +1,6 @@
 /*
  * Focus mode in Modern (docs/architecture/modern-interface.md §8.8): the Leave focus mode capsule, and the fade of the ornaments, the
- * binder, Scene info and the agent window while the stage's data-focus is 'hidden' (focus-mode.tsx). The stylesheet of focus mode's own
- * lazy chunk. Every selector starts with :root[data-shell='modern'], and only logical properties are used (test/modern-css.test.ts).
+ * binder, Scene info and the agent window while the stage's data-focus is 'hidden' (focus-mode.tsx). Focus mode's own lazy chunk.
  */
 
 /* The capsule stays at the top, at the inline-end corner, clear of the notices at the top centre and the windows below the page's top. */

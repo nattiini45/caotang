@@ -2,8 +2,8 @@
  * Modern's tokens (docs/architecture/modern-interface.md §5.1–§5.5, §9.2–§9.4). In the `modern-shell` chunk's stylesheet, loaded only while
  * data-shell="modern" is on <html> (app/interface.ts), so Classic's first load never carries it (§12).
  *
- * Every selector starts with :root[data-shell='modern'] (D7, checked by test/modern-css.test.ts): the prefix outranks Classic's :root
- * blocks (tokens/classic.css) by specificity, never by load order, and Classic never sees a value here. Modern has no skin axis.
+ * The :root[data-shell='modern'] prefix (D7) outranks Classic's :root blocks by specificity, never by load order. Modern has no skin
+ * axis.
  *
  * How the blocks compose:
  *   1. The scheme-free block: geometry, density, motion, and the material tokens (--mat-*), which name the scheme's primitives (--m-*).
@@ -14,11 +14,8 @@
  *      data-transparency='reduced'), no backdrop-filter, more contrast, forced colours, and reduced motion (the system's, or
  *      data-motion='reduced'). Each turns glass into an opaque surface with the same text colours, so contrast never drops.
  *
- * The material values were settled in M4 (#305) by the computed contrast test (§9.3, e2e/unit/modern-tokens.spec.ts): text on the
- * scrim or on thick glass meets 4.5:1 over every colour the wallpaper draws, light and dark, with the text glow not counted. The
- * concept's dark scrim (.34) and dark thick glass (.46) did not, over the night sun; they are .56 and .64 here, and the dark frost .68
- * (from .62). The focus ring is two-tone and meets 3:1 on every surface; the light ring is #3730a3 and the dark #bcb7ff, a step
- * further from the middle than the concept's.
+ * The material values are settled by the computed contrast test (§9.3, e2e/unit/modern-tokens.spec.ts, #305): text on the scrim or
+ * on thick glass meets 4.5:1 over every wallpaper colour, and the two-tone focus ring 3:1 on every surface.
  */
 
 /* The overlay band's edges are lengths, so script reads them resolved (shared.tsx's Menu clamps a context menu into the band). */
