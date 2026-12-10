@@ -1,13 +1,32 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 import { planHeldReview, startHeldReview, stopHeldReview, type ReviewWindow } from './findings-review.js';
 import { holdFolderSave, releaseFolderPicker, releaseFolderWrite } from './folder-save-support.js';
-import { FOLDER_ACCESS_ONLY, chooseInterfaceLanguage} from './support.js';
+import { chooseInterfaceLanguage, FOLDER_ACCESS_ONLY, openSettings } from './support.js';
+
+/** How many model calls the held review has made. */
+const reviewCalls = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as ReviewWindow).reviewCalls);
+
+/** Switches to the Modern interface from Settings › Appearance, and leaves Settings with Escape. */
+async function switchToModern(page: Page): Promise<void> {
+  const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
+  await settings.locator('input[name="shell"]').nth(1).check();
+  await expect(settings.getByTestId('interface-choice')).toHaveAttribute('data-state', 'ready');
+  await page.keyboard.press('Escape');
+}
+
+/** Switches the interface language from Settings › Appearance, waits for `attribute` on the page's root, and leaves with Escape. */
+async function switchLanguage(page: Page, language: string, attribute: [string, string]): Promise<void> {
+  const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
+  await chooseInterfaceLanguage(page, settings, language);
+  await expect(page.locator('html')).toHaveAttribute(...attribute);
+  await page.keyboard.press('Escape');
+}
 
 test('two synchronous Start clicks start only one model review', async ({ page }) => {
   await planHeldReview(page);
   await page.getByRole('button', { name: 'Start the review' }).evaluate((button) => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
-  await expect.poll(() => page.evaluate(() => (window as unknown as ReviewWindow).reviewCalls)).toBe(1);
+  await expect.poll(() => reviewCalls(page)).toBe(1);
   await page.getByTestId('review-running').getByRole('button', { name: 'Stop the review' }).click();
   await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'cancelled');
 });
@@ -16,7 +35,7 @@ test('the review keeps its progress after leaving Findings, stays visible, and s
   await startHeldReview(page);
   await page.evaluate(() => (window as unknown as ReviewWindow).releaseReviewCall());
   await expect(page.getByTestId('review-running')).toContainText('1 model call completed.');
-  await expect.poll(() => page.evaluate(() => (window as unknown as ReviewWindow).reviewCalls)).toBe(2);
+  await expect.poll(() => reviewCalls(page)).toBe(2);
   await page.getByRole('tab', { name: 'Binder', exact: true }).click();
   await expect(page.getByTestId('findings-panel')).toHaveCount(0);
   await expect(page.getByTestId('review-status')).toHaveAttribute('data-state', 'running');
@@ -41,23 +60,13 @@ test('the review keeps its progress after leaving Findings, stays visible, and s
 test('a stopped review outcome follows the interface language', async ({ page }) => {
   const outcome = await stopHeldReview(page);
   await expect(outcome).toContainText('The model review was stopped.');
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await page.keyboard.press('Escape');
+  await switchLanguage(page, 'de', ['lang', 'de']);
   await expect(outcome).toContainText('Die Modellprüfung wurde gestoppt.');
 });
 
 test('Modern keeps review controls visible with the sidebar closed, including in a narrow window', { tag: '@modern' }, async ({ page }) => {
   await startHeldReview(page);
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await settings.locator('input[name="shell"]').nth(1).check();
-  await expect(settings.getByTestId('interface-choice')).toHaveAttribute('data-state', 'ready');
-  await page.keyboard.press('Escape');
+  await switchToModern(page);
   await page.getByTestId('review-status').getByRole('button', { name: 'Show review' }).click();
   await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'running');
   await expect(page.getByTestId('modern-sidebar').getByRole('tab', { name: 'Findings' })).toBeFocused();
@@ -75,13 +84,9 @@ test('Modern keeps review controls visible with the sidebar closed, including in
 for (const width of [1280, 390]) {
   test(`Modern covers a running review during a modal and restores its controls at ${width}px`, { tag: '@modern' }, async ({ page }) => {
     await startHeldReview(page);
-    await expect.poll(() => page.evaluate(() => (window as unknown as ReviewWindow).reviewCalls)).toBe(1);
-    await page.getByTestId('open-settings').click();
+    await expect.poll(() => reviewCalls(page)).toBe(1);
+    await switchToModern(page);
     const settings = page.getByTestId('settings');
-    await settings.locator('[data-section="appearance"]').click();
-    await settings.locator('input[name="shell"]').nth(1).check();
-    await expect(settings.getByTestId('interface-choice')).toHaveAttribute('data-state', 'ready');
-    await page.keyboard.press('Escape');
     await page.setViewportSize({ width, height: 844 });
     const notices = page.getByTestId('modern-notices');
     const review = page.getByTestId('review-status');
@@ -98,7 +103,7 @@ for (const width of [1280, 390]) {
     await expect(announcement).not.toContainText('Show review');
     await expect(announcement).not.toContainText('Stop the review');
     await page.evaluate(() => (window as unknown as ReviewWindow).releaseReviewCall());
-    await expect.poll(() => page.evaluate(() => (window as unknown as ReviewWindow).reviewCalls)).toBe(2);
+    await expect.poll(() => reviewCalls(page)).toBe(2);
     await expect(review).toHaveAttribute('data-state', 'running');
     await page.keyboard.press('Escape');
     await expect(notices).toHaveAttribute('data-state', 'visible');
@@ -123,12 +128,7 @@ for (const { shell, rtl } of [{ shell: 'Classic', rtl: false }, { shell: 'Modern
       await page.getByRole('tab', { name: 'Binder', exact: true }).click();
       await expect(page.getByTestId('findings-panel')).toHaveCount(0);
       if (shell === 'Modern') {
-        await page.getByTestId('open-settings').click();
-        const settings = page.getByTestId('settings');
-        await settings.locator('[data-section="appearance"]').click();
-        await settings.locator('input[name="shell"]').nth(1).check();
-        await expect(settings.getByTestId('interface-choice')).toHaveAttribute('data-state', 'ready');
-        await page.keyboard.press('Escape');
+        await switchToModern(page);
         await page.getByRole('toolbar', { name: 'Scene' }).getByRole('button', { name: 'More', exact: true }).click();
         await page.getByRole('menuitem', { name: 'Save to folder', exact: true }).click();
       } else {
@@ -139,12 +139,7 @@ for (const { shell, rtl } of [{ shell: 'Classic', rtl: false }, { shell: 'Modern
       const saving = page.locator('[role="status"][data-state="saving"]');
       await expect(saving).toContainText('Saving to the folder…');
       if (rtl) {
-        await page.getByTestId('open-settings').click();
-        const settings = page.getByTestId('settings');
-        await settings.locator('[data-section="appearance"]').click();
-        await chooseInterfaceLanguage(page, settings, 'ar-XB');
-        await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-        await page.keyboard.press('Escape');
+        await switchLanguage(page, 'ar-XB', ['dir', 'rtl']);
       }
       await page.setViewportSize({ width, height: 844 });
       const review = page.getByTestId('review-status');
