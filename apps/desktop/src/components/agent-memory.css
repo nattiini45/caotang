@@ -42,7 +42,6 @@
 
 .agent-memory :is(input, select, textarea) {
   inline-size: 100%;
-  box-sizing: border-box;
 }
 
 .agent-memory-roles {

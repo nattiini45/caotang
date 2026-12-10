@@ -226,7 +226,6 @@
   background: var(--panel);
 }
 
-
 .source-inspector {
   overflow: auto;
   padding: 10px;
@@ -285,7 +284,6 @@
 }
 
 .source-inspector input {
-  box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
 }
@@ -293,7 +291,6 @@
 .source-inspector [data-slot='field-error'] {
   color: var(--danger);
 }
-
 
 .source-highlight-layer {
   position: absolute;

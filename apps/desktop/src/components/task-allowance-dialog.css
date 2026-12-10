@@ -17,7 +17,6 @@
 
 .recurring-allowance .confirm-body {
   max-block-size: calc(85dvh - 2px);
-  box-sizing: border-box;
 }
 
 .recurring-allowance .confirm-body > :not(.recurring-allowance-details),

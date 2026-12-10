@@ -62,7 +62,6 @@
   color: var(--ink-soft);
 }
 
-
 /* ------------------------------------------------------------------ *
  * Findings (the left rail tab)
  * ------------------------------------------------------------------ */
@@ -290,7 +289,6 @@
 .scene-field select,
 .finding-dismiss textarea,
 .filter-naming input {
-  box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
 }
