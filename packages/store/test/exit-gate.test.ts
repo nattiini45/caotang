@@ -10,38 +10,29 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  COMMAND_REGISTRY,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type ActivityLog,
-  type BusContext,
   type Command,
+  COMMAND_REGISTRY,
   type CommandApply,
   type CommandDescriptor,
   type CommandName,
   type CommandRegistry,
+  execute,
   type ExecutionOutcome,
+  type PermissionContext,
   type UndoOutcome,
-  type UndoStore,
   type ViewState,
 } from '@caotang/bus';
-import { expectRefusal } from '@caotang/bus/testing';
+import { command, type CommandOptions, expectRefusal, fixedClock, okValue, type TestBus } from '@caotang/bus/testing';
 
 import {
-  addDocument,
-  addFolder,
-  createEmptyManifest,
   createProjectCommandRegistry,
-  createProjectState,
   runRestoreSignature,
   runRestoreRegistrations,
   nodeById,
   validateManifest,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 // --------------------------------------------------------------- the fixture
 
@@ -49,7 +40,7 @@ const OPENED = new Date('2026-10-03T09:00:00.000Z');
 
 /** A fixed clock, so an inverse's `createdAt` is an assertion and not a number. */
 const TICK = 1_760_000_000_000;
-const clock = { now: () => TICK };
+const clock = fixedClock(TICK);
 
 const CHAPTER_ONE = 'n_CHAPTR0001';
 const CHAPTER_TWO = 'n_CHAPTR0002';
@@ -64,57 +55,34 @@ const MISSING = 'n_MSSNG00001';
 const LANDING_BODY = 'The ferry was late, as always.';
 
 function makeState(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  // `createEmptyManifest` seeds statuses and **no labels**, and `binder.setMeta` is
-  // vocabulary-validated, so a fixture that sets a label has to have declared it.
-  state.manifest.vocabulary.labels = [
-    { id: 'act-1', name: 'Act 1', color: '#8a8a8a' },
-    { id: 'act-2', name: 'Act 2', color: '#4a90d9' },
-  ];
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 2', now: OPENED, id: CHAPTER_TWO });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Landing',
-    body: LANDING_BODY,
+  return projectWith({
     now: OPENED,
-    id: LANDING,
-    status: 'draft',
-    label: 'act-1',
-    keywords: ['sea', 'grief'],
-    synopsis: 'Elena returns to the island.',
+    // `binder.setMeta` is vocabulary-validated, and an empty manifest declares no labels.
+    labels: [
+      { id: 'act-1', name: 'Act 1', color: '#8a8a8a' },
+      { id: 'act-2', name: 'Act 2', color: '#4a90d9' },
+    ],
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: CHAPTER_ONE },
+      { type: 'folder', title: 'Chapter 2', id: CHAPTER_TWO },
+      {
+        parentId: CHAPTER_ONE,
+        title: 'The Landing',
+        body: LANDING_BODY,
+        id: LANDING,
+        status: 'draft',
+        label: 'act-1',
+        keywords: ['sea', 'grief'],
+        synopsis: 'Elena returns to the island.',
+      },
+      { parentId: CHAPTER_ONE, title: 'The Storm', id: STORM },
+      { parentId: CHAPTER_TWO, title: 'The Friend', id: FRIEND },
+    ],
+    codex: [
+      { id: ENTRY, name: 'Elena', description: 'The keeper.' },
+      { id: ENTRY_TWO, name: 'Kestrel', type: 'other', description: 'The bird.' },
+    ],
   });
-  addDocument(state, { parentId: CHAPTER_ONE, title: 'The Storm', now: OPENED, id: STORM });
-  addDocument(state, { parentId: CHAPTER_TWO, title: 'The Friend', now: OPENED, id: FRIEND });
-  state.manifest.codex?.push({
-    id: ENTRY,
-    name: 'Elena',
-    aliases: [],
-    type: 'character',
-    description: 'The keeper.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  state.manifest.codex?.push({
-    id: ENTRY_TWO,
-    name: 'Kestrel',
-    aliases: [],
-    type: 'other',
-    description: 'The bird.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  return state;
 }
 
 // ---------------------------------------------------------- canonical bytes
@@ -203,64 +171,22 @@ describe('the byte comparison itself — canonical(), the instrument the §10 un
 
 // ------------------------------------------------------------------ harness
 
-interface Harness {
-  readonly state: ProjectState;
-  readonly bus: BusContext<ProjectState>;
-  readonly registry: CommandRegistry;
-  readonly undo: UndoStore;
-  readonly log: ActivityLog;
-  readonly notified: ExecutionOutcome[];
+interface Harness extends TestBus<ProjectState> {
   /** Dispatch and return the `Result` — the gate's own refusals are assertions. */
   dispatch(command: Command): ReturnType<typeof execute<CommandName>>;
   /** Undo `groupId`, failing loudly if any compensation did not land. */
   undoGroup(groupId: string): UndoOutcome;
 }
 
-function harness(permission?: BusContext<ProjectState>['permission']): Harness {
-  const state = makeState();
-  const registry = createProjectCommandRegistry({ clock });
-  Object.assign(registry, runRestoreRegistrations({ read: () => ({ state: structuredClone(state), expected: runRestoreSignature(state) }) }, undefined));
-  const notified: ExecutionOutcome[] = [];
-  // The dispatcher needs the bus it dispatches into, and the bus needs the undo
-  // store that calls it. The closure only reads `bus`, and only at undo time.
-  const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const log = createActivityLog();
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    ...(permission === undefined ? {} : { permission }),
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
-  return {
-    state,
-    bus,
-    registry,
-    undo,
-    log,
-    notified,
-    dispatch: (command) => execute(command, bus, registry),
-    undoGroup(groupId) {
-      const result = undo.undo(groupId);
-      if (!result.ok) throw new Error(`undoing ${groupId} failed: ${result.error.message}`);
-      return result.value;
-    },
-  };
+function harness(permission?: PermissionContext): Harness {
+  const h = storeHarness({ clock, state: makeState(), ...(permission === undefined ? {} : { permission }) });
+  const read = () => ({ state: structuredClone(h.state), expected: runRestoreSignature(h.state) });
+  Object.assign(h.registry, runRestoreRegistrations({ read }, undefined));
+  return { ...h, dispatch: h.execute, undoGroup: (groupId) => okValue(h.undo.undo(groupId)) };
 }
 
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_GATE${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'user',
-    createdAt: TICK - 1_000,
-    ...partial,
-  };
-}
+const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
+  command(name, params, { createdAt: TICK - 1_000, ...options });
 
 function node(state: ProjectState, id: string) {
   const found = nodeById(state, id);
