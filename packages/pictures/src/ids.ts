@@ -18,15 +18,18 @@ export function isAssetId(value: unknown): value is string {
 }
 
 /**
- * Mints an asset id not already in `taken`. Eight attempts is far beyond what a project's
- * images need, and exhausting them means the randomness source is broken, so it throws
- * rather than hand back a duplicate.
+ * Mints `<prefix>_` and ten characters of the family's body, not already in `taken`. Eight attempts is far beyond what a
+ * project needs, and exhausting them means the randomness source is broken, so it throws rather than hand back a duplicate.
  */
-export function mintAssetId(taken: ReadonlySet<string>, randomBytes?: RandomBytes): string {
+export function mintPrefixedId(prefix: string, taken: ReadonlySet<string>, randomBytes?: RandomBytes): string {
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const body = newId('c', randomBytes ? { randomBytes } : {}).slice(2);
-    const candidate = `a_${body}`;
+    const candidate = `${prefix}_${newId('c', randomBytes ? { randomBytes } : {}).slice(2)}`;
     if (!taken.has(candidate)) return candidate;
   }
-  throw new Error('could not mint a unique a_ id after 8 attempts');
+  throw new Error(`could not mint a unique ${prefix}_ id after 8 attempts`);
+}
+
+/** Mints an asset id not already in `taken`. */
+export function mintAssetId(taken: ReadonlySet<string>, randomBytes?: RandomBytes): string {
+  return mintPrefixedId('a', taken, randomBytes);
 }

@@ -4,10 +4,11 @@
  * for undo with a reference. Unknown roles and target kinds pass through untouched.
  */
 
-import { newId, type RandomBytes } from '@caotang/ids';
+import type { RandomBytes } from '@caotang/ids';
 
+import { mintPrefixedId } from './ids.js';
 import type { AssetLink, AssetLinkRole, AssetTarget, ReadAssetLink } from './model.js';
-import { LINK_ID_PATTERN, validateAssetLink, type Validation } from './validate.js';
+import { validateAssetLink, type Validation } from './validate.js';
 
 export const LINK_ORDER_GAP = 10;
 
@@ -15,11 +16,7 @@ type AnyLink = AssetLink | ReadAssetLink;
 
 /** `l_` and ten Crockford base32 characters, the same family as every other id. */
 export function mintLinkId(taken: ReadonlySet<string>, randomBytes?: RandomBytes): string {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const candidate = `l_${newId('c', randomBytes ? { randomBytes } : {}).slice(2)}`;
-    if (!taken.has(candidate) && LINK_ID_PATTERN.test(candidate)) return candidate;
-  }
-  throw new Error('could not mint a unique l_ id after 8 attempts');
+  return mintPrefixedId('l', taken, randomBytes);
 }
 
 interface LooseTarget {
