@@ -629,8 +629,7 @@ button.chip {
 .row.is-drop-after::after {
   content: '';
   position: absolute;
-  inset-inline-start: 8px;
-  inset-inline-end: 8px;
+  inset-inline: 8px;
   height: 2px;
   background: var(--accent);
 }
@@ -1579,11 +1578,6 @@ dialog.confirm::backdrop {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.activity-toolbar {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .activity-list {
@@ -3170,8 +3164,7 @@ label.settings-check {
 .command-menu {
   position: absolute;
   top: calc(100% + 2px);
-  inset-inline-start: 0;
-  inset-inline-end: 0;
+  inset-inline: 0;
   z-index: 20;
   margin: 0;
   padding: var(--space-2);
@@ -3342,10 +3335,6 @@ label.settings-check {
 }
 
 /* Background tasks and the offer before a big plan is staged (agent-harness §8). */
-.agent-tasks {
-  margin: 0 0 var(--space-5);
-}
-
 .agent-tasks-note {
   margin: 0 0 var(--space-3);
   font-size: var(--text-md);
@@ -4033,10 +4022,8 @@ label.settings-check {
     min-height: 52px;
     flex-wrap: wrap;
     row-gap: var(--space-3);
-    padding-top: var(--space-3);
-    padding-bottom: var(--space-3);
+    padding-block: var(--space-3);
   }
-
 }
 
 /* The narrow layout (ui-modules §0.6, §1): below 960 px, a phone or a tablet in portrait. One centre column; the rail is a drawer and the
@@ -4103,8 +4090,7 @@ label.settings-check {
   }
 
   .workspace .sheet {
-    inset-inline-start: 0;
-    inset-inline-end: 0;
+    inset-inline: 0;
     bottom: 0;
     max-height: 80vh;
     max-height: 80dvh;
