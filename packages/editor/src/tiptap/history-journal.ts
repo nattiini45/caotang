@@ -80,11 +80,12 @@ export interface HistoryPort {
  * A signature of the schema: its node and mark names with their attribute names. A journal made on another one has steps this build cannot
  * read (for example once the schema gains marks), so it is discarded.
  */
-export const schemaSignature = (schema: Schema): string => {
-  const nodes = Object.entries(schema.nodes).map(([name, type]) => `${name}(${Object.keys(type.spec.attrs ?? {}).join('+')})`);
-  const marks = Object.entries(schema.marks).map(([name, type]) => `${name}(${Object.keys(type.spec.attrs ?? {}).join('+')})`);
-  return `${nodes.join(',')}|${marks.join(',')}`;
-};
+export const schemaSignature = (schema: Schema): string => `${signed(schema.nodes)}|${signed(schema.marks)}`;
+
+const signed = (types: Readonly<Record<string, { readonly spec: { readonly attrs?: object | undefined } }>>): string =>
+  Object.entries(types)
+    .map(([name, type]) => `${name}(${Object.keys(type.spec.attrs ?? {}).join('+')})`)
+    .join(',');
 
 /** What a replay tells the caller about each transaction it applied, so the caller can follow along (the undo scope does). */
 export type ReplayObserver = (transaction: Transaction, appended: readonly Transaction[]) => void;
