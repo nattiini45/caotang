@@ -33,6 +33,15 @@ const after = (state: EditorState, build: (tr: Transaction) => Transaction): { s
   return { state: next, body: serialize(next.doc) };
 };
 
+/** The state after a history command, or null when it had nothing to do. */
+const afterCommand = (command: typeof undo, state: EditorState): EditorState | null => {
+  let next: EditorState | null = null;
+  command(state, (tr) => {
+    next = state.apply(tr);
+  });
+  return next;
+};
+
 interface Found {
   readonly node: PmNode;
   readonly pos: number;
@@ -332,12 +341,9 @@ describe('undo and redo', () => {
     const state = stateOf(await load(SHARED));
     const edited = after(state, (tr) => place(tr, imagesOf(state.doc)[1]!, { caption: 'Edited', size: 'half' }));
     expect(edited.body).not.toBe(SHARED);
-    let undone: EditorState | null = null;
-    undo(edited.state, (tr) => {
-      undone = edited.state.apply(tr);
-    });
+    const undone = afterCommand(undo, edited.state);
     expect(undone).not.toBeNull();
-    expect(serialize((undone as unknown as EditorState).doc)).toBe(SHARED);
+    expect(serialize(undone!.doc)).toBe(SHARED);
   });
 
   it('undo of an edit that moved a definition puts it back, and redo moves it again', async () => {
@@ -345,16 +351,10 @@ describe('undo and redo', () => {
     const state = stateOf(await load(body));
     const paragraph = caotangSchema.nodes.paragraph!.create(null, caotangSchema.text('New.'));
     const inserted = after(state, (tr) => tr.insert(0, paragraph));
-    let back: EditorState | null = null;
-    undo(inserted.state, (tr) => {
-      back = inserted.state.apply(tr);
-    });
-    expect(serialize((back as unknown as EditorState).doc)).toBe(body);
-    let forward: EditorState | null = null;
-    redo(back as unknown as EditorState, (tr) => {
-      forward = (back as unknown as EditorState).apply(tr);
-    });
-    expect(serialize((forward as unknown as EditorState).doc)).toBe(inserted.body);
+    const back = afterCommand(undo, inserted.state)!;
+    expect(serialize(back.doc)).toBe(body);
+    const forward = afterCommand(redo, back)!;
+    expect(serialize(forward.doc)).toBe(inserted.body);
   });
 });
 
