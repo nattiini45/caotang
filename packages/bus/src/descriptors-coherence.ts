@@ -14,12 +14,40 @@ import type {
   CoherenceDiscardRunParams,
   CoherenceEditKnowledgeFactParams,
   CoherenceRemoveKnowledgeFactParams,
+  CoherenceSetFindingStatusParams,
+  CoherenceSetSceneMetaParams,
   CommandDescriptor,
   ValidationSnapshot,
 } from './command.js';
 import { knowledgeTextProblem } from './knowledge.js';
-import { invalid, need, notFound, optionalNonBlankString, optionalNullableString, requireDeclaredParams, refusing, requireNonBlankString } from './params.js';
+import {
+  HINT_READ_TREE,
+  describe,
+  findNode,
+  invalid,
+  isRecord,
+  limitExceeded,
+  need,
+  notFound,
+  optionalNonBlankString,
+  optionalNullableString,
+  refusing,
+  requireDeclaredParams,
+  requireNonBlankString,
+  showValue,
+} from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
+import {
+  COHERENCE_NOTE_LIMIT,
+  COHERENCE_STATUSES,
+  DISMISSAL_REASON_IDS,
+  applySceneMetaPatch,
+  coherenceNoteProblem,
+  findingTransition,
+  trimCoherenceNote,
+  type CoherenceStatusName,
+  type ScenePatch,
+} from './coherence.js';
 
 export const coherenceDiscardRun: CommandDescriptor<CoherenceDiscardRunParams> = {
   mutates: 'project',
@@ -153,5 +181,153 @@ export const coherenceRemoveKnowledgeFact: CommandDescriptor<CoherenceRemoveKnow
     const coherence = need(openFile(snapshot, 'remove'));
     const factId = need(factOf(p, coherence));
     return ok({ factId });
+  }),
+};
+
+/* ------------------------------------------------------------------ *
+ * The coherence module's two mutations (coherence.md §7.1). Their
+ * rules live in `coherence.ts`, which the store applies with, so a
+ * validated command cannot fail in its apply for a validation reason.
+ * ------------------------------------------------------------------ */
+
+/** The patch keys that are lists of {entryId, factId} pairs (§4.4). The shared rule reads each pair. */
+const SCENE_LINK_KEYS = ['learns_add', 'learns_remove', 'knows_add', 'knows_remove'] as const;
+
+/** The list-valued patch keys, each a list of non-blank ids (§7.1). */
+const SCENE_LIST_KEYS = ['after_add', 'after_remove', 'expectedPresent_add', 'expectedPresent_remove', 'threads_remove'] as const;
+
+/**
+ * The coherence file's parts a validate reads, or a refusal when none is open. A project with
+ * no coherence file has no findings and no declarations to change, so the command says so rather
+ * than creating one as a side effect of a scene edit.
+ */
+function openCoherence(snapshot: ValidationSnapshot): Result<NonNullable<ValidationSnapshot['coherence']>, CommandError> {
+  if (snapshot.coherence === undefined) {
+    return notFound(
+      'no coherence file is open for this project, so there are no findings or scene declarations to change',
+      'open the project with its coherence file loaded: a project with no file loads as an empty one, and the first save creates the file',
+    );
+  }
+  return ok(snapshot.coherence);
+}
+
+/**
+ * `coherence.setSceneMeta` — writer-declared scene metadata (coherence.md §5.2, §7.1). Write-auto
+ * for the agent, because the agent path to it is the Inspector and not a tool: no tool maps to it, so
+ * an agent reaches it only through a plan or a composed tool. Undo is the exact inverse of the patch.
+ */
+export const coherenceSetSceneMeta: CommandDescriptor<CoherenceSetSceneMetaParams> = {
+  mutates: 'project',
+  agentRisk: 'write-auto',
+  undo: 'inverse',
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.setSceneMeta', params));
+    const docId = need(requireNonBlankString(p, 'docId'));
+    // coherence.md §5.2: sceneMeta is keyed by binder node ids, documents and folders alike, since a folder
+    // carries the window span `timeline.window` checks (§5.1). A dependency (`after`) still names a document.
+    const node = findNode(snapshot, docId);
+    if (node === undefined || (node.type !== 'document' && node.type !== 'folder')) {
+      return notFound(`no document or folder with id "${docId}"`, HINT_READ_TREE, 'docId');
+    }
+    const coherence = need(openCoherence(snapshot));
+    const raw = p['patch'];
+    if (!isRecord(raw)) {
+      return invalid(`patch must be an object of scene fields, got ${describe(raw)}`, 'pass patch as an object with the fields to change', 'patch');
+    }
+    // The list keys are checked here, because the shared rule iterates them and a
+    // number or a nested object is not a list it can iterate.
+    for (const key of SCENE_LIST_KEYS) {
+      const value = raw[key];
+      if (value === undefined) continue;
+      if (!Array.isArray(value) || value.some((id) => typeof id !== 'string' || id.trim() === '')) {
+        return invalid(`${key} must be a list of ids, each a non-blank string, got ${showValue(value)}`, undefined, `patch.${key}`);
+      }
+    }
+    // §5.5: a thread is declared on the scene that sets it up. The rule reads each entry, so only the list is checked here.
+    const threadsAdd = raw['threads_add'];
+    if (threadsAdd !== undefined && !Array.isArray(threadsAdd)) {
+      return invalid(`threads_add must be a list of threads, got ${showValue(threadsAdd)}`, undefined, 'patch.threads_add');
+    }
+    if (node.type === 'folder' && (threadsAdd !== undefined || raw['threads_remove'] !== undefined)) {
+      return invalid('a thread is declared on a scene, not a folder', 'pass the document that sets the thread up as docId', 'patch.threads_add');
+    }
+    // §4.4: who learns and who knows a fact is declared on a scene, like a thread.
+    const links = SCENE_LINK_KEYS.find((key) => raw[key] !== undefined);
+    if (node.type === 'folder' && links !== undefined) {
+      return invalid('what a character learns or knows is declared on a scene, not a folder', 'pass the document as docId', `patch.${links}`);
+    }
+    for (const key of SCENE_LINK_KEYS) {
+      if (raw[key] !== undefined && !Array.isArray(raw[key])) {
+        return invalid(`${key} must be a list of {entryId, factId} pairs, got ${showValue(raw[key])}`, undefined, `patch.${key}`);
+      }
+    }
+    // §5.1: the dialogue container a scene is compared with is declared on a scene, like a thread.
+    if (node.type === 'folder' && raw['dialogueContainer'] !== undefined) {
+      return invalid('a dialogue container is linked to a scene, not a folder', 'pass the screenplay document as docId', 'patch.dialogueContainer');
+    }
+    const patch = raw as ScenePatch;
+    const documentIds = new Set(snapshot.manifest.tree.filter((n) => n.type === 'document').map((n) => n.id));
+    const dialogueIds = new Set(snapshot.manifest.tree.filter((n) => n.type === 'dialogue').map((n) => n.id));
+    const result = applySceneMetaPatch(docId, coherence.sceneMeta[docId], patch, {
+      entries: snapshot.manifest.codex ?? [],
+      facts: coherence.knowledge ?? [],
+      documentIds,
+      dialogueIds,
+    });
+    if (!result.ok) return invalid(result.error, undefined, 'patch');
+    return ok({ docId, patch });
+  }),
+};
+
+/**
+ * `coherence.setFindingStatus` — one finding's status (coherence.md §6.3, §7.1). The bus gate refuses
+ * the agent any status but `fixed` and refuses that dismissal outright (permission.ts); this validate
+ * checks what every caller is held to: the finding exists, the status is one the file holds, a
+ * dismissal names a reason from the picker, and the move is a transition the lifecycle allows.
+ */
+export const coherenceSetFindingStatus: CommandDescriptor<CoherenceSetFindingStatusParams> = {
+  mutates: 'project',
+  agentRisk: 'write-confirm',
+  undo: 'inverse',
+  validate: refusing((params, snapshot) => {
+    const p = need(requireDeclaredParams('coherence.setFindingStatus', params));
+    const findingId = need(requireNonBlankString(p, 'findingId'));
+    const status = p['status'];
+    if (typeof status !== 'string' || !(COHERENCE_STATUSES as readonly string[]).includes(status)) {
+      return invalid(`status must be one of ${COHERENCE_STATUSES.join(', ')}, got ${showValue(status)}`, undefined, 'status');
+    }
+    const coherence = need(openCoherence(snapshot));
+    const finding = coherence.findings.find((candidate) => candidate.id === findingId);
+    if (finding === undefined) {
+      return notFound(`no finding has id "${findingId}"`, 'use an id from a recent run report or the findings inbox', 'findingId');
+    }
+    const reason = p['reason'];
+    if (status === 'dismissed') {
+      if (typeof reason !== 'string' || !(DISMISSAL_REASON_IDS as readonly string[]).includes(reason)) {
+        return invalid(
+          `a dismissal needs a reason from the picker: ${DISMISSAL_REASON_IDS.join(', ')}; got ${showValue(reason)}`,
+          undefined,
+          'reason',
+        );
+      }
+    } else if (reason !== undefined) {
+      return invalid('reason is set only on a dismissal', 'drop reason, or set status to "dismissed"', 'reason');
+    }
+    const note = p['note'];
+    if (note !== undefined && typeof note !== 'string') {
+      return invalid(`note must be a string, got ${describe(note)}`, undefined, 'note');
+    }
+    const problem = coherenceNoteProblem(note);
+    if (problem !== undefined) {
+      return limitExceeded(`the note is ${problem}`, `shorten the note to ${COHERENCE_NOTE_LIMIT} characters`, 'note');
+    }
+    const transition = findingTransition(finding.status, status as CoherenceStatusName);
+    if (!transition.ok) return invalid(transition.message, undefined, 'status');
+    return ok({
+      findingId,
+      status: status as CoherenceStatusName,
+      ...(typeof reason === 'string' ? { reason } : {}),
+      ...(trimCoherenceNote(note) === undefined ? {} : { note: trimCoherenceNote(note) as string }),
+    });
   }),
 };
