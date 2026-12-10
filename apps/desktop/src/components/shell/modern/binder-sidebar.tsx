@@ -85,6 +85,19 @@ interface FocusRequest {
   readonly serial: number;
 }
 
+const byId = (_nav: HTMLElement | null, id: string): HTMLElement | null => document.getElementById(id);
+
+/** Where each focus request lands, but the page's, which waits for the editor. */
+const FOCUS_TARGETS: Readonly<Record<Exclude<FocusTarget, 'page'>, (nav: HTMLElement | null, id: string) => HTMLElement | null>> = {
+  row: (nav, id) =>
+    nav?.querySelector<HTMLElement>('.binder-tree [role="treeitem"][tabindex="0"]') ??
+    nav?.querySelector<HTMLElement>('.binder-tree [role="treeitem"]') ??
+    document.getElementById(id),
+  tab: byId,
+  opener: byId,
+  kept: (nav) => nav?.querySelector<HTMLElement>('[data-testid="unsent-words"] button') ?? null,
+};
+
 /** The filter chord's last request this sidebar has seen, kept across a remount (focus mode hides the sidebar and brings it back). */
 let lastFilterRequest = 0;
 /** The stops whose kept words were announced, so a remount does not say it twice. */
@@ -224,22 +237,12 @@ export function BinderSidebar({ regions, pageId, lastAgent = null }: ModernSlotP
   useEffect(() => {
     if (focusRequest === null) return;
     const nav = navRef.current;
-    let target: HTMLElement | null = null;
-    if (focusRequest.target === 'row') {
-      target =
-        nav?.querySelector<HTMLElement>('.binder-tree [role="treeitem"][tabindex="0"]') ??
-        nav?.querySelector<HTMLElement>('.binder-tree [role="treeitem"]') ??
-        document.getElementById(focusRequest.id);
-    } else if (focusRequest.target === 'tab' || focusRequest.target === 'opener') {
-      target = document.getElementById(focusRequest.id);
-    } else if (focusRequest.target === 'kept') {
-      target = nav?.querySelector<HTMLElement>('[data-testid="unsent-words"] button') ?? null;
-    } else {
-      const page = document.getElementById(pageId);
-      return page === null ? undefined : focusEditorWhenReady(page, nav);
+    if (focusRequest.target !== 'page') {
+      FOCUS_TARGETS[focusRequest.target](nav, focusRequest.id)?.focus();
+      return undefined;
     }
-    target?.focus();
-    return undefined;
+    const page = document.getElementById(pageId);
+    return page === null ? undefined : focusEditorWhenReady(page, nav);
   }, [focusRequest, pageId]);
 
   // Kept words from a stopped tab: announced once on the status line, with a link that opens them (§7.2).
