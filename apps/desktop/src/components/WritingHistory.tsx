@@ -8,13 +8,14 @@
 import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
 import { HISTORY_BAR_DAYS, historyCsv, historyReading, type HistoryReading } from '@caotang/furniture';
 import { listProjectIds, readSessions, type RuntimeStore, type SessionRecord } from '@caotang/store';
+import { messageOf } from '@caotang/ids';
 
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
 import { downloadBytes } from '../app/download.js';
 import type { TargetProgress } from '../app/session-progress.js';
-import { formatCount } from './shared.js';
+import { FormMessage, formatCount } from './shared.js';
 
 /* lingui-set comment="Interpolated values: count, day, days, error" */
 
@@ -43,10 +44,7 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
         setReading(historyReading(sessions, new Date(), target.target, target.words));
         setFailure(null);
       } catch (error) {
-        if (alive) {
-          const reason = error instanceof Error ? error.message : String(error);
-          setFailure(t`The writing history could not be read: ${{ error: reason }}`);
-        }
+        if (alive) setFailure(t`The writing history could not be read: ${{ error: messageOf(error) }}`);
       }
     };
     void load();
@@ -92,11 +90,7 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
       </button>
       {open ? (
         <div id="writing-history-body" className="history-body">
-          {failure !== null ? (
-            <p className="form-message is-error" role="alert">
-              {failure}
-            </p>
-          ) : null}
+          <FormMessage message={failure === null ? null : { text: failure, tone: 'error' }} />
           {reading === null && failure === null ? <p className="field-note"><Trans>Reading the history…</Trans></p> : null}
           {reading !== null ? (
             <>

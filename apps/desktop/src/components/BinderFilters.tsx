@@ -12,7 +12,7 @@ import { isolate } from '@caotang/i18n';
 
 import { criteriaOf, filterResultFor, furnitureFor, isEmptyDraft, tagsOf } from '../app/furniture-store.js';
 import type { ProjectSession } from '../app/session.js';
-import { More, useComposingEnter, useSession } from './shared.js';
+import { FormMessage, More, useComposingEnter, useSession } from './shared.js';
 
 
 /* lingui-set comment="The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number." */
@@ -67,10 +67,6 @@ export function BinderFilterBar({ session }: { session: ProjectSession }): React
   const nothingSet = isEmptyDraft(draft);
   const allTags = tagsOf(draft.keywordsAll);
   const anyTags = tagsOf(draft.keywordsAny);
-  // A saved filter may name a term the project has since removed. The select shows that id as a disabled option, so it is never blank
-  // while the criteria still filter by it (binder-filters §5: the bar and the tree must agree).
-  const unknownStatus = draft.statusId !== '' && !statuses.some((status) => status.id === draft.statusId);
-  const unknownLabel = draft.labelId !== '' && !labels.some((label) => label.id === draft.labelId);
   // The criteria under Filters (#360), counted on its summary so a closed disclosure still says the binder is filtered. They are
   // counted as criteria, so a field that applies nothing (only commas, a word count that is not a number) adds nothing to the badge.
   const setCount = Object.keys(criteriaOf({ ...draft, text: '' })).length;
@@ -110,32 +106,22 @@ export function BinderFilterBar({ session }: { session: ProjectSession }): React
         }
       >
         <div className="filter-fields">
-          <select aria-label={t`Status filter`} value={draft.statusId} onChange={(event) => store.setDraft({ statusId: event.target.value })}>
-            <option value=""><Trans>Any status</Trans></option>
-            {statuses.map((status) => (
-              <option key={status.id} value={status.id}>
-                {status.name}
-              </option>
-            ))}
-            {unknownStatus ? (
-              <option value={draft.statusId} disabled>
-                <Trans>Unknown status</Trans>
-              </option>
-            ) : null}
-          </select>
-          <select aria-label={t`Label filter`} value={draft.labelId} onChange={(event) => store.setDraft({ labelId: event.target.value })}>
-            <option value=""><Trans>Any label</Trans></option>
-            {labels.map((label) => (
-              <option key={label.id} value={label.id}>
-                {label.name}
-              </option>
-            ))}
-            {unknownLabel ? (
-              <option value={draft.labelId} disabled>
-                <Trans>Unknown label</Trans>
-              </option>
-            ) : null}
-          </select>
+          <TermSelect
+            label={t`Status filter`}
+            terms={statuses}
+            value={draft.statusId}
+            any={<Trans>Any status</Trans>}
+            unknown={<Trans>Unknown status</Trans>}
+            onChange={(statusId) => store.setDraft({ statusId })}
+          />
+          <TermSelect
+            label={t`Label filter`}
+            terms={labels}
+            value={draft.labelId}
+            any={<Trans>Any label</Trans>}
+            unknown={<Trans>Unknown label</Trans>}
+            onChange={(labelId) => store.setDraft({ labelId })}
+          />
           <input
             type="number"
             min={0}
@@ -194,30 +180,16 @@ export function BinderFilterBar({ session }: { session: ProjectSession }): React
         ) : null}
 
         <div className="filter-fields filter-dates">
-          <label className="filter-field">
-            <span><Trans>Changed in the last</Trans></span>
-            <span className="filter-days">
-              <input
-                type="number"
-                min={1}
-                value={draft.modifiedWithinDays}
-                onChange={(event) => store.setDraft({ modifiedWithinDays: event.target.value })}
-              />
-              <Trans>days</Trans>
-            </span>
-          </label>
-          <label className="filter-field">
-            <span><Trans>Created in the last</Trans></span>
-            <span className="filter-days">
-              <input
-                type="number"
-                min={1}
-                value={draft.createdWithinDays}
-                onChange={(event) => store.setDraft({ createdWithinDays: event.target.value })}
-              />
-              <Trans>days</Trans>
-            </span>
-          </label>
+          <DaysField
+            label={<Trans>Changed in the last</Trans>}
+            value={draft.modifiedWithinDays}
+            onChange={(modifiedWithinDays) => store.setDraft({ modifiedWithinDays })}
+          />
+          <DaysField
+            label={<Trans>Created in the last</Trans>}
+            value={draft.createdWithinDays}
+            onChange={(createdWithinDays) => store.setDraft({ createdWithinDays })}
+          />
         </div>
 
         <div className="filter-row">
@@ -285,13 +257,52 @@ export function BinderFilterBar({ session }: { session: ProjectSession }): React
           <button type="button" className="button is-quiet" onClick={() => setNaming(null)}>
             <Trans>Cancel</Trans>
           </button>
-          {nameError !== null ? (
-            <p className="form-message is-error" role="alert">
-              {nameError}
-            </p>
-          ) : null}
+          <FormMessage message={nameError === null ? null : { text: nameError, tone: 'error' }} />
         </form>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * A status or label criterion. A saved filter may name a term the project has since removed: the select shows that id as a disabled
+ * option, so it is never blank while the criteria still filter by it (binder-filters §5: the bar and the tree must agree).
+ */
+function TermSelect({ label, terms, value, any, unknown, onChange }: {
+  label: string;
+  terms: readonly { readonly id: string; readonly name: string }[];
+  value: string;
+  any: ReactNode;
+  unknown: ReactNode;
+  onChange: (id: string) => void;
+}): ReactNode {
+  const known = value === '' || terms.some((term) => term.id === value);
+  return (
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{any}</option>
+      {terms.map((term) => (
+        <option key={term.id} value={term.id}>
+          {term.name}
+        </option>
+      ))}
+      {known ? null : (
+        <option value={value} disabled>
+          {unknown}
+        </option>
+      )}
+    </select>
+  );
+}
+
+/** A date-window criterion: a count of days back from today. */
+function DaysField({ label, value, onChange }: { label: ReactNode; value: string; onChange: (days: string) => void }): ReactNode {
+  return (
+    <label className="filter-field">
+      <span>{label}</span>
+      <span className="filter-days">
+        <input type="number" min={1} value={value} onChange={(event) => onChange(event.target.value)} />
+        <Trans>days</Trans>
+      </span>
+    </label>
   );
 }

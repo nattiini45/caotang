@@ -16,6 +16,7 @@
 import { Component, Suspense, createElement, lazy, useState, type ComponentType, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { messageOf } from '@caotang/ids';
 
 import { EmptyState } from './shared.js';
 import { PanelGlyph as Icon } from './panel-glyph.js';
@@ -24,7 +25,7 @@ import { panelState } from '../app/panel-state.js';
 /** The import of a view's code failed. The view's own errors are not this. */
 export class ChunkLoadError extends Error {
   constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause));
+    super(messageOf(cause));
     this.name = 'ChunkLoadError';
   }
 }
