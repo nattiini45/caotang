@@ -8,7 +8,9 @@
  * an account selector: a cookie that changed in another tab cannot record a project under the wrong account.
  */
 import { decodeBase64, encodeBase64 } from '@caotang/crypto';
-import { RemoteUnavailableError } from './blob-store.js';
+import { attemptsOf, checkAccountId, checkOrigin, checkProjectId, LABEL, refuseSession, withRetries } from './http-client.js';
+
+export { RemoteSessionError } from './http-client.js';
 
 /** One project as the server holds it, decoded: opaque bytes this device seals and opens itself. */
 export interface RemoteProjectRecord {
@@ -39,14 +41,6 @@ export interface HttpProjectRegistryOptions {
   readonly attempts?: number;
 }
 
-/** The session is not the one the caller thinks it is: sign in again, or load the account again. */
-export class RemoteSessionError extends Error {
-  constructor(readonly status: number) {
-    super('this browser is no longer signed in to that account. Sign in again.');
-    this.name = 'RemoteSessionError';
-  }
-}
-
 /** A project id is already recorded; nothing was replaced. */
 export class RemoteProjectExistsError extends Error {
   constructor(readonly id: string) {
@@ -55,55 +49,32 @@ export class RemoteProjectExistsError extends Error {
   }
 }
 
-const PROJECT_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
 async function malformed(response: Response, what: string): Promise<never> {
   await response.body?.cancel();
   throw new Error(`the server answered a ${what} it should not have (HTTP ${response.status})`);
 }
 
 export function createHttpProjectRegistry(options: HttpProjectRegistryOptions): RemoteProjectRegistry {
-  let origin: URL;
-  try {
-    origin = new URL(options.origin);
-  } catch {
-    throw new RangeError('Use the server’s HTTPS origin without a path.');
-  }
-  if (origin.protocol !== 'https:' || origin.origin !== options.origin) throw new RangeError('Use the server’s HTTPS origin without a path.');
-  if (options.accountId === '') throw new RangeError('Use the account id this browser is signed in as.');
-  const attempts = options.attempts ?? 3;
-  if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('Use at least one attempt.');
+  checkOrigin(options.origin);
+  checkAccountId(options.accountId);
+  const attempts = attemptsOf(options.attempts);
   const call = options.fetch ?? fetch;
   const headers = { 'X-Caotang-Account': options.accountId };
 
-  async function request(method: string, path: string, body?: string, extra: Record<string, string> = {}): Promise<Response> {
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
-      let response: Response;
-      try {
-        response = await call(`${options.origin}${path}`, {
-          method,
-          credentials: 'include',
-          headers: { ...headers, ...extra, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-          ...(body === undefined ? {} : { body }),
-          cache: 'no-store',
-        });
-      } catch {
-        continue;
-      }
-      if (response.status === 503) {
-        await response.body?.cancel();
-        continue;
-      }
-      return response;
-    }
-    throw new RemoteUnavailableError();
+  function request(method: string, path: string, body?: string, extra: Record<string, string> = {}): Promise<Response> {
+    return withRetries(attempts, () => call(`${options.origin}${path}`, {
+      method,
+      credentials: 'include',
+      headers: { ...headers, ...extra, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body }),
+      cache: 'no-store',
+    }));
   }
 
   return {
     list: async (): Promise<RemoteProjectRecord[]> => {
       const response = await request('GET', '/v1/projects');
-      if (response.status === 401 || response.status === 412) throw new RemoteSessionError(response.status);
+      refuseSession(response);
       if (response.status !== 200) return malformed(response, 'project list');
       const parsed: unknown = await response.json();
       const projects = parsed !== null && typeof parsed === 'object' ? (parsed as { projects?: unknown }).projects : undefined;
@@ -111,7 +82,7 @@ export function createHttpProjectRegistry(options: HttpProjectRegistryOptions): 
       return projects.map((entry: unknown) => {
         if (entry === null || typeof entry !== 'object') throw new Error('the server returned a malformed project record');
         const { id, wrappedKey, record, createdAt, updatedAt } = entry as Record<string, unknown>;
-        if (typeof id !== 'string' || !PROJECT_ID.test(id) || typeof wrappedKey !== 'string' || typeof record !== 'string') {
+        if (typeof id !== 'string' || !LABEL.test(id) || typeof wrappedKey !== 'string' || typeof record !== 'string') {
           throw new Error('the server returned a malformed project record');
         }
         if (!Number.isSafeInteger(createdAt) || !Number.isSafeInteger(updatedAt)) throw new Error('the server returned a malformed project record');
@@ -123,7 +94,7 @@ export function createHttpProjectRegistry(options: HttpProjectRegistryOptions): 
       });
     },
     put: async (id, record, putOptions): Promise<void> => {
-      if (!PROJECT_ID.test(id)) throw new RangeError('Use a project id of at most 64 letters, digits, - and _.');
+      checkProjectId(id);
       const create = putOptions?.create === true;
       // `create` is the server's `If-None-Match: *`: without it the route replaces the row, which is a rename and not a create.
       const response = await request(
@@ -132,7 +103,7 @@ export function createHttpProjectRegistry(options: HttpProjectRegistryOptions): 
         JSON.stringify({ wrappedKey: encodeBase64(record.wrappedKey), record: encodeBase64(record.record) }),
         create ? { 'If-None-Match': '*' } : {},
       );
-      if (response.status === 401 || response.status === 412) throw new RemoteSessionError(response.status);
+      refuseSession(response);
       if (response.status === 409 && create) throw new RemoteProjectExistsError(id);
       if (response.status !== 200 && response.status !== 201) return malformed(response, 'project record');
       await response.body?.cancel();

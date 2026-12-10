@@ -29,7 +29,8 @@ import {
   type ProjectKeySource,
   type RandomBytes,
 } from '@caotang/crypto';
-import { ArtifactNotFoundError, assertContained, joinPath, type ArtifactFs } from '@caotang/store';
+import { ArtifactNotFoundError, assertContained, type ArtifactFs } from '@caotang/store';
+import { dirsOf, parentOf } from './paths.js';
 import { BlobPreconditionFailedError, type Precondition, type RemoteBlobStore } from './blob-store.js';
 import { RemoteConflictError, RemoteIntegrityError } from './errors.js';
 import { Manifest, isBatchId, type FileEntry } from './manifest.js';
@@ -237,11 +238,7 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
     const dirs = new Set<string>();
     for (const dir of wanted) {
       assertContained(dir);
-      let cursor = '';
-      for (const segment of dir.split('/').filter(Boolean)) {
-        cursor = joinPath(cursor, segment);
-        dirs.add(cursor);
-      }
+      for (const known of dirsOf(dir)) dirs.add(known);
     }
     const base = this.#manifest;
     const prepared: PreparedChange[] = [];
@@ -348,22 +345,11 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
   async ensureDir(dir: string): Promise<void> {
     assertContained(dir);
     return this.#exclusive(async () => {
-      let listed = true;
-      let known = '';
-      for (const segment of dir.split('/').filter(Boolean)) {
-        known = joinPath(known, segment);
-        if (!this.#manifest.dirs.has(known)) listed = false;
-      }
-      if (listed) return;
+      if (dirsOf(dir).every((known) => this.#manifest.dirs.has(known))) return;
       // The index lists directories and nothing ever removes one, so another device's commit can never clash with
       // this one: a 412 here is a concurrent move to merge, not a conflict to report.
       for (let attempt = 1; ; attempt += 1) {
-        const dirs = new Set(this.#manifest.dirs);
-        let cursor = '';
-        for (const segment of dir.split('/').filter(Boolean)) {
-          cursor = joinPath(cursor, segment);
-          dirs.add(cursor);
-        }
+        const dirs = new Set([...this.#manifest.dirs, ...dirsOf(dir)]);
         try {
           await this.#commit(new Map(this.#manifest.files), dirs, dir);
           return;
@@ -419,9 +405,4 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
       /* unreferenced either way */
     }
   }
-}
-
-function parentOf(path: string): string {
-  const slash = path.lastIndexOf('/');
-  return slash < 0 ? '' : path.slice(0, slash);
 }
