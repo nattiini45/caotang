@@ -90,6 +90,38 @@ export function recordingGhost(): GhostPreview & { written(): string } {
   return region as unknown as GhostPreview & { written(): string };
 }
 
+/**
+ * Leaves in `factory` the app database an older build made at `version`: the stores it had (those in `byProject` indexed by project)
+ * and `rows`, by store, as that build wrote them.
+ */
+export async function olderAppDb(
+  factory: IDBFactory,
+  version: number,
+  stores: { readonly plain: readonly string[]; readonly byProject?: readonly string[] },
+  rows: Readonly<Record<string, readonly unknown[]>>,
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const request = factory.open('caotang-app', version);
+    request.onupgradeneeded = () => {
+      for (const name of stores.plain) request.result.createObjectStore(name, { keyPath: 'key' });
+      for (const name of stores.byProject ?? []) request.result.createObjectStore(name, { keyPath: 'key' }).createIndex('byProject', 'projectId');
+    };
+    request.onerror = () => reject(request.error ?? new Error(`could not seed version ${version}`));
+    request.onsuccess = () => {
+      const tx = request.result.transaction(Object.keys(rows), 'readwrite');
+      for (const [name, values] of Object.entries(rows)) for (const value of values) tx.objectStore(name).put(value);
+      tx.oncomplete = () => {
+        request.result.close();
+        resolve();
+      };
+      tx.onabort = () => reject(tx.error ?? new Error(`could not seed the rows of version ${version}`));
+    };
+  });
+}
+
+/** The stores every app database since version 2 has, without an index. */
+export const PLAIN_APP_STORES = ['kv', 'editor-history', 'editor-history-meta'] as const;
+
 /** A promise a test holds shut and opens from outside, so what awaits `opened` goes on only then. */
 export function gate(): { readonly opened: Promise<void>; readonly open: () => void } {
   let open = (): void => undefined;

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { olderAppDb, PLAIN_APP_STORES } from './agent-rig.js';
+import { expect, test } from './fixtures.js';
 
 import { MemoryIndexedDb } from '../../packages/store/src/index.js';
 import { RUN_HISTORY_LIMIT, type TaskRunRecord } from '../../packages/tasks/src/index.js';
@@ -28,26 +29,8 @@ const run = (n: number, patch: Partial<TaskRunRecord> = {}): TaskRunRecord => ({
 });
 
 /** A database made by build 3: version 3, the `kv` store and one settings row, none of the stores added since. */
-async function versionThree(factory: IDBFactory): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const request = factory.open('caotang-app', 3);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('kv', { keyPath: 'key' });
-      request.result.createObjectStore('editor-history', { keyPath: 'key' });
-      request.result.createObjectStore('editor-history-meta', { keyPath: 'key' });
-      request.result.createObjectStore('skill-reviews', { keyPath: 'key' }).createIndex('byProject', 'projectId');
-    };
-    request.onsuccess = () => {
-      const tx = request.result.transaction('kv', 'readwrite');
-      tx.objectStore('kv').put({ key: 'settings', value: { theme: 'dark' } });
-      tx.oncomplete = () => {
-        request.result.close();
-        resolve();
-      };
-    };
-    request.onerror = () => reject(request.error ?? new Error('could not seed version 3'));
-  });
-}
+const versionThree = (factory: IDBFactory): Promise<void> =>
+  olderAppDb(factory, 3, { plain: PLAIN_APP_STORES, byProject: ['skill-reviews'] }, { kv: [{ key: 'settings', value: { theme: 'dark' } }] });
 
 test('a version-3 database opens at version 4 with the task-runs store added, and what it held survives', async () => {
   const factory = new MemoryIndexedDb();

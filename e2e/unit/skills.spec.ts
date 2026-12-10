@@ -1,4 +1,4 @@
-import { standInDomEvents } from './agent-rig.js';
+import { olderAppDb, PLAIN_APP_STORES, standInDomEvents } from './agent-rig.js';
 import { expect, project, sessionFor, test } from './fixtures.js';
 
 import { MemoryIndexedDb, readProjectState, writeProjectState } from '../../packages/store/src/index.js';
@@ -169,23 +169,7 @@ test.describe('the writer’s reviews', () => {
 
   test('upgrade a version-2 database without touching what it holds, and none are kept without a database', async () => {
     const factory = new MemoryIndexedDb();
-    await new Promise<void>((resolve, reject) => {
-      const request = factory.open('caotang-app', 2);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore('kv', { keyPath: 'key' });
-        request.result.createObjectStore('editor-history', { keyPath: 'key' });
-        request.result.createObjectStore('editor-history-meta', { keyPath: 'key' });
-      };
-      request.onsuccess = () => {
-        const tx = request.result.transaction('kv', 'readwrite');
-        tx.objectStore('kv').put({ key: 'settings', value: { theme: 'dark' } });
-        tx.oncomplete = () => {
-          request.result.close();
-          resolve();
-        };
-      };
-      request.onerror = () => reject(request.error ?? new Error('could not seed version 2'));
-    });
+    await olderAppDb(factory, 2, { plain: PLAIN_APP_STORES }, { kv: [{ key: 'settings', value: { theme: 'dark' } }] });
     const db = await openAppDb(factory);
     expect(await db.get('settings')).toEqual({ theme: 'dark' });
     expect(await db.reviews?.list('p_ONE0000001')).toEqual([]);

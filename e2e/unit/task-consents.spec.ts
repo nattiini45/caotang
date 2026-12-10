@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { olderAppDb, PLAIN_APP_STORES } from './agent-rig.js';
+import { expect, test } from './fixtures.js';
 import { seededId } from '../../packages/ids/src/index.js';
 import { MemoryIndexedDb } from '../../packages/store/src/index.js';
 import { openAppDb } from '../../apps/desktop/src/app/app-db.js';
@@ -9,21 +10,7 @@ test('adding local task allowances preserves version-4 settings and task histori
   const projectId = seededId('p', 1);
   const taskId = seededId('t', 1);
   const history = { key: `${projectId}:${taskId}`, projectId, taskId, history: [{ taskId, at: '2026-11-16T08:00:00.000Z', status: 'done', trigger: 'due', summary: 'A scan finished.' }] };
-  await new Promise<void>((resolve, reject) => {
-    const request = factory.open('caotang-app', 4);
-    request.onupgradeneeded = () => {
-      for (const name of ['kv', 'editor-history', 'editor-history-meta']) request.result.createObjectStore(name, { keyPath: 'key' });
-      for (const name of ['skill-reviews', 'task-runs']) request.result.createObjectStore(name, { keyPath: 'key' }).createIndex('byProject', 'projectId');
-    };
-    request.onerror = () => reject(request.error ?? new Error('The version-4 database could not be opened.'));
-    request.onsuccess = () => {
-      const tx = request.result.transaction(['kv', 'task-runs'], 'readwrite');
-      tx.objectStore('kv').put({ key: 'settings', value: { theme: 'dark' } });
-      tx.objectStore('task-runs').put(history);
-      tx.oncomplete = () => { request.result.close(); resolve(); };
-      tx.onabort = () => reject(tx.error ?? new Error('The version-4 rows could not be saved.'));
-    };
-  });
+  await olderAppDb(factory, 4, { plain: PLAIN_APP_STORES, byProject: ['skill-reviews', 'task-runs'] }, { kv: [{ key: 'settings', value: { theme: 'dark' } }], 'task-runs': [history] });
   const upgraded = await openAppDb(factory);
   expect(await upgraded.get('settings')).toEqual({ theme: 'dark' });
   expect(await upgraded.taskRuns?.list(projectId)).toEqual([history]);
