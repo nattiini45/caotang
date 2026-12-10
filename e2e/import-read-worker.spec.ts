@@ -9,8 +9,6 @@
  * Worker itself is admitted by `worker-src 'self'`. Node is the test runner itself.
  */
 
-import { fileURLToPath } from 'node:url';
-
 import { expect, test } from '@playwright/test';
 
 import { attr, descendants, readXml, textOf } from '../packages/import-read/src/xml.js';
@@ -19,17 +17,9 @@ import { rawZip } from '../packages/import-read/test/zip-fixtures.js';
 
 import type * as Summary from './import-read-summary.js';
 import { readersSummary, type ReadersInput, type ReadersSummary } from './import-read-summary.js';
+import { fsUrl, inWorker, openUnderPolicy, violationsOf } from './import-worker-csp.js';
 import type * as XmlModule from '../packages/import-read/src/xml.js';
 import type * as ZipModule from '../packages/import-read/src/zip.js';
-
-declare global {
-  interface Window {
-    __cspViolations?: string[];
-  }
-}
-
-const fsUrl = (relative: string): string =>
-  `/@fs/${fileURLToPath(new URL(relative, import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const DOCUMENT = `<?xml version="1.0" encoding="UTF-16"?><w:document xmlns:w="${W}"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Kapitel &amp; 草堂</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">One </w:t></w:r><w:r><w:t>two.</w:t></w:r></w:p></w:body></w:document>`;
@@ -68,16 +58,7 @@ test('the import readers give the same answers in Node, on the main thread and i
   // Node.
   expect(await readersSummary(input, { readXml, descendants, attr, textOf, openZip })).toEqual(expected);
 
-  await page.addInitScript(() => {
-    window.__cspViolations = [];
-    document.addEventListener('securitypolicyviolation', (event) => {
-      window.__cspViolations?.push(`${event.effectiveDirective} refused ${event.blockedURI || '(inline)'}`);
-    });
-  });
-  await page.goto('/');
-  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-  expect(policy).toContain("worker-src 'self'");
-  expect(policy).not.toContain('unsafe-eval');
+  await openUnderPolicy(page);
 
   // The main thread, under the page's policy.
   const mainThread = await page.evaluate(
@@ -97,20 +78,7 @@ test('the import readers give the same answers in Node, on the main thread and i
   expect(mainThread).toEqual(expected);
 
   // A module Worker from this origin.
-  const inWorker = await page.evaluate(
-    async ({ workerUrl, data }) =>
-      new Promise<unknown>((resolve) => {
-        const worker = new Worker(workerUrl, { type: 'module' });
-        worker.onmessage = (event: MessageEvent) => {
-          resolve(event.data);
-          worker.terminate();
-        };
-        worker.onerror = (event) => resolve({ error: event.message || 'the worker failed to start' });
-        worker.postMessage(data);
-      }),
-    { workerUrl: fsUrl('./import-read.worker.ts'), data: input },
-  );
-  expect(inWorker).toEqual({ summary: expected, violations: [], isWorker: true });
+  expect(await inWorker(page, fsUrl('./import-read.worker.ts'), input)).toEqual({ summary: expected, violations: [], isWorker: true });
 
-  expect(await page.evaluate(() => window.__cspViolations ?? ['the violation listener was not installed'])).toEqual([]);
+  expect(await violationsOf(page)).toEqual([]);
 });
