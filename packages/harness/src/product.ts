@@ -17,6 +17,7 @@ import { reviewContextOf } from './coherence-review-context.js';
 import { createHarness, type Harness, type HarnessOptions } from './runtime.js';
 import type { CoherenceSource } from './tools/coherence.js';
 import type { PictureTranscriptionHost } from './tools/transcription.js';
+import { defined } from './util.js';
 
 export interface ProductHarnessOptions {
   readonly state: ProjectState;
@@ -65,31 +66,29 @@ export function createProductHarness(options: ProductHarnessOptions): Harness {
   const agent = options.ports === 'agent';
   return createHarness({
     state: options.state,
-    ...(options.registry === undefined ? {} : { registry: options.registry }),
-    ...(options.clock === undefined ? {} : { clock: options.clock }),
+    ...defined({ registry: options.registry, clock: options.clock }),
     ports: agent ? createAgentPorts() : { 'codex.read': codexReadPort, ...options.externalPorts },
-    ...(options.externalWrites === undefined ? {} : { externalWrites: options.externalWrites }),
-    ...(options.additionalEntries === undefined ? {} : { additionalEntries: options.additionalEntries }),
-    ...(options.onlyTools === undefined ? {} : { onlyTools: options.onlyTools }),
-    ...(options.hallName === undefined ? {} : { hallName: options.hallName }),
-    ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
-    ...(options.skills === undefined ? {} : { skills: options.skills }),
-    ...(options.sourceObservations === undefined ? {} : { sourceObservations: options.sourceObservations }),
-    ...(options.sourceCitations === undefined ? {} : { sourceCitations: options.sourceCitations }),
-    ...(options.presentAssets === undefined ? {} : { presentAssets: options.presentAssets }),
-    ...(options.asyncPorts === undefined ? {} : { asyncPorts: options.asyncPorts }),
-    ...(options.transcription === undefined ? {} : { transcription: options.transcription }),
-    ...(options.notify === undefined ? {} : { notify: options.notify }),
-    ...(options.history === undefined ? {} : { history: options.history }),
-    ...(options.rules === undefined ? {} : { rules: options.rules }),
+    ...defined({
+      externalWrites: options.externalWrites,
+      additionalEntries: options.additionalEntries,
+      onlyTools: options.onlyTools,
+      hallName: options.hallName,
+      mcp: options.mcp,
+      skills: options.skills,
+      sourceObservations: options.sourceObservations,
+      sourceCitations: options.sourceCitations,
+      presentAssets: options.presentAssets,
+      asyncPorts: options.asyncPorts,
+      transcription: options.transcription,
+      notify: options.notify,
+      history: options.history,
+      rules: options.rules,
+    }),
     // Every host holds an agent to the hooks its project carries, so the desktop, the SDK and the MCP server cannot drift on which.
     hooks: options.hooks ?? (() => options.state.manifest.agent?.hooks),
-    ...(!agent || options.mcpHooks === undefined ? {} : { mcpHooks: options.mcpHooks }),
-    ...(!agent || options.modelHooks === undefined ? {} : { modelHooks: options.modelHooks }),
+    ...(agent ? defined({ mcpHooks: options.mcpHooks, modelHooks: options.modelHooks }) : {}),
     ...(agent
       ? { coherence: { dialogue: dialogueFactsOf, review: reviewContextOf, ...options.coherence } }
-      : options.coherence === undefined
-        ? {}
-        : { coherence: options.coherence }),
+      : defined({ coherence: options.coherence })),
   });
 }
