@@ -1274,7 +1274,15 @@ function TurnBlock({
     const citation = evidenceCitation;
     const source = session.state.sources?.sources.find((candidate) => candidate.id === citation?.sourceId);
     if (hit === undefined || citation === null || source?.text === undefined) return;
-    const outcome = await session.annotateSource({ ops: [{ action: 'create', sourceId: source.id, kind: 'citation', anchor: { address: { page: hit.page - 1 }, from: hit.from, to: hit.to, exact: citation.quote, prefix: hit.prefix, suffix: hit.suffix, sourceSha: source.sha256 ?? '', textSha: source.text.sha256 } }] });
+    const anchor = { address: { page: hit.page - 1 }, from: hit.from, to: hit.to, exact: citation.quote, prefix: hit.prefix, suffix: hit.suffix, sourceSha: source.sha256 ?? '', textSha: source.text.sha256 };
+    // A citation annotation of the same quote already written for this source — an earlier settlement a re-extraction
+    // drifted — is re-pointed in place, so its note, tags and id survive; only a first settlement creates one (§5.5).
+    const existing = (session.state.sources?.annotations ?? [])
+      .filter((annotation) => annotation.kind === 'citation' && annotation.sourceId === source.id && annotation.anchor.exact === citation.quote)
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
+    const outcome = existing === undefined
+      ? await session.annotateSource({ ops: [{ action: 'create', sourceId: source.id, kind: 'citation', anchor }] })
+      : await session.reanchorSource({ annotationId: existing.id, anchor });
     if (outcome.ok) {
       setEvidenceCitation(null);
       setEvidenceHits(null);
