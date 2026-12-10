@@ -229,7 +229,7 @@ export function maskComments(body: string): string {
 }
 
 /** Splits on `\n`, dropping a `\r` before it. Offsets index the text they came from. */
-export function physicalLines(text: string): PhysicalLine[] {
+function physicalLines(text: string): PhysicalLine[] {
   const lines: PhysicalLine[] = [];
   let from = 0;
   for (let i = 0; i <= text.length; i += 1) {

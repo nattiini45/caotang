@@ -103,14 +103,19 @@ export function unreachableNodes(graph: DialogueGraph): GraphNode[] {
   });
 }
 
-function quoteOf(physical: PhysicalLine, body: string): Evidence {
+function quoteOf(physical: PhysicalLine, body: string, docId: string): Evidence {
   const raw = body.slice(physical.from, physical.to).trim();
   const quote = raw.length > QUOTE_LIMIT ? `${raw.slice(0, QUOTE_LIMIT - 1)}…` : raw;
-  return { docId: '', quote, from: physical.from, to: physical.to };
+  return { docId, quote, from: physical.from, to: physical.to };
 }
 
 function labelOf(node: GraphNode): string {
   return node.id === ROOT_NODE_ID ? 'the top of the body' : `"${node.id}"`;
+}
+
+/** The English a ref renders as today: its template with each `{name}` filled from its values. */
+function englishOf(ref: MessageRef): string {
+  return ref.message.replace(/\{(\w+)\}/g, (whole, name: string) => String(ref.values?.[name] ?? whole));
 }
 
 /** Runs the three checks over one dialogue container's body. Pure: the same body gives the same findings. */
@@ -118,7 +123,18 @@ export function validateContainer(docId: string, body: string, options: Validate
   const parsed = parseInk(body);
   const compile = compileInk(body);
   const findings: DialogueFinding[] = [];
-  const withDoc = (evidence: Evidence): Evidence => ({ ...evidence, docId });
+  const report = (checkId: BranchCheckId, type: string, factGroup: string, quoted: readonly PhysicalLine[], messageRef: MessageRef, expected: string): void => {
+    findings.push({
+      checkId,
+      type,
+      severity: BRANCH_SEVERITY[checkId],
+      factGroup,
+      evidence: quoted.map((physical) => quoteOf(physical, body, docId)),
+      message: englishOf(messageRef),
+      messageRef,
+      expected,
+    });
+  };
 
   // Loose ends: the compiler's warning, placed on the node its line sits in.
   for (const warning of compile.warnings) {
@@ -127,40 +143,22 @@ export function validateContainer(docId: string, body: string, options: Validate
     if (physical === undefined) continue;
     const node = nodeAtOffset(parsed.graph, physical.from) ?? parsed.graph.nodes[0];
     if (node === undefined) continue;
-    findings.push({
-      checkId: 'branch.loose-end',
-      type: 'loose-end',
-      severity: BRANCH_SEVERITY['branch.loose-end'],
-      factGroup: groupKey(node.id, 'loose-end'),
-      evidence: [withDoc(quoteOf(physical, body))],
-      message: `The flow in ${labelOf(node)} runs out at line ${warning.line}: add a divert, a choice, or -> END.`,
-      messageRef: {
-        id: 'coherence.branch.looseEnd',
-        message: 'The flow in {where} runs out at line {line}: add a divert, a choice, or -> END.',
-        values: { where: labelOf(node), line: warning.line },
-      },
-      expected: 'every path ends in a divert, a choice or END',
-    });
+    report('branch.loose-end', 'loose-end', groupKey(node.id, 'loose-end'), [physical], {
+      id: 'coherence.branch.looseEnd',
+      message: 'The flow in {where} runs out at line {line}: add a divert, a choice, or -> END.',
+      values: { where: labelOf(node), line: warning.line },
+    }, 'every path ends in a divert, a choice or END');
   }
 
   // Unreachable nodes: no divert or choice names them. See unreachableNodes.
   for (const node of unreachableNodes(parsed.graph)) {
     const header = parsed.physical[node.line - 1];
     if (header === undefined) continue;
-    findings.push({
-      checkId: 'branch.dead-end',
-      type: 'unreachable',
-      severity: BRANCH_SEVERITY['branch.dead-end'],
-      factGroup: groupKey(node.id, 'unreachable'),
-      evidence: [withDoc(quoteOf(header, body))],
-      message: `"${node.id}" is never diverted to, so no path in the story reaches it.`,
-      messageRef: {
-        id: 'coherence.branch.deadEnd',
-        message: '"{knot}" is never diverted to, so no path in the story reaches it.',
-        values: { knot: node.id },
-      },
-      expected: 'a divert or choice that names it',
-    });
+    report('branch.dead-end', 'unreachable', groupKey(node.id, 'unreachable'), [header], {
+      id: 'coherence.branch.deadEnd',
+      message: '"{knot}" is never diverted to, so no path in the story reaches it.',
+      values: { knot: node.id },
+    }, 'a divert or choice that names it');
   }
 
   // Speakers: each typed cue name that matches no codex character, once per name.
@@ -179,28 +177,21 @@ export function validateContainer(docId: string, body: string, options: Validate
     }
     for (const entry of seen.values()) {
       const ambiguous = entry.lines.some((l) => l.ambiguous);
-      findings.push({
-        checkId: 'dialogue.speaker-unknown',
-        type: ambiguous ? 'ambiguous-speaker' : 'unresolved-speaker',
-        severity: BRANCH_SEVERITY['dialogue.speaker-unknown'],
-        factGroup: groupKey(entry.name, 'speaker'),
-        evidence: entry.lines.map((l) => withDoc(quoteOf(l.physical, body))),
-        message: ambiguous
-          ? `"${entry.name}" matches more than one codex character. Name the character exactly, or merge the entries.`
-          : `"${entry.name}" matches no codex character. Add a character entry, or correct the cue.`,
-        messageRef: ambiguous
-          ? {
-              id: 'coherence.dialogue.ambiguousSpeaker',
-              message: '"{speaker}" matches more than one codex character. Name the character exactly, or merge the entries.',
-              values: { speaker: entry.name },
-            }
-          : {
-              id: 'coherence.dialogue.unknownSpeaker',
-              message: '"{speaker}" matches no codex character. Add a character entry, or correct the cue.',
-              values: { speaker: entry.name },
-            },
-        expected: 'a codex character named or aliased as the cue',
-      });
+      const quoted = entry.lines.map((l) => l.physical);
+      const expected = 'a codex character named or aliased as the cue';
+      if (ambiguous) {
+        report('dialogue.speaker-unknown', 'ambiguous-speaker', groupKey(entry.name, 'speaker'), quoted, {
+          id: 'coherence.dialogue.ambiguousSpeaker',
+          message: '"{speaker}" matches more than one codex character. Name the character exactly, or merge the entries.',
+          values: { speaker: entry.name },
+        }, expected);
+      } else {
+        report('dialogue.speaker-unknown', 'unresolved-speaker', groupKey(entry.name, 'speaker'), quoted, {
+          id: 'coherence.dialogue.unknownSpeaker',
+          message: '"{speaker}" matches no codex character. Add a character entry, or correct the cue.',
+          values: { speaker: entry.name },
+        }, expected);
+      }
     }
   }
 

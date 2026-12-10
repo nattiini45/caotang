@@ -8,13 +8,14 @@
  * until `loadInkCompiler()` has resolved, `compileInk` throws `InkCompilerNotLoaded`.
  */
 
+import { messageOf } from '@caotang/ids';
+
 import { inkCompiler } from './ink-loader.js';
 
 /**
- * inkjs's `ErrorType` values. The enum itself is not exported at runtime by `inkjs/full`,
- * so the numbers are named here and the tests exercise both levels.
+ * inkjs's `ErrorType` values (0 is an author's TODO, which is not reported). The enum itself is not exported at runtime by
+ * `inkjs/full`, so the numbers are named here and the tests exercise both levels.
  */
-const INK_AUTHOR = 0;
 const INK_WARNING = 1;
 const INK_ERROR = 2;
 
@@ -36,7 +37,7 @@ export interface InkCompileResult {
 
 const LINE_IN_MESSAGE = /line (\d+)/;
 
-function messageOf(text: string): InkMessage {
+function inkMessage(text: string): InkMessage {
   const found = LINE_IN_MESSAGE.exec(text);
   return { text, line: found ? Number(found[1]) : null };
 }
@@ -52,9 +53,8 @@ export function compileInk(body: string): InkCompileResult {
   const errors: InkMessage[] = [];
   const warnings: InkMessage[] = [];
   const options = new CompilerOptions(null, [], false, (message: string, type: number) => {
-    if (type === INK_ERROR) errors.push(messageOf(message));
-    else if (type === INK_WARNING) warnings.push(messageOf(message));
-    else if (type === INK_AUTHOR) return;
+    if (type === INK_ERROR) errors.push(inkMessage(message));
+    else if (type === INK_WARNING) warnings.push(inkMessage(message));
   }, null);
   const compiler = new Compiler(body, options);
   let json: string | null = null;
@@ -62,7 +62,7 @@ export function compileInk(body: string): InkCompileResult {
     const text = compiler.Compile().ToJson();
     json = typeof text === 'string' ? text : null;
   } catch (error) {
-    if (errors.length === 0) errors.push({ text: error instanceof Error ? error.message : String(error), line: null });
+    if (errors.length === 0) errors.push({ text: messageOf(error), line: null });
   }
   const ok = errors.length === 0 && json !== null;
   return { ok, json: ok ? json : null, errors, warnings };

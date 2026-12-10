@@ -76,21 +76,12 @@ export function buildRows(sources: readonly DialogueSource[], options: TableOpti
     const defaultEntry = defaultId === '' ? undefined : resolveSpeakerId(entries, defaultId);
     const locale = source.meta?.locBaseline ?? defaultLocale;
     for (const line of parsed.lines) {
-      let speaker = defaultId;
-      let display = defaultEntry?.name ?? '';
-      let speakerName = display;
-      if (line.speaker !== null) {
-        const resolved = resolveSpeakerName(entries, line.speaker);
-        if (resolved.kind === 'resolved') {
-          speaker = resolved.entry.id;
-          display = resolved.entry.name;
-          speakerName = display;
-        } else {
-          speaker = line.speaker;
-          display = '';
-          speakerName = line.speaker;
-        }
-      }
+      // A line with no cue speaks as the container's default; a cue that resolves to no character keeps its typed name.
+      const resolved = line.speaker === null ? undefined : resolveSpeakerName(entries, line.speaker);
+      const entry = resolved === undefined ? defaultEntry : resolved.kind === 'resolved' ? resolved.entry : undefined;
+      const display = entry?.name ?? '';
+      const speaker = line.speaker === null ? defaultId : (entry?.id ?? line.speaker);
+      const speakerName = line.speaker !== null && entry === undefined ? line.speaker : display;
       const path = line.node === ROOT_NODE_ID ? '' : line.node;
       rows.push({
         container: source.id,
