@@ -1,5 +1,6 @@
 import { assertNever, canMove, defineMachine, type MachineTable } from '@caotang/machine';
 import type { ReviewPlan, ReviewRunResult } from '@caotang/coherence';
+import { messageOf } from '@caotang/ids';
 
 export interface ReviewOutcome {
   readonly added: number;
@@ -78,7 +79,7 @@ export class CoherenceReviewSession {
         this.apply(result);
         this.move({ type: 'done', status: result.status, outcome: { added: result.run.findingsUpserted.length, notes: result.notes } });
       } catch (error) {
-        this.move({ type: 'fail', message: error instanceof Error ? error.message : String(error) });
+        this.move({ type: 'fail', message: messageOf(error) });
       } finally {
         this.controller = null;
       }
