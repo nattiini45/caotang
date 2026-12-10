@@ -16,25 +16,9 @@ import { activityWindow, ACTIVITY_PANEL_WINDOW, showOlderWindow } from '../../ap
 
 import { IDS, project } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
+import { standInPageEvents } from './page-events.js';
 
-/**
- * The session is the app's own, and it reads the window and the document to know when the tab is
- * hidden; Node has none, so they are stood in for (the agent's session spec does the same).
- */
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 async function sessionFor(): Promise<ProjectSession> {
   const state = project();

@@ -11,6 +11,7 @@ import {
   type ExportCommandDigest,
   type ProjectState,
 } from '../../packages/store/src/index.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * The shot list a desktop compile writes names each shot's image by its file in `assets/`. The exporter reads the images it names
@@ -18,20 +19,7 @@ import {
  * project holds, and a listing it cannot make refuses the compile rather than writing "has no file" for every image.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';

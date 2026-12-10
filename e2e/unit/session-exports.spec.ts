@@ -14,29 +14,14 @@ import {
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 
 import { filesIn, memoryFolder, textOf, type Entry } from './memory-folder.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * The export path below the browser: a compile dispatched on a real session goes through the bus, the exporter's
  * queue and the export store, and lands in the folder the session has open. An undo removes it from both.
- *
- * The session wires its autosave to the page's visibility and page-hide events, which this file stands in for with
- * event targets, since Node has none of the page.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 /** A project with one chapter and one scene that has words in it, so every renderer has something to write. */
 function manuscript(): ProjectState {

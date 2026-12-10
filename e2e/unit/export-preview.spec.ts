@@ -7,6 +7,7 @@ import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { PREVIEW_SCENE_CAP, countPhrase, draftListing, holdsOf } from '../../apps/desktop/src/components/export-preview-model.js';
 import { PROOF_CHAR_CAP, proofExcerpt } from '../../apps/desktop/src/components/export-proof-model.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * The export dialog's Preview (exporter.md §4, the Draft and the Proof): the rows the Draft lists and its cap
@@ -14,20 +15,7 @@ import { PROOF_CHAR_CAP, proofExcerpt } from '../../apps/desktop/src/components/
  * `proofExport`, which are reads: they write nothing, run no command and leave no undo entry.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 const scene = (n: number, title: string, body: string): FlatBlock => ({ kind: 'scene', docId: `n_SCENE${String(n).padStart(5, '0')}`, title, body, number: n });
 

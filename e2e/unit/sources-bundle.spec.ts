@@ -21,21 +21,9 @@ import { folderArtifactFs } from '../../apps/desktop/src/app/fs-access.js';
 
 import { zipEntries } from '../zip-entries.js';
 import { memoryFolder } from './memory-folder.js';
+import { standInPageEvents } from './page-events.js';
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 const NOW = new Date('2026-10-08T09:00:00Z');
 const SHELF = '{"version":1,"sources":[],"annotations":[]}\n';

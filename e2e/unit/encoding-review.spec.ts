@@ -33,6 +33,7 @@ import {
 import { ProviderService } from '../../apps/desktop/src/app/providers.js';
 
 import { emptyProject, expect, expectKind, memoryDb, test } from './fixtures.js';
+import { standInPageEvents } from './page-events.js';
 import { filesIn, folderTree, memoryFolderNamed, textOf, type Directory } from './memory-folder.js';
 
 /**
@@ -48,22 +49,7 @@ const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENC = new TextEncoder();
 const BODY = 'The ferry was late.';
 
-// An opened session listens for the DOM's flush signals; the unit run has none, so
-// `document` and `window` stand in as plain event targets for the duration of the file.
-const globals = globalThis as unknown as Record<string, unknown>;
-let previousGlobals: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previousGlobals = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previousGlobals === null) return;
-  globals['document'] = previousGlobals.document;
-  globals['window'] = previousGlobals.window;
-});
+standInPageEvents();
 
 /* ------------------------------------------------------------------ *
  * Fixtures

@@ -5,29 +5,15 @@ import { MemoryIndexedDb, getBody, getRevision, openRuntimeStore, type ProjectSt
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 
 import { IDS, project } from './fixtures.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * Working copies and the typing an editor holds (pictures.md §6.4). `asset.storeWorkingCopies` rewrites every inline reference to a
  * replaced picture in the stored bodies, and a mounted editor drops its copy of a body the store rewrote, so the session saves the
  * typing first and refuses the batch, rewriting nothing, while any of it could not be saved.
- *
- * The session wires its autosave to the page's visibility and page-hide events, which this file stands in for with event targets.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 async function sessionFor(state: ProjectState): Promise<ProjectSession> {
   const store = await openRuntimeStore(new MemoryIndexedDb());

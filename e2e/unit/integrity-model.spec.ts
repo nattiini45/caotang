@@ -79,6 +79,7 @@ import {
 } from '../../apps/desktop/src/app/fs-access.js';
 
 import { expect, expectKind, IDS, project, test, type Closable } from './fixtures.js';
+import { standInPageEvents } from './page-events.js';
 import { changeAfterWrite, folderTree, memoryFolderNamed, sameFolderAgain, sameFolderAs, type Entry, type MemoryFolder } from './memory-folder.js';
 
 /*
@@ -377,19 +378,7 @@ const openFinding = (): Finding =>
   ({ id: 'f_AAAAAAAAAA', status: 'open', updatedAt: '2026-10-01T09:00:00.000Z', evidence: [{ docId: IDS.sceneA }] }) as unknown as Finding;
 
 const globals = globalThis as unknown as Record<string, unknown>;
-let previousGlobals: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previousGlobals = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previousGlobals === null) return;
-  globals['document'] = previousGlobals.document;
-  globals['window'] = previousGlobals.window;
-});
+const page = standInPageEvents();
 
 // ---------------------------------------------------------------------------
 // The findings file leaves on the lifecycle signals (project-format §4)
@@ -433,7 +422,7 @@ test.describe('a findings save that failed is tried again when the tab is hidden
     test(`${who} tries the failed findings save again, and the findings are saved`, async ({ track }) => {
       const { session, saved, changed, recover } = await sessionWithFailingSave(track);
       recover();
-      (globals[target] as EventTarget).dispatchEvent(new Event(signal));
+      page[target].dispatchEvent(new Event(signal));
       await session.settle();
       expect(saved).toEqual([JSON.stringify(changed)]);
       expect(session.saveState()).toBe('saved');
@@ -444,7 +433,7 @@ test.describe('a findings save that failed is tried again when the tab is hidden
     const { session, saved, recover } = await sessionWithFailingSave(track);
     await session.close();
     recover();
-    (globals['window'] as EventTarget).dispatchEvent(new Event('pagehide'));
+    page.window.dispatchEvent(new Event('pagehide'));
     // A macrotask lets any save the signal started run to its end before the count is read.
     await new Promise((done) => setTimeout(done, 0));
     expect(saved).toEqual([]);

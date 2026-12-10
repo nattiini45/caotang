@@ -10,26 +10,14 @@ import {
   type ExportCommandDigest,
   type ProjectState,
 } from '../../packages/store/src/index.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * The storyboard contact sheet a desktop compile writes (storyboard.md §6): a PDF in the session's export store, with the picture
  * the shot holds read from the session's asset store, so the card draws it and the compile log names no missing picture.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 const NOW = new Date(Date.UTC(2026, 9, 17, 9, 0, 0));
 const FOLDER = 'n_SBFOLDER01';

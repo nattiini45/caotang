@@ -5,15 +5,9 @@ import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { exportBundle, hookNotice, saveFolder } from '../../apps/desktop/src/app/lifecycle.js';
 import { IDS, project } from './fixtures.js';
 import { filesIn, memoryFolder } from './memory-folder.js';
+import { standInPageEvents } from './page-events.js';
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown };
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-test.afterAll(() => Object.assign(globals, previous));
+standInPageEvents();
 
 const hook = (event: ProjectHook['event'], id = 'h_0123456789'): ProjectHook => ({
   id, name: `Check ${event}`, event, onBlock: 'block', failClosed: true, enabled: true,
