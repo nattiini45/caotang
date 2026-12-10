@@ -52,9 +52,18 @@ const EMPTY: NarrowState = { panel: null, agent: false, info: false, rail: 'bind
 const MARK = 'data-narrow-inert';
 
 /** The element each panel is; what stays reachable while it is open. */
+const PANEL_IDS: Readonly<Record<NarrowPanel, string>> = { rail: DRAWER_ID, inspector: SCENE_INFO_ID, agent: COMPANION_ID };
+
 function panelElement(panel: NarrowPanel): HTMLElement | null {
-  const id = panel === 'rail' ? DRAWER_ID : panel === 'inspector' ? SCENE_INFO_ID : COMPANION_ID;
-  return document.getElementById(id);
+  return document.getElementById(PANEL_IDS[panel]);
+}
+
+/** Lifts `inert` wherever this layout set it, even off a stage that has moved on. */
+function liftInert(): void {
+  for (const element of Array.from(document.querySelectorAll(`[${MARK}]`))) {
+    element.removeAttribute('inert');
+    element.removeAttribute(MARK);
+  }
 }
 
 /** Whether focus can land on an element now: drawn, and not inside anything inert. */
@@ -109,10 +118,7 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
   useLayoutEffect(
     () => () => {
       if (last.current.panel === 'agent') setPanel(null);
-      for (const element of Array.from(document.querySelectorAll(`[${MARK}]`))) {
-        element.removeAttribute('inert');
-        element.removeAttribute(MARK);
-      }
+      liftInert();
     },
     [setPanel],
   );
@@ -122,13 +128,7 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
   useLayoutEffect(() => {
     const stage = drawer.current?.closest('.modern-stage') ?? document.querySelector('.modern-stage');
     const open = modal === null ? null : panelElement(modal);
-    // Lifted wherever this set it, even off a stage that has moved on.
-    if (modal === null) {
-      for (const element of Array.from(document.querySelectorAll(`[${MARK}]`))) {
-        element.removeAttribute('inert');
-        element.removeAttribute(MARK);
-      }
-    }
+    if (modal === null) liftInert();
     if (stage !== null) {
       for (const child of Array.from(stage.children)) {
         if (!(child instanceof HTMLElement)) continue;

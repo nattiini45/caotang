@@ -159,14 +159,8 @@ function controlOf(target: EventTarget | null): HTMLElement | null {
   return target instanceof Element ? target.closest<HTMLElement>(CONTROL) : null;
 }
 
-interface DialogMotion {
-  readonly open: number;
-  readonly close: number;
-  readonly spring: string;
-  readonly standard: string;
-}
-
-function dialogMotion(): DialogMotion {
+/** The dialog morph's tokens; unlike {@link currentMotion}, an empty token falls back to the shipped value, not to 0. */
+function dialogMotion(): Omit<Motion, 'fade'> {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string, fallback: string): string => style.getPropertyValue(name).trim() || fallback;
   return {

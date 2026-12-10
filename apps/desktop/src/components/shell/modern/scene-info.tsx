@@ -151,24 +151,23 @@ function SceneInfoPanel({
     const kind = entranceOf(openMs, anchor !== null);
     element.dataset['entrance'] = kind;
     if (typeof element.animate !== 'function') return;
+    const fade = (): void => {
+      element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMotionFade(element), easing: 'ease-out' });
+    };
+    const easing = getComputedStyle(element).getPropertyValue('--ease-spring').trim() || 'ease-out';
     // The narrow sheet rises from the bottom edge (§13); under reduced motion it fades in place.
     if (sheet) {
       element.dataset['entrance'] = openMs === 0 ? 'fade' : 'rise';
-      if (openMs === 0) {
-        element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMotionFade(element), easing: 'ease-out' });
-        return;
-      }
-      const rise = getComputedStyle(element).getPropertyValue('--ease-spring').trim() || 'ease-out';
-      element.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: openMs, easing: rise });
+      if (openMs === 0) fade();
+      else element.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: openMs, easing });
       return;
     }
     if (kind === 'fade' || anchor === null) {
-      element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMotionFade(element), easing: 'ease-out' });
+      fade();
       return;
     }
     const target = boxOf(element);
     if (target === null) return;
-    const easing = getComputedStyle(element).getPropertyValue('--ease-spring').trim() || 'ease-out';
     element.animate([{ transform: morphFrom(anchor, target) }, { transform: 'none' }], { duration: openMs, easing });
     // The content fades in after the first third of the morph.
     const body = element.querySelector<HTMLElement>('.scene-info-content');

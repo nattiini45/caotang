@@ -90,16 +90,13 @@ export function useRovingToolbar(ref: RefObject<HTMLElement | null>): void {
       const controls = toolbarControls(toolbar);
       const at = controls.indexOf(event.target as HTMLElement);
       if (at === -1) return;
-      const key = inlineKey(event.key);
-      let next: number | null = null;
-      if (key === 'ArrowRight') next = (at + 1) % controls.length;
-      else if (key === 'ArrowLeft') next = (at - 1 + controls.length) % controls.length;
-      else if (key === 'Home') next = 0;
-      else if (key === 'End') next = controls.length - 1;
-      if (next === null) return;
+      const count = controls.length;
+      const steps: Readonly<Record<string, number>> = { ArrowRight: at + 1, ArrowLeft: at - 1 + count, Home: 0, End: count - 1 };
+      const step = steps[inlineKey(event.key)];
+      if (step === undefined) return;
       event.preventDefault();
-      settle(controls, next);
-      controls[next]?.focus();
+      settle(controls, step % count);
+      controls[step % count]?.focus();
     };
     refresh();
     const observer = new MutationObserver(refresh);
@@ -165,22 +162,22 @@ export function TopOrnament({ regions }: ModernSlotProps): ReactNode {
         {progress.saveWords?.summary === undefined ? (
           <span className="modern-ornament-state" aria-hidden={progress.saveWords === null ? undefined : true}>{regions.saveState}</span>
         ) : (
-            <button
-              type="button"
-              className="modern-ornament-state modern-capsule modern-save-summary save-state is-failed"
-              data-testid="save-state"
-              data-state={progress.saveState}
-              title={progress.saveWords.text}
-              aria-label={progress.saveWords.text.startsWith(progress.saveWords.summary)
-                ? progress.saveWords.text
-                : `${progress.saveWords.summary}. ${progress.saveWords.text}`}
-              aria-haspopup="dialog"
-              aria-expanded={sceneInfo.open}
-              aria-controls={sceneInfo.open ? SCENE_INFO_ID : undefined}
-              onClick={(event) => openSceneInfo({ opener: event.currentTarget, focus: 'progress' })}
-            >
-              <span className="modern-save-label">{progress.saveWords.summary}</span>
-            </button>
+          <button
+            type="button"
+            className="modern-ornament-state modern-capsule modern-save-summary save-state is-failed"
+            data-testid="save-state"
+            data-state={progress.saveState}
+            title={progress.saveWords.text}
+            aria-label={progress.saveWords.text.startsWith(progress.saveWords.summary)
+              ? progress.saveWords.text
+              : `${progress.saveWords.summary}. ${progress.saveWords.text}`}
+            aria-haspopup="dialog"
+            aria-expanded={sceneInfo.open}
+            aria-controls={sceneInfo.open ? SCENE_INFO_ID : undefined}
+            onClick={(event) => openSceneInfo({ opener: event.currentTarget, focus: 'progress' })}
+          >
+            <span className="modern-save-label">{progress.saveWords.summary}</span>
+          </button>
         )}
         {boardZoom ? <ZoomControl zoom={view.zoom} onZoom={view.setZoom} className="modern-zoom" itemClassName="modern-capsule" /> : null}
         {newMenu.button}

@@ -22,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import './companion.css';
 
-import { isImeEnter, keyFacts, MODAL_DIALOG_SELECTOR, resolveKey } from '../../../app/keymap.js';
+import { isImeEnter, isTextFieldTarget, keyFacts, MODAL_DIALOG_SELECTOR, resolveKey } from '../../../app/keymap.js';
 import { LazyBoundary } from '../../lazy-view.js';
 import type { ShellView } from '../regions.js';
 import { ASK_ID, COMPANION_ID, noteCompanionOpener, takeCompanionOpener, toggleCompanion } from './companion-actions.js';
@@ -53,8 +53,7 @@ export function CompanionWindow({ regions, pageId }: ModernSlotProps): ReactNode
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target;
       if (target instanceof Element && target.closest(MODAL_DIALOG_SELECTOR) !== null) return;
-      const inTextField =
-        target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement || (target instanceof HTMLElement && target.isContentEditable);
+      const inTextField = isTextFieldTarget(target);
       const action = resolveKey({ ...keyFacts(event), composing: isImeEnter(event) }, { inTextField, inBinder: false, shell: 'modern' });
       if (action !== 'agent-toggle') return;
       // The browser's own Ctrl+J (downloads) is the page's to cancel (§18, Q3).

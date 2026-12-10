@@ -15,15 +15,16 @@
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 
+import { isTextFieldTarget } from '../../../app/keymap.js';
 import type { ShellRegions } from '../regions.js';
 import './focus-modern.css';
 
 /** What fades in focus mode, with the menus it opens: the pointer over any of them, or keyboard focus in one, keeps them shown. */
-export const FOCUS_CHROME = ['.modern-ornament', '.modern-binder', '.scene-info', '.modern-companion', '.modern-menu-popover', '.modern-popover', ".wm-window:not([data-kind='document'])", '.wm-taskbar'].join();
+const FOCUS_CHROME = ['.modern-ornament', '.modern-binder', '.scene-info', '.modern-companion', '.modern-menu-popover', '.modern-popover', ".wm-window:not([data-kind='document'])", '.wm-taskbar'].join();
 /** How near an edge of the window the pointer brings them back, in CSS px. */
 export const EDGE_PX = 56;
 /** How long they stay after nothing holds them any more, in ms. */
-export const HIDE_DELAY_MS = 600;
+const HIDE_DELAY_MS = 600;
 
 /** Whether a point is within {@link EDGE_PX} of an edge of a window this size. */
 export function nearEdge(x: number, y: number, width: number, height: number): boolean {
@@ -33,10 +34,6 @@ export function nearEdge(x: number, y: number, width: number, height: number): b
 /** Whether a key brings them back: Tab, F6 or Escape anywhere; any key while focus is not in a text field. Typing never does. */
 export function revealsOnKey(key: string, inTextField: boolean): boolean {
   return key === 'Tab' || key === 'F6' || key === 'Escape' || !inTextField;
-}
-
-function inTextField(target: EventTarget | null): boolean {
-  return target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement || (target instanceof HTMLElement && target.isContentEditable);
 }
 
 function inChrome(target: EventTarget | null): boolean {
@@ -82,7 +79,7 @@ export function FocusMode({ regions, pageId }: { regions: ShellRegions; pageId: 
     };
     const onKey = (event: KeyboardEvent): void => {
       keyboard = true;
-      key = revealsOnKey(event.key, inTextField(event.target));
+      key = revealsOnKey(event.key, isTextFieldTarget(event.target));
       update();
     };
     // Focus that lands outside the chrome (a Tab past it, a click on the page) ends a key's reveal.
